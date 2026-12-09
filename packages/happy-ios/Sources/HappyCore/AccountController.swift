@@ -1104,20 +1104,17 @@ public final class AccountController {
     /// `open` false only keeps it: Happy Cloud's list joins several servers,
     /// then opens one with `switchAccount(to:)`. Returns its id, and
     /// whether it is new here (`added`) rather than one signed in again.
-    /// `waitlisted` keeps a server whose account is on Happy Cloud's
-    /// waitlist, never opened (`AgentConnections.addServer`). `storing` is
-    /// asked right before it is stored, after every wait here (the
-    /// storage's preparation, a restore): a throw stores nothing.
     @discardableResult
-    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true, waitlisted: Bool = false,
-                          storing: @MainActor () throws -> Void = {}) async throws -> (id: String, added: Bool) {
+    /// `waitlisted` keeps a server whose account is on Happy Cloud's
+    /// waitlist, never opened (`AgentConnections.addServer`).
+    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true, waitlisted: Bool = false) async throws -> (id: String, added: Bool) {
         guard !busy else { throw AccountSwitchError.operationInProgress }
         busy = true; defer { finishOperation() }
         _ = await prepareStorageDirectory()
         let name = HappyCloud.serverName(signedIn.origin.value) ?? URLComponents(string: signedIn.origin.value)?.host ?? signedIn.origin.value
         let known = Set(agentConnections.accounts.map(\.id))
         let account = try await agentConnections.addServer(signedIn.origin, signIn: signedIn.record, access: signedIn.access, name: name, instanceId: signedIn.instanceId, select: open,
-                                                           waitlisted: waitlisted, storing: storing)
+                                                           waitlisted: waitlisted)
         let added = !known.contains(account.id)
         guard open, !waitlisted else { return (account.id, added) }
         isAddingAccount = false

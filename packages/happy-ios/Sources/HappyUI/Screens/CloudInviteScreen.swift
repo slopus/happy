@@ -206,8 +206,7 @@ final class CloudInviteViewController: CloudStageViewController {
                 context.account.cancelAddingAccount()
                 return CloudScreens.finish(from: self, opened: false)
             }
-            // Your servers: the list under the invite, or the connect
-            // flow in the invite's place (`CloudScreens.servers`): the
+            // Your servers, under the invite or in its place: the
             // first screen of a sheet keeps the sheet's Close, so the list
             // is never a screen with no way out.
             CloudScreens.servers(context: context, from: self)

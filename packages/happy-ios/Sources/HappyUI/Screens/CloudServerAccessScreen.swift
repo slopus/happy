@@ -3,26 +3,16 @@ import HappyCore
 import UIKit
 
 extension CloudScreens {
-    /// An invite's server the account may not use yet: waitlisted or
-    /// banned, as the server said (`CloudAccount.admission`) when it was
-    /// joined (`CloudScreens.join`).
+    /// A server the account may not use yet: waitlisted or banned, as the
+    /// server said (`CloudAccount.admission`) when it was joined.
     struct Unavailable: Error {
         let access: CloudServer.Access
         let server: CloudServer
     }
 }
 
-/// The access screen's own navigation, over a signed-in server's home,
-/// and a kept waitlisted server's (the connect flow's, from the
-/// switcher's row). Put away whole (a link coming in, the coordinator's
-/// new home), the connect flow in it is off screen, so the server it was
-/// asking opens nothing after.
+/// The access screen's own navigation, over a signed-in server's home.
 final class CloudAccessNavigationController: UINavigationController {
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        if isBeingDismissed { CloudScreens.closing(self) }
-    }
-
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 }
 
@@ -32,12 +22,8 @@ final class CloudAccessNavigationController: UINavigationController {
 /// button asks. Banned: "This server is unavailable". Both have Back to
 /// servers. ⋯ in the bar has Get help. Nothing here signs the
 /// account or the server out; `answered` hears an answer that isn't the
-/// one shown (let in, or banned meanwhile). An invite's server that
-/// isn't open to the account yet (`replace`), a signed-in server's home
-/// (`AppCoordinator`), and the connect flow's banned server
-/// (`CloudFlowDriver`, whose Back to servers is the flow's) show the same
-/// screen. The flow never shows the waitlisted one: its waitlisted server
-/// is on its reservation (`CloudWaitlistViewController`).
+/// one shown (let in, or banned meanwhile). Joining one (`replace`) and a
+/// signed-in server's home (`AppCoordinator`) show the same screen.
 /// Android has the same screens and words.
 final class CloudServerAccessViewController: CloudStageViewController {
     let access: CloudServer.Access
@@ -63,11 +49,9 @@ final class CloudServerAccessViewController: CloudStageViewController {
                    primary: Strings.CloudConnect.backToServers)
     }
 
-    /// An invite's server, `unavailable`, in `step`'s place, over the
-    /// servers' list where there is one. Let in: Connecting takes its
-    /// place and signs in as the invite's Join does. Banned meanwhile:
-    /// the banned screen does. Back to servers is the list under it, or
-    /// the connect flow in the place of every step.
+    /// `unavailable` in `step`'s place, over the servers' list where there
+    /// is one. Let in: Connecting takes its place and signs in as Join
+    /// does. Banned meanwhile: the banned screen does.
     static func replace(_ step: UIViewController, context: AppContext, account: CloudAccount, unavailable: CloudScreens.Unavailable) {
         let server = unavailable.server
         let screen = CloudServerAccessViewController(context: context, access: unavailable.access, check: {

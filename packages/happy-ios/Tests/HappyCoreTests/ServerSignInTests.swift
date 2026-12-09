@@ -499,12 +499,12 @@ final class SignInRequiredTests: XCTestCase {
 
         let api = HappyCloud.api
         http.json(api + "/v1/servers", #"{"servers":[{"id":"s1","name":"acme","url":"https://acme.example/","role":"owner","createdAt":1}]}"#)
-        let servers = try await account.servers()
+        let servers = try await account.home().servers
         XCTAssertEqual(servers, [CloudServer(id: "s1", name: "acme", url: "https://acme.example/", role: .owner)])
 
         // A viewer, an admin and a team's own role read as theirs; none loses the server.
         http.json(api + "/v1/servers", #"{"servers":[{"id":"s1","name":"acme","url":"","role":"viewer"},{"id":"s2","name":"beta","url":"","role":"admin"},{"id":"s3","name":"gamma","url":"","role":"reviewers"}]}"#)
-        let roles = try await account.servers().map(\.role)
+        let roles = try await account.home().servers.map(\.role)
         XCTAssertEqual(roles, [.viewer, .admin, .other("reviewers")])
         XCTAssertEqual(http.requests.last?.headers["Authorization"], "Bearer \(pass)")
 
@@ -513,7 +513,7 @@ final class SignInRequiredTests: XCTestCase {
         XCTAssertEqual(taken, .taken)
         // v1.1: the server's own name and picture; its bytes come from the API only.
         http.json(api + "/v1/servers", #"{"servers":[{"id":"s2","name":"acme","url":"https://acme.example/","role":"member","displayName":"Acme Corp","image":{"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","width":64,"height":64,"url":"\#(api)/v1/servers/s2/image?v=abc"}}]}"#)
-        let pictured = try await account.servers()
+        let pictured = try await account.home().servers
         XCTAssertEqual(pictured.first?.title, "Acme Corp")
         http.json(api + "/v1/servers/s2/image?v=abc", "x")
         let bytes = try await account.image(pictured[0].image!)
@@ -554,7 +554,7 @@ final class SignInRequiredTests: XCTestCase {
             let fresh = request.headers["Authorization"] == "Bearer \(renewed)"
             return HTTPResponse(status: fresh ? 200 : 401, body: Data((fresh ? #"{"servers":[]}"# : #"{"code":"unauthorized","error":"Sign in."}"#).utf8))
         }
-        let again = try await account.servers()
+        let again = try await account.home().servers
         XCTAssertEqual(again, [])
         XCTAssertEqual(listed, 2)
         XCTAssertEqual(http.formOf(try XCTUnwrap(http.requests.last { $0.url.absoluteString == api + "/token" })),
@@ -564,18 +564,18 @@ final class SignInRequiredTests: XCTestCase {
         let third = jwt("acc3", aud: api + "/")
         http.json(api + "/token", #"{"access_token":"\#(third)","token_type":"Bearer","refresh_token":"ar3","expires_in":3600}"#)
         http.json(api + "/v1/servers", #"{"servers":[]}"#)
-        _ = try await account.servers()
+        _ = try await account.home()
         XCTAssertEqual(http.formOf(try XCTUnwrap(http.requests.last { $0.url.absoluteString == api + "/token" }))["refresh_token"], "ar2")
         XCTAssertEqual(http.requests.last?.headers["Authorization"], "Bearer \(third)")
         // A refresh that fails on the network, or on the API's own fault, keeps the session.
         http.json(api + "/v1/servers", status: 401, #"{"code":"unauthorized","error":"Sign in."}"#)
         http.json(api + "/token", status: 503, #"{"error":"temporarily_unavailable"}"#)
-        await XCTAssertThrowsAsync(try await account.servers()) { XCTAssertEqual($0 as? OAuthError, .network) }
+        await XCTAssertThrowsAsync(try await account.home()) { XCTAssertEqual($0 as? OAuthError, .network) }
         // The API refusing the refresh ends it: nothing more is sent.
         http.json(api + "/token", status: 400, #"{"error":"invalid_grant"}"#)
-        await XCTAssertThrowsAsync(try await account.servers()) { XCTAssertEqual($0 as? CloudAccountError, .signInRequired) }
+        await XCTAssertThrowsAsync(try await account.home()) { XCTAssertEqual($0 as? CloudAccountError, .signInRequired) }
         let ended = http.requests.count
-        await XCTAssertThrowsAsync(try await account.servers()) { XCTAssertEqual($0 as? CloudAccountError, .signInRequired) }
+        await XCTAssertThrowsAsync(try await account.home()) { XCTAssertEqual($0 as? CloudAccountError, .signInRequired) }
         XCTAssertEqual(http.requests.count, ended)
         XCTAssertFalse(http.requests.contains { $0.url.host == URL(string: accounts)!.host && $0.url.path != "/token" }, "after sign-in, nothing goes to the accounts service")
 
@@ -754,7 +754,7 @@ final class SignInRequiredTests: XCTestCase {
         XCTAssertTrue(account.isLive())
         // The session's token is what the account's calls carry.
         http.json(HappyCloud.api + "/v1/servers", #"{"servers":[]}"#)
-        _ = try await account.servers()
+        _ = try await account.home()
         XCTAssertEqual(http.requests.last?.headers["Authorization"], "Bearer \(pass)")
 
         let refusals: [(Int, String, String)] = [
@@ -812,7 +812,7 @@ final class SignInRequiredTests: XCTestCase {
         XCTAssertEqual(revokes.count, 1)
         XCTAssertEqual(http.formOf(revokes[0]), ["token": "ar1", "client_id": "happy"])
         let sent = http.requests.count
-        await XCTAssertThrowsAsync(try await account.servers()) { XCTAssertEqual($0 as? CloudAccountError, .signInRequired) }
+        await XCTAssertThrowsAsync(try await account.home()) { XCTAssertEqual($0 as? CloudAccountError, .signInRequired) }
         XCTAssertEqual(http.requests.count, sent)
     }
 

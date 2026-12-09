@@ -131,23 +131,11 @@ public final class AgentConnections {
         onChange?()
     }
 
-    /// Asks the server `id` whether its account may use it, and keeps
-    /// what it said at once (`readAccess`, then `apply`): the app's own
-    /// rechecks (launch, foreground, a push).
-    public func access(_ id: String) async throws -> CloudServer.Access {
-        let access = try await readAccess(id)
-        apply(access, to: id)
-        return access
-    }
-
     /// Asks the server `id` whether its account may use it
     /// (`CloudServer.Access.ask`) with its bearer, renewed once when
-    /// refused, and changes nothing kept of it: the connect flow's ask,
-    /// whose answer is the server's state only once the flow takes it
-    /// (`apply`), never while it is held or after it was dropped.
-    public func readAccess(_ id: String) async throws -> CloudServer.Access {
-        // Still being restored after a start: not ended, only not read yet.
-        if !loaded { try await restore() }
+    /// refused. Active lets it in again: its refusal goes and its engine
+    /// connects at once; otherwise its refusal is what it said.
+    public func access(_ id: String) async throws -> CloudServer.Access {
         guard let credential = credentials[id], credential.signIn != nil, let origin = credential.publicUrl else { throw ServerSignInError.rejected }
         let authorization = authorization(credential, for: id)
         var token = try await authorization.bearer()
@@ -161,21 +149,17 @@ public final class AgentConnections {
             answer = try await CloudServer.Access.ask(origin, token: token, http: tokens.http)
         }
         guard let access = answer else { throw ServerSignInError.rejected }
+        if access == .active {
+            let wasWaitlisted = isWaitlisted(id)
+            markWaitlisted(id, false)
+            guard refusals.removeValue(forKey: id) != nil || wasWaitlisted else { return access }
+            onChange?()
+            if wasWaitlisted { startConnections() }
+            if let engine = engines[id] { await engine.reconnect() }
+        } else {
+            refused(id, access)
+        }
         return access
-    }
-
-    /// What the server `id` said of its account (`readAccess`), kept:
-    /// active lets it in again, its refusal goes and its engine connects
-    /// at once (it can be opened and switched to); otherwise its refusal
-    /// is what it said.
-    public func apply(_ access: CloudServer.Access, to id: String) {
-        guard access == .active else { return refused(id, access) }
-        let wasWaitlisted = isWaitlisted(id)
-        markWaitlisted(id, false)
-        guard refusals.removeValue(forKey: id) != nil || wasWaitlisted else { return }
-        onChange?()
-        if wasWaitlisted { startConnections() }
-        if let engine = engines[id] { Task { await engine.reconnect() } }
     }
 
     /// Asks every kept waitlisted server its access (`access`), quietly,
@@ -445,11 +429,8 @@ public final class AgentConnections {
     /// several servers before opening one. `waitlisted` keeps one whose
     /// account is on the waitlist, never opened; signed in again without
     /// it, it is let in.
-    ///
-    /// `storing` is asked right before it is stored, with no wait between
-    /// the two: a throw there stores nothing and changes nothing.
     public func addServer(_ origin: AgentOrigin, signIn: ServerSignInRecord, access: OAuthAccess, name: String, instanceId: String? = nil, select: Bool = true,
-                          waitlisted: Bool = false, storing: @MainActor () throws -> Void = {}) async throws -> AgentConnection {
+                          waitlisted: Bool = false) async throws -> AgentConnection {
         let select = select && !waitlisted
         if !loaded { try await restore() }
         let value = AgentConnectionCredentials.server(origin, signIn: signIn)
@@ -465,15 +446,7 @@ public final class AgentConnections {
         account.status = .connecting
         account.waitlisted = waitlisted ? true : nil
         await stop(id)
-        // Not stored: the connection there goes on with the sign-in it had,
-        // and the new one is in use nowhere.
-        do {
-            try storing()
-            try await storage.add(account, credentials: value, select: select)
-        } catch {
-            startConnections()
-            throw error
-        }
+        try await storage.add(account, credentials: value, select: select)
         credentials[id] = value
         // Signed in again: a refusal comes back with the server's next 403.
         refusals[id] = waitlisted ? .waitlisted : nil

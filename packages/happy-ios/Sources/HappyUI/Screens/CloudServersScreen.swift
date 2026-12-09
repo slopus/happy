@@ -11,12 +11,6 @@ import UIKit
 /// The navigation Happy Cloud is presented in, full screen; the
 /// coordinator dismisses it over the account it opened.
 final class CloudNavigationController: UINavigationController, AccountAddingFlow {
-    /// Put away whole: the connect flow in it is off screen.
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        if isBeingDismissed { CloudScreens.closing(self) }
-    }
-
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 }
 
@@ -52,12 +46,8 @@ protocol CloudTyping: UIViewController {
 ///    again when the app comes back.
 ///
 /// From the sign-in finishing to a server opened, or held on the waitlist,
-/// the screens are one state machine's (`CloudFlowDriver`, running
-/// `CloudFlow`, the model every client shares): they render the flow and
-/// send it taps, and nothing here routes between them. What is here is
-/// what lies around the model: the account's session, the sign-in's end
-/// (`signedIn`), invites' own steps (`replace`, `join`), and what the
-/// model's effects and invites both do to a server (`enter`, `open`).
+/// the screens are the state machine's (`CloudFlowDriver`); what is here
+/// lies around it: the session, invites, and signing in to a server.
 ///
 /// The account menu's and Settings' Connect start at the first screen's
 /// toggle between Happy Cloud and Self Hosted (`StartViewController`). Back from
@@ -70,14 +60,12 @@ enum CloudScreens {
     /// The account's session, in memory only, while it lasts. One let go
     /// (signed out, Back, another sign-in) is revoked at the API. Whoever
     /// it is changing ends any consent to join an invite (`pendingJoin`):
-    /// that was given for the sign-in then under way. The flow hears of
-    /// every change (`CloudFlowDriver.accountChanged`).
+    /// that was given for the sign-in then under way.
     static var account: CloudAccount? {
         didSet {
             guard oldValue !== account else { return }
             pendingJoin = nil
             if let oldValue { Task { await oldValue.signOut() } }
-            current?.accountChanged()
         }
     }
     /// The name Apple gave this sign-in, which it gives only the first
@@ -86,9 +74,6 @@ enum CloudScreens {
     /// Where an invite opened from a link asks what it offers; a test's
     /// fake API.
     static var inviteHTTP: any HTTPTransport = NoRedirectURLSessionTransport()
-    /// How an invite's Connecting signs in to its server: the cloud's own;
-    /// a test's stand-in.
-    static var inviteFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
 
     /// The consent a tap on an invite's Sign in to join gives: this
     /// invite, taken without a second tap, by the sign-in that tap opened
@@ -115,12 +100,10 @@ enum CloudScreens {
     /// up (`signedIn`).
     static var pendingJoin: PendingJoin?
 
-    /// How many flows have begun. A step outside the model (an invite, its
-    /// Connecting, Create your profile) made in an earlier one is over as
-    /// soon as the next begins (a newer link, Happy Cloud opened again),
-    /// before that one is even on screen: what it was waiting for then
-    /// does nothing (`isCurrent`). The model's own screens need none of
-    /// this: their answers carry tickets.
+    /// How many flows have begun. A screen made in an earlier one is over
+    /// as soon as the next begins (a newer link, Happy Cloud opened
+    /// again), before that one is even on screen: what it was waiting for
+    /// then does nothing (`isCurrent`).
     private(set) static var flow = 0
 
     /// The connect flow's one driver.
@@ -145,11 +128,9 @@ enum CloudScreens {
         pendingJoin = nil
         // An account whose session ended here is signed in to again.
         Analytics.shared.cloudSignInOffered(again: account.map { !$0.isLive() } ?? false)
-        // A flow still up from before is over, before anything changes under it.
         let driver = driver(for: context)
         driver.offScreen()
         if let account, !account.isLive() { self.account = nil }
-        // The invite's own screen, outside the model.
         if let invite { return CloudInviteViewController(context: context, link: invite) }
         return driver.begin()
     }
@@ -168,20 +149,15 @@ enum CloudScreens {
         return root.viewIfLoaded?.window != nil || root.presentingViewController != nil || root.presentedViewController != nil
     }
 
-    /// `isShown`, in the flow now going: whether what a step outside the
-    /// model (an invite, its Connecting, Create your profile) was waiting
-    /// for may still show anything or switch servers. Otherwise it
-    /// arrived for a screen the person has left.
+    /// `isShown`, in the flow now going: whether what `controller` was
+    /// waiting for may still show anything or switch servers.
     static func isCurrent(_ controller: UIViewController) -> Bool {
         if let stage = controller as? CloudStageViewController, stage.flow != flow { return false }
         return isShown(controller)
     }
 
     /// Signed in, on `controller`: the invite whose Sign in to join opened
-    /// this sign-in, taken now; else the flow goes on from its sign-in
-    /// (`CloudFlowDriver.signedIn`): the list is read while the sign-in
-    /// still spins, and Your servers, or where an account with none makes
-    /// its first, takes the place of the welcome and every sign-in step.
+    /// this sign-in, taken now; else the flow goes on (`CloudFlowDriver.signedIn`).
     ///
     /// A sign-in that finishes after its step has left the screen (the
     /// flow closed, or a link took its place while a code was being
@@ -200,7 +176,6 @@ enum CloudScreens {
         if let join {
             // An invite's sign-in doesn't list the servers: it says nothing of a new account.
             Analytics.shared.cloudSignedIn(listed: nil, provider: method)
-            // The label the next sign-in offers, by the one read an invite's sign-in has.
             Task { CloudLastSignIn.remember(email: try? await account.me().email, method: method) }
             driver.signedInElsewhere()
             return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
@@ -208,11 +183,9 @@ enum CloudScreens {
         await driver.signedIn(method: method, on: controller)
     }
 
-    /// The account's session was found ended by a step outside the model
-    /// (an invite's Connecting, a server's access screen): the welcome,
-    /// which says so over Continue, in the flow's place. Heard by a step
-    /// the person has left, it signs nobody out under the screen they are
-    /// on now.
+    /// The session was found ended by a step outside the model (an
+    /// invite's Connecting): the welcome, saying so. Heard by a step the
+    /// person has left, it signs nobody out.
     static func signedOut(context: AppContext, from controller: UIViewController) {
         guard isCurrent(controller) else { return }
         Analytics.shared.cloudSignInOffered(again: true)
@@ -220,9 +193,7 @@ enum CloudScreens {
     }
 
     /// Your servers, from a step outside the model that is done with (an
-    /// invite refused, a server that won't have the account): the list
-    /// under it where the flow has one there, else the flow in the place
-    /// of every step.
+    /// invite refused): the list under it, else the flow in its place.
     static func servers(context: AppContext, from controller: UIViewController) {
         let driver = driver(for: context)
         guard let navigation = controller.navigationController else { return }
@@ -235,13 +206,10 @@ enum CloudScreens {
 
     /// A step outside the model done for good (an invite's sign-in, an
     /// invite taken): `screen` takes the place of every Happy Cloud screen
-    /// above `kept`, or above the flow's own screens where it has some
-    /// there (Your servers, say), or of all of them, coming in as a push.
-    /// Back never returns to a step that is over. Where it is the flow's
-    /// first screen, the flow's Close goes with it. A field's keyboard
-    /// goes down with the push, and a sign-in sheet (Apple's, Google's,
-    /// GitHub's) still on its way out is let go first, so the two never
-    /// move at once.
+    /// above `kept`, or above the flow's own screens, or of all of them,
+    /// coming in as a push. Back never returns to a step that is over.
+    /// Where it is the first screen, the sheet's Close goes with it. A
+    /// sign-in sheet still on its way out is let go first.
     static func replace(from controller: UIViewController, with screen: UIViewController, keeping kept: UIViewController? = nil) {
         guard let navigation = controller.navigationController else { return }
         let go = {
@@ -261,9 +229,6 @@ enum CloudScreens {
             navigation.setViewControllers(stack, animated: true)
         }
         guard navigation.presentedViewController != nil || navigation.transitionCoordinator != nil else { return go() }
-        // The cover going and `screen` coming are one move: what the flow
-        // holds isn't let go in between.
-        let cover = cover()
         Task { @MainActor in
             var waited = 0
             while navigation.presentedViewController != nil || navigation.transitionCoordinator != nil, waited < 40 {
@@ -271,28 +236,11 @@ enum CloudScreens {
                 waited += 1
             }
             go()
-            cover.release()
         }
     }
 
-    /// What has taken the flow's screen out of the person's sight and
-    /// will put something there, outside the flow (`CloudCover`): until
-    /// each has let go, the flow's screen counts as covered
-    /// (`CloudFlowDriver.covered`).
-    fileprivate(set) static var covers = 0
-
-    /// A cover over the flow's screen, held from now until `release`:
-    /// the scanner from its presentation until what it read has gone
-    /// where it goes, a pasted link from its prompt on, a replace waiting
-    /// for a sheet to go before it puts its screen up.
-    static func cover() -> CloudCover {
-        covers += 1
-        return CloudCover()
-    }
-
-    /// The Close `controller` wears as its navigation's first screen (the
-    /// sheet's, a kept server's), which goes with the flow to whatever
-    /// screen is first next. The waitlist's own X, which is Back, isn't one.
+    /// The Close `controller` wears as its navigation's first screen, which
+    /// goes to whatever screen is first next. The waitlist's own X isn't one.
     static func close(of controller: UIViewController) -> UIBarButtonItem? {
         if let waitlist = controller as? CloudWaitlistViewController { return waitlist.close }
         return controller.navigationItem.leftBarButtonItem
@@ -322,8 +270,7 @@ enum CloudScreens {
     /// Done. When the account open changed, the coordinator ends the flow
     /// over the new account's home (`AccountAddingFlow`); dismissing here
     /// too would show the old home first. Otherwise the sheet goes, or a
-    /// pushed flow returns to where it began. Either way the flow is off
-    /// screen.
+    /// pushed flow returns to where it began.
     static func finish(from controller: UIViewController, opened: Bool) {
         guard let navigation = controller.navigationController else { return }
         current?.leaving(navigation)
@@ -332,22 +279,9 @@ enum CloudScreens {
         if let start = navigation.viewControllers.last(where: { !isStep($0) }) { navigation.popToViewController(start, animated: true) }
     }
 
-    /// `navigation` is closing (the flow's Close) or has been put away:
-    /// the flow with it.
+    /// `navigation` is closing: the flow with it.
     static func closing(_ navigation: UINavigationController) {
         current?.leaving(navigation)
-    }
-
-    /// A cover went: the flow takes what it held, if nothing else covers it.
-    fileprivate static func uncovered() {
-        current?.uncovered()
-    }
-
-    /// `controller` is leaving its stack, or has. Popped off the flow's
-    /// stack (Back, the edge swipe), the flow hears it as the pop begins
-    /// (`CloudFlowDriver.left`).
-    static func left(_ controller: UIViewController) {
-        current?.left(controller)
     }
 
     /// One of the flow's steps, rather than where it started (the first
@@ -423,96 +357,57 @@ enum CloudScreens {
     }
 
     /// Signs this phone in to `server` with the token the server let in
-    /// (`access`, `grant`: no other is asked for) and saves the
-    /// connection, not opened: the model's `enter`, and an invite's
-    /// Connecting after it asked. A server that wants the member's
-    /// profile first pushes Create your profile over `controller`, which
-    /// saves their name and any picture; then the server is saved.
-    /// `from` is the screen the person is then on (the profile, or
-    /// `controller`). Back on the profile throws `NameNeeded`; a failure
-    /// after the name was saved goes back to `controller` to say so.
+    /// (no other is asked for) and saves the connection, not opened: the
+    /// model's `enter`, and an invite's `join`. A server that wants the
+    /// member's profile first pushes Create your profile over
+    /// `controller`, which saves their name and any picture; then the
+    /// server is saved. `from` is the screen the person is then on. Back
+    /// on the profile throws `NameNeeded`; a failure after the name was
+    /// saved goes back to `controller` to say so.
     ///
     /// The connection is the member's the token names: one already on
     /// this phone is used again only when it is to this server as that
     /// member (`AgentConnections.addServer`), so another person's saved
     /// session there, or a signed-out one, is never opened in its place.
-    ///
-    /// Each request has its time limit (`inTime`), the profile's name and
-    /// picture too, so Continue never spins (and holds Back) without end.
-    /// The person is never hurried: `clock`, the model's limit for the
-    /// whole `enter`, is stopped while Create your profile waits for them
-    /// and started again when Continue saves. `asking` hears the profile
-    /// as it is pushed.
-    ///
-    /// `mayAct` says whether what this is for may act now, asked after
-    /// every wait and right before each request, the profile's push (at
-    /// the push itself, after its keyboard's wait) and the store: true, go
-    /// on; false, something covers it, and it waits for that to go; a
-    /// throw, nobody waits for it any more, and it does nothing more.
-    /// `store` saves the connection (`AccountController.addServer`, not
-    /// opened), with the check it is to make right before it stores.
-    ///
-    /// What the server is to be told as it lands (joined here and from
-    /// where, its name, its profile made here, a picture that didn't
-    /// upload) is handed back (`Landing`), for the caller to `record` once
-    /// the sign-in is taken: an invite's at once, the connect flow's only
-    /// when the model takes `enter`'s answer.
     static func enter(_ server: CloudServer, access: OAuthAccess, grant: OAuthGrant, context: AppContext, on controller: UIViewController,
-                      makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }, clock: CloudFlowClock? = nil,
-                      asking: ((CloudProfileViewController) -> Void)? = nil,
-                      mayAct: @escaping @MainActor @Sendable () throws -> Bool = { true },
-                      store: (@MainActor (ServerSignInFlow.SignedIn) async throws -> (id: String, added: Bool))? = nil) async throws -> (id: String, added: Bool, from: UIViewController, landing: Landing) {
+                      makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, added: Bool, from: UIViewController) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
-        let accounts = context.account
-        let proceed: @MainActor @Sendable () async throws -> Void = { while try !mayAct() { try await Task.sleep(for: .milliseconds(50)) } }
-        let store: @MainActor (ServerSignInFlow.SignedIn) async throws -> (id: String, added: Bool) = store ?? { signedIn in try await inTime(handle) { try await accounts.addServer(signedIn, open: false) } }
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
-        try await proceed()
+        OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
         // This member new to the phone, the server there under another account
         // or not: a join, which ends where the server lands it (`OnboardingFlow.joined`),
         // and whose onboarding's Exit goes back to what was open (`cameFrom`).
-        var landing = Landing(title: (server.title, signedIn.origin.value))
         let connections = context.account.agentConnections
         let member = signedIn.record.userId
         if member == nil || !connections.accounts.contains(where: { $0.server == signedIn.origin.value && connections.userId(for: $0.id) == member }) {
-            landing.joined = (signedIn.origin.value, context.account.showsAgentConnections ? connections.activeID.map { .connection($0) } ?? .nothing : .nothing)
+            OnboardingFlow.joined.insert(signedIn.origin.value)
+            OnboardingFlow.cameFrom[signedIn.origin.value] = context.account.showsAgentConnections ? connections.activeID.map { .connection($0) } ?? .nothing : .nothing
         }
+        let accounts = context.account
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
         guard signedIn.needsProfile else {
             await flow.readOnboarding(for: signedIn)
-            try await proceed()
-            let (id, added) = try await store(signedIn)
-            return (id, added, controller, landing)
+            let (id, added) = try await inTime(handle) { try await accounts.addServer(signedIn, open: false) }
+            return (id, added, controller)
         }
         guard isShown(controller), let navigation = controller.navigationController else { throw NameNeeded() }
         let suggested = await flow.suggestedName(for: signedIn)
-        // Nobody may wait for it any more (its limit passed while the name was read).
-        try await proceed()
         guard isShown(controller) else { throw NameNeeded() }
         let saved = Saved()
         let screen = CloudProfileViewController(
             context: context, handle: server.title, prefill: appleName ?? suggested, seed: server.name
         ) { name, photo in
-            // Continue: the person has answered, and the save is the flow's own time.
-            clock?.start()
-            do {
-                try await proceed()
-                let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
-                saved.signedIn = named
-                guard let photo else { return true }
-                try await proceed()
-                return (try? await inTime(handle) { try await flow.saveProfilePhoto(photo, for: named) }) != nil
-            } catch {
-                // Back to the person, who is told why.
-                clock?.stop()
-                throw error
-            }
+            let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
+            saved.signedIn = named
+            OnboardingFlow.profiled.insert(named.origin.value)
+            guard let photo else { return true }
+            return (try? await inTime(handle) { try await flow.saveProfilePhoto(photo, for: named) }) != nil
         }
         return try await withCheckedThrowingContinuation { continuation in
-            // Answered once, whatever comes after: the screen dismissed while it saved, then the save.
-            let resume: @MainActor (Result<(id: String, added: Bool, from: UIViewController, landing: Landing), any Error>) -> Void = { result in
+            // Answered once: put away while it saved, the save that follows says nothing more.
+            let resume = { (result: Result<(id: String, added: Bool, from: UIViewController), any Error>) in
                 guard !saved.resumed else { return }
                 saved.resumed = true
                 continuation.resume(with: result)
@@ -521,86 +416,22 @@ enum CloudScreens {
             screen.finished = { photoSaved in
                 guard let photoSaved, let named = saved.signedIn else { return resume(.failure(NameNeeded())) }
                 appleName = nil
-                var landed = landing
-                landed.profiled = named.origin.value
-                landed.photoFailed = !photoSaved
+                if !photoSaved { photoNotePending = true }
                 do {
-                    try await proceed()
                     await flow.readOnboarding(for: named)
-                    try await proceed()
-                    let (id, added) = try await store(named)
-                    resume(.success((id, added, screen, landed)))
-                    await opened(id, over: screen, accounts: accounts)
+                    let (id, added) = try await inTime(handle) { try await accounts.addServer(named, open: false) }
+                    resume(.success((id, added, screen)))
+                    for _ in 0..<200 where isShown(screen) && accounts.agentConnections.activeID != id { try? await Task.sleep(for: .milliseconds(25)) }
                 } catch {
                     if navigation.viewControllers.contains(controller) { navigation.popToViewController(controller, animated: true) }
                     resume(.failure(error))
                 }
             }
-            // The push itself, once its keyboard is on its way: asked
-            // again there, as it may have waited. Covered then, it goes
-            // once the cover has.
-            let push: @MainActor (UINavigationController) -> Void = { navigation in
-                do {
-                    guard isShown(controller) else { throw NameNeeded() }
-                    guard try mayAct() else {
-                        Task { @MainActor in
-                            do {
-                                try await proceed()
-                                guard isShown(controller) else { throw NameNeeded() }
-                                navigation.pushViewController(screen, animated: true)
-                            } catch {
-                                resume(.failure(error))
-                            }
-                        }
-                        return
-                    }
-                    navigation.pushViewController(screen, animated: true)
-                } catch {
-                    resume(.failure(error))
-                }
-            }
-            // Waiting on the person: the flow's limit stands still.
-            clock?.stop()
-            asking?(screen)
-            pushTyping(screen, on: navigation, show: { push($0) })
+            pushTyping(screen, on: navigation)
         }
     }
 
-    /// What a server signed in to tells its onboarding as it lands
-    /// (`OnboardingFlow`): joined on this phone, and what was open then
-    /// (where Exit goes back to); its profile made as it was joined; a
-    /// picture that didn't upload, said once the person has landed.
-    /// Written by `record` once the sign-in is taken, never before.
-    struct Landing {
-        /// The server's name, by its address: what a restart shows of it.
-        var title: (title: String, server: String)?
-        var joined: (server: String, cameFrom: OnboardingFlow.CameFrom)?
-        var profiled: String?
-        var photoFailed = false
-
-        @MainActor func record() {
-            if let title { OnboardingCache.keepTitle(title.title, for: title.server) }
-            if let joined {
-                OnboardingFlow.joined.insert(joined.server)
-                OnboardingFlow.cameFrom[joined.server] = joined.cameFrom
-            }
-            if let profiled { OnboardingFlow.profiled.insert(profiled) }
-            if photoFailed { photoNotePending = true }
-        }
-    }
-
-    /// Create your profile's Continue spins on from the name saved until
-    /// the server it saved is open over it (the model's `open`, an
-    /// invite's `join`), or the step has left the screen: this waits for
-    /// that, never without end.
-    private static func opened(_ id: String, over screen: UIViewController, accounts: AccountController) async {
-        for _ in 0..<200 where isShown(screen) && accounts.agentConnections.activeID != id {
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-    }
-
-    /// What Create your profile saved, read once it is done, and whether
-    /// the sign-in has been answered.
+    /// What Create your profile saved, read once it is done.
     private final class Saved: @unchecked Sendable {
         var signedIn: ServerSignInFlow.SignedIn?
         var resumed = false
@@ -608,29 +439,17 @@ enum CloudScreens {
 
     /// An invite's server, joined: asked whether the account may use it
     /// with a token from the accounts API (no browser), signed in to with
-    /// that token, saved and opened (`enter`, `open`), the flow ending
-    /// over it. One that isn't open to the account yet, waitlisted or
-    /// banned, throws `Unavailable` and nothing is signed in; the caller
-    /// shows its screen (`CloudServerAccessViewController`).
-    ///
-    /// When `controller` has left the screen by the time the server
-    /// answers (its flow closed, or another link took its place), the
-    /// server is still kept but nothing opens over what the person is
-    /// looking at now.
-    ///
-    /// The connect flow's own servers don't come through here: the model
-    /// asks, enters and opens them itself (`CloudFlowDriver`).
+    /// that token, saved and opened. One that isn't open to the account
+    /// yet, waitlisted or banned, throws `Unavailable` and nothing is
+    /// signed in; the caller shows its screen. When `controller` has left
+    /// the screen by the time the server answers, the server is still
+    /// kept but nothing opens over what the person is looking at now.
     static func join(_ server: CloudServer, account: CloudAccount, context: AppContext, on controller: UIViewController,
                      makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, added: Bool) {
-        guard server.origin != nil else { throw ServerSignInError.invalidURL }
         let admission = try await inTime(HappyCloud.handle(server.name)) { try await account.admission(to: server) }
-        let (access, grant) = admission.token
         guard admission.access == .active else { throw Unavailable(access: admission.access, server: server) }
-        let entered = try await enter(server, access: access, grant: grant, context: context, on: controller, makeFlow: makeFlow)
-        // An invite's sign-in is taken as it is made: its Connecting is outside the model.
-        entered.landing.record()
-        guard isCurrent(entered.from) else { return (entered.id, entered.added) }
-        try await open(entered.id, context: context, from: entered.from)
+        let entered = try await enter(server, access: admission.token.0, grant: admission.token.1, context: context, on: controller, makeFlow: makeFlow)
+        if isCurrent(entered.from) { try await open(entered.id, context: context, from: entered.from) }
         return (entered.id, entered.added)
     }
 
@@ -694,23 +513,6 @@ enum CloudScreens {
     }
 }
 
-/// One thing outside the flow over its screen (`CloudScreens.cover`),
-/// until it lets go: once, however often it is told. The last to let go
-/// gives the flow what it held, at once.
-@MainActor
-final class CloudCover {
-    private var held = true
-
-    fileprivate init() {}
-
-    func release() {
-        guard held else { return }
-        held = false
-        CloudScreens.covers -= 1
-        CloudScreens.uncovered()
-    }
-}
-
 /// The gradient, under a bar that shows it through, for every Cloud screen.
 @MainActor
 class CloudFullscreenViewController: UIViewController {
@@ -720,9 +522,7 @@ class CloudFullscreenViewController: UIViewController {
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
     /// The kept connection the step is about, if any.
     var onboardingConnection: String? { nil }
-    /// The connect flow this screen is one of (`CloudFlowDriver`): it
-    /// draws the screen and hears its taps. Nil for a step outside the
-    /// model (an invite, a sign-in step, Create your profile).
+    /// The connect flow this screen is one of; nil for a step outside it.
     weak var driver: CloudFlowDriver?
 
     override func viewDidLoad() {
@@ -751,26 +551,12 @@ class CloudFullscreenViewController: UIViewController {
         driver?.appeared(self)
     }
 
-    /// Popped (Back, the edge swipe): the flow hears it as the pop begins,
-    /// as it hears every tap, so nothing it then answers lands on the
-    /// screen going. An edge swipe is Back once the finger lets go and it
-    /// goes on; one let go of halfway, which comes back, is none.
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        guard isMovingFromParent else { return }
-        guard let coordinator = transitionCoordinator, coordinator.isInteractive else { return CloudScreens.left(self) }
-        coordinator.notifyWhenInteractionChanges { [weak self] context in
-            guard let self, !context.isCancelled else { return }
-            CloudScreens.left(self)
-        }
-    }
-
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         toast.hide(animated: false)
         Analytics.shared.onboardingStepLeft(self)
-        // Gone from its stack some other way (swapped whole for a new home, a link): the flow hears that too.
-        CloudScreens.left(self)
+        // Popped (Back, a finished edge swipe) or swapped away: the flow hears it.
+        driver?.left(self)
     }
 
     /// Errors and warnings overlay the screen, without participating in its layout.
@@ -1098,10 +884,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 
 /// One Happy Cloud step after the welcome: the gradient, optional art, a
 /// title, a line under it, what the step holds, and its actions at the
-/// bottom (`CloudStageLayout`). The connect flow's own steps are drawn by
-/// it and tell it their taps (`driver`); Back on one is told to it too. A
-/// step outside it that signs the account out on Back (an invite's
-/// Connecting with no list under it) sets `signsOutOnBack`.
+/// bottom (`CloudStageLayout`). Steps that sign the account out on Back set
+/// `signsOutOnBack`.
 ///
 /// Nothing on a step moves but for the keyboard:
 /// - what went wrong and can be tried again (a wrong code, no network) is
@@ -1127,8 +911,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 ///   nothing.
 class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
     let context: AppContext
-    /// The flow it was made in (`CloudScreens.flow`), for a step outside
-    /// the model (`CloudScreens.isCurrent`).
+    /// The flow it was made in (`CloudScreens.flow`).
     let flow = CloudScreens.flow
     let scroll: UIScrollView = CloudStageScroll()
     let art: StateSceneView?
@@ -1183,8 +966,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// Back (or the edge swipe) to the step before signs the account out:
     /// an invite's Connecting with no list under it. Only Back: giving
     /// way to the next step, or the flow ending over the server, keeps
-    /// it. The connect flow's own screens never set it: their Back is the
-    /// flow's (`CloudFlowDriver.left`).
+    /// it.
     var signsOutOnBack = false
     /// The screen under this one when it last came in, which Back returns to.
     private weak var under: UIViewController?
@@ -1369,13 +1151,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // Back leaves the screen under this one on top; a step replacing
         // this one, or the coordinator's new home, doesn't.
         guard signsOutOnBack, isMovingFromParent, let under, navigationController?.topViewController === under else { return }
-        // Only once Back has really gone back: an edge swipe let go of
-        // halfway stays. Only the sign-in this step had: another begun
-        // meanwhile isn't this Back's.
-        let account = CloudScreens.account
+        // Only once Back has really gone back: an edge swipe let go of halfway stays.
         if let coordinator = transitionCoordinator {
             coordinator.animate(alongsideTransition: nil) { context in
-                if !context.isCancelled, CloudScreens.account === account { CloudScreens.account = nil }
+                if !context.isCancelled { CloudScreens.account = nil }
             }
         } else {
             CloudScreens.account = nil
@@ -2207,29 +1986,19 @@ final class CloudServersViewController: CloudStageViewController {
         relayout()
     }
 
-    /// The app's scanner; its ⋯ takes a pasted link instead. It covers
-    /// the list from the moment it is asked for until what it read has
-    /// gone where it goes (an invite pushed over the list), or it is
-    /// closed: the scanner is gone before its code comes back, and the
-    /// list must not move in between (`CloudScreens.cover`).
+    /// The app's scanner; its ⋯ takes a pasted link instead.
     private func scanCode() {
         Analytics.shared.onboardingStepViewed(.pair)
         let paste = ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak self] in self?.pasteLink() }
-        let cover = CloudScreens.cover()
         Task { [weak self] in
-            defer { cover.release() }
             guard let self else { return }
             await HappyScan.scan(intent: .addAccount, context: context, on: self, otherWays: [paste], invite: { [weak self] in self?.openInvite($0) })
         }
     }
 
-    /// A link, pasted: an invite's or any other code's. Covers the list
-    /// as the scanner does, from its prompt until the link has gone where
-    /// it goes.
+    /// A link, pasted: an invite's or any other code's.
     private func pasteLink() {
-        let cover = CloudScreens.cover()
         Task { [weak self] in
-            defer { cover.release() }
             guard let self else { return }
             // As Enter link's (`AccountAdding.enterLink`).
             let under = Analytics.shared.onboardingStepArrival(self)
@@ -2252,11 +2021,9 @@ final class CloudServersViewController: CloudStageViewController {
     }
 
     /// The invite over the list, signed in as the list is, so it offers
-    /// Join: a step of its own, outside the flow, over the screen the
-    /// scanner was opened from. A scan that comes back once the list is
-    /// no longer in front (the flow went on, or away) opens nothing.
+    /// Join.
     func openInvite(_ link: CloudInviteLink) {
-        guard CloudScreens.isCurrent(self), navigationController?.topViewController === self else { return }
+        guard CloudScreens.isCurrent(self) else { return }
         warn(nil)
         CloudScreens.pendingJoin = nil
         navigationController?.pushViewController(CloudInviteViewController(context: context, link: link), animated: true)
@@ -2420,11 +2187,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             do {
                 if let availability { answer = .success(try await availability(name)) }
                 else if let account { answer = .success(try await account.availability(name)) }
-                // Nobody to ask: nothing said, never "checking" with nothing asked.
-                else {
-                    self?.say("")
-                    return
-                }
+                else { throw CloudAccountError.signInRequired }
             } catch { answer = .failure(error) }
             guard !Task.isCancelled, let self, self.name == name else { return }
             switch answer {
@@ -2435,7 +2198,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             // The session ended: the flow's sign-in, which says so.
             case .failure(CloudAccountError.signInRequired):
                 say("")
-                driver?.sessionEnded(under: account)
+                driver?.send(.sessionEnded)
             case .failure(let error): say(Strings.HappyCloud.failure(error), problem: true)
             }
         }
@@ -2493,7 +2256,7 @@ final class CloudConnectingViewController: CloudStageViewController {
     private let startsAtOnce: Bool
     private let spinner = UIActivityIndicatorView(style: .large)
     /// How an invite's server is signed in to: the cloud's own; a test's stand-in.
-    var makeFlow: (String) throws -> ServerSignInFlow = CloudScreens.inviteFlow
+    var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
     private var started = false
     private var problem: String?
     /// Back to servers is offered with a failure: there is a list under it.
@@ -2641,12 +2404,8 @@ enum CloudBrowser {
 /// own (Set Up, Connected).
 final class CloudServerRow: UIView {
     /// `opens`: a chevron in the button's place, the whole row its action
-    /// (Your servers, onboarding's AI rows); `opening`: that action
-    /// running, the chevron kept and a spinner in its place only once it
-    /// has run `spinnerDelay`, so a quick open shows nothing.
-    enum State { case join, joining, joined, opens, opening }
-
-    static let spinnerDelay: Duration = .milliseconds(350)
+    /// (Your servers, onboarding's AI rows).
+    enum State { case join, joined, opens }
 
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let picture = UIImageView()
@@ -2656,9 +2415,6 @@ final class CloudServerRow: UIView {
     let join: RoundButton
     private let joined = UIButton(type: .system)
     let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
-    let spinner = UIActivityIndicatorView(style: .medium)
-    /// `opening`'s wait before the spinner shows.
-    private var spinning: Task<Void, Never>?
     private var tap: UITapGestureRecognizer?
     /// The whole row's action: a tap anywhere on it, and VoiceOver's
     /// activate (it is one button then).
@@ -2672,21 +2428,7 @@ final class CloudServerRow: UIView {
             accessibilityTraits = .button
         }
     }
-    /// Off: dimmed, and a tap does nothing.
-    var isEnabled = true {
-        didSet {
-            guard isEnabled != oldValue else { return }
-            alpha = isEnabled ? 1 : 0.5
-            accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
-        }
-    }
-
     var state: State = .join {
-        didSet { apply() }
-    }
-    /// Join's spoken name, "Join Acme": the button sets its own label from
-    /// its title whenever it changes, so it is put back after.
-    var joinLabel: String? {
         didSet { apply() }
     }
     /// Room for this many subtitle lines (`CloudServerRowLayout.height`).
@@ -2726,16 +2468,13 @@ final class CloudServerRow: UIView {
         joined.accessibilityLabel = done
         chevron.tintColor = UIColor(Palette.startTextSecondary).withAlphaComponent(0.6)
         chevron.contentMode = .center
-        spinner.color = UIColor(Palette.startTextSecondary)
-        spinner.hidesWhenStopped = true
-        for view in [glass, picture, title, subtitle, join, joined, chevron, spinner] as [UIView] { addSubview(view) }
+        for view in [glass, picture, title, subtitle, join, joined, chevron] as [UIView] { addSubview(view) }
         apply()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     @objc func tapped() {
-        guard isEnabled else { return }
         onTap?()
     }
 
@@ -2751,24 +2490,9 @@ final class CloudServerRow: UIView {
     }
 
     private func apply() {
-        join.isHidden = state != .join && state != .joining
-        join.isLoading = state == .joining
-        if let joinLabel { join.accessibilityLabel = joinLabel }
+        join.isHidden = state != .join
         joined.isHidden = state != .joined
-        if state != .opening {
-            spinning?.cancel()
-            spinning = nil
-            spinner.stopAnimating()
-        } else if spinning == nil, !spinner.isAnimating {
-            spinning = Task { [weak self] in
-                try? await Task.sleep(for: Self.spinnerDelay)
-                guard let self, !Task.isCancelled else { return }
-                spinning = nil
-                spinner.startAnimating()
-                chevron.isHidden = true
-            }
-        }
-        chevron.isHidden = !(state == .opens || state == .opening && !spinner.isAnimating)
+        chevron.isHidden = state != .opens
         setNeedsLayout()
     }
 
@@ -2778,11 +2502,11 @@ final class CloudServerRow: UIView {
         let natural = ceil(join.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 40)).width) + 2 * RoundButtonMetrics.of(.small).paddingHorizontal
         let buttonSize = switch state {
         case .joined: joined.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 32))
-        case .opens, .opening: CGSize(width: 16, height: 32)
-        case .join, .joining: join.layout(width: compactButton ? natural : 0).size
+        case .opens: CGSize(width: 16, height: 32)
+        case .join: join.layout(width: compactButton ? natural : 0).size
         }
         let button = CGSize(width: buttonSize.width, height: max(32, buttonSize.height))
-        let minButton = compactButton || state == .opens || state == .opening ? 0 : CloudServerRowLayout.Metrics.buttonWidth
+        let minButton = compactButton || state == .opens ? 0 : CloudServerRowLayout.Metrics.buttonWidth
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
         var layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines,
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle, picture: pictureSide)
@@ -2802,8 +2526,6 @@ final class CloudServerRow: UIView {
         join.setLayoutFrame(layout.button)
         joined.setLayoutFrame(layout.button)
         chevron.setLayoutFrame(layout.button)
-        // Centred where the chevron was, a little wider than its room.
-        spinner.setLayoutFrame(layout.button.insetBy(dx: -2, dy: 0))
     }
 }
 
@@ -2892,7 +2614,7 @@ public enum CloudScreensPreview {
         driver.asks = nil
         driver.availability = nil
         driver.connected = nil
-        driver.runner.limits = CloudFlowLimits()
+        driver.runner.limit = .seconds(30)
         CloudScreens.account = screen == "expired" || screen == "invite" ? nil : account
         let welcome = CloudWelcomeViewController(context: context, expired: screen == "expired")
         welcome.http = http
@@ -2951,7 +2673,7 @@ public enum CloudScreensPreview {
             // Live: it asks at once, through `http` (a server that never answers shows the timeout).
             lists(list)
             if screen == "connecting" {
-                driver.runner.limits.ask = nil
+                driver.runner.limit = nil
                 driver.asks = { _ in
                     try? await Task.sleep(for: .seconds(3600))
                     return CloudFlowAnswer(.failed)
