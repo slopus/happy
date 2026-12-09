@@ -90,8 +90,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
 
-    /// The name check's stand-in (a preview's, a test's); the account's otherwise.
-    var availability: ((String) async throws -> CloudAccount.Availability)?
     /// Whether the phone has a connection it can use (`hasUsableConnection`).
     var connected: (() -> Bool)?
 
@@ -233,29 +231,16 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let valid = Self.isValid(name)
         check = valid ? .checking : .typing
         say()
-        checking = Task { [weak self, availability, account = CloudScreens.account] in
-            try? await Task.sleep(for: CloudScreens.nameCheckDelay)
-            guard !Task.isCancelled else { return }
+        checking = Task { [weak self] in
             guard valid else {
+                try? await Task.sleep(for: CloudScreens.nameCheckDelay)
+                guard !Task.isCancelled else { return }
                 self?.check = nil
                 self?.say()
                 return
             }
-            let answer: Result<CloudAccount.Availability, any Error>
-            do {
-                if let availability { answer = .success(try await availability(name)) }
-                else if let account { answer = .success(try await account.availability(name)) }
-                else { throw CloudAccountError.signInRequired }
-            } catch { answer = .failure(error) }
-            guard !Task.isCancelled, let self, self.handle == name else { return }
-            switch answer {
-            case .success(let availability): check = .answered(availability)
-            // The session ended: the flow's sign-in, which says so.
-            case .failure(CloudAccountError.signInRequired):
-                driver?.send(.sessionEnded)
-                return
-            case .failure: check = .failed
-            }
+            guard let self, let answer = await CloudScreens.check(name, on: self), self.handle == name else { return }
+            check = (try? answer.get()).map { .answered($0) } ?? .failed
             say()
         }
     }

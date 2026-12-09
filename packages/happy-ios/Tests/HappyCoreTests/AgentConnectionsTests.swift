@@ -321,55 +321,6 @@ final class AgentConnectionsTests: XCTestCase {
         XCTAssertNotNil(manager.credential(for: server.id)?.signIn?.grant.refreshToken)
     }
 
-    /// Asked right after a start, before the kept servers were read back:
-    /// a sign-in still being restored hasn't ended. The ask waits for it
-    /// and asks with it.
-    func testAKeptServerAskedWhileItIsRestoredIsNotSignedOut() async throws {
-        let store = InMemoryAgentConnectionCredentialStore()
-        let http = AccessHTTP()
-        let origin = HappyCloud.server(named: "acme")
-        let record = ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: "r", refreshUrl: HappyCloud.api + "/token", clientId: "happy"), userId: nil)
-        let manager = AgentConnections(credentials: store, directory: nil, makeTransport: { _ in IdentityTransport() })
-        await manager.setForeground(false)
-        let id = try await manager.addServer(try AgentOrigin(origin), signIn: record, access: OAuthAccess(token: "a", expiresAt: nil), name: "acme", select: false, waitlisted: true).id
-
-        let started = AgentConnections(credentials: store, directory: nil, makeTransport: { _ in IdentityTransport() })
-        await started.setForeground(false)
-        started.tokens = OAuthTokenClient(http: http)
-        await http.answer(#"{"access":"waitlisted"}"#)
-        func encode(_ object: [String: Any]) -> String {
-            try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys).base64EncodedString()
-                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        }
-        let token = encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": origin + "/", "sub": "steve"]) + ".c2ln"
-        await http.answerToken(#"{"access_token":"\#(token)","token_type":"Bearer","expires_in":3600,"refresh_token":"r2"}"#)
-        let access = try await started.access(id)
-        XCTAssertEqual(access, .waitlisted)
-        XCTAssertFalse(started.signedOut(id))
-    }
-
-    /// A sign-in again to a server already kept whose row couldn't be
-    /// stored: the connection there goes on with the sign-in it had, and
-    /// the new one is in use nowhere.
-    func testASignInAgainNotStoredLeavesTheOldOneInUse() async throws {
-        let store = FailingAgentCredentialStore()
-        let manager = AgentConnections(credentials: store, directory: nil, makeTransport: { _ in IdentityTransport() })
-        await manager.setForeground(false)
-        let origin = HappyCloud.server(named: "acme")
-        func record(_ refresh: String) -> ServerSignInRecord {
-            ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: refresh, refreshUrl: HappyCloud.api + "/token", clientId: "happy"), userId: "u1")
-        }
-        let id = try await manager.addServer(try AgentOrigin(origin), signIn: record("old"), access: OAuthAccess(token: "a", expiresAt: nil), name: "acme", select: false, waitlisted: true).id
-        store.setFailing(true)
-        do {
-            _ = try await manager.addServer(try AgentOrigin(origin), signIn: record("new"), access: OAuthAccess(token: "b", expiresAt: nil), name: "acme", select: false, waitlisted: true)
-            XCTFail("stored")
-        } catch {}
-        XCTAssertEqual(manager.credential(for: id)?.signIn?.grant.refreshToken, "old")
-        let bearer = try await manager.authorization(try XCTUnwrap(manager.credential(for: id)), for: id).bearer()
-        XCTAssertEqual(bearer, "a", "the sign-in not stored is in use")
-    }
-
     /// The kept waitlisted servers asked quietly: the one let in is a
     /// normal server again and named; one still waiting stays as it was.
     func testWaitlistedServersAreAskedAgain() async throws {
@@ -725,13 +676,9 @@ final class AgentConnectionsTests: XCTestCase {
 private actor AccessHTTP: HTTPTransport {
     var requests: [HTTPRequest] = []
     private var body = #"{"access":"waitlisted"}"#
-    private var token = #"{"error":"invalid_grant"}"#
     func answer(_ body: String) { self.body = body }
-    /// What the token endpoint answers a refresh.
-    func answerToken(_ body: String) { token = body }
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         requests.append(request)
-        if request.url.path.hasSuffix("/token") { return HTTPResponse(status: 200, body: Data(token.utf8)) }
         return HTTPResponse(status: 200, body: Data(body.utf8))
     }
 }

@@ -87,7 +87,7 @@ enum AccountAdding {
         let close = { [weak navigation] in
             context.account.cancelAddingAccount()
             // The connect flow in it is over with it.
-            if let navigation { CloudScreens.closing(navigation) }
+            if let navigation { CloudScreens.driver(for: context).leaving(navigation) }
             navigation?.dismiss(animated: true)
         }
         // The first screen has no bar: Close is its own, on ?'s row.
