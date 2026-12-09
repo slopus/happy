@@ -171,7 +171,9 @@ data class ModeCatalog(
          * (onboarding contract §1), not `/v0/config`'s vendors: each of
          * [connections] is an account whose id goes out as the mode's
          * `providerId` exactly, with the models it lists as the computer
-         * defines them. One that can't serve now is listed switched off.
+         * defines them. One that can't serve now is listed switched off. The
+         * team's own endpoints are not connections: [catalog]'s entries for
+         * them follow, under their own ids.
          */
         fun withConnections(catalog: ModeCatalog, connections: List<com.slopus.happy.agent.CloudConnection>): ModeCatalog {
             val providers = connections.map { connection ->
@@ -188,8 +190,16 @@ data class ModeCatalog(
                     },
                 )
             }
-            return catalog.copy(models = providers.filter { it.enabled }.flatMap { it.models }, providers = providers)
+            val ids = providers.map { it.id }.toSet()
+            val endpoints = catalog.providers.filter {
+                it.type in ENDPOINT_TYPES && it.id !in ids && !it.id.startsWith("operator:")
+            }
+            val all = providers + endpoints
+            return catalog.copy(models = all.filter { it.enabled }.flatMap { it.models }, providers = all)
         }
+
+        /** The provider types of an endpoint a team defined itself, which is not a connection. */
+        private val ENDPOINT_TYPES = setOf("openai_compatible", "anthropic_compatible")
 
         /** The service a provider type names ("Claude", "Codex"), titled when unknown. */
         fun providerName(type: String): String = when (type) {
