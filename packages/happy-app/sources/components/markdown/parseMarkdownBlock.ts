@@ -14,8 +14,8 @@ import {
 
 const OTA_BLOCK_CLOSE = '</happy-ota-preview>';
 const BLOCKQUOTE_LINE = /^ {0,3}> ?([^\r]*)\r?$/;
-// Aligned with GitHub/T3 Code alert markers: case-insensitive and must occupy the line alone.
-const GITHUB_ALERT_MARKER = /^ {0,3}\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i;
+// Accept marker-only alerts and optional titles separated from the marker by whitespace.
+const ALERT_MARKER = /^ {0,3}\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+(.+?))?[ \t]*$/i;
 const MAX_BLOCKQUOTE_DEPTH = 8;
 
 // Split a pipe-delimited table row into cells, stripping only the leading/trailing
@@ -157,13 +157,14 @@ export function parseMarkdownBlock(markdown: string, depth = 0): MarkdownBlock[]
                 index++;
             }
             const firstNonEmptyIndex = innerLines.findIndex(item => item.trim().length > 0);
-            const alertMatch = firstNonEmptyIndex >= 0 ? GITHUB_ALERT_MARKER.exec(innerLines[firstNonEmptyIndex]) : null;
+            const alertMatch = firstNonEmptyIndex >= 0 ? ALERT_MARKER.exec(innerLines[firstNonEmptyIndex]) : null;
             const alert = alertMatch ? (alertMatch[1].toLowerCase() as MarkdownAlertKind) : undefined;
+            const alertTitle = alertMatch?.[2]?.trim();
             const bodyLines = alert ? innerLines.slice(firstNonEmptyIndex + 1) : innerLines;
             const innerBlocks = parseMarkdownBlock(bodyLines.join('\n'), depth + 1);
             if (alert || innerBlocks.length > 0) {
                 blocks.push(alert
-                    ? { type: 'blockquote', alert, blocks: innerBlocks }
+                    ? { type: 'blockquote', alert, ...(alertTitle ? { alertTitle: parseMarkdownSpans(alertTitle, false) } : {}), blocks: innerBlocks }
                     : { type: 'blockquote', blocks: innerBlocks });
             }
             continue outer;

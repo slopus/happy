@@ -14,6 +14,7 @@ export type MarkdownBlock = { type: 'session-link'; link: import('@/utils/sessio
 } | {
     type: 'blockquote'
     alert?: MarkdownAlertKind
+    alertTitle?: MarkdownSpan[]
     blocks: MarkdownBlock[]
 } | {
     type: 'list',

@@ -411,6 +411,32 @@ describe('MarkdownView typography scope', () => {
         expect(textNode(renderer, 'Note line 1\nNote line 2')).toBeDefined();
     });
 
+    it.each(['default', 'foldedPrompt'] as const)('renders a titled warning with a themed header in %s messages', variant => {
+        act(() => {
+            renderer = TestRenderer.create(<MarkdownView
+                markdown={'> [!warning] 买双 ISP 唯一要避的坑\n> 正文包含 **独享** 和 `IP`。'}
+                typography="chatMono"
+                variant={variant}
+                readOnly
+            />);
+        });
+
+        const container = renderer.root.findByProps({ testID: 'markdown-alert-warning' });
+        const header = container.findByProps({ testID: 'markdown-alert-header-warning' });
+        expect(header.findByType('Ionicons').props.name).toBe('warning-outline');
+        const title = textNode(renderer, '买双 ISP 唯一要避的坑');
+        expect(title).toBeDefined();
+        expect(flattenStyle(title.props.style)).toMatchObject({
+            color: 'theme.markdown.alerts.warning.title',
+            fontFamily: 'MapleMonoNL-SemiBold',
+        });
+        expect(textNode(renderer, 'markdown.alertWarning')).toBeUndefined();
+        expect(textNode(renderer, '[!warning]')).toBeUndefined();
+        expect(textNode(renderer, '正文包含 ')).toBeDefined();
+        expect(textNode(renderer, '独享')).toBeDefined();
+        expect(textNode(renderer, 'IP')).toBeDefined();
+    });
+
     it('renders <br> inside table cells as line breaks without literal tags', () => {
         const md = [
             '| 方案 | 价格 |',

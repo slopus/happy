@@ -135,12 +135,14 @@ export const MarkdownView = React.memo((props: {
                     return (
                         <RenderBlockquoteBlock
                             alert={block.alert}
+                            title={block.alertTitle}
                             hasChildren={block.blocks.length > 0}
                             key={index}
                             first={first}
                             last={last}
                             nested={nested}
                             selectable={selectable}
+                            onLinkPress={handleLinkPress}
                             variant={variant}
                         >
                             {renderBlockList(block.blocks, true, `${keyPrefix}q${index}:`)}
@@ -241,12 +243,14 @@ const MARKDOWN_ALERT_META: Record<MarkdownAlertKind, {
 
 function RenderBlockquoteBlock(props: {
     alert?: MarkdownAlertKind;
+    title?: MarkdownSpan[];
     hasChildren: boolean;
     children: React.ReactNode;
     first: boolean;
     last: boolean;
     nested?: boolean;
     selectable: boolean;
+    onLinkPress: (url: string) => void;
     variant: MarkdownViewVariant;
 }) {
     const { theme } = useUnistyles();
@@ -255,6 +259,12 @@ function RenderBlockquoteBlock(props: {
     const alertMeta = props.alert ? MARKDOWN_ALERT_META[props.alert] : undefined;
     const alertColors = props.alert ? theme.colors.markdown.alerts[props.alert] : undefined;
     const borderColor = alertColors ? alertColors.border : theme.colors.markdown.blockquoteBorder;
+    const titleStyle = [
+        style.alertTitle,
+        foldedPrompt && style.foldedAlertTitle,
+        typography.strong,
+        alertColors && { color: alertColors.title },
+    ];
 
     return (
         <View
@@ -288,14 +298,11 @@ function RenderBlockquoteBlock(props: {
                     />
                     <Text
                         selectable={props.selectable}
-                        style={[
-                            style.alertTitle,
-                            foldedPrompt && style.foldedAlertTitle,
-                            typography.strong,
-                            { color: alertColors.title },
-                        ]}
+                        style={titleStyle}
                     >
-                        {t(alertMeta.labelKey)}
+                        {props.title?.length
+                            ? <RenderSpans spans={props.title} baseStyle={titleStyle} selectable={props.selectable} onLinkPress={props.onLinkPress} variant={props.variant} />
+                            : t(alertMeta.labelKey)}
                     </Text>
                 </View>
             )}
@@ -1060,6 +1067,8 @@ const style = StyleSheet.create((theme) => ({
         ...Typography.default('semiBold'),
         fontSize: 14,
         lineHeight: 20,
+        flexShrink: 1,
+        minWidth: 0,
     },
     foldedAlertTitle: {
         ...Typography.mono('semiBold'),

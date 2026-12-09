@@ -306,21 +306,51 @@ describe('parseMarkdownBlock - blockquotes and GitHub alerts', () => {
         ]);
     });
 
-    it('leaves a quote as an ordinary blockquote when text shares the marker line', () => {
-        expect(parseMarkdown('> [!NOTE] an ordinary quote')).toEqual([
+    it.each([
+        ['note', 'note'],
+        ['TIP', 'tip'],
+        ['Important', 'important'],
+        ['warning', 'warning'],
+        ['CAUTION', 'caution'],
+    ] as const)('parses a custom title after the %s marker without leaking it into the body', (marker, kind) => {
+        expect(parseMarkdown(`> [!${marker}] 买双 ISP 唯一要避的坑\r\n> 正文说明。`)).toEqual([
             {
                 type: 'blockquote',
-                blocks: [
-                    {
-                        type: 'text',
-                        content: [
-                            { styles: [], text: '[!NOTE]', url: null },
-                            { styles: [], text: ' an ordinary quote', url: null },
-                        ],
-                    },
-                ],
+                alert: kind,
+                alertTitle: spans('买双 ISP 唯一要避的坑'),
+                blocks: [{ type: 'text', content: spans('正文说明。') }],
             },
         ]);
+    });
+
+    it('preserves formatted titles and keeps following Markdown blocks inside the callout', () => {
+        const [quote] = parseReadOnlyMarkdown('> [!warning]\t检查 `IP` 与 [说明](https://example.com)  \n>\n> - 保留 **独享**\n> - 固定地址');
+        expect(quote).toMatchObject({
+            type: 'blockquote',
+            alert: 'warning',
+            alertTitle: [
+                { text: '检查 ', styles: [], url: null },
+                { text: 'IP', styles: ['code'], url: null },
+                { text: ' 与 ', styles: [], url: null },
+                { text: '说明', styles: [], url: 'https://example.com' },
+            ],
+            blocks: [{ type: 'list', items: [
+                { depth: 0, spans: [{ text: '保留 ', styles: [], url: null }, { text: '独享', styles: ['bold'], url: null }] },
+                { depth: 0, spans: spans('固定地址') },
+            ] }],
+        });
+        expect(parseMarkdown('> [!warning]   ')).toEqual([
+            { type: 'blockquote', alert: 'warning', blocks: [] },
+        ]);
+    });
+
+    it('keeps unknown, joined, and non-leading markers as literal quoted text', () => {
+        const [unknown] = parseMarkdown('> [!unknown] A title');
+        expect(unknown).not.toHaveProperty('alert');
+        expect(JSON.stringify(unknown)).toContain('[!unknown]');
+        const [nonLeading] = parseMarkdown('> Ordinary quote\n> [!WARNING] A title');
+        expect(nonLeading).not.toHaveProperty('alert');
+        expect(JSON.stringify(nonLeading)).toContain('[!WARNING]');
         expect(parseMarkdown('> [!TIP]**joined**')).toEqual([
             {
                 type: 'blockquote',
