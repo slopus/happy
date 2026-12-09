@@ -567,12 +567,8 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         const sourceId = item.source?.sessionId ?? props.sessionId;
         const sourceMetadata = item.source ? item.source.metadata : props.metadata;
         const readOnly = item.source?.readOnly ?? false;
-        if (item.continuationBoundary && item.handoffEndpoints) return <ContextHandoffDivider endpoints={item.handoffEndpoints}
+        if (item.continuationBoundary) return <ContextHandoffDivider endpoints={item.handoffEndpoints}
             description={(readOnly || item.continuationWaiting) ? t(readOnly ? 'session.continueOld' : 'session.continueWaiting') : undefined} />;
-        if (item.continuationBoundary) return <View testID="session-continuation-boundary" style={{ padding: 20, marginVertical: 12, borderTopWidth: 1, borderColor: theme.colors.divider }}>
-            <Text style={{ color: theme.colors.text, fontWeight: '600' }}>{t('session.continueBoundary')}</Text>
-            {(readOnly || item.continuationWaiting) && <Text style={{ color: theme.colors.textSecondary, marginTop: 6 }}>{t(readOnly ? 'session.continueOld' : 'session.continueWaiting')}</Text>}
-        </View>;
         if (item.type === 'tool-group') {
             return (
                 <ToolGroupView

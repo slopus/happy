@@ -9,14 +9,15 @@ import { useDesktopReadingWidth } from './DesktopReadingWidth';
 import type { ContextHandoffEndpoint } from './continuationTranscript';
 
 export function ContextHandoffDivider({ endpoints, description }: {
-    endpoints: { from: ContextHandoffEndpoint; to: ContextHandoffEndpoint };
+    endpoints?: { from: ContextHandoffEndpoint; to: ContextHandoffEndpoint };
     description?: string;
 }) {
     const { theme } = useUnistyles();
     const readingWidth = useDesktopReadingWidth();
-    const title = t('session.contextHandoff');
+    const title = t(endpoints ? 'session.contextHandoff' : 'session.continueBoundary');
+    const label = endpoints ? `${title} · ${endpoints.from.label} → ${endpoints.to.label}` : title;
     return <View testID="session-continuation-boundary" style={[styles.container, { maxWidth: readingWidth }]}
-        accessible accessibilityLabel={[`${title} · ${endpoints.from.label} → ${endpoints.to.label}`, description].filter(Boolean).join('. ')}>
+        accessible accessibilityLabel={[label, description].filter(Boolean).join('. ')}>
         <View style={styles.row}>
             <View style={styles.line} />
             <View style={styles.content}>
@@ -24,11 +25,11 @@ export function ContextHandoffDivider({ endpoints, description }: {
                     <Octicons name="arrow-switch" size={14} color={theme.colors.textSecondary} />
                     <Text style={styles.title}>{title}</Text>
                 </View>
-                <View style={styles.models}>
+                {endpoints ? <View style={styles.models}>
                     <Endpoint endpoint={endpoints.from} />
                     <Octicons name="arrow-right" size={14} color={theme.colors.textSecondary} style={styles.arrow} />
                     <Endpoint endpoint={endpoints.to} />
-                </View>
+                </View> : null}
             </View>
             <View style={styles.line} />
         </View>
