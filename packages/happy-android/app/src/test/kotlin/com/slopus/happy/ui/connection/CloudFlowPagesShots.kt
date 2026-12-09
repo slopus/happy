@@ -294,7 +294,7 @@ class CloudFlowPagesShots {
     @Test
     fun aKeptWaitlistedServersPageOverHomeIsTheFlowsAndItsCloseLeaves() {
         app()
-        val kept = CloudServer(id = "", name = "gamma", url = "https://gamma.$base")
+        val kept = CloudServer(id = "", name = "gamma", url = "https://gamma.$base", connection = "kept")
         act { nav.navigate(CloudWaitlistRoute("kept", closes = true)) { launchSingleTop = true } }
         assertEquals(Screen.Reserved<CloudServer, com.slopus.happy.connection.CloudMe?>(null, kept, 0), screen)
         assertEquals(listOf("ask gamma"), net.log)
@@ -307,5 +307,27 @@ class CloudFlowPagesShots {
         // Its late answer opens nothing.
         act { net.answer("ask gamma", Result.Admitted(Access.Active, CloudFlowFixtures.pass(kept = "kept"))) }
         assertTrue(net.entered.isEmpty() && net.opened.isEmpty())
+    }
+    /**
+     * Finding 6: a kept server's own waitlist page says the email it was
+     * kept with, never the phone's last sign-in, which may be another
+     * account's; kept with none, it says none.
+     */
+    @Test
+    fun aKeptServersPageSaysTheEmailItWasKeptWith() {
+        fun shown(email: String) = email.replace(".", "\u2060.\u2060").replace("@", "\u2060@\u2060")
+        kotlinx.coroutines.runBlocking { graph.agentConnections.update("kept") { it.copy(cloudEmail = "alex@example.com") } }
+        // Someone else signed in on this phone since.
+        graph.cloudLastSignIn.remember("blake@example.com", com.slopus.happy.connection.CloudLastSignIn.Method.Email)
+        app()
+        act { nav.navigate(CloudWaitlistRoute("kept", closes = true)) { launchSingleTop = true } }
+        rule.onNodeWithText(shown("alex@example.com"), substring = true).assertIsDisplayed()
+        rule.onNodeWithText(shown("blake@example.com"), substring = true).assertDoesNotExist()
+        rule.node(CloudWaitlistTags.CLOSE).performClick()
+        rule.waitForIdle()
+        kotlinx.coroutines.runBlocking { graph.agentConnections.update("kept") { it.copy(cloudEmail = null) } }
+        act { nav.navigate(CloudWaitlistRoute("kept", closes = true)) { launchSingleTop = true } }
+        rule.onNodeWithText(shown("blake@example.com"), substring = true).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.cloud_account_waitlist_body_no_email), substring = true).assertIsDisplayed()
     }
 }

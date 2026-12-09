@@ -30,11 +30,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,10 +55,12 @@ typealias CloudResult = Result<CloudServer, CloudPass, CloudMe?>
  * What an answer that the server lets the account in hands back: the
  * server's own sign-in, which [CloudFlowNetwork.keep] saves and
  * [CloudFlowNetwork.enter] signs the device in with. Never a second token.
- * [kept]: the connection the server is already kept as, whose grant this is.
+ * [kept]: the connection the server is already kept as, whose grant this
+ * is; [waited]: that connection was kept waiting as the ask began, before
+ * it recorded what the server said (its let-in is then the member's join).
  */
-class CloudPass(val grant: OAuthGrant, val credential: OAuthCredential, val kept: String? = null) {
-    override fun toString() = "CloudPass(kept=${kept != null})"
+class CloudPass(val grant: OAuthGrant, val credential: OAuthCredential, val kept: String? = null, val waited: Boolean = false) {
+    override fun toString() = "CloudPass(kept=${kept != null}, waited=$waited)"
 }
 
 /**
@@ -63,12 +68,17 @@ class CloudPass(val grant: OAuthGrant, val credential: OAuthCredential, val kept
  * screen may say of it: [reason] why connecting failed, [cloud] why the
  * API didn't answer the list or take the name, [sentence] its own words
  * for a name it refused. None of them decides anything.
+ *
+ * [accepted]: what the answer has the app write or report (an email, a
+ * server's onboarding, analytics), run once [step] took it, as it takes
+ * it, and never for an answer nobody waited for.
  */
 class CloudAnswer(
     val result: CloudResult,
     val reason: ServerAuthException.Reason? = null,
     val cloud: CloudException.Reason? = null,
     val sentence: String? = null,
+    val accepted: (() -> Unit)? = null,
 )
 
 /**
@@ -94,7 +104,8 @@ interface CloudEntry {
  * [CloudFlowDriver] when [step] returns the effect, and by nobody else.
  * It never saves a waitlisted server or opens one on its own ([keep] and
  * [open] do), and the account and its waitlist setting come only from
- * [load].
+ * [load]. What an answer has the app write or report goes in its
+ * [CloudAnswer.accepted], never done as the answer arrives.
  */
 interface CloudFlowNetwork {
     /** `GET /v1/servers`: [Result.Home], [Result.Failed] or [Result.Expired]. */
@@ -113,8 +124,13 @@ interface CloudFlowNetwork {
     /** Signs the device in to [server] with [pass] and saves the connection. */
     fun enter(server: CloudServer, pass: CloudPass): CloudEntry
 
-    /** Saves [server] on the device, waitlisted, with [pass]. Local, at once. */
-    fun keep(server: CloudServer, pass: CloudPass)
+    /**
+     * Saves [server] on the device, waitlisted, with [pass] and the
+     * account's [email] (the list's, where one was read): [Result.Ready]
+     * only once it is stored where a restart finds it, [Result.Failed]
+     * when it couldn't be.
+     */
+    suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer
 
     /**
      * Opens [server], which the device is signed in to. False when it is
@@ -134,8 +150,9 @@ class CloudFlowLimits(
     val load: Long = 30_000,
     val create: Long = 30_000,
     val ask: Long = 30_000,
-    /** Each stretch of the sign-in the network is asked for; the person's own time on their profile isn't counted. */
+    /** The whole sign-in, but the person's own time on their profile, which isn't counted. */
     val enter: Long = 30_000,
+    val keep: Long = 30_000,
 )
 
 /** What the screen may say of the last answer taken; never where the flow goes. */
@@ -170,18 +187,26 @@ enum class CloudLeave {
  *
  * What the model asks of the code around it, kept here:
  * - every effect with a ticket is answered exactly once, by an
- *   [Event.Answer] with its ticket, within its [limits]; a timeout is
- *   [Result.Failed];
+ *   [Event.Answer] with its ticket, within its [limits]; a timeout, a
+ *   throw and a cancellation are [Result.Failed];
  * - an answer goes nowhere but to [step], which drops one nobody waits
- *   for; effects cancelled with the driver answer nobody at all;
+ *   for, and work whose ticket no screen waits for any more is cancelled;
+ *   what an answer writes or reports ([CloudAnswer.accepted]) is done
+ *   only once [step] took it; effects cancelled with the driver answer
+ *   nobody at all;
+ * - while something outside the flow covers its page ([cover]: an
+ *   invite, the scanner, a page opened over it), answers and ticks are
+ *   held, and given to [step] when the page is on top again; taken off
+ *   screen meanwhile, they are dropped;
  * - a waitlisted server is saved only by running [Effect.Keep], and a
  *   server opened only by running [Effect.Open];
  * - the pass of the answer that let the account in is the one
  *   [Effect.Keep] and [Effect.Enter] are run with.
  *
  * Kept by the activity (its ViewModel), so it outlives every screen of the
- * flow and a rotation, and ends with the activity. All of it runs on the
- * main thread.
+ * flow and a rotation, and ends with the activity; where its pages are on
+ * the back stack ([place]) is kept with it, for the navigator of an
+ * activity made anew. All of it runs on the main thread.
  */
 class CloudFlowDriver(
     private val network: CloudFlowNetwork,
@@ -217,6 +242,16 @@ class CloudFlowDriver(
     private val queue = ArrayDeque<CloudEvent>()
     private var draining = false
 
+    /** The effects under way, by the ticket each answers. */
+    private val working = HashMap<Ticket, Job>()
+
+    /** Something outside the flow is over its page ([cover]); [held]: the answers and the tick it came in meanwhile. */
+    private var covered = false
+    private val held = ArrayList<CloudEvent>()
+
+    /** Where the flow's pages are on the back stack, as its navigator put them ([CloudFlowNavigator]). */
+    internal var place: CloudFlowPlace? = null
+
     /** [step] asked for the flow's pages to go ([Effect.Close]), or opened a server ([Effect.Open]). */
     private var leaving: CloudLeave? = null
 
@@ -225,6 +260,11 @@ class CloudFlowDriver(
 
     /** One event: a tap, or an answer. The only way the flow changes. */
     fun send(event: CloudEvent) {
+        // Under something that isn't the flow's: nothing moves, saves or opens until its page is on top again.
+        if (covered && (event is Event.Answer || event is Event.Tick)) {
+            if (event !is Event.Tick || held.none { it is Event.Tick }) held += event
+            return
+        }
         queue.addLast(event)
         // An effect that answers at once is taken after the step that asked for it.
         if (draining) return
@@ -236,7 +276,25 @@ class CloudFlowDriver(
         }
     }
 
+    /**
+     * Whether something outside the flow covers its page. Uncovered, what
+     * was held is given to [step] in the order it came.
+     */
+    fun cover(covered: Boolean) {
+        if (this.covered == covered) return
+        this.covered = covered
+        if (covered) return
+        val due = held.toList()
+        held.clear()
+        due.forEach(::send)
+    }
+
     private fun take(event: CloudEvent) {
+        if (event is Event.Dismissed) {
+            // Off screen: what was held for its page is nobody's.
+            held.forEach { if (it is Event.Answer) details.remove(it.t) }
+            held.clear()
+        }
         val before = state.value
         val detail = (event as? Event.Answer)?.let { details.remove(it.t) }
         val (after, effects) = step(before, event)
@@ -251,7 +309,11 @@ class CloudFlowDriver(
         }
         if (after.screen !is Screen.Closed && after.screen !is Screen.Entered) leaving = null
         state.value = after
+        // Taken: only now is what it fetched written, or told.
+        taken?.accepted?.invoke()
         effects.forEach(::perform)
+        // Work nobody waits for any more stops where it can; it still answers, and that answer is dropped.
+        working.filterKeys { it != after.screen.waits }.values.forEach { it.cancel() }
         // Left before the device was in: its sign-in ends there, and its answer is nobody's.
         entering?.takeIf { after.screen.waits != it.t }?.let { left ->
             left.job?.cancel()
@@ -270,7 +332,11 @@ class CloudFlowDriver(
             }
             is Effect.Ask -> ticketed(effect.t, limits.ask) { network.ask(effect.server) }
             is Effect.Enter -> enter(effect)
-            is Effect.Keep -> network.keep(effect.server, effect.pass)
+            is Effect.Keep -> {
+                // The account the list was read as; a kept server opened on its own keeps the one it was kept with.
+                val email = (state.value.screen as? Screen.Keeping)?.home?.account?.email
+                ticketed(effect.t, limits.keep) { network.keep(effect.server, effect.pass, email) }
+            }
             is Effect.Open -> leaving = if (network.open(effect.server)) CloudLeave.Switching else CloudLeave.Home
             Effect.SignOut -> network.signOut()
             Effect.Close -> leaving = CloudLeave.Closed
@@ -279,9 +345,12 @@ class CloudFlowDriver(
 
     /**
      * One effect that answers later: [ask] begins now, and its answer, or
-     * [Result.Failed] once [limit] is up, goes to [step] under [t], once.
-     * Past its limit it is let go: a request blocked on its socket can't
-     * be cut short, and whatever it says then is dropped here.
+     * [Result.Failed] once [limit] is up, goes to [step] under [t], once,
+     * whatever happens to it: a throw, its own cancellation (nobody waits
+     * for it any more, or something inside it gave up) and a timeout are
+     * [Result.Failed]. Only the driver ending answers nothing. Past its
+     * limit it is let go: a request blocked on its socket can't be cut
+     * short, and whatever it says then is dropped here.
      */
     private fun ticketed(t: Ticket, limit: Long, ask: suspend () -> CloudAnswer) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -294,18 +363,41 @@ class CloudFlowDriver(
                     CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable)
                 }
             }
-            val answer = withTimeoutOrNull(limit) { work.await() }
-            if (answer == null) work.cancel()
-            answered(t, answer ?: CloudAnswer(Result.Failed, ServerAuthException.Reason.TimedOut, CloudException.Reason.Unreachable))
+            if (work.isActive) working[t] = work
+            val answer = try {
+                withTimeoutOrNull(limit) { work.await() } ?: CloudAnswer(Result.Failed, ServerAuthException.Reason.TimedOut, CloudException.Reason.Unreachable)
+            } catch (e: CancellationException) {
+                // The driver itself ending answers nobody; anything else that stopped the work is a failure.
+                ensureActive()
+                CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable)
+            } finally {
+                work.cancel()
+                working.remove(t)
+            }
+            answered(t, answer)
         }
     }
 
     private fun enter(effect: Effect.Enter<CloudServer, CloudPass>) {
-        val now = Entering(effect.t, network.enter(effect.server, effect.pass))
+        val entry = try {
+            network.enter(effect.server, effect.pass)
+        } catch (_: Exception) {
+            // Not even begun: answered all the same, once.
+            return answered(effect.t, CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable))
+        }
+        val now = Entering(effect.t, entry)
         entering = now
         mutableEntry.value = now.entry
         now.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val answer = within(limits.enter, now.entry)
+            val answer = try {
+                within(limits.enter, now.entry)
+            } catch (e: CancellationException) {
+                // Cancelled by the driver (left, answered there, or the driver ending): nothing more to say.
+                ensureActive()
+                CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable)
+            } catch (_: Exception) {
+                CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable)
+            }
             ended(now)
             answered(effect.t, answer)
         }
@@ -313,16 +405,22 @@ class CloudFlowDriver(
 
     /**
      * How [entry] ends, or [Result.Failed] once the network has been asked
-     * for [limit] without an end. The clock runs while the network is
-     * asked and stops while the person is: a name takes as long as it takes.
+     * for [limit] in all without an end. The clock runs while the network
+     * is asked and stops while the person is: a name takes as long as it
+     * takes, and the time before it and after it add up.
      */
     private suspend fun within(limit: Long, entry: CloudEntry): CloudAnswer = coroutineScope {
         val end = async(start = CoroutineStart.UNDISPATCHED) { entry.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
         val late = CompletableDeferred<Unit>()
         val clock = launch {
-            entry.state.collectLatest { now ->
-                if (now is ServerSignInState.NeedsName && !now.saving) return@collectLatest
-                delay(limit)
+            var left = limit
+            entry.state.map { it is ServerSignInState.NeedsName && !it.saving }.distinctUntilChanged().collectLatest { person ->
+                if (person) return@collectLatest
+                while (left > 0) {
+                    val step = minOf(left, CLOCK_STEP)
+                    delay(step)
+                    left -= step
+                }
                 late.complete(Unit)
             }
         }
@@ -387,5 +485,10 @@ class CloudFlowDriver(
     public override fun onCleared() {
         entering?.entry?.close()
         scope.cancel()
+    }
+
+    private companion object {
+        /** How finely [within]'s clock counts the time the network is asked. */
+        const val CLOCK_STEP = 100L
     }
 }

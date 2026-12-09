@@ -65,6 +65,13 @@ data class AgentConnection(
     val waitlistNotice: Boolean = false,
     /** This installation has dismissed the notice or already continued into onboarding. */
     val waitlistNoticeSeen: Boolean = false,
+    /**
+     * The Happy Cloud account's email this server was kept with on its
+     * waitlist, as the list read then said; null where none was said. Its
+     * waitlist page says it, never the phone's last sign-in, which may be
+     * another account's.
+     */
+    val cloudEmail: String? = null,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows
@@ -264,7 +271,14 @@ class AgentConnections(
      * the server said of the member: a Happy Cloud server's waitlist is kept
      * too, signed in, before the server knows who they are (no
      * [OAuthCredential.userId] yet); the sign-in that follows its let-in
-     * takes that connection over.
+     * takes that connection over. [email]: the Happy Cloud account's, kept
+     * with it ([AgentConnection.cloudEmail]).
+     *
+     * Returns once the connection is stored where a restart finds it, and
+     * throws when it couldn't be. A waitlisted server is stored first and
+     * asked who it is after ([identify], the caller's to run): nothing
+     * between the answer and the write can lose it. Any other asks first,
+     * so a sign-in cancelled or failed there leaves everything as it was.
      */
     suspend fun keepServer(
         origin: AgentOrigin,
@@ -273,6 +287,7 @@ class AgentConnections(
         fallbackName: String,
         replacing: String? = null,
         admission: ServerAccess = ServerAccess.Active,
+        email: String? = null,
     ): KeptServer {
         val credentials = AgentConnectionCredentials(
             address = origin.host,
@@ -284,18 +299,8 @@ class AgentConnections(
             oauth = credential,
         )
         // Who the server is, asked before anything here changes: cancelled or failed, everything stays as it was.
-        val agent = withContext(Dispatchers.IO) {
-            val transport = makeTransport(credentials)
-            try {
-                AgentIdentity.refresh(transport, access.value, fallbackName, oauth = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            } finally {
-                withContext(NonCancellable) { transport.close() }
-            }
-        }
+        // A waitlist's sign-in is kept first instead, and asked after ([identify]).
+        val agent = if (admission == ServerAccess.Waitlisted) null else identity(credentials, access, fallbackName)
         return lock.withLock {
             withContext(Dispatchers.IO) {
                 val userId = credential.userId
@@ -326,6 +331,7 @@ class AgentConnections(
                             access = admission,
                             pushRegistrations = agent?.pushRegistrations ?: existing?.pushRegistrations ?: false,
                             waitlistNoticeSeen = existing?.waitlistNoticeSeen ?: false,
+                            cloudEmail = email ?: existing?.cloudEmail,
                         ),
                         agent?.avatar ?: NodeAvatar.Unchanged,
                     )
@@ -334,10 +340,50 @@ class AgentConnections(
                         tokens[id] = access
                     }
                     // One write: the list changes once, from the replaced member's to this one's; then theirs is let go.
-                    write(state.value.filterNot { it.id == id || it.id == dropped?.id } + account)
+                    // Committed, or it throws: the caller never takes it as kept when it isn't.
+                    write(state.value.filterNot { it.id == id || it.id == dropped?.id } + account, durable = true)
                     if (dropped != null) forget(dropped, keepEntry = true)
                     KeptServer(account, added = existing == null)
                 }
+            }
+        }
+    }
+
+    /** Who the server at [credentials] is, or null when it couldn't be asked. */
+    private suspend fun identity(credentials: AgentConnectionCredentials, access: AccessToken, fallbackName: String): AgentInfo? =
+        withContext(Dispatchers.IO) {
+            val transport = makeTransport(credentials)
+            try {
+                AgentIdentity.refresh(transport, access.value, fallbackName, oauth = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } finally {
+                withContext(NonCancellable) { transport.close() }
+            }
+        }
+
+    /**
+     * Who [id]'s server is (its name, picture, installation), asked after
+     * [keepServer] stored it waitlisted, and kept on it. Nothing changes when
+     * it isn't answered, or [id] was signed in again or let go meanwhile.
+     */
+    suspend fun identify(id: String, access: AccessToken, fallbackName: String) {
+        val generation = grant(id)
+        val credentials = credentials(id)?.takeIf { it.oauth != null } ?: return
+        val agent = identity(credentials, access, fallbackName) ?: return
+        lock.withLock {
+            if (generation != grant(id)) return@withLock
+            change(id, agent.avatar) {
+                it.copy(
+                    name = agent.name,
+                    thumbhash = agent.thumbhash ?: it.thumbhash,
+                    instanceId = agent.instanceId ?: it.instanceId,
+                    daemonVersion = agent.daemonVersion ?: it.daemonVersion,
+                    protocol = agent.protocol ?: it.protocol,
+                    pushRegistrations = agent.pushRegistrations ?: it.pushRegistrations,
+                )
             }
         }
     }
@@ -572,8 +618,10 @@ class AgentConnections(
 
     private fun read(id: String): AgentConnectionCredentials? = read(secrets, id)
 
-    private fun write(list: List<AgentConnection>) {
-        registry.edit().putString(KEY, json.encodeToString(list)).commit()
+    /** [list] as the registry; [durable]: committed to disk, or [IOException] and nothing changed. */
+    private fun write(list: List<AgentConnection>, durable: Boolean = false) {
+        val committed = registry.edit().putString(KEY, json.encodeToString(list)).commit()
+        if (durable && !committed) throw IOException("The connection registry couldn't be written")
         state.value = list
     }
 

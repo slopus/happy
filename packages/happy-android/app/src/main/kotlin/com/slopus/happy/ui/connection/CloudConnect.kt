@@ -39,7 +39,9 @@ import com.slopus.happy.agent.PolicyDocument
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudInviteService
+import com.slopus.happy.connection.CloudName
 import com.slopus.happy.connection.inviteImage
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.EmailSignIn
@@ -51,6 +53,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -71,6 +76,32 @@ import kotlinx.serialization.Serializable
 @Serializable data object CloudEmailRoute
 
 @Serializable data class CloudEmailCodeRoute(val email: String)
+
+/**
+ * The name form's own page before the connect flow had a model, kept only
+ * as a destination so a back stack saved by that build restores: it is
+ * never navigated to, and on screen it gives way to Happy Cloud's page
+ * ([cloudCreateRedirect]). Its name and arguments are that build's, which
+ * the saved stack names it by: never change them.
+ */
+@Serializable data class CloudCreateRoute(val first: Boolean = false, val waitlist: Boolean = false)
+
+/**
+ * [CloudCreateRoute], restored from a back stack an older build saved:
+ * Happy Cloud's own page in its place, where the flow begins again (the
+ * list read anew, the name form from it).
+ */
+internal fun NavGraphBuilder.cloudCreateRedirect(nav: NavHostController) {
+    page<CloudCreateRoute> { entry ->
+        LaunchedEffect(entry.id) {
+            if (nav.currentBackStackEntry?.id != entry.id) return@LaunchedEffect
+            nav.navigate(CloudRoute) {
+                popUpTo<CloudCreateRoute> { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+}
 
 /**
  * Happy Cloud's way in, provided at the app's root: the first screen's
@@ -133,6 +164,7 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     // The connect flow's pages, which draw its screen and nothing else (CloudFlowPages.kt).
     page<CloudRoute> { entry -> CloudServersPage(graph, account, nav, entry) }
     page<CloudServerRoute> { entry -> CloudServerPage(graph, account, nav, entry) }
+    cloudCreateRedirect(nav)
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
     page<CloudEmailRoute> {
         CloudStepShown(graph, account, OnboardingStep.Email)
@@ -497,6 +529,57 @@ internal object CloudNames {
 
     /** How long typing pauses before a name is judged: its rules and whether it is free, as desktop's. */
     const val CHECK_DELAY_MS = 800L
+
+    /** How long a check that couldn't be asked waits before it is asked again by itself, each time: then only the network coming back, or the next edit, asks again. */
+    val RETRY_DELAYS_MS = listOf(2_000L, 5_000L, 15_000L)
+}
+
+/** Where the name check of a name stands, as the form says it. */
+internal sealed interface CloudNameCheck {
+    /** Being asked. */
+    data object Checking : CloudNameCheck
+
+    data class Answered(val availability: CloudName) : CloudNameCheck
+
+    /** Not answered (offline, the API out of reach): said, and asked again by itself. */
+    data object Failed : CloudNameCheck
+
+    /** The account's session is over: the flow's `sessionEnded`. */
+    data object SessionEnded : CloudNameCheck
+}
+
+/**
+ * The name check of [name] ([ask], `GET /v1/servers/availability`), told
+ * as it goes ([told]) until it has an answer or finds the session ended. A
+ * check not answered is [CloudNameCheck.Failed], and asked again: after
+ * each of [CloudNames.RETRY_DELAYS_MS] or as soon as the network comes
+ * back ([online]), whichever is first; once those are spent, only when the
+ * network comes back. The next edit starts a new check (its caller's).
+ */
+internal suspend fun checkCloudName(
+    name: String,
+    ask: suspend (String) -> CloudName,
+    online: kotlinx.coroutines.flow.Flow<Boolean>,
+    told: (CloudNameCheck) -> Unit,
+) {
+    var tries = 0
+    // Checking, once: asked again, the failure stays said until an answer replaces it.
+    told(CloudNameCheck.Checking)
+    while (true) {
+        try {
+            return told(CloudNameCheck.Answered(ask(name)))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: CloudException) {
+            if (e.reason == CloudException.Reason.SignInRequired) return told(CloudNameCheck.SessionEnded)
+        } catch (_: Exception) {
+        }
+        told(CloudNameCheck.Failed)
+        // The network back (gone and back, or back from none now) asks again at once.
+        val back = suspend { online.distinctUntilChanged().dropWhile { it }.first { it } }
+        val wait = CloudNames.RETRY_DELAYS_MS.getOrNull(tries++)
+        if (wait == null) back() else kotlinx.coroutines.withTimeoutOrNull(wait) { back() }
+    }
 }
 
 /**

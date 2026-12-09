@@ -42,6 +42,12 @@ data class CloudServer(
     /** The server's own name for itself (its node name); [name] until it has one. */
     val displayName: String? = null,
     val image: CloudServerImage? = null,
+    /**
+     * The phone's own connection to it, by id, for a server named by the
+     * phone rather than the account (a kept waitlisted server's row in the
+     * account menu): asked with the sign-in kept there. Never the API's.
+     */
+    @kotlinx.serialization.Transient val connection: String? = null,
 ) {
     /** The server's origin, as its connection keeps it; null for a URL that isn't one. */
     val origin: String? get() = runCatching { ServerAuthClient.parseAddress(url).value }.getOrNull()
@@ -505,7 +511,7 @@ class CloudAccount(
     /**
      * A sign-in that worked, number [attempt]: `sign_in_completed`, a new
      * account when the app's first list of servers after it is empty
-     * ([listed]), left out when the app lists none within [LIST_WAIT_MILLIS].
+     * ([listed], [listedFor]), left out when the app lists none within [LIST_WAIT_MILLIS].
      */
     private fun completed(attempt: Long) {
         val report = report ?: return
@@ -615,15 +621,21 @@ class CloudAccount(
      * another account signed in since is SignInRequired, nothing asked.
      */
     suspend fun home(signIn: Long? = null): CloudListing {
-        val attempt = signIn ?: mutableSignIn.value
         val body = call("GET", "/v1/servers", signIn = signIn).second
         val servers = json.decodeFromJsonElement(ServerList.serializer(), body).servers
-        // The first list in a sign-in says whether its account was new ([completed]).
-        if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
         return CloudListing(servers, (body["server_waitlist"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true, account(body["account"] as? JsonObject))
     }
 
     suspend fun servers(): List<CloudServer> = home().servers
+
+    /**
+     * The app showed sign-in [signIn]'s list of servers, [empty] or not:
+     * the first one shown says whether its account was new ([completed]).
+     * Told as the connect flow takes the list, never as a read arrives.
+     */
+    fun listedFor(signIn: Long, empty: Boolean) {
+        if (listed.value?.first != signIn) listed.value = signIn to empty
+    }
 
     suspend fun availability(name: String): CloudName {
         val body = call("GET", "/v1/servers/availability?name=${java.net.URLEncoder.encode(name, "UTF-8")}").second

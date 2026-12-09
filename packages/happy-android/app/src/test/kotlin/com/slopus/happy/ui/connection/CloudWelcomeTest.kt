@@ -359,4 +359,14 @@ class CloudWelcomeTest {
         rule.onNodeWithText("Name your team’s first server. You can always change this later.").assertExists()
         rule.onNodeWithText("Have an invite? Join a server").assertDoesNotExist()
     }
+
+    /** Plain Create says its name check failed (the review's fifth finding) where it said "Checking…" for good before. */
+    @Test
+    fun plainCreateSaysTheCheckFailed() {
+        rule.setHappyContent {
+            CloudCreateScreen(name = "acme", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, checkFailed = true)
+        }
+        rule.onNodeWithText("Couldn’t check @acme. Check your connection.").assertExists()
+        rule.onNodeWithText("Checking…").assertDoesNotExist()
+    }
 }

@@ -46,6 +46,14 @@ internal class FakeCloudNetwork : CloudFlowNetwork {
     val calls = mutableListOf<Call>()
     val entries = mutableListOf<FakeEntry>()
     val kept = mutableListOf<Pair<CloudServer, CloudPass>>()
+    /** The account's email each keep was asked with. */
+    val keptEmails = mutableListOf<String?>()
+
+    /** What a keep answers at once; null: it waits for [answer] as any call does. */
+    var keepAnswer: CloudResult? = Result.Ready
+
+    /** Thrown by [enter] as it is asked, before any sign-in begins. */
+    var enterThrows: Exception? = null
     val entered = mutableListOf<Pair<CloudServer, CloudPass>>()
     val opened = mutableListOf<CloudServer>()
     var signOuts = 0
@@ -72,13 +80,19 @@ internal class FakeCloudNetwork : CloudFlowNetwork {
 
     override fun enter(server: CloudServer, pass: CloudPass): CloudEntry {
         log += "enter ${server.name}"
+        enterThrows?.let { throw it }
         entered += server to pass
         return FakeEntry().also { entries += it }
     }
 
-    override fun keep(server: CloudServer, pass: CloudPass) {
-        log += "keep ${server.name}"
+    override suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer {
         kept += server to pass
+        keptEmails += email
+        keepAnswer?.let {
+            log += "keep ${server.name}"
+            return CloudAnswer(it)
+        }
+        return ask("keep ${server.name}")
     }
 
     override fun open(server: CloudServer): Boolean {
@@ -95,8 +109,24 @@ internal class FakeCloudNetwork : CloudFlowNetwork {
     /** The oldest call of [what] nobody answered yet. */
     fun pending(what: String): Call = calls.first { it.what == what && !it.answer.isCompleted && !it.cancelled }
 
-    fun answer(what: String, result: CloudResult, reason: ServerAuthException.Reason? = null, cloud: CloudException.Reason? = null, sentence: String? = null) {
-        pending(what).answer.complete(CloudAnswer(result, reason, cloud, sentence))
+    /**
+     * Answers the oldest call of [what] not answered yet, as the network
+     * would; with none waited for, the oldest the driver cancelled (nobody
+     * waits for it any more) takes the answer, as a request already on its
+     * way would, and nobody hears it.
+     */
+    fun answer(what: String, result: CloudResult, reason: ServerAuthException.Reason? = null, cloud: CloudException.Reason? = null, sentence: String? = null, accepted: (() -> Unit)? = null) {
+        val call = calls.firstOrNull { it.what == what && !it.answer.isCompleted && !it.cancelled } ?: calls.first { it.what == what && !it.answer.isCompleted }
+        call.answer.complete(CloudAnswer(result, reason, cloud, sentence, accepted))
+    }
+
+    /**
+     * Answers the oldest call of [what] the driver cancelled, as a request
+     * already on its way would answer after all: nobody hears it. That it
+     * was cancelled is the driver letting go of work nobody waits for.
+     */
+    fun lateAnswer(what: String, result: CloudResult) {
+        calls.first { it.what == what && !it.answer.isCompleted && it.cancelled }.answer.complete(CloudAnswer(result))
     }
 
     fun waiting(): List<String> = calls.filter { !it.answer.isCompleted && !it.cancelled }.map { it.what }
@@ -244,7 +274,7 @@ class CloudFlowDriverTest {
         admitted(acme, Access.Waitlisted)
         driver.send(Event.Back)
         // The list, which has the server just reserved, read again as it shows; the account stays signed in.
-        assertEquals(Screen.List(home(acme, waitlist = true), 3), screen)
+        assertEquals(Screen.List(home(acme, waitlist = true), 4), screen)
         assertEquals(0, net.signOuts)
         assertEquals(listOf("load"), net.waiting())
         assertNull(driver.takeLeave())
@@ -393,8 +423,8 @@ class CloudFlowDriverTest {
         assertEquals(Screen.Loading(1), screen)
         assertEquals(listOf("load", "signOut", "load"), net.log)
 
-        // Alex's list arrives now: it is nobody's.
-        net.answer("load", Result.Home(home(acme, waitlist = true)))
+        // Alex's list arrives now: it is nobody's, and was let go of as Alex left.
+        net.lateAnswer("load", Result.Home(home(acme, waitlist = true)))
         assertEquals(Screen.Loading(1), screen)
         // Blake's: no server, no waitlist, their own email.
         net.answer("load", Result.Home(home(account = CloudFlowFixtures.blake)))
@@ -415,8 +445,8 @@ class CloudFlowDriverTest {
         driver.send(Event.SignedIn)
         assertEquals(1, net.signOuts)
         // The old account's requests answer that its session is over: Blake stays signed in, their list still on its way.
-        net.answer("ask acme", Result.Expired)
-        net.answer("load", Result.Expired)
+        net.lateAnswer("ask acme", Result.Expired)
+        net.lateAnswer("load", Result.Expired)
         assertTrue(screen is Screen.Loading)
         assertEquals(1, net.signOuts)
         net.answer("load", Result.Home(home(beta, account = CloudFlowFixtures.blake)))
@@ -631,15 +661,15 @@ class CloudFlowDriverTest {
         driver.tap("s1")
         admitted(acme, Access.Active)
         val entry = net.entries.single()
-        advanceTimeBy(900)
+        advanceTimeBy(400)
         // Asked for their name: the flow waits where it is, however long they take.
         entry.state.value = ServerSignInState.NeedsName("https://acme.example", suggested = "Alex")
         advanceTimeBy(600_000)
         assertTrue(screen is Screen.Entering)
         assertSame(entry, driver.entry.value)
-        // Saving is the network's again, and has its limit.
+        // Saving is the network's again, and counts on from where the clock stopped: 400 + 500 of its 1,000.
         entry.state.value = ServerSignInState.NeedsName("https://acme.example", saving = true)
-        advanceTimeBy(900)
+        advanceTimeBy(500)
         assertTrue(screen is Screen.Entering)
         entry.done()
         assertEquals(Screen.Entered(acme), screen)
@@ -764,6 +794,231 @@ class CloudFlowDriverTest {
         entry.done()
         assertEquals(before, driver.flow.value)
         assertTrue(net.opened.isEmpty())
+    }
+
+    // Model v2 and the review's findings, through the driver.
+
+    /** Finding 2: "You're on the waitlist" only once the sign-in is stored; until then Connecting, and a save that failed is Try again. */
+    @Test
+    fun theWaitlistShowsOnlyOnceItsSignInIsKept() = flow {
+        net.keepAnswer = null
+        listed(home(waitlist = true))
+        driver.submit("acme")
+        net.answer("create acme reserve", Result.Created(acme))
+        val pass = admitted(acme, Access.Waitlisted)
+        // Saving: still Connecting, never the waitlist.
+        assertEquals(Screen.Keeping(home(acme, waitlist = true), acme, 3), screen)
+        assertSame(pass, net.kept.single().second)
+        // Kept under the account the list was read as.
+        assertEquals(listOf<String?>("alex@example.com"), net.keptEmails)
+        net.answer("keep acme", Result.Failed)
+        assertEquals(Screen.Failed(home(acme, waitlist = true), acme), screen)
+        // Try again asks the server again and keeps again; it never creates twice.
+        driver.send(Event.Retry)
+        admitted(acme, Access.Waitlisted)
+        assertTrue(screen is Screen.Keeping)
+        net.answer("keep acme", Result.Ready)
+        assertEquals(Screen.Reserved(home(acme, waitlist = true), acme, null), screen)
+        assertEquals(1, net.log.count { it.startsWith("create") })
+    }
+
+    /** Finding 2: a keep that never answers fails at its limit, Try again; what it says later is nobody's. */
+    @Test
+    fun aKeepThatHangsFailsAtItsLimit() = flow(CloudFlowLimits(keep = 1_000)) {
+        net.keepAnswer = null
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Waitlisted)
+        advanceTimeBy(1_001)
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+        net.lateAnswer("keep acme", Result.Ready)
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+    }
+
+    /** Finding 11: a network call that ends in its own cancellation (not the driver's) answers, failed, and the flow moves on. */
+    @Test
+    fun aCallCancelledFromWithinAnswersFailed() = flow {
+        driver.open(account = true)
+        net.pending("load").answer.cancel()
+        assertEquals(Screen.LoadFailed, screen)
+        driver.send(Event.Retry)
+        net.answer("load", Result.Home(home(acme)))
+        driver.tap("s1")
+        net.pending("ask acme").answer.cancel()
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+        assertTrue(net.waiting().isEmpty())
+    }
+
+    /** Finding 11: an `enter` that throws as it is asked answers failed, once, instead of leaving Connecting for good. */
+    @Test
+    fun anEnterThatThrowsAsItBeginsAnswersFailed() = flow {
+        net.enterThrows = IllegalStateException("no sign-in")
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+        assertNull(driver.entry.value)
+        assertTrue(net.opened.isEmpty())
+    }
+
+    /** Finding 11: `enter`'s limit is over the whole sign-in: steps that keep coming don't restart it; only the person's own time stops it. */
+    @Test
+    fun anEntersLimitIsTheWholeSignInsNotEachSteps() = flow(CloudFlowLimits(enter = 1_000)) {
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        val entry = net.entries.single()
+        advanceTimeBy(600)
+        entry.state.value = ServerSignInState.Finishing("https://acme.example/checked")
+        advanceTimeBy(300)
+        assertTrue(screen is Screen.Entering)
+        entry.state.value = ServerSignInState.Finishing("https://acme.example/again")
+        advanceTimeBy(200)
+        // 1,100 of the network's time in all: failed, though no step took longer than 600.
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+        assertEquals(ServerAuthException.Reason.TimedOut, driver.notes.value.failure)
+        assertTrue(entry.closed)
+    }
+
+    /** Work nobody waits for is let go: Back while connecting cancels the ask, which answers nobody. */
+    @Test
+    fun workNobodyWaitsForIsCancelled() = flow {
+        listed(home(acme))
+        driver.tap("s1")
+        val ask = net.pending("ask acme")
+        driver.send(Event.Back)
+        assertTrue(ask.cancelled)
+        net.lateAnswer("ask acme", Result.Admitted(Access.Active, pass()))
+        assertTrue(net.entered.isEmpty())
+    }
+
+    /** Finding 4: covered, answers and ticks are held and given to the flow when its page is on top again, in order. */
+    @Test
+    fun answersAndTicksWaitWhileTheFlowIsCovered() = flow {
+        driver.open(account = true)
+        driver.cover(true)
+        net.answer("load", Result.Home(home()))
+        // Nothing moves under what the person is looking at.
+        assertEquals(Screen.Loading(0), screen)
+        driver.send(Event.Tick)
+        driver.send(Event.Tick)
+        driver.cover(false)
+        // The empty list, then the tick (on the name form, nothing to read).
+        assertEquals(Screen.Naming(home(), null), screen)
+        assertEquals(listOf("load"), net.log)
+    }
+
+    /** Finding 4: a sign-in done under a cover opens nothing until the flow's page is on top again. */
+    @Test
+    fun aServerLetInUnderACoverOpensOnlyOnceUncovered() = flow {
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        driver.cover(true)
+        net.entries.single().done()
+        assertTrue(screen is Screen.Entering)
+        assertTrue(net.opened.isEmpty())
+        driver.cover(false)
+        assertEquals(Screen.Entered(acme), screen)
+        assertEquals(listOf(acme), net.opened)
+    }
+
+    /** Finding 4: taken off screen while covered, what was held is dropped. */
+    @Test
+    fun whatWasHeldIsDroppedWhenTheFlowIsDismissed() = flow {
+        listed(home(acme))
+        driver.tap("s1")
+        driver.cover(true)
+        admitted(acme, Access.Active)
+        driver.send(Event.Dismissed)
+        driver.cover(false)
+        assertEquals(Screen.Closed, screen)
+        assertTrue(net.entered.isEmpty())
+    }
+
+    /** What an answer writes or reports runs once, as `step` takes it, and never for one nobody waits for (finding 8 and the audit). */
+    @Test
+    fun anAnswersWritesRunOnlyWhenTheFlowTakesIt() = flow {
+        val written = mutableListOf<String>()
+        driver.open(account = true)
+        net.answer("load", Result.Home(home()), accepted = { written += "list" })
+        assertEquals(listOf("list"), written)
+        driver.submit("acme")
+        // Left before it answered: made on the API, but nothing of it is written here or told.
+        driver.send(Event.Back)
+        net.lateAnswer("create acme create", Result.Created(acme))
+        assertEquals(listOf("list"), written)
+        driver.submit("acme")
+        net.answer("create acme create", Result.Created(acme), accepted = { written += "created" })
+        assertEquals(listOf("list", "created"), written)
+        // Held under a cover: told once it is taken, not as it arrives.
+        driver.cover(true)
+        net.answer("ask acme", Result.Admitted(Access.Banned, pass()), accepted = { written += "asked" })
+        assertEquals(listOf("list", "created"), written)
+        driver.cover(false)
+        assertEquals(listOf("list", "created", "asked"), written)
+    }
+
+    /**
+     * Finding 8: `cloud_server_created` for a reserve and a plain Create
+     * alike, as the flow takes the answer, and nothing for a create the
+     * person left before it answered; a refusal is told as one.
+     */
+    @Test
+    fun aServerMadeIsToldForBothFormsOnlyAsTheFlowTakesIt() = flow {
+        val told = mutableListOf<String>()
+        val made = mutableListOf<String>()
+        val answers = ArrayDeque<CompletableDeferred<CloudServer>>()
+        val creating = object : CloudFlowNetwork by net {
+            override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer {
+                val answer = CompletableDeferred<CloudServer>().also { answers += it }
+                return cloudCreate({ answer.await() }, picture, told = { error, _ -> told += error?.reason?.name ?: "made" }) { server, _ -> made += server.name }
+            }
+        }
+        driver = CloudFlowDriver(creating, scope = backgroundScope)
+        // A reserve, made: told.
+        driver.open(account = true)
+        net.answer("load", Result.Home(home(waitlist = true)))
+        driver.submit("acme")
+        answers.removeFirst().complete(acme)
+        assertEquals(listOf("made"), told)
+        assertEquals(listOf("acme"), made)
+        // Plain Create, left before it answered: made on the API, nothing told or written here.
+        driver.send(Event.Back)
+        net.answer("load", Result.Home(home(acme)))
+        driver.send(Event.CreateTapped)
+        driver.submit("beta")
+        val left = answers.removeFirst()
+        driver.send(Event.Back)
+        left.complete(beta)
+        assertEquals(listOf("made"), told)
+        // Plain Create, refused: told as the person sees it refused.
+        driver.submit("beta")
+        answers.removeFirst().completeExceptionally(CloudException(CloudException.Reason.Taken))
+        assertEquals(Screen.Naming(home(acme), Problem.Taken), screen)
+        assertEquals(listOf("made", "Taken"), told)
+        driver.submit("gamma")
+        answers.removeFirst().complete(beta)
+        assertEquals(listOf("made", "Taken", "made"), told)
+        assertEquals(listOf("acme", "beta"), made)
+    }
+
+    /** Model v2: the name check finding the session over is `sessionEnded`, the welcome, signed out. */
+    @Test
+    fun theNameCheckFindingTheSessionOverIsTheWelcome() = flow {
+        listed(home())
+        driver.send(Event.SessionEnded)
+        assertEquals(Screen.SignedOut, screen)
+        assertEquals(1, net.signOuts)
+    }
+
+    /** Model v2: Use another account is taken while the list is still read, or couldn't be. */
+    @Test
+    fun anotherAccountWhileTheListIsRead() = flow {
+        driver.open(account = true)
+        driver.send(Event.AnotherAccount)
+        assertEquals(Screen.SignedOut, screen)
+        assertEquals(1, net.signOuts)
     }
 
     @Test

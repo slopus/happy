@@ -6,7 +6,7 @@ package com.slopus.happy.cloudflow
  * on the waitlist.
  *
  * This file is `packages/happy-cloud-flow/CloudFlow/Model.lean` ported line
- * for line: the same 13 screens, 12 events, 7 results and 8 effects, and
+ * for line: the same 14 screens, 13 events, 7 results and 8 effects, and
  * the same branches in the same order. The Lean model, with its proofs, is
  * the source of truth; `CloudFlowVectorsTest` replays every trace of
  * `packages/happy-cloud-flow/vectors/cloud_flow.json` against [step]. A
@@ -28,7 +28,8 @@ package com.slopus.happy.cloudflow
  * - What is saved or opened comes only from [step]. [Effect.Keep] (a
  *   waitlisted server saved on the device) and [Effect.Open] are effects
  *   of the step that took the answer; the network code never does either
- *   on its own.
+ *   on its own. You're on the waitlist shows only once [Effect.Keep] has
+ *   answered that the sign-in is stored.
  * - Nothing is derived twice. Whether the name form reserves or creates is
  *   [Home.waitlist] of the list just read ([form]), and where Back goes is
  *   whether that list has a server ([leave]). Neither is stored beside the
@@ -96,6 +97,9 @@ sealed interface Screen<out S, out N, out A> {
     /** Connecting: let in, the device signing in (the member's profile, if asked for). */
     data class Entering<out S, out A>(val home: Home<S, A>?, val server: S, val t: Ticket) : Screen<S, Nothing, A>
 
+    /** Connecting: on the waitlist, the sign-in being saved on the device. */
+    data class Keeping<out S, out A>(val home: Home<S, A>?, val server: S, val t: Ticket) : Screen<S, Nothing, A>
+
     /** Connecting didn't go through: Try again. */
     data class Failed<out S, out A>(val home: Home<S, A>?, val server: S) : Screen<S, Nothing, A>
 
@@ -122,7 +126,11 @@ sealed interface Result<out S, out P, out A> {
 
     data class Admitted<out P>(val access: Access, val pass: P) : Result<Nothing, P, Nothing>
 
-    /** The device is signed in to the server, the connection saved. */
+    /**
+     * The device is signed in to the server and the connection saved
+     * ([Effect.Enter]), or the waitlisted server's sign-in is saved
+     * ([Effect.Keep]).
+     */
     data object Ready : Result<Nothing, Nothing, Nothing>
 
     data object Failed : Result<Nothing, Nothing, Nothing>
@@ -158,6 +166,12 @@ sealed interface Event<out S, out N, out P, out A> {
     /** Use another account. */
     data object AnotherAccount : Event<Nothing, Nothing, Nothing, Nothing>
 
+    /**
+     * The account's session was found ended by something outside the
+     * flow's own effects: the name check as the person types.
+     */
+    data object SessionEnded : Event<Nothing, Nothing, Nothing, Nothing>
+
     /** Time to ask again: the screen appeared, its timer fired, the app came back. */
     data object Tick : Event<Nothing, Nothing, Nothing, Nothing>
 
@@ -177,8 +191,12 @@ sealed interface Effect<out S, out N, out P> {
     /** Sign the device in with the pass and save the connection: [Result.Ready]. */
     data class Enter<out S, out P>(val server: S, val pass: P, val t: Ticket) : Effect<S, Nothing, P>
 
-    /** Save the server on the device, waitlisted, with the pass. Local, at once. */
-    data class Keep<out S, out P>(val server: S, val pass: P) : Effect<S, Nothing, P>
+    /**
+     * Save the server on the device, waitlisted, with the pass: [Result.Ready]
+     * once it is stored where a restart finds it, [Result.Failed] when it
+     * couldn't be.
+     */
+    data class Keep<out S, out P>(val server: S, val pass: P, val t: Ticket) : Effect<S, Nothing, P>
 
     /** Open the server and end the flow. */
     data class Open<out S>(val server: S) : Effect<S, Nothing, Nothing>
@@ -196,6 +214,7 @@ val Effect<*, *, *>.ticket: Ticket?
         is Effect.Create -> t
         is Effect.Ask -> t
         is Effect.Enter -> t
+        is Effect.Keep -> t
         else -> null
     }
 
@@ -216,6 +235,7 @@ val Screen<*, *, *>.waits: Ticket?
         is Screen.Creating -> t
         is Screen.Connecting -> t
         is Screen.Entering -> t
+        is Screen.Keeping -> t
         is Screen.List -> reload
         is Screen.Reserved -> asking
         else -> null
@@ -281,12 +301,17 @@ private fun <S, N, P, A> answered(f: Flow<S, N, A>, r: Result<S, P, A>): Out<S, 
         }
         is Screen.Connecting -> when {
             r is Result.Admitted && r.access == Access.Active -> issue(f, { t -> Screen.Entering(sc.home, sc.server, t) }, { t -> Effect.Enter(sc.server, r.pass, t) })
-            r is Result.Admitted && r.access == Access.Waitlisted -> go(f, Screen.Reserved(sc.home, sc.server, null), listOf(Effect.Keep(sc.server, r.pass)))
+            r is Result.Admitted && r.access == Access.Waitlisted -> issue(f, { t -> Screen.Keeping(sc.home, sc.server, t) }, { t -> Effect.Keep(sc.server, r.pass, t) })
             r is Result.Admitted && r.access == Access.Banned -> go(f, Screen.Banned(sc.home, sc.server))
             else -> go(f, Screen.Failed(sc.home, sc.server))
         }
         is Screen.Entering -> when (r) {
             is Result.Ready -> go(f, Screen.Entered(sc.server), listOf(Effect.Open(sc.server)))
+            else -> go(f, Screen.Failed(sc.home, sc.server))
+        }
+        is Screen.Keeping -> when (r) {
+            // Saved: only now is it You're on the waitlist.
+            is Result.Ready -> go(f, Screen.Reserved(sc.home, sc.server, null))
             else -> go(f, Screen.Failed(sc.home, sc.server))
         }
         is Screen.Reserved -> when {
@@ -323,6 +348,7 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         is Screen.Creating -> go(f, Screen.Naming(sc.home, null))
         is Screen.Connecting -> leave(f, sc.home)
         is Screen.Entering -> leave(f, sc.home)
+        is Screen.Keeping -> leave(f, sc.home)
         is Screen.Failed -> leave(f, sc.home)
         is Screen.Reserved -> leave(f, sc.home)
         is Screen.Banned -> leave(f, sc.home)
@@ -345,7 +371,19 @@ fun <S, N, P, A> step(f: Flow<S, N, A>, e: Event<S, N, P, A>): Out<S, N, P, A> =
         else -> f to emptyList()
     }
     is Event.AnotherAccount -> when (f.screen) {
-        is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
+        is Screen.Loading, is Screen.LoadFailed, is Screen.List -> go(f, Screen.SignedOut, listOf(Effect.SignOut))
+        else -> f to emptyList()
+    }
+    is Event.SessionEnded -> when (val sc = f.screen) {
+        is Screen.Loading, is Screen.LoadFailed, is Screen.List, is Screen.Naming, is Screen.Creating ->
+            go(f, Screen.SignedOut, listOf(Effect.SignOut))
+        // A kept server's own screen has no account under it.
+        is Screen.Connecting -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
+        is Screen.Entering -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
+        is Screen.Keeping -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
+        is Screen.Failed -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
+        is Screen.Reserved -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
+        is Screen.Banned -> if (sc.home != null) go(f, Screen.SignedOut, listOf(Effect.SignOut)) else f to emptyList()
         else -> f to emptyList()
     }
     is Event.Tick -> when (val sc = f.screen) {

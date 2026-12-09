@@ -335,6 +335,9 @@ class ServerSignInFlow(
             )
             waitlistKept = kept.account.id
             if (kept.added) added = true
+            // Stored before the server was asked who it is: its name and picture follow.
+            val fallback = HappyCloud.handle(origin.value) ?: origin.host
+            scope.launch { connections.identify(kept.account.id, granted.access, fallback) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

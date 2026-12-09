@@ -1653,6 +1653,8 @@ fun CloudCreateScreen(
     failureMessage: String? = null,
     /** [name] is still being typed: nothing is said of it until the person pauses. */
     typing: Boolean = false,
+    /** Its check couldn't be asked: said in its place while it is asked again, never "Checking…" for good. */
+    checkFailed: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     CloudFrame(
@@ -1678,6 +1680,7 @@ fun CloudCreateScreen(
             name.isEmpty() -> null to null
             typing && !CloudNames.valid(name) -> null to null
             !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
+            checkFailed -> stringResource(R.string.cloud_account_waitlist_handle_check_failed, handle) to colors.textDestructive
             availability == null -> stringResource(R.string.cloud_name_checking) to null
             availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to colors.success
             availability == CloudName.Taken -> stringResource(R.string.cloud_name_taken, handle) to colors.textDestructive

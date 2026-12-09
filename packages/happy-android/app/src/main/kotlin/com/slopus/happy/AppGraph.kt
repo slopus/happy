@@ -123,7 +123,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -517,19 +516,28 @@ class AppGraph(
     }?.also { account ->
         // Cloud servers signed in by an earlier build refresh at the accounts service, which no longer does: ended now, signed in again from their home.
         scope.launch { agentConnections.endSessions { connection, credential -> HappyCloud.isServer(connection.server) && credential.refreshToken != null && !account.issued(credential) } }
-        // Each sign-in's label for the welcome's "Last used": its way, and its email from `GET /v1/me` (kept without one where
-        // that read fails). The sign-in's own, whatever it was for (an invite's too); the connect flow reads neither.
+    }
+
+    /**
+     * The label of a Happy Cloud sign-in begun for an invite, which goes
+     * back to its Join screen and never reads the connect flow's list: its
+     * way, and its email from `GET /v1/me` (kept without one where that read
+     * fails). Every other sign-in's is the flow's list's own, taken as the
+     * flow shows it ([com.slopus.happy.ui.connection.AppCloudFlowNetwork.load]).
+     */
+    fun rememberCloudSignIn() {
+        val account = cloudAccount ?: return
+        val signIn = account.signIn.value ?: return
         scope.launch {
-            account.signIn.filterNotNull().collect {
-                val email = try {
-                    account.me().email
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-                cloudLastSignIn.remember(email, account.signInMethod)
+            val email = try {
+                account.me().email
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
             }
+            // Signed out or in again meanwhile: that sign-in has its own label.
+            if (account.signIn.value == signIn) cloudLastSignIn.remember(email, account.signInMethod)
         }
     }
 

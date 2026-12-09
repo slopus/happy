@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.connection
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.browser.auth.AuthTabIntent
 import androidx.compose.runtime.Composable
@@ -49,6 +48,8 @@ import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.browser.openOutside
+import com.slopus.happy.ui.components.PageBackHandler
+import com.slopus.happy.connection.networkPath
 import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.settings.rememberLast
 import kotlinx.coroutines.delay
@@ -60,8 +61,8 @@ import kotlinx.serialization.Serializable
  * A server of the account's, over Your servers: naming one to make (the
  * flow's `naming` and `creating`: Reserve server handle, or Create your
  * server), then, as for one picked from the list, connecting to it and
- * what that comes to (`connecting`, `entering`, `failed`, `reserved`,
- * `banned`). Carries nothing: what it shows is the flow's screen
+ * what that comes to (`connecting`, `entering`, `keeping`, `failed`,
+ * `reserved`, `banned`). Carries nothing: what it shows is the flow's screen
  * ([CloudFlowDriver.flow]), never the route's.
  */
 @Serializable data object CloudServerRoute
@@ -98,6 +99,8 @@ internal fun cloudFlowPage(screen: CloudFlowScreen, on: CloudFlowPage?, profile:
         is Screen.Naming, is Screen.Creating -> CloudFlowPage.Server
         is Screen.Connecting -> server(screen.home, own = false)
         is Screen.Entering -> server(screen.home, own = profile)
+        // Still Connecting: the sign-in being saved.
+        is Screen.Keeping -> server(screen.home, own = false)
         is Screen.Failed -> server(screen.home, own = true)
         is Screen.Reserved -> server(screen.home, own = true)
         is Screen.Banned -> server(screen.home, own = true)
@@ -110,6 +113,7 @@ private val CloudFlowScreen.onServers: Boolean
         Screen.SignedOut, is Screen.Loading, Screen.LoadFailed, is Screen.List -> true
         is Screen.Connecting -> home != null
         is Screen.Entering -> home != null
+        is Screen.Keeping -> home != null
         else -> false
     }
 
@@ -121,6 +125,7 @@ internal val CloudFlowScreen.home: CloudHome?
         is Screen.Creating -> home
         is Screen.Connecting -> home
         is Screen.Entering -> home
+        is Screen.Keeping -> home
         is Screen.Failed -> home
         is Screen.Reserved -> home
         is Screen.Banned -> home
@@ -132,6 +137,7 @@ internal val CloudFlowScreen.server: CloudServer?
     get() = when (this) {
         is Screen.Connecting -> server
         is Screen.Entering -> server
+        is Screen.Keeping -> server
         is Screen.Failed -> server
         is Screen.Reserved -> server
         is Screen.Banned -> server
@@ -149,9 +155,33 @@ internal class CloudFlowHost(val driver: CloudFlowDriver, val navigator: CloudFl
 internal val LocalCloudFlow: ProvidableCompositionLocal<CloudFlowHost?> = compositionLocalOf { null }
 
 /**
+ * Where the flow's pages are on the back stack: the entry it came on
+ * screen with ([root], its [destination]), the entry under that ([below]),
+ * and the page its screen is drawn on ([page]). Kept by the driver, so a
+ * navigator made for an activity made anew finds them again.
+ */
+internal data class CloudFlowPlace(val root: String, val destination: Int, val below: String?, val page: CloudFlowPage)
+
+/**
+ * Whether Back on [page], showing [screen], takes that page off: the
+ * flow's back then shows the page under it (a server's page over the
+ * list: the list, or the welcome; the welcome and a kept server's page:
+ * what Happy Cloud was opened over). Elsewhere Back stays on the page
+ * (the list signs out to the welcome on it; while creating, the name is
+ * the person's again).
+ */
+internal fun cloudBackPops(screen: CloudFlowScreen, page: CloudFlowPage?): Boolean = when (page) {
+    CloudFlowPage.Server -> screen !is Screen.Creating
+    CloudFlowPage.Servers -> screen == Screen.SignedOut
+    CloudFlowPage.Kept -> true
+    null -> false
+}
+
+/**
  * Makes the back stack follow the flow, and tells the flow of the back
  * stack: the one place where Happy Cloud's pages are put on screen and
- * taken off it. A page never opens another.
+ * taken off it. A page never opens another, and this never takes off a
+ * page that isn't the flow's.
  *
  * - The flow comes on screen as its first page does: [CloudRoute]
  *   ([shown], `opened`), or a kept server's ([shownKept], `openedKept`).
@@ -159,73 +189,164 @@ internal val LocalCloudFlow: ProvidableCompositionLocal<CloudFlowHost?> = compos
  *   nothing more.
  * - From then on the page under the flow's screen is [cloudFlowPage]'s,
  *   and this puts it there ([follow]): [CloudServerRoute] over the list,
- *   or back down to it.
+ *   or back down to it; never while something else is over the flow's
+ *   page ([covered]), which the driver is told, so it holds what the
+ *   network answers until the page is on top again.
+ * - Back that takes a page off ([cloudBackPops]) is the NavHost's own pop,
+ *   with its predictive animation: the flow's `back` is sent as the pop is
+ *   made ([stackChanged]), and a gesture let go of sends nothing. Back
+ *   that doesn't is the page's [back].
  * - [Effect.Close][com.slopus.happy.cloudflow.Effect.Close] and
  *   [Effect.Open][com.slopus.happy.cloudflow.Effect.Open] take the pages
  *   off ([CloudFlowDriver.takeLeave]).
  * - Pages that go some other way (an invite's sign-in step popped back to
  *   its Join screen, a link opened in their place, another account's
  *   stack) are the flow `dismissed` ([stackChanged]).
+ * - Made anew with the activity, it takes up the flow where its pages are
+ *   on the restored back stack ([attach]); `dismissed` only when they
+ *   aren't there.
  */
 internal class CloudFlowNavigator(
     private val driver: CloudFlowDriver,
     private val nav: NavHostController,
     /** Whether the account holds a live session ([CloudAccount.signedIn]): one that is over signs out as it is asked. */
     private val session: () -> Boolean,
+    /** A sign-in begun for an invite landed, and went back to its Join screen: its label is read apart ([AppGraph.rememberCloudSignIn]). */
+    private val inviteSignedIn: () -> Unit = {},
 ) {
-    /** The back stack entry the flow came on screen with (its id), and its destination. */
-    var root by mutableStateOf<String?>(null)
+    /** The back stack entry the flow came on screen with (its id), and its destination; as the driver kept them, until [attach] checks. */
+    var root by mutableStateOf(driver.place?.root)
         private set
-    private var rootDestination = 0
+    private var rootDestination = driver.place?.destination ?: 0
+
+    /** The entry under [root] as it came on screen: where Back from the flow's first page lands. */
+    private var below = driver.place?.below
 
     /** The page the flow is on. */
-    var placed by mutableStateOf<CloudFlowPage?>(null)
+    var placed by mutableStateOf(driver.place?.page)
         private set
 
-    init {
-        // A flow left on screen by a stack that is gone (another account's took its place): off screen.
+    /** Something that isn't the flow's is over its page (a page on the stack, another activity): nothing of the flow's moves. */
+    var covered by mutableStateOf(false)
+        private set
+
+    /** The activity is on screen. */
+    private var visible = true
+
+    /** This back stack has been looked at for the flow's pages ([attach]). */
+    private var attached = false
+
+    private fun save() {
+        driver.place = root?.let { CloudFlowPlace(it, rootDestination, below, placed ?: CloudFlowPage.Servers) }
+    }
+
+    /**
+     * The first look at this back stack, once the NavHost has put it there
+     * (restored with an activity made anew): the flow's pages on it are the
+     * flow's still, and it goes on on them; gone (another account's stack,
+     * a process that ended), the flow is taken off screen.
+     */
+    private fun attach() {
+        if (attached || nav.currentBackStackEntry == null) return
+        attached = true
+        if (root != null && driver.shown && holdsRoot()) return updateCover()
+        root = null
+        placed = null
+        save()
         if (driver.shown) driver.send(Event.Dismissed)
+        updateCover()
+    }
+
+    /** Whether the flow's own page is on top: its first page, or the server's page over it. */
+    private fun onTop(): Boolean {
+        val top = nav.currentBackStackEntry ?: return false
+        return when (placed) {
+            CloudFlowPage.Server -> top.destination.hasRoute<CloudServerRoute>()
+            null -> false
+            else -> top.id == root
+        }
+    }
+
+    private fun updateCover() {
+        covered = root != null && driver.shown && (!visible || !onTop())
+        driver.cover(covered)
+    }
+
+    /** The activity came on screen, or went off it (another activity over it: the scanner, a picker). */
+    fun visibleChanged(visible: Boolean) {
+        this.visible = visible
+        if (attached) updateCover()
     }
 
     /** [CloudRoute]'s page is on top: the flow comes on screen there, unless it is this page's already. */
     fun shown(entry: NavBackStackEntry) {
-        if (root == entry.id && driver.shown) return
+        attach()
+        if (root == entry.id && driver.shown) return updateCover()
         root = entry.id
         rootDestination = entry.destination.id
+        below = nav.previousBackStackEntry?.id
         placed = CloudFlowPage.Servers
+        save()
         // A session that is over signs out here: the welcome, not a list that would refuse.
         driver.open(session())
+        updateCover()
     }
 
     /** A kept waitlisted server's page is on top: the flow comes on screen there, as [server]'s. */
     fun shownKept(entry: NavBackStackEntry, server: CloudServer) {
-        if (root == entry.id && driver.shown) return
+        attach()
+        if (root == entry.id && driver.shown) return updateCover()
         root = entry.id
         rootDestination = entry.destination.id
+        below = nav.previousBackStackEntry?.id
         placed = CloudFlowPage.Kept
+        save()
         driver.openKept(server)
+        updateCover()
     }
 
     /** [CloudServerRoute]'s page is on top with nothing of the flow's to show (restored after the process went): it goes. */
     fun shownServer(entry: NavBackStackEntry) {
-        if (driver.shown && placed == CloudFlowPage.Server) return
+        attach()
+        if (driver.shown && placed == CloudFlowPage.Server) return updateCover()
         if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
     }
 
+    /** Whether Back on the flow's page, now showing [screen], takes that page off (the NavHost's pop): else the page's [back]. */
+    fun backPops(screen: CloudFlowScreen): Boolean =
+        cloudBackPops(screen, placed) && (placed == CloudFlowPage.Server || below != null)
+
     /** The flow changed, or the sign-in under way came to a new member's [profile]: the page under its screen. */
     fun follow(flow: CloudFlow, profile: Boolean) {
+        attach()
+        // Nothing moves under what the person is looking at: once it is gone, this runs again.
+        if (!attached || covered) return
         val want = cloudFlowPage(flow.screen, placed, profile)
         if (want == null) return leave()
         if (want == placed || root == null) return
-        // Before the stack changes: [stackChanged] hears of it inside the call.
-        placed = want
         when (want) {
-            CloudFlowPage.Server -> nav.navigate(CloudServerRoute) {
-                popUpTo(rootDestination)
-                launchSingleTop = true
+            CloudFlowPage.Server -> {
+                // Before the stack changes: [stackChanged] hears of it inside the call.
+                placed = want
+                save()
+                nav.navigate(CloudServerRoute) {
+                    popUpTo(rootDestination)
+                    launchSingleTop = true
+                }
             }
-            // Back down to the list, or the welcome: the server's page goes, with whatever was opened over it.
-            CloudFlowPage.Servers -> nav.popBackStack(rootDestination, inclusive = false)
+            CloudFlowPage.Servers -> if (placed == CloudFlowPage.Kept) {
+                // A kept server's sign-in over (its session ended): the welcome, in its page's place, comes on screen as Happy Cloud's.
+                val destination = rootDestination
+                root = null
+                placed = null
+                save()
+                nav.navigate(CloudRoute) { popUpTo(destination) { inclusive = true } }
+            } else {
+                placed = want
+                save()
+                // Back down to the list, or the welcome: the server's page goes, and only it (nothing else is over it).
+                nav.popBackStack(rootDestination, inclusive = false)
+            }
             CloudFlowPage.Kept -> Unit
         }
     }
@@ -238,6 +359,7 @@ internal class CloudFlowNavigator(
             CloudLeave.Home -> {
                 root = null
                 placed = null
+                save()
                 if (!nav.popBackStack<HomeRoute>(inclusive = false)) popPages()
             }
             // The whole stack goes with the account that was open; the pages show what they last did until then.
@@ -250,6 +372,7 @@ internal class CloudFlowNavigator(
         val held = holdsRoot()
         root = null
         placed = null
+        save()
         if (held) nav.popBackStack(destination, inclusive = true)
     }
 
@@ -275,15 +398,44 @@ internal class CloudFlowNavigator(
 
     /**
      * The back stack changed: called inside the `navigate` or
-     * `popBackStack` that changed it. The flow's pages gone from it by
-     * anything but [follow] is the flow taken off screen (`dismissed`).
+     * `popBackStack` that changed it. The flow's top page popped by Back
+     * (the NavHost's own pop, as a gesture commits) is the flow's `back`,
+     * sent now, as the pop is made; the flow's pages gone from it by
+     * anything else but [follow] is the flow taken off screen
+     * (`dismissed`). Either way the driver is told whether its page is
+     * covered.
      */
     fun stackChanged() {
-        if (root == null || !driver.shown) return
-        if (holdsRoot() && (placed != CloudFlowPage.Server || holds { it.hasRoute<CloudServerRoute>() })) return
-        root = null
-        placed = null
-        driver.send(Event.Dismissed)
+        attach()
+        if (!attached) return
+        val id = root
+        if (id == null || !driver.shown) return updateCover()
+        val rootHeld = holdsRoot()
+        if (rootHeld && (placed != CloudFlowPage.Server || holds { it.hasRoute<CloudServerRoute>() })) return updateCover()
+        val screen = driver.flow.value.screen
+        val top = nav.currentBackStackEntry?.id
+        when {
+            // The server's page alone popped, the flow's first page under it on top: its back, to the list or the welcome there.
+            placed == CloudFlowPage.Server && rootHeld && top == id && cloudBackPops(screen, placed) -> {
+                placed = CloudFlowPage.Servers
+                save()
+                driver.send(Event.Back)
+            }
+            // The flow's first page alone popped, what it was opened over on top: its back, which closes it.
+            !rootHeld && placed != CloudFlowPage.Server && below != null && top == below && cloudBackPops(screen, placed) -> {
+                root = null
+                placed = null
+                save()
+                driver.send(Event.Back)
+            }
+            else -> {
+                root = null
+                placed = null
+                save()
+                driver.send(Event.Dismissed)
+            }
+        }
+        updateCover()
     }
 
     /**
@@ -293,13 +445,15 @@ internal class CloudFlowNavigator(
      * its flow ([stackChanged]).
      */
     fun signedIn() {
+        attach()
         if (driver.flow.value.screen != Screen.SignedOut) return
-        if (holds { it.hasRoute<CloudInviteRoute>() } && nav.popBackStack<CloudInviteRoute>(inclusive = false)) return
+        if (holds { it.hasRoute<CloudInviteRoute>() } && nav.popBackStack<CloudInviteRoute>(inclusive = false)) return inviteSignedIn()
         driver.send(Event.SignedIn)
     }
 
-    /** Back, on any of the flow's pages: the flow's to answer; over, with its pages still up, they go. */
+    /** Back, on any of the flow's pages where it doesn't take the page off: the flow's to answer; over, with its pages still up, they go. */
     fun back() {
+        attach()
         if (driver.shown) return driver.send(Event.Back)
         driver.takeLeave()
         if (root != null) popPages() else nav.popBackStack()
@@ -307,11 +461,11 @@ internal class CloudFlowNavigator(
 
     /**
      * The account's session is over, found by something that isn't the
-     * flow's (the name form's own check as the person types): the flow
-     * begins again where it is, at its welcome.
+     * flow's (the name form's own check as the person types): the flow's
+     * `sessionEnded`.
      */
     fun sessionEnded() {
-        if (driver.shown) driver.open(session())
+        if (driver.shown) driver.send(Event.SessionEnded)
     }
 }
 
@@ -325,27 +479,39 @@ internal fun rememberCloudFlow(graph: AppGraph, nav: NavHostController): CloudFl
     val account = graph.cloudAccount ?: return null
     val network = graph.cloudFlowNetwork ?: return null
     val driver = viewModel<CloudFlowDriver> { CloudFlowDriver(network) }
-    return rememberCloudFlow(driver, nav, account.signIn, account::signedIn)
+    return rememberCloudFlow(driver, nav, account.signIn, inviteSignedIn = graph::rememberCloudSignIn, signedIn = account::signedIn)
 }
 
 /**
  * [driver]'s flow on [nav]: the back stack follows it, and it hears of the
- * back stack and of each of the account's sign-ins ([signIn], by its
- * number: one account's after another's is a new one, with no sign-out
- * seen between).
+ * back stack, of the activity coming on and off screen, and of each of the
+ * account's sign-ins ([signIn], by its number: one account's after
+ * another's is a new one, with no sign-out seen between).
  */
 @Composable
-internal fun rememberCloudFlow(driver: CloudFlowDriver, nav: NavHostController, signIn: StateFlow<Long?>, signedIn: () -> Boolean): CloudFlowHost {
-    val host = remember(driver, nav) { CloudFlowHost(driver, CloudFlowNavigator(driver, nav, signedIn)) }
+internal fun rememberCloudFlow(
+    driver: CloudFlowDriver,
+    nav: NavHostController,
+    signIn: StateFlow<Long?>,
+    inviteSignedIn: () -> Unit = {},
+    signedIn: () -> Boolean,
+): CloudFlowHost {
+    val host = remember(driver, nav) { CloudFlowHost(driver, CloudFlowNavigator(driver, nav, signedIn, inviteSignedIn)) }
     DisposableEffect(host) {
         val watch = NavController.OnDestinationChangedListener { _, _, _ -> host.navigator.stackChanged() }
         nav.addOnDestinationChangedListener(watch)
         onDispose { nav.removeOnDestinationChangedListener(watch) }
     }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(host, lifecycle) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, _ -> host.navigator.visibleChanged(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
+    }
     val flow by driver.flow.collectAsStateWithLifecycle()
     val entry by driver.entry.collectAsStateWithLifecycle()
     val profile = key(entry) { entry?.state?.collectAsStateWithLifecycle()?.value } is ServerSignInState.NeedsName
-    LaunchedEffect(host, flow, profile) { host.navigator.follow(flow, profile) }
+    LaunchedEffect(host, flow, profile, host.navigator.covered) { host.navigator.follow(flow, profile) }
     LaunchedEffect(host) { signIn.collect { if (it != null) host.navigator.signedIn() } }
     return host
 }
@@ -403,7 +569,8 @@ internal fun CloudServersPage(graph: AppGraph, account: CloudAccount, nav: NavHo
             else -> null
         },
     )
-    BackHandler { cloud.navigator.back() }
+    // Back that takes the welcome off is the NavHost's pop, its gesture previewed ([CloudFlowNavigator.stackChanged]); any other is the flow's here.
+    PageBackHandler(enabled = !cloud.navigator.backPops(flow.screen)) { cloud.navigator.back() }
     // Scan QR code: the app's one scanner (the Add flow's), so what is read goes where any scanner's would (ScanRoute):
     // an invite opens over this list, as the link from anywhere does, and a computer's or a server's code its own flow.
     val add = LocalAddFlow.current
@@ -449,7 +616,8 @@ internal fun CloudServerPage(graph: AppGraph, account: CloudAccount, nav: NavHos
     val flow by cloud.driver.flow.collectAsStateWithLifecycle()
     // What this page last had to show: drawn on while it leaves.
     val screen = rememberLast(flow.screen.takeIf { it.home != null && it !is Screen.List && cloud.navigator.placed == CloudFlowPage.Server }) ?: return
-    BackHandler { cloud.navigator.back() }
+    // Back that takes this page off is the NavHost's pop, its gesture previewed; while creating it is the flow's here.
+    PageBackHandler(enabled = !cloud.navigator.backPops(flow.screen)) { cloud.navigator.back() }
     CloudServerScreen(graph, account, nav, cloud, screen, flow.next, closes = false)
 }
 
@@ -478,7 +646,8 @@ internal fun CloudKeptPage(graph: AppGraph, nav: NavHostController, route: Cloud
     // Its waitlist from the first frame, before the flow has come on screen for it.
     val screen = rememberLast(flow.screen.takeIf { it.server == server && it.home == null && it !is Screen.Entered && cloud.navigator.root == entry.id && cloud.navigator.placed == CloudFlowPage.Kept })
         ?: Screen.Reserved(null, server, null)
-    BackHandler { cloud.navigator.back() }
+    // Back closes this page: the NavHost's pop, its gesture previewed, unless nothing is under it.
+    PageBackHandler(enabled = !cloud.navigator.backPops(flow.screen)) { cloud.navigator.back() }
     CloudServerScreen(graph, account, nav, cloud, screen, flow.next, closes = route.closes)
 }
 
@@ -508,15 +677,16 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
             look.waitlist = true
             look.joined = true
         }
-        is Screen.Connecting -> look.joined = false
+        is Screen.Connecting, is Screen.Keeping -> look.joined = false
         is Screen.Failed, is Screen.Banned -> {
             look.waitlist = false
             look.joined = false
         }
         else -> Unit
     }
-    // The server's own connection once it is kept on its waitlist; before, the account's with no ids.
-    val kept = server?.origin?.let { origin -> accounts.firstOrNull { it.server == origin && it.waitlisted } }
+    // The server's own connection: the one this page is of (a kept server's), or once it is kept on its waitlist; before, the account's with no ids.
+    val kept = server?.connection?.let { id -> accounts.firstOrNull { it.id == id } }
+        ?: server?.origin?.let { origin -> accounts.firstOrNull { it.server == origin && it.waitlisted } }
     val profile = (signIn as? ServerSignInState.NeedsName)?.takeIf { screen is Screen.Entering }
     val form = screen.form
     OnboardingStepShown(
@@ -537,12 +707,11 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
         server == null -> Unit
         screen is Screen.Banned -> CloudAccessScreen(ServerAccess.Banned, onCheck = {}, onBack = back)
         look.waitlist || screen is Screen.Reserved -> {
-            val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
             val context = LocalContext.current
             CloudWaitlistScreen(
                 waitlist = if (look.joined) CloudWaitlist.Joined else CloudWaitlist.Pending,
-                // Who the list is of; a kept server has no list, and says the phone's last sign-in.
-                email = if (screen.home != null) screen.home?.account?.email else label?.email,
+                // Who the list is of; a kept server has no list, and says the account it was kept with, or none: never the phone's last sign-in.
+                email = if (screen.home != null) screen.home?.account?.email else kept?.cloudEmail,
                 handle = server.name,
                 availability = CloudName.Available,
                 checkFailed = false,
@@ -566,12 +735,8 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
                 failed = if (screen is Screen.Failed) notes.failure ?: ServerAuthException.Reason.Unreachable else null,
                 inBrowser = false,
                 onOpenBrowser = {},
-                onRetry = {
-                    // A kept server whose own session ended has no account's list to ask through: its sign-in, as any server's.
-                    val ended = accounts.firstOrNull { it.server == server.origin && it.sessionEnded }.takeIf { screen.home == null }
-                    val address = ended?.server
-                    if (ended != null && address != null) nav.signInToServerAgain(graph, address, replacing = ended.id) else driver.send(Event.Retry)
-                },
+                // Asked again; a kept server whose sign-in ended answers so, and the flow takes the person to the sign-in.
+                onRetry = { driver.send(Event.Retry) },
                 onBack = back,
             )
         }
@@ -622,8 +787,7 @@ private fun CloudProfile(graph: AppGraph, entry: CloudEntry?, state: ServerSignI
 private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostController, cloud: CloudFlowHost, screen: CloudFlowScreen, form: Form, notes: CloudFlowNotes, ticket: Int) {
     val driver = cloud.driver
     var name by rememberSaveable { mutableStateOf("") }
-    var availability by remember { mutableStateOf<CloudName?>(null) }
-    var checkFailed by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<CloudNameCheck?>(null) }
     // The name last judged: until typing pauses on it, neither its rules nor the check are said.
     var judged by remember { mutableStateOf("") }
     // The name last sent: taken, the check says so under the field until it is typed over.
@@ -635,20 +799,22 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
     var picked by remember { mutableStateOf<ByteArray?>(null) }
     val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
     val context = LocalContext.current
+    val online = remember(context) { context.networkPath() }
     LaunchedEffect(name) {
-        availability = null
-        checkFailed = false
+        check = null
         // Judged once the person pauses typing, not per keystroke.
         delay(CloudNames.CHECK_DELAY_MS)
         judged = name
         if (!CloudNames.valid(name)) return@LaunchedEffect
-        availability = try {
-            account.availability(name)
-        } catch (e: CloudException) {
-            if (e.reason == CloudException.Reason.SignInRequired) cloud.navigator.sessionEnded() else checkFailed = true
-            null
+        // Not answered, it says so and is asked again: by itself a few times, as the network comes back, or on the next edit.
+        checkCloudName(name, account::availability, online) { now ->
+            check = now
+            // The session found over here: the flow's to take the person to the sign-in.
+            if (now == CloudNameCheck.SessionEnded) cloud.navigator.sessionEnded()
         }
     }
+    val availability = (check as? CloudNameCheck.Answered)?.availability
+    val checkFailed = check == CloudNameCheck.Failed
     val naming = screen as? Screen.Naming
     val problem = naming?.problem
     val taken = problem == Problem.Taken && name == sent
@@ -693,6 +859,7 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
     CloudCreateScreen(
         name = name,
         availability = shown,
+        checkFailed = naming != null && checkFailed,
         typing = name != judged,
         busy = naming == null,
         failure = failure,

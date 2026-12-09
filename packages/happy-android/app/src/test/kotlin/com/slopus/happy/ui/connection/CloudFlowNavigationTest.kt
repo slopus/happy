@@ -326,15 +326,27 @@ class CloudFlowNavigationTest {
         assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
     }
 
+    /** The server's page alone popped, as the NavHost's Back does: the flow's back, sent as the pop is made, and its page under it stays. */
     @Test
-    fun theServersPageTakenOffAloneIsTheFlowDismissedAndTheListReadAnew() {
+    fun theServersPagePoppedAloneIsTheFlowsBack() {
         listed()
         assertEquals(listOf("HomeRoute", "CloudRoute", "CloudServerRoute"), stack())
         act { nav.popBackStack() }
-        // The list's page is on top with no flow: it comes on screen again there.
+        // An account with no server: Back from its name form is the welcome, signed out.
         assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
-        assertTrue(screen is Screen.Loading)
-        assertEquals(listOf("load", "load"), net.log)
+        assertEquals(Screen.SignedOut, screen)
+        assertEquals(listOf("load", "signOut"), net.log)
+    }
+
+    /** The flow's pages taken off with more than their own top (a link popping to home): dismissed, never read as Back. */
+    @Test
+    fun theFlowsPagesPoppedWithOthersAreDismissed() {
+        listed(beta)
+        act { driver.send(Event.CreateTapped) }
+        act { nav.popBackStack<HomeRoute>(inclusive = false) }
+        assertEquals(listOf("HomeRoute"), stack())
+        assertEquals(Screen.Closed, screen)
+        assertEquals(0, net.signOuts)
     }
 
     /** `happy://cloud/servers`: always a page of its own, new, so the list is read now. */
@@ -349,15 +361,80 @@ class CloudFlowNavigationTest {
     }
 
     @Test
-    fun aPageOpenedOverTheFlowsIsLeftAloneWhileTheListIsReadAgain() {
+    fun aPageOpenedOverTheFlowsIsLeftAloneAndTheListIsReadAgainOnceItIsGone() {
         listed(beta)
         act { nav.navigate(CloudEmailRoute) }
+        // Covered: a tick waits for the flow's page to be on top again, and nothing is asked meanwhile.
         act { driver.send(Event.Tick) }
-        act { net.answer("load", Result.Home(CloudFlowFixtures.home(acme, beta))) }
+        assertEquals(listOf("load"), net.log)
         assertEquals(listOf("HomeRoute", "CloudRoute", "CloudEmailRoute"), stack())
         // Back on top, the list is read again (an invite accepted meanwhile may have added a server).
         act { nav.popBackStack() }
-        assertEquals(Screen.List(CloudFlowFixtures.home(acme, beta), 2), screen)
-        assertFalse(net.waiting().isEmpty())
+        assertEquals(Screen.List(CloudFlowFixtures.home(beta), 1), screen)
+        act { net.answer("load", Result.Home(CloudFlowFixtures.home(acme, beta))) }
+        assertEquals(Screen.List(CloudFlowFixtures.home(acme, beta), null), screen)
+        assertTrue(net.waiting().isEmpty())
+    }
+    /**
+     * Finding 4, the reviewer's scenario: an invite pushed over Your servers
+     * while its list is read, and the list comes back empty. The name form
+     * would have taken the invite's place; it waits until the invite is gone.
+     */
+    @Test
+    fun anInviteOverALoadingListThatComesBackEmptyStaysOnTop() {
+        openCloud()
+        assertEquals(Screen.Loading(0), screen)
+        // As DeepLinkEffect opens one.
+        act { nav.navigate(CloudInviteRoute) { launchSingleTop = true } }
+        act { net.answer("load", Result.Home(CloudFlowFixtures.home())) }
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudInviteRoute"), stack())
+        assertEquals(Screen.Loading(0), screen)
+        // The invite closed: the flow takes the list now, and the form comes over its page.
+        act { nav.popBackStack() }
+        assertEquals(Screen.Naming(CloudFlowFixtures.home(), null), screen)
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudServerRoute"), stack())
+    }
+
+    /** Finding 4: a server let in under an invite opens nothing (no account switched under it) until the invite is gone. */
+    @Test
+    fun aServerLetInUnderAnInviteOpensOnlyOnceTheInviteIsGone() {
+        net.switches = false
+        listed(acme)
+        act { driver.tap("s1") }
+        act { net.answer("ask acme", Result.Admitted(Access.Active, CloudFlowFixtures.pass())) }
+        act { nav.navigate(CloudInviteRoute) { launchSingleTop = true } }
+        act { net.entries.single().done() }
+        assertTrue(net.opened.isEmpty())
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudInviteRoute"), stack())
+        act { nav.popBackStack() }
+        assertEquals(listOf(acme), net.opened)
+        assertEquals(listOf("HomeRoute"), stack())
+    }
+
+    /** Finding 4: the flow's pages taken off while an invite covers them drop what was held for them. */
+    @Test
+    fun whatWasHeldUnderAnInviteIsDroppedWhenTheFlowsPagesGo() {
+        openCloud()
+        act { nav.navigate(CloudInviteRoute) { launchSingleTop = true } }
+        act { net.answer("load", Result.Home(CloudFlowFixtures.home())) }
+        // Happy Cloud opened anew in its place, the invite with it, in one change of the stack.
+        act { nav.navigate(CloudRoute) { popUpTo<HomeRoute>() } }
+        // A page of its own, new: its own list, the old answer nobody's.
+        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
+        assertEquals(Screen.Loading(1), screen)
+    }
+
+    /** The navigator never takes off a page that isn't the flow's: Back from a server's page over which something else opened waits for it. */
+    @Test
+    fun theFlowsPagesMoveOnlyWhenNothingElseIsOverThem() {
+        listed(acme)
+        act { driver.send(Event.CreateTapped) }
+        act { nav.navigate(CloudEmailRoute) }
+        // Something sends the flow back from under the page (the flow's own Back is never reachable here, but an answer might be).
+        act { driver.send(Event.Back) }
+        assertTrue(screen is Screen.List)
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudServerRoute", "CloudEmailRoute"), stack())
+        act { nav.popBackStack() }
+        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
     }
 }

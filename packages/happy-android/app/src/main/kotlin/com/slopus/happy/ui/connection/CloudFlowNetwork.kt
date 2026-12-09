@@ -10,11 +10,14 @@ import com.slopus.happy.cloudflow.Home
 import com.slopus.happy.cloudflow.Problem
 import com.slopus.happy.cloudflow.Result
 import com.slopus.happy.connection.AgentConnection
+import com.slopus.happy.connection.AgentConnections
+import com.slopus.happy.connection.AgentOrigin
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.KeptServer
 import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.connection.ServerSignInFlow
@@ -23,25 +26,146 @@ import com.slopus.happy.ui.gates.CloudOnboardingJoins
 import com.slopus.happy.ui.gates.CloudOnboardingProfiled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
  * A waitlisted server kept on the phone, as the flow names it when no
  * account's list is under it (the account menu's Waitlist row): its
- * address and name, and no id of the account's, which is what tells
- * [CloudFlowNetwork.ask] to ask with the sign-in the phone kept.
+ * address and name, no id of the account's, and its own connection
+ * ([CloudServer.connection]), which is what tells [CloudFlowNetwork.ask]
+ * to ask with the sign-in the phone kept there.
  */
 internal fun keptCloudServer(connection: AgentConnection): CloudServer? {
     val server = connection.server ?: return null
-    return CloudServer(id = "", name = HappyCloud.serverName(server) ?: return null, url = server)
+    return CloudServer(id = "", name = HappyCloud.serverName(server) ?: return null, url = server, connection = connection.id)
+}
+
+/**
+ * Whether [connection] was kept while its server kept its member waiting
+ * and they haven't gone in since: on the waitlist, or let in (by any
+ * check: the flow's, the app's own on resume, a push) with no profile of
+ * theirs yet, or its notice up. Its sign-in now is the member's join.
+ */
+internal fun keptWaiting(connection: AgentConnection): Boolean =
+    connection.waitlisted || connection.needsKeptCloudProfile || connection.waitlistNotice
+
+private fun expired() = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
+
+private fun failed(reason: ServerAuthException.Reason) = CloudAnswer(Result.Failed, reason)
+
+private fun admitted(access: ServerAccess, pass: CloudPass) = CloudAnswer(
+    Result.Admitted(
+        when (access) {
+            ServerAccess.Active -> Access.Active
+            ServerAccess.Waitlisted -> Access.Waitlisted
+            ServerAccess.Banned -> Access.Banned
+        },
+        pass,
+    ),
+)
+
+/**
+ * The flow's `create`: [create] (`POST /v1/servers`), the reserve's and
+ * plain Create's alike, answered as the flow reads it. What it has the app
+ * write ([made]: the server just made, with [picture]'s bytes) and report
+ * ([told]: `cloud_server_created`, with how long it took, or why it made
+ * none) is done once the flow takes the answer, as the person sees it;
+ * a create left before it answered writes and tells nothing.
+ */
+internal suspend fun cloudCreate(
+    create: suspend () -> CloudServer,
+    picture: (suspend () -> ByteArray?)?,
+    told: (CloudException?, Long) -> Unit,
+    made: (CloudServer, ByteArray?) -> Unit,
+): CloudAnswer {
+    val began = System.nanoTime()
+    fun took() = (System.nanoTime() - began) / 1_000_000
+    return try {
+        val server = create()
+        val took = took()
+        val jpeg = server.origin?.let {
+            try {
+                picture?.invoke()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        CloudAnswer(Result.Created(server)) {
+            told(null, took)
+            made(server, jpeg)
+        }
+    } catch (e: CloudException) {
+        val took = took()
+        val tell = { told(e, took) }
+        when (e.reason) {
+            CloudException.Reason.SignInRequired -> CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, e.reason, accepted = tell)
+            CloudException.Reason.Taken -> CloudAnswer(Result.Rejected(Problem.Taken), cloud = e.reason, accepted = tell)
+            // The API's own refusal, in its own words where it said any.
+            CloudException.Reason.Limit, CloudException.Reason.Invalid -> CloudAnswer(Result.Rejected(Problem.Refused), cloud = e.reason, sentence = e.error, accepted = tell)
+            else -> CloudAnswer(Result.Failed, cloud = e.reason, accepted = tell)
+        }
+    }
+}
+
+/**
+ * The flow's work on servers kept on the phone ([AgentConnections]): one
+ * asked with the sign-in kept there, and a waitlisted one kept.
+ */
+internal class CloudKeptServers(private val connections: AgentConnections, private val scope: CoroutineScope) {
+    /**
+     * The server kept as connection [id], asked with the sign-in kept there
+     * (`GET /v0/server/access`): its access as it answers now, active,
+     * waitlisted or banned, whatever was recorded of it meanwhile (the
+     * app's own check on resume, a push, the notice), and that sign-in as
+     * the pass. A sign-in that ended is [Result.Expired], so the person is
+     * taken to the sign-in; not reached, [Result.Failed].
+     */
+    suspend fun ask(id: String): CloudAnswer {
+        val kept = connections.accounts.value.firstOrNull { it.id == id } ?: return failed(ServerAuthException.Reason.SignInRequired)
+        if (kept.sessionEnded) return expired()
+        // Read before this ask records its answer: whether the let-in that may come is the member's join.
+        val waited = keptWaiting(kept)
+        fun ended() = connections.accounts.value.any { it.id == id && it.sessionEnded }
+        return try {
+            val access = connections.recheckAccess(id) ?: return if (ended()) expired() else failed(ServerAuthException.Reason.Unreachable)
+            val (grant, credential) = connections.serverGrant(id) ?: return expired()
+            admitted(access, CloudPass(grant, credential, kept = id, waited = waited))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (ended()) expired() else failed(ServerAuthException.Reason.Unreachable)
+        }
+    }
+
+    /**
+     * [origin] kept on the phone, waitlisted, signed in with [pass], under
+     * the account's [email]: returns once it is stored where a restart
+     * finds it, and throws when it couldn't be. Who the server is (its
+     * name, its picture) is asked after, never holding the answer up.
+     */
+    suspend fun keep(origin: AgentOrigin, pass: CloudPass, email: String?, replacing: String?): KeptServer {
+        val fallback = HappyCloud.handle(origin.value) ?: origin.host
+        val saved = connections.keepServer(
+            origin, pass.credential, pass.grant.access,
+            fallbackName = fallback,
+            replacing = replacing,
+            admission = ServerAccess.Waitlisted,
+            email = email,
+        )
+        scope.launch { connections.identify(saved.account.id, pass.grant.access, fallback) }
+        return saved
+    }
 }
 
 /**
  * The connect flow's effects against Happy Cloud and its servers
  * ([CloudFlowNetwork]), each one request or one write and nothing more:
- * what an answer leads to is [com.slopus.happy.cloudflow.step]'s to say.
+ * what an answer leads to is [com.slopus.happy.cloudflow.step]'s to say,
+ * and what it has the app write or report is done once `step` took it
+ * ([CloudAnswer.accepted]).
  *
  * Every request of the account's is pinned to the sign-in that was there
  * as it began ([CloudAccount.signIn]): one that began as another account
@@ -56,26 +180,32 @@ internal class AppCloudFlowNetwork(
     /** Servers made here since the app started, by origin: `cloud_server_created` told them, so their sign-in is no join. */
     private val made = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    /** A waitlisted server [keep] saved: its connection, and the sign-in whose it is. */
-    private class Kept(val signIn: Long?) {
-        @Volatile var id: String? = null
-
-        /** The phone had no connection to it before: its let-in, here, is its join. */
-        @Volatile var added = false
-        @Volatile var job: Job? = null
-    }
+    /** A waitlisted server [keep] saved: its connection, the sign-in whose it is, and whether the phone had none there before (its let-in, here, is its join). */
+    private class Kept(val signIn: Long?, val id: String, val added: Boolean)
 
     /** What [keep] saved since the app started, by origin: asked again with the sign-in kept, not a token more of the account's. */
     private val kept = java.util.concurrent.ConcurrentHashMap<String, Kept>()
 
+    private val keptServers = CloudKeptServers(graph.agentConnections, scope)
+
     /** The last sign-in [enter] began, for [open] to read whom it signed in. */
     @Volatile private var entered: Entry? = null
+
+    /** The sign-in whose list last gave the welcome's "Last used" its email. */
+    @Volatile private var labelled: Long? = null
 
     override suspend fun load(): CloudAnswer {
         val signIn = account.signIn.value ?: return expired()
         return try {
             val listing = account.home(signIn)
-            CloudAnswer(Result.Home(Home(listing.serverWaitlist, listing.servers, listing.account)))
+            CloudAnswer(Result.Home(Home(listing.serverWaitlist, listing.servers, listing.account))) {
+                // The list shown: the sign-in's first says whether its account is new, and its email is the sign-in's label.
+                account.listedFor(signIn, listing.servers.isEmpty())
+                if (labelled != signIn && account.signIn.value == signIn) {
+                    labelled = signIn
+                    graph.cloudLastSignIn.remember(listing.account?.email, account.signInMethod)
+                }
+            }
         } catch (e: CloudException) {
             if (e.reason == CloudException.Reason.SignInRequired) expired() else CloudAnswer(Result.Failed, cloud = e.reason)
         }
@@ -83,36 +213,24 @@ internal class AppCloudFlowNetwork(
 
     override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer {
         val signIn = account.signIn.value ?: return expired()
-        return try {
-            // Reserved on the waitlist, it is told once it lets its creator in; made outright, now.
-            val server = if (form == Form.Create) AnalyticsReasons.creatingCloudServer { account.create(name, signIn) } else account.create(name, signIn)
+        return cloudCreate({ account.create(name, signIn) }, picture, told = AnalyticsReasons::cloudServerCreated) { server, jpeg ->
             server.origin?.let { origin ->
                 made += origin
                 // Its picture, for once its creator's profile is saved, and its walk, which ends in a landing as a join's does.
-                graph.cloudOnboardingMarks.create(origin, picture?.invoke())
+                graph.cloudOnboardingMarks.create(origin, jpeg)
                 CloudOnboardingJoins.add(origin)
-            }
-            CloudAnswer(Result.Created(server))
-        } catch (e: CloudException) {
-            when (e.reason) {
-                CloudException.Reason.SignInRequired -> expired()
-                CloudException.Reason.Taken -> CloudAnswer(Result.Rejected(Problem.Taken), cloud = e.reason)
-                // The API's own refusal, in its own words where it said any.
-                CloudException.Reason.Limit, CloudException.Reason.Invalid -> CloudAnswer(Result.Rejected(Problem.Refused), cloud = e.reason, sentence = e.error)
-                else -> CloudAnswer(Result.Failed, cloud = e.reason)
             }
         }
     }
 
     override suspend fun ask(server: CloudServer): CloudAnswer {
+        // The phone's own row (no account's list under it): that connection, by its id, never looked up again by address.
+        server.connection?.let { return keptServers.ask(it) }
         val origin = server.origin?.let(HappyCloud::originOf) ?: return failed(ServerAuthException.Reason.InvalidAddress)
-        // No account's server (the phone's own row), or one this sign-in already keeps: asked with the sign-in kept.
-        if (server.id.isEmpty()) return askKept(graph.agentConnections.accounts.value.firstOrNull { it.server == origin.value && it.waitlisted }?.id)
         val signIn = account.signIn.value ?: return expired()
+        // One this sign-in kept: asked with the sign-in kept, whatever its access was recorded as since.
         kept[origin.value]?.takeIf { it.signIn == signIn }?.let { mine ->
-            mine.job?.join()
-            val id = mine.id
-            if (id != null && graph.agentConnections.accounts.value.any { it.id == id && it.waitlisted && !it.sessionEnded }) return askKept(id)
+            if (graph.agentConnections.accounts.value.any { it.id == mine.id && !it.sessionEnded }) return keptServers.ask(mine.id)
         }
         val (grant, credential) = try {
             account.serverToken(origin, server.id, signIn)
@@ -127,73 +245,40 @@ internal class AppCloudFlowNetwork(
         }
     }
 
-    /** The server asked with the sign-in the phone keeps for it ([id]); the pass is that sign-in, as it is by now. */
-    private suspend fun askKept(id: String?): CloudAnswer {
-        id ?: return failed(ServerAuthException.Reason.SignInRequired)
-        return try {
-            val access = graph.agentConnections.recheckAccess(id)
-                ?: return failed(if (graph.agentConnections.accounts.value.any { it.id == id && it.sessionEnded }) ServerAuthException.Reason.SignInRequired else ServerAuthException.Reason.Unreachable)
-            val (grant, credential) = graph.agentConnections.serverGrant(id) ?: return failed(ServerAuthException.Reason.SignInRequired)
-            admitted(access, CloudPass(grant, credential, kept = id))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failed(ServerAuthException.Reason.Unreachable)
+    override suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer {
+        // Asked with the sign-in the phone keeps: it is kept already, while that connection is.
+        pass.kept?.let { id ->
+            return if (graph.agentConnections.accounts.value.any { it.id == id && !it.sessionEnded }) CloudAnswer(Result.Ready) else failed(ServerAuthException.Reason.SignInRequired)
         }
-    }
-
-    private fun admitted(access: ServerAccess, pass: CloudPass) = CloudAnswer(
-        Result.Admitted(
-            when (access) {
-                ServerAccess.Active -> Access.Active
-                ServerAccess.Waitlisted -> Access.Waitlisted
-                ServerAccess.Banned -> Access.Banned
-            },
-            pass,
-        ),
-    )
-
-    private fun expired() = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
-
-    private fun failed(reason: ServerAuthException.Reason) = CloudAnswer(Result.Failed, reason)
-
-    override fun keep(server: CloudServer, pass: CloudPass) {
-        // Asked with the sign-in the phone keeps: it is kept already.
-        if (pass.kept != null) return
-        val origin = server.origin?.let(HappyCloud::originOf) ?: return
+        val origin = server.origin?.let(HappyCloud::originOf) ?: return failed(ServerAuthException.Reason.InvalidAddress)
+        val signIn = account.signIn.value
         val existing = HappyCloud.connection(graph.agentConnections.accounts.value, origin.value, graph.openAgentId.value)
         if (existing == null) graph.cloudOnboardingMarks.joining(origin.value, open = graph.accountStore.registry.value.activeId)
         graph.cloudOnboardingMarks.keepTitle(origin.value, server.title)
-        val mine = Kept(account.signIn.value)
-        kept.put(origin.value, mine)?.job?.cancel()
-        mine.job = scope.launch {
-            try {
-                val saved = graph.agentConnections.keepServer(
-                    origin, pass.credential, pass.grant.access,
-                    fallbackName = HappyCloud.handle(origin.value) ?: origin.host,
-                    replacing = existing?.id,
-                    admission = ServerAccess.Waitlisted,
-                )
-                mine.added = saved.added
-                mine.id = saved.account.id
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Not kept: the waitlist stays on screen as it was, asked with the account's token meanwhile.
-                android.util.Log.w("CloudFlow", "Couldn't keep waitlist sign-in: ${e.javaClass.simpleName}")
-            }
+        return try {
+            val saved = keptServers.keep(origin, pass, email, replacing = existing?.id)
+            kept[origin.value] = Kept(signIn, saved.account.id, saved.added)
+            CloudAnswer(Result.Ready)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not stored: Try again, never the waitlist.
+            android.util.Log.w("CloudFlow", "Couldn't keep waitlist sign-in: ${e.javaClass.simpleName}")
+            failed(ServerAuthException.Reason.Unreachable)
         }
     }
 
     override fun enter(server: CloudServer, pass: CloudPass): CloudEntry {
         val address = server.origin ?: server.url
-        // A waitlisted save still on its way would land over this sign-in's: it gives way.
+        // Kept here on its waitlist: this sign-in takes that connection over.
         val waiting = kept.remove(address)
-        waiting?.job?.cancel()
         val accounts = graph.agentConnections.accounts.value
         val existing = accounts.firstOrNull { it.id == (pass.kept ?: waiting?.id) } ?: HappyCloud.connection(accounts, address, graph.openAgentId.value)
-        // New to the phone, or kept only while it kept its member waiting: a join, whose onboarding's Exit goes back to what is open now.
-        val joined = existing == null || existing.waitlisted
+        // Kept while its server kept its member waiting, as the ask found it before recording the let-in, or as it stands
+        // (a let-in recorded by the app's own check is still one): a join, as one new to the phone is.
+        val waited = existing != null && (pass.waited || keptWaiting(existing))
+        val joined = existing == null || waited
+        // A join's onboarding Exit goes back to what is open now.
         if (existing == null) graph.cloudOnboardingMarks.joining(address, open = graph.accountStore.registry.value.activeId)
         if (server.id.isNotEmpty()) graph.cloudOnboardingMarks.keepTitle(address, server.title)
         val flow = ServerSignInFlow(
@@ -203,7 +288,7 @@ internal class AppCloudFlowNetwork(
             // One just made was told by its `cloud_server_created`, not as a join.
             joinedVia = CloudJoinVia.SignIn.takeUnless { address in made },
         )
-        return Entry(flow, joined, existing?.takeIf { it.waitlisted }?.id).also {
+        return Entry(flow, joined, existing?.id?.takeIf { waited }).also {
             entered = it
             flow.enterWith(address, pass.grant to pass.credential, kept = pass.kept, added = waiting?.added == true)
         }

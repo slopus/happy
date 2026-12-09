@@ -1624,10 +1624,13 @@ change its wire behaviour on Android alone.
   the 30 days up signs the account out, and the + opens on the welcome
   saying the sign-in has ended (`CloudAccountState.SignedOut`
   `expired`). The phone keeps no session, only the last sign-in's label
-  (`CloudLastSignIn`, prefs `happy-cloud-last-sign-in`: the email from
-  `GET /v1/me` and the way, Apple, Google, GitHub or email; the sign-in's
-  own read in `AppGraph`, an invite's sign-in too, and the only one of
-  `/v1/me` in the app): the welcome
+  (`CloudLastSignIn`, prefs `happy-cloud-last-sign-in`: the email and the
+  way, Apple, Google, GitHub or email). Its email is the `account` of the
+  connect flow's own `GET /v1/servers`, written as the flow takes that
+  list (`AppCloudFlowNetwork.load`); only a sign-in begun for an invite,
+  which goes back to its Join screen and never reads that list, reads
+  `GET /v1/me` for it (`AppGraph.rememberCloudSignIn`, from
+  `CloudFlowNavigator.signedIn`: the only read of `/v1/me` in the app). The welcome
   marks that way's pill "Last used" and the email step starts with the
   email; the next sign-in replaces both (no Forget: Steve).
   **From signed in to a server opened, or held on its waitlist, is one
@@ -1635,7 +1638,7 @@ change its wire behaviour on Android alone.
   (`packages/happy-cloud-flow`: its README, `CloudFlow/Model.lean`, its
   proofs, and `vectors/cloud_flow.json`). `cloudflow/CloudFlow.kt` is the
   model's `step(flow, event) -> (flow, effects)` ported line for line: one
-  pure function over sealed types (13 screens, 12 events, 7 results, 8
+  pure function over sealed types (14 screens, 13 events, 7 results, 8
   effects, the same branches in the same order), with nothing of Android,
   Compose, coroutines or the network in it. `CloudFlowVectorsTest` replays
   every trace of the vectors (read from the model's own folder, a test
@@ -1651,11 +1654,28 @@ change its wire behaviour on Android alone.
   (`AppCloudFlowNetwork`; a fake in tests). **Nothing else routes this
   flow**: no flag, `joining` guard, timed wait or callback beside it, and a
   page never navigates another. Each ticketed effect (`load`, `create`,
-  `ask`, `enter`) is answered exactly once, under its ticket, within a
-  time limit (`CloudFlowLimits`, 30 s; a timeout or a throw is `failed`;
-  the person's own time on their profile is not counted), and an answer
-  whose ticket no screen waits for is dropped by `step` itself, so a late
-  one (after Back, a sign-out, another account's sign-in) changes nothing.
+  `ask`, `enter`, `keep`) is answered exactly once, under its ticket,
+  within a time limit (`CloudFlowLimits`, 30 s; a timeout, a throw, and a
+  cancellation of its own, `enter` failing as it is asked too, are all
+  `failed`; only the driver ending answers nobody). `enter`'s limit is
+  the whole sign-in's, its clock stopped only while the person is on
+  their profile. An answer whose ticket no screen waits for is dropped by
+  `step` itself, so a late one (after Back, a sign-out, another account's
+  sign-in) changes nothing, and work whose ticket nobody waits for any
+  more is cancelled (it still answers, to nobody). **What an answer has
+  the app write or report** (the label's email, the first list's
+  `is_new_account`, a made server's onboarding marks and picture,
+  `cloud_server_created`) rides with it (`CloudAnswer.accepted`) and is
+  done only as `step` takes it, never as it arrives. **While something
+  that isn't the flow's covers its page** (an invite, the email step, Set
+  up Happy on my machine, any route over the flow's own, or another
+  activity such as the scanner: the activity under STARTED), the
+  navigator tells the driver (`CloudFlowDriver.cover`), which holds
+  answers and ticks and gives them to `step`, in order, once the page is
+  on top again; the flow taken off screen meanwhile drops them. So
+  nothing moves, saves or opens under or over what the person looks at:
+  an empty list read under an invite doesn't push the name form over it,
+  and a sign-in done under one doesn't switch accounts.
   `load` is `GET /v1/servers` (`CloudAccount.home`, pinned to its
   sign-in): that one response is the model's `Home`, the servers,
   `server_waitlist` (missing is false; only a JSON `true` is true) and
@@ -1664,12 +1684,33 @@ change its wire behaviour on Android alone.
   email: the form a Create shows and the ⋮'s "Signed in as" are read off
   the `Home` the flow holds. `create` is `POST /v1/servers`, safe to
   repeat (200 for a name the account already made, 201 for a new one, both
-  `created`). `ask` is the account's server token
+  `created`), told to analytics as `cloud_server_created` for a reserve
+  and a plain Create alike (`cloudCreate`). `ask` is the account's server token
   (`CloudAccount.serverToken`) and the server's access
   (`ServerAuthClient.access`), answered `admitted(access, pass)`; that
   pass (`CloudPass`: the grant and credential) is what `keep` and `enter`
-  use, so no second token is asked. A waitlisted server is saved only by
-  running `keep`, and a server opened only by running `open`. `enter` is
+  use, so no second token is asked. A server kept on the phone (the
+  account menu's row, or one this sign-in kept) is asked with the sign-in
+  kept there, by its connection's id (`CloudServer.connection`,
+  `CloudKeptServers.ask`), never looked up again by address: its access
+  as the server says it now, active, waitlisted or banned, whatever the
+  app's own check on resume (`recheckWaitlisted`), a push or the notice
+  recorded meanwhile; its sign-in ended, `expired`, which takes the person
+  to the sign-in. A waitlisted server is saved only by
+  running `keep`, and a server opened only by running `open`. `keep` is
+  ticketed (`keeping`, still Connecting): it answers `ready` only once the
+  sign-in is stored where a restart finds it (`AgentConnections.keepServer`
+  writes a waitlisted server's credential and entry first, committed or it
+  throws, and asks the server who it is after, `identify`), and `failed`
+  (Try again) when it couldn't be: You're on the waitlist never shows over
+  a sign-in that may not be there. It keeps the `Home`'s email with the
+  connection (`AgentConnection.cloudEmail`), which a kept server's own page
+  says (never the phone's last sign-in, another account's perhaps).
+  Whether a let-in is the member's join, and whose notice it dismisses, is
+  read before the ask records anything (`CloudPass.waited`) or from what
+  stays (`keptWaiting`: waitlisted, or let in with no profile yet, or its
+  notice up), never only from `waitlisted`, which a check may have
+  cleared. `enter` is
   the device's sign-in with the pass (`ServerSignInFlow.enterWith`:
   checked with the server, a new member's profile, kept); while it asks
   for a name the page shows Create your profile (`CloudEntry`), which is
@@ -1680,17 +1721,34 @@ change its wire behaviour on Android alone.
   and `cloudFlowPage` says which: `CloudRoute` (`signedOut`, the welcome;
   `loading`, `loadFailed`, `list`; and a server opening from its row),
   `CloudServerRoute` (`naming`, `creating`, `connecting`, `entering`,
-  `failed`, `reserved`, `banned`) and `CloudWaitlistRoute` (the same
+  `keeping`, `failed`, `reserved`, `banned`) and `CloudWaitlistRoute` (the same
   screens with no `Home`, after `openedKept`: a kept waitlisted server
   opened from the account menu). They render `flow.screen` and send
-  events. A page taken off the stack by anything else (a deep link, the
-  account menu, the scanner) sends `dismissed`
+  events. The navigator moves only the flow's own pages, and only while
+  they are on top. A page taken off the stack by anything else (a deep
+  link, the account menu, the scanner) sends `dismissed`
   (`OnDestinationChangedListener`), and the flow's `close` and `open` take
-  its pages away (`CloudLeave`). `tick` is sent as a page appears, as the
+  its pages away (`CloudLeave`). Where its pages are (`CloudFlowPlace`) is
+  kept by the driver, the activity's ViewModel: **an activity made anew**
+  (rotation, theme, locale) gets a navigator that takes the flow up on the
+  restored back stack, its pass, profile page and typed text intact, and
+  `dismissed` is sent only when the flow's pages are really gone (another
+  account's stack). After the process ended there is no flow (the
+  account's session was memory only): a restored `CloudServerRoute` pops
+  itself and `CloudRoute` opens on the welcome. `CloudCreateRoute`, the
+  name form's page before the model, stays registered as a destination
+  (`cloudCreateRedirect`, its name and arguments that build's) so a back
+  stack an older build saved restores; on screen it gives way to
+  `CloudRoute`. `tick` is sent as a page appears, as the
   app resumes on it, and every 5 s on `reserved` (`PollWhileShown`), only
   while shown: on `list` it reads the list again, on `reserved` it asks
   the server again. **Back is the flow's `back` on every page and always
-  works**, while creating or connecting too: on the welcome it closes; on
+  works**, while creating or connecting too. Where it takes a page off
+  (`cloudBackPops`: a server's page over the list, except while creating;
+  the welcome; a kept server's page) it is the host's own pop with its
+  predictive gesture (the pages' `PageBackHandler` stands aside), and the
+  flow's `back` is sent as the pop is made (`CloudFlowNavigator.stackChanged`);
+  a gesture let go of sends nothing. Elsewhere the page answers Back. It goes: on the welcome it closes; on
   Your servers, loading or a failed load it signs out; on the name form,
   Connecting, its failure, the joined waitlist page or banned it returns
   to Your servers, read again (an account with no server signs out; a
@@ -1699,12 +1757,22 @@ change its wire behaviour on Android alone.
   first server is reserved, Back shows Your servers, which lists it.
   `CloudFlowDriverTest` holds the journeys against a fake network (a late
   list answer, sign out then in with the old account's answer arriving
-  late, Back while connecting, expiry, one answer per ticket),
-  `CloudFlowNavigationTest` the pages following the flow, and
-  `CloudFlowPagesShots` the real pages drawn in each state. Outside the
-  model, around it: the account's sign-in, invites, the scanner, the name
-  check as a handle is typed, the form's typed text, how each screen
-  looks, and the profile step inside `enter`.
+  late, Back while connecting, expiry, one answer per ticket, keeping,
+  held answers, writes only as taken), `CloudKeptServersTest` kept servers
+  through the real `AgentConnections` (a let-in recorded first by the
+  app's own check, a ban, an ended sign-in, a keep stored before the
+  server is asked who it is, a write that fails, the process ending
+  mid-write), `CloudFlowNavigationTest` the pages following the flow
+  (invites over it), `CloudFlowRecreationTest` the activity made anew and
+  the process ended, `CloudFlowBackTest` Back and its gesture on the real
+  pages in the app's host (and `CloudCreateRouteRestoreTest` the old
+  route restored), and `CloudFlowPagesShots` the real pages drawn in each
+  state. Outside the model, around it: the account's sign-in, invites,
+  the scanner, the name check as a handle is typed (`checkCloudName`: a
+  check not answered says so on either form, is asked again after 2, 5
+  and 15 s or as the network comes back, and on the next edit; one that
+  finds the session over is the flow's `sessionEnded`), the form's typed
+  text, how each screen looks, and the profile step inside `enter`.
   **The waitlist is per server** (Kirill): signed in, Happy Cloud shows
   Your servers once its list is read. The list's own answer says whether
   a server the account creates now starts waitlisted (`server_waitlist`
@@ -1760,7 +1828,8 @@ change its wire behaviour on Android alone.
   waitlisted is the same page, joined. **A
   waitlisted server is kept, signed in** (the flow's `keep`,
   `AppCloudFlowNetwork.keep`; outside the flow, `ServerSignInFlow.keepWaitlisted`;
-  both `AgentConnections.keepServer(admission = Waitlisted)`, no `userId` yet;
+  both `AgentConnections.keepServer(admission = Waitlisted)`, no `userId` yet,
+  stored before the server is asked who it is;
   its `access` is saved with it, so it outlives a restart), so it is ready
   the moment it lets the member in: the sign-in that follows takes that
   connection over. It is **never the open account** (`openAgentId`,
