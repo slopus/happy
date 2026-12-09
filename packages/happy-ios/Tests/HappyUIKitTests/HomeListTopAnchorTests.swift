@@ -29,13 +29,17 @@ final class HomeListTopAnchorTests: XCTestCase {
         XCTAssertTrue(condition(), what)
     }
 
-    private func makeRows(_ count: Int) async throws -> [HomeUltraRow] {
+    /// `count` sessions, with the archive toggle before session `toggleAt`.
+    private func makeRows(_ count: Int, toggleAt: Int? = nil) async throws -> [HomeUltraRow] {
         let environment = await HomeTextEnvironment.make(.init(scale: .standard, displayScale: 3))
         let capture = RowCapture()
         let adapter = HomeUltraListAdapter(view: capture, pictures: nil)
         let sessions = (0..<count).map { HomeRowMeasurerTests.session("s\($0)", workspace: nil) }
-        adapter.update(.init(model: HomeListModel(ids: sessions.map { .session($0.id) }, rows: sessions.map { .flat(.session($0)) }, avatarStyle: .gradient, avatarMonochrome: false, grouped: false, offline: nil), width: 402, environment: environment, dark: false, selected: nil))
-        await wait("rows prepared") { capture.latest?.count == sessions.count }
+        var ids: [HomeListRow.ID] = sessions.map { .session($0.id) }
+        var items: [HomeListRow] = sessions.map { .flat(.session($0)) }
+        if let toggleAt { ids.insert(.archiveToggle, at: toggleAt); items.insert(.flat(.archiveToggle(hidden: false)), at: toggleAt) }
+        adapter.update(.init(model: HomeListModel(ids: ids, rows: items, avatarStyle: .gradient, avatarMonochrome: false, grouped: false, offline: nil), width: 402, environment: environment, dark: false, selected: nil))
+        await wait("rows prepared") { capture.latest?.count == ids.count }
         adapter.deactivate()
         return try XCTUnwrap(capture.latest)
     }
@@ -65,6 +69,54 @@ final class HomeListTopAnchorTests: XCTestCase {
         await wait("settled") { view.list.settledFrame(at: 5) != nil }
         XCTAssertEqual(try XCTUnwrap(view.list.settledFrame(at: 4)).minY, above.minY, accuracy: 0.5, "the row above holds")
         XCTAssertEqual(try XCTUnwrap(view.list.settledFrame(at: 5)).minY, leaving.minY, accuracy: 0.5, "the row below closes the gap")
+        window.isHidden = true
+    }
+
+    private func showList(_ rows: [HomeUltraRow], top: CGFloat) async -> (UIWindow, HomeUltraListView) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let view = HomeUltraListView()
+        view.frame = window.bounds
+        window.addSubview(view); window.isHidden = false
+        view.layoutIfNeeded()
+        view.apply(rows: rows, top: top, bottom: 100)
+        await wait("first row on screen") { view.list.settledFrame(at: 0) != nil }
+        return (window, view)
+    }
+
+    /// Two live sessions archived in one update keep each other as
+    /// neighbors, but cross the toggle: still moved.
+    func testScrolledTwoRowArchiveKeepsTheRowsAround() async throws {
+        let rows = try await makeRows(24, toggleAt: 12)
+        let top: CGFloat = 120
+        let (window, view) = await showList(rows, top: top)
+        view.list.scrollTo(ListScrollTarget(index: 5, pointOffset: 0), transition: .immediate)
+        await wait("scrolled to the sixth row") { view.list.settledFrame(at: 5).map { abs($0.minY - top) < 0.5 } == true }
+        let above = try XCTUnwrap(view.list.settledFrame(at: 4))
+        let leaving = try XCTUnwrap(view.list.settledFrame(at: 5))
+        // s5 and s6 go from the live rows to just below the toggle.
+        var next = rows; let pair = Array(next[5...6]); next.removeSubrange(5...6)
+        let toggle = try XCTUnwrap(next.firstIndex { $0.identity == HomeListRow.ID.archiveToggle.ultraIdentity })
+        next.insert(contentsOf: pair, at: toggle + 1)
+        view.apply(rows: next, top: top, bottom: 100)
+        await wait("pass applied") { view.list.items.count == next.count && view.list.items[5].identity == rows[7].identity }
+        await wait("settled") { view.list.settledFrame(at: 5) != nil }
+        XCTAssertEqual(try XCTUnwrap(view.list.settledFrame(at: 4)).minY, above.minY, accuracy: 0.5, "the row above holds")
+        XCTAssertEqual(try XCTUnwrap(view.list.settledFrame(at: 5)).minY, leaving.minY, accuracy: 0.5, "the row below closes the gap")
+        window.isHidden = true
+    }
+
+    /// A fraction off its top, UltraView doesn't pin the list to its top,
+    /// so the first row's move is held like any scrolled one.
+    func testAFractionOffTheTopStillKeepsTheListInPlace() async throws {
+        let rows = try await makeRows(12)
+        let top: CGFloat = 120
+        let (window, view) = await showList(rows, top: top)
+        view.list.scrollTo(ListScrollTarget(index: 0, pointOffset: -0.25), transition: .immediate)
+        await wait("a fraction off the top") { view.list.settledFrame(at: 0).map { abs($0.minY - (top - 0.25)) < 0.01 } == true }
+        view.apply(rows: Array(rows.dropFirst()) + [rows[0]], top: top, bottom: 100)
+        await wait("moved pass applied") { view.list.items.first?.identity == rows[1].identity }
+        await wait("settled") { view.list.settledFrame(at: 0) != nil }
+        XCTAssertEqual(try XCTUnwrap(view.list.settledFrame(at: 0)).minY, top, accuracy: 0.5, "the next row takes the first one's place")
         window.isHidden = true
     }
 

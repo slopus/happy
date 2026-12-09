@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 import UltraView
@@ -393,18 +394,25 @@ class HomeUltraListView: UIView {
         if archiveAppearance { CATransaction.commit() }
     }
 
-    /// The first row sits on the top inset (or below it, pulled down).
+    /// The first row sits on the top inset (or below it, pulled down),
+    /// within the tolerance UltraView pins a list to its top with; a list
+    /// a fraction off its top goes by `steadyTarget` instead.
     var restsOnTop: Bool {
         guard let first = list.settledFrame(at: 0) else { return false }
-        return first.minY >= list.viewportInsets.top - 0.5
+        return first.minY >= list.viewportInsets.top - 1e-6
     }
+
+    /// The toggles heading the archive, in either layout.
+    private static let archiveToggles: Set<String> = [HomeListRow.ID.archiveToggle.ultraIdentity, HomeListRow.ID.projectArchiveToggle.ultraIdentity]
 
     /// Where to hold the list when the first row showing below the header
     /// leaves its place (moved to the archive, or gone): the nearest
     /// unmoved row above it keeps its place, so the rows below close the
     /// gap; without one, the next unmoved row below takes the leaving
     /// row's place. Nil when that first row stays, or nothing can hold.
-    /// A row is unmoved when it keeps a neighbor among the rows in both.
+    /// A row is unmoved when it stays on its side of the archive toggle
+    /// and keeps a neighbor among the rows in both (rows archived together
+    /// keep each other, but cross the toggle).
     func steadyTarget(for next: [String]) -> ListScrollTarget? {
         let old = list.items.map(\.identity)
         let top = list.viewportInsets.top
@@ -418,8 +426,14 @@ class HomeUltraListView: UIView {
         }
         let before = neighbors(old.filter(nextSet.contains)), after = neighbors(next.filter(oldSet.contains))
         let nextIndex = Dictionary(next.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        func archived(_ ids: [String]) -> [String: Bool] {
+            guard let toggle = ids.firstIndex(where: Self.archiveToggles.contains) else { return [:] }
+            return Dictionary(ids.enumerated().map { ($1, $0 > toggle) }, uniquingKeysWith: { a, _ in a })
+        }
+        let wasArchived = archived(old), nowArchived = archived(next)
         func unmoved(_ id: String) -> Bool {
             guard let was = before[id], let now = after[id] else { return false }
+            if let side = wasArchived[id], let next = nowArchived[id], side != next { return false }
             return was.0 == now.0 || was.1 == now.1
         }
         if unmoved(old[shown[first].0]) { return nil }
