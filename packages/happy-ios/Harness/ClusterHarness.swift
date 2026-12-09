@@ -423,29 +423,16 @@ actor ClusterServer: AgentTransport {
         return String(decoding: try! JSONEncoder().encode(JSONValue.object(["bot": bot])), as: UTF8.self)
     }
 
-    static let catalog = #"""
-    {"plugins":[
-      {"id":"github","name":"GitHub","description":"Repositories, issues and pull requests, for agents to read and act on.","version":"1.0.0",
-       "image":{"digest":"github","mime":"image/png","thumbhash":null},
-       "tools":[{"name":"list_repositories","summary":"Lists the repositories the installation can reach."},
-                {"name":"get_issue","summary":"Reads one issue with its comments."},
-                {"name":"create_pull_request","summary":"Opens a pull request from a branch."}],
-       "auth":{"required":true,"methods":[
-         {"id":"install","label":"GitHub App","type":"oauth","scopes":["contents:read","metadata:read"]},
-         {"id":"token","label":"Access token","type":"fields","fields":[
-           {"key":"token","label":"Personal access token","help":"Make one at github.com/settings/tokens with repo access.","required":true,"secret":true,"multiline":false}]}]}},
-      {"id":"linear","name":"Linear","description":"Issues, projects and cycles.","version":"0.4.2",
-       "image":{"digest":"linear","mime":"image/png","thumbhash":null},
-       "tools":[{"name":"search_issues","summary":"Finds issues by text."}],"auth":{"required":false,"methods":[]}},
-      {"id":"sentry","name":"Sentry","description":"Errors and performance from production.","version":"2.1.0",
-       "image":{"digest":"sentry","mime":"image/png","thumbhash":null},
-       "tools":[{"name":"list_issues","summary":"Lists unresolved issues."}],
-       "auth":{"required":true,"methods":[
-         {"id":"key","label":"Auth token","type":"fields","fields":[
-           {"key":"token","label":"Auth token","help":"From Settings › Auth Tokens.","required":true,"secret":true,"multiline":false},
-           {"key":"org","label":"Organization slug","help":"","required":true,"secret":false,"multiline":false}]}]}}
-    ]}
-    """#
+    /// Which button each plugin shows, as the server reads its installations.
+    private func install(_ plugin: String) -> String {
+        let mine = installations.filter { $0.plugin == plugin }
+        if let ready = mine.first(where: { $0.status == "active" }) { return #"{"state":"ready","installationId":"\#(ready.id)"}"# }
+        if let first = mine.first { return #"{"state":"needsSetup","installationId":"\#(first.id)"}"# }
+        return #"{"state":"notInstalled","installationId":null}"#
+    }
+
+    /// Each installation's tool groups that are off (`default-tools`).
+    private var groupsOff: [String: Set<String>] = [:]
 
     struct Installation {
         var id: String
@@ -456,7 +443,7 @@ actor ClusterServer: AgentTransport {
         var authMethod: String?
 
         var json: String {
-            let name = ["github": "GitHub", "linear": "Linear", "sentry": "Sentry"][plugin] ?? plugin
+            let name = PluginStoreFixture.names[plugin] ?? plugin
             let prefix = ordinal > 1 ? "plugin_\(plugin)_\(ordinal)_" : "plugin_\(plugin)_"
             func quoted(_ text: String?) -> String { text.map { "\"\($0)\"" } ?? "null" }
             return #"{"id":"\#(id)","plugin":"\#(plugin)","pluginName":"\#(name)","ordinal":\#(ordinal),"label":\#(quoted(label)),"status":"\#(status)","reason":null,"authMethod":\#(quoted(authMethod)),"toolPrefix":"\#(prefix)","image":{"digest":"\#(plugin)","mime":"image/png","thumbhash":null},"available":true}"#
@@ -535,7 +522,7 @@ actor ClusterServer: AgentTransport {
     }
 
     init(manager: Bool = true, installed: Bool = true, nameless: Bool = false, gates: String? = nil, servesPlugins: Bool = true, servesPipelines: Bool = true, livePipelines: Bool = false,
-         refusesAbort: Bool = false, policyVault: Bool = false, production: Bool = false, invites: String? = nil, botKinds: Bool = false) {
+         refusesAbort: Bool = false, policyVault: Bool = false, production: Bool = false, invites: String? = nil, botKinds: Bool = false, store: Bool = false) {
         self.manager = manager
         self.botKinds = botKinds
         self.servesPipelines = servesPipelines
@@ -547,6 +534,15 @@ actor ClusterServer: AgentTransport {
         self.production = production
         self.nameless = nameless
         if !installed { installations = [] }
+        // The store's mockup: GitHub waiting for a sign-in, three ready.
+        if store {
+            installations = [
+                .init(id: "i2", plugin: "github", ordinal: 1, label: nil, status: "not_configured", authMethod: nil),
+                .init(id: "i5", plugin: "audio", ordinal: 1, label: nil, status: "active", authMethod: nil),
+                .init(id: "i6", plugin: "appstore", ordinal: 1, label: nil, status: "active", authMethod: nil),
+                .init(id: "i7", plugin: "deploy", ordinal: 1, label: nil, status: "active", authMethod: nil),
+            ]
+        }
         self.gates = gates?.split(separator: ",").map(Gate.init)
         if !nameless, self.gates?.contains(where: { $0.id == "profile" && $0.done == true }) != false { profileName = "Steve" }
     }
@@ -699,7 +695,7 @@ actor ClusterServer: AgentTransport {
             guard sent?["token"]?.stringValue?.hasPrefix("HappyPushToken[") == true, sent?["platform"]?.stringValue == "ios" else { return refuse(400, "invalid", "Invalid push registration.") }
             mark("mobileApp")
             return ok(#"{"registration":{"id":"\#(path.dropFirst("/v0/cloud/push/registrations/".count))","version":"7c1d8a5e-2f43-4c1b-9d0e-1f2a3b4c5d6e","expiresAt":1900000000000}}"#)
-        case ("GET", "/v0/plugins"): return ok(Self.catalog)
+        case ("GET", "/v0/plugins"): return ok(PluginStoreFixture.catalog { self.install($0) })
         case ("GET", "/v0/plugins/installations"):
             // Every member reads them; as deployed before, only managers.
             guard manager || !production else { return refuse(403, "forbidden", "This needs the mcp.manage permission.") }
@@ -730,6 +726,17 @@ actor ClusterServer: AgentTransport {
                 return ok(#"{"installation":\#(installations[index].json)}"#)
             case ("POST", "connect"):
                 return ok(#"{"authorizeUrl":"https://github.com/apps/happy-engineering/installations/new?state=harness"}"#)
+            case ("GET", "default-tools"):
+                let groups = PluginStoreFixture.entries.first { $0.id == installations[index].plugin }?.groups.map(\.id) ?? []
+                let off = groupsOff[id] ?? []
+                let states = groups.map { #"{"id":"\#($0)","state":"\#(off.contains($0) ? "off" : "on")"}"# }
+                return ok(#"{"defaults":{"installationId":"\#(id)","enabled":true,"allTools":\#(off.isEmpty),"tools":[],"givesTools":true,"groups":[\#(states.joined(separator: ","))]}}"#)
+            case ("PUT", "default-tools"):
+                guard manager else { return refuse(403, "forbidden", "This needs the mcp.manage permission.") }
+                let groups = PluginStoreFixture.entries.first { $0.id == installations[index].plugin }?.groups.map(\.id) ?? []
+                let on = Set(sent?["groups"]?.arrayValue?.compactMap(\.stringValue) ?? groups)
+                groupsOff[id] = Set(groups).subtracting(on)
+                return ok(#"{"defaults":{"installationId":"\#(id)"}}"#)
             case ("POST", "disconnect"):
                 installations[index].status = "not_configured"
                 installations[index].authMethod = nil
@@ -738,7 +745,7 @@ actor ClusterServer: AgentTransport {
                 break
             }
         }
-        if path.hasPrefix("/v0/plugins/images/"), let picture = Self.mark(String(path.dropFirst("/v0/plugins/images/".count))) {
+        if path.hasPrefix("/v0/plugins/images/"), let picture = PluginStoreFixture.picture(String(path.dropFirst("/v0/plugins/images/".count))) {
             return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: picture)
         }
         return refuse(404, "not_found", "Not here.")
@@ -782,25 +789,6 @@ actor ClusterServer: AgentTransport {
     func reset() async {}
     func close() async {}
 
-    /// Each plugin's mark: its letter on its colour.
-    private static func mark(_ digest: String) -> Data? {
-        let marks: [String: (UIColor, String)] = [
-            "github": (UIColor(red: 0.09, green: 0.1, blue: 0.12, alpha: 1), "G"),
-            "linear": (UIColor(red: 0.37, green: 0.42, blue: 0.82, alpha: 1), "L"),
-            "sentry": (UIColor(red: 0.21, green: 0.16, blue: 0.29, alpha: 1), "S"),
-        ]
-        guard let (color, letter) = marks[digest] else { return nil }
-        let side: CGFloat = 120
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
-            color.setFill()
-            UIRectFill(CGRect(x: 0, y: 0, width: side, height: side))
-            let text = NSAttributedString(string: letter, attributes: [.font: UIFont.systemFont(ofSize: 64, weight: .bold), .foregroundColor: UIColor.white])
-            let size = text.size()
-            text.draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2))
-        }
-    }
 }
 
 /// A Happy Cloud server's home over `ClusterServer`
@@ -849,7 +837,8 @@ final class ClusterHarness {
                                    gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil },
                                    servesPlugins: !arguments.contains("-noplugins"), servesPipelines: !arguments.contains("-nopipelines"),
                                    livePipelines: arguments.contains("-livepipelines"), refusesAbort: arguments.contains("-abortrefused"), policyVault: arguments.contains("-policyvault"),
-                                   production: arguments.contains("-production"), invites: value("-invites", in: arguments), botKinds: arguments.contains("-botkinds"))
+                                   production: arguments.contains("-production"), invites: value("-invites", in: arguments), botKinds: arguments.contains("-botkinds"),
+                                   store: arguments.contains("-store"))
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/cluster",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -939,7 +928,15 @@ final class ClusterHarness {
             if let steps = value("-steps", in: arguments) { await walk(steps, home: home, window: window, arguments: arguments) }
             switch open {
             case "plugins":
-                navigation.pushViewController(PluginsViewController(session: session), animated: false)
+                let store = PluginsViewController(session: session)
+                navigation.pushViewController(store, animated: false)
+                try? await Task.sleep(for: .seconds(1))
+                // `-segment installed|team`, `-search <text>`, `-scrolled` halfway down.
+                if let segment = value("-segment", in: arguments).flatMap(PluginStoreSegment.init(rawValue:)) { store.show(segment) }
+                if let text = value("-search", in: arguments) { store.search(text) }
+                if arguments.contains("-scrolled"), let scroll = store.view.subviews.compactMap({ $0 as? UIScrollView }).first {
+                    scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height) * 0.5), animated: false)
+                }
             case "pipelines":
                 let pipelines = PipelinesViewController(session: session)
                 navigation.pushViewController(pipelines, animated: false)
@@ -1304,7 +1301,9 @@ final class ClusterHarness {
     private func walk(_ steps: String, home: UIViewController, window: UIWindow, arguments: [String]) async {
         for step in steps.split(separator: ",") {
             try? await Task.sleep(for: .seconds(2))
-            let top = (home.presentedViewController as? UINavigationController)?.topViewController
+            var top = (home.presentedViewController as? UINavigationController)?.topViewController
+            // A plugin's setup sheet over its page: its top is what steps act on.
+            if let sheet = top?.presentedViewController as? UINavigationController, step != "install", !step.hasPrefix("setup:") { top = sheet.topViewController }
             if step.hasPrefix("name:"), let profile = top as? CloudProfileViewController {
                 profile.nameField.text.text = String(step.dropFirst("name:".count))
                 profile.edited()
@@ -1357,22 +1356,40 @@ final class ClusterHarness {
         try? image.pngData()?.write(to: documents.appendingPathComponent("\(name).png"))
     }
 
-    /// On a plugin's page: `-setup <installation>:<method>` opens that
-    /// setup, `-type <text>` types into its first field and `-submit`
-    /// sends it; `-remove <installation>` asks to remove it; `-install`
-    /// installs the plugin again.
+    /// On a plugin's page: `-expand <group>` opens a tool group and
+    /// `-scrolled` scrolls halfway; `-configure` opens its setup sheet,
+    /// `-method <id>` picks a method there and `-guide` opens that
+    /// method's guide; `-setup <installation>:<method>` opens that setup,
+    /// `-type <text>` types into its first field and `-submit` sends it;
+    /// `-remove <installation>` asks to remove it; `-install` installs the
+    /// plugin again.
     private func act(on navigation: UINavigationController, session: Session, arguments: [String]) async {
         func value(_ flag: String) -> String? { arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
         try? await Task.sleep(for: .seconds(1))
         guard let page = navigation.topViewController as? PluginViewController, let catalog = session.plugins.state.catalog else { return }
+        if let group = value("-expand") { page.toggleGroup(group) }
+        if arguments.contains("-scrolled"), let scroll = page.view.subviews.compactMap({ $0 as? UIScrollView }).first {
+            try? await Task.sleep(for: .milliseconds(300))
+            scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height) * 0.55), animated: false)
+        }
         if arguments.contains("-install"), let plugin = catalog.plugin(page.pluginId) { page.install(plugin) }
         if let target = value("-remove"), let installation = catalog.installations?.first(where: { $0.id == target }) { page.confirmRemove(installation) }
+        if arguments.contains("-configure"), let sheet = page.presentConfigure() {
+            try? await Task.sleep(for: .seconds(1))
+            if let method = value("-method") { sheet.choose(method) }
+            if arguments.contains("-guide") {
+                try? await Task.sleep(for: .milliseconds(500))
+                sheet.openChosenGuide()
+            }
+            return
+        }
         guard let setup = value("-setup")?.split(separator: ":").map(String.init), setup.count == 2,
               let installation = catalog.installations?.first(where: { $0.id == setup[0] }),
               let method = catalog.plugin(installation.pluginId)?.authMethods.first(where: { $0.id == setup[1] }) else { return }
         page.setUp(installation, method: method)
         try? await Task.sleep(for: .seconds(1))
-        guard let form = navigation.topViewController as? FieldsFormViewController else { return }
+        let sheet = page.presentedViewController as? UINavigationController
+        guard let form = (sheet ?? navigation).topViewController as? FieldsFormViewController else { return }
         if let text = value("-type"), let field = form.view.firstField() {
             field.text = text
             field.sendActions(for: .editingChanged)

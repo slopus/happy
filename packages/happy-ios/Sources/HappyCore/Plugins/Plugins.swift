@@ -37,14 +37,23 @@ public struct Plugin: Decodable, Equatable, Sendable, Identifiable {
     /// Whether the caller's account has it, as the server lists a feature
     /// plugin; nil where the listing doesn't say.
     public var installed: Bool?
+    /// Its store page (PluginStore.swift); nil for a plugin without one
+    /// (a custom plugin, or a server from before the store).
+    public var store: PluginStorePage?
+    /// Which button it shows, as the server decides; nil from a server
+    /// from before the store, which the catalog then decides from the
+    /// installations.
+    public var install: PluginInstallState?
 
     public init(id: String, name: String, description: String = "", version: String = "", image: PluginImage? = nil,
-                tools: [Tool] = [], authRequired: Bool = false, authMethods: [PluginAuthMethod] = [], kind: Kind = .integration, installed: Bool? = nil) {
+                tools: [Tool] = [], authRequired: Bool = false, authMethods: [PluginAuthMethod] = [], kind: Kind = .integration, installed: Bool? = nil,
+                store: PluginStorePage? = nil, install: PluginInstallState? = nil) {
         self.id = id; self.name = name; self.description = description; self.version = version; self.image = image
         self.tools = tools; self.authRequired = authRequired; self.authMethods = authMethods; self.kind = kind; self.installed = installed
+        self.store = store; self.install = install
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, description, version, image, tools, auth, kind, installed }
+    enum CodingKeys: String, CodingKey { case id, name, description, version, image, tools, auth, kind, installed, store, install }
     struct Auth: Decodable { var required: Bool?; var methods: [Lossy<PluginAuthMethod>]? }
 
     public init(from decoder: Decoder) throws {
@@ -60,6 +69,8 @@ public struct Plugin: Decodable, Equatable, Sendable, Identifiable {
         authMethods = (auth?.methods ?? []).compactMap(\.value)
         kind = (try? c.decodeIfPresent(String.self, forKey: .kind)).flatMap(Kind.init(rawValue:)) ?? .integration
         installed = try? c.decodeIfPresent(Bool.self, forKey: .installed)
+        store = try? c.decodeIfPresent(PluginStorePage.self, forKey: .store)
+        install = try? c.decodeIfPresent(PluginInstallState.self, forKey: .install)
     }
 }
 
@@ -132,7 +143,9 @@ public enum PluginAuthMethod: Decodable, Equatable, Sendable {
 public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
     /// `notConfigured`: installed, waiting for a sign-in.
     /// `methodUnavailable`: signed in a way this server no longer offers.
-    public enum Status: Equatable, Sendable { case active, notConfigured, methodUnavailable }
+    /// `installing`: the server is still setting it up; `failed`: that
+    /// didn't work, and it can be set up again.
+    public enum Status: Equatable, Sendable { case active, installing, failed, notConfigured, methodUnavailable }
 
     public var id: String
     public var pluginId: String
@@ -165,7 +178,12 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
         label = (try? c.decodeIfPresent(String.self, forKey: .label)).flatMap { $0.isEmpty ? nil : $0 }
         let status = try? c.decodeIfPresent(String.self, forKey: .status)
         let reason = try? c.decodeIfPresent(String.self, forKey: .reason)
-        self.status = status == "active" ? .active : reason == "method_unavailable" ? .methodUnavailable : .notConfigured
+        self.status = switch status {
+        case "active": .active
+        case "installing": .installing
+        case "failed": .failed
+        default: reason == "method_unavailable" ? .methodUnavailable : .notConfigured
+        }
         authMethod = (try? c.decodeIfPresent(String.self, forKey: .authMethod)).flatMap { $0.isEmpty ? nil : $0 }
         toolPrefix = (try? c.decodeIfPresent(String.self, forKey: .toolPrefix)) ?? ""
         image = try? c.decodeIfPresent(PluginImage.self, forKey: .image)
@@ -241,7 +259,7 @@ public struct PluginCatalog: Equatable, Sendable {
 
     public func setup(_ installation: PluginInstallation) -> Setup {
         guard installation.available, let plugin = plugin(installation.pluginId) else { return .unavailable }
-        if installation.status == .active { return .ready }
+        if installation.status == .active || installation.status == .installing { return .ready }
         return plugin.authMethods.isEmpty ? .unavailable : .signIn(plugin.authMethods)
     }
 

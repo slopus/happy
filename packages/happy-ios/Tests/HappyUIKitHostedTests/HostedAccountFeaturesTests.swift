@@ -224,42 +224,38 @@ final class HostedAccountFeaturesTests: XCTestCase {
         shoot(rig.window, "4-home-pipelines-back")
     }
 
-    /// The Plugins screen lists Pipelines under Features for a member who
-    /// can't manage plugins; its page uninstalls it (`DELETE`), saying
-    /// that nothing is deleted, and installs it again (`POST`), with no
-    /// setup, sign-in or label. Home's row follows.
+    /// The Plugin Store lists Pipelines as installed, with Open, for a
+    /// member who can't manage plugins; its page uninstalls it (`DELETE`)
+    /// from "…", saying that nothing is deleted, and installs it again
+    /// (`POST`), with no setup, sign-in or label. Home's row follows.
     func testThePluginsScreenInstallsAndUninstallsPipelines() async throws {
         let rig = try await rig()
         let plugins = PluginsViewController(session: rig.session)
         rig.navigation.pushViewController(plugins, animated: true)
         try await settled(rig.navigation)
-        try await until("Pipelines listed") { plugins.shownRow("plugin-pipelines") != nil }
-        let listed = try XCTUnwrap(plugins.shownRow("plugin-pipelines"))
-        XCTAssertEqual(listed.value, Strings.Plugins.installedValue)
-        XCTAssertEqual(listed.header, Strings.Plugins.features)
-        XCTAssertNil(plugins.shownRow("installation-pipelines"), "a feature isn't one of the team's installations")
+        try await until("Pipelines listed") { plugins.shownAction("pipelines") != nil }
+        XCTAssertEqual(plugins.shownAction("pipelines"), .open)
+        XCTAssertEqual(plugins.shownShelves["installed"]?.contains("pipelines"), true)
         shoot(rig.window, "5-plugins-pipelines-installed")
 
-        plugins.tapRow("plugin-pipelines")
+        plugins.act("pipelines")
         try await settled(rig.navigation)
         let page = try XCTUnwrap(rig.navigation.topViewController as? PluginViewController)
-        try await until("Uninstall offered") { page.shownRow("plugin-uninstall") != nil }
-        XCTAssertNil(page.shownRow("plugin-install"))
-        XCTAssertEqual(page.shownRow("plugin-uninstall")?.footer, Strings.Plugins.uninstallKeeps("Pipelines"))
-        XCTAssertFalse(page.shownRowIDs.joined().contains { $0.hasPrefix("installation-") }, "\(page.shownRowIDs)")
+        try await until("Uninstall offered") { page.shownMoreItems.contains(Strings.Plugins.uninstall) }
+        XCTAssertEqual(page.shownAction, .open)
         shoot(rig.window, "6-plugin-page-installed")
 
         page.uninstallFeature(try XCTUnwrap(rig.session.plugins.state.catalog?.plugin("pipelines")), catalog: try XCTUnwrap(rig.session.plugins.state.catalog))
-        try await until("Install offered") { page.shownRow("plugin-install") != nil }
+        try await until("Install offered") { page.shownAction == .install }
         try await until("home without Pipelines") { !Self.listsPipelines(rig.session.home) }
         XCTAssertEqual(rig.cloud.writes, ["DELETE /v0/plugins/installations/pipelines"])
+        XCTAssertTrue(page.shownMoreItems.isEmpty, "\(page.shownMoreItems)")
         try await Task.sleep(for: .milliseconds(400))
         shoot(rig.window, "7-plugin-page-uninstalled")
 
         rig.navigation.popViewController(animated: true)
         try await settled(rig.navigation)
-        try await until("listed as not installed") { plugins.shownRow("plugin-pipelines")?.value == Strings.Plugins.notInstalledValue }
-        shoot(rig.window, "8-plugins-pipelines-uninstalled")
+        try await until("listed as not installed") { plugins.shownAction("pipelines") == .install }
         rig.navigation.popToRootViewController(animated: true)
         try await settled(rig.navigation)
         shoot(rig.window, "9-home-without-pipelines")
@@ -267,10 +263,10 @@ final class HostedAccountFeaturesTests: XCTestCase {
         let again = PluginViewController(session: rig.session, pluginId: "pipelines")
         rig.navigation.pushViewController(again, animated: true)
         try await settled(rig.navigation)
-        try await until("Install offered") { again.shownRow("plugin-install") != nil }
+        try await until("Install offered") { again.shownAction == .install }
         again.installFeature(try XCTUnwrap(rig.session.plugins.state.catalog?.plugin("pipelines")))
         try await until("home with Pipelines") { Self.listsPipelines(rig.session.home) }
-        try await until("Uninstall offered again") { again.shownRow("plugin-uninstall") != nil }
+        try await until("Open offered again") { again.shownAction == .open }
         XCTAssertEqual(rig.cloud.writes, ["DELETE /v0/plugins/installations/pipelines", "POST /v0/plugins/installations"])
         rig.navigation.popToRootViewController(animated: true)
         try await settled(rig.navigation)
