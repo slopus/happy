@@ -5,17 +5,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,8 +62,12 @@ import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.RoundButton
+import com.slopus.happy.ui.components.RoundButtonDisplay
+import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.connection.CloudAction
 import com.slopus.happy.ui.connection.CloudField
+import com.slopus.happy.ui.connection.CloudNotice
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.NotePill
@@ -63,6 +80,8 @@ import kotlinx.coroutines.launch
 
 object OnboardingStepTags {
     const val INVITE_EMAIL = "cloudOnboarding.inviteEmail"
+    const val INVITE = "cloudOnboarding.invite"
+    const val INVITE_STATUS = "cloudOnboarding.inviteStatus"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
@@ -113,7 +132,13 @@ private fun Problem(text: String?) {
 private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: String?): CloudAction? {
     if (!actions.skippable || actions.done || gateId == null) return null
     val failed = stringResource(R.string.cloud_onboarding_couldnt_skip)
-    return CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null)
+    return CloudAction(
+        stringResource(R.string.cloud_onboarding_skip),
+        { runner.run(1, failed) { actions.skip(gateId) } },
+        enabled = runner.running == null && actions.finishing == null,
+        // Skipping the last step, it spins on until the flow has moved on.
+        loading = runner.running == 1 || actions.finishing == Finishing.Skip,
+    )
 }
 
 /**
@@ -144,7 +169,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
-        primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
+        primary = continueAction(actions, enabled = (connected || actions.done) && runner.running == null),
         secondary = skipAction(actions, runner, gate.id),
     ) {
         when {
@@ -264,33 +289,37 @@ class TeammatesHost(
 internal data class SentInvite(val email: String?, val invite: TeamInvite)
 
 /**
- * The teammates gate: inviting people by email (`POST /v0/invites`), one
- * address after another, each a row under the field once sent: Sent, or
- * Share where its email didn't go out. A server that can't send email
- * makes a link instead, shared from the share sheet; one without the
- * route sends the person to the web. The first invite completes the
- * gate, but the step stays for more until Continue. Skip for now while
- * optional and nothing is sent.
+ * The teammates gate (`POST /v0/invites`): the email field with its own
+ * Invite under it, and Share invite link at the bottom, both from the
+ * start. Share invite link is the step's primary, the way most people
+ * invite: it makes a link, whose row takes the field's place, and opens
+ * the share sheet. Each address invited is a row under Invite (Invited,
+ * or Share where its email didn't go out), the field cleared for the next.
+ * After any invite the bottom's primary is Continue, Share invite link
+ * under it while no link is made. A server that can't send email says so
+ * in the field's status line, its room kept, and Invite stays off; one
+ * without the route says so in the field's place and opens the web.
+ * The first invite completes the gate, but the step stays for more until
+ * Continue. Skip for now while optional and nothing is sent; a toast only
+ * for an invite that failed.
  */
 @Composable
 internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: String = "teammates") {
     val host = actions.teammates
     var email by rememberSaveable { mutableStateOf("") }
     val sent = remember { mutableStateListOf<SentInvite>() }
-    var linksOnly by rememberSaveable { mutableStateOf(false) }
+    var noEmail by rememberSaveable { mutableStateOf(false) }
     var unsupported by rememberSaveable { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
     val runner = rememberRunner()
     val context = LocalContext.current
     val failed = stringResource(R.string.cloud_onboarding_invite_failed)
-    val noEmail = stringResource(R.string.cloud_onboarding_no_email)
-    val onWeb = stringResource(R.string.cloud_onboarding_invites_on_web)
     val address = email.trim()
+    val link = sent.indexOfFirst { it.email == null }.takeIf { it >= 0 }
+    val idle = runner.running == null && actions.finishing == null
 
     fun send(to: String?) {
         if (host == null) return
-        note = null
-        runner.run(0, failed) {
+        runner.run(if (to == null) TeammatesRun.LINK else TeammatesRun.EMAIL, failed) {
             // The invite completes the gate; the step stays for more until Continue.
             try {
                 val invite = host.invite(to)
@@ -298,28 +327,24 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
                 if (to == null) invite.link?.let(host.share) else email = ""
                 runCatching { actions.check() }
             } catch (e: TeamInviteRefusal.EmailNotConfigured) {
-                linksOnly = true
-                note = noEmail
+                noEmail = true
             } catch (e: TeamInviteRefusal.Unsupported) {
                 unsupported = true
-                note = onWeb
             } catch (e: TeamInviteRefusal.Refused) {
                 runner.problem = e.message ?: failed
             }
         }
     }
 
-    val primary = when {
-        unsupported -> actions.web?.let { url -> CloudAction(stringResource(R.string.cloud_onboarding_open_web), { openUrl(context, url) }) }
-        linksOnly && sent.isEmpty() && !actions.done -> CloudAction(stringResource(R.string.cloud_onboarding_share_invite_link), { send(null) }, enabled = runner.running == null, loading = runner.running == 0)
-        linksOnly || (address.isEmpty() && (sent.isNotEmpty() || actions.done)) -> CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = runner.running == null)
-        else -> CloudAction(
-            stringResource(R.string.cloud_onboarding_send_invite),
-            { send(address) },
-            enabled = EmailAddress.looksValid(address) && runner.running == null,
-            loading = runner.running == 0,
-        )
-    }
+    val invited = sent.isNotEmpty() || actions.done
+    val shareLink = CloudAction(
+        stringResource(R.string.cloud_onboarding_share_invite_link),
+        { send(null) },
+        enabled = idle,
+        loading = runner.running == TeammatesRun.LINK,
+    ).takeIf { link == null && !unsupported }
+    val web = actions.web?.let { url -> CloudAction(stringResource(R.string.cloud_onboarding_open_web), { openUrl(context, url) }) }
+    val skip = skipAction(actions, runner, gateId.takeIf { sent.isEmpty() })
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -328,38 +353,119 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
         closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
-        primary = primary,
-        secondary = skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }),
+        primary = when {
+            unsupported -> web
+            invited -> continueAction(actions, enabled = runner.running == null)
+            else -> shareLink
+        },
+        secondary = when {
+            unsupported -> skip ?: continueAction(actions).takeIf { invited }
+            invited -> shareLink
+            else -> skip
+        },
+        notice = runner.problem?.let { CloudNotice(it, onClose = { runner.problem = null }) },
     ) {
-        if (!linksOnly && !unsupported) {
-            CloudField(
-                value = email,
-                onChange = {
+        when {
+            unsupported -> NotePill(stringResource(R.string.cloud_onboarding_invites_on_web), null)
+            // The link, made, takes the field's place; it shares again from its row.
+            link != null -> SentInviteRow(link, sent[link], onShare = { host?.share?.invoke(it) })
+            else -> InviteField(
+                email = email,
+                onEmail = {
                     email = it.take(254)
                     runner.problem = null
                 },
-                placeholder = stringResource(R.string.cloud_onboarding_email_placeholder),
-                tag = OnboardingStepTags.INVITE_EMAIL,
-                enabled = runner.running == null,
-                keyboard = KeyboardType.Email,
-                ime = ImeAction.Send,
-                autofill = ContentType.EmailAddress,
-                onIme = { if (EmailAddress.looksValid(address)) send(address) },
+                enabled = idle,
+                noEmail = noEmail,
+                canInvite = EmailAddress.looksValid(address) && !noEmail && idle,
+                inviting = runner.running == TeammatesRun.EMAIL,
+                onInvite = { send(address) },
             )
         }
-        if (sent.isNotEmpty()) {
+        val emails = sent.withIndex().filter { it.value.email != null }
+        if (emails.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
-                sent.forEachIndexed { index, item -> SentInviteRow(index, item, onShare = { link -> host?.share?.invoke(link) }) }
+                // Each one new brought into view: on a small phone the list is past the bottom already.
+                for ((index, item) in emails) SentInviteRow(index, item, onShare = { host?.share?.invoke(it) }, reveal = true)
             }
         }
-        note?.let { NotePill(it, null) }
-        Problem(runner.problem)
+    }
+}
+
+/** What the teammates step's runner is doing: an email's Invite, or Share invite link (Skip for now is 1). */
+private object TeammatesRun {
+    const val EMAIL = 0
+    const val LINK = 2
+}
+
+/**
+ * The teammates step's form (full-screen-steps' Form): the email field,
+ * its status line 8 under it with one line's room kept whether or not it
+ * says anything, and Invite 24 under that, so saying that the server
+ * can't send email moves nothing. Invite is every step's pill (50 tall,
+ * at least 280 wide, centred), on the field's own surface rather than
+ * filled: it reads as the field's action, and the bottom's filled Share
+ * invite link stays the one primary on screen. Off until the address
+ * looks valid; spinning while it goes.
+ */
+@Composable
+private fun InviteField(
+    email: String,
+    onEmail: (String) -> Unit,
+    enabled: Boolean,
+    noEmail: Boolean,
+    canInvite: Boolean,
+    inviting: Boolean,
+    onInvite: () -> Unit,
+) {
+    val colors = HappyTheme.colors
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        CloudField(
+            value = email,
+            onChange = onEmail,
+            placeholder = stringResource(R.string.cloud_onboarding_email_placeholder),
+            tag = OnboardingStepTags.INVITE_EMAIL,
+            enabled = enabled,
+            keyboard = KeyboardType.Email,
+            ime = ImeAction.Send,
+            autofill = ContentType.EmailAddress,
+            onIme = { if (canInvite) onInvite() },
+            // Invite in view with it while typing.
+            statusBelow = CloudSpec.statusGap + CloudSpec.statusLine + CloudSpec.statusToButton + RoundButtonSize.Large.height - CloudSpec.gap,
+        )
+        Spacer(Modifier.height(CloudSpec.statusGap))
+        Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusLine).testTag(OnboardingStepTags.INVITE_STATUS), contentAlignment = Alignment.TopCenter) {
+            if (noEmail) NotePill(stringResource(R.string.cloud_onboarding_no_email), null)
+        }
+        Spacer(Modifier.height(CloudSpec.statusToButton))
+        RoundButton(
+            title = stringResource(R.string.cloud_onboarding_send_invite),
+            onClick = onInvite,
+            enabled = canInvite,
+            loading = inviting,
+            display = RoundButtonDisplay.Inverted,
+            contentColor = colors.text,
+            modifier = Modifier
+                .widthIn(min = StartSpec.connectMinWidth)
+                .width(IntrinsicSize.Max)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+                .testTag(OnboardingStepTags.INVITE),
+        )
     }
 }
 
 @Composable
-private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Unit) {
+private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Unit, reveal: Boolean = false) {
     val colors = HappyTheme.colors
+    val requester = remember { BringIntoViewRequester() }
+    var height by remember { mutableIntStateOf(0) }
+    val fade = with(LocalDensity.current) { CloudSpec.edgeFade.toPx() }
+    if (reveal) LaunchedEffect(Unit) {
+        // Laid out first, then clear of the scroll's faded edge, not only just in view.
+        withFrameNanos {}
+        requester.bringIntoView(Rect(0f, 0f, 1f, height + fade))
+    }
     val link = item.invite.link
     // A link to share by hand: one made as a link, or an email that didn't go out.
     val shares = link != null && (item.email == null || item.invite.emailFailed)
@@ -369,6 +475,8 @@ private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Uni
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(CloudSpec.rowRadius))
             .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+            .bringIntoViewRequester(requester)
+            .onSizeChanged { height = it.height }
             .padding(horizontal = CloudSpec.rowPadding, vertical = 10.dp)
             .testTag(OnboardingStepTags.sent(index)),
         verticalAlignment = Alignment.CenterVertically,

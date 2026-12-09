@@ -40,7 +40,7 @@
     <string name="cloud_onboarding_invite_link">邀請連結</string>
     <string name="cloud_onboarding_invite_link_note">任何擁有連結的人都可以加入。</string>
     <string name="cloud_onboarding_share_invite_link">分享邀請連結</string>
-    <string name="cloud_onboarding_no_email">此伺服器暫時無法傳送電子郵件，請分享邀請連結。</string>
+    <string name="cloud_onboarding_no_email">此伺服器無法傳送電子郵件。</string>
     <string name="cloud_onboarding_invites_on_web">此伺服器的邀請需在電腦或網頁上的 Happy 中傳送。</string>
     <string name="cloud_onboarding_invite_failed">無法傳送邀請，請重試。</string>
     <string name="cloud_onboarding_notifications_title">開啟通知</string>

@@ -40,7 +40,7 @@
     <string name="cloud_onboarding_invite_link">Enllaç d’invitació</string>
     <string name="cloud_onboarding_invite_link_note">Qualsevol persona amb l’enllaç s’hi pot unir.</string>
     <string name="cloud_onboarding_share_invite_link">Comparteix l’enllaç d’invitació</string>
-    <string name="cloud_onboarding_no_email">Aquest servidor encara no pot enviar correus. Comparteix un enllaç d’invitació.</string>
+    <string name="cloud_onboarding_no_email">Aquest servidor no pot enviar correus.</string>
     <string name="cloud_onboarding_invites_on_web">Aquest servidor accepta invitacions a Happy a l’ordinador o al web.</string>
     <string name="cloud_onboarding_invite_failed">No s’ha pogut enviar la invitació. Torna-ho a provar.</string>
     <string name="cloud_onboarding_notifications_title">Activa les notificacions</string>

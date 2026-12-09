@@ -285,6 +285,11 @@ object CloudSpec {
     const val SWAP_MILLIS = 150
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
+    /** One line's [NotePill]: the room a field's status line keeps where it says one line (full-screen-steps §3). */
+    val statusLine = 34.dp
+    /** Field → its status line, and the status line → the field's button (full-screen-steps §3). */
+    val statusGap = 8.dp
+    val statusToButton = 24.dp
 
     /** A [CloudFrame] `spread` step's [top] under the bar's room. */
     val spreadLead = 8.dp
@@ -435,6 +440,7 @@ internal fun CloudFrame(
                     title = secondary?.title ?: "",
                     onClick = secondary?.onClick ?: {},
                     enabled = secondary?.enabled ?: false,
+                    loading = secondary?.loading ?: false,
                     display = RoundButtonDisplay.Inverted,
                     // A pill of its own, as the cards are: never a bare line of text.
                     modifier = (if (secondary != null) buttonWidth.testTag(secondary.tag ?: CloudTags.SECONDARY) else buttonWidth.alpha(0f).clearAndSetSemantics {})

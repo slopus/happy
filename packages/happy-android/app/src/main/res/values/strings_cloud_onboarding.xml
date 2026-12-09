@@ -46,7 +46,7 @@
     <string name="cloud_onboarding_invite_link">Invite link</string>
     <string name="cloud_onboarding_invite_link_note">Anyone with the link can join.</string>
     <string name="cloud_onboarding_share_invite_link">Share invite link</string>
-    <string name="cloud_onboarding_no_email">This server can\'t send email yet. Share an invite link instead.</string>
+    <string name="cloud_onboarding_no_email">This server can\'t send email.</string>
     <string name="cloud_onboarding_invites_on_web">This server takes invites in Happy on your computer or on the web.</string>
     <string name="cloud_onboarding_invite_failed">Couldn\'t send the invite. Try again.</string>
     <string name="cloud_onboarding_notifications_title">Turn on notifications</string>

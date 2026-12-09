@@ -40,7 +40,7 @@
     <string name="cloud_onboarding_invite_link">Link de convite</string>
     <string name="cloud_onboarding_invite_link_note">Qualquer pessoa com o link pode entrar.</string>
     <string name="cloud_onboarding_share_invite_link">Compartilhar link de convite</string>
-    <string name="cloud_onboarding_no_email">Este servidor ainda não pode enviar e-mails. Compartilhe um link de convite.</string>
+    <string name="cloud_onboarding_no_email">Este servidor não pode enviar e-mails.</string>
     <string name="cloud_onboarding_invites_on_web">Este servidor aceita convites no Happy no computador ou na web.</string>
     <string name="cloud_onboarding_invite_failed">Não foi possível enviar o convite. Tente de novo.</string>
     <string name="cloud_onboarding_notifications_title">Ative as notificações</string>

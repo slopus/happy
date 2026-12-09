@@ -342,13 +342,16 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     var passed by rememberSaveable { mutableStateOf(if (route.profiled) listOf("profile") else emptyList()) }
     var pinned by rememberSaveable { mutableStateOf<String?>(null) }
     var finishing by remember { mutableStateOf(false) }
+    // How the person left the step on screen: once it was the last, its button spins until the flow has moved on.
+    var leftBy by remember { mutableStateOf(Finishing.Continue) }
     val plan = OnboardingPlan.of(onboarding, passed.toSet(), pinned)
     val gate = plan.current
     if (gate != null && gate.id != pinned) SideEffect { pinned = gate.id }
     // The last step shown stays on screen while the finish is under way.
     var last by remember { mutableStateOf<OnboardingPlan?>(null) }
     if (gate != null) SideEffect { last = plan }
-    val leave = { id: String ->
+    val leave = { id: String, by: Finishing ->
+        leftBy = by
         if (id !in passed) passed = passed + id
         if (pinned == id) pinned = null
     }
@@ -422,7 +425,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 // A step done meanwhile just goes.
                 val now = source.current.value?.gate(id)
                 if (now?.status != OnboardingGate.Status.Done && now?.status != OnboardingGate.Status.Skipped) source.took(OnboardingApi.skip(client, id))
-                leave(id)
+                leave(id, Finishing.Skip)
             },
             check = { source.check() },
             saveName = { name -> session.profile.rename(name); source.check() },
@@ -430,10 +433,12 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             web = HappyCloud.webApp(session.server),
             onBack = back,
             exit = exit.takeUnless { finishing },
+            // Nothing left: the finish (completing, reading again, where it lands) runs with the last step still on screen.
+            finishing = leftBy.takeIf { gate == null || finishing },
             leaves = shown.blocked,
             done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
             skippable = shown.skippable,
-            leave = { leave(current.id) },
+            leave = { leave(current.id, Finishing.Continue) },
             inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                 val scope = rememberCoroutineScope()
                 val allowed = remember(session) { destinations(session) }
@@ -540,6 +545,8 @@ class OnboardingActions(
     val skippable: Boolean = false,
     /** Leaves the step on screen for the next one. */
     val leave: () -> Unit = {},
+    /** The last step was left and the flow is finishing, by this button: it spins, and nothing else on the step can be pressed. */
+    val finishing: Finishing? = null,
     /** The inference gate's providers; null while it isn't shown. */
     val inference: InferenceHost? = null,
     /** The plugins gate's catalog; null while it isn't shown. */
@@ -582,9 +589,17 @@ private suspend fun leaveServer(graph: AppGraph, connectionId: String, server: S
     }
 }
 
-/** Continue on a step whose gate is done. */
+/** Which button left the last step, spinning while the flow finishes ([OnboardingActions.finishing]). */
+enum class Finishing { Continue, Skip }
+
+/** Continue on a step whose gate is done; spinning once it has left the last step, until the flow has moved on. */
 @Composable
-internal fun continueAction(actions: OnboardingActions): CloudAction = CloudAction(stringResource(R.string.common_continue), actions.leave)
+internal fun continueAction(actions: OnboardingActions, enabled: Boolean = true): CloudAction = CloudAction(
+    stringResource(R.string.common_continue),
+    actions.leave,
+    enabled = enabled && actions.finishing == null,
+    loading = actions.finishing == Finishing.Continue,
+)
 
 /** How long Turn on notifications waits for the server to take this phone's registration. */
 private const val REGISTRATION_WAIT = 20_000L
@@ -723,7 +738,8 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
         seed = seed,
         suggested = name,
         photo = rememberPhoto(picked),
-        saving = saving,
+        // Saved as the last step, Continue spins on until the flow has moved on.
+        saving = saving || actions.finishing != null,
         failed = failed,
         onChoosePhoto = choose,
         onSubmit = { typed ->

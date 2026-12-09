@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.gates
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -122,9 +124,12 @@ class CloudOnboardingFlowTest {
         val invited = mutableListOf<String?>()
         show(teammatesGate, build = teammates({ email -> invited += email; com.slopus.happy.onboarding.TeamInvite("i1", "https://acme.example/join/x", if (email == "bo@acme.com") "failed" else "sent") }, mutableListOf()))
         rule.onNodeWithText("Invite your team").assertIsDisplayed()
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
+        // Both ways from the start: the link the primary at the bottom, Invite under the field, off until the address looks right.
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Share invite link")
+        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        rule.onNodeWithTag(OnboardingStepTags.INVITE).assertIsNotEnabled()
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("olga@acme")
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
+        rule.onNodeWithTag(OnboardingStepTags.INVITE).assertIsNotEnabled()
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput(".com")
         rule.onNodeWithText("Invite").performClick()
         rule.waitForIdle()
@@ -132,8 +137,11 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("olga@acme.com").assertIsDisplayed()
         // As desktop's row: the address, then Invited once.
         assertEquals(1, rule.onAllNodesWithText("Invited").fetchSemanticsNodes().size)
-        // Sent: no skipping now, and the step waits for Continue.
+        // Sent: no skipping now, Continue at the bottom, a link still to be made under it, the field ready for more.
         assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue")
+        rule.onNodeWithTag(CloudTags.SECONDARY).assertTextEquals("Share invite link")
+        rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).assertIsDisplayed()
         assertEquals(listOf("check"), asked)
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("bo@acme.com")
         rule.onNodeWithText("Invite").performClick()
@@ -145,22 +153,73 @@ class CloudOnboardingFlowTest {
     }
 
     @Test
-    fun aServerThatCantSendEmailSharesALinkInstead() {
+    fun aServerThatCantSendEmailSaysSoUnderTheFieldAndTheLinkTakesItsPlace() {
         val shared = mutableListOf<String>()
         show(teammatesGate, build = teammates({ email ->
             if (email != null) throw com.slopus.happy.onboarding.TeamInviteRefusal.EmailNotConfigured
             com.slopus.happy.onboarding.TeamInvite("i2", "https://acme.example/join/y")
         }, shared))
+        val invite = rule.onNodeWithTag(OnboardingStepTags.INVITE).fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("olga@acme.com")
         rule.onNodeWithText("Invite").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("This server can't send email yet. Share an invite link instead.").assertIsDisplayed()
+        // In the field's status line, in its kept room: nothing moves, Invite stays off, the link the way on.
+        rule.onNodeWithText("This server can't send email.").assertIsDisplayed()
+        assertEquals(invite, rule.onNodeWithTag(OnboardingStepTags.INVITE).fetchSemanticsNode().boundsInRoot)
+        rule.onNodeWithTag(OnboardingStepTags.INVITE).assertIsNotEnabled()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Share invite link")
         rule.onNodeWithText("Share invite link").performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://acme.example/join/y"), shared)
         rule.onNodeWithText("Invite link").assertIsDisplayed()
         rule.onNodeWithText("Anyone with the link can join.").assertIsDisplayed()
-        rule.onNodeWithText("Continue").assertIsDisplayed()
+        // The link's row in the field's place, sharing again from there; Continue alone at the bottom.
+        assertEquals(0, rule.onAllNodesWithTag(OnboardingStepTags.INVITE_EMAIL).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Share invite link").fetchSemanticsNodes().size)
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue")
+        rule.onNodeWithText("Share").performClick()
+        assertEquals(listOf("https://acme.example/join/y", "https://acme.example/join/y"), shared)
+    }
+
+    @Test
+    fun aServerWithoutInvitesSendsThePersonToTheWeb() {
+        show(teammatesGate, build = teammates({ throw com.slopus.happy.onboarding.TeamInviteRefusal.Unsupported }, mutableListOf()))
+        rule.onNodeWithText("Share invite link").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("This server takes invites in Happy on your computer or on the web.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTag(OnboardingStepTags.INVITE_EMAIL).fetchSemanticsNodes().size)
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Open on the web")
+        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+    }
+
+    @Test
+    fun anInviteThatFailsIsAToastAndTheStepStaysAsItWas() {
+        show(teammatesGate, build = teammates({ error("offline") }, mutableListOf()))
+        rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("olga@acme.com")
+        rule.onNodeWithText("Invite").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Couldn't send the invite. Try again.").assertIsDisplayed()
+        rule.onNodeWithTag(OnboardingStepTags.INVITE).assertIsEnabled()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Share invite link")
+    }
+
+    @Test
+    fun continueOnTheLastStepSpinsUntilTheFlowHasMovedOn() {
+        val done = CloudOnboarding(false, gates = listOf(OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Done, kind = Kind.Teammates(false, 1))))
+        // Pinned, as the flow keeps the step on screen until it is left.
+        show(done, pinned = "teammates", build = { plan ->
+            OnboardingActions(
+                skip = {}, check = {}, saveName = {}, savePhoto = {}, web = null, onBack = null, exit = null,
+                done = plan.currentDone, skippable = plan.skippable, leave = { asked += "leave" },
+                teammates = TeammatesHost({ error("not asked") }, share = {}),
+                finishing = Finishing.Continue,
+            )
+        })
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
+        rule.onNodeWithTag(CloudTags.SECONDARY).assertIsNotEnabled()
+        rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).assertIsNotEnabled()
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        assertEquals(emptyList<String>(), asked)
     }
 
     private fun notifications(outcome: PushOutcome, opened: MutableList<String>): (OnboardingPlan) -> OnboardingActions =
