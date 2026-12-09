@@ -40,7 +40,7 @@
     <string name="cloud_onboarding_invite_link">招待リンク</string>
     <string name="cloud_onboarding_invite_link_note">リンクを知っている人は誰でも参加できます。</string>
     <string name="cloud_onboarding_share_invite_link">招待リンクを共有</string>
-    <string name="cloud_onboarding_no_email">このサーバーはメールを送信できません。</string>
+    <string name="cloud_onboarding_no_email">このサーバーはまだメールを送信できません。招待リンクを共有してください。</string>
     <string name="cloud_onboarding_invites_on_web">このサーバーの招待はコンピューターまたはウェブの Happy で行います。</string>
     <string name="cloud_onboarding_invite_failed">招待を送信できませんでした。もう一度お試しください。</string>
     <string name="cloud_onboarding_notifications_title">通知をオンにする</string>

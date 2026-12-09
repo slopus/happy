@@ -40,7 +40,7 @@
     <string name="cloud_onboarding_invite_link">Ссылка-приглашение</string>
     <string name="cloud_onboarding_invite_link_note">Присоединиться может любой, у кого есть ссылка.</string>
     <string name="cloud_onboarding_share_invite_link">Поделиться ссылкой</string>
-    <string name="cloud_onboarding_no_email">Этот сервер не может отправлять письма.</string>
+    <string name="cloud_onboarding_no_email">Этот сервер пока не умеет отправлять письма. Поделитесь ссылкой-приглашением.</string>
     <string name="cloud_onboarding_invites_on_web">Этот сервер принимает приглашения в Happy на компьютере или в веб-версии.</string>
     <string name="cloud_onboarding_invite_failed">Не удалось отправить приглашение. Попробуйте ещё раз.</string>
     <string name="cloud_onboarding_notifications_title">Включите уведомления</string>

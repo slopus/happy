@@ -206,7 +206,8 @@ class CloudInviteScreenTest {
         rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
         assertEquals("the failure moved something", offer, layout())
         val toast = rule.node(ToastTags.TOAST).bounds
-        assertDp("at the top", 12.dp, toast.top)
+        // Under the bar, over the content (full-screen-steps §10).
+        assertDp("under the bar", CloudSpec.barHeight + 12.dp, toast.top)
         assertEquals("above the title, over the picture", true, toast.bottom < rule.node(CloudTags.TITLE).bounds.top)
         // Not in the screen's own words, and not where the invite's end is said.
         rule.node(CloudTags.INVITE_PROBLEM).assertDoesNotExist()

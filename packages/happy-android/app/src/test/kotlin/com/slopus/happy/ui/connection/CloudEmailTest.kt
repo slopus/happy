@@ -282,7 +282,8 @@ class CloudEmailTest {
             rule.node(ToastTags.TEXT).assertTextEquals(text)
             assertEquals("$answer moved something", before, codeLayout())
             val toast = rule.node(ToastTags.TOAST).bounds
-            assertDp("at the top", 12.dp, toast.top)
+            // Under the bar, over the content (full-screen-steps §10).
+            assertDp("under the bar", CloudSpec.barHeight + 12.dp, toast.top)
             assertEquals("over the screen, above the field", true, toast.bottom < rule.node(CloudTags.EMAIL_CODE).bounds.top)
         }
         rule.onAllNodes(hasTestTag(ToastTags.TOAST), useUnmergedTree = true).assertCountEquals(1)

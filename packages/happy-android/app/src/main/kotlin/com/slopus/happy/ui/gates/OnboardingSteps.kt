@@ -81,7 +81,6 @@ import kotlinx.coroutines.launch
 object OnboardingStepTags {
     const val INVITE_EMAIL = "cloudOnboarding.inviteEmail"
     const val INVITE = "cloudOnboarding.invite"
-    const val INVITE_STATUS = "cloudOnboarding.inviteStatus"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
@@ -296,23 +295,23 @@ internal data class SentInvite(val email: String?, val invite: TeamInvite)
  * the share sheet. Each address invited is a row under Invite (Invited,
  * or Share where its email didn't go out), the field cleared for the next.
  * After any invite the bottom's primary is Continue, Share invite link
- * under it while no link is made. A server that can't send email says so
- * in the field's status line, its room kept, and Invite stays off; one
- * without the route says so in the field's place and opens the web.
- * The first invite completes the gate, but the step stays for more until
- * Continue. Skip for now while optional and nothing is sent; a toast only
- * for an invite that failed.
+ * under it while no link is made. What went wrong is a toast under the
+ * bar, which moves nothing: an invite that failed, or a server that can't
+ * send email (pointing to the link). One without the route says so in the
+ * field's place and opens the web. The first invite completes the gate,
+ * but the step stays for more until Continue. Skip for now while optional
+ * and nothing is sent.
  */
 @Composable
 internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: String = "teammates") {
     val host = actions.teammates
     var email by rememberSaveable { mutableStateOf("") }
     val sent = remember { mutableStateListOf<SentInvite>() }
-    var noEmail by rememberSaveable { mutableStateOf(false) }
     var unsupported by rememberSaveable { mutableStateOf(false) }
     val runner = rememberRunner()
     val context = LocalContext.current
     val failed = stringResource(R.string.cloud_onboarding_invite_failed)
+    val noEmail = stringResource(R.string.cloud_onboarding_no_email)
     val address = email.trim()
     val link = sent.indexOfFirst { it.email == null }.takeIf { it >= 0 }
     val idle = runner.running == null && actions.finishing == null
@@ -327,7 +326,7 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
                 if (to == null) invite.link?.let(host.share) else email = ""
                 runCatching { actions.check() }
             } catch (e: TeamInviteRefusal.EmailNotConfigured) {
-                noEmail = true
+                runner.problem = noEmail
             } catch (e: TeamInviteRefusal.Unsupported) {
                 unsupported = true
             } catch (e: TeamInviteRefusal.Refused) {
@@ -376,8 +375,7 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
                     runner.problem = null
                 },
                 enabled = idle,
-                noEmail = noEmail,
-                canInvite = EmailAddress.looksValid(address) && !noEmail && idle,
+                canInvite = EmailAddress.looksValid(address) && idle,
                 inviting = runner.running == TeammatesRun.EMAIL,
                 onInvite = { send(address) },
             )
@@ -392,6 +390,9 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     }
 }
 
+/** The email field → its Invite: the spacing table's field → field. */
+private val InviteGap = 12.dp
+
 /** What the teammates step's runner is doing: an email's Invite, or Share invite link (Skip for now is 1). */
 private object TeammatesRun {
     const val EMAIL = 0
@@ -399,21 +400,19 @@ private object TeammatesRun {
 }
 
 /**
- * The teammates step's form (full-screen-steps' Form): the email field,
- * its status line 8 under it with one line's room kept whether or not it
- * says anything, and Invite 24 under that, so saying that the server
- * can't send email moves nothing. Invite is every step's pill (50 tall,
- * at least 280 wide, centred), on the field's own surface rather than
- * filled: it reads as the field's action, and the bottom's filled Share
- * invite link stays the one primary on screen. Off until the address
- * looks valid; spinning while it goes.
+ * The teammates step's form: the email field with Invite 12 under it (the
+ * spacing table's field → field), close enough to read as the field's own
+ * action, no status line between them: what goes wrong is a toast.
+ * Invite is every step's pill (50 tall, at least 280 wide, centred), on
+ * the field's own surface rather than filled, so the bottom's filled
+ * Share invite link stays the one primary on screen. Off until the
+ * address looks valid; spinning while it goes.
  */
 @Composable
 private fun InviteField(
     email: String,
     onEmail: (String) -> Unit,
     enabled: Boolean,
-    noEmail: Boolean,
     canInvite: Boolean,
     inviting: Boolean,
     onInvite: () -> Unit,
@@ -431,13 +430,9 @@ private fun InviteField(
             autofill = ContentType.EmailAddress,
             onIme = { if (canInvite) onInvite() },
             // Invite in view with it while typing.
-            statusBelow = CloudSpec.statusGap + CloudSpec.statusLine + CloudSpec.statusToButton + RoundButtonSize.Large.height - CloudSpec.gap,
+            statusBelow = InviteGap + RoundButtonSize.Large.height - CloudSpec.gap,
         )
-        Spacer(Modifier.height(CloudSpec.statusGap))
-        Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusLine).testTag(OnboardingStepTags.INVITE_STATUS), contentAlignment = Alignment.TopCenter) {
-            if (noEmail) NotePill(stringResource(R.string.cloud_onboarding_no_email), null)
-        }
-        Spacer(Modifier.height(CloudSpec.statusToButton))
+        Spacer(Modifier.height(InviteGap))
         RoundButton(
             title = stringResource(R.string.cloud_onboarding_send_invite),
             onClick = onInvite,

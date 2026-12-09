@@ -285,11 +285,6 @@ object CloudSpec {
     const val SWAP_MILLIS = 150
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
-    /** One line's [NotePill]: the room a field's status line keeps where it says one line (full-screen-steps §3). */
-    val statusLine = 34.dp
-    /** Field → its status line, and the status line → the field's button (full-screen-steps §3). */
-    val statusGap = 8.dp
-    val statusToButton = 24.dp
 
     /** A [CloudFrame] `spread` step's [top] under the bar's room. */
     val spreadLead = 8.dp
@@ -662,8 +657,8 @@ internal fun CloudFrame(
                 },
             )
         }
-        // Over everything, the bar too, and in nobody's way: it takes no room.
-        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
+        // Under the bar, over the content (full-screen-steps §10), and in nobody's way: it takes no room.
+        Toast(notice?.text, notice?.onClose ?: {}, Modifier.padding(top = CloudSpec.barHeight), tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 

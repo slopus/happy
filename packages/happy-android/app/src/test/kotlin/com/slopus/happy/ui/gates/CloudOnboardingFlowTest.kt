@@ -153,7 +153,7 @@ class CloudOnboardingFlowTest {
     }
 
     @Test
-    fun aServerThatCantSendEmailSaysSoUnderTheFieldAndTheLinkTakesItsPlace() {
+    fun aServerThatCantSendEmailSaysSoInAToastAndTheLinkTakesItsPlace() {
         val shared = mutableListOf<String>()
         show(teammatesGate, build = teammates({ email ->
             if (email != null) throw com.slopus.happy.onboarding.TeamInviteRefusal.EmailNotConfigured
@@ -163,10 +163,9 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("olga@acme.com")
         rule.onNodeWithText("Invite").performClick()
         rule.waitForIdle()
-        // In the field's status line, in its kept room: nothing moves, Invite stays off, the link the way on.
-        rule.onNodeWithText("This server can't send email.").assertIsDisplayed()
+        // Over the top, taking no room: nothing moves, and the link is the way on.
+        rule.onNodeWithText("This server can't send email yet. Share an invite link instead.").assertIsDisplayed()
         assertEquals(invite, rule.onNodeWithTag(OnboardingStepTags.INVITE).fetchSemanticsNode().boundsInRoot)
-        rule.onNodeWithTag(OnboardingStepTags.INVITE).assertIsNotEnabled()
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Share invite link")
         rule.onNodeWithText("Share invite link").performClick()
         rule.waitForIdle()
