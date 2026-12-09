@@ -6,12 +6,9 @@ import com.slopus.happy.analytics.FailureAction
 import com.slopus.happy.analytics.FailureKind
 import com.slopus.happy.ui.genui.GenUiInline
 import com.slopus.happy.ui.artifacts.artifactCardDetail
-import com.slopus.happy.ui.artifacts.artifactCardGlyph
-import com.slopus.happy.ui.artifacts.ArtifactListSpec
 import com.slopus.happy.ui.artifacts.ArtifactSlot
 import com.slopus.happy.ui.artifacts.ArtifactThumbnails
 import com.slopus.happy.ui.artifacts.artifactTile
-import com.slopus.happy.ui.artifacts.previewed
 import com.slopus.happy.ui.cards.CardListSpec
 import com.slopus.happy.feed.FeedCovers
 import com.slopus.happy.conversation.InlinePicture
@@ -66,6 +63,9 @@ import com.slopus.happy.artifacts.formatDuration
 import com.slopus.happy.conversation.Block
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import com.slopus.happy.artifacts.ArtifactCover
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.layout.aspectRatio
 import com.slopus.happy.conversation.UploadPhase
 import com.slopus.happy.conversation.UploadBoard
 import com.slopus.happy.conversation.KeptMedia
@@ -138,6 +138,10 @@ object ConversationRowSpec {
     val marginVertical = 6.dp
     val cardRadius = 12.dp
     val cardPadding = 12.dp
+    /** An artifact card's own picture, centred in its 16:9 top where it has no cover. */
+    val artifactPicture = 64.dp
+    /** An artifact card's kind glyph, centred in its 16:9 top. */
+    val artifactGlyph = 32.dp
     /** Under a bubble's own 4: its photos 8 under it, as iOS. */
     val photosGap = 4.dp
     val label = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
@@ -248,12 +252,9 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * the viewer, which pages through every picture and recording of the
  * conversation. Media is read on demand; files are a surfaceHigh card
  * (radius 12, padding 12) naming the file and saying where it opens.
- * Artifacts the same card, and never anything under it whatever
- * `display` they ask for (Steve): a 72 × 40 slot with the artifact's
- * cover, picture or still where it has one, else its kind's glyph on
- * its tile, the title ("Untitled artifact" without one), and the kind
- * with the version a change made (iOS's `ChatMediaPlan.card(artifact:)`);
- * a tap opens it. Another agent's
+ * An artifact is its card alone ([ArtifactCard]), never anything under
+ * it whatever `display` it asks for, and no call line over it: the call
+ * is a step of the turn's work (Steve). Another agent's
  * message: "From another agent" (13/18 semibold, textSecondary) over its
  * Markdown. A failure: a surfaceHigh card with the reason in
  * textDestructive and Retry (13/18 semibold, link colour) while it can
@@ -294,17 +295,8 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
             is ConversationRow.GenUi -> com.slopus.happy.ui.genui.GenUiMessageBlock(
                 row.key, row.document, actions.genUi, content.padding(vertical = ConversationRowSpec.marginVertical),
             )
-            // Only ever its card, whatever display it asks for: the artifact opens on its own screen.
-            is ConversationRow.Artifact -> ToolResult(row.tool, actions, content) {
-                InfoCard(
-                    icon = artifactCardGlyph(row.type.orEmpty()),
-                    title = row.title.ifEmpty { stringResource(R.string.artifact_untitled) },
-                    detail = if (actions.onOpenArtifact == null) stringResource(R.string.conversation_artifact_unavailable) else artifactCardDetail(row.type.orEmpty(), row.version ?: 1),
-                    onClick = actions.onOpenArtifact?.let { open -> { open(row) } },
-                    modifier = it.testTag(ConversationRowTags.ARTIFACT),
-                    chip = { ArtifactCardSlot(row, actions) },
-                )
-            }
+            // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
+            is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
             is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
             is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
             is ConversationRow.Failure -> FailureRow(row, actions, content)
@@ -789,23 +781,49 @@ internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteA
 }
 
 /**
- * An artifact card's leading slot, the artifact lists' 16:9 at 72 × 40
- * ([ArtifactSlot]), there from the first frame so the card never moves:
- * the artifact's cover, own picture or still once it is read and has one,
- * else its kind's glyph on its tile colour.
+ * An artifact a call made or changed, as the artifact lists and the Feed
+ * show one: a surfaceHigh card (radius 12) with a 16:9 picture across its
+ * top ([ArtifactSlot]: the cover, a square one whole in the middle, its
+ * own picture or its entry's still once read, else its kind's glyph on its
+ * tile colour), there from the first frame so the row never moves; under
+ * it, 12 in, the title (16/20 semibold, up to 2 lines, "Untitled
+ * artifact" without one) over the kind with the version a change made
+ * (13/18 secondary). No chevron; a tap anywhere opens it.
  */
 @Composable
-private fun ArtifactCardSlot(row: ConversationRow.Artifact, actions: ConversationRowActions) {
-    Box(Modifier.size(ArtifactListSpec.slotWidth, CardListSpec.tile).testTag(ConversationRowTags.ARTIFACT_SLOT), contentAlignment = Alignment.Center) {
-        val preview = row.preview?.takeIf { it.previewed }
-        if (preview != null) {
-            ArtifactSlot(preview, actions.artifactThumbnails, actions.artifactCovers)
-        } else {
-            val colors = HappyTheme.colors
-            val tint = artifactTile(row.type.orEmpty()).second
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(CardListSpec.tileRadius)).background(tint.fill(colors.dark)), contentAlignment = Alignment.Center) {
-                Icon(artifactCardGlyph(row.type.orEmpty()), CardListSpec.tileGlyph, tint.ink(colors.dark))
+private fun ArtifactCard(row: ConversationRow.Artifact, actions: ConversationRowActions, modifier: Modifier) {
+    val colors = HappyTheme.colors
+    val open = actions.onOpenArtifact
+    val type = row.type.orEmpty()
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
+            .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
+            .background(colors.surfaceHigh)
+            .then(if (open != null) Modifier.clickable(role = Role.Button) { open(row) } else Modifier)
+            .testTag(ConversationRowTags.ARTIFACT),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(ArtifactCover.Aspect.Wide.ratio).testTag(ConversationRowTags.ARTIFACT_SLOT)) {
+            val preview = row.preview
+            if (preview != null) {
+                ArtifactSlot(preview, actions.artifactThumbnails, actions.artifactCovers, RectangleShape, picture = ConversationRowSpec.artifactPicture, glyph = ConversationRowSpec.artifactGlyph)
+            } else {
+                val (glyph, tint) = artifactTile(type)
+                Box(Modifier.fillMaxSize().background(tint.fill(colors.dark)), contentAlignment = Alignment.Center) {
+                    Icon(glyph, ConversationRowSpec.artifactGlyph, tint.ink(colors.dark))
+                }
             }
+        }
+        Column(Modifier.fillMaxWidth().padding(ConversationRowSpec.cardPadding)) {
+            Text(
+                row.title.ifEmpty { stringResource(R.string.artifact_untitled) },
+                style = CardListSpec.title.copy(fontWeight = FontWeight.SemiBold), color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (open == null) stringResource(R.string.conversation_artifact_unavailable) else artifactCardDetail(type, row.version ?: 1),
+                style = ConversationRowSpec.notice, color = colors.textSecondary,
+            )
         }
     }
 }
@@ -818,7 +836,7 @@ private fun InfoCard(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     vertical: androidx.compose.ui.unit.Dp = ConversationRowSpec.marginVertical,
-    /** In the icon's place: a file's chip that follows its download, or an artifact's slot. */
+    /** In the icon's place: a file's chip that follows its download. */
     chip: (@Composable () -> Unit)? = null,
     /** A row inside a person's bubble ([PeerSpec]): no card of its own, [PeerSpec.cardWidth] at most, 8 above and below. */
     bare: Boolean = false,

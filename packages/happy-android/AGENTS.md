@@ -2919,11 +2919,14 @@ Debug builds have "Gen UI fixtures", `GenUiGymActivity` (shots, `tools/genui/sho
 **Artifacts are never drawn in a chat** (Steve): a tool's artifact, of any
 type and whatever `display` its version asks for (`inline_expanded`,
 `inline_compact`, `side`), is only its card (`ConversationRow.Artifact`),
-which opens it on its own screen. The card leads with the artifact lists'
-72 × 40 slot (`ArtifactSlot`), there from the first frame so the row never
-moves: the cover, own picture or still once `ReferenceReader` has read the
-artifact (`References.summaries`, read again on a new version), else the
-kind's glyph on its tile. Only a `gen_ui` tool result
+which opens it on its own screen, alone: no call line over it, the
+create or update call a plain step of the turn's work that folds with
+the rest (Steve). The card is the Feed's shape (`ArtifactCard`): a 16:9
+picture across its top (`ArtifactSlot`), there from the first frame so
+the row never moves, holding the cover, own picture or still once
+`ReferenceReader` has read the artifact (`References.summaries`, read
+again on a new version), else the kind's glyph on its tile colour; the
+title and kind under it, no chevron. Only a `gen_ui` tool result
 (`ConversationRow.GenUi`, `GenUiMessageBlock`), which is not an artifact,
 draws in the chat.
 

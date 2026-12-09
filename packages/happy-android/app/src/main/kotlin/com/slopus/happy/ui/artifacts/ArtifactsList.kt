@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -278,10 +279,6 @@ fun artifactListItems(state: ArtifactCatalogFeed.State, query: String, words: Ar
     }
     return items
 }
-
-/** Whether [ArtifactSlot] draws a picture for it: a cover, its own picture, or its entry's still. */
-internal val ArtifactSummary.previewed: Boolean
-    get() = drawnCover != null || imagePath != null || showsPicture
 
 /** The glyph and tint a kind's tile shows when the row has no picture (iOS's `ArtifactListItems.tile`). */
 internal fun artifactTile(artifact: ArtifactSummary): Pair<Ionicon, RowTile> =
@@ -553,12 +550,19 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
  * keeps one (a cover without one is read whole), over its ThumbHash, and
  * fades in. Without either, the kind's glyph centred on its tile colour,
  * and an older daemon's picture or recording read here over it as before.
- * A chat's artifact card holds the same slot.
+ * A chat's artifact card draws the same across its top, in its own
+ * [shape] with a larger [picture] and [glyph].
  */
 @Composable
-internal fun ArtifactSlot(artifact: ArtifactSummary, thumbnails: ArtifactThumbnails?, covers: FeedCovers?) {
+internal fun ArtifactSlot(
+    artifact: ArtifactSummary,
+    thumbnails: ArtifactThumbnails?,
+    covers: FeedCovers?,
+    shape: Shape = RoundedCornerShape(CardListSpec.tileRadius),
+    picture: Dp = CardListSpec.tile,
+    glyph: Dp = CardListSpec.tileGlyph,
+) {
     val colors = HappyTheme.colors
-    val shape = RoundedCornerShape(CardListSpec.tileRadius)
     val cover = artifact.drawnCover
     if (cover != null) {
         val previewed = artifact.cover?.preview == true
@@ -574,10 +578,10 @@ internal fun ArtifactSlot(artifact: ArtifactSummary, thumbnails: ArtifactThumbna
         return
     }
     // Its own picture names it where it has no cover (desktop 52d4dab55), on the slot's ground.
-    val picture = artifact.imagePath
-    if (picture != null) {
+    val own = artifact.imagePath
+    if (own != null) {
         Box(Modifier.fillMaxSize().clip(shape).background(colors.surfaceHighest).testTag(ArtifactsTags.IMAGE), contentAlignment = Alignment.Center) {
-            AgentPicture(picture, artifact.image?.ifEmpty { null }, CardListSpec.tile, CardListSpec.tileRadius)
+            AgentPicture(own, artifact.image?.ifEmpty { null }, picture, CardListSpec.tileRadius)
         }
         return
     }
@@ -590,9 +594,9 @@ internal fun ArtifactSlot(artifact: ArtifactSummary, thumbnails: ArtifactThumbna
         }
         return
     }
-    val (glyph, tint) = artifactTile(artifact)
+    val (kind, tint) = artifactTile(artifact)
     Box(Modifier.fillMaxSize().clip(shape).background(tint.fill(colors.dark)).testTag(ArtifactsTags.GLYPH), contentAlignment = Alignment.Center) {
-        Icon(glyph, CardListSpec.tileGlyph, tint.ink(colors.dark))
+        Icon(kind, glyph, tint.ink(colors.dark))
     }
     // The picture lands over its kind's tile, which stays while it loads.
     if (thumbnails != null && artifact.showsPicture) ArtifactThumbnail(artifact, thumbnails)

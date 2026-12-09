@@ -4,19 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.R
-import com.slopus.happy.ui.components.Ionicon
-
-/** Desktop's `ArtifactTypeGlyph` (iOS's `ChatMediaPlan.glyph`): an artifact card's glyph by its type. */
-fun artifactCardGlyph(type: String): Ionicon = when (type) {
-    "markdown" -> Ionicon.DocumentTextOutline
-    "html" -> Ionicon.GlobeOutline
-    "image" -> Ionicon.ImageOutline
-    "image_series" -> Ionicon.Images
-    "video" -> Ionicon.Videocam
-    "document" -> Ionicon.DocumentOutline
-    "gen_ui" -> Ionicon.CodeWorkingOutline
-    else -> Ionicon.CubeOutline
-}
 
 /**
  * An artifact card's detail (iOS's `Strings.artifactDetail`): a creation's

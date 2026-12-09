@@ -55,7 +55,7 @@ data class ToolUse(
     val failed: Boolean get() = status == "failed"
 
     /** A file edit, presented media or an artifact is a result to open: it stays when its turn folds. */
-    val isResult: Boolean get() = presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.Artifact || presentation is Presentation.GenUi
+    val isResult: Boolean get() = presentation is Presentation.FileDiff || presentation is Presentation.Media || presentation is Presentation.GenUi
 }
 
 /**
@@ -174,7 +174,8 @@ sealed interface ConversationRow {
     data class GenUi(override val key: String, val document: com.slopus.happy.genui.RenderDocument, val tool: ToolUse) : ConversationRow
 
     /**
-     * An artifact a tool made or changed, under the [tool]'s line, only ever as its card; `shows: "latest"` follows it, else it opens [version].
+     * An artifact a call made or changed, only ever as its card and alone (the call is its own [Tool] row, a step of the
+     * turn's work); `shows: "latest"` follows it, else it opens [version].
      * [preview]: the artifact as its lists know it, once read, for its card's picture; null until then, or for a version other than the latest.
      */
     data class Artifact(
@@ -184,7 +185,6 @@ sealed interface ConversationRow {
         val type: String?,
         val version: Int? = null,
         val shows: String? = null,
-        val tool: ToolUse? = null,
         val preview: com.slopus.happy.artifacts.ArtifactSummary? = null,
     ) : ConversationRow {
         val ref: com.slopus.happy.artifacts.ArtifactRef get() = com.slopus.happy.artifacts.ArtifactRef.presented(artifactId, version, type, title, shows)
@@ -537,7 +537,10 @@ class ConversationRowBuilder(
                 is Presentation.Artifact -> {
                     // The picture the lists show, where the card shows the latest version.
                     val preview = references?.summaries?.get(p.artifactId)?.takeIf { p.shows == "latest" || p.version == it.latestVersion }
-                    listOf(ConversationRow.Artifact(key, p.artifactId, p.title.orEmpty(), p.artifactType, p.version, p.shows, tool, preview))
+                    listOf(
+                        ConversationRow.Tool(key, call.id, tool),
+                        ConversationRow.Artifact("$key:artifact", p.artifactId, p.title.orEmpty(), p.artifactType, p.version, p.shows, preview),
+                    )
                 }
                 else -> listOf(ConversationRow.Tool(key, call.id, tool))
             }
