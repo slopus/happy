@@ -49,7 +49,6 @@
     <string name="plugins_search_empty">沒有符合「%1$s」的外掛程式。</string>
     <string name="plugins_installed_empty">尚未安裝任何外掛程式。</string>
     <string name="plugins_team_empty">團隊還沒有製作外掛程式。</string>
-    <string name="plugins_see_all">查看全部</string>
     <string name="plugins_more">更多外掛程式</string>
     <string name="plugins_preview">預覽</string>
     <string name="plugins_what_agents_can_do">代理能做什麼</string>
@@ -102,4 +101,5 @@
     <plurals name="plugins_group_count">
         <item quantity="other">%1$d 組</item>
     </plurals>
+    <string name="plugins_discover_empty">您已安裝所有外掛程式。</string>
 </resources>

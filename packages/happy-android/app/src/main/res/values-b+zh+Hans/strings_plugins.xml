@@ -49,7 +49,6 @@
     <string name="plugins_search_empty">没有与“%1$s”匹配的插件。</string>
     <string name="plugins_installed_empty">尚未安装任何插件。</string>
     <string name="plugins_team_empty">团队还没有制作插件。</string>
-    <string name="plugins_see_all">查看全部</string>
     <string name="plugins_more">更多插件</string>
     <string name="plugins_preview">预览</string>
     <string name="plugins_what_agents_can_do">智能体能做什么</string>
@@ -102,4 +101,5 @@
     <plurals name="plugins_group_count">
         <item quantity="other">%1$d 组</item>
     </plurals>
+    <string name="plugins_discover_empty">您已安装所有插件。</string>
 </resources>

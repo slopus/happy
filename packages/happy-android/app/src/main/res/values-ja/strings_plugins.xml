@@ -49,7 +49,6 @@
     <string name="plugins_search_empty">「%1$s」に一致するプラグインはありません。</string>
     <string name="plugins_installed_empty">まだ何もインストールされていません。</string>
     <string name="plugins_team_empty">チームが作成したものはまだありません。</string>
-    <string name="plugins_see_all">すべて表示</string>
     <string name="plugins_more">その他のプラグイン</string>
     <string name="plugins_preview">プレビュー</string>
     <string name="plugins_what_agents_can_do">エージェントができること</string>
@@ -102,4 +101,5 @@
     <plurals name="plugins_group_count">
         <item quantity="other">%1$d グループ</item>
     </plurals>
+    <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
 </resources>

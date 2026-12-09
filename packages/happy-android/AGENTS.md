@@ -3734,7 +3734,7 @@ words are `strings_plugins.xml` in every locale.
   superellipse, the plugin's own picture, no outline) and the pills.
   **Listing** (`PluginsScreen`, on the flat surface): a 48 search pill,
   Discover / Installed / Made by your team chips, featured cards where
-  `store.featured`, an Installed shelf (three, then See all), one shelf per
+  `store.featured`, no Installed shelf: Discover (featured, shelves, search) lists only plugins not yet installed, a needs-setup one counting as installed, and says so when nothing is left; one shelf per
   `category` in its `order`, rows by name, then plugins without a store
   page. A row: 56 squircle, name over tagline (or its state once
   installed), one pill: **Install** (installs at once for whoever may),

@@ -49,7 +49,6 @@
     <string name="plugins_search_empty">Ningún plugin coincide con «%1$s».</string>
     <string name="plugins_installed_empty">Aún no hay nada instalado.</string>
     <string name="plugins_team_empty">Tu equipo aún no ha hecho ninguno.</string>
-    <string name="plugins_see_all">Ver todos</string>
     <string name="plugins_more">Más plugins</string>
     <string name="plugins_preview">Vista previa</string>
     <string name="plugins_what_agents_can_do">Qué pueden hacer los agentes</string>
@@ -106,4 +105,5 @@
         <item quantity="many">en %1$d grupos</item>
         <item quantity="other">en %1$d grupos</item>
     </plurals>
+    <string name="plugins_discover_empty">Ya has instalado todos los plugins.</string>
 </resources>

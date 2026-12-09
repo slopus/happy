@@ -164,8 +164,10 @@ internal val Plugin.madeByTeam: Boolean get() = store?.publisher?.builtIn != tru
  * The connection's plugin store (home's Plugins row; desktop's store page),
  * Google Play's listing on a phone: a 48 search pill, then the Discover,
  * Installed and Made by your team chips (32, 8 apart), then on Discover the
- * featured cards (300 × 168, radius 20, scrolling sideways), what is
- * installed and one shelf per category in the server's order, rows by name.
+ * featured cards (300 × 168, radius 20, scrolling sideways) and one shelf
+ * per category in the server's order, rows by name: only plugins not yet
+ * installed (one waiting for setup counts as installed), which the
+ * Installed chip lists with Open or Configure (Steve).
  * A row (at least 80) is the plugin's 56 squircle, its name (16/22) over its
  * tagline (14/20, two lines) or its state, and one pill: Install, Configure
  * or Open ([onAction]); the rest of the row opens the plugin's page.
@@ -213,6 +215,8 @@ private fun Store(snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction:
     // Installations of a plugin the server stopped offering, still listed where they are.
     val orphans = snapshot.installations.filter { snapshot.plugin(it.pluginKey) == null }
     val team = snapshot.plugins.filter { it.madeByTeam }
+    // Discover offers only what isn't installed; one waiting for setup counts as installed.
+    val notInstalled = snapshot.plugins.filter { snapshot.installOf(it).state == PluginInstall.State.NotInstalled }
     val words = query.trim()
     fun Plugin.matches() = words.isEmpty() || name.contains(words, ignoreCase = true) || tagline.contains(words, ignoreCase = true)
     val row: @Composable (Plugin) -> Unit = { plugin -> PluginRow(plugin, snapshot, onOpen, onAction, pending == plugin.key) }
@@ -236,7 +240,7 @@ private fun Store(snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction:
             when {
                 words.isNotEmpty() -> {
                     val pool = when (tab) {
-                        StoreTab.Discover -> snapshot.plugins
+                        StoreTab.Discover -> notInstalled
                         StoreTab.Installed -> installed
                         StoreTab.Team -> team
                     }.filter { it.matches() }
@@ -248,7 +252,8 @@ private fun Store(snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction:
                     orphans.forEach { OrphanRow(it, onOpen) }
                 }
                 tab == StoreTab.Team -> if (team.isEmpty()) Empty(stringResource(R.string.plugins_team_empty)) else team.forEach { row(it) }
-                else -> Discover(snapshot, installed, row, onOpen, onAction, pending) { tab = StoreTab.Installed }
+                notInstalled.isEmpty() -> Empty(stringResource(R.string.plugins_discover_empty))
+                else -> Discover(snapshot, notInstalled, row, onOpen, onAction, pending)
             }
             if (!snapshot.canManage && snapshot.plugins.any { !it.feature && snapshot.installOf(it).state == PluginInstall.State.NotInstalled }) {
                 Text(
@@ -265,14 +270,13 @@ private fun Store(snapshot: PluginsSnapshot, onOpen: (String) -> Unit, onAction:
 @Composable
 private fun Discover(
     snapshot: PluginsSnapshot,
-    installed: List<Plugin>,
+    plugins: List<Plugin>,
     row: @Composable (Plugin) -> Unit,
     onOpen: (String) -> Unit,
     onAction: (Plugin, StoreAction) -> Unit,
     pending: String?,
-    onSeeInstalled: () -> Unit,
 ) {
-    val featured = snapshot.plugins.filter { it.store?.featured != null }
+    val featured = plugins.filter { it.store?.featured != null }
     if (featured.isNotEmpty()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = StoreSpec.margin).padding(top = 12.dp),
@@ -281,39 +285,24 @@ private fun Discover(
             featured.forEach { FeaturedCard(it, snapshot, onOpen, onAction, pending == it.key) }
         }
     }
-    if (installed.isNotEmpty()) {
-        Shelf(stringResource(R.string.plugins_installed), "installed", trailing = if (installed.size > 3) ({ SeeAll(onSeeInstalled) }) else null) {
-            installed.take(3).forEach { row(it) }
-        }
-    }
-    val shelves = snapshot.plugins.filter { it.store != null }.groupBy { it.store!!.category.id }.values
+    val shelves = plugins.filter { it.store != null }.groupBy { it.store!!.category.id }.values
         .sortedWith(compareBy({ it.first().store!!.category.order }, { it.first().store!!.category.title }))
     for (shelf in shelves) {
         val category = shelf.first().store!!.category
         Shelf(category.title, category.id) { shelf.forEach { row(it) } }
     }
-    val plain = snapshot.plugins.filter { it.store == null }
+    val plain = plugins.filter { it.store == null }
     if (plain.isNotEmpty()) {
         Shelf(stringResource(if (shelves.isEmpty()) R.string.plugins_title else R.string.plugins_more), "more") { plain.forEach { row(it) } }
     }
 }
 
 @Composable
-private fun Shelf(title: String, id: String, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Shelf(title: String, id: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().testTag(PluginsTags.shelf(id))) {
-        SectionTitle(title, Modifier.padding(top = StoreSpec.shelfTop, bottom = 4.dp).semantics { heading() }) { trailing?.invoke() }
+        SectionTitle(title, Modifier.padding(top = StoreSpec.shelfTop, bottom = 4.dp).semantics { heading() })
         content()
     }
-}
-
-@Composable
-private fun SeeAll(onClick: () -> Unit) {
-    Text(
-        stringResource(R.string.plugins_see_all),
-        style = StoreSpec.heroMaker,
-        color = HappyTheme.colors.textLink,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
-    )
 }
 
 @Composable

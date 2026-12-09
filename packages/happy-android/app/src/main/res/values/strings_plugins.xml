@@ -54,7 +54,6 @@
     <string name="plugins_search_empty">No plugins match “%1$s”.</string>
     <string name="plugins_installed_empty">Nothing installed yet.</string>
     <string name="plugins_team_empty">Nothing made by your team yet.</string>
-    <string name="plugins_see_all">See all</string>
     <string name="plugins_more">More plugins</string>
     <string name="plugins_preview">Preview</string>
     <string name="plugins_what_agents_can_do">What agents can do</string>
@@ -109,4 +108,5 @@
         <item quantity="one">in %1$d group</item>
         <item quantity="other">in %1$d groups</item>
     </plurals>
+    <string name="plugins_discover_empty">You\'ve installed every plugin.</string>
 </resources>

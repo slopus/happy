@@ -49,7 +49,6 @@
     <string name="plugins_search_empty">Cap connector coincideix amb «%1$s».</string>
     <string name="plugins_installed_empty">Encara no hi ha res instal·lat.</string>
     <string name="plugins_team_empty">El teu equip encara no n\'ha fet cap.</string>
-    <string name="plugins_see_all">Mostra-ho tot</string>
     <string name="plugins_more">Més connectors</string>
     <string name="plugins_preview">Previsualització</string>
     <string name="plugins_what_agents_can_do">Què poden fer els agents</string>
@@ -106,4 +105,5 @@
         <item quantity="many">en %1$d grups</item>
         <item quantity="other">en %1$d grups</item>
     </plurals>
+    <string name="plugins_discover_empty">Ja has instal·lat tots els connectors.</string>
 </resources>

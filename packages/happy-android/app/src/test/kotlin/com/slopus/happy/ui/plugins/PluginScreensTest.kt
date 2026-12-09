@@ -60,40 +60,36 @@ class PluginScreensTest {
     private val memberStore = PluginsState.Loaded(StoreFixtures.snapshot(canManage = false))
 
     @Test
-    fun theListingShelvesPluginsByCategoryWithOneButtonEach() {
+    fun discoverShelvesOnlyWhatIsntInstalled() {
         val opened = mutableListOf<String>()
         val acted = mutableListOf<Pair<String, StoreAction>>()
         rule.setHappyContent { PluginsScreen(store, onOpen = { opened += it }, onRetry = {}, onBack = {}, onAction = { p, a -> acted += p.key to a }) }
-        // Shelves in the server's order: Installed, Create, Developer tools, Ship your app, then the plain ones.
-        val tops = listOf("installed", "create", "developer", "apps", "more").map { rule.node(PluginsTags.shelf(it)).bounds.top }
+        // Shelves in the server's order: Create, Developer tools, Ship your app, then the plain ones; no Installed shelf.
+        rule.onAllNodesWithTag(PluginsTags.shelf("installed"), useUnmergedTree = true).assertCountEquals(0)
+        val tops = listOf("create", "developer", "apps", "more").map { rule.node(PluginsTags.shelf(it)).bounds.top }
         assertEquals(tops.sorted(), tops)
+        // GitHub (needs setup), Audio and App Store Connect are installed: not on Discover, featured card included.
         rule.node(PluginsTags.featured("image")).assertExists()
-        rule.onAllNodesWithText("Make and edit pictures right in the chat").fetchSemanticsNodes().isNotEmpty().let(::assertTrue)
-        // GitHub and Audio are on the Installed shelf and their category's.
+        rule.onAllNodesWithTag(PluginsTags.featured("github"), useUnmergedTree = true).assertCountEquals(0)
+        for (key in listOf("github", "audio", "app-store")) rule.onAllNodesWithTag(PluginsTags.available(key), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Configure").assertCountEquals(0)
         rule.node(PluginsTags.pill("video")).performScrollTo().performClick()
-        rule.onAllNodes(hasTestTag(PluginsTags.pill("github")), useUnmergedTree = true)[0].performScrollTo().performClick()
-        rule.onAllNodes(hasTestTag(PluginsTags.pill("audio")), useUnmergedTree = true)[1].performScrollTo().performClick()
-        assertEquals(listOf("video" to StoreAction.Install, "github" to StoreAction.Configure, "audio" to StoreAction.Open), acted.take(3))
-        rule.onAllNodesWithText("Configure").fetchSemanticsNodes().isNotEmpty().let(::assertTrue)
         rule.node(PluginsTags.available("vercel")).performScrollTo().performClick()
+        assertEquals(listOf("video" to StoreAction.Install), acted)
         assertEquals(listOf("vercel"), opened)
+        // The Installed chip lists them with Open or Configure.
+        rule.node(PluginsTags.tab(StoreTab.Installed)).performClick()
+        rule.node(PluginsTags.pill("github")).performClick()
+        rule.node(PluginsTags.pill("audio")).performClick()
+        assertEquals(listOf("video" to StoreAction.Install, "github" to StoreAction.Configure, "audio" to StoreAction.Open), acted)
     }
 
     @Test
-    fun theTabsAndSearchNarrowTheListing() {
-        rule.setHappyContent { PluginsScreen(store, {}, {}, {}) }
-        rule.node(PluginsTags.tab(StoreTab.Installed)).performClick()
-        rule.node(PluginsTags.available("github")).assertExists()
-        rule.onAllNodesWithTag(PluginsTags.available("video"), useUnmergedTree = true).assertCountEquals(0)
-        rule.onNodeWithText("Needs setup", useUnmergedTree = true).assertExists()
-        rule.node(PluginsTags.tab(StoreTab.Team)).performClick()
-        rule.node(PluginsTags.available("acme-crm")).assertExists()
-        rule.onAllNodesWithTag(PluginsTags.available("github"), useUnmergedTree = true).assertCountEquals(0)
-        rule.node(PluginsTags.tab(StoreTab.Discover)).performClick()
-        rule.onNodeWithText("Search plugins").assertExists()
-        rule.node(PluginsTags.SEARCH_FIELD).performTextInput("pull req")
-        rule.node(PluginsTags.available("github")).assertExists()
-        rule.onAllNodesWithTag(PluginsTags.available("image"), useUnmergedTree = true).assertCountEquals(0)
+    fun discoverWithEverythingInstalledSaysSo() {
+        val all = StoreFixtures.snapshot().let { snap -> snap.copy(plugins = snap.plugins.map { it.copy(install = PluginInstall(PluginInstall.State.Ready, "i")) }) }
+        rule.setHappyContent { PluginsScreen(PluginsState.Loaded(all), {}, {}, {}) }
+        rule.onNodeWithText("You've installed every plugin.").assertExists()
+        rule.onAllNodesWithTag(PluginsTags.featured("image"), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
