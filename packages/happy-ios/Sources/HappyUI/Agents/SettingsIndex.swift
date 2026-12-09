@@ -51,6 +51,10 @@ enum SettingsIndex {
     static var usage: Entry { Entry(id: "usage", title: Strings.Usage.title, glyph: "flash-outline", tile: .teal) }
     /// The computer's machine overview, after Usage (`MonitorScreens`).
     static var systemMonitor: Entry { Entry(id: "system-monitor", title: Strings.Monitor.title, glyph: "hardware-chip-outline", tile: .blue) }
+    /// The computer's own Chrome, after the System Monitor, where its health
+    /// says `browser` (`PersonalBrowserViewController`). Not in `computer`,
+    /// which home's search reads whether the computer has one or not.
+    static var personalBrowser: Entry { Entry(id: "personal-browser", title: Strings.PersonalBrowser.title, glyph: "globe-outline", tile: .indigo) }
     /// Last in the Agents group, as desktop's Settings has it, where the
     /// server serves plugins. Not in `computer`, which home's search reads:
     /// home's own Plugins row is found there already.

@@ -119,6 +119,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var billing: PaymentsAccount?
     private var billingRead: Task<Void, Never>?
     private var providerSignInRead: Task<Void, Never>?
+    /// Whether the shown computer runs the personal browser
+    /// (`capabilities.browser`); read from its health each time it is shown.
+    private var browserServed = false
+    private var browserServedRead: Task<Void, Never>?
     /// What the shown computer's new sessions start on, and its models
     /// followed while its page shows, for New Sessions.
     private var modelPreferences = ModelPreferences()
@@ -402,6 +406,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         billingRead?.cancel(); billingRead = nil
         providerSignIn = false
         providerSignInRead?.cancel(); providerSignInRead = nil
+        browserServed = false
+        browserServedRead?.cancel(); browserServedRead = nil
         modelPreferences = ModelPreferences()
         modelsWatch?.invalidate()
         modelsWatch = nil
@@ -458,6 +464,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 providerSignIn = true
                 rebuild()
             }
+        }
+        browserServedRead = Task { [weak self, client = session.client] in
+            guard (try? await client.health().capabilities?.browser) == true, !Task.isCancelled, let self else { return }
+            browserServed = true
+            rebuild()
         }
         prioritizingWatch = session.watch { [weak self] snapshot in
             guard let self, prioritizing != snapshot.prioritizing else { return }
@@ -580,6 +591,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     MonitorScreens.open(session: session, from: self)
                 })]
             } ?? []
+            // The personal browser, beside the System Monitor: the
+            // computer's own Chrome, where its health says it runs one.
+            let browserRows: [SettingsRow] = browserServed ? session.map { session in
+                [Row(Index.personalBrowser, action: { [weak self] in
+                    self?.navigationController?.pushViewController(PersonalBrowserViewController(service: session.client), animated: true)
+                })]
+            } ?? [] : []
             // Plugins ends the group, as desktop's Settings has it, where the
             // server serves them.
             let pluginRows: [SettingsRow] = pluginsServed ? Session.session(for: id, context: context).map { session in
@@ -601,7 +619,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     Row(Index.dataStorage, action: { [weak self] in self?.open(.dataStorage) }),
                 ] + notificationsRows(session),
                 [supportRow()],
-                ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
+                ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + browserRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
             ]
             // Members and Teams, desktop's Server group, on Happy Cloud;
             // then Billing, wherever the server lets the reader manage it.
