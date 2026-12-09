@@ -127,6 +127,8 @@ class CloudFlowPagesShots {
     private fun save(name: String) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         dir.mkdirs()
+        // Twice: Robolectric's first capture after a change misses the layers that changed (a row just dimmed, a picture just loaded).
+        rule.onRoot().captureToImage()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
