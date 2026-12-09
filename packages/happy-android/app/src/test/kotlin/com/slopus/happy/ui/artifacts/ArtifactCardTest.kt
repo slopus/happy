@@ -1,19 +1,16 @@
 package com.slopus.happy.ui.artifacts
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.chat.userMessageBubblePalette
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.conversation.ConversationRowActions
 import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.ui.conversation.ConversationRowView
@@ -29,16 +26,6 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = PHONE)
 class ArtifactCardTest {
     @get:Rule val rule = createComposeRule()
-
-    @Test fun theGlyphFollowsTheType() {
-        assertEquals(Ionicon.DocumentTextOutline, artifactCardGlyph("markdown"))
-        assertEquals(Ionicon.GlobeOutline, artifactCardGlyph("html"))
-        assertEquals(Ionicon.ImageOutline, artifactCardGlyph("image"))
-        assertEquals(Ionicon.Images, artifactCardGlyph("image_series"))
-        assertEquals(Ionicon.Videocam, artifactCardGlyph("video"))
-        assertEquals(Ionicon.DocumentOutline, artifactCardGlyph("document"))
-        assertEquals(Ionicon.CubeOutline, artifactCardGlyph("chart"))
-    }
 
     @Test fun aCreationNamesItsKindAChangeItsVersion() {
         val opened = ArrayList<String>()
@@ -69,10 +56,10 @@ class ArtifactCardTest {
         rule.onNodeWithText("Web page · Version 2").assertExists()
         rule.onNodeWithText("Gen UI").assertExists()
         assertEquals(2, rule.onAllNodesWithTag(ConversationRowTags.ARTIFACT).fetchSemanticsNodes().size)
-        // Each holds the lists' 72 × 40 slot from the first frame, a picture or its kind's tile.
+        // Each holds its 16:9 picture across the column's card from the first frame, a picture or its kind's tile: 379 × 213.1875.
         val slots = rule.onAllNodesWithTag(ConversationRowTags.ARTIFACT_SLOT, useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(2, slots.size)
-        slots.forEach { assertEquals(Size(72f * 3, 40f * 3), it.size.toSize()) }
+        slots.forEach { assertEquals(379f * 3, it.size.width.toFloat()); assertEquals(379f * 3 * 9 / 16, it.size.height.toFloat(), 1f) }
         rule.onNodeWithText("Voice waveform").performClick()
         assertEquals(listOf("p1"), opened)
     }

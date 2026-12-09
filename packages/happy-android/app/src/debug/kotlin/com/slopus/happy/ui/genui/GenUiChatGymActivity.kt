@@ -68,7 +68,7 @@ class GenUiChatGymActivity : ComponentActivity() {
             val document = documents.getValue(fixture)
             val words = "Here is $fixture, take $i." + if (plain) "\n\n" + document.fallback.orEmpty() else ""
             val result = if (plain) {
-                ConversationRow.Artifact("a$i", fixture, fixture, "gen_ui", 1, "latest", ToolUse("create_artifact", "completed", Presentation.Artifact(fixture, "gen_ui", fixture, 1, "latest")))
+                ConversationRow.Artifact("a$i", fixture, fixture, "gen_ui", 1, "latest")
             } else {
                 ConversationRow.GenUi("a$i", document, ToolUse("gen_ui", "completed", Presentation.GenUi(null)))
             }

@@ -59,7 +59,6 @@ object TurnFold {
     fun isStep(row: ConversationRow): Boolean = when (row) {
         is ConversationRow.Tool, is ConversationRow.Section, is ConversationRow.Collaborator -> true
         is ConversationRow.Media -> row.tool != null
-        is ConversationRow.Artifact -> row.tool != null
         // Direct Gen UI is the reply itself, kept as the answer is.
         else -> false
     }

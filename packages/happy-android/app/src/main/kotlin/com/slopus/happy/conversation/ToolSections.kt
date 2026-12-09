@@ -59,7 +59,7 @@ object ToolSections {
     fun joins(row: ConversationRow, apart: Set<String> = emptySet()): Boolean {
         if (row !is ConversationRow.Tool || row.key in apart) return false
         val shown = row.tool.presentation
-        return shown !is Presentation.Media && shown !is Presentation.Artifact && shown !is Presentation.GenUi
+        return shown !is Presentation.Media && shown !is Presentation.GenUi
     }
 
     /**
