@@ -8,13 +8,22 @@ import CoreGraphics
 // and AgentInputAttachmentStrip.tsx (iOS values).
 
 extension Palette {
-    /// The frosted material's flat tint over its blur (MobileGlass.tsx
-    /// `surfaceOverlay`, frosted): rgba(255,255,255,0.82) and
-    /// rgba(20,20,22,0.82).
+    /// The frosted material's tint over its blur, a step off the chat's
+    /// ground so the card reads as its own surface (Rex's sheet, #1C1D21
+    /// on near black): #F2F2F5 and #232428, nearly opaque.
     public static let composerFrostedOverlay = ColorToken(
-        light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.82),
-        dark: RGBA(red: 20 / 255, green: 20 / 255, blue: 22 / 255, alpha: 0.82)
+        light: RGBA(red: 242 / 255, green: 242 / 255, blue: 245 / 255, alpha: 0.94),
+        dark: RGBA(red: 35 / 255, green: 36 / 255, blue: 40 / 255, alpha: 0.94)
     )
+    /// The card's hairline rim: dark on light, light on dark.
+    public static let composerRim = ColorToken(
+        light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08),
+        dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.09)
+    )
+    /// A round button or option on the card, a step above its fill
+    /// (Rex's #2A2E31 buttons on #1C1D21).
+    public static let composerControl = ColorToken("#FFFFFF", "#36373C")
+    public static let composerControlPressed = ColorToken("#E5E5EA", "#45464B")
     /// `mobilePrimaryButtonInactive`: send with nothing to send.
     public static let composerPrimaryInactive = ColorToken("#D1D1D6", "#3A3A3C")
     /// `mobileStopButton`: button.primary.background in light, #F5F5F5 in

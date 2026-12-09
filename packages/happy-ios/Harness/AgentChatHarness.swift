@@ -21,6 +21,7 @@ private struct AgentChatSockets: WebSocketConnector {
 private struct AgentChatComputer: AgentTransport {
     var slash = false
     var unreadable = false
+    var ask = false
 
     private static let cancelledCard: JSONValue = .object([
         "id": .string("cancelled-card"), "role": .string("agent"), "createdAt": .number(1), "metadata": .object([:]),
@@ -85,6 +86,16 @@ private struct AgentChatComputer: AgentTransport {
         ])]),
     ])
 
+    /// `-ask`'s question: one prompt, two options.
+    private static let question: JSONValue = .object([
+        "id": .string("ask-migrate"), "agentId": .string("harness"), "status": .string("pending"),
+        "questions": .array([.object([
+            "id": .string("migrate"), "header": .string("Staging"),
+            "question": .string("Run pnpm db:migrate on staging?"),
+            "options": .array([.object(["label": .string("Deny")]), .object(["label": .string("Allow")])]),
+        ])]),
+    ])
+
     /// The code-review command's picture.
     private static let picture: Data = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { context in
         let colors = [UIColor.systemIndigo.cgColor, UIColor.systemPink.cgColor] as CFArray
@@ -97,8 +108,12 @@ private struct AgentChatComputer: AgentTransport {
         if path.contains("/agents/harness/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array(history + (slash ? [Self.compaction] : []))])
         } else if path.hasSuffix("/agents/harness/bootstrap") {
-            value = .object(["agent": .object(["id": .string("harness"), "workspaceId": .string("w"), "status": .string("idle")]), "pending": .array([]),
+            var agent: [String: JSONValue] = ["id": .string("harness"), "workspaceId": .string("w"), "status": .string("idle")]
+            if ask { agent["pendingQuestionId"] = .string("ask-migrate") }
+            value = .object(["agent": .object(agent), "pending": .array([]),
                              "slashCommands": .array(slash ? Self.commands : [])])
+        } else if ask, path.hasSuffix("/agents/harness/question") {
+            value = .object(["question": Self.question])
         } else if slash, path.hasSuffix("/slash-commands/code-review/image") {
             return HTTP1Response(status: 200, body: Self.picture)
         } else {
@@ -119,7 +134,8 @@ private struct AgentChatComputer: AgentTransport {
 /// offline computer's home with a long conversation pushed over it, and
 /// the same probe the sessions' chat has (`ChatScrollProbe`).
 /// `-hideKeyboardButton` and `-keyboard` work as they do there;
-/// `-unreadable` puts a message that fails the schema in the last turn.
+/// `-unreadable` puts a message that fails the schema in the last turn;
+/// `-ask` leaves the agent waiting on a question.
 @MainActor
 final class AgentChatHarness {
     private var account: AccountController?
@@ -133,7 +149,7 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account

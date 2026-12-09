@@ -10,6 +10,8 @@ extension Strings {
     public enum Composer {
         /// SessionView.tsx `placeholder={t('session.inputPlaceholder')}`.
         public static var inputPlaceholder: String { localized("session.inputPlaceholder", "Type a message ...") }
+        /// An agent's chat (iOS only): the placeholder names who reads it.
+        public static func reply(to name: String) -> String { "Reply to \(name)" }
 
         /// The full-screen editor (iOS only, as Telegram's input expands):
         /// the button at the text's top right once it is past the lines the

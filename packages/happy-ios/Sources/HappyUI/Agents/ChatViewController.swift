@@ -87,6 +87,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let jump = ChatJumpButton()
     private var jumpShown = false
     let card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Composer.inputPlaceholder))
+    /// The question the agent waits on, on the card, while one tap answers it.
+    private let questionDock = QuestionDockView()
     /// The agent's slash commands over the card, while the draft is one.
     private lazy var slash = SlashPalette(images: session.images)
     /// The teammates an `@` at the caret offers, over the card.
@@ -274,6 +276,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: files), maxFileBytes: AttachmentRules.maxFileBytes)
         super.init(nibName: nil, bundle: nil)
         self.title = title
+        if newTask == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }
         titleView.text = title
         header.resize()
         navigationItem.titleView = header
@@ -388,6 +391,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         jump.addTarget(self, action: #selector(jumpToLatest), for: .touchUpInside)
         view.addSubview(jump)
         view.addSubview(card)
+        questionDock.isHidden = true
+        questionDock.onPick = { [weak self] option in self?.answerDocked(option) }
+        view.addSubview(questionDock)
         slash.onPick = { [weak self] command in self?.picked(command) }
         slash.onChange = { [weak self] in self?.placeSlash() }
         view.addSubview(slash.list)
@@ -740,7 +746,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    private var keyboardRiders: [UIView] { [card, meter, jump, composerScrim, slash.list, mentions.list] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, questionDock, meter, jump, composerScrim, slash.list, mentions.list] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -1024,6 +1030,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // this phone has read, from a push or a link): its own title.
         guard let label = rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
         if title != label { title = label }
+        if newTask == nil { card.configuration.placeholder = Strings.Composer.reply(to: label) }
         if titleView.text != label { titleView.text = label; header.resize() }
         if previewing, previewTitle.text != label {
             previewTitle.text = label
@@ -1325,6 +1332,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// opened, a waiting question with what is ticked.
     private var shownItems: [ChatItem] {
         var items = chat.items
+        // A docked question is answered on the card, not in the transcript.
+        if let docked = dockedQuestion { items.removeAll { $0.id == docked.ask.question.id } }
         if !picks.isEmpty {
             for index in items.indices {
                 guard case .question(var ask) = items[index].role, let picked = picks[ask.question.id] else { continue }
@@ -1343,6 +1352,35 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             return ask
         }
         return nil
+    }
+
+    /// The waiting question when one tap answers it: one prompt, one tick,
+    /// a few options. It shows on the composer's card instead of the transcript.
+    private var dockedQuestion: (ask: ChatItem.Ask, kind: QuestionDockLayout.Buttons)? {
+        guard !previewing, mayWrite != false, let ask = waitingQuestion, let prompt = ask.question.questions.first,
+              let kind = QuestionDockLayout.buttons(prompts: ask.question.questions.count, multiSelect: prompt.multiSelect ?? false, options: prompt.options?.count ?? 0)
+        else { return nil }
+        return (ask, kind)
+    }
+
+    /// Shows the docked question as it now stands, laying the screen out
+    /// again when it comes, goes or changes size.
+    private func updateDock() {
+        let docked = dockedQuestion
+        if let docked { questionDock.show(docked.ask, kind: docked.kind) }
+        let height = docked.map { _ in questionDock.layout(width: card.bounds.width).size.height }
+        if questionDock.isHidden != (docked == nil) || (height != nil && height != questionDock.bounds.height) {
+            questionDock.isHidden = docked == nil
+            view.setNeedsLayout()
+        }
+    }
+
+    /// The docked question's option `index` tapped: ticked and sent.
+    private func answerDocked(_ index: Int) {
+        guard let ask = dockedQuestion?.ask, let prompt = ask.question.questions.first else { return }
+        pick(questionId: ask.question.id, promptId: prompt.id, option: index)
+        Haptics.play(.send)
+        submit(questionId: ask.question.id)
     }
 
     /// Opens a finished turn on its work, or folds it again, the rows the
@@ -1404,6 +1442,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let waiting = waitingQuestion?.question.id
             picks = picks.filter { $0.key == waiting }
         }
+        updateDock()
         let items = shownItems
         // A turn that just ended folds its work away in place.
         if let before = planned?.items {
@@ -1664,6 +1703,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             updateViewers(animated: true)
         }
         card.setLayoutFrame(screen.card)
+        // The docked question sits on the card; the transcript ends above it.
+        var dock = CGRect(x: screen.card.minX, y: screen.card.minY, width: screen.card.width, height: 0)
+        if !questionDock.isHidden {
+            let height = questionDock.layout(width: screen.card.width).size.height
+            dock = CGRect(x: screen.card.minX, y: screen.card.minY - QuestionDockLayout.Metrics.gap - height, width: screen.card.width, height: height)
+            questionDock.setLayoutFrame(dock)
+        }
+        let listBottom = screen.listBottom + (questionDock.isHidden ? 0 : screen.card.minY - dock.minY)
         if !readOnlyNote.isHidden {
             let inset = screen.card.insetBy(dx: 24, dy: 0)
             let height = readOnlyNote.sizeThatFits(CGSize(width: inset.width, height: .greatestFiniteMagnitude)).height
@@ -1675,17 +1722,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if let frame = screen.meter { meter.setLayoutFrame(frame) }
         layoutNewWorkPanel(above: screen.card)
         picker?.follow()
-        let foot = ChatFootLayout(size: view.bounds.size, card: screen.card)
+        let foot = ChatFootLayout(size: view.bounds.size, card: screen.card.union(dock))
         composerScrim.setLayoutFrame(foot.scrim)
         jump.setLayoutFrame(foot.jump)
         // The transcript starts under the navigation bar and scrolls under
         // it; its foot is the composer's edge.
         if ultra.frame != view.bounds { ultra.frame = view.bounds }
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
-        ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: screen.listBottom, right: 0),
+        ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0),
                           keyboard: insetMotion)
         // Centred in what the transcript shows of itself.
-        missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: screen.listBottom, right: 0))
+        missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0))
         layoutTranscript()
         updateHeaderEdge()
         ultraKeyboard?.refresh()

@@ -1614,7 +1614,7 @@ public final class AgentInputCardView: UIView {
         layer.shadowOpacity = isDesktop ? 0 : dark ? ComposerShadow.darkOpacity : ComposerShadow.lightOpacity
         surface.backgroundColor = isDesktop ? UIColor(Palette.inputBackground) : nil
         surface.layer.borderWidth = isDesktop ? 0 : hairline
-        surface.layer.borderColor = UIColor(Palette.glassBorder).resolvedColor(with: traitCollection).cgColor
+        surface.layer.borderColor = UIColor(Palette.composerRim).resolvedColor(with: traitCollection).cgColor
         // The typed text keeps the colour it was typed in; re-colour it.
         restyleText()
     }
@@ -2155,7 +2155,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         switch action {
         case .stop:
             // Send's fill and tint: the one button, its glyph changed.
-            backgroundColor = UIColor(Palette.surfaceHighest)
+            backgroundColor = UIColor(Palette.composerControl)
             stopView.tintColor = UIColor(Palette.text)
         case .blocked:
             backgroundColor = UIColor(Palette.surfaceHigh)
@@ -2163,7 +2163,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
             layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
             iconView.tintColor = UIColor(Palette.textSecondary)
         case .send, .record:
-            backgroundColor = UIColor(Palette.surfaceHighest)
+            backgroundColor = UIColor(Palette.composerControl)
             iconView.tintColor = UIColor(Palette.text)
         case .idle:
             backgroundColor = UIColor(Palette.composerPrimaryInactive)
