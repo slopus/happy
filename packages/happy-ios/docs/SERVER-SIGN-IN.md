@@ -262,15 +262,27 @@ split contract (v1, frozen 2026-11-15).
     (`onAccepted`): the picture a server was made with (captured as the
     create was sent), that it was made here, the connection a sign-in or
     a keep saved, what its onboarding is told (`CloudScreens.Landing`),
-    and what analytics hears (a server made here is created, not joined).
-    While something outside the flow covers its screen (an invite, the
-    scanner, Set up Happy on my machine, a sheet, an alert) or the stack
-    is moving, or a step is about to take its screen's place once a
-    sheet has gone (`CloudScreens.replace`: the cover going and the next
-    screen coming are one move), answers, ticks and `sessionEnded` are
-    held (`covered`) and given to the model, in order, once its screen is
-    on top again; `dismissed` drops them, and so does the account
-    changing (below), so nothing held for one account reaches another.
+    and what analytics hears (a server made here, by the account signed
+    in and in this flow, is created, not joined; another member opening it
+    later is a join).
+    While something outside the flow covers its screen, answers, ticks
+    and `sessionEnded` are held (`covered`) and given to the model, in
+    order, once its screen is on top again; `dismissed` drops them, and
+    so does the account changing (below), so nothing held for one account
+    reaches another. Two kinds of thing cover it. What hands over between
+    two screens says so itself, with a cover it takes and releases
+    (`CloudScreens.cover`, `CloudCover`), because for a moment the screen
+    shows nothing over the flow: the scanner, from the moment Scan QR
+    code is tapped until what it read has gone where it goes (an invite
+    pushed over the list) or it is closed, which releases it at once; a
+    pasted link, from its prompt on; a step about to take the flow's
+    screen's place once a sheet has gone (`CloudScreens.replace`: the
+    cover going and the next screen coming are one move). What stays up
+    while it is seen is read from the screen: an invite or Set up Happy
+    on my machine pushed over it, anything presented over it (a sheet,
+    an alert), the stack moving. These are any code's, with no word from
+    UIKit when they go but the screen itself, so the screen is what says
+    so. The last cover to go gives the flow what it held at once.
   - `CloudFlowDriver` (HappyUI, one for the app, `CloudScreens.driver`) is
     that work on a phone, and maps `flow.screen` to the navigation stack.
     The screens draw what it tells them and send it events (`driver`);
@@ -279,7 +291,12 @@ split contract (v1, frozen 2026-11-15).
     edge swipe once the finger lets go and it goes on; let go halfway, it
     is no Back); a stack swapped whole (the coordinator's new home, a
     link), the access screen's sheet put away included, takes the flow
-    off screen and signs nobody out. The account changing under the
+    off screen and signs nobody out. Back from a sign-in step while its
+    list is read calls that sign-in off only when it goes back to the
+    step under it of the flow's welcome's own sign-in (or the welcome):
+    steps taken off by a replace (an invite's sign-in done) or of an
+    invite's own sign-in over the welcome are never Back, and sign
+    nobody out. The account changing under the
     flow's screens (an invite for another email) starts it again in the
     same place (`dismissed`, then `opened`), from every screen with a list
     under it, a server's included; only a kept server's own screen stays: the new flow's first screen takes the old ones' place at
@@ -304,8 +321,15 @@ split contract (v1, frozen 2026-11-15).
   from `GET /v1/me`. `create` is `POST /v1/servers`, where 200 (a name
   this account already made) and 201 are the same server. `ask` is a token
   for the server and the server's own answer (`CloudAccount.admission`);
-  for a kept server, its kept connection's (`AgentConnections.access`,
+  for a kept server, its kept connection's (`AgentConnections.readAccess`,
   which waits for the kept servers still being read back after a start).
+  That only reads: what it says changes the kept server on the phone
+  (`AgentConnections.apply`: let in, it is no longer waitlisted and
+  connects, and can be opened and switched to) only when the model takes
+  the answer, never while it is held under a cover or after it was
+  dropped. The app's own recheck (launch, foreground, a push;
+  `AgentConnections.access`, `HomeAnnouncements.recheck`) applies what it
+  finds at once, so a person let in reaches their server either way.
   A kept server whose own sign-in ended answers `failed`, never `expired`:
   no token is asked for it and nobody is signed out; its screen shows it
   signed out (`ServerSignedOutView`, as home does) with Sign In before
@@ -320,20 +344,34 @@ split contract (v1, frozen 2026-11-15).
   stored where a restart finds it (`failed` otherwise: Try Again, never
   You're on the waitlist); it is run only when the model says so, as is
   `open`. What is saved is saved in the model's order, so a keep never
-  lands after the sign-in that let the server in. The write is the last
-  thing before the answer: right before it, after every wait, the flow
-  still waits for that ticket, nothing covers it and nothing is held
-  ahead of it, or nothing is written (`writing(for:)`). Nothing in the
-  flow removes a connection an abandoned attempt saved, so a later retry
-  or invite that took it up is never undone.
+  lands after the sign-in that let the server in. Each request, each
+  screen put up (Create your profile, at its push itself once its
+  keyboard is on its way) and each write is made only while the flow
+  still waits for its ticket and nothing covers it or is held ahead of
+  it (`mayAct(for:)`), asked after every wait: covered, the work waits
+  for the cover to go and goes on; no longer awaited, it does nothing
+  more. The store is checked by the account controller itself right
+  before it stores, after its own waits (preparing the storage, reading
+  the kept servers back), with no wait between the check and the store
+  (`AccountController.addServer(storing:)`, `storing(for:)`). What a
+  restart shows of a kept server (its name, the email its waitlist
+  names) is written when the model takes `keep`'s answer, as is the
+  server's name for one signed in to (`CloudScreens.Landing`). Nothing in
+  the flow removes a connection an abandoned attempt saved, so a later
+  retry or invite that took it up is never undone; a waitlisted server
+  kept that way is in the switcher and in Settings' accounts card, whose
+  row shows its waitlist on a tap and signs it out from its hold, as
+  every other connection there, so none is ever shown with no way to
+  remove it.
 
   Outside the model, as before: the sign-in itself (the welcome's
   providers, email and its code; `CloudScreens.signedIn` tells the flow
   when one finishes), invites and their own Connecting
   (`CloudScreens.join`), the scanner, the name check while typing (which
   sends `sessionEnded` when it finds the session ended, only while the
-  sign-in it was started under is still the one there, and never leaves
-  "checking" with nothing asked), Set up Happy on
+  sign-in it was started under is still the one there; it says
+  "Checking" only while a check is under way, and nothing once none is,
+  and an older check's answer never replaces a newer one's), Set up Happy on
   my machine over the waitlist, and Create your profile inside `enter`,
   which answers once whatever happens to it while it saves.
 - **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):

@@ -159,6 +159,15 @@ final class HostedCloudFlowCoverTests: XCTestCase {
         await quiet()
         guard case .closed = driver.screen else { return XCTFail("the late answer brought the flow back: \(driver.screen)") }
         XCTAssertNil(connections.activeID, "the server opened after its sheet was put away")
+        XCTAssertTrue(connections.isWaitlisted(kept), "an answer nobody took let the server in")
+        XCTAssertFalse(context.account.accounts.contains { $0.id == kept }, "switchable on an answer nobody took")
+
+        // The app's own recheck (the foreground, a push) lets the person in all the same.
+        let admitted = await connections.recheckWaitlisted()
+        XCTAssertEqual(admitted, [kept])
+        XCTAssertFalse(connections.isWaitlisted(kept))
+        await context.account.setShowsAgentConnections(true)
+        XCTAssertTrue(context.account.accounts.contains { $0.id == kept }, "let in, and not switchable")
     }
 
     /// Finding 4. An alert over the kept server's screen while the server
@@ -180,6 +189,7 @@ final class HostedCloudFlowCoverTests: XCTestCase {
         await quiet()
         guard case .reserved(nil, _, _?) = driver.screen else { return XCTFail("the answer was taken under the alert: \(driver.screen)") }
         XCTAssertNil(connections.activeID)
+        XCTAssertTrue(connections.isWaitlisted(kept), "the held answer let the server in under the alert")
 
         alert.dismiss(animated: false)
         await until("the server open, the alert gone") { connections.activeID == kept }
@@ -295,6 +305,39 @@ final class HostedCloudFlowCoverTests: XCTestCase {
         await quiet()
         guard case .reserved(nil, _, _?) = driver.screen else { return XCTFail("the answer was let go in between: \(driver.screen)") }
         XCTAssertNil(connections.activeID, "\(kept) opened in between")
+        XCTAssertTrue(connections.isWaitlisted(kept), "the held answer let the server in")
+    }
+
+    /// A waitlisted server kept on the phone is in Settings' accounts
+    /// card as well as the switcher: a tap shows its waitlist, and its
+    /// hold signs it out, so a kept row is never shown with no way to
+    /// remove it.
+    func testAKeptWaitlistedServerCanBeRemovedInSettings() async throws {
+        let kept = try await keep("hello")
+        // Beside a server in use, so Settings has a profile to show.
+        let origin = origin("acme")
+        let access = OAuthAccess(token: token(for: origin + "/"), expiresAt: Date().addingTimeInterval(3600))
+        let method = HappyCloud.method(server: origin)
+        let grant = OAuthGrant(refreshToken: "r-acme", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: origin + "/")
+        let usable = try await context.account.addServer(driver.makeFlow(origin).keptWaitlisted(access: access, grant: grant), open: false).id
+        await context.account.setShowsAgentConnections(true)
+        XCTAssertFalse(connections.isWaitlisted(usable))
+
+        let settings = SettingsViewController(context: context, computer: nil)
+        let navigation = UINavigationController(rootViewController: settings)
+        host.present(navigation, animated: false)
+        await until("its row in the accounts card") { settings.shownRow("waitlist:\(kept)") != nil }
+        let row = try XCTUnwrap(settings.shownRow("waitlist:\(kept)"))
+        XCTAssertEqual(row.title, "@hello")
+        XCTAssertEqual(row.subtitle, Strings.AccountSwitcher.waitlist)
+        XCTAssertNotNil(row.action, "a tap shows nothing")
+        XCTAssertEqual(row.menu.map(\.title), [Strings.signOut])
+
+        // Signed out, as its hold's Sign out does once confirmed.
+        settings.signOut(kept, direct: true)
+        await until("gone from the phone") { !connections.accounts.contains { $0.id == kept } }
+        await until("gone from the card") { settings.shownRow("waitlist:\(kept)") == nil }
+        XCTAssertTrue(connections.accounts.contains { $0.id == usable }, "another server went with it")
     }
 }
 #endif

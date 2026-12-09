@@ -81,7 +81,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let picture = UIImageView(image: UIImage.happy("kirill-founder"))
     private let signature = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, lines: 1)
     let field = CloudField(prefix: "@", placeholder: Strings.CloudConnect.namePlaceholder)
-    private let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
+    let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
     /// At the field's end once joined: "Secured" and a check, in green.
     private let secured = CloudWaitlistSecured()
     /// Joined, under the field: the line over the group, and the group.
@@ -338,12 +338,14 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         // Nothing yet: its room kept, nothing said.
         case _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
         case _ where !Self.isValid(name): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
+        // Nothing asked (nobody to ask, a check the session ended): nothing said.
+        case (_, nil): ("", Palette.startTextSecondary)
         case (_, .failed?): (Strings.CloudWaitlist.checkFailed(at), Palette.cloudWaitlistBad)
         case (_, .answered(.available)?): (Strings.CloudWaitlist.available(at), Palette.cloudWaitlistGood)
         case (_, .answered(.taken)?): (Strings.CloudWaitlist.taken(at), Palette.cloudWaitlistBad)
         case (_, .answered(.reserved)?): (Strings.CloudWaitlist.unavailable(at), Palette.cloudWaitlistBad)
         case (_, .answered(.invalid)?): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
-        case (_, .checking?), (_, nil): (Strings.CloudWaitlist.checking(at), Palette.startTextSecondary)
+        case (_, .checking?): (Strings.CloudWaitlist.checking(at), Palette.startTextSecondary)
         }
         status.string = text
         status.color = color

@@ -81,6 +81,8 @@ final class CloudFlowDriverTests: XCTestCase {
     /// What the flow reported: each create (made or not), each join.
     private var reportedCreates: [Bool] = []
     private var reportedJoins: [String] = []
+    /// An invite's sign-in reads who signed in (`GET /v1/me`) for its label: outside the flow.
+    private var invitesReadMe = false
 
     private typealias Model = CloudFlowDriver.Model
 
@@ -116,7 +118,7 @@ final class CloudFlowDriverTests: XCTestCase {
     override func tearDown() async throws {
         // Nothing in the flow reads the account's own route: the flag and the email come with the list.
         let asked = await cloud.asked
-        XCTAssertFalse(asked.contains("GET /v1/me"), "the flow read /v1/me: \(asked)")
+        if !invitesReadMe { XCTAssertFalse(asked.contains("GET /v1/me"), "the flow read /v1/me: \(asked)") }
         CloudWaitlistViewController.pollInterval = poll
         driver.offScreen()
         CloudScreens.account = nil
@@ -1234,11 +1236,15 @@ final class CloudFlowDriverTests: XCTestCase {
         open()
         let list = try await on(CloudServersViewController.self)
         _ = try await row("acme", in: list)
+        // The session ended, as the next read finds: the fake answers what it
+        // was told when it is asked, so this is said before the read begins.
+        await cloud.answer("GET /v1/servers", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
         await cloud.hold("GET /v1/servers")
+        let read = await cloud.count("GET /v1/servers")
         foreground()
         await settle("read again") { isList(driver.screen, reloading: true) }
+        await settle("the read with the ended session asked") { await cloud.count("GET /v1/servers") == read + 1 }
         navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
-        await cloud.answer("GET /v1/servers", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
         await cloud.release("GET /v1/servers")
         await settle("the ended session held") { driver.runner.holding }
         guard case .list = driver.screen else { return XCTFail("taken under the invite: \(driver.screen)") }
@@ -1579,9 +1585,164 @@ final class CloudFlowDriverTests: XCTestCase {
         open()
         let list = try await on(CloudServersViewController.self)
         try await row("acme", in: list).tapped()
-        await settle("acme open") { connections.activeID != nil && connections.accounts.count == 2 }
+        await settle("acme open") { connections.active.map { connections.server(for: $0.id) == origin("acme") } == true }
         await settle("the join reported") { reportedJoins.count == 1 }
         XCTAssertEqual(reportedJoins, [connections.activeID].compactMap { $0 })
+        XCTAssertEqual(reportedCreates, [true])
+    }
+
+    // MARK: The second review's findings
+
+    /// A JWT for `audience`, unsigned, as the accounts service's sign-ins hand them over.
+    private func jwt(_ audience: String) -> String { token(for: audience) }
+
+    private func typeCode(_ text: String, into field: CloudField) {
+        field.text.text = text
+        (field.text.delegate as? CloudEmailStepViewController)?.edited()
+    }
+
+    /// Finding 1. From account A's servers an invite for B is scanned; it
+    /// is for another email, and the person signs in as B with their
+    /// email and its code. B's sign-in is the invite's own: the steps it
+    /// took over the flow's welcome go when the invite takes their place,
+    /// which is no Back, so B stays signed in, joins and enters the
+    /// server.
+    func testAnotherEmailSignedInFromAScannedInviteEntersTheServer() async throws {
+        invitesReadMe = true
+        await lists(["globex"])
+        await serves("acme", "active")
+        await cloud.answer("POST /v1/invites/preview", 200, #"{"server":{"name":"acme","displayName":null,"image":null},"inviter":{"name":null,"image":null},"roleName":"Member","expiresAt":null}"#)
+        await cloud.answer("POST /v1/invites/accept", 403, #"{"code":"email_mismatch","error":"This invitation is for another email address.","emailHint":"s…@…"}"#)
+        await cloud.answer("POST /v2/auth/email/start", 202, "{}")
+        await cloud.answer("POST /v2/auth/email/verify", 200, #"{"id_token":"\#(jwt("happy"))","expires_in":300}"#)
+        await cloud.answer("POST /v1/session", 200, #"{"access_token":"\#(jwt(HappyCloud.api + "/"))","refresh_token":"ar1","expires_in":3600}"#)
+        await cloud.answer("GET /v1/me", 200, #"{"id":"b1","name":"Sam","email":"sam@example.com"}"#)
+        let cloud = cloud, daemon = daemon
+        CloudScreens.inviteHTTP = cloud
+        CloudScreens.inviteFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        addTeardownBlock { @MainActor in
+            CloudScreens.inviteHTTP = NoRedirectURLSessionTransport()
+            CloudScreens.inviteFlow = { try ServerSignInFlow.cloud($0) }
+            CloudScreens.pendingJoin = nil
+        }
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("globex", in: list)
+
+        // Scanned: refused for another email; Sign in with another email.
+        list.openInvite(.invite(Self.invite))
+        let invite = try await on(CloudInviteViewController.self)
+        await settle("Join offered") { if case .offered = invite.phase { true } else { false } }
+        invite.primary.tapped()
+        await settle("the other email said") { if case .refused = invite.phase { true } else { false } }
+        invite.primary.tapped()
+        let theirs = try await on(CloudWelcomeViewController.self)
+        XCTAssertNil(CloudScreens.account)
+        XCTAssertEqual(stack, ["Start", "Welcome", "Invite", "Welcome"])
+
+        // B's email, then its code: B is let in to the invite's server.
+        await cloud.answer("POST /v1/invites/accept", 200, #"{"server":\#(server("acme"))}"#)
+        theirs.email.tapped()
+        let address = try await on(CloudEmailViewController.self)
+        typeCode("sam@example.com", into: address.field)
+        address.primary.tapped()
+        let code = try await on(CloudEmailCodeViewController.self)
+        XCTAssertEqual(stack, ["Start", "Welcome", "Invite", "Welcome", "Email", "EmailCode"])
+        typeCode("123456", into: code.field)
+        await settle("B signed in") { CloudScreens.account != nil }
+        let signedIn = try XCTUnwrap(CloudScreens.account)
+
+        // The invite takes the sign-in's place and joins; Connecting enters the server.
+        await settle("acme entered and open") { connections.activeID != nil }
+        XCTAssertTrue(CloudScreens.account === signedIn, "B was signed out by a Back nobody pressed")
+        let opened = try XCTUnwrap(connections.active)
+        XCTAssertEqual(connections.server(for: opened.id), origin("acme"))
+        let accepted = await cloud.count("POST /v1/invites/accept")
+        XCTAssertEqual(accepted, 2, "the refusal, then B's join")
+    }
+
+    /// Finding 2. A new member's `enter` runs out of time while the
+    /// server is asked the name it suggests: Try Again shows on
+    /// Connecting. The name then comes back: no Create your profile is
+    /// put up over Try Again, and nothing is written to the server.
+    func testAnEnterThatRanOutWhileTheNameWasReadPutsUpNoProfile() async throws {
+        driver.runner.limits.enter = .milliseconds(400)
+        await lists(["acme"])
+        await serves("acme", "active")
+        await cloud.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
+        await daemon.hold("GET /v0/profile")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        let connecting = try await on(CloudConnectingViewController.self)
+        await settle("the name being read") { await daemon.requests.contains("GET /v0/profile") }
+        await settle("Try Again, the enter out of time") { if case .failed = driver.screen { true } else { false } }
+        await daemon.release("GET /v0/profile")
+        // Past the keyboard's wait a profile's push makes (`KeyboardPush`).
+        try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertTrue(top === connecting, "a profile over Try Again: \(stack)")
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudProfileViewController }, "\(stack)")
+        let asked = await daemon.requests
+        XCTAssertFalse(asked.contains("PATCH /v0/profile"), "a name written for an enter nobody waits for")
+        XCTAssertTrue(connections.accounts.isEmpty)
+    }
+
+    /// Finding 5. A waitlisted server stored, and something covers the
+    /// flow before its answer is taken; the flow is then put away. The
+    /// row stays (nothing undoes a store another attempt may take up),
+    /// but what a restart shows of it, its name and the email of its
+    /// waitlist, is written only when the model takes the answer: here,
+    /// never.
+    func testAKeptServersNameAndEmailAreWrittenOnlyWhenItsAnswerIsTaken() async throws {
+        let name = "kept\(Int.random(in: 100_000...999_999))"
+        await lists([], waitlist: true)
+        await serves(name, "waitlisted")
+        open()
+        let form = try await on(CloudWaitlistViewController.self)
+        // The moment it is stored, something covers the flow.
+        var cover: CloudCover?
+        let connections = connections
+        let watching = context.account.observeAccounts { _ in
+            if cover == nil, !connections.waitlisted.isEmpty { cover = CloudScreens.cover() }
+        }
+        form.field.text.text = name
+        form.primary.tapped()
+        await lists([name], waitlist: true)
+        await settle("stored, then covered") { cover != nil }
+        await settle("its answer held") { driver.runner.holding }
+        guard case .keeping = driver.screen else { return XCTFail("taken under the cover: \(driver.screen)") }
+        driver.offScreen()
+        cover?.release()
+        watching.cancel()
+        await quiet()
+        XCTAssertEqual(connections.waitlisted.count, 1, "the store was undone")
+        XCTAssertNil(OnboardingCache.title(origin(name)), "its name written for an answer nobody took")
+        XCTAssertNil(CloudScreens.waitlistEmails[origin(name)], "its email written for an answer nobody took")
+    }
+
+    /// Finding 7. A creates a server here and opens it; without a restart
+    /// B signs in and opens the same server as a member new to the phone:
+    /// that is B's join, and it is reported.
+    func testAnotherMemberOpeningAServerMadeHereIsAJoin() async throws {
+        await lists([])
+        await serves("happy", "active")
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        create.field.text.text = "happy"
+        create.primary.tapped()
+        await settle("A's server open") { connections.activeID != nil }
+        XCTAssertEqual(reportedCreates, [true])
+        XCTAssertEqual(reportedJoins, [])
+
+        navigation.setViewControllers([start], animated: false)
+        await cloud.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u2","methods":[]}"#)
+        await lists(["happy"], email: "sam@example.com")
+        account = CloudAccount.preview(token: "other", http: cloud)
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("happy", in: list).tapped()
+        await settle("B's sign-in kept beside A's") { connections.accounts.count == 2 }
+        await settle("B's join reported") { reportedJoins.count == 1 }
         XCTAssertEqual(reportedCreates, [true])
     }
 }

@@ -520,6 +520,33 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 }]
             )
         }
+        // Servers on Happy Cloud's waitlist, kept here but never switched to:
+        // a tap shows their waitlist, as the switcher's row does, and a hold
+        // signs them out, so none is ever shown without a way to remove it.
+        let connections = context.account.agentConnections
+        if context.account.showsAgentConnections {
+            for connection in connections.waitlisted {
+                let id = connection.id
+                let signedOut = connections.signedOut(id)
+                loadImage(AccountSwitcher.waitlistSummary(connection))
+                rows.append(Row(
+                    id: "waitlist:\(id)",
+                    title: HappyCloud.handle(server: connections.server(for: id)) ?? connection.name,
+                    avatar: true,
+                    image: images[id],
+                    liveSeed: liveSeeds[id],
+                    accessory: .none,
+                    subtitle: signedOut ? Strings.ServerSignIn.needsSignIn : Strings.AccountSwitcher.waitlist,
+                    action: { [weak self] in
+                        guard let self, isTop else { return }
+                        CloudScreens.presentWaitlist(for: id, context: context, over: self)
+                    },
+                    menu: [Row.MenuItem(title: Strings.signOut, glyph: "log-out-outline", destructive: true) { [weak self] in
+                        self?.remove(id, direct: true)
+                    }]
+                ))
+            }
+        }
         rows.append(Row(SettingsIndex.connectAgent, accessory: .none, action: { [weak self] in self?.connectAgent() }))
         return rows
     }
