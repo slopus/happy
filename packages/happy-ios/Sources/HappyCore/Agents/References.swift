@@ -26,18 +26,24 @@ public struct References: Equatable, Sendable {
     /// The picture an artifact's card shows across its top: its latest
     /// version's cover, else its picture or recording's still (or, for an
     /// image, the picture itself), else the artifact's own picture. Served
-    /// at `path`; `width` by `height` pixels, 0 when unknown.
+    /// at `path`; `width` by `height` pixels, 0 when unknown; `ratio` its
+    /// height over its width where known; `background` the colour it sits
+    /// on (`#rrggbb` and the like), if the artifact names one.
     public struct Preview: Equatable, Sendable {
         public var path: String
         public var width: Double
         public var height: Double
         public var thumbhash: String?
+        public var ratio: Double?
+        public var background: String?
 
-        public init(path: String, width: Double = 0, height: Double = 0, thumbhash: String? = nil) {
+        public init(path: String, width: Double = 0, height: Double = 0, thumbhash: String? = nil, ratio: Double? = nil, background: String? = nil) {
             self.path = path
             self.width = width
             self.height = height
             self.thumbhash = thumbhash
+            self.ratio = ratio ?? (width > 0 && height > 0 ? height / width : nil)
+            self.background = background
         }
     }
 
@@ -134,21 +140,23 @@ public struct References: Equatable, Sendable {
     /// An artifact object's picture for its card, if it has one.
     public static func preview(_ object: JSONValue) -> Preview? {
         guard let artifact = ArtifactSummary(json: object), !artifact.deleted else { return nil }
+        let ground = artifact.background
         if let cover = artifact.cover, let path = artifact.coverPath {
             if let still = artifact.coverPreviewPath, let size = cover.preview {
-                return Preview(path: still, width: size.width, height: size.height, thumbhash: cover.thumbhash)
+                return Preview(path: still, width: size.width, height: size.height, thumbhash: cover.thumbhash, ratio: cover.aspect.ratio, background: ground)
             }
-            return Preview(path: path, width: cover.width, height: cover.height, thumbhash: cover.thumbhash)
+            return Preview(path: path, width: cover.width, height: cover.height, thumbhash: cover.thumbhash, ratio: cover.aspect.ratio, background: ground)
         }
         if let path = artifact.entryPreviewPath, let entry = artifact.entry, let size = entry.preview {
-            return Preview(path: path, width: size.width, height: size.height, thumbhash: entry.thumbhash)
+            return Preview(path: path, width: size.width, height: size.height, thumbhash: entry.thumbhash, background: ground)
         }
         if artifact.type == "image", !artifact.live, let entry = artifact.entry, entry.mimeType.hasPrefix("image/") {
             let path = ArtifactSummary.served(id: artifact.id, version: artifact.latestVersion, route: "files", file: entry.path)
-            return Preview(path: path, thumbhash: entry.thumbhash)
+            return Preview(path: path, thumbhash: entry.thumbhash, background: ground)
         }
         if let path = artifact.imagePath {
-            return Preview(path: path, thumbhash: artifact.imageThumbhash)
+            // The artifact's own picture is square: it stands whole in the slot.
+            return Preview(path: path, thumbhash: artifact.imageThumbhash, ratio: 1, background: ground)
         }
         return nil
     }

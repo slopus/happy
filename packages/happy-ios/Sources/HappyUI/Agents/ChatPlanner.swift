@@ -234,8 +234,9 @@ actor ChatPlanner {
         case .unreadable(let unreadable): return Self.unreadable(unreadable, id: item.id, key: key, syntax: syntax)
         case .tool(let tool):
             if item.pieces.isEmpty { return Self.tool(tool, id: item.id, key: key) }
-            // A direct Gen UI is the reply itself: its card, no call's line over it.
-            if tool.presentation?.type == "gen_ui" {
+            // A direct Gen UI, or an artifact's card, is the reply itself: no
+            // call's line over it. The call stays a step of the turn's trace.
+            if tool.presentation?.type == "gen_ui" || item.pieces.allSatisfy({ if case .artifact = $0 { true } else { false } }) {
                 return Self.body(item, key: key, syntax: syntax, proposals: proposals) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
             return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals)
@@ -525,6 +526,7 @@ actor ChatPlanner {
             case gallery([Media])
             case tree(ChatMediaPlan.Tree)
             case card(ChatMediaPlan.Card)
+            case artifactCard(ChatMediaPlan.ArtifactCard)
             case genUIMessage(GenUIMessageEmbed)
             case proposal(String)
             /// Words the planner writes, read but not selectable.
@@ -557,9 +559,8 @@ actor ChatPlanner {
                 // `display`: its card, with its picture when it has one,
                 // opens it, an app full screen.
                 let app = key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest)
-                let preview = key.references.previews[artifact.id]
-                drafts.append(.card(app ? ChatMediaPlan.card(app: artifact, preview: preview) : ChatMediaPlan.card(artifact: artifact, preview: preview)))
-                parts.append(preview == nil ? .card : .previewCard)
+                drafts.append(.artifactCard(ChatMediaPlan.ArtifactCard(artifact: artifact, app: app, preview: key.references.previews[artifact.id])))
+                parts.append(.artifactCard)
             case .genUI(let toolCallId, let document):
                 let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
                 let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment,
@@ -627,6 +628,10 @@ actor ChatPlanner {
                 }
             case (.card(let frame), .card(let drafted)):
                 card(drafted, frame)
+            case (.card(let frame), .artifactCard(let drafted)):
+                let drawn = ChatMediaPlan.draw(drafted, in: frame, environment: environment)
+                items += drawn.items
+                hits.insert(drawn.hit, at: 0)
             case (.page(let frame), .genUIMessage(let embed)):
                 items.append(.embed(.genUIMessage(embed), frame: frame))
             case (.markdown(let placed, let origin), .line(let markdown)):

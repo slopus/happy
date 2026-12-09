@@ -102,10 +102,6 @@ enum ChatMediaPlan {
         var action: ChatRowAction
         /// A file's: its chip and detail follow its download.
         var file: Media? = nil
-        /// An app's: what its button says, in place of the chevron.
-        var button: String? = nil
-        /// An artifact's picture, across the card's top.
-        var preview: References.Preview? = nil
     }
 
     static func card(file media: Media) -> Card {
@@ -116,50 +112,62 @@ enum ChatMediaPlan {
         )
     }
 
-    static func card(artifact: Artifact, preview: References.Preview? = nil) -> Card {
-        Card(
-            glyph: glyph(artifact.type),
-            title: artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title,
-            detail: Strings.artifactDetail(type: artifact.type, version: artifact.version),
-            action: .openArtifact(artifact),
-            preview: preview
-        )
+    /// An artifact's card (`ArtifactCardLayout`): its picture, else its
+    /// kind's tile, over its title and kind; a tap opens it, an app
+    /// (`ArtifactPageMode`, never run in the conversation) full screen.
+    struct ArtifactCard {
+        var artifact: Artifact
+        var app: Bool
+        var preview: References.Preview?
     }
 
-    /// An app (`ArtifactPageMode`): never run in the conversation, its
-    /// card says so and offers to open it full screen.
-    static func card(app artifact: Artifact, preview: References.Preview? = nil) -> Card {
-        Card(
-            glyph: .ionicons("game-controller"),
-            title: artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title,
-            detail: Strings.ArtifactApp.kind,
-            action: .openArtifact(artifact),
-            button: Strings.ArtifactApp.open,
-            preview: preview
-        )
-    }
-
-    /// Desktop's `ArtifactTypeGlyph`, from the glyphs the app carries.
-    static func glyph(_ type: String) -> Icon {
-        switch type {
-        case "markdown": .ionicons("document-text-outline")
-        case "html": .ionicons("globe-outline")
-        case "image": .ionicons("image-outline")
-        case "image_series": .ionicons("images")
-        case "video": .ionicons("videocam")
-        case "document": .ionicons("document-outline")
-        case "gen_ui": .ionicons("apps-outline")
-        default: .ionicons("cube-outline")
+    static func draw(_ card: ArtifactCard, in frame: CGRect, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
+        typealias C = ArtifactCardLayout
+        typealias M = CardListMetrics
+        let layout = ArtifactCardLayout(frame: frame)
+        let scale = environment?.scale.multiplier ?? 1
+        let artifact = card.artifact
+        var items: [ChatDrawItem] = [.box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: C.border, radius: C.radius))]
+        let inner = C.radius - C.border
+        if let preview = card.preview {
+            // As the Artifacts list's slot: a picture its shape or wider
+            // fills it; a narrower one stands whole in the middle.
+            let ratio = CGFloat(preview.ratio ?? 0)
+            let fills = ArtifactCoverSlot.fills(ratio: ratio, slot: layout.slot.size)
+            items.append(.box(ChatBox(frame: layout.slot, fill: ArtifactListItems.coverGround(background: preview.background), radius: inner, corners: .top)))
+            let picture = ArtifactCoverSlot.picture(ratio: ratio, in: layout.slot, scale: environment?.displayScale ?? 1)
+            items.append(.cover(ChatCover(preview: preview, radius: fills ? inner : 0), frame: picture))
+        } else {
+            let look = card.app ? (icon: Icon.ionicons("game-controller"), ink: Palette.tileBlue, fill: Palette.tileBlueFill) : ArtifactListItems.tile(type: artifact.type)
+            items.append(.box(ChatBox(frame: layout.slot, fill: look.fill, radius: inner, corners: .top)))
+            items.append(.icon(look.icon, size: C.glyph, frame: layout.glyph, tint: look.ink))
         }
+        let title = artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title
+        let kind = card.app ? Strings.ArtifactApp.kind : Strings.Artifacts.kind(artifact.type)
+        items.append(line(title, weight: .semiBold, size: M.titleSize, color: Palette.text, frame: layout.title, scale: scale, environment: environment))
+        items.append(line(kind, weight: .regular, size: M.subtitleSize, color: Palette.settingsSecondary, frame: layout.detail, scale: scale, environment: environment))
+        return (items, ChatHit(frame: frame, action: .openArtifact(artifact)))
+    }
+
+    /// One line exactly the frame's height, the glyphs centred in it.
+    private static func line(_ text: String, weight: Fonts.Weight, size: CGFloat, color: ColorToken, frame: CGRect, scale: CGFloat, environment: TextEnvironment?) -> ChatDrawItem {
+        let font = Fonts.ui(weight, size: size * min(scale, 1.2))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.minimumLineHeight = frame.height
+        paragraph.maximumLineHeight = frame.height
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: font, .foregroundColor: UIColor(color), .paragraphStyle: paragraph, .baselineOffset: (frame.height - font.lineHeight) / 4,
+        ]
+        if let environment { attributes[.chatDisplayScale] = environment.displayScale }
+        return .text(ChatTextLayout(NSAttributedString(string: text, attributes: attributes), width: frame.width, maxLines: 1), frame)
     }
 
     /// The card's boxes, glyph, title and detail in `frame`, and its tap.
     static func draw(_ card: Card, in frame: CGRect, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
         typealias C = ResultCardLayout
         let scale = environment?.scale.multiplier ?? 1
-        let buttonFont = Fonts.ui(.semiBold, size: 13 * min(scale, 1.2))
-        let words = card.button.map { ($0 as NSString).size(withAttributes: [.font: buttonFont]).width + 1 }
-        let layout = ResultCardLayout(frame: frame, opens: true, button: words, preview: card.preview != nil)
+        let layout = ResultCardLayout(frame: frame, opens: true)
         func line(_ text: String, weight: Fonts.Weight, size: CGFloat, color: ColorToken, frame: CGRect) -> ChatDrawItem {
             // One line exactly the frame's height, the glyphs centred in it.
             let font = Fonts.ui(weight, size: size * min(scale, 1.2))
@@ -175,11 +183,6 @@ enum ChatMediaPlan {
         }
         var items: [ChatDrawItem] = [
             .box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: 1, radius: C.radius)),
-        ]
-        if let preview = card.preview, let top = layout.preview {
-            items.append(.cover(ChatCover(preview: preview, radius: C.radius - C.border), frame: top))
-        }
-        items += [
             .box(ChatBox(frame: layout.chip, fill: Palette.cardChip, radius: C.chipRadius)),
             line(card.title, weight: .semiBold, size: 14, color: Palette.cardTitle, frame: layout.title),
         ]
@@ -196,10 +199,6 @@ enum ChatMediaPlan {
         } else {
             items.append(.icon(card.glyph, size: C.glyph, frame: layout.glyph, tint: Palette.cardDetail))
             items.append(line(card.detail, weight: .medium, size: 12, color: Palette.cardDetail, frame: layout.detail))
-        }
-        if let words = card.button, let button = layout.button, let label = layout.buttonLabel {
-            items.append(.box(ChatBox(frame: button, fill: Palette.cardChip, radius: button.height / 2)))
-            items.append(line(words, weight: .semiBold, size: 13, color: Palette.cardTitle, frame: label))
         }
         if let chevron = layout.chevron {
             items.append(.icon(.ionicons("chevron-forward"), size: 16, frame: chevron, tint: Palette.cardDetail))
