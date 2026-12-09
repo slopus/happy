@@ -260,6 +260,11 @@ final class CloudFlowDriver: CloudFlowWork {
             loaded = []
             for continuation in waiting { continuation.resume() }
         }
+        // Off screen, or the server open: none of the stack is the flow's any more.
+        if shown.isEmpty {
+            placed = []
+            attached = nil
+        }
         guard !shown.isEmpty, !holds else { return }
         if case .back = step.event { goesBack = true }
         arrange()
@@ -320,6 +325,9 @@ final class CloudFlowDriver: CloudFlowWork {
             // A handle just reserved: its form stays, spinning, until the server says where the account stands.
             if let form = shown.last as? CloudWaitlistViewController, form.reserved == nil { return under(home) + [form] }
             return under(home) + [connectingScreen(server)]
+        case .entering(nil, _, _) where shown.last is CloudWaitlistViewController:
+            // A kept server let in is in already: its own screen stays until it goes.
+            return [shown.last].compactMap { $0 }
         case .entering(let home, let server, _), .failed(let home, let server):
             return under(home) + [connectingScreen(server)]
         case .reserved(let home, let server, _):
@@ -428,8 +436,8 @@ final class CloudFlowDriver: CloudFlowWork {
                     if let why { list.warn(CloudScreens.problem(why)) }
                 case .list(let home, _):
                     list.show(.servers(home.servers), account: home.account)
-                    // Not read again: it stays as it was, and says why.
-                    if case .answer = step.event, let why { list.warn(CloudScreens.problem(why)) }
+                    // A read that failed leaves it as it was and says why; one that answered ends what the last one said.
+                    if case .answer = step.event { list.warn(why.map { CloudScreens.problem($0) }) }
                 case .naming(let home, _), .creating(let home, _, _), .connecting(let home?, _, _), .entering(let home?, _, _), .failed(let home?, _),
                      .reserved(let home?, _, _), .banned(let home?, _):
                     list.show(.servers(home.servers), account: home.account)
@@ -730,7 +738,9 @@ final class CloudFlowDriver: CloudFlowWork {
             guard let id else { return CloudScreens.finish(from: top, opened: false) }
             if kept {
                 // Its own screen goes, and the server opens as any connection, on its onboarding's next step.
-                (top.navigationController ?? top).dismiss(animated: true) { HomeAnnouncements.open(id, context: context) }
+                let own = top.navigationController ?? top
+                guard own.presentingViewController != nil else { return HomeAnnouncements.open(id, context: context) }
+                own.dismiss(animated: true) { HomeAnnouncements.open(id, context: context) }
                 return
             }
             do {
