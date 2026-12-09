@@ -72,7 +72,7 @@ extension Palette {
     public static let sessionStatusOnline = ColorToken("#34C759")
 
     public static let composer: [ColorToken] = [
-        composerFrostedOverlay, composerPrimaryInactive, composerStopFill, composerStopIcon,
+        composerFrostedOverlay, composerRim, composerControl, composerControlPressed, composerPrimaryInactive, composerStopFill, composerStopIcon,
         composerNewSessionPrimaryFill, composerNewSessionPrimaryIcon, composerPrimaryFlash, glassOverlay,
         glassShadow, composerSendFill, composerSendDisabled, composerSendIcon, composerHaloDim, radioInactive,
         sessionStatusDisconnected, sessionStatusAttention, sessionStatusThinking, sessionStatusOnline,

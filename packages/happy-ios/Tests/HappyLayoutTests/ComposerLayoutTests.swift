@@ -567,7 +567,7 @@ final class ComposerTokenTests: XCTestCase {
     func testThemeValuesFromHappyApp() {
         XCTAssertEqual(Palette.composerPrimaryInactive, ColorToken(light: RGBA(hex: "#D1D1D6")!, dark: RGBA(hex: "#3A3A3C")!))
         XCTAssertEqual(Palette.composerStopFill.dark, RGBA(hex: "#F5F5F5"))
-        XCTAssertEqual(Palette.composerFrostedOverlay.light.alpha, 0.82)
+        XCTAssertEqual(Palette.composerFrostedOverlay.light.alpha, 0.94)
         XCTAssertEqual(Palette.sessionStatusThinking.light, RGBA(hex: "#007AFF"))
         XCTAssertEqual(TextStyles.composerInput, TextStyle(.regular, size: 16, lineHeight: 22))
     }
