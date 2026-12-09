@@ -4,7 +4,8 @@ import UIKit
 /// The Plugin Store as happy-cluster's store contract answers it, for
 /// screenshots before the server ships it: nine plugins on five shelves,
 /// two featured, phone previews, GitHub's two ways in with a token guide,
-/// tool groups whose switches the server keeps. Pictures are drawn here.
+/// tool groups whose switches the server keeps. Icons are the plugins' real
+/// plugin.png (`plugin-<id>.png` beside this file); other pictures are drawn here.
 enum PluginStoreFixture {
     struct Entry {
         var id: String
@@ -37,7 +38,7 @@ enum PluginStoreFixture {
               groups: [("speech", "Speak", "mic-outline", "Turn text into speech in many voices.", ["Read text aloud", "List voices"]),
                        ("music", "Compose", "musical-notes-outline", "Music and sound effects from a description.", ["Compose music", "Make a sound effect"])]),
         Entry(id: "github", name: "GitHub", tagline: "Code, pull requests and issues, worked on by your agents", category: ("developer", "Developer tools", 1),
-              pricing: ("free", "Uses your GitHub plan"),
+              pricing: ("ownAccount", "Uses your GitHub plan"),
               about: "Connect your organizations and repositories: agents open pull requests, read why CI failed, answer issues and ship releases, all through your team's connection, so no one pastes tokens into chat.",
               previews: 3, featured: ("Essential for coding", "Your agents open the pull request"),
               groups: [("pulls", "Pull requests", "git-pull-request-outline", "Open pull requests, review the changes, leave comments and merge when checks pass.",
@@ -111,6 +112,13 @@ enum PluginStoreFixture {
         "deploy": (UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1), UIColor(red: 0.95, green: 0.35, blue: 0.15, alpha: 1), "shippingbox.fill"),
     ]
 
+    /// Each plugin's own preview headlines, so one never shows another's.
+    private static let previewHeadlines: [String: [String]] = [
+        "image": ["Ask for it.\nGet it in the chat.", "Change it\nwith words.", "Four at a time,\nyou pick."],
+        "github": ["Agents open\nthe pull request.", "Read why\nCI failed.", "Issues,\nanswered."],
+        "video": ["A sentence\nbecomes a clip.", "Bring a\nphoto to life."],
+    ]
+
     private static func gradient(_ context: CGContext, _ size: CGSize, _ a: UIColor, _ b: UIColor) {
         let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [a.cgColor, b.cgColor] as CFArray, locations: [0, 1])!
         context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
@@ -126,9 +134,27 @@ enum PluginStoreFixture {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: side, weight: .semibold))?.withTintColor(color, renderingMode: .alwaysOriginal)
     }
 
+    /// A plugin's real icon, its plugin.png as the server has it, bundled
+    /// beside the harness as `plugin-<id>.png`; nil for one we draw.
+    private static func icon(_ id: String) -> Data? {
+        let file = ["appstore": "app-store", "googleplay": "google-play"][id] ?? id
+        return Bundle.main.url(forResource: "plugin-\(file)", withExtension: "png").flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// The real icon at `side` points, else the drawn glyph.
+    private static func mark(_ id: String, _ glyph: String, side: CGFloat, color: UIColor = .white) -> UIImage? {
+        guard let data = icon(id), let image = UIImage(data: data) else { return symbol(glyph, side: side, color: color) }
+        let size = CGSize(width: side * 1.4, height: side * 1.4)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.width * 0.225).addClip()
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     /// A picture by digest: an icon, a phone preview, a featured card's art,
     /// a guide's screenshot or a video's poster; nil for one it doesn't know.
     static func picture(_ digest: String) -> Data? {
+        if let data = icon(digest) { return data }
         if let (a, b, glyph) = colors[digest] {
             let size = CGSize(width: 240, height: 240)
             return png(size) { context in
@@ -141,7 +167,7 @@ enum PluginStoreFixture {
         let parts = digest.split(separator: "-").map(String.init)
         if parts.first == "phone", parts.count == 3, let (a, b, glyph) = colors[parts[1]] {
             let index = Int(parts[2]) ?? 0
-            let headlines = ["Ask for it.\nGet it in the chat.", "Change it\nwith words.", "Everything,\nin one place."]
+            let headlines = previewHeadlines[parts[1]] ?? ["Ask for it.\nGet it in the chat.", "Everything,\nin one place.", "Your team,\none setup."]
             let size = CGSize(width: 780, height: 1688)
             return png(size) { context in
                 gradient(context, size, index % 2 == 0 ? a : b, index % 2 == 0 ? b : a)
@@ -156,7 +182,7 @@ enum PluginStoreFixture {
                     (mine ? b.withAlphaComponent(0.85) : UIColor(white: 0.93, alpha: 1)).setFill()
                     bubble.fill()
                 }
-                if let image = symbol(glyph, side: 120, color: a) { image.draw(at: CGPoint(x: 330, y: 1580 - image.size.height)) }
+                if let image = mark(parts[1], glyph, side: 120, color: a) { image.draw(at: CGPoint(x: 330, y: 1580 - image.size.height)) }
             }
         }
         if parts.first == "featured", parts.count == 2, let (a, b, glyph) = colors[parts[1]] {
@@ -168,7 +194,7 @@ enum PluginStoreFixture {
                     UIColor(white: 1, alpha: 0.25 + 0.15 * CGFloat(index)).setFill()
                     card.fill()
                 }
-                if let image = symbol(glyph, side: 140) { image.draw(at: CGPoint(x: 900 - image.size.width / 2, y: 260)) }
+                if let image = mark(parts[1], glyph, side: 140) { image.draw(at: CGPoint(x: 900 - image.size.width / 2, y: 260)) }
             }
         }
         if digest.hasPrefix("desktop-") {

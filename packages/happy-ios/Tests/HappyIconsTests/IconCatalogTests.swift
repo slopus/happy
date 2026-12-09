@@ -33,6 +33,16 @@ final class IconCatalogTests: XCTestCase {
         }
     }
 
+    /// Every Ionicons glyph is generated, so any name a server sends (a
+    /// plugin's tool group) draws instead of falling back.
+    func testEveryIoniconIsGenerated() {
+        XCTAssertEqual(IconCatalog.allIcons.filter { $0.family == .ionicons }.count, 1357)
+        for name in ["git-pull-request-outline", "play-outline", "rocket-outline", "bug-outline", "code-slash-outline",
+                     "shield-checkmark-outline", "people-outline", "sparkles-outline", "brush-outline", "albums-outline"] {
+            XCTAssertNotNil(IconCatalog.glyph(for: .ionicons(name)), name)
+        }
+    }
+
     /// Every icon HappyUI names in code is generated. A name missing from
     /// the tables would draw as an empty square.
     func testEveryIconTheAppNamesIsGenerated() throws {
