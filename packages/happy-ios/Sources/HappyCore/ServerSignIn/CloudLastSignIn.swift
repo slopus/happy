@@ -42,10 +42,24 @@ public struct CloudMe: Decodable, Equatable, Sendable {
     public var id: String
     public var name: String?
     public var email: String?
+    /// Whether a server this account makes now starts on Happy Cloud's
+    /// waitlist: `GET /v1/me`'s `server_waitlist`, beside `account`. Missing
+    /// is false.
+    public var serverWaitlist: Bool
 
-    public init(id: String, name: String? = nil, email: String? = nil) {
+    private enum CodingKeys: String, CodingKey { case id, name, email }
+
+    public init(id: String, name: String? = nil, email: String? = nil, serverWaitlist: Bool = false) {
         self.id = id
         self.name = name
         self.email = email
+        self.serverWaitlist = serverWaitlist
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try container.decode(String.self, forKey: .id),
+                  name: try container.decodeIfPresent(String.self, forKey: .name),
+                  email: try container.decodeIfPresent(String.self, forKey: .email))
     }
 }

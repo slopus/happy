@@ -251,15 +251,25 @@ split contract (v1, frozen 2026-11-15).
   scanner, any code to its own flow, an invite over the list; its ⋯ takes
   a pasted link) is pinned at the bottom, full width, in the first
   screen's regular glass, and the list scrolls between the header and it.
-  The bar's + (VoiceOver: Create server) opens Create your server; its ⋯
+  The bar's + (VoiceOver: Create server) opens where a server is made
+  (`CloudScreens.newServer`, below); its ⋯
   is titled with who is signed in and holds Use another account and Get
   help. There is no empty list (Steve, 2026-12-03): signing in reads the
   servers while the sign-in still spins, and an account with none goes
-  straight to Bootstrap a server for its first, in the sign-in's place, so
+  straight to where its first server is made, in the sign-in's place, so
   Back returns to where Happy Cloud was opened (the first screen, the
   account menu's Add) and signs out. A list that loads empty later (opened
-  again, back from the browser) gives way to that Bootstrap too
-  (`CloudScreens.servers`). An account with servers opens on the list sign-in
+  again, back from the browser) gives way to that screen too
+  (`CloudScreens.servers`). Both pick their screen before showing it, from
+  `GET /v1/me`'s `server_waitlist` (`CloudMe.serverWaitlist`, kept as
+  `CloudScreens.serverWaitlist` while the account is signed in, read at
+  sign-in and as Your servers opens): true, the waitlist's Reserve server
+  handle (`CloudWaitlistViewController`), the reserved server kept
+  waitlisted; false, missing or not read, Bootstrap a server, which makes it
+  and goes straight in. Nothing waits on the flag: a server Bootstrap made
+  that answers waitlisted anyway (a stale flag) goes to its reservation,
+  joined (`CloudScreens.reserved`), still signed in and asked until it is
+  let in. An account with servers opens on the list sign-in
   read, without reading it twice. There is no join with a code: an invite is a
   private link, which opens on a screen of its own (Invite links, below);
   one may also be accepted elsewhere, so the list loads again whenever the
