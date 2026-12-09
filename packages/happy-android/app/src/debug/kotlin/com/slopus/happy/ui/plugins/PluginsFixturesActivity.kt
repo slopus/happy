@@ -35,7 +35,10 @@ import com.slopus.happy.ui.connection.AgentHomeList
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.rememberNavMotion
 import com.slopus.happy.ui.theme.HappyTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import com.slopus.happy.plugins.GroupState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
@@ -43,12 +46,11 @@ import kotlinx.serialization.json.put
 /**
  * Debug builds only: the real plugin pages over an in-memory Happy Cloud
  * server ([FakePlugins]), reached from a home card with the Plugins row
- * under Artifacts. Install, set up (GitHub's token takes `ghp_` and refuses
- * anything else), disconnect and remove all work against it. Start it with
+ * under Artifacts: [StoreFixtures]'s store. Install, set up (GitHub's token
+ * takes `ghp_` or `github_pat_` and refuses anything else), the tool groups'
+ * switches, disconnect and remove all work against it. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.plugins.PluginsFixturesActivity`
  * (`--ez plugins.member true` for a member who may not manage plugins).
- * GitHub and Weather carry pictures by digest, as a server's catalog does,
- * drawn here where a server would send them.
  */
 class PluginsFixturesActivity : ComponentActivity() {
     @Serializable private data object FixtureHomeRoute
@@ -85,60 +87,24 @@ class PluginsFixturesActivity : ComponentActivity() {
         }
     }
 
-    /** A plugin's picture as its digest's route would send it: a gradient tile with the plugin's mark. */
     private suspend fun picture(path: String): ByteArray {
         delay(300)
-        val (from, to, mark) = when (path.substringAfterLast('/')) {
-            GITHUB_DIGEST -> Triple(0xFF24292F.toInt(), 0xFF57606A.toInt(), "\uD83D\uDC19")
-            WEATHER_DIGEST -> Triple(0xFF2F80ED.toInt(), 0xFF56CCF2.toInt(), "\u2600\uFE0F")
-            else -> throw PluginsException(PluginRefusal.NotFound)
-        }
-        val side = 256
-        val bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawPaint(android.graphics.Paint().apply {
-            shader = android.graphics.LinearGradient(0f, 0f, side.toFloat(), side.toFloat(), from, to, android.graphics.Shader.TileMode.CLAMP)
-        })
-        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 150f; textAlign = android.graphics.Paint.Align.CENTER }
-        canvas.drawText(mark, side / 2f, side / 2f + 52f, text)
-        return java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        return withContext(Dispatchers.Default) { StoreFixtures.picture(path) }
     }
 }
 
-private const val GITHUB_DIGEST = "sha256-7f3a9c2e41b8d05f6e1c3a8b9d2e4f70"
-private const val WEATHER_DIGEST = "sha256-1c9e4b7a2d3f5e6081a9b4c7d2e3f5a6"
-
 /** A Happy Cloud server's plugins in memory, answering after a short wait as a real one would. */
 private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
-    private val github = Plugin(
-        key = "github", id = "github", name = "GitHub", description = "Repositories, issues and pull requests for your agents.", version = "2.1.0",
-        image = com.slopus.happy.plugins.ClusterPlugins.image(kotlinx.serialization.json.buildJsonObject { put("digest", GITHUB_DIGEST) }),
-        tools = listOf(PluginTool("list_repos", "Lists the repositories the installation can reach."), PluginTool("open_pull_request", "Opens a pull request from a branch.")),
-        authRequired = true,
-        authMethods = listOf(
-            PluginAuthMethod.OAuth("install", "GitHub App", listOf("repo")),
-            PluginAuthMethod.Fields("token", "Personal access token", listOf(PluginField("token", "Token", "A fine-grained token with read access to the repositories agents may use.", required = true, secret = true, multiline = false))),
-        ),
-        installability = Installability.Installable, multiInstance = true,
-    )
-    private val linear = Plugin(
-        "linear", "linear", "Linear", "Issues, projects and cycles.", "1.0.3", null, listOf(PluginTool("search_issues", "Finds issues by text.")), authRequired = true,
-        authMethods = listOf(PluginAuthMethod.Fields("key", "API key", listOf(PluginField("api_key", "API key", "Linear › Settings › API.", required = true, secret = true, multiline = false)))),
-        installability = Installability.Installable, multiInstance = false,
-    )
-    private val weather = Plugin(
-        "weather", "weather", "Weather", "Forecasts for any city, no sign-in needed.", "0.4.0",
-        com.slopus.happy.plugins.ClusterPlugins.image(kotlinx.serialization.json.buildJsonObject { put("digest", WEATHER_DIGEST) }), emptyList(), authRequired = false, authMethods = emptyList(), installability = Installability.Installable, multiInstance = false)
-    private val catalog = listOf(github, linear, weather)
-    private val installations = mutableListOf(
-        PluginInstallation("i1", "github", "GitHub", 1, null, InstallationStatus.Active, "token", null, true),
-        PluginInstallation("i2", "github", "GitHub", 2, "Acme", InstallationStatus.MethodUnavailable, "install", null, true),
-    )
+    private val catalog = StoreFixtures.plugins
+    private val installations = StoreFixtures.installations.toMutableList()
+    private val groups = mutableMapOf<String, Map<String, GroupState>>()
     private var next = 3
 
     override suspend fun read(): PluginsSnapshot {
         delay(350)
-        return PluginsSnapshot(catalog.sortedBy { it.name }, installations.toList(), canManage)
+        // The server's `install`, from the installations as they stand now.
+        val snapshot = PluginsSnapshot(catalog.map { it.copy(install = null) }, installations.toList(), canManage)
+        return snapshot.copy(plugins = snapshot.plugins.map { it.copy(install = snapshot.installOf(it)) })
     }
 
     override suspend fun install(plugin: Plugin): String {
@@ -157,7 +123,7 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
     override suspend fun configure(installationId: String, methodId: String, values: Map<String, String>) {
         delay(700)
         val token = values.values.firstOrNull().orEmpty()
-        if (methodId == "token" && !token.startsWith("ghp_")) throw PluginsException(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")))
+        if (methodId == "token" && !token.startsWith("ghp_") && !token.startsWith("github_pat_")) throw PluginsException(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")))
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
     }
 
@@ -173,6 +139,19 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
 
     override suspend fun connections(installationId: String): List<PluginConnection> =
         if (installations.firstOrNull { it.id == installationId }?.status == InstallationStatus.Active) listOf(PluginConnection("s1", "octocat", "Personal access token")) else emptyList()
+
+    override suspend fun toolGroups(installationId: String): Map<String, GroupState>? {
+        delay(200)
+        val plugin = catalog.firstOrNull { plugin -> installations.any { it.id == installationId && it.pluginKey == plugin.key } } ?: return null
+        val store = plugin.store?.toolGroups ?: return null
+        return groups[installationId] ?: store.mapIndexed { index, group -> group.id to if (index < 3) GroupState.On else GroupState.Off }.toMap()
+    }
+
+    override suspend fun setToolGroups(installationId: String, groupIds: List<String>) {
+        delay(300)
+        val plugin = catalog.first { plugin -> installations.any { it.id == installationId && it.pluginKey == plugin.key } }
+        groups[installationId] = plugin.store!!.toolGroups.associate { it.id to if (it.id in groupIds) GroupState.On else GroupState.Off }
+    }
 
     override fun changes(event: AgentEvent) = false
 

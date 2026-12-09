@@ -42,6 +42,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
+import com.slopus.happy.conversation.MediaFiles
+import com.slopus.happy.plugins.GroupState
+import com.slopus.happy.plugins.Installability
+import com.slopus.happy.plugins.Plugin
+import com.slopus.happy.plugins.StoreAsset
 
 /** A connection's plugins, home's Plugins row. */
 @Serializable data class PluginsRoute(val connectionId: String)
@@ -55,6 +65,9 @@ import kotlinx.serialization.Serializable
 
 /** One installation of a plugin: its setup, sign-ins and removal. */
 @Serializable data class PluginInstallationRoute(val connectionId: String, val installationId: String)
+
+/** Setting an installation up: how it signs in, connecting, and which tool groups agents may use. */
+@Serializable data class PluginSetupRoute(val connectionId: String, val pluginKey: String, val installationId: String)
 
 /**
  * Opens plugin [pluginId] of [connectionId] over whatever screen is up: a
@@ -80,6 +93,10 @@ fun NavGraphBuilder.pluginRoutes(nav: NavHostController, plugins: @Composable (c
     page<PluginInstallationRoute> { entry ->
         val route = entry.toRoute<PluginInstallationRoute>()
         InstallationPage(plugins(route.connectionId), nav, route.installationId)
+    }
+    page<PluginSetupRoute> { entry ->
+        val route = entry.toRoute<PluginSetupRoute>()
+        SetupPage(plugins(route.connectionId), nav, route.pluginKey, route.installationId)
     }
 }
 
@@ -124,14 +141,54 @@ private fun RefreshOnResume(source: PluginsSource) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { source.refresh() }
 }
 
+/**
+ * Installs [plugin] and, where it does nothing until it signs in, opens its
+ * setup; a feature plugin tells the connection at once.
+ */
+private suspend fun install(plugins: PagePlugins, source: PluginsSource, acts: PluginActs, nav: NavHostController, connectionId: String, plugin: Plugin) {
+    var id: String? = null
+    val installed = acts.run(PluginActionTags.INSTALL) { id = source.write { install(plugin) } }
+    if (installed && plugin.feature) plugins.noteFeature(plugin.id, true)
+    if (installed && plugin.authRequired) id?.let { nav.navigate(PluginSetupRoute(connectionId, plugin.key, it)) }
+}
+
 @Composable
 private fun PluginsPage(plugins: PagePlugins, nav: NavHostController, connectionId: String) {
     val source = plugins.source ?: return PluginsScreen(PluginsState.Unsupported, {}, {}, { nav.popBackStack() })
     RefreshOnResume(source)
     val state by source.state.collectAsStateWithLifecycle()
+    val acts = remember { PluginActs() }
+    val scope = rememberCoroutineScope()
+    var installing by remember { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalAgentPictures provides plugins.pictures) {
-        PluginsScreen(state, onOpen = { nav.openPlugin(connectionId, it) }, onRetry = source::refresh, onBack = { nav.popBackStack() })
+        PluginsScreen(
+            state,
+            onOpen = { nav.openPlugin(connectionId, it) },
+            onRetry = source::refresh,
+            onBack = { nav.popBackStack() },
+            onAction = { plugin, action ->
+                val snapshot = (state as? PluginsState.Loaded)?.snapshot
+                val install = snapshot?.installOf(plugin)
+                when {
+                    snapshot == null || install == null -> nav.openPlugin(connectionId, plugin.key)
+                    // Like Play's Install: straight from the row, for whoever may; anyone else reads why on its page.
+                    action == StoreAction.Install && snapshot.mayInstall(plugin) && plugin.installability == Installability.Installable -> scope.launch {
+                        installing = plugin.key
+                        try {
+                            install(plugins, source, acts, nav, connectionId, plugin)
+                        } finally {
+                            installing = null
+                        }
+                    }
+                    action == StoreAction.Configure && snapshot.canManage && install.installationId != null ->
+                        nav.navigate(PluginSetupRoute(connectionId, plugin.key, install.installationId))
+                    else -> nav.openPlugin(connectionId, plugin.key)
+                }
+            },
+            pending = installing,
+        )
     }
+    RefusalAlert(acts)
 }
 
 @Composable
@@ -142,14 +199,25 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
     val state by source.state.collectAsStateWithLifecycle()
     val acts = remember { PluginActs() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val dark = HappyTheme.colors.dark
     val manage = (state as? PluginsState.Loaded)?.snapshot?.canManage == true
-    var uninstalling by remember { mutableStateOf<com.slopus.happy.plugins.Plugin?>(null) }
+    var uninstalling by remember { mutableStateOf<Plugin?>(null) }
     CompositionLocalProvider(LocalAgentPictures provides plugins.pictures) {
         PluginScreen(
             state,
             pluginKey,
             onBack = { nav.popBackStack() },
             onRetry = source::refresh,
+            acts = acts,
+            onInstall = { plugin -> scope.launch { install(plugins, source, acts, nav, connectionId, plugin) } },
+            onConfigure = { plugin, id -> nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) },
+            // Open is the installation's setup for someone who may change it, else what it is and where it stands.
+            onOpen = { plugin, id ->
+                if (manage && !plugin.feature) nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) else nav.navigate(PluginInstallationRoute(connectionId, id))
+            },
+            onUninstall = { uninstalling = it },
+            onLink = { openCustomTab(context, it, dark) },
             installationRow = { installation ->
                 Item(
                     title = installationTitle(installation),
@@ -160,19 +228,6 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
                     showChevron = manage && !installation.feature,
                     modifier = Modifier.testTag(PluginsTags.installation(installation.id)),
                 )
-            },
-            actions = { plugin, snapshot ->
-                PluginInstallActions(plugin, snapshot, acts, onUninstall = { uninstalling = plugin }) {
-                    scope.launch {
-                        var id: String? = null
-                        val installed = acts.run(PluginActionTags.INSTALL) { id = source.write { install(plugin) } }
-                        if (installed && plugin.feature) plugins.noteFeature(plugin.id, true)
-                        // A plugin that does nothing until it signs in opens its installation, where that is done.
-                        if (installed && plugin.authRequired) {
-                            id?.let { nav.navigate(PluginInstallationRoute(connectionId, it)) }
-                        }
-                    }
-                }
             },
         )
     }
@@ -188,6 +243,82 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
         )
     }
     RefusalAlert(acts)
+}
+
+@Composable
+private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: String, installationId: String) {
+    val source = plugins.source ?: return
+    RefreshOnResume(source)
+    val state by source.state.collectAsStateWithLifecycle()
+    val acts = remember { PluginActs() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val dark = HappyTheme.colors.dark
+    var signingIn by rememberSaveable { mutableStateOf(false) }
+    val installation = (state as? PluginsState.Loaded)?.snapshot?.installations?.firstOrNull { it.id == installationId }
+    // How its tool groups stand, read once the installation is known; null keeps step 3 hidden.
+    val groups by produceState<Map<String, GroupState>?>(null, installation != null) {
+        if (installation == null) return@produceState
+        value = try {
+            source.toolGroups(installationId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+    LaunchedEffect(installation?.status) { if (installation?.status == InstallationStatus.Active) signingIn = false }
+    CompositionLocalProvider(LocalAgentPictures provides plugins.pictures) {
+        PluginSetupScreen(
+            state = state,
+            pluginKey = pluginKey,
+            installationId = installationId,
+            groups = groups,
+            acts = acts,
+            signingIn = signingIn,
+            onConnect = { method ->
+                scope.launch {
+                    var url: String? = null
+                    if (acts.run(PluginActionTags.method(method.id)) { url = source.write { connect(installationId, method.id) } }) {
+                        url?.let { openCustomTab(context, it, dark) }
+                        signingIn = true
+                    }
+                }
+            },
+            onSave = { method, values, picked ->
+                scope.launch {
+                    val saved = acts.run(PluginActionTags.SAVE) {
+                        if (method != null) source.write { configure(installationId, method.id, values) }
+                        if (picked != null) source.write { setToolGroups(installationId, picked) }
+                    }
+                    if (saved) nav.popBackStack()
+                }
+            },
+            onLink = { openCustomTab(context, it, dark) },
+            onPlay = { asset -> scope.launch { plugins.pictures?.let { playVideo(context, it, asset) } } },
+            onClose = { nav.popBackStack() },
+        )
+    }
+}
+
+/** A guide's video, read through the connection and handed to whatever plays video on the phone. */
+private suspend fun playVideo(context: android.content.Context, pictures: AgentPictures, asset: StoreAsset) {
+    try {
+        val bytes = pictures.read(asset.image.path, asset.image.thumbhash)
+        val file = withContext(Dispatchers.IO) {
+            val directory = File(context.cacheDir, MediaFiles.DIRECTORY).apply { mkdirs() }
+            File(directory, MediaFiles.safeName("plugin-guide-${asset.name}", asset.mime)).apply { writeBytes(bytes) }
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.conversation.media", file)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, asset.mime.ifBlank { "video/mp4" })
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Nothing on the phone plays it, or it couldn't be read: the poster stays.
+    }
 }
 
 @Composable

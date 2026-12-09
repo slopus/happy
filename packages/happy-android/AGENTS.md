@@ -3512,14 +3512,39 @@ words are `strings_plugins.xml` in every locale.
   reconnect, after every write and when a page resumes (back from a sign-in
   in the browser). Refusals are a typed `PluginRefusal`; refused setup fields
   show under their field in the server's words.
-- **Pages:** the list (Installed, then Available, then Features: feature
-  plugins not installed, apart so the permission note under Available isn't
-  read as theirs), a plugin (Install, Install
-  again where it may be installed more than once, its installations and
-  tools), an installation (Set up by OAuth in a Custom Tab or by fields,
-  Signed in with per-account Disconnect, Remove; each confirmed). Someone
-  without `mcp.manage` reads them. `NavHostController.openPlugin`
-  opens one plugin from anywhere (Gen UI's `plugin` action).
+- **The store** (Steve's Plugin Store; happy-cluster's Plugin Store
+  contract: `plugin.store`, `plugin.install`, default tools' `groups`).
+  Desktop leads; the phone is Google Play's shape, not desktop's layout.
+  `ui/plugins/StoreParts.kt` holds `StoreSpec`, the `Squircle` icon (a
+  superellipse, the plugin's own picture, no outline) and the pills.
+  **Listing** (`PluginsScreen`, on the flat surface): a 48 search pill,
+  Discover / Installed / Made by your team chips, featured cards where
+  `store.featured`, an Installed shelf (three, then See all), one shelf per
+  `category` in its `order`, rows by name, then plugins without a store
+  page. A row: 56 squircle, name over tagline (or its state once
+  installed), one pill: **Install** (installs at once for whoever may),
+  **Configure** (the attention tint; opens setup), **Open**. The button is
+  `PluginsSnapshot.installOf`: the server's `install`, else read from the
+  installations. **Page** (`PluginScreen`): 80 squircle beside name,
+  tagline and maker; the "One step left" banner while it needs setup; the
+  facts strip from typed data only (actions, pricing kind with its note,
+  setup, made by, then `facts[]`; never a price, no sign-in count); the
+  one 48 button and its note; phone previews only (`platform: phone`) in
+  one row 296 high, no switch; What agents can do (tool groups, each
+  opening onto its tools' human titles); About (Markdown); Information;
+  for a manager of a multi-instance plugin, its installations with
+  Install again. A plugin with `store: null` shows its description and
+  tools there instead. **Setup** (`PluginSetupScreen`, `PluginSetupRoute`,
+  a full-screen page with ✕ and Save/Done): (1) how it signs in, a card
+  per method with its `summary` and Recommended, only when there is a
+  choice; (2) Connect in a Custom Tab, or the fields; the method's
+  `setupGuide` under the form, its `![alt](name)` resolved to the guide's
+  assets (a video is its poster with play, opened in the phone's player
+  through the media FileProvider); no guide, no link; (3) a switch per
+  tool group from `default-tools`' `groups`, saved as `PUT {groups}`.
+  Open goes to setup for a manager, else to the installation's page
+  (`PluginInstallationScreen`: sign-ins, disconnect, remove).
+  Store words are `strings_plugins.xml`, every locale.
 - **Feature plugins** (happy-cluster API.md, "Feature plugins"): a catalog
   entry of `kind: "feature"` (`Plugin.feature`) is one of the app's own
   features, the person's own in every team. Anyone may install it (no
@@ -3530,8 +3555,10 @@ words are `strings_plugins.xml` in every locale.
   refused. Installing or uninstalling tells `FeaturesSource` at once
   (`noteFeature`); `features.updated` from the server follows.
 - **Fixture:** debug builds have `ui.plugins.PluginsFixturesActivity`: the
-  real pages over an in-memory server (`--ez plugins.member true` for a
-  member).
+  real pages over an in-memory server holding `StoreFixtures`' store (the
+  mockups' plugins, every picture drawn) (`--ez plugins.member true` for a
+  member). `StoreShots` writes the store's screenshots when
+  `HAPPY_SHOTS_DIR` is set.
 
 ### Bots on Happy Cloud
 

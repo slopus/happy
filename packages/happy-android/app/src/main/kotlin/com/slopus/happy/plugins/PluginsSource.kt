@@ -73,4 +73,6 @@ class PluginsSource(
     }
 
     suspend fun connections(installationId: String): List<PluginConnection> = backend.connections(installationId)
+
+    suspend fun toolGroups(installationId: String): Map<String, GroupState>? = backend.toolGroups(installationId)
 }
