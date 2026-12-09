@@ -131,7 +131,16 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
   loads again for the account there now: `dismissed`, then `opened`, from every screen that
   has a list under it, a server's included. Only a kept server's own screen stays.
 - **A write made for an answer is the last thing before the answer**: the ticket and the cover
-  are checked again right before it, after every wait, not once at the start.
+  are checked again right before it, after every wait, not once at the start. The same holds
+  for a request sent and a screen put up for a ticket.
+- **Covered is not abandoned.** Work for a ticket still awaited waits for the cover to go and
+  then goes on; only work whose ticket is no longer awaited is dropped.
+- **The same account signing in again is not another account**: its old answers are dropped,
+  its screens stay.
+- **A randomized test of the driver** runs the real driver and `step` over a network whose
+  every call the test settles later, in any order, with taps, covers, account changes and
+  limits between them, and checks these rules after every move. The clients' ordering bugs
+  were all found by a reviewer doing this by hand.
 - **A late answer undoes nothing a later attempt did.** An attempt that cleans up after itself
   (a sign-in it saved, a server it added) does so only while it still owns what it made: once a
   retry or an invite has taken the same sign-in up, the older attempt leaves it alone, also
