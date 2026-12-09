@@ -1,0 +1,130 @@
+# Happy Cloud's connect flow
+
+One state machine for iOS, Android and desktop: from Happy Cloud's sign-in to a server opened,
+or held on the waitlist. It is a Lean 4 model with proofs, and vectors every client replays.
+No Mathlib, no `sorry`, no axioms beyond Lean's own.
+
+```sh
+./check.sh          # builds the proofs, checks their axioms, checks the vectors are current
+lake exe vectors    # rewrites vectors/cloud_flow.json
+```
+
+**Status: a proposal.** No client implements it yet. The model is the source of truth: a
+change to the flow starts here, and a client that disagrees with the vectors is wrong.
+
+## Why
+
+Each client ran this flow as screens that moved each other from network callbacks, checking by
+hand after every wait whether the answer still mattered. Adding one flag (`server_waitlist`)
+cost eight bugs and their fixes a dozen more, nearly all one bug: a late answer acting on a
+screen or an account that had moved on. Here that cannot be written.
+
+## How a client uses it
+
+- It keeps one `Flow` and has one pure function, `step(flow, event) → (flow, effects)`, ported
+  from [`CloudFlow/Model.lean`](CloudFlow/Model.lean) line for line.
+- Every tap and every network answer is an event. Nothing else changes the flow.
+- It runs the effects `step` returns, and draws `flow.screen`. Screens never navigate each other.
+- Its tests replay [`vectors/cloud_flow.json`](vectors/cloud_flow.json) against its `step`.
+
+## Screens
+
+| Screen | Shows | Waits for |
+| --- | --- | --- |
+| `closed` | nothing: the flow is off screen | |
+| `signedOut` | the welcome, with its sign-in | |
+| `loading` | signed in, the list being read | the list |
+| `loadFailed` | the list couldn't be read: Try again | |
+| `list` | Your servers | the list read again, while it is |
+| `naming` | **Reserve server handle** or **Create your server** | |
+| `creating` | the name sent | the create |
+| `connecting` | Connecting: the server asked whether the account may use it | the server's answer |
+| `entering` | Connecting: let in, the device signing in (the member's profile, if asked for) | the sign-in |
+| `failed` | connecting didn't go through: Try again | |
+| `reserved` | You're on the waitlist | the server's answer, while it is asked |
+| `banned` | This server is unavailable | |
+| `entered` | nothing: the server is open, the flow is over | |
+
+Two things are never stored, so they can never disagree with the list:
+
+- **Which name form shows** is `waitlist` of the list just read: on, Reserve server handle; off,
+  Create your server. An account with no server and the list's + read the same value.
+- **Where Back goes** is whether that list has a server: the list if it has, the sign-in if it
+  has none, off screen for a kept server opened from the switcher.
+
+## Events
+
+| Event | From |
+| --- | --- |
+| `opened(account)`, `openedKept(server)`, `dismissed` | the flow coming on screen (with a live session or not), a kept waitlisted server's row in the switcher, Close |
+| `signedIn`, `anotherAccount` | the sign-in finishing, Use another account |
+| `back`, `retry` | Back, Try again |
+| `serverTapped(server)`, `createTapped`, `submitted(name)` | a row, the list's +, the name form's button |
+| `tick` | time to ask again: the screen appeared, its timer fired, the app came back |
+| `answer(ticket, result)` | the network: `home`, `created`, `rejected`, `admitted(access, pass)`, `ready`, `failed`, `expired` |
+
+## Effects
+
+| Effect | Does | Answers |
+| --- | --- | --- |
+| `load(ticket)` | `GET /v1/servers` | `home`, `failed`, `expired` |
+| `create(name, ticket)` | `POST /v1/servers` | `created`, `rejected`, `failed`, `expired` |
+| `ask(server, ticket)` | a token for the server, then the server's own answer | `admitted(access, pass)`, `failed`, `expired` |
+| `enter(server, pass, ticket)` | signs the device in with the pass, the profile if asked for, the connection saved | `ready`, `failed` |
+| `keep(server, pass)` | saves the server on the device, waitlisted. Local, at once | |
+| `open(server)` | opens the server and ends the flow | |
+| `signOut`, `close` | ends the account's session; takes the flow off screen | |
+
+## What is proved
+
+All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event and answer.
+
+| Theorem | Rule |
+| --- | --- |
+| `stale_ignored` | An answer nobody waits for changes nothing and does nothing: a reply to a screen the person left, to an account they signed out of, or to an earlier ask. |
+| `issued_fresh`, `fresh_run` | No two effects share a ticket, so an old answer never matches a new wait. |
+| `answer_ends_wait`, `answer_progress` | Every awaited answer, a failure as much as a success, ends its wait. A create is at most three answers from a screen that waits for nothing. |
+| `back_leaves`, `dismissed_closes` | Back goes somewhere from every screen, and Close works from every screen, whether or not the network ever answers. There is no dead end. |
+| `same_form`, `same_form_reloaded` | An account with no server, a list that comes back empty and the list's + show the same name form for the same answer. |
+| `form_never_decides` | What the server answers decides what happens after the name is sent, never the form shown: a reserve that comes back active goes in, a plain create that comes back waitlisted is the waitlist. |
+| `create_only_on_submit` | Only the name form's button makes a server. Try again, Back and the waitlist never do. |
+| `made_is_listed`, `back_to_the_list` | A server just made is in the list at once, and Back from any of its screens is that list: never the sign-in, never the form to make it again. |
+| `reserved_is_kept` | You're on the waitlist never shows for a server that isn't saved on the device. |
+| `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
+| `enter_only_when_let_in`, `open_only_when_ready` | The device signs in only with the pass of the answer that let it in (no second token), and a server opens only on the awaited answer that the device is in. |
+| `signOut_only_when_asked` | Nobody is signed out except by Back, Use another account, or the awaited answer that the session ended. |
+
+## What the model asks of the code around it
+
+**Of the client's network code**
+
+- Every effect with a ticket is answered exactly once, within a time limit. A timeout is `failed`.
+- It never saves a waitlisted server or opens one on its own: only `keep` and `open` do.
+- It never reads the account or the waitlist setting anywhere but `load`.
+
+**Of the server**
+
+- `GET /v1/servers` answers the account's servers, `server_waitlist` and the account's email in
+  one response. Today the last two come from `GET /v1/me`, a second request the clients raced.
+- `POST /v1/servers` is safe to repeat: for a name the account already made, it answers that
+  server. Today it answers "name taken".
+
+## Vectors
+
+`vectors/cloud_flow.json` holds traces from `Flow.start`, each step with its event, its effects
+and the flow after it.
+
+- `scenarios`: 25 named traces, one for each way the flow went wrong before it had a model
+  (a late list, a previous account's answer, a first server made but not connected, a plain
+  create that comes back waitlisted, a waitlist left before it answers, a ban, a session ending).
+- `random`: 200 traces of 50 taps and answers in any order: awaited, late and never asked for.
+
+Servers, names and passes are numbers; a client maps them to its own values.
+
+## Not in the model
+
+- The sign-in itself (providers, email and code), invites, and the scanner: they start or
+  leave this flow but have their own screens.
+- What a screen looks like, and the text typed into the name form, which belongs to the form:
+  no late answer replaces the form, so it is never lost.
+- The name check as the person types.
