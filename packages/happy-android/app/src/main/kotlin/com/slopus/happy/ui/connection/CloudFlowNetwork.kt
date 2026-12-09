@@ -15,8 +15,10 @@ import com.slopus.happy.connection.AgentOrigin
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudException
+import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.KeepGate
 import com.slopus.happy.connection.KeptServer
 import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.ServerAuthException
@@ -120,40 +122,48 @@ internal class CloudKeptServers(private val connections: AgentConnections, priva
      * (`GET /v0/server/access`): its access as it answers now, active,
      * waitlisted or banned, whatever was recorded of it meanwhile (the
      * app's own check on resume, a push, the notice), and that sign-in as
-     * the pass. A sign-in that ended is [Result.Expired], so the person is
-     * taken to the sign-in; not reached, [Result.Failed].
+     * the pass; not reached, [Result.Failed].
+     *
+     * Its own sign-in ended is not the Happy Cloud account's session
+     * ending: [Result.Failed] for a sign-in required, never
+     * [Result.Expired], so it signs no account out. No token is asked for
+     * it here: its page shows it signed out, with the way to sign in to it
+     * again ([continueCloudWaitlist]) before anything of its waitlist.
      */
     suspend fun ask(id: String): CloudAnswer {
         val kept = connections.accounts.value.firstOrNull { it.id == id } ?: return failed(ServerAuthException.Reason.SignInRequired)
-        if (kept.sessionEnded) return expired()
+        if (kept.sessionEnded) return failed(ServerAuthException.Reason.SignInRequired)
         // Read before this ask records its answer: whether the let-in that may come is the member's join.
         val waited = keptWaiting(kept)
-        fun ended() = connections.accounts.value.any { it.id == id && it.sessionEnded }
+        fun reason() = if (connections.accounts.value.any { it.id == id && it.sessionEnded }) ServerAuthException.Reason.SignInRequired else ServerAuthException.Reason.Unreachable
         return try {
-            val access = connections.recheckAccess(id) ?: return if (ended()) expired() else failed(ServerAuthException.Reason.Unreachable)
-            val (grant, credential) = connections.serverGrant(id) ?: return expired()
+            val access = connections.recheckAccess(id) ?: return failed(reason())
+            val (grant, credential) = connections.serverGrant(id) ?: return failed(ServerAuthException.Reason.SignInRequired)
             admitted(access, CloudPass(grant, credential, kept = id, waited = waited))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            if (ended()) expired() else failed(ServerAuthException.Reason.Unreachable)
+            failed(reason())
         }
     }
 
     /**
      * [origin] kept on the phone, waitlisted, signed in with [pass], under
-     * the account's [email]: returns once it is stored where a restart
-     * finds it, and throws when it couldn't be. Who the server is (its
-     * name, its picture) is asked after, never holding the answer up.
+     * the Happy Cloud account [account] (its email and id, where the list
+     * said them): returns once it is stored where a restart finds it, and
+     * throws when it couldn't be. Who the server is (its name, its picture)
+     * is asked after, never holding the answer up.
      */
-    suspend fun keep(origin: AgentOrigin, pass: CloudPass, email: String?, replacing: String?): KeptServer {
+    suspend fun keep(origin: AgentOrigin, pass: CloudPass, account: CloudMe?, replacing: String?, gate: KeepGate = KeepGate.Always): KeptServer {
         val fallback = HappyCloud.handle(origin.value) ?: origin.host
         val saved = connections.keepServer(
             origin, pass.credential, pass.grant.access,
             fallbackName = fallback,
             replacing = replacing,
             admission = ServerAccess.Waitlisted,
-            email = email,
+            email = account?.email,
+            cloudUser = account?.id,
+            gate = gate,
         )
         scope.launch { connections.identify(saved.account.id, pass.grant.access, fallback) }
         return saved
@@ -245,7 +255,7 @@ internal class AppCloudFlowNetwork(
         }
     }
 
-    override suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer {
+    override suspend fun keep(server: CloudServer, pass: CloudPass, owner: CloudMe?, gate: KeepGate): CloudAnswer {
         // Asked with the sign-in the phone keeps: it is kept already, while that connection is.
         pass.kept?.let { id ->
             return if (graph.agentConnections.accounts.value.any { it.id == id && !it.sessionEnded }) CloudAnswer(Result.Ready) else failed(ServerAuthException.Reason.SignInRequired)
@@ -253,11 +263,13 @@ internal class AppCloudFlowNetwork(
         val origin = server.origin?.let(HappyCloud::originOf) ?: return failed(ServerAuthException.Reason.InvalidAddress)
         val signIn = account.signIn.value
         val existing = HappyCloud.connection(graph.agentConnections.accounts.value, origin.value, graph.openAgentId.value)
-        if (existing == null) graph.cloudOnboardingMarks.joining(origin.value, open = graph.accountStore.registry.value.activeId)
-        graph.cloudOnboardingMarks.keepTitle(origin.value, server.title)
+        val open = graph.accountStore.registry.value.activeId
         return try {
-            val saved = keptServers.keep(origin, pass, email, replacing = existing?.id)
+            // Written only while the flow still waits for this answer, its page uncovered, looked at right before the write.
+            val saved = keptServers.keep(origin, pass, owner, replacing = existing?.id, gate = gate)
             kept[origin.value] = Kept(signIn, saved.account.id, saved.added)
+            if (existing == null) graph.cloudOnboardingMarks.joining(origin.value, open = open)
+            graph.cloudOnboardingMarks.keepTitle(origin.value, server.title)
             CloudAnswer(Result.Ready)
         } catch (e: CancellationException) {
             throw e
@@ -268,7 +280,7 @@ internal class AppCloudFlowNetwork(
         }
     }
 
-    override fun enter(server: CloudServer, pass: CloudPass): CloudEntry {
+    override fun enter(server: CloudServer, pass: CloudPass, gate: KeepGate): CloudEntry {
         val address = server.origin ?: server.url
         // Kept here on its waitlist: this sign-in takes that connection over.
         val waiting = kept.remove(address)
@@ -287,6 +299,7 @@ internal class AppCloudFlowNetwork(
             surface = graph.signInSurface(),
             // One just made was told by its `cloud_server_created`, not as a join.
             joinedVia = CloudJoinVia.SignIn.takeUnless { address in made },
+            gate = gate,
         )
         return Entry(flow, joined, existing?.id?.takeIf { waited }).also {
             entered = it

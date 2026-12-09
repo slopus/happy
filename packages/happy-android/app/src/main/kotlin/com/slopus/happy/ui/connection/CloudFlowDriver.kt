@@ -15,6 +15,7 @@ import com.slopus.happy.cloudflow.waits
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.KeepGate
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.OAuthGrant
 import com.slopus.happy.connection.ServerAuthException
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -121,16 +123,22 @@ interface CloudFlowNetwork {
     /** A token for [server], then the server's own answer: [Result.Admitted] with the pass, [Result.Failed] or [Result.Expired]. */
     suspend fun ask(server: CloudServer): CloudAnswer
 
-    /** Signs the device in to [server] with [pass] and saves the connection. */
-    fun enter(server: CloudServer, pass: CloudPass): CloudEntry
+    /**
+     * Signs the device in to [server] with [pass] and saves the connection,
+     * only while [gate] says, right before it is saved, that its answer is
+     * still waited for and the flow's page isn't covered.
+     */
+    fun enter(server: CloudServer, pass: CloudPass, gate: KeepGate = KeepGate.Always): CloudEntry
 
     /**
-     * Saves [server] on the device, waitlisted, with [pass] and the
-     * account's [email] (the list's, where one was read): [Result.Ready]
-     * only once it is stored where a restart finds it, [Result.Failed]
-     * when it couldn't be.
+     * Saves [server] on the device, waitlisted, with [pass] and the Happy
+     * Cloud account it is kept by ([owner]: the list's, where one was
+     * read): [Result.Ready] only once it is stored where a restart finds
+     * it, [Result.Failed] when it couldn't be. Stored only while [gate]
+     * says, right before the write, that its answer is still waited for and
+     * the flow's page isn't covered.
      */
-    suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer
+    suspend fun keep(server: CloudServer, pass: CloudPass, owner: CloudMe?, gate: KeepGate = KeepGate.Always): CloudAnswer
 
     /**
      * Opens [server], which the device is signed in to. False when it is
@@ -212,6 +220,8 @@ class CloudFlowDriver(
     private val network: CloudFlowNetwork,
     private val limits: CloudFlowLimits = CloudFlowLimits(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** A monotonic clock, in milliseconds, that keeps counting while the phone sleeps: what `enter`'s limit is measured on. */
+    private val now: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val state = MutableStateFlow<CloudFlow>(Flow.start)
 
@@ -246,11 +256,19 @@ class CloudFlowDriver(
     private val working = HashMap<Ticket, Job>()
 
     /** Something outside the flow is over its page ([cover]); [held]: the answers and the tick it came in meanwhile. */
-    private var covered = false
+    private val coverState = MutableStateFlow(false)
+    private var covered: Boolean
+        get() = coverState.value
+        set(value) {
+            coverState.value = value
+        }
     private val held = ArrayList<CloudEvent>()
 
     /** Where the flow's pages are on the back stack, as its navigator put them ([CloudFlowNavigator]). */
     internal var place: CloudFlowPlace? = null
+
+    /** The account's sign-in (its number) the flow's list was opened for, as its navigator opened it ([CloudFlowNavigator]). */
+    internal var openedFor: Long? = null
 
     /** [step] asked for the flow's pages to go ([Effect.Close]), or opened a server ([Effect.Open]). */
     private var leaving: CloudLeave? = null
@@ -260,8 +278,9 @@ class CloudFlowDriver(
 
     /** One event: a tap, or an answer. The only way the flow changes. */
     fun send(event: CloudEvent) {
-        // Under something that isn't the flow's: nothing moves, saves or opens until its page is on top again.
-        if (covered && (event is Event.Answer || event is Event.Tick)) {
+        // Under something that isn't the flow's: nothing moves, saves or opens until its page is on top again. The session
+        // found ended outside the flow (the name check) is an answer too.
+        if (covered && (event is Event.Answer || event is Event.Tick || event is Event.SessionEnded)) {
             if (event !is Event.Tick || held.none { it is Event.Tick }) held += event
             return
         }
@@ -334,8 +353,8 @@ class CloudFlowDriver(
             is Effect.Enter -> enter(effect)
             is Effect.Keep -> {
                 // The account the list was read as; a kept server opened on its own keeps the one it was kept with.
-                val email = (state.value.screen as? Screen.Keeping)?.home?.account?.email
-                ticketed(effect.t, limits.keep) { network.keep(effect.server, effect.pass, email) }
+                val owner = (state.value.screen as? Screen.Keeping)?.home?.account
+                ticketed(effect.t, limits.keep) { network.keep(effect.server, effect.pass, owner, gate(effect.t)) }
             }
             is Effect.Open -> leaving = if (network.open(effect.server)) CloudLeave.Switching else CloudLeave.Home
             Effect.SignOut -> network.signOut()
@@ -380,7 +399,7 @@ class CloudFlowDriver(
 
     private fun enter(effect: Effect.Enter<CloudServer, CloudPass>) {
         val entry = try {
-            network.enter(effect.server, effect.pass)
+            network.enter(effect.server, effect.pass, gate(effect.t))
         } catch (_: Exception) {
             // Not even begun: answered all the same, once.
             return answered(effect.t, CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable))
@@ -407,21 +426,30 @@ class CloudFlowDriver(
      * How [entry] ends, or [Result.Failed] once the network has been asked
      * for [limit] in all without an end. The clock runs while the network
      * is asked and stops while the person is: a name takes as long as it
-     * takes, and the time before it and after it add up.
+     * takes, and the time before it and after it add up. It is [now]'s
+     * time that passed, read again at each look, never the time a wait was
+     * asked for: a process the system held still meanwhile, or an interval
+     * the person's turn cut short, counts for what it was.
      */
     private suspend fun within(limit: Long, entry: CloudEntry): CloudAnswer = coroutineScope {
         val end = async(start = CoroutineStart.UNDISPATCHED) { entry.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
         val late = CompletableDeferred<Unit>()
         val clock = launch {
-            var left = limit
+            // The network's time spent in the turns that are over.
+            var spent = 0L
             entry.state.map { it is ServerSignInState.NeedsName && !it.saving }.distinctUntilChanged().collectLatest { person ->
                 if (person) return@collectLatest
-                while (left > 0) {
-                    val step = minOf(left, CLOCK_STEP)
-                    delay(step)
-                    left -= step
+                val began = now()
+                try {
+                    while (true) {
+                        val left = limit - spent - (now() - began)
+                        if (left <= 0) break
+                        delay(minOf(left, CLOCK_STEP))
+                    }
+                    late.complete(Unit)
+                } finally {
+                    spent += now() - began
                 }
-                late.complete(Unit)
             }
         }
         val answer = select {
@@ -443,6 +471,21 @@ class CloudFlowDriver(
         if (entering === sign) {
             entering = null
             mutableEntry.value = null
+        }
+    }
+
+    /**
+     * What a write made for the answer under [t] looks at right before it
+     * writes ([KeepGate]): [t] still waited for, and the flow's page not
+     * covered; waiting, while covered, until it is on top again or nobody
+     * waits. Read from any thread.
+     */
+    internal fun gate(t: Ticket): KeepGate = object : KeepGate {
+        override fun open() = state.value.screen.waits == t && !coverState.value
+
+        override suspend fun await(): Boolean {
+            state.combine(coverState) { flow, covered -> flow.screen.waits != t || !covered }.first { it }
+            return state.value.screen.waits == t
         }
     }
 
@@ -488,7 +531,7 @@ class CloudFlowDriver(
     }
 
     private companion object {
-        /** How finely [within]'s clock counts the time the network is asked. */
+        /** How often [within]'s clock looks at the time the network has been asked: the most a limit is overrun by. */
         const val CLOCK_STEP = 100L
     }
 }

@@ -12,13 +12,19 @@ import com.slopus.happy.connection.AccessToken
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.AgentOrigin
+import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.KeepGate
+import com.slopus.happy.connection.KeepWithdrawnException
+import com.slopus.happy.connection.ServerSignInFlow
+import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.OAuthGrant
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.ServerAuthClient
+import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.testing.SoftwareKeys
@@ -26,6 +32,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -77,9 +84,12 @@ class CloudKeptServersTest {
     /** What the server says of the member: `GET /v0/server/access`. */
     @Volatile private var admission = "waitlisted"
     @Volatile private var accessAsked = 0
+    @Volatile private var refusesRefresh = false
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val (code, body) = when (request.url.encodedPath) {
+            "/v0/authentication" -> 200 to """{"authenticated":true,"userId":"member-alex","methods":[]}"""
+            "/token" -> if (refusesRefresh) 400 to """{"error":"invalid_grant"}""" else 200 to """{"access_token":"fresh","token_type":"Bearer","expires_in":3600}"""
             "/v0/server/access" -> {
                 accessAsked++
                 200 to """{"access":"$admission"}"""
@@ -127,9 +137,9 @@ class CloudKeptServersTest {
     private class KeptNetwork(val fake: FakeCloudNetwork, val kept: CloudKeptServers, val origin: AgentOrigin) : CloudFlowNetwork by fake {
         override suspend fun ask(server: CloudServer): CloudAnswer = server.connection?.let { kept.ask(it) } ?: fake.ask(server)
 
-        override suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer {
+        override suspend fun keep(server: CloudServer, pass: CloudPass, owner: CloudMe?, gate: KeepGate): CloudAnswer {
             fake.kept += server to pass
-            kept.keep(origin, pass, email, replacing = null)
+            kept.keep(origin, pass, owner, replacing = null, gate = gate)
             return CloudAnswer(Result.Ready)
         }
     }
@@ -166,8 +176,8 @@ class CloudKeptServersTest {
 
     /** Kept on its waitlist, as the flow's keep keeps it. */
     private suspend fun kept(connections: AgentConnections): AgentConnection {
-        CloudKeptServers(connections, scope).keep(origin, pass(), "alex@example.com", replacing = null)
-        return connections.accounts.value.single()
+        CloudKeptServers(connections, scope).keep(origin, pass(), CloudFlowFixtures.alex, replacing = null)
+        return connections.accounts.value.single { it.cloudUser == CloudFlowFixtures.alex.id }
     }
 
     /**
@@ -239,21 +249,47 @@ class CloudKeptServersTest {
         driver.onCleared()
     }
 
-    /** A kept sign-in that ended answers expired, so the person is taken to the sign-in: never "failed" that Try again can't mend. */
+    /**
+     * Review round 2, finding 3, the reviewer's scenario: a server Alex
+     * kept, whose own sign-in has ended, opened from its waitlist row
+     * (whoever is signed in to Happy Cloud). That is not the account's
+     * session ending: its ask is failed, a sign-in required, never expired,
+     * so nobody is signed out and the page stays the server's, which shows
+     * it signed out ([CloudFlowBackTest]). Nothing is asked of the server.
+     */
     @Test
-    fun anEndedKeptSignInIsExpired() = runBlocking {
+    fun aKeptServerWhoseSignInEndedIsFailedAndSignsNobodyOut() = runBlocking {
         val connections = connections()
         val connection = kept(connections)
         connections.signedOut(connection.id)
         assertTrue(connections.accounts.value.single().sessionEnded)
         val answer = CloudKeptServers(connections, scope).ask(connection.id)
-        assertEquals(Result.Expired, answer.result)
+        assertEquals(Result.Failed, answer.result)
+        assertEquals(ServerAuthException.Reason.SignInRequired, answer.reason)
 
         val net = FakeCloudNetwork()
         val driver = driver(KeptNetwork(net, CloudKeptServers(connections, scope), origin))
         driver.openKept(checkNotNull(keptCloudServer(connection)))
-        driver.until("the sign-in") { it == Screen.SignedOut }
+        driver.until("asked") { it is Screen.Reserved && it.asking == null }
+        driver.send(com.slopus.happy.cloudflow.Event.Tick)
+        driver.until("asked again") { it is Screen.Reserved && it.asking == null }
+        assertEquals(0, net.signOuts)
+        assertEquals(0, accessAsked)
         driver.onCleared()
+    }
+
+    /** Finding 3: its sign-in found ended by this very ask (its refresh refused): failed too, never expired. */
+    @Test
+    fun aKeptSignInRefusedAsItIsAskedIsFailedNotExpired() = runBlocking {
+        val connections = connections()
+        val connection = kept(connections)
+        // Its access token past, and the refresh it needs refused.
+        now += 3_600_000
+        refusesRefresh = true
+        val answer = CloudKeptServers(connections, scope).ask(connection.id)
+        assertEquals(Result.Failed, answer.result)
+        assertEquals(ServerAuthException.Reason.SignInRequired, answer.reason)
+        assertTrue(connections.accounts.value.single().sessionEnded)
     }
 
     /**
@@ -346,15 +382,143 @@ class CloudKeptServersTest {
         Unit
     }
 
-    /** The kept page's email is the one kept with its connection; a connection kept with none says none. */
+    /** The kept page's email is the one kept with its connection: kept again by the same account, it stays. */
     @Test
     fun aKeptConnectionKeepsTheEmailItWasKeptWith() = runBlocking {
         val connections = connections()
-        kept(connections)
+        val first = kept(connections)
+        assertEquals("alex@example.com", first.cloudEmail)
+        // Kept again by the same account (its id; the list said no email this time): the same connection, its email still.
+        CloudKeptServers(connections, scope).keep(origin, pass("again"), CloudFlowFixtures.alex.copy(email = null), replacing = first.id)
+        assertEquals(first.id, connections.accounts.value.single().id)
         assertEquals("alex@example.com", connections.accounts.value.single().cloudEmail)
-        // Kept again (a let-in that needs saving again) with no email said: the one it had stays.
-        CloudKeptServers(connections, scope).keep(origin, pass("again"), null, replacing = connections.accounts.value.single().id)
-        assertEquals("alex@example.com", connections.accounts.value.single().cloudEmail)
-        assertFalse(connections.accounts.value.single().cloudEmail == null)
+        assertEquals("refresh", connections.credentials(first.id)?.oauth?.refreshToken)
+    }
+
+    /**
+     * Review round 2, finding 5: Alex is kept on acme's waitlist; Blake
+     * joins the same waitlisted server through an invite, whose keep says
+     * no account. Blake can't be told from Alex, so Blake's sign-in is kept
+     * beside Alex's, never over it (nobody loses a sign-in), and carries no
+     * email: never Alex's.
+     */
+    @Test
+    fun anotherMembersWaitlistKeepIsKeptBesideAndNeverShowsTheirEmail() = runBlocking {
+        val connections = connections()
+        val alex = kept(connections)
+        // ServerSignInFlow.keepWaitlisted, an invite's: no account said, nothing it replaces.
+        val blakes = OAuthCredential("happy-accounts", "happy", "$address/token", "refresh-blake", "$address/")
+        val blake = connections.keepServer(origin, blakes, AccessToken("blake-token", now + 600_000), fallbackName = "acme", admission = ServerAccess.Waitlisted)
+        assertTrue(blake.added)
+        assertTrue(blake.account.id != alex.id)
+        assertNull(blake.account.cloudEmail)
+        assertEquals(2, connections.accounts.value.size)
+        // Alex's connection whole: their email, their sign-in.
+        val stillAlex = connections.accounts.value.single { it.id == alex.id }
+        assertEquals("alex@example.com", stillAlex.cloudEmail)
+        assertEquals("refresh", connections.credentials(alex.id)?.oauth?.refreshToken)
+        assertEquals("refresh-blake", connections.credentials(blake.account.id)?.oauth?.refreshToken)
+        // Through the flow too, as Blake, asked to replace what is on that server: beside it, nothing of Alex's dropped.
+        val viaFlow = CloudKeptServers(connections, scope).keep(origin, pass("blake-again"), CloudFlowFixtures.blake, replacing = alex.id)
+        assertTrue(viaFlow.account.id != alex.id)
+        assertEquals("blake@example.com", viaFlow.account.cloudEmail)
+        assertEquals("alex@example.com", connections.accounts.value.single { it.id == alex.id }.cloudEmail)
+        assertEquals("refresh", connections.credentials(alex.id)?.oauth?.refreshToken)
+        // And after a restart, as stored.
+        val restarted = connections().accounts.value
+        assertEquals("alex@example.com", restarted.single { it.id == alex.id }.cloudEmail)
+    }
+
+    /** Finding 5: the member's own let-in, with the sign-in kept there, takes that connection over and keeps its email, whoever else waits. */
+    @Test
+    fun aLetInWithTheKeptSignInTakesItsOwnConnectionOver() = runBlocking {
+        val connections = connections()
+        // Someone else's waitlist kept first, then Alex's.
+        connections.keepServer(origin, OAuthCredential("happy-accounts", "happy", "$address/token", "refresh-other", "$address/"), AccessToken("other", now + 600_000), fallbackName = "acme", admission = ServerAccess.Waitlisted)
+        val alex = kept(connections)
+        val member = OAuthCredential("happy-accounts", "happy", "$address/token", "refresh-in", "$address/", userId = "member-alex")
+        val inside = connections.keepServer(origin, member, AccessToken("in-token", now + 600_000), fallbackName = "acme", continuing = alex.id)
+        assertEquals(alex.id, inside.account.id)
+        assertEquals("member-alex", inside.account.userId)
+        assertEquals("alex@example.com", inside.account.cloudEmail)
+        assertEquals(2, connections.accounts.value.size)
+    }
+
+    /**
+     * A write made for the flow's answer looks at its gate right before it
+     * writes, after every wait: covered at that last look, nothing is
+     * written until the page is on top again; nobody waiting any more,
+     * nothing is written at all.
+     */
+    @Test
+    fun aKeepWritesOnlyOnceItsGateIsOpenAtTheLastLook() = runBlocking {
+        val connections = connections()
+        val open = CompletableDeferred<Boolean>()
+        var looks = 0
+        val gate = object : KeepGate {
+            // Covered again between its wait and the write, the first time.
+            override fun open() = ++looks > 1
+
+            override suspend fun await() = open.await()
+        }
+        val keeping = scope.async { CloudKeptServers(connections, scope).keep(origin, pass(), CloudFlowFixtures.alex, replacing = null, gate = gate) }
+        kotlinx.coroutines.delay(200)
+        assertTrue(connections.accounts.value.isEmpty())
+        open.complete(true)
+        val kept = withTimeout(5_000) { keeping.await() }
+        assertEquals(2, looks)
+        assertEquals(kept.account.id, connections.accounts.value.single().id)
+
+        val nobody = object : KeepGate {
+            override fun open() = false
+
+            override suspend fun await() = false
+        }
+        try {
+            CloudKeptServers(connections, scope).keep(AgentOrigin.parse("https://beta.$base"), pass(), CloudFlowFixtures.alex, replacing = null, gate = nobody)
+            org.junit.Assert.fail()
+        } catch (_: KeepWithdrawnException) {
+        }
+        assertEquals(1, connections.accounts.value.size)
+        assertEquals(1, connections(keys = SoftwareKeys()).accounts.value.size)
+    }
+
+    /**
+     * Finding 3, the whole way: a kept waitlisted server whose sign-in
+     * ended, signed in to again as its page offers (`continueCloudWaitlist`:
+     * a sign-in replacing that connection). It is the same connection,
+     * signed in, on its waitlist; let in, the same connection again, now
+     * the member's.
+     */
+    @Test
+    fun aKeptServerSignedInAgainIsItsOwnConnectionOnItsWaitlistThenIn() = runBlocking {
+        val connections = connections()
+        val connection = kept(connections)
+        connections.signedOut(connection.id)
+        assertTrue(connections.accounts.value.single().sessionEnded)
+        // As continueCloudWaitlist starts it, the token from the account (no browser).
+        val flow = ServerSignInFlow(scope, connections, auth, replacing = connection.id)
+        flow.startWith(address) { OAuthGrant(AccessToken("again-token", now + 600_000), "refresh-again") to OAuthCredential("happy-accounts", "happy", "$address/token", "refresh-again", "$address/") }
+        val waiting = withTimeout(10_000) { flow.state.first { it is ServerSignInState.Restricted || it is ServerSignInState.Failed } }
+        assertTrue("$waiting", waiting is ServerSignInState.Restricted)
+        val again = connections.accounts.value.single()
+        assertEquals(connection.id, again.id)
+        assertFalse(again.sessionEnded)
+        assertTrue(again.waitlisted)
+        assertEquals("refresh-again", connections.credentials(again.id)?.oauth?.refreshToken)
+        // Its page now: the waitlist again, asked with that sign-in.
+        assertEquals(Access.Waitlisted, (CloudKeptServers(connections, scope).ask(again.id).result as Result.Admitted).access)
+        // Let in: the same connection, its member's.
+        admission = "active"
+        flow.recheck()
+        val done = withTimeout(10_000) { flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
+        assertTrue("$done", done is ServerSignInState.Done)
+        val inside = connections.accounts.value.single()
+        assertEquals(connection.id, inside.id)
+        assertEquals("member-alex", inside.userId)
+        assertEquals(ServerAccess.Active, inside.access)
+        // Signed in again by whichever account is signed in now, which can't be told to be Alex's: no email of Alex's kept with it.
+        assertNull(inside.cloudEmail)
+        flow.close()
     }
 }

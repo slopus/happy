@@ -154,7 +154,8 @@ class StartupLink(
                     keys = keys,
                     keychainService = AgentConnections.KEYCHAIN_SERVICE,
                 )
-                AgentConnections.read(secrets, id)
+                AgentConnections.read(app.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE)).firstOrNull { it.id == id }
+                    ?.let { AgentConnections.read(secrets, it) }
             },
             relayMap = { TailcatTransport.persistDerpMap(derpMapFile(app)) },
         )

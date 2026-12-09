@@ -21,7 +21,7 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CloudNameCheckTest {
-    private val told = mutableListOf<CloudNameCheck>()
+    private val told = mutableListOf<CloudNameCheck?>()
     private var asked = 0
 
     @Test
@@ -76,5 +76,48 @@ class CloudNameCheckTest {
         assertEquals(listOf(CloudNameCheck.Checking, CloudNameCheck.SessionEnded), told)
         advanceTimeBy(60_000)
         assertEquals(1, asked)
+    }
+
+    /**
+     * Review round 2, finding 2: a check's retry that fires after another
+     * sign-in began (the person signed out for an invite's other account
+     * and is in the browser) finds no session, and says nothing: it is
+     * dropped before the flow is told the session ended.
+     */
+    @Test
+    fun aCheckOfAnEarlierSignInSaysNothingOnceAnotherBegan() = runTest(UnconfinedTestDispatcher()) {
+        var mark = 1L
+        var current: Long? = 1L
+        var ended = 0
+        val pinned = mutableListOf<Long>()
+        var fail: Exception = java.io.IOException("offline")
+        launch {
+            checkCloudName("acme", 1L, { _, signIn -> asked++; pinned += signIn; throw fail }, { mark }, { current }, MutableStateFlow(true), { told += it }) { ended++ }
+        }
+        assertEquals(listOf(CloudNameCheck.Checking, CloudNameCheck.Failed), told)
+        // Signed out, and a browser sign-in begun: no session now, and its retry is due.
+        current = null
+        mark = 2L
+        fail = CloudException(CloudException.Reason.SignInRequired)
+        advanceTimeBy(2_001)
+        assertEquals(2, asked)
+        // Asked as the sign-in it began under, and its answer dropped: nobody signed out, and the check over, said as none
+        // (never "checking" with nothing asked), asking no more.
+        assertEquals(listOf(1L, 1L), pinned)
+        assertEquals(listOf(CloudNameCheck.Checking, CloudNameCheck.Failed, null), told)
+        assertEquals(0, ended)
+        advanceTimeBy(60_000)
+        assertEquals(2, asked)
+    }
+
+    /** Its own session found over, with no other sign-in begun: the flow is told. */
+    @Test
+    fun aCheckOfTheSignInStillCurrentEndsItsSession() = runTest(UnconfinedTestDispatcher()) {
+        var ended = 0
+        launch {
+            checkCloudName("acme", 1L, { _, _ -> throw CloudException(CloudException.Reason.SignInRequired) }, { 1L }, { null }, MutableStateFlow(true), { told += it }) { ended++ }
+        }
+        assertEquals(CloudNameCheck.SessionEnded, told.last())
+        assertEquals(1, ended)
     }
 }

@@ -13,12 +13,14 @@ import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.KeepGate
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.OAuthGrant
 import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.connection.ServerSignInState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -78,16 +80,21 @@ internal class FakeCloudNetwork : CloudFlowNetwork {
 
     override suspend fun ask(server: CloudServer) = ask("ask ${server.name}")
 
-    override fun enter(server: CloudServer, pass: CloudPass): CloudEntry {
+    /** The gate each keep and enter was given, in order. */
+    val gates = mutableListOf<KeepGate>()
+
+    override fun enter(server: CloudServer, pass: CloudPass, gate: KeepGate): CloudEntry {
+        gates += gate
         log += "enter ${server.name}"
         enterThrows?.let { throw it }
         entered += server to pass
         return FakeEntry().also { entries += it }
     }
 
-    override suspend fun keep(server: CloudServer, pass: CloudPass, email: String?): CloudAnswer {
+    override suspend fun keep(server: CloudServer, pass: CloudPass, owner: CloudMe?, gate: KeepGate): CloudAnswer {
+        gates += gate
         kept += server to pass
-        keptEmails += email
+        keptEmails += owner?.email
         keepAnswer?.let {
             log += "keep ${server.name}"
             return CloudAnswer(it)
@@ -183,8 +190,11 @@ class CloudFlowDriverTest {
     private lateinit var driver: CloudFlowDriver
     private val screen get() = driver.flow.value.screen
 
+    /** What the system held the process still for, on the clock that goes on meanwhile (the test's own time doesn't). */
+    private var held = 0L
+
     private fun flow(limits: CloudFlowLimits = CloudFlowLimits(), test: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher()) {
-        driver = CloudFlowDriver(net, limits, backgroundScope)
+        driver = CloudFlowDriver(net, limits, backgroundScope, now = { testScheduler.currentTime + held })
         test()
     }
 
@@ -878,6 +888,79 @@ class CloudFlowDriverTest {
         assertEquals(Screen.Failed(home(acme), acme), screen)
         assertEquals(ServerAuthException.Reason.TimedOut, driver.notes.value.failure)
         assertTrue(entry.closed)
+    }
+
+    /**
+     * Review round 2, finding 7: the time that passed, not the time a wait
+     * asked for. The process held still by the system for 5 s during the
+     * sign-in (no wait of its own ran on): the first look after it finds the
+     * limit long past.
+     */
+    @Test
+    fun anEntersLimitCountsTheTimeTheProcessWasHeldStill() = flow(CloudFlowLimits(enter = 1_000)) {
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        val entry = net.entries.single()
+        advanceTimeBy(300)
+        assertTrue(screen is Screen.Entering)
+        held += 5_000
+        advanceTimeBy(101)
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+        assertEquals(ServerAuthException.Reason.TimedOut, driver.notes.value.failure)
+        assertTrue(entry.closed)
+    }
+
+    /**
+     * Finding 7: the network's turns between the person's add up to the
+     * last millisecond. Saves of the profile that fail fast (50 ms each,
+     * the person a moment on the form between them) are 1,500 ms of the
+     * network's time in all: past the limit, though no turn was long.
+     */
+    @Test
+    fun shortTurnsOfTheNetworkAddUpToTheLimit() = flow(CloudFlowLimits(enter = 1_000)) {
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        val entry = net.entries.single()
+        entry.state.value = ServerSignInState.NeedsName("https://acme.example")
+        repeat(30) {
+            entry.state.value = ServerSignInState.NeedsName("https://acme.example", saving = true)
+            advanceTimeBy(50)
+            entry.state.value = ServerSignInState.NeedsName("https://acme.example", failed = true)
+            advanceTimeBy(10)
+        }
+        assertEquals(Screen.Failed(home(acme), acme), screen)
+        assertEquals(ServerAuthException.Reason.TimedOut, driver.notes.value.failure)
+    }
+
+    /**
+     * Review round 2 (desktop's lesson): a write made for an answer looks
+     * at its ticket and the cover right before it writes. The gate a keep
+     * and an enter are given is open only while their answer is waited for
+     * and the flow's page is on top; covered, it waits; left, it never
+     * opens.
+     */
+    @Test
+    fun aWriteForAnAnswerIsGatedByItsTicketAndTheCover() = flow {
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        val gate = net.gates.single()
+        assertTrue(gate.open())
+        driver.cover(true)
+        assertFalse(gate.open())
+        val waiting = async { gate.await() }
+        assertFalse(waiting.isCompleted)
+        driver.cover(false)
+        assertTrue(waiting.await())
+        assertTrue(gate.open())
+        // Covered again, then left: the wait ends, and nothing may be written.
+        driver.cover(true)
+        val left = async { gate.await() }
+        driver.send(Event.Back)
+        assertFalse(left.await())
+        assertFalse(gate.open())
     }
 
     /** Work nobody waits for is let go: Back while connecting cancels the ask, which answers nobody. */

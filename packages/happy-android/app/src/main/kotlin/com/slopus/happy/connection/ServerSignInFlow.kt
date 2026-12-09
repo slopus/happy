@@ -105,6 +105,8 @@ class ServerSignInFlow(
     /** How a Happy Cloud server came to be signed in to; null for one just created, which `cloud_server_created` told. */
     private val joinedVia: CloudJoinVia? = CloudJoinVia.SignIn,
     private val record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record,
+    /** Whether the sign-in may still be kept, looked at right before it is ([AgentConnections.keepServer]): Happy Cloud's connect flow's `enter`. */
+    private val gate: KeepGate = KeepGate.Always,
 ) {
     private val mutableState = MutableStateFlow<ServerSignInState>(ServerSignInState.Checking(""))
     val state: StateFlow<ServerSignInState> = mutableState.asStateFlow()
@@ -332,6 +334,7 @@ class ServerSignInFlow(
                 fallbackName = HappyCloud.handle(origin.value) ?: origin.host,
                 replacing = replacing,
                 admission = ServerAccess.Waitlisted,
+                gate = gate,
             )
             waitlistKept = kept.account.id
             if (kept.added) added = true
@@ -515,7 +518,8 @@ class ServerSignInFlow(
             ?: throw ServerAuthException(ServerAuthException.Reason.Rejected)
         // Its onboarding first, given up after a few seconds: home then reads it itself.
         if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) }?.let { keepOnboarding(origin.value, it) }
-        val kept = connections.keepServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
+        // Kept on its waitlist, the grant held is that connection's own: it takes that connection over, whoever else is waiting there.
+        val kept = connections.keepServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing, continuing = waitlistKept, gate = gate)
         val account = kept.account
         // Kept while waitlisted, it was added then.
         added = kept.added || added

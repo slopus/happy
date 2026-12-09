@@ -637,8 +637,14 @@ class CloudAccount(
         if (listed.value?.first != signIn) listed.value = signIn to empty
     }
 
-    suspend fun availability(name: String): CloudName {
-        val body = call("GET", "/v1/servers/availability?name=${java.net.URLEncoder.encode(name, "UTF-8")}").second
+    /**
+     * Whether [name] is free (`GET /v1/servers/availability`). With
+     * [signIn] it is asked as that sign-in or not at all: another account
+     * signed in since, or none, is SignInRequired, and whatever is going
+     * on with the account now (a sign-in in the browser) is left as it is.
+     */
+    suspend fun availability(name: String, signIn: Long? = null): CloudName {
+        val body = call("GET", "/v1/servers/availability?name=${java.net.URLEncoder.encode(name, "UTF-8")}", signIn = signIn).second
         if ((body["available"] as? JsonPrimitive)?.booleanOrNull == true) return CloudName.Available
         return when ((body["reason"] as? JsonPrimitive)?.contentOrNull) {
             "taken" -> CloudName.Taken
@@ -883,12 +889,15 @@ class CloudAccount(
 
     /**
      * The session, when it is still [signIn]'s (any, when null). With none
-     * the account is signed out; with another account's by now, that one is
-     * left as it is and this call has nobody to be sent as.
+     * the account is signed out already, and this call has nobody to be
+     * sent as: nothing is ended for it, and a sign-in under way (in the
+     * browser, finishing) is not this call's to give up. With another
+     * account's by now, that one is left as it is too.
      */
     private fun session(signIn: Long?): Session {
         val current = session ?: run {
-            expire()
+            // Said signed in with no session to show for it: that is over now. Anything else stays as it is.
+            if (mutableState.value == CloudAccountState.SignedIn) expire()
             throw CloudException(CloudException.Reason.SignInRequired)
         }
         if (signIn != null && current.signIn != signIn) throw CloudException(CloudException.Reason.SignInRequired)

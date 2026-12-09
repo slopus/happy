@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -213,6 +214,15 @@ internal class CloudFlowNavigator(
     private val session: () -> Boolean,
     /** A sign-in begun for an invite landed, and went back to its Join screen: its label is read apart ([AppGraph.rememberCloudSignIn]). */
     private val inviteSignedIn: () -> Unit = {},
+    /**
+     * Something outside the flow is on its way over its page, not there yet:
+     * a scan read and being routed, an invite link waiting to open. The
+     * page counts as covered meanwhile, so the cover going and the next
+     * screen coming are one move ([incomingChanged] when it changes).
+     */
+    private val incoming: () -> Boolean = { false },
+    /** The account's sign-in now, by its number ([CloudAccount.signIn]); null signed out. */
+    private val signInNow: () -> Long? = { null },
 ) {
     /** The back stack entry the flow came on screen with (its id), and its destination; as the driver kept them, until [attach] checks. */
     var root by mutableStateOf(driver.place?.root)
@@ -268,13 +278,23 @@ internal class CloudFlowNavigator(
     }
 
     private fun updateCover() {
-        covered = root != null && driver.shown && (!visible || !onTop())
+        covered = root != null && driver.shown && (!visible || incoming() || !onTop())
         driver.cover(covered)
     }
 
-    /** The activity came on screen, or went off it (another activity over it: the scanner, a picker). */
+    /**
+     * The activity came on screen, resumed, or went off it (another
+     * activity over it: the scanner, a picker, the browser). Resumed, not
+     * started: what such an activity hands back (a scan, a link) comes
+     * between the two, and is on its way before the page counts as shown.
+     */
     fun visibleChanged(visible: Boolean) {
         this.visible = visible
+        if (attached) updateCover()
+    }
+
+    /** What is on its way over the flow's page ([incoming]) changed. */
+    fun incomingChanged() {
         if (attached) updateCover()
     }
 
@@ -288,7 +308,9 @@ internal class CloudFlowNavigator(
         placed = CloudFlowPage.Servers
         save()
         // A session that is over signs out here: the welcome, not a list that would refuse.
-        driver.open(session())
+        val live = session()
+        driver.openedFor = signInNow().takeIf { live }
+        driver.open(live)
         updateCover()
     }
 
@@ -444,10 +466,22 @@ internal class CloudFlowNavigator(
      * Join screen instead, which accepts it, and the welcome leaves with
      * its flow ([stackChanged]).
      */
-    fun signedIn() {
+    fun signedIn(signIn: Long) {
         attach()
-        if (driver.flow.value.screen != Screen.SignedOut) return
+        val screen = driver.flow.value.screen
+        if (screen != Screen.SignedOut) {
+            // Another account signed in under the flow (an invite's other account): what it held and showed was the last
+            // account's. Every page with a list under it, a server's included, is the flow again for the one there now;
+            // only a kept server's own page, which has no account under it, stays.
+            if (driver.shown && placed != CloudFlowPage.Kept && driver.openedFor != signIn) {
+                driver.openedFor = signIn
+                driver.open(account = true)
+                updateCover()
+            }
+            return
+        }
         if (holds { it.hasRoute<CloudInviteRoute>() } && nav.popBackStack<CloudInviteRoute>(inclusive = false)) return inviteSignedIn()
+        driver.openedFor = signIn
         driver.send(Event.SignedIn)
     }
 
@@ -475,18 +509,25 @@ internal class CloudFlowNavigator(
  * at the app's root, beside the NavHost.
  */
 @Composable
-internal fun rememberCloudFlow(graph: AppGraph, nav: NavHostController): CloudFlowHost? {
+internal fun rememberCloudFlow(graph: AppGraph, nav: NavHostController, add: com.slopus.happy.ui.connect.ConnectFlow? = null): CloudFlowHost? {
     val account = graph.cloudAccount ?: return null
     val network = graph.cloudFlowNetwork ?: return null
     val driver = viewModel<CloudFlowDriver> { CloudFlowDriver(network) }
-    return rememberCloudFlow(driver, nav, account.signIn, inviteSignedIn = graph::rememberCloudSignIn, signedIn = account::signedIn)
+    // On its way over the flow's page: a scan being read or routed, an invite link not opened yet.
+    val incoming = remember(add) { { add?.scanning == true || com.slopus.happy.ui.connect.DeepLinks.pending.value is com.slopus.happy.ui.connect.DeepLink.CloudServerInvite } }
+    val changes = remember(add) {
+        kotlinx.coroutines.flow.merge(androidx.compose.runtime.snapshotFlow { add?.scanning }, com.slopus.happy.ui.connect.DeepLinks.pending)
+    }
+    return rememberCloudFlow(driver, nav, account.signIn, inviteSignedIn = graph::rememberCloudSignIn, signedIn = account::signedIn, incoming = incoming, incomingChanges = changes)
 }
 
 /**
  * [driver]'s flow on [nav]: the back stack follows it, and it hears of the
- * back stack, of the activity coming on and off screen, and of each of the
+ * back stack, of the activity coming on and off screen, of each of the
  * account's sign-ins ([signIn], by its number: one account's after
- * another's is a new one, with no sign-out seen between).
+ * another's is a new one, with no sign-out seen between), and of what is
+ * on its way over its page ([incoming], as [incomingChanges] says it
+ * changed).
  */
 @Composable
 internal fun rememberCloudFlow(
@@ -494,9 +535,12 @@ internal fun rememberCloudFlow(
     nav: NavHostController,
     signIn: StateFlow<Long?>,
     inviteSignedIn: () -> Unit = {},
+    incoming: () -> Boolean = { false },
+    incomingChanges: kotlinx.coroutines.flow.Flow<Any?> = kotlinx.coroutines.flow.emptyFlow(),
     signedIn: () -> Boolean,
 ): CloudFlowHost {
-    val host = remember(driver, nav) { CloudFlowHost(driver, CloudFlowNavigator(driver, nav, signedIn, inviteSignedIn)) }
+    val host = remember(driver, nav) { CloudFlowHost(driver, CloudFlowNavigator(driver, nav, signedIn, inviteSignedIn, incoming, signInNow = { signIn.value })) }
+    LaunchedEffect(host, incomingChanges) { incomingChanges.collect { host.navigator.incomingChanged() } }
     DisposableEffect(host) {
         val watch = NavController.OnDestinationChangedListener { _, _, _ -> host.navigator.stackChanged() }
         nav.addOnDestinationChangedListener(watch)
@@ -504,7 +548,7 @@ internal fun rememberCloudFlow(
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(host, lifecycle) {
-        val watch = androidx.lifecycle.LifecycleEventObserver { _, _ -> host.navigator.visibleChanged(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, _ -> host.navigator.visibleChanged(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
         lifecycle.addObserver(watch)
         onDispose { lifecycle.removeObserver(watch) }
     }
@@ -512,7 +556,7 @@ internal fun rememberCloudFlow(
     val entry by driver.entry.collectAsStateWithLifecycle()
     val profile = key(entry) { entry?.state?.collectAsStateWithLifecycle()?.value } is ServerSignInState.NeedsName
     LaunchedEffect(host, flow, profile, host.navigator.covered) { host.navigator.follow(flow, profile) }
-    LaunchedEffect(host) { signIn.collect { if (it != null) host.navigator.signedIn() } }
+    LaunchedEffect(host) { signIn.collect { if (it != null) host.navigator.signedIn(it) } }
     return host
 }
 
@@ -687,6 +731,9 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
     // The server's own connection: the one this page is of (a kept server's), or once it is kept on its waitlist; before, the account's with no ids.
     val kept = server?.connection?.let { id -> accounts.firstOrNull { it.id == id } }
         ?: server?.origin?.let { origin -> accounts.firstOrNull { it.server == origin && it.waitlisted } }
+    // A kept server whose own sign-in ended (not the account's session: its ask says so, never expired): the page says so and
+    // makes it again, as any kept server signed out is ([continueCloudWaitlist]), never its waitlist for ever.
+    val ended = kept?.takeIf { server?.connection == it.id && it.sessionEnded && (screen is Screen.Reserved || screen is Screen.Failed) }
     val profile = (signIn as? ServerSignInState.NeedsName)?.takeIf { screen is Screen.Entering }
     val form = screen.form
     OnboardingStepShown(
@@ -706,6 +753,14 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
         form != null -> CloudNameForm(graph, account, nav, cloud, screen, form, notes, ticket)
         server == null -> Unit
         screen is Screen.Banned -> CloudAccessScreen(ServerAccess.Banned, onCheck = {}, onBack = back)
+        ended != null -> CloudConnectingScreen(
+            handle = "@${server.name}",
+            failed = ServerAuthException.Reason.SignInRequired,
+            inBrowser = false,
+            onOpenBrowser = {},
+            onRetry = { nav.continueCloudWaitlist(graph, ended) },
+            onBack = back,
+        )
         look.waitlist || screen is Screen.Reserved -> {
             val context = LocalContext.current
             CloudWaitlistScreen(
@@ -735,7 +790,7 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
                 failed = if (screen is Screen.Failed) notes.failure ?: ServerAuthException.Reason.Unreachable else null,
                 inBrowser = false,
                 onOpenBrowser = {},
-                // Asked again; a kept server whose sign-in ended answers so, and the flow takes the person to the sign-in.
+                // Asked again, never creating twice.
                 onRetry = { driver.send(Event.Retry) },
                 onBack = back,
             )
@@ -800,17 +855,21 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
     val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
     val context = LocalContext.current
     val online = remember(context) { context.networkPath() }
-    LaunchedEffect(name) {
+    // Checked only while this page is the one on top (resumed): covered by an invite, a sign-in in the browser or anything
+    // else, no check runs or is asked again, and none can speak for a sign-in begun meanwhile.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val onTop = lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val signedIn by account.signIn.collectAsStateWithLifecycle()
+    LaunchedEffect(name, onTop, signedIn) {
         check = null
         // Judged once the person pauses typing, not per keystroke.
-        delay(CloudNames.CHECK_DELAY_MS)
+        if (name != judged) delay(CloudNames.CHECK_DELAY_MS)
         judged = name
-        if (!CloudNames.valid(name)) return@LaunchedEffect
+        if (!onTop || !CloudNames.valid(name)) return@LaunchedEffect
         // Not answered, it says so and is asked again: by itself a few times, as the network comes back, or on the next edit.
-        checkCloudName(name, account::availability, online) { now ->
-            check = now
-            // The session found over here: the flow's to take the person to the sign-in.
-            if (now == CloudNameCheck.SessionEnded) cloud.navigator.sessionEnded()
+        checkCloudName(name, signedIn, account::availability, account::signInMark, { account.signIn.value }, online, told = { check = it }) {
+            // Only from its page on top: one covered since says nothing, and is asked again when it is back.
+            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) cloud.navigator.sessionEnded()
         }
     }
     val availability = (check as? CloudNameCheck.Answered)?.availability

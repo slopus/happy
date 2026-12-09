@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -118,6 +120,7 @@ class CloudFlowBackTest {
                     page<HomeRoute> { Text("home") }
                     cloudRoutes(graph, nav)
                     page<CloudWaitlistRoute> { entry -> CloudKeptPage(graph, nav, entry.toRoute<CloudWaitlistRoute>(), entry) }
+                    page<ServerSignInRoute> { Text("server sign-in") }
                 }
             }
         }
@@ -233,6 +236,28 @@ class CloudFlowBackTest {
         assertEquals(Screen.Closed, screen)
     }
 
+    /**
+     * Review round 2, finding 3: a kept server whose own sign-in ended is
+     * never left on "You're on the waitlist": its page says the sign-in
+     * ended, and Try again signs in to it again, as any kept server signed
+     * out does (`continueCloudWaitlist`).
+     */
+    @Test
+    fun aKeptServerWhoseSignInEndedSaysSoAndSignsInAgain() {
+        kotlinx.coroutines.runBlocking { graph.agentConnections.signedOut("kept") }
+        assertTrue(graph.agentConnections.accounts.value.single().sessionEnded)
+        app()
+        act { nav.navigate(CloudWaitlistRoute("kept", closes = true)) { launchSingleTop = true } }
+        // Its ask answers as the app's does for it: a sign-in to make again, never the account's session.
+        act { net.answer("ask gamma", Result.Failed, reason = com.slopus.happy.connection.ServerAuthException.Reason.SignInRequired) }
+        assertTrue(screen is Screen.Reserved)
+        rule.onNodeWithText(context.getString(com.slopus.happy.R.string.team_server_error_sign_in_required)).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText(context.getString(com.slopus.happy.R.string.cloud_account_waitlist_joined_title)).fetchSemanticsNodes().size)
+        act { rule.onNodeWithText(context.getString(com.slopus.happy.R.string.team_server_try_again)).performClick() }
+        assertEquals(listOf("HomeRoute", "CloudWaitlistRoute", "ServerSignInRoute"), stack())
+        assertEquals(0, net.signOuts)
+    }
+
     /** Finding 9: the old Create page's route, saved by an older build, is still a destination, and gives way to Happy Cloud's page. */
     @Test
     fun theOldCreatePageGivesWayToHappyCloudsPage() {
@@ -277,5 +302,63 @@ class CloudCreateRouteRestoreTest {
         rule.onNodeWithText("cloud").assertIsDisplayed()
         val stack = nav.currentBackStack.value.mapNotNull { it.destination.route?.substringAfterLast('.')?.substringBefore('?')?.substringBefore('/') }
         assertEquals(listOf("HomeRoute", "CloudRoute"), stack)
+    }
+
+    private class BackInput : NavigationEventInput() {
+        fun start() = dispatchOnBackStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT))
+        fun progress(value: Float) = dispatchOnBackProgressed(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT, progress = value))
+        fun complete() = dispatchOnBackCompleted()
+    }
+
+    /**
+     * Review round 2, finding 6: the older build's stack restored with its
+     * Create page under another, in the app's own host, and a predictive
+     * Back onto it. The preview composes Create while the page over it is
+     * still current, and the gesture's commit keeps that composition: it
+     * gives way as it resumes, on top, never left as a blank page.
+     */
+    @Test
+    @Config(qualifiers = com.slopus.happy.ui.PHONE)
+    fun theOldCreatePageUnderAnotherGivesWayWhenAPredictiveBackUncoversIt() {
+        val restoration = StateRestorationTester(rule)
+        var old by mutableStateOf(true)
+        lateinit var nav: NavHostController
+        lateinit var events: NavigationEventDispatcher
+        val retention = RetainedPagesState()
+        restoration.setContent {
+            com.slopus.happy.ui.theme.HappyTheme(preference = com.slopus.happy.ui.theme.ThemePreference.Light) {
+                nav = rememberNavController()
+                events = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+                RetainedNavHost(nav, HomeRoute, rememberNavMotion(), retention = retention) {
+                    page<HomeRoute> { Text("home") }
+                    page<CloudRoute> { Text("cloud") }
+                    page<CloudEmailRoute> { Text("email") }
+                    // The older build's page, and this build's stand-in for it.
+                    if (old) page<CloudCreateRoute> { Text("old create") } else cloudCreateRedirect(nav)
+                }
+            }
+        }
+        rule.runOnIdle { nav.navigate(CloudRoute) }
+        rule.runOnIdle { nav.navigate(CloudCreateRoute(first = true, waitlist = true)) }
+        rule.runOnIdle { nav.navigate(CloudEmailRoute) }
+        rule.waitForIdle()
+        rule.onNodeWithText("email").assertIsDisplayed()
+        // Saved by the older build, restored by this one, Create under the email step.
+        old = false
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        fun stack() = nav.currentBackStack.value.mapNotNull { it.destination.route?.substringAfterLast('.')?.substringBefore('?')?.substringBefore('/') }
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudCreateRoute", "CloudEmailRoute"), stack())
+        val input = BackInput()
+        rule.runOnIdle { events.addInput(input) }
+        rule.runOnIdle { input.start() }
+        rule.waitForIdle()
+        assertTrue("the host previews the gesture", retention.completeGesture != null)
+        rule.runOnIdle { input.progress(.5f) }
+        rule.waitForIdle()
+        rule.runOnIdle { input.complete() }
+        rule.waitForIdle()
+        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
+        rule.onNodeWithText("cloud").assertIsDisplayed()
     }
 }

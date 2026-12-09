@@ -1659,20 +1659,43 @@ change its wire behaviour on Android alone.
   cancellation of its own, `enter` failing as it is asked too, are all
   `failed`; only the driver ending answers nobody). `enter`'s limit is
   the whole sign-in's, its clock stopped only while the person is on
-  their profile. An answer whose ticket no screen waits for is dropped by
+  their profile; it is measured on a monotonic clock that counts the
+  time that passed (`SystemClock.elapsedRealtime`, a process the system
+  held still included), every partial interval of the network's added
+  up, never the time a wait asked for. An answer whose ticket no screen waits for is dropped by
   `step` itself, so a late one (after Back, a sign-out, another account's
   sign-in) changes nothing, and work whose ticket nobody waits for any
   more is cancelled (it still answers, to nobody). **What an answer has
   the app write or report** (the label's email, the first list's
   `is_new_account`, a made server's onboarding marks and picture,
   `cloud_server_created`) rides with it (`CloudAnswer.accepted`) and is
-  done only as `step` takes it, never as it arrives. **While something
+  done only as `step` takes it, never as it arrives. A write that is the
+  effect itself (`keep`'s, and `enter`'s connection saved) looks at its
+  ticket and the cover right before it writes, under the registry's lock,
+  after every wait (`CloudFlowDriver.gate`, `KeepGate`, passed to
+  `AgentConnections.keepServer`): covered, it waits for the page; nobody
+  waiting, it writes nothing (`KeepWithdrawnException`). **While something
   that isn't the flow's covers its page** (an invite, the email step, Set
   up Happy on my machine, any route over the flow's own, or another
-  activity such as the scanner: the activity under STARTED), the
-  navigator tells the driver (`CloudFlowDriver.cover`), which holds
-  answers and ticks and gives them to `step`, in order, once the page is
-  on top again; the flow taken off screen meanwhile drops them. So
+  activity such as the scanner: the activity under RESUMED, since what
+  such an activity hands back, a scan or a link, comes between STARTED and
+  RESUMED; and something on its way over it, `ConnectFlow.scanning` from
+  the scanner's opening until what it read is routed, or an invite link
+  waiting in `DeepLinks.pending`), the navigator tells the driver
+  (`CloudFlowDriver.cover`), which holds answers, ticks and a name check's
+  `sessionEnded` and gives them to `step`, in order, once the page is on
+  top again; the flow taken off screen meanwhile drops them. **Taking a
+  cover away and putting the next page up is one move**: an accepted
+  invite is replaced by its server's sign-in in one `navigate`
+  (`replaceInviteWithSignIn`, popping the invite inclusive), never a pop
+  and then a push, so the flow's page is never on top in between and
+  nothing held is let go, opened or switched to over the new sign-in.
+  **An account change under the flow** (an invite's other account signed
+  in while the flow is up: a new number on `CloudAccount.signIn` that
+  isn't the one the flow was opened for, `CloudFlowDriver.openedFor`) is
+  the flow `dismissed` and `opened` again for the account there now,
+  whatever was held dropped, from every page with a list under it, a
+  server's included; only a kept server's own page stays. So
   nothing moves, saves or opens under or over what the person looks at:
   an empty list read under an invite doesn't push the name form over it,
   and a sign-in done under one doesn't switch accounts.
@@ -1695,17 +1718,42 @@ change its wire behaviour on Android alone.
   `CloudKeptServers.ask`), never looked up again by address: its access
   as the server says it now, active, waitlisted or banned, whatever the
   app's own check on resume (`recheckWaitlisted`), a push or the notice
-  recorded meanwhile; its sign-in ended, `expired`, which takes the person
-  to the sign-in. A waitlisted server is saved only by
+  recorded meanwhile. **Its own sign-in ended is not the account's
+  session ending**: its ask is `failed` (a sign-in required), never
+  `expired`, asks for no token, and signs no account out; its page (the
+  kept page, Reserved or Failed with its connection `sessionEnded`) shows
+  it signed out, "Your sign-in to this server has expired", before
+  anything of its waitlist, and Try again signs in to it again as any
+  kept server signed out does (`continueCloudWaitlist`:
+  `startServerSignIn(replacing = it)`), which takes that same connection
+  over. Nothing renews it quietly. A waitlisted server is saved only by
   running `keep`, and a server opened only by running `open`. `keep` is
   ticketed (`keeping`, still Connecting): it answers `ready` only once the
   sign-in is stored where a restart finds it (`AgentConnections.keepServer`
   writes a waitlisted server's credential and entry first, committed or it
   throws, and asks the server who it is after, `identify`), and `failed`
   (Try again) when it couldn't be: You're on the waitlist never shows over
-  a sign-in that may not be there. It keeps the `Home`'s email with the
-  connection (`AgentConnection.cloudEmail`), which a kept server's own page
-  says (never the phone's last sign-in, another account's perhaps).
+  a sign-in that may not be there. **Every sign-in a connection is kept
+  with is written in two commits** (`AgentConnections.stage`): the new
+  credential under a secure-store item of its own (`<id>.<uuid>`), then the
+  registry, its entry pointing at it (`AgentConnection.credentialKey`),
+  then the token used and the old item deleted. A failed write or a
+  process ending anywhere leaves the old entry with its old credential
+  working (or, past the commit, the new with the new); the start deletes
+  any item no entry points at. An entry with no `credentialKey` (every
+  one written before) reads its item by its id. It keeps the `Home`'s
+  account with the connection (`AgentConnection.cloudEmail` and
+  `cloudUser`), which a kept server's own page says (never the phone's
+  last sign-in, another account's perhaps). **A waitlist kept for someone
+  the phone can't tell is the same takes nobody's place**: a waitlisted
+  keep takes over a connection kept waiting on that server only when the
+  same Happy Cloud account kept it (its id, else its email), or one
+  explicitly replaced whose sign-in ended; otherwise (an invite's keep,
+  which says no account, or another account's) it is kept beside it, so
+  nobody loses a sign-in, and carries only its own email, or none. An
+  email or account is inherited only by a verified continuation: the same
+  member, the same account, or the connection's own kept grant
+  (`continuing`, which the let-in's sign-in passes).
   Whether a let-in is the member's join, and whose notice it dismisses, is
   read before the ask records anything (`CloudPass.waited`) or from what
   stays (`keptWaiting`: waitlisted, or let in with no profile yet, or its
@@ -1739,7 +1787,10 @@ change its wire behaviour on Android alone.
   name form's page before the model, stays registered as a destination
   (`cloudCreateRedirect`, its name and arguments that build's) so a back
   stack an older build saved restores; on screen it gives way to
-  `CloudRoute`. `tick` is sent as a page appears, as the
+  `CloudRoute` each time its entry resumes (`LifecycleResumeEffect`, not
+  once as it is first composed: a predictive Back's preview composes it
+  under the page still current and keeps that composition when it
+  commits). `tick` is sent as a page appears, as the
   app resumes on it, and every 5 s on `reserved` (`PollWhileShown`), only
   while shown: on `list` it reads the list again, on `reserved` it asks
   the server again. **Back is the flow's `back` on every page and always
@@ -1758,12 +1809,16 @@ change its wire behaviour on Android alone.
   `CloudFlowDriverTest` holds the journeys against a fake network (a late
   list answer, sign out then in with the old account's answer arriving
   late, Back while connecting, expiry, one answer per ticket, keeping,
-  held answers, writes only as taken), `CloudKeptServersTest` kept servers
+  held answers, writes only as taken, the gate of a write, `enter`'s
+  clock), `CloudKeptServersTest` kept servers
   through the real `AgentConnections` (a let-in recorded first by the
-  app's own check, a ban, an ended sign-in, a keep stored before the
-  server is asked who it is, a write that fails, the process ending
-  mid-write), `CloudFlowNavigationTest` the pages following the flow
-  (invites over it), `CloudFlowRecreationTest` the activity made anew and
+  app's own check, a ban, an ended sign-in failed and signed in again, a
+  keep stored before the server is asked who it is, a write that fails,
+  the process ending mid-write, another member's waitlist kept beside),
+  `TeamServerTest` the two-commit credential (a failed commit, a process
+  ending either side of it, an earlier version's entry),
+  `CloudFlowNavigationTest` the pages following the flow (invites over
+  it, an accepted one, a scan being routed, an account change under it), `CloudFlowRecreationTest` the activity made anew and
   the process ended, `CloudFlowBackTest` Back and its gesture on the real
   pages in the app's host (and `CloudCreateRouteRestoreTest` the old
   route restored), and `CloudFlowPagesShots` the real pages drawn in each
@@ -1771,7 +1826,12 @@ change its wire behaviour on Android alone.
   the scanner, the name check as a handle is typed (`checkCloudName`: a
   check not answered says so on either form, is asked again after 2, 5
   and 15 s or as the network comes back, and on the next edit; one that
-  finds the session over is the flow's `sessionEnded`), the form's typed
+  finds the session over is the flow's `sessionEnded`. It runs only while
+  its page is the one on top (its entry resumed), is asked as the sign-in
+  it began under (`availability(name, signIn)`), and once another sign-in
+  began since (`signInMark`) or landed it stops, saying nothing, before
+  anything is ended; `CloudAccount`'s calls finding no session end
+  nothing either, so a browser sign-in under way stands), the form's typed
   text, how each screen looks, and the profile step inside `enter`.
   **The waitlist is per server** (Kirill): signed in, Happy Cloud shows
   Your servers once its list is read. The list's own answer says whether

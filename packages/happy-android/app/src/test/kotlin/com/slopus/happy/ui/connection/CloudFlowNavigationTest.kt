@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connection
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavHostController
@@ -52,6 +54,9 @@ class CloudFlowNavigationTest {
     private val signIn = MutableStateFlow<Long?>(null)
     private var session = false
 
+    /** Something on its way over the flow's page (a scan being routed, an invite link not opened yet), as the app's root says. */
+    private var incoming by androidx.compose.runtime.mutableStateOf(false)
+
     private lateinit var nav: NavHostController
     private lateinit var host: CloudFlowHost
     private val screen get() = driver.flow.value.screen
@@ -63,7 +68,7 @@ class CloudFlowNavigationTest {
     private fun app() {
         rule.setContent {
             nav = rememberNavController()
-            val flow = rememberCloudFlow(driver, nav, signIn) { session }
+            val flow = rememberCloudFlow(driver, nav, signIn, incoming = { incoming }, incomingChanges = androidx.compose.runtime.snapshotFlow { incoming }) { session }
             host = flow
             NavHost(nav, startDestination = HomeRoute) {
                 composable<HomeRoute> { Text("home") }
@@ -90,6 +95,7 @@ class CloudFlowNavigationTest {
                     Text("kept")
                 }
                 composable<CloudInviteRoute> { Text("invite") }
+                composable<ServerSignInRoute> { Text("server sign-in") }
                 composable<CloudEmailRoute> { Text("email") }
             }
         }
@@ -436,5 +442,105 @@ class CloudFlowNavigationTest {
         assertEquals(listOf("HomeRoute", "CloudRoute", "CloudServerRoute", "CloudEmailRoute"), stack())
         act { nav.popBackStack() }
         assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
+    }
+
+    /**
+     * Review round 2, finding 1: entering acme, an invite opened over it,
+     * acme's sign-in done under the invite (held), then the invite accepted
+     * for another server. Its sign-in takes the invite's place in one move:
+     * acme's page is never on top in between, so nothing held is let go,
+     * nothing opens or switches over the new sign-in, and it is still there.
+     */
+    @Test
+    fun anAcceptedInviteIsItsServersSignInAndNothingHeldUnderItOpens() {
+        listed(acme, beta)
+        act { driver.tap("s1") }
+        act { net.answer("ask acme", Result.Admitted(Access.Active, CloudFlowFixtures.pass())) }
+        act { nav.navigate(CloudInviteRoute) { launchSingleTop = true } }
+        act { net.entries.single().done() }
+        assertTrue(net.opened.isEmpty())
+        // Accepted: as CloudInviteEntry's Joined does.
+        act { nav.replaceInviteWithSignIn() }
+        assertTrue(net.opened.isEmpty())
+        assertEquals(listOf("HomeRoute", "CloudRoute", "ServerSignInRoute"), stack())
+        assertTrue(screen is Screen.Entering)
+        // Back from that sign-in: acme's page is on top again, and only now does what was held go on.
+        act { nav.popBackStack() }
+        assertEquals(listOf(acme), net.opened)
+    }
+
+    /**
+     * Finding 1, the scanner: back from its activity, the scan read is
+     * still being routed (an invite link on its way) when the app resumes.
+     * The flow's page counts as covered until what the scan opens is up, so
+     * a sign-in done meanwhile opens nothing under the invite.
+     */
+    @Test
+    fun aScanBeingRoutedKeepsTheFlowCoveredUntilWhatItOpensIsUp() {
+        listed(acme, beta)
+        act { driver.tap("s1") }
+        act { net.answer("ask acme", Result.Admitted(Access.Active, CloudFlowFixtures.pass())) }
+        // Scan QR code: the scanner's activity over the app.
+        act {
+            incoming = true
+            host.navigator.visibleChanged(false)
+        }
+        act { net.entries.single().done() }
+        // Back with a code, the app resumed: the code is still being routed.
+        act { host.navigator.visibleChanged(true) }
+        assertTrue(net.opened.isEmpty())
+        // It was an invite: its screen comes up as the scan ends, in one move from where the person looks.
+        act {
+            nav.navigate(CloudInviteRoute) { launchSingleTop = true }
+            incoming = false
+        }
+        assertTrue(net.opened.isEmpty())
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudInviteRoute"), stack())
+        act { nav.popBackStack() }
+        assertEquals(listOf(acme), net.opened)
+    }
+
+    /**
+     * Desktop's lesson, on Android: an invite signs another account in
+     * while the flow, under it, holds an answer for the last account's
+     * server. What was held is dropped and the flow is opened again for the
+     * account there now, its list read, its server's page included; acme is
+     * never entered as the new account.
+     */
+    @Test
+    fun anotherAccountSignedInUnderACoverReloadsTheFlowAndDropsWhatWasHeld() {
+        listed(acme, beta)
+        act { driver.tap("s2") }
+        act { net.answer("ask beta", Result.Failed) }
+        // Beta's own page (Try again), then an invite over it.
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudServerRoute"), stack())
+        act { driver.send(Event.Retry) }
+        act { nav.navigate(CloudInviteRoute) { launchSingleTop = true } }
+        act { net.answer("ask beta", Result.Admitted(Access.Active, CloudFlowFixtures.pass())) }
+        assertTrue(net.entered.isEmpty())
+        // The invite signed Blake in.
+        act { signIn.value = 2 }
+        assertTrue(screen is Screen.Loading)
+        assertEquals(listOf("load", "ask beta", "ask beta", "load"), net.log)
+        act { nav.popBackStack() }
+        assertTrue(net.entered.isEmpty())
+        // The list's page, read for Blake.
+        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
+        act { net.answer("load", Result.Home(CloudFlowFixtures.home(beta, account = CloudFlowFixtures.blake))) }
+        assertTrue(screen is Screen.List)
+        assertEquals(0, net.signOuts)
+    }
+
+    /** Only a kept server's own page, with no account under it, stays as it was when another account signs in. */
+    @Test
+    fun aKeptServersPageStaysWhenAnotherAccountSignsIn() {
+        signIn.value = 1
+        session = true
+        app()
+        act { nav.navigate(CloudWaitlistRoute("connection", closes = true)) }
+        val before = driver.flow.value
+        act { signIn.value = 2 }
+        assertEquals(before, driver.flow.value)
+        assertEquals(listOf("ask acme"), net.log)
     }
 }

@@ -1001,6 +1001,36 @@ class CloudAccountTest {
         assertEquals(listOf<String?>("Bearer $a", "Bearer $b"), accepts.toList())
     }
 
+    /**
+     * Review round 2, finding 2: a name check of the old sign-in's (its
+     * retry firing late) finds no session after the person signed out for
+     * an invite's other account and began a browser sign-in. It is refused
+     * as nobody's, and the sign-in under way is left alone: its redirect
+     * still lands, and nothing says a sign-in ended.
+     */
+    @Test
+    fun aNameCheckWithNoSessionLeavesTheBrowserSignInUnderWayAlone() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        val first = checkNotNull(account.signIn.value)
+        server.enqueue(json("{}"))
+        account.signOut()
+        server.takeRequest()
+        val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
+        assertEquals(CloudAccountState.InBrowser, account.state.value)
+        // The old form's retry, pinned to the sign-in it began under, and one asked as whoever is signed in.
+        assertFails(CloudException.Reason.SignInRequired) { account.availability("acme", first) }
+        assertFails(CloudException.Reason.SignInRequired) { account.availability("acme") }
+        assertEquals(CloudAccountState.InBrowser, account.state.value)
+        assertEquals(false, account.signsInAgain)
+        // The browser's redirect for the sign-in under way is still this sign-in's.
+        accounts.enqueue(identity(tag = "id2"))
+        server.enqueue(session(jwt(audience, tag = "a2")))
+        account.callback("happy://oauth/callback?code=c2&state=${page.queryParameter("state")}")
+        withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn || it is CloudAccountState.Failed } }
+        assertEquals(CloudAccountState.SignedIn, account.state.value)
+    }
+
     private suspend fun assertFails(reason: CloudException.Reason, block: suspend () -> Unit) {
         try {
             block()

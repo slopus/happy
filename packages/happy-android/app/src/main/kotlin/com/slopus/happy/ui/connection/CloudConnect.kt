@@ -89,16 +89,22 @@ import kotlinx.serialization.Serializable
 /**
  * [CloudCreateRoute], restored from a back stack an older build saved:
  * Happy Cloud's own page in its place, where the flow begins again (the
- * list read anew, the name form from it).
+ * list read anew, the name form from it). It gives way each time its entry
+ * resumes, which is when it is the page on top and settled: restored on
+ * top, or uncovered by Back. A predictive Back's preview composes it while
+ * the page over it is still current, and keeps that composition when the
+ * gesture commits, so a one-shot on first composition would never act.
  */
 internal fun NavGraphBuilder.cloudCreateRedirect(nav: NavHostController) {
     page<CloudCreateRoute> { entry ->
-        LaunchedEffect(entry.id) {
-            if (nav.currentBackStackEntry?.id != entry.id) return@LaunchedEffect
-            nav.navigate(CloudRoute) {
-                popUpTo<CloudCreateRoute> { inclusive = true }
-                launchSingleTop = true
+        LifecycleResumeEffect(entry.id) {
+            if (nav.currentBackStackEntry?.id == entry.id) {
+                nav.navigate(CloudRoute) {
+                    popUpTo(entry.destination.id) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
+            onPauseOrDispose {}
         }
     }
 }
@@ -319,9 +325,26 @@ private val NavDestination.signInStep: Boolean
  * A failure there is the server sign-in's to try again, never the accept.
  */
 internal fun NavHostController.joinCloudServer(graph: AppGraph, server: CloudServer, signIn: Long) {
-    val origin = server.origin ?: return
+    val origin = server.origin ?: run {
+        popBackStack<CloudInviteRoute>(inclusive = true)
+        return
+    }
     graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.title, joinedVia = CloudJoinVia.InviteLink)
-    navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
+    replaceInviteWithSignIn()
+}
+
+/**
+ * The accepted invite's screen replaced by its server's sign-in, in one
+ * change of the back stack: what was under the invite (Happy Cloud's page
+ * among it) is never on top in between, so nothing the flow held under
+ * the invite is let go, opened or switched to over a sign-in the person
+ * never saw; it stays under the sign-in, covered, as it was.
+ */
+internal fun NavHostController.replaceInviteWithSignIn() {
+    navigate(ServerSignInRoute) {
+        popUpTo<CloudInviteRoute> { inclusive = true }
+        launchSingleTop = true
+    }
 }
 
 /**
@@ -356,7 +379,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
     val step = flow.step
     LaunchedEffect(step) {
         val joined = step as? CloudInviteStep.Joined ?: return@LaunchedEffect
-        nav.popBackStack<CloudInviteRoute>(inclusive = true)
+        // Its sign-in in the invite's place, in one move.
         nav.joinCloudServer(graph, joined.server, joined.signIn)
     }
     val signIn = { nav.navigate(CloudRoute) { launchSingleTop = true } }
@@ -547,6 +570,43 @@ internal sealed interface CloudNameCheck {
     /** The account's session is over: the flow's `sessionEnded`. */
     data object SessionEnded : CloudNameCheck
 }
+
+/**
+ * The name form's check of [name] as sign-in [signIn] ([ask] is asked as
+ * that one or not at all), told as it goes ([told]). The session found
+ * over is the flow's `sessionEnded` ([ended]). Once another sign-in began
+ * since the check did ([mark], [CloudAccount.signInMark]) or landed
+ * ([current]), it speaks only for the sign-in it was started under: what
+ * it finds is dropped before anything is said or ended, and it stops,
+ * telling null, so the name is never left "checking" with nothing asked.
+ */
+internal suspend fun checkCloudName(
+    name: String,
+    signIn: Long?,
+    ask: suspend (String, Long) -> CloudName,
+    mark: () -> Long,
+    current: () -> Long?,
+    online: kotlinx.coroutines.flow.Flow<Boolean>,
+    told: (CloudNameCheck?) -> Unit,
+    ended: () -> Unit,
+) {
+    val began = mark()
+    fun stale() = mark() != began || current().let { it != null && it != signIn }
+    try {
+        checkCloudName(name, { typed -> ask(typed, signIn ?: throw CloudException(CloudException.Reason.SignInRequired)) }, online) { now ->
+            // Another sign-in begun since, or landed: this check's answer is nobody's, and it asks no more.
+            if (stale()) throw StaleCheck()
+            told(now)
+            // The session found over here: the flow's to take the person to the sign-in.
+            if (now == CloudNameCheck.SessionEnded) ended()
+        }
+    } catch (_: StaleCheck) {
+        told(null)
+    }
+}
+
+/** A name check of a sign-in no longer the one there: ends it where it is (a cancellation, so nothing on its way catches it). */
+private class StaleCheck : kotlinx.coroutines.CancellationException("Another sign-in began since this name check")
 
 /**
  * The name check of [name] ([ask], `GET /v1/servers/availability`), told
