@@ -142,10 +142,20 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
   not given but asked again likewise. A refused call made nothing, so asking again is safe,
   a create included. If asking again cannot be done, the answer is `failed`, never `expired`.
   An account that cannot be told to be the same is another account.
+- **A call that answered in time has answered.** Its result is taken when it arrives; what a
+  cover delays is giving it to `step`, never the limit's clock.
+- **Until a new sign-in is known to be the same account, it is another one**: nothing of the
+  old account is live on screen (a plain loading screen while nothing else covers the flow),
+  and no write is sent or sent again. What tells the newest read of who is signed in from an
+  older one is never reused or reset.
 - **A randomized test of the driver** runs the real driver and `step` over a network whose
   every call the test settles later, in any order, with taps, covers, account changes and
   limits between them, and checks these rules after every move. The clients' ordering bugs
-  were all found by a reviewer doing this by hand.
+  were all found by a reviewer doing this by hand. Its checks read what the network was sent
+  and as whom, what storage holds when read back, and which server is really open, never the
+  driver's own fields; a call's result is fixed when it is sent, not when it is settled; a run
+  ends uncovered and settled with the person on their server; it fails when a kind of move was
+  never made; and a list of deliberate breaks, each of which it must catch, is kept beside it.
 - **A late answer undoes nothing a later attempt did.** An attempt that cleans up after itself
   (a sign-in it saved, a server it added) does so only while it still owns what it made: once a
   retry or an invite has taken the same sign-in up, the older attempt leaves it alone, also
