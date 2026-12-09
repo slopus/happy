@@ -26,6 +26,30 @@ private final class ReadCredentials: AgentConnectionCredentialStore, @unchecked 
     func remove(id: String) throws { _ = lock.withLock { values.removeValue(forKey: id) } }
 }
 
+/// Credentials whose first read fails (the Keychain not yet open after a
+/// start, say), then reads as stored.
+private final class FlakyCredentials: AgentConnectionCredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: AgentConnectionCredentials]
+    private var failing: Int
+    init(_ values: [String: AgentConnectionCredentials], failing: Int) {
+        self.values = values
+        self.failing = failing
+    }
+    struct Unreadable: Error {}
+    func all() throws -> [String: AgentConnectionCredentials] {
+        try lock.withLock {
+            if failing > 0 {
+                failing -= 1
+                throw Unreadable()
+            }
+            return values
+        }
+    }
+    func save(_ credentials: AgentConnectionCredentials, id: String) throws { lock.withLock { values[id] = credentials } }
+    func remove(id: String) throws { _ = lock.withLock { values.removeValue(forKey: id) } }
+}
+
 /// Whether what a store is for still wants it: allowed until told.
 private final class Allowed: @unchecked Sendable {
     private let lock = NSLock()
@@ -112,5 +136,26 @@ final class KeptServerStoreTests: XCTestCase {
         let admitted = await manager.recheckWaitlisted()
         XCTAssertEqual(admitted, [other.id])
         XCTAssertFalse(manager.isWaitlisted(other.id))
+    }
+
+    /// A read of the stored sign-ins that fails is not an answer about
+    /// them: asked for a kept server's access while the store can't be
+    /// read yet, it is read again, and the server is asked, never taken
+    /// for signed out.
+    func testAKeptServersSignInThatCouldNotBeReadIsReadAgain() async throws {
+        let server = AccessServer()
+        let stored = InMemoryAgentConnectionCredentialStore()
+        let first = AgentConnections(credentials: stored, directory: nil, makeTransport: { _ in ReadyDaemon() })
+        await first.setForeground(false)
+        let kept = try await first.addServer(try AgentOrigin(HappyCloud.server(named: "hello")), signIn: record(), access: access, name: "hello",
+                                             select: false, waitlisted: true)
+
+        let restarted = AgentConnections(credentials: FlakyCredentials(try stored.all(), failing: 2), directory: nil, makeTransport: { _ in ReadyDaemon() })
+        restarted.tokens = OAuthTokenClient(http: server)
+        await restarted.setForeground(false)
+        let read = try await restarted.readAccess(kept.id)
+        XCTAssertEqual(read, .active)
+        let asked = await server.asked
+        XCTAssertEqual(asked, 1)
     }
 }

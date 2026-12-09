@@ -156,6 +156,9 @@ private final class RandomNet: HTTPTransport {
     var move = 0
     /// The run has begun: a server's sign-in waits for the test too.
     var ready = false
+    /// Whether each call reaches the API as it is sent (its result fixed
+    /// then, whatever changes before it comes back) is drawn from this.
+    var seed: UInt64 = 0
 
     init(world: RandomWorld) { self.world = world }
 
@@ -183,6 +186,8 @@ private final class RandomNet: HTTPTransport {
         let call = RandomCall(id: calls.count, request: request, what: what, sentAs: world.sessions[RandomWorld.bearer(request) ?? ""] ?? world.serverTokens[RandomWorld.bearer(request) ?? ""]?.sub, sentAt: move)
         call.continuation = continuation
         calls.append(call)
+        var draw = Seeded(state: seed &+ UInt64(call.id) &* 0x2545_F491_4F6C_DD1D)
+        if draw.chance(50) { execute(call) }
     }
 
     /// The call reaches the API: what it does and answers, now.
@@ -324,6 +329,10 @@ final class CloudFlowRandomTests: XCTestCase {
     /// Every move kind and branch reached, over all seeds.
     private static var coverage: [String: Int] = [:]
     private var drawn: ((CloudFlowRunner<CloudFlowDriver>.Step) -> Void)?
+    /// What reading the store back found wrong with it.
+    private var storeProblems: Set<String> = []
+    /// The name on the form on top before the move.
+    private var typed: (form: UIViewController, name: String)?
     /// The flow went on to sign in to a server during the last move.
     private var enteredThisMove = false
 
@@ -357,6 +366,7 @@ final class CloudFlowRandomTests: XCTestCase {
         reportedCreates = 0
         reportedJoins = []
         storedEver = [:]
+        storeProblems = []
         sessions = []
         world = RandomWorld()
         world.waitlist = ["alex": random.chance(60), "sam": random.chance(50)]
@@ -364,6 +374,7 @@ final class CloudFlowRandomTests: XCTestCase {
         if random.chance(70) { world.servers["acme"] = ["alex": .init(access: random.chance(30) ? "waitlisted" : "active", made: false)] }
         world.servers["globex"] = ["sam": .init(access: "active", made: true)]
         net = RandomNet(world: world)
+        net.seed = seed
         clock = RandomClock()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-random-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -451,6 +462,7 @@ final class CloudFlowRandomTests: XCTestCase {
         for index in 0..<count {
             net.move = index
             let before = observe()
+            typed = form.flatMap { form in field(of: form).map { (form, $0.text ?? "") } }
             enteredThisMove = false
             let kind = await move()
             await settle()
@@ -824,14 +836,33 @@ final class CloudFlowRandomTests: XCTestCase {
     /// credentials, as a restart would find them.
     private func stored() -> (servers: [String: String], waitlisted: Set<String>, active: String?) {
         let file = directory.appendingPathComponent(AgentConnectionStorage.fileName)
-        let registry = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(AgentConnectionStorage.Registry.self, from: $0) }
-        let saved = (try? credentials.all()) ?? [:]
+        // Nothing stored yet is the only reason there may be no file; anything else unreadable is a problem.
+        var registry: AgentConnectionStorage.Registry?
+        if FileManager.default.fileExists(atPath: file.path) {
+            do { registry = try JSONDecoder().decode(AgentConnectionStorage.Registry.self, from: Data(contentsOf: file)) } catch {
+                storeProblems.insert("the registry can't be read back: \(error)")
+            }
+        }
+        var saved: [String: AgentConnectionCredentials] = [:]
+        do { saved = try credentials.all() } catch { storeProblems.insert("the credentials can't be read back: \(error)") }
         var servers: [String: String] = [:]
         var waitlisted: Set<String> = []
+        var members: Set<String> = []
         for connection in registry?.accounts ?? [] {
-            guard let credential = saved[connection.id] else { continue }
-            servers[connection.id] = credential.publicUrl ?? credential.address
+            // Exactly what was stored: every record with its sign-in, and no member twice.
+            guard let credential = saved[connection.id] else {
+                storeProblems.insert("a record with no sign-in: \(connection.id) \(connection.name)")
+                continue
+            }
+            let server = credential.publicUrl ?? credential.address
+            servers[connection.id] = server
             if connection.waitlisted == true { waitlisted.insert(connection.id) }
+            if let member = credential.signIn?.userId, !members.insert("\(server) \(member)").inserted {
+                storeProblems.insert("\(member) stored twice on \(server)")
+            }
+        }
+        for id in saved.keys where registry?.accounts.contains(where: { $0.id == id }) != true {
+            storeProblems.insert("a sign-in with no record: \(id)")
         }
         return (servers, waitlisted, registry?.activeID)
     }
@@ -886,6 +917,16 @@ final class CloudFlowRandomTests: XCTestCase {
             if !again { problems.append("\(name) created as \(call.sentAs ?? "?") on \(kind), not by Create") }
         }
 
+        problems += storeProblems.sorted()
+        storeProblems = []
+
+        // The same account signing in again keeps what the person typed, where they typed it.
+        if kind == "signInAgainUnderInvite" || (kind == "signInElsewhere" && sub(of: before.account) == sub(of: account) && account != nil),
+           let typed, let field = (typed.form as? CloudCreateViewController)?.field.text ?? (typed.form as? CloudWaitlistViewController)?.field.text,
+           field.text ?? "" != typed.name || top !== typed.form {
+            problems.append("the same account signing in again lost the name typed (\(typed.name))")
+        }
+
         // The same account signing in again keeps the flow's screens: nothing starts again.
         if kind == "signInAgainUnderInvite" || (kind == "signInElsewhere" && sub(of: before.account) == sub(of: account) && account != nil),
            !["closed", "entered", "signedOut"].contains(before.screen), Self.name(driver.screen) != before.screen {
@@ -932,6 +973,12 @@ final class CloudFlowRandomTests: XCTestCase {
         if let server = opened, server.kept == nil, before.active != connections.activeID {
             if let sub = sub(of: account), !world.servers(of: sub).contains(server.server.name) {
                 problems.append("\(server.server.name) entered for \(sub), not theirs")
+            }
+        }
+        // The server the flow opened is the one the app is really on, not only the one stored as current.
+        if let server = opened, server.kept == nil {
+            if case .agentConnection(let on) = context.account.state, on.id == connections.activeID {} else {
+                problems.append("\(server.server.name) opened, but the app is on \(context.account.state)")
             }
         }
         if let server = opened, let active = connections.activeID {
@@ -991,9 +1038,9 @@ final class CloudFlowRandomTests: XCTestCase {
         }
         covers = []
         let me = sub(of: CloudScreens.account) ?? "alex"
-        for round in 0..<40 {
-            // The member waiting is let in once their waitlist is on screen (or it has taken long).
-            if case .reserved = driver.screen { admitAll() } else if round > 12 { admitAll() }
+        for round in 0..<30 {
+            // The member waiting is let in once their waitlist is on screen, and not before.
+            if case .reserved = driver.screen { admitAll() }
             for call in net.outstanding { net.deliver(call) }
             await settle()
             if let active = connections.activeID, let server = stored().servers[active],

@@ -484,7 +484,14 @@ enum CloudScreens {
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
         let accounts = context.account
-        let proceed: @MainActor @Sendable () async throws -> Void = { while try !mayAct() { try await Task.sleep(for: .milliseconds(50)) } }
+        // Held under a cover before a call: the person's time, not the limit's.
+        let proceed: @MainActor @Sendable () async throws -> Void = {
+            guard try !mayAct() else { return }
+            let paused = clock?.isRunning == true
+            if paused { clock?.stop() }
+            defer { if paused { clock?.start() } }
+            while try !mayAct() { try await Task.sleep(for: .milliseconds(50)) }
+        }
         let store: @MainActor (ServerSignInFlow.SignedIn) async throws -> (id: String, added: Bool) = store ?? { signedIn in try await inTime(handle) { try await accounts.addServer(signedIn, open: false) } }
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
         try await proceed()

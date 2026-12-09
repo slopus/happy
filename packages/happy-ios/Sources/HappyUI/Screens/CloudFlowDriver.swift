@@ -936,9 +936,15 @@ final class CloudFlowDriver: CloudFlowWork {
         return !covered && !runner.holding
     }
 
-    /// Until work for `ticket`'s answer may act (`mayAct`); a limit that
-    /// passed meanwhile is held, and taken first.
+    /// Until work for `ticket`'s answer may act (`mayAct`). Held under a
+    /// cover before its call, the time is the person's: the limit's clock
+    /// stands still until the work goes on (one limit for one ticket).
     private func writing(for ticket: Model.Ticket) async throws {
+        guard try !mayAct(for: ticket) else { return }
+        let clock = runner.clock(for: ticket)
+        let paused = clock?.isRunning == true
+        if paused { clock?.stop() }
+        defer { if paused { clock?.start() } }
         while try !mayAct(for: ticket) { try await Task.sleep(for: .milliseconds(50)) }
     }
 

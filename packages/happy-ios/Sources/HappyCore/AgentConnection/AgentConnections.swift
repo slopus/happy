@@ -147,7 +147,16 @@ public final class AgentConnections {
     /// (`apply`), never while it is held or after it was dropped.
     public func readAccess(_ id: String) async throws -> CloudServer.Access {
         // Still being restored after a start: not ended, only not read yet.
-        if !loaded { try await restore() }
+        // A read of the stored sign-ins that fails says nothing of them:
+        // it is read again (the effect's limit answers for the wait).
+        var attempt = 0
+        while !loaded {
+            do { try await restore() } catch {
+                attempt += 1
+                guard attempt < 120 else { throw error }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
         guard let credential = credentials[id], credential.signIn != nil, let origin = credential.publicUrl else { throw ServerSignInError.rejected }
         let authorization = authorization(credential, for: id)
         var token = try await authorization.bearer()

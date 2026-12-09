@@ -35,11 +35,13 @@ public struct CloudFlowLimits: Sendable {
     public init() {}
 }
 
-/// The clock of one effect's time limit, which its work stops while it
-/// waits on the person and starts again once they have answered: `enter`
-/// stops it while Create your profile waits for a name, so the person is
-/// never hurried, and starts it again when Continue saves it, so a save
-/// or an upload is never waited for without end.
+/// The clock of one effect's time limit (one limit for one ticket), which
+/// its work stops while it waits on the person and starts again once they
+/// have answered: `enter` stops it while Create your profile waits for a
+/// name, so the person is never hurried, and starts it again when Continue
+/// saves it, so a save or an upload is never waited for without end. Work
+/// held under a cover before it sends a call stops it too: that time is
+/// the person's (`CloudFlowRunner.clock(for:)`).
 @MainActor
 public final class CloudFlowClock {
     /// Stopped: the time the limit has left. Running: nil.
@@ -52,6 +54,9 @@ public final class CloudFlowClock {
     fileprivate var limit: Duration?
 
     public init() {}
+
+    /// Whether the limit's time is passing.
+    public var isRunning: Bool { left == nil }
 
     /// Waiting on the person: the limit's time stands still.
     public func stop() {
@@ -289,19 +294,30 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
     }
     /// Each effect not yet taken, by its ticket.
     private var asking: [Model.Ticket: Once] = [:]
+    private var clocks: [Model.Ticket: CloudFlowClock] = [:]
+
+    /// The clock of `ticket`'s limit while its answer is still to be
+    /// taken: what its work stops while it is held under a cover before
+    /// a call, and starts again as it goes on.
+    public func clock(for ticket: Model.Ticket) -> CloudFlowClock? { clocks[ticket] }
 
     /// The model has taken `ticket`'s answer, or it was dropped: nothing
     /// asks it again.
     private func forget(_ ticket: Model.Ticket) {
+        if let clock = clocks.removeValue(forKey: ticket) {
+            clock.started = nil
+            clock.stopped = nil
+        }
         guard let once = asking.removeValue(forKey: ticket) else { return }
         once.timer?.cancel()
         once.again = nil
     }
 
-    private func answer(_ ticket: Model.Ticket, within limit: Duration?, clock: CloudFlowClock? = nil,
+    private func answer(_ ticket: Model.Ticket, within limit: Duration?, clock: CloudFlowClock = CloudFlowClock(),
                         _ ask: @escaping @MainActor () async -> Work.Answer) {
         let once = Once()
         asking[ticket] = once
+        clocks[ticket] = clock
         let finish: @MainActor (Work.Answer) -> Void = { [weak self] answer in
             guard !once.done else { return }
             once.done = true
@@ -320,12 +336,10 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
                     finish(CloudFlowAnswer(.failed, why: CloudFlowTimedOut()))
                 }
             }
-            if let clock {
-                clock.limit = limit
-                clock.since = .now
-                clock.stopped = { once.timer?.cancel() }
-                clock.started = { time($0) }
-            }
+            clock.limit = limit
+            clock.since = .now
+            clock.stopped = { once.timer?.cancel() }
+            clock.started = { time($0) }
             time(limit)
         }
         Task { @MainActor in finish(await ask()) }

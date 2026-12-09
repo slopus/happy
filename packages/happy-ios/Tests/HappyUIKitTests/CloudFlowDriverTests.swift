@@ -1302,9 +1302,11 @@ final class CloudFlowDriverTests: XCTestCase {
 
     /// A write made for an answer is the last thing before it: the keep
     /// found its screen covered as it was about to store the server, and
-    /// waited; its limit passed meanwhile. Once uncovered the limit is
-    /// taken first, and the server is never stored for an answer nobody
-    /// waits for.
+    /// waited, longer than its limit. That time was the person's (one
+    /// limit for one ticket): nothing is stored while covered, and once
+    /// the cover goes the server is stored and the waitlist shows. Put
+    /// away while covered instead, the answer is nobody's, and nothing is
+    /// ever stored for it.
     func testAKeepWritesNothingOnceItsAnswerIsNoLongerAwaited() async throws {
         await lists([], waitlist: true)
         await serves("hello", "waitlisted")
@@ -1328,10 +1330,26 @@ final class CloudFlowDriverTests: XCTestCase {
         guard case .keeping = driver.screen else { return XCTFail("taken under the invite: \(driver.screen)") }
         XCTAssertTrue(connections.accounts.isEmpty, "stored under the invite")
 
+        // The cover goes: the work goes on, inside its limit still.
         await back()
-        _ = try await on(CloudConnectingViewController.self, "the limit taken")
+        await settle("kept") { if case .reserved = driver.screen { true } else { false } }
+        XCTAssertEqual(connections.waitlisted.count, 1, "not stored once the cover went")
+
+        // Again, and this time the flow is put away while covered.
+        driver.offScreen()
+        navigation.popToRootViewController(animated: false)
+        let id = try XCTUnwrap(connections.waitlisted.first?.id)
+        Session.forget(id)
+        try await connections.remove(id)
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("hello", in: list).tapped()
+        await settle("covered again") { navigation.topViewController is CloudInviteViewController }
+        guard case .keeping = driver.screen else { return XCTFail("\(driver.screen)") }
+        driver.offScreen()
+        try? await Task.sleep(for: .milliseconds(800))
+        await back()
         await quiet()
-        guard case .failed = driver.screen else { return XCTFail("\(driver.screen)") }
         XCTAssertTrue(connections.accounts.isEmpty, "stored for an answer nobody waits for")
     }
 
@@ -1982,6 +2000,24 @@ final class CloudFlowDriverTests: XCTestCase {
         let sent = await bearers("POST /v1/servers/acme/token")
         XCTAssertEqual(sent, ["Bearer \(old)", "Bearer \(new)"])
         XCTAssertTrue(CloudScreens.account === again, "the old session's end signed the new one out")
+    }
+
+    /// Once the same account has signed in again, the name the person
+    /// typed is still there, on the same form, and the account stays.
+    func testTheNameTypedStaysWhenTheSameAccountSignsInAgain() async throws {
+        let (first, _) = session("alex", 1)
+        account = first
+        await lists([])
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        create.field.text.text = "happy"
+        create.edited()
+        let (again, _) = session("alex", 2)
+        CloudScreens.account = again
+        await quiet()
+        XCTAssertTrue(top === create, "the form was replaced: \(stack)")
+        XCTAssertEqual(create.field.text.text, "happy")
+        guard case .naming = driver.screen else { return XCTFail("\(driver.screen)") }
     }
 
     // MARK: Desktop's review, on this phone
