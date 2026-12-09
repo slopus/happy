@@ -48,6 +48,10 @@ final class CloudServerAccessViewController: CloudStageViewController {
     private var polling: Task<Void, Never>?
     /// Between asks while the screen is up.
     static var pollInterval: Duration = .seconds(15)
+    /// The session an ask went out under was found ended.
+    struct Ended: Error {
+        let session: CloudAccount
+    }
 
     init(context: AppContext, access: CloudServer.Access, check: @escaping () async throws -> CloudServer.Access,
          answered: @escaping (CloudServerAccessViewController, CloudServer.Access) -> Void,
@@ -71,7 +75,11 @@ final class CloudServerAccessViewController: CloudStageViewController {
     static func replace(_ step: UIViewController, context: AppContext, account: CloudAccount, unavailable: CloudScreens.Unavailable) {
         let server = unavailable.server
         let screen = CloudServerAccessViewController(context: context, access: unavailable.access, check: {
-            try await account.admission(to: server).access
+            // The same account signed in again since: asked under its new session.
+            let session = CloudScreens.session(for: account)
+            do { return try await session.admission(to: server).access } catch CloudAccountError.signInRequired {
+                throw Ended(session: session)
+            }
         }, answered: { screen, access in
             guard access != .active else { return CloudConnectingViewController.replace(screen, context: context, account: account, server: server) }
             replace(screen, context: context, account: account, unavailable: .init(access: access, server: server))
@@ -135,8 +143,8 @@ final class CloudServerAccessViewController: CloudStageViewController {
             polling?.cancel()
             polling = nil
             answered(self, now)
-        } catch CloudAccountError.signInRequired {
-            CloudScreens.signedOut(context: context, from: self)
+        } catch let ended as Ended {
+            CloudScreens.signedOut(context: context, from: self, under: ended.session)
         } catch {}
     }
 }

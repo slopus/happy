@@ -847,4 +847,57 @@ final class CloudFlowRunnerTests: XCTestCase {
         XCTAssertEqual(bench.screen, .failed(listed, "one"), "a save that never answers held Connecting for good")
         XCTAssertTrue(bench.steps.last?.why is CloudFlowTimedOut)
     }
+
+    /// The same account signed in again (`renewed`): an `expired` held
+    /// from before is not given but asked again, in the same effect; what
+    /// it then answers is taken. An ended session held is dropped; other
+    /// answers held stay, in order.
+    func testRenewedAsksAgainWhatTheOldSessionWasRefused() async {
+        let bench = Bench()
+        var covered = false
+        bench.runner.covered = { covered }
+        await bench.signIn()
+        let listed = home(["one"], waitlist: false)
+        await bench.answer(.load, .home(listed))
+        await bench.tap(.serverTapped("one"))
+        covered = true
+        XCTAssertTrue(bench.cloud.answer(.ask("one"), .expired))
+        await bench.until { bench.runner.holding }
+        bench.runner.send(.sessionEnded)
+        XCTAssertTrue(bench.runner.holding)
+
+        bench.runner.renewed()
+        await bench.until { bench.cloud.waiting.contains(.ask("one")) }
+        XCTAssertEqual(bench.cloud.asked.filter { $0 == .ask("one") }.count, 2, "not asked again")
+        XCTAssertFalse(bench.runner.holding, "the old session's refusals still held")
+        XCTAssertTrue(bench.cloud.answer(.ask("one"), .admitted(.active, "p")))
+        await bench.until { bench.runner.holding }
+        XCTAssertEqual(bench.screen, .connecting(listed, "one", 1), "taken under the cover")
+        covered = false
+        bench.runner.release()
+        XCTAssertEqual(bench.screen, .entering(listed, "one", 2))
+        XCTAssertEqual(bench.cloud.did, [], "signed out by the old session's expired")
+    }
+
+    /// An `expired` held from before the same account signed in again,
+    /// whose limit has passed meanwhile, can't be asked again within it:
+    /// `failed`, never `expired`.
+    func testRenewedPastTheLimitIsFailedNeverExpired() async {
+        let bench = Bench()
+        bench.runner.limits.load = .milliseconds(40)
+        var covered = false
+        bench.runner.covered = { covered }
+        await bench.signIn()
+        covered = true
+        XCTAssertTrue(bench.cloud.answer(.load, .expired))
+        await bench.until { bench.runner.holding }
+        try? await Task.sleep(for: .milliseconds(120))
+
+        bench.runner.renewed()
+        XCTAssertEqual(bench.cloud.asked.filter { $0 == .load }.count, 1, "asked again past its limit")
+        covered = false
+        bench.runner.release()
+        XCTAssertEqual(bench.screen, .loadFailed)
+        XCTAssertEqual(bench.cloud.did, [])
+    }
 }

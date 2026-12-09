@@ -13,8 +13,11 @@ private actor FlowCloud: HTTPTransport {
     private var answers: [String: (Int, String)] = [:]
     private var held: Set<String> = []
     private var waiting: [String: [CheckedContinuation<Void, Never>]] = [:]
+    /// Sessions the API has let go: a request under one is refused as it reaches it.
+    private var ended: Set<String> = []
 
     func answer(_ request: String, _ status: Int, _ body: String) { answers[request] = (status, body) }
+    func end(_ token: String) { ended.insert(token) }
     func hold(_ request: String) { held.insert(request) }
     func release(_ request: String) {
         held.remove(request)
@@ -31,6 +34,10 @@ private actor FlowCloud: HTTPTransport {
         // What it answers is what the API said when it was asked, however late it arrives.
         let (status, body) = answers["\(request.method) \(request.url.absoluteString)"] ?? answers[path] ?? (404, #"{"code":"not_found","error":"Not found."}"#)
         if held.contains(path) { await withCheckedContinuation { waiting[path, default: []].append($0) } }
+        // A held request reaches the API as it is let go: a session ended meanwhile is refused then.
+        if let bearer = request.headers["Authorization"], ended.contains(String(bearer.dropFirst("Bearer ".count))) {
+            return HTTPResponse(status: 401, body: Data(#"{"code":"unauthorized","error":"Sign in."}"#.utf8))
+        }
         return HTTPResponse(status: status, body: Data(body.utf8))
     }
 }
@@ -1744,6 +1751,320 @@ final class CloudFlowDriverTests: XCTestCase {
         await settle("B's sign-in kept beside A's") { connections.accounts.count == 2 }
         await settle("B's join reported") { reportedJoins.count == 1 }
         XCTAssertEqual(reportedCreates, [true])
+    }
+
+    // MARK: The same account signing in again
+
+    /// A session of the account `sub`, as the API issues one: its token names the account.
+    private func session(_ sub: String, _ n: Int) -> (CloudAccount, String) {
+        func encode(_ object: [String: Any]) -> String {
+            try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        }
+        let token = encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": HappyCloud.api + "/", "sub": sub, "n": n]) + ".c2ln"
+        return (CloudAccount.preview(token: token, http: cloud), token)
+    }
+
+    private func bearers(_ request: String) async -> [String?] {
+        await cloud.requests.filter { "\($0.method) \($0.url.path)" == request }.map { $0.headers["Authorization"] }
+    }
+
+    /// A list read again answered under an invite, and before it was
+    /// taken the same account signed in again (its session's own `sub`).
+    /// The screens stay, what was held stays and is taken once the
+    /// invite goes, and nothing is read again for it.
+    func testTheSameAccountSigningInAgainKeepsItsScreensAndWhatWasHeld() async throws {
+        let (first, _) = session("alex", 1)
+        account = first
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await lists(["acme", "globex"])
+        await cloud.hold("GET /v1/servers")
+        foreground()
+        await settle("read again") { await cloud.count("GET /v1/servers") == 2 }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await cloud.release("GET /v1/servers")
+        await settle("the list held") { driver.runner.holding }
+
+        let (again, _) = session("alex", 2)
+        CloudScreens.account = again
+        XCTAssertTrue(driver.runner.holding, "what was held for the account was dropped")
+        XCTAssertTrue(navigation.viewControllers.contains(list), "the account's screens were replaced: \(stack)")
+        await quiet()
+        let reads = await cloud.count("GET /v1/servers")
+        XCTAssertEqual(reads, 2, "read again for the same account")
+        // The invite put away: what was held is taken. (The list read again as it shows is held.)
+        await cloud.hold("GET /v1/servers")
+        await back()
+        _ = try await row("globex", in: list)
+        XCTAssertTrue(top === list)
+        XCTAssertTrue(CloudScreens.account === again)
+        await cloud.release("GET /v1/servers")
+    }
+
+    /// A create sent under the old session reaches the API after the
+    /// same account signed in again, and is refused for its session: it
+    /// is asked again under the new one, in the same effect, and the
+    /// server is made, connected and opened. Never `expired`, never
+    /// signed out.
+    func testACallTheOldSessionWasRefusedIsAskedAgainUnderTheNewOne() async throws {
+        let (first, old) = session("alex", 1)
+        account = first
+        await lists([])
+        await serves("happy", "active")
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        await cloud.hold("POST /v1/servers")
+        create.field.text.text = "happy"
+        create.primary.tapped()
+        await settle("sent") { await cloud.count("POST /v1/servers") == 1 }
+
+        let (again, new) = session("alex", 2)
+        CloudScreens.account = again
+        await cloud.end(old)
+        await lists(["happy"])
+        await cloud.release("POST /v1/servers")
+        await settle("the server open") { connections.activeID != nil }
+        let sent = await bearers("POST /v1/servers")
+        XCTAssertEqual(sent, ["Bearer \(old)", "Bearer \(new)"], "asked again under the new session, once")
+        XCTAssertTrue(CloudScreens.account === again, "signed out")
+        XCTAssertEqual(reportedCreates, [true])
+    }
+
+    /// The old session's `expired`, held under an invite from before the
+    /// same account signed in again, is not given: the read is asked
+    /// again under the new session, and the account stays signed in.
+    func testAnExpiredHeldFromBeforeTheSameAccountsSignInIsAskedAgain() async throws {
+        let (first, old) = session("alex", 1)
+        account = first
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await cloud.end(old)
+        await cloud.hold("GET /v1/servers")
+        foreground()
+        await settle("read again") { await cloud.count("GET /v1/servers") == 2 }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await lists(["acme", "globex"])
+        await cloud.release("GET /v1/servers")
+        await settle("the old session's expired held") { driver.runner.holding }
+
+        let (again, new) = session("alex", 2)
+        CloudScreens.account = again
+        await settle("asked again") { await cloud.count("GET /v1/servers") == 3 }
+        let sent = await bearers("GET /v1/servers")
+        XCTAssertEqual(sent.last, "Bearer \(new)")
+        // The list read again as it shows waits: what shows is the read asked again.
+        await cloud.hold("GET /v1/servers")
+        await back()
+        _ = try await row("globex", in: list)
+        XCTAssertTrue(CloudScreens.account === again, "the old session's expired signed the account out")
+        XCTAssertTrue(isList(driver.screen), "\(driver.screen)")
+        await cloud.release("GET /v1/servers")
+    }
+
+    /// An `expired` held from before the same account signed in again,
+    /// whose limit has passed meanwhile, can't be asked again within it:
+    /// it is `failed`, never `expired`. The list stays as it was, signed in.
+    func testAHeldExpiredThatCannotBeAskedAgainIsFailedNeverExpired() async throws {
+        driver.runner.limits.load = .milliseconds(300)
+        let (first, old) = session("alex", 1)
+        account = first
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await cloud.end(old)
+        await cloud.hold("GET /v1/servers")
+        foreground()
+        await settle("read again") { await cloud.count("GET /v1/servers") == 2 }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await cloud.release("GET /v1/servers")
+        await settle("the old session's expired held") { driver.runner.holding }
+        try? await Task.sleep(for: .milliseconds(500))
+
+        let (again, _) = session("alex", 2)
+        CloudScreens.account = again
+        await quiet()
+        let reads = await cloud.count("GET /v1/servers")
+        XCTAssertEqual(reads, 2, "asked again past its limit")
+        await back()
+        await quiet()
+        XCTAssertTrue(CloudScreens.account === again, "signed out by the old session's expired")
+        XCTAssertTrue(isList(driver.screen), "\(driver.screen)")
+        XCTAssertTrue(top === list)
+    }
+
+    /// Desktop's bug: a create outstanding for A was sent again after B
+    /// signed in. Another account's sign-in (another `sub`) is another
+    /// account: A's create, refused, is never asked again; the flow
+    /// starts again for B, and nothing is made for B.
+    func testAnotherAccountsSignInNeverAsksTheOldAccountsCallAgain() async throws {
+        let (first, old) = session("alex", 1)
+        account = first
+        await lists([])
+        await serves("happy", "active")
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        await cloud.hold("POST /v1/servers")
+        create.field.text.text = "happy"
+        create.primary.tapped()
+        await settle("sent") { await cloud.count("POST /v1/servers") == 1 }
+
+        await lists(["globex"])
+        let (sam, _) = session("sam", 1)
+        CloudScreens.account = sam
+        await cloud.end(old)
+        await cloud.release("POST /v1/servers")
+        let theirs = try await on(CloudServersViewController.self)
+        _ = try await row("globex", in: theirs)
+        await quiet()
+        let made = await cloud.count("POST /v1/servers")
+        XCTAssertEqual(made, 1, "A's create was sent again as B")
+        XCTAssertTrue(CloudScreens.account === sam)
+        XCTAssertNil(connections.activeID)
+        XCTAssertEqual(reportedCreates, [], "A's create was reported")
+    }
+
+    /// Back from the list after the same account signed in again signs
+    /// out the session the flow now acts as: the new one.
+    func testBackAfterTheSameAccountSignedInAgainSignsItOut() async throws {
+        let (first, _) = session("alex", 1)
+        account = first
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        let (again, _) = session("alex", 2)
+        CloudScreens.account = again
+        account = nil
+        await back()
+        XCTAssertNil(CloudScreens.account, "Back left the account signed in")
+        guard case .closed = driver.screen else { return XCTFail("\(driver.screen)") }
+    }
+
+    /// An invite's Connecting asked a token under the old session, which
+    /// the API refused once the same account had signed in again: asked
+    /// again under the new session, the server is entered, and nobody is
+    /// signed out.
+    func testAnInvitesConnectingAsksAgainUnderTheSameAccountsNewSession() async throws {
+        let (first, old) = session("alex", 1)
+        account = first
+        await lists(["globex"])
+        await serves("acme", "active")
+        await cloud.answer("POST /v1/invites/preview", 200, #"{"server":{"name":"acme","displayName":null,"image":null},"inviter":{"name":null,"image":null},"roleName":"Member","expiresAt":null}"#)
+        await cloud.answer("POST /v1/invites/accept", 200, #"{"server":\#(server("acme"))}"#)
+        let cloud = cloud, daemon = daemon
+        CloudScreens.inviteHTTP = cloud
+        CloudScreens.inviteFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        addTeardownBlock { @MainActor in
+            CloudScreens.inviteHTTP = NoRedirectURLSessionTransport()
+            CloudScreens.inviteFlow = { try ServerSignInFlow.cloud($0) }
+        }
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("globex", in: list)
+        list.openInvite(.invite(Self.invite))
+        let invite = try await on(CloudInviteViewController.self)
+        await settle("Join offered") { if case .offered = invite.phase { true } else { false } }
+        await cloud.hold("POST /v1/servers/acme/token")
+        invite.primary.tapped()
+        await settle("the token asked") { await cloud.count("POST /v1/servers/acme/token") == 1 }
+
+        let (again, new) = session("alex", 2)
+        CloudScreens.account = again
+        await cloud.end(old)
+        await cloud.release("POST /v1/servers/acme/token")
+        await settle("acme open") { connections.activeID != nil }
+        let sent = await bearers("POST /v1/servers/acme/token")
+        XCTAssertEqual(sent, ["Bearer \(old)", "Bearer \(new)"])
+        XCTAssertTrue(CloudScreens.account === again, "the old session's end signed the new one out")
+    }
+
+    // MARK: Desktop's review, on this phone
+
+    /// Desktop's bug: a load answered in time while covered came back as
+    /// a timeout once the cover outlasted its limit. An answer that came
+    /// in time has answered: the list is the one read.
+    func testAnAnswerThatCameInTimeIsTakenThoughItsCoverOutlastedTheLimit() async throws {
+        driver.runner.limits.load = .milliseconds(300)
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await lists(["acme", "globex"])
+        await cloud.hold("GET /v1/servers")
+        foreground()
+        await settle("read again") { await cloud.count("GET /v1/servers") == 2 }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await cloud.release("GET /v1/servers")
+        await settle("the read held") { driver.runner.holding }
+        try? await Task.sleep(for: .milliseconds(900))
+        // The list read again as it shows waits: what shows is the answer held.
+        await cloud.hold("GET /v1/servers")
+        await back()
+        _ = try await row("globex", in: list)
+        XCTAssertTrue(isList(driver.screen), "\(driver.screen)")
+        await cloud.release("GET /v1/servers")
+    }
+
+    /// Desktop's bug: following a server's link dismissed a failed flow,
+    /// and the dismissal's clean-up removed the server's saved sign-in.
+    /// Here the flow put away over a failed connect, and the server
+    /// switched to in the same call stack, leaves its sign-in as it was:
+    /// it opens.
+    func testFollowingAServersLinkOverAFailedFlowKeepsItsSignIn() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        open()
+        var list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        await settle("acme open") { connections.activeID != nil }
+        let id = try XCTUnwrap(connections.activeID)
+        let credential = connections.credential(for: id)
+        XCTAssertNotNil(credential)
+
+        // Again, and this time the server can't be asked: Try Again.
+        navigation.popToRootViewController(animated: false)
+        open()
+        list = try await on(CloudServersViewController.self)
+        await cloud.answer("GET \(origin("acme"))/v0/server/access", 500, "{}")
+        try await row("acme", in: list).tapped()
+        await settle("failed") { if case .failed = driver.screen { true } else { false } }
+
+        // The server's link: the flow put away and the server opened, at once.
+        driver.leaving(navigation)
+        navigation.popToRootViewController(animated: false)
+        try await context.account.switchAccount(to: id)
+        await quiet()
+        XCTAssertEqual(connections.activeID, id)
+        XCTAssertEqual(connections.credential(for: id), credential, "the dismissal changed the server's sign-in")
+        XCTAssertTrue(connections.accounts.contains { $0.id == id })
+    }
+
+    /// Desktop's bug: a sign-in that failed, then succeeded from
+    /// elsewhere, stayed shown as failed. The flow's welcome said its
+    /// sign-in failed; a welcome over an invite over it signs the
+    /// account in: once they are put away the flow shows the list it read,
+    /// never the failed welcome.
+    func testASignInThatFailedThenSucceededElsewhereShowsTheList() async throws {
+        await lists(["acme"])
+        open(signedIn: false)
+        let welcome = try await on(CloudWelcomeViewController.self)
+        welcome.warn(Strings.HappyCloud.failure(CloudAccountError.invalidResponse))
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        let over = CloudWelcomeViewController(context: context)
+        navigation.pushViewController(over, animated: false)
+        let signIn = Task { await CloudScreens.signedIn(account, method: .email, context: context, from: over) }
+        await settle("read") { await cloud.count("GET /v1/servers") == 1 }
+        navigation.popToViewController(navigation.viewControllers.first { driver.shows($0) } ?? start, animated: false)
+        await signIn.value
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        XCTAssertFalse(navigation.viewControllers.contains(welcome), "the failed welcome stayed: \(stack)")
     }
 }
 

@@ -137,7 +137,8 @@ public protocol CloudFlowWork: AnyObject {
 /// and ticks are held, and given to the model in the order they came once
 /// its screen is on top again (`release`); `dismissed` drops them. So
 /// nothing moves, saves or opens under or over what the person is
-/// looking at.
+/// looking at. The same account signing in again keeps what was held, but
+/// asks again what its old session was refused (`renewed`).
 @MainActor
 public final class CloudFlowRunner<Work: CloudFlowWork> {
     public typealias Model = Work.Model
@@ -197,10 +198,36 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
                 return
             }
         // Off screen: what was held is nobody's.
-        case .dismissed: held = []
+        case .dismissed:
+            for case (.answer(let ticket, _), _) in held { forget(ticket) }
+            held = []
         default: break
         }
         take(event, why: why)
+    }
+
+    /// The same account signed in again: what was held for it stays, and
+    /// only the old session's refusals go. An `expired` held from before
+    /// is not given but asked again, inside its effect's limit; one that
+    /// can't be (its work gone, its limit passed) is `failed`, never
+    /// `expired`. An ended session held is the old one's, and dropped.
+    public func renewed() {
+        let before = held
+        held = []
+        for (event, why) in before {
+            switch event {
+            case .sessionEnded: continue
+            case .answer(let ticket, .expired):
+                guard let effect = asking[ticket], !effect.ranOut, work != nil else {
+                    held.append((.answer(ticket, .failed), why))
+                    continue
+                }
+                effect.done = false
+                effect.again?()
+            default: held.append((event, why))
+            }
+        }
+        release()
     }
 
     /// The flow's screen is on top again: what was held is given to the
@@ -220,6 +247,7 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
         defer { stepping = false }
         while !waiting.isEmpty {
             let (event, why) = waiting.removeFirst()
+            if case .answer(let ticket, _) = event { forget(ticket) }
             let before = flow
             let (after, effects) = Model.step(before, event)
             if case .answer(let ticket, let result) = event, before.screen.waits == ticket { onAccepted?(ticket, result, why) }
@@ -248,21 +276,39 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
         }
     }
 
-    /// The first of two, once: the work's answer, or the limit's.
+    /// The first of two, once: the work's answer, or the limit's. An
+    /// `expired` leaves the limit running until it is taken: held, it may
+    /// be asked again (`renewed`) within it.
     private final class Once {
         var done = false
         var timer: Task<Void, Never>?
+        /// The limit passed after the work had answered.
+        var ranOut = false
+        /// The work asked again.
+        var again: (() -> Void)?
+    }
+    /// Each effect not yet taken, by its ticket.
+    private var asking: [Model.Ticket: Once] = [:]
+
+    /// The model has taken `ticket`'s answer, or it was dropped: nothing
+    /// asks it again.
+    private func forget(_ ticket: Model.Ticket) {
+        guard let once = asking.removeValue(forKey: ticket) else { return }
+        once.timer?.cancel()
+        once.again = nil
     }
 
     private func answer(_ ticket: Model.Ticket, within limit: Duration?, clock: CloudFlowClock? = nil,
                         _ ask: @escaping @MainActor () async -> Work.Answer) {
         let once = Once()
+        asking[ticket] = once
         let finish: @MainActor (Work.Answer) -> Void = { [weak self] answer in
             guard !once.done else { return }
             once.done = true
-            once.timer?.cancel()
+            if answer.result != .expired { once.timer?.cancel() }
             self?.send(.answer(ticket, answer.result), why: answer.why)
         }
+        once.again = { Task { @MainActor in finish(await ask()) } }
         if let limit {
             let sleep = sleep
             let time = { (limit: Duration) in
@@ -270,6 +316,7 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
                 once.timer = Task { @MainActor in
                     await sleep(limit)
                     guard !Task.isCancelled else { return }
+                    if once.done { once.ranOut = true }
                     finish(CloudFlowAnswer(.failed, why: CloudFlowTimedOut()))
                 }
             }

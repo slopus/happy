@@ -71,14 +71,29 @@ enum CloudScreens {
     /// (signed out, Back, another sign-in) is revoked at the API. Whoever
     /// it is changing ends any consent to join an invite (`pendingJoin`):
     /// that was given for the sign-in then under way. The flow hears of
-    /// every change (`CloudFlowDriver.accountChanged`).
+    /// every change (`CloudFlowDriver.accountChanged`). The same account
+    /// signing in again, told by the sessions' own identity
+    /// (`CloudAccount.isSameAccount`), is not another account: its screens
+    /// stay, and only the old session's refusals go
+    /// (`CloudFlowDriver.signedInAgain`).
     static var account: CloudAccount? {
         didSet {
             guard oldValue !== account else { return }
             pendingJoin = nil
             if let oldValue { Task { await oldValue.signOut() } }
-            current?.accountChanged()
+            if let oldValue, let account, account.isSameAccount(as: oldValue) {
+                current?.signedInAgain(replacing: oldValue)
+            } else {
+                current?.accountChanged()
+            }
         }
+    }
+
+    /// The session to ask under for what `account` began: the one now
+    /// held where it is the same account signed in again, else `account`.
+    static func session(for account: CloudAccount) -> CloudAccount {
+        guard let now = self.account, now !== account, now.isSameAccount(as: account) else { return account }
+        return now
     }
     /// The name Apple gave this sign-in, which it gives only the first
     /// time: what "What's your name?" offers. In memory only.
@@ -211,10 +226,13 @@ enum CloudScreens {
     /// The account's session was found ended by a step outside the model
     /// (an invite's Connecting, a server's access screen): the welcome,
     /// which says so over Continue, in the flow's place. Heard by a step
-    /// the person has left, it signs nobody out under the screen they are
-    /// on now.
-    static func signedOut(context: AppContext, from controller: UIViewController) {
+    /// the person has left, or for a session another has replaced, it
+    /// signs nobody out under the screen they are on now.
+    static func signedOut(context: AppContext, from controller: UIViewController, under ended: CloudAccount) {
         guard isCurrent(controller) else { return }
+        // Another session since (the same account's, or another's): this
+        // one's end signs nobody out.
+        guard ended === account else { return }
         Analytics.shared.cloudSignInOffered(again: true)
         driver(for: context).sessionEnded(noticedOn: controller)
     }
@@ -2594,14 +2612,25 @@ final class CloudConnectingViewController: CloudStageViewController {
     /// step (the flow closed, another link in its place) what comes back
     /// shows nothing and ends nothing.
     private func connect() async {
-        guard let account else { return }
+        guard let first = account else { return }
         // Back to the list where there is one; without, Back signs out.
         show(problem: nil, offersBack: !signsOutOnBack)
+        // Refused because the same account signed in again meanwhile:
+        // asked again under the new session.
+        var account = CloudScreens.session(for: first)
         do {
-            let (id, added) = try await CloudScreens.join(server, account: account, context: context, on: self, makeFlow: makeFlow)
+            let (id, added): (String, Bool)
+            while true {
+                do {
+                    (id, added) = try await CloudScreens.join(server, account: account, context: context, on: self, makeFlow: makeFlow)
+                    break
+                } catch CloudAccountError.signInRequired where CloudScreens.session(for: account) !== account {
+                    account = CloudScreens.session(for: account)
+                }
+            }
             if added { Analytics.shared.cloudServerJoined(connection: id, invite: true) }
         } catch CloudAccountError.signInRequired {
-            CloudScreens.signedOut(context: context, from: self)
+            CloudScreens.signedOut(context: context, from: self, under: account)
         } catch let unavailable as CloudScreens.Unavailable {
             guard CloudScreens.isCurrent(self) else { return }
             CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)

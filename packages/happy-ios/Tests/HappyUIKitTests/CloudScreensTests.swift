@@ -716,7 +716,7 @@ final class CloudScreensTests: XCTestCase {
         await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
         let servers = try XCTUnwrap(navigation.topViewController as? CloudServersViewController)
         XCTAssertFalse(navigation.viewControllers.contains(welcome))
-        CloudScreens.signedOut(context: context(), from: servers)
+        CloudScreens.signedOut(context: context(), from: servers, under: try XCTUnwrap(CloudScreens.account))
         await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
         let again = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
         XCTAssertNotIdentical(again, welcome)

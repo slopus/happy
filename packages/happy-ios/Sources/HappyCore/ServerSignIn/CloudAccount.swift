@@ -124,6 +124,9 @@ public actor CloudAccount {
     private var grant: OAuthGrant
     /// When the session's refresh token runs out, at the latest.
     public nonisolated let expiresAt: Date
+    /// Who the session is: its token's `sub`, the account's id at the API.
+    /// Nil when its token doesn't say (a preview's).
+    public nonisolated let subject: String?
     private let http: any HTTPTransport
     private let tokens: OAuthTokenClient
     private let now: @Sendable () -> Date
@@ -131,6 +134,7 @@ public actor CloudAccount {
     init(access: OAuthAccess, grant: OAuthGrant, http: any HTTPTransport, now: @escaping @Sendable () -> Date) {
         self.access = access
         self.grant = grant
+        subject = AccountSession.subject(ofToken: access.token)
         expiresAt = now().addingTimeInterval(grant.refreshToken == nil ? (access.expiresAt ?? now()).timeIntervalSince(now()) : Self.lifetime)
         self.http = http
         tokens = OAuthTokenClient(http: http, now: now)
@@ -140,6 +144,13 @@ public actor CloudAccount {
     /// Whether the session is still worth using, with a minute to spare
     /// for the call about to use it.
     public nonisolated func isLive(at date: Date = Date()) -> Bool { expiresAt.timeIntervalSince(date) > 60 }
+
+    /// Whether `other` is a session of the same account, told by the
+    /// sessions' own identity (`subject`), never by an email typed. One
+    /// that can't be told is another account.
+    public nonisolated func isSameAccount(as other: CloudAccount) -> Bool {
+        subject != nil && subject == other.subject
+    }
 
     /// Exchanges the browser's redirect for an identity token, and that for
     /// the account's session.

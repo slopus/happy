@@ -211,6 +211,17 @@ final class CloudFlowDriver: CloudFlowWork {
         arrange()
     }
 
+    /// The same account signed in again in `old`'s place (told by the
+    /// sessions' own identity, `CloudScreens.account`): not another
+    /// account. Its screens stay, and what was held for it stays; only the
+    /// old session's refusals go (`CloudFlowRunner.renewed`). Calls still
+    /// out under the old session that it refuses are asked again under the
+    /// new one, inside the same effect (`session`).
+    func signedInAgain(replacing old: CloudAccount) {
+        if acting === old { acting = CloudScreens.account }
+        runner.renewed()
+    }
+
     /// A sign-in finished on `controller` and the account is held: the
     /// list is read while the sign-in still spins there, and this returns
     /// once it has been (or couldn't be). On a welcome that isn't the
@@ -244,7 +255,9 @@ final class CloudFlowDriver: CloudFlowWork {
     func sessionEnded(noticedOn controller: UIViewController) {
         saysExpired = true
         defer { saysExpired = false }
-        signOut()
+        signingOut = true
+        CloudScreens.account = nil
+        signingOut = false
         begin(inPlaceOf: controller)
     }
 
@@ -263,6 +276,10 @@ final class CloudFlowDriver: CloudFlowWork {
     private var label: (ticket: Model.Ticket, method: CloudLastSignIn.Method?)?
     private var loaded: [CheckedContinuation<Void, Never>] = []
     private var signingOut = false
+    /// The session the flow acts as: the one its list was read under, or
+    /// the same account's next (`signedInAgain`). Only it is signed out
+    /// by the flow (`signOut`).
+    private weak var acting: CloudAccount?
     private var saysExpired = false
     /// The account changed under the flow's screens: it is starting again
     /// in their place (`accountChanged`).
@@ -286,6 +303,8 @@ final class CloudFlowDriver: CloudFlowWork {
         }
         // A create takes the picture its form had as it was sent, whatever
         // is on screen when it answers.
+        // A list read is under the session held as it is asked.
+        for case .load in step.effects { acting = CloudScreens.account }
         for case .create(_, let ticket) in step.effects {
             creations[ticket] = Creation(picture: (shown.last as? CloudCreateViewController)?.picture.captured(), asked: Date())
         }
@@ -785,11 +804,28 @@ final class CloudFlowDriver: CloudFlowWork {
 
     // MARK: The effects (`CloudFlowWork`)
 
+    /// `call` under the account's session. Refused because that session
+    /// was replaced by the same account's next (`signedInAgain`), it is
+    /// asked again under the new one: a refused call made nothing, a
+    /// create included. Refused by the session still held, or after
+    /// another account's sign-in, it is `signInRequired`.
+    private func session<T>(_ call: (CloudAccount) async throws -> T) async throws -> T {
+        guard var account = CloudScreens.account else { throw CloudAccountError.signInRequired }
+        while true {
+            do {
+                return try await call(account)
+            } catch CloudAccountError.signInRequired {
+                let now = CloudScreens.session(for: account)
+                guard now !== account else { throw CloudAccountError.signInRequired }
+                account = now
+            }
+        }
+    }
+
     func load() async -> Answer {
         if let loads { return await loads() }
-        guard let account = CloudScreens.account else { return CloudFlowAnswer(.expired) }
         do {
-            let home = try await account.home()
+            let home = try await session { try await $0.home() }
             // A server whose name the app can't make an address of isn't one it can open.
             let servers = home.servers.filter { $0.origin != nil }.map { CloudFlowServer($0) }
             return CloudFlowAnswer(.home(Model.Home(waitlist: home.serverWaitlist, servers: servers, account: home.account)))
@@ -813,9 +849,8 @@ final class CloudFlowDriver: CloudFlowWork {
 
     func create(_ name: String, ticket: Model.Ticket) async -> Answer {
         if let creates { return await creates(name) }
-        guard let account = CloudScreens.account else { return CloudFlowAnswer(.expired) }
         do {
-            return CloudFlowAnswer(.created(CloudFlowServer(try await account.create(name))))
+            return CloudFlowAnswer(.created(CloudFlowServer(try await session { try await $0.create(name) })))
         } catch CloudAccountError.signInRequired {
             return CloudFlowAnswer(.expired)
         } catch {
@@ -844,9 +879,8 @@ final class CloudFlowDriver: CloudFlowWork {
                 return CloudFlowAnswer(.failed, why: error)
             }
         }
-        guard let account = CloudScreens.account else { return CloudFlowAnswer(.expired) }
         do {
-            let admission = try await account.admission(to: server.server)
+            let admission = try await session { try await $0.admission(to: server.server) }
             return CloudFlowAnswer(.admitted(admission.access, .token(admission.token.0, admission.token.1)))
         } catch CloudAccountError.signInRequired {
             return CloudFlowAnswer(.expired)
@@ -1087,7 +1121,10 @@ final class CloudFlowDriver: CloudFlowWork {
         }
     }
 
+    /// Signs out the session the flow acts as, and no other: one another
+    /// sign-in has replaced is not the flow's to end.
     func signOut() {
+        guard let acting, CloudScreens.account === acting else { return }
         signingOut = true
         defer { signingOut = false }
         CloudScreens.account = nil

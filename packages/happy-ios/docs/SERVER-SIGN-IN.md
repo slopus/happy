@@ -268,8 +268,8 @@ split contract (v1, frozen 2026-11-15).
     While something outside the flow covers its screen, answers, ticks
     and `sessionEnded` are held (`covered`) and given to the model, in
     order, once its screen is on top again; `dismissed` drops them, and
-    so does the account changing (below), so nothing held for one account
-    reaches another. Two kinds of thing cover it. What hands over between
+    so does another account's sign-in (below), so nothing held for one
+    account reaches another. Two kinds of thing cover it. What hands over between
     two screens says so itself, with a cover it takes and releases
     (`CloudScreens.cover`, `CloudCover`), because for a moment the screen
     shows nothing over the flow: the scanner, from the moment Scan QR
@@ -300,7 +300,25 @@ split contract (v1, frozen 2026-11-15).
     flow's screens (an invite for another email) starts it again in the
     same place (`dismissed`, then `opened`), from every screen with a list
     under it, a server's included; only a kept server's own screen stays: the new flow's first screen takes the old ones' place at
-    once, under whatever lies over them. The stack always matches
+    once, under whatever lies over them. The same account signing in
+    again is not another account (`CloudFlowDriver.signedInAgain`). It is
+    told by the sessions' own identity, the `sub` of their tokens
+    (`CloudAccount.isSameAccount`), never by an email typed; a session
+    whose token doesn't say is another account. Its screens stay, and
+    what was held for it stays. Only the old session's refusals go. A
+    call the API refused because its session was replaced (a 401 after
+    the new sign-in let the old session go) is asked again under the new
+    one, inside the same effect and its limit (`CloudFlowDriver.session`;
+    an invite's Connecting and the access screen do the same,
+    `CloudScreens.session(for:)`). A refused call made nothing, so this
+    is safe for a create too. An `expired` held from before the new
+    sign-in is not given but asked again (`CloudFlowRunner.renewed`); one
+    whose limit has passed meanwhile, or whose work is gone, is `failed`,
+    never `expired`. An ended session the name check found, held, is the
+    old one's and dropped. The flow's `signOut` signs out only the
+    session it acts as: the one its list was read under, or the same
+    account's next; an ended session noticed by a step outside the model
+    signs out only while it is still the one held. The stack always matches
     `flow.screen`: a sign-in's list read that answers takes its email
     steps off, whatever it said.
 
