@@ -1320,6 +1320,8 @@ export type ForkOptions = {
     retainSelectedTurn?: boolean;
     /** Continue the fork in a different validated working directory. */
     targetDirectory?: string;
+    /** Navigate as soon as the target session hydrates and attach portable history in the background. */
+    instant?: boolean;
 };
 
 async function hydrateSpawnedSession(sessionId: string): Promise<SpawnSessionHydrationError | null> {

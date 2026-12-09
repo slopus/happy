@@ -7,12 +7,13 @@ import { useSession } from '@/sync/storage';
 import { recoverConversationSwitch } from '@/sync/conversationSwitch';
 import { getConversationSwitchActivity, subscribeConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
 import { getConversationSubmissions, subscribeConversationSubmissions } from '@/sync/conversationSubmissionRuntime';
+import { getPendingPortableFork, subscribePendingPortableForks } from '@/sync/portableForkRuntime';
 import { t } from '@/text';
 import { CodingAgentIcon } from './codingAgents/CodingAgentIcon';
 import { useDesktopReadingWidth } from './DesktopReadingWidth';
 
 const agentNames: Record<string, string> = {
-    codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', opencode: 'OpenCode', openclaw: 'OpenClaw',
+    codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', gemini: 'Gemini', opencode: 'OpenCode', openclaw: 'OpenClaw',
 };
 
 /** Presentation only: the existing reservation and recovery API retain sending authority. */
@@ -25,6 +26,8 @@ export function ConversationAgentStatus({ sessionId }: { sessionId: string }) {
     const candidate = useSession(pending?.targetSessionId ?? '');
     const localActivity = React.useSyncExternalStore(subscribeConversationSwitchActivity,
         () => getConversationSwitchActivity(rootId, sourceId), () => null);
+    const pendingPortableFork = React.useSyncExternalStore(subscribePendingPortableForks,
+        () => getPendingPortableFork(sessionId), () => null);
     const jobs = React.useSyncExternalStore(subscribeConversationSubmissions, getConversationSubmissions, getConversationSubmissions);
     const job = jobs.find(job => !job.settled && job.rootId === rootId && job.sourceId === sourceId
         && (!pending || job.id === pending.id));
@@ -38,32 +41,44 @@ export function ConversationAgentStatus({ sessionId }: { sessionId: string }) {
     const recoveringRef = React.useRef(false);
     const readingWidth = useDesktopReadingWidth();
     const unknown = job?.status === 'unknown';
-    const canRetry = !!pending && (!activity || unknown);
+    const hasConversationSwitch = Boolean((pending || activity) && (pending || !root?.metadata?.conversationActiveSessionId
+        || root.metadata.conversationActiveSessionId === sessionId));
+    const canRetry = hasConversationSwitch
+        ? !!pending && (!activity || unknown)
+        : pendingPortableFork?.status === 'failed';
     const retry = async () => {
         if (recoveringRef.current || !canRetry) return;
         recoveringRef.current = true;
         setRecovering(true);
-        try { await recoverConversationSwitch(rootId); }
+        try {
+            if (hasConversationSwitch) await recoverConversationSwitch(rootId);
+            else await pendingPortableFork?.retry();
+        }
         catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : t('common.retry')); }
         finally { recoveringRef.current = false; setRecovering(false); }
     };
-    if ((!pending && !activity) || (!pending && root?.metadata?.conversationActiveSessionId
-        && root.metadata.conversationActiveSessionId !== sessionId)) return null;
+    if (!hasConversationSwitch && !pendingPortableFork) return null;
 
-    const flavor = candidate?.metadata?.flavor ?? job?.args.agent ?? activity?.agent;
+    const flavor = hasConversationSwitch
+        ? (candidate?.metadata?.flavor ?? job?.args.agent ?? activity?.agent)
+        : pendingPortableFork!.agent;
     const agent = flavor === 'gpt' || flavor === 'openai' ? 'codex' : flavor;
     const agentName = agent ? agentNames[agent] ?? 'Agent' : 'Agent';
     // Missing local ownership after a reload does not prove the other client's
     // daemon work failed. Only an observed failed receipt says recovery is needed.
-    const label = t(job?.status === 'failed' && !recovering ? 'session.agentStartNeedsRecovery'
-        : unknown || recovering || !activity ? 'session.agentStartConfirming' : 'session.agentStarting', { agent: agentName });
+    const label = hasConversationSwitch
+        ? t(job?.status === 'failed' && !recovering ? 'session.agentStartNeedsRecovery'
+            : unknown || recovering || !activity ? 'session.agentStartConfirming' : 'session.agentStarting', { agent: agentName })
+        : t(pendingPortableFork!.status === 'failed' && !recovering
+            ? 'session.agentStartNeedsRecovery' : 'session.agentStarting', { agent: agentName });
+    const busy = hasConversationSwitch ? (!!activity || recovering) : (pendingPortableFork!.status === 'preparing' || recovering);
     return <View testID="conversation-agent-starting-status" accessibilityLiveRegion="polite"
         style={[styles.container, { maxWidth: readingWidth }]}>
         <View style={styles.row}>
             {agent && agentNames[agent] ? <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <CodingAgentIcon agent={agent} size={20} />
             </View> : null}
-            <Text style={styles.label} accessibilityState={{ busy: !!activity || recovering }}>{label}</Text>
+            <Text style={styles.label} accessibilityState={{ busy }}>{label}</Text>
             {canRetry && <Pressable accessibilityRole="button" accessibilityLabel={t('common.retry')}
                 accessibilityState={{ disabled: recovering, busy: recovering }} disabled={recovering} onPress={retry}
                 style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.retry,

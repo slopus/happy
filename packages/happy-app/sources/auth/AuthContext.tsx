@@ -21,6 +21,7 @@ import { clearMessageStagingQueue } from '@/sync/messageStagingQueueRuntime';
 import { clearSessionWarmCache } from '@/sync/sessionWarmCache';
 import { clearLocalHistoryCaches } from '@/sync/localHistoryStore';
 import { clearFirstSubmissionScope, getFirstSubmissionScope } from '@/sync/firstSubmissionScope';
+import { resetPortableForkRuntime } from '@/sync/portableForkRuntime';
 import { sessionTextStream } from '@/sync/sessionTextStream';
 import { serviceAuthorizationReturnPath, type ServiceAuthorizationLogin } from './serviceAuthorizationLogin';
 
@@ -46,6 +47,7 @@ export function AuthProvider({ children, initialCredentials }: { children: React
         freezeAccountRuntime();
         sessionTextStream.activate(null);
         clearFirstSubmissionScope();
+        resetPortableForkRuntime();
         apiSocket.disconnect();
         abortAccountRequests();
         setTransition('loading');

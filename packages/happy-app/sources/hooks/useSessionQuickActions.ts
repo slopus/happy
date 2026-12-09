@@ -555,7 +555,7 @@ export function useSessionQuickActions(
         if (!forkSource) {
             throw new HappyError(t('session.forkErrorMissingMetadata'), false);
         }
-        const result = await forkAndSpawn(forkSource as ForkSource);
+        const result = await forkAndSpawn(forkSource as ForkSource, { instant: true });
         if (result.type !== 'success') {
             throw new HappyError(describeSpawnSessionError(result, t('session.forkErrorGeneric')), false);
         }
@@ -594,7 +594,7 @@ export function useSessionQuickActions(
         if (!forkOptions) {
             throw new HappyError(t('session.forkErrorMissingMetadata'), false);
         }
-        const result = await forkAndSpawn(forkSource as ForkSource, forkOptions);
+        const result = await forkAndSpawn(forkSource as ForkSource, { ...forkOptions, instant: true });
         if (result.type !== 'success') {
             throw new HappyError(describeSpawnSessionError(result, t('session.forkErrorGeneric')), false);
         }

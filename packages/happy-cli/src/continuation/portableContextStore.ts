@@ -1,6 +1,6 @@
 /** Encrypted immutable portable history, bounded model reads and manifest-only originals. */
 import { createHash, randomUUID } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -34,10 +34,24 @@ export type PortableContextStoreOptions = {
     boundary?: () => PortableContextBoundary | undefined;
     allowed?: () => boolean;
 };
+export type PortableContextExportEncoding = 'gzip-base64';
 /** Contains private source keys. Only authenticated encrypted RPC may return this page. */
 export type PortableContextExportPage = {
     chunk: string; nextTextOffset: number | null; descriptor: PortableContextDescriptor;
+    encoding?: PortableContextExportEncoding;
 };
+const MIN_COMPRESSED_EXPORT_CHARS = 48_000;
+
+function encodeDeterministicGzipBase64(raw: string): string {
+    const compressed = Buffer.from(gzipSync(raw));
+    // Zero MTIME (bytes 4..7) and normalize OS (byte 9) so independent store
+    // instances produce byte-identical base64 payloads across paginated reads.
+    if (compressed.length >= 10 && compressed[0] === 0x1f && compressed[1] === 0x8b) {
+        compressed.writeUInt32LE(0, 4);
+        compressed[9] = 3;
+    }
+    return compressed.toString('base64');
+}
 const ActiveReceiptSchema = z.object({ version: z.literal(1), boundary: PortableContextBoundarySchema.nullable(),
     descriptor: PortableContextDescriptorSchema.nullable() }).strict();
 type ActiveReceipt = z.infer<typeof ActiveReceiptSchema>;
@@ -101,7 +115,7 @@ export class PortableContextStore {
     private readonly revokedSnapshots = new Set<string>();
     private closed = false;
     private generation = 0;
-    private cached: { descriptor: PortableContextDescriptor; archive: PortableContextArchive; raw: string } | undefined;
+    private cached: { descriptor: PortableContextDescriptor; archive: PortableContextArchive; raw: string; compressedBase64?: string } | undefined;
     private activeReceipt: ActiveReceipt | undefined;
     private resetting = false;
     private readonly stagedFootprints = new Map<string, { chunks: number; bytes: number }>();
@@ -326,11 +340,26 @@ export class PortableContextStore {
      * Recheck durable authority as well as this instance's generation: a
      * daemon reader and a live worker may hold separate store instances.
      */
-    async exportPage(input: { textOffset?: number }): Promise<PortableContextExportPage> {
+    async exportPage(input: { textOffset?: number; acceptEncoding?: PortableContextExportEncoding }): Promise<PortableContextExportPage> {
         const offset = input?.textOffset ?? 0;
         if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid portable history export offset');
+        if (input?.acceptEncoding !== undefined && input.acceptEncoding !== 'gzip-base64') {
+            throw new Error('Invalid portable history export encoding');
+        }
         const { descriptor, raw, generation } = await this.activeArchive();
-        if (offset > raw.length) throw new Error('Portable history export offset exceeds archive length');
+        let payload = raw;
+        let encoding: PortableContextExportEncoding | undefined;
+        if (input?.acceptEncoding === 'gzip-base64' && raw.length >= MIN_COMPRESSED_EXPORT_CHARS) {
+            const compressed = this.cached?.raw === raw && this.cached.compressedBase64 !== undefined
+                ? this.cached.compressedBase64
+                : encodeDeterministicGzipBase64(raw);
+            if (this.cached?.raw === raw) this.cached.compressedBase64 = compressed;
+            if (compressed.length < raw.length) {
+                payload = compressed;
+                encoding = 'gzip-base64';
+            }
+        }
+        if (offset > payload.length) throw new Error('Portable history export offset exceeds archive length');
         const { directory, key } = await this.ready;
         const authority = await this.readEncrypted(join(directory, 'active.enc'), key);
         let parsed: unknown;
@@ -341,8 +370,13 @@ export class PortableContextStore {
             || JSON.stringify(receipt.data.descriptor) !== JSON.stringify(descriptor)) {
             throw new Error('Portable history export was replaced or cleared');
         }
-        const end = Math.min(offset + 48000, raw.length);
-        const result = { chunk: raw.slice(offset, end), nextTextOffset: end < raw.length ? end : null, descriptor };
+        const end = Math.min(offset + 48000, payload.length);
+        const result: PortableContextExportPage = {
+            chunk: payload.slice(offset, end),
+            nextTextOffset: end < payload.length ? end : null,
+            descriptor,
+            ...(encoding ? { encoding } : {}),
+        };
         this.assertCurrent(descriptor, generation);
         return result;
     }

@@ -425,3 +425,111 @@ it('fails closed when root session vanishes or ancestor session is not confirmed
     mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 }));
     await expect(prepareSessionContinuationContext('child')).rejects.toThrow('portable-context-attachment-retention-failed');
 });
+
+describe('readFrozenPrefix gzip-base64 negotiation', () => {
+    it('decodes multi-chunk gzip-base64 responses when supported and rejects inconsistent or unsolicited encoding', async () => {
+        const { gzipSync, gunzipSync } = await import('node:zlib');
+        const archive = {
+            snapshot: {
+                version: 1 as const,
+                id: '9efc1c63-e694-44c6-b14e-3b1e6fae0706',
+                rootSessionId: 'parent',
+                sourceSessionId: 'parent',
+                heads: [{ sessionId: 'parent', afterSeq: 0, throughSeq: 1 }],
+                items: [{ id: 'parent/1/0', sourceSessionId: 'parent', seq: 1, role: 'user' as const, text: 'Compressed history🙂'.repeat(200) }],
+            },
+            blobKeys: {},
+        };
+        const raw = JSON.stringify(archive);
+        const compressed = gzipSync(raw).toString('base64');
+        const descriptor = {
+            version: 1 as const,
+            id: archive.snapshot.id,
+            rootSessionId: 'parent',
+            sourceSessionId: 'parent',
+            sha256: createHash('sha256').update(raw).digest('hex'),
+            heads: archive.snapshot.heads,
+        };
+
+        // Unsolicited gzip-base64 on non-gzip runtime must be rejected.
+        mock.machineRpc.mockResolvedValueOnce({
+            success: true, chunk: compressed, nextTextOffset: null, descriptor, encoding: 'gzip-base64',
+        });
+        const { readFrozenPrefix: readPlain } = await import('./sessionContextHandoff');
+        await expect(readPlain('machine', 'child', 'parent', () => {}, descriptor)).rejects.toThrow('portable-context-invalid-inherited-page');
+
+        // Gzip-capable runtime negotiates acceptEncoding and decodes multi-chunk compressed stream.
+        vi.resetModules();
+        vi.doMock('./portableContextEncoding', () => ({
+            encodePortableContextUpload: async (text: string) => ({ text }),
+            canDecodePortableContextGzip: () => true,
+            decodePortableContextDownload: async (text: string, encoding?: string) => {
+                if (encoding === undefined) return text;
+                return gunzipSync(Buffer.from(text, 'base64')).toString('utf8');
+            },
+        }));
+        const split = Math.floor(compressed.length / 2);
+        mock.machineRpc.mockImplementation(async (_machine, method, input) => {
+            expect(method).toBe('read-conversation-context');
+            expect(input.acceptEncoding).toBe('gzip-base64');
+            if (input.textOffset === 0) {
+                return { success: true, chunk: compressed.slice(0, split), nextTextOffset: split, descriptor, encoding: 'gzip-base64' };
+            }
+            return { success: true, chunk: compressed.slice(split), nextTextOffset: null, descriptor, encoding: 'gzip-base64' };
+        });
+        const { readFrozenPrefix: readCompressed } = await import('./sessionContextHandoff');
+        expect(await readCompressed('machine', 'child', 'parent', () => {}, descriptor)).toEqual(archive);
+
+        // Old daemon omitting encoding still works transparently.
+        mock.machineRpc.mockResolvedValueOnce({ success: true, chunk: raw, nextTextOffset: null, descriptor });
+        expect(await readCompressed('machine', 'child', 'parent', () => {}, descriptor)).toEqual(archive);
+
+        // Inconsistent encoding across chunks is rejected.
+        mock.machineRpc.mockImplementationOnce(async () => ({
+            success: true, chunk: compressed.slice(0, split), nextTextOffset: split, descriptor, encoding: 'gzip-base64',
+        })).mockImplementationOnce(async () => ({
+            success: true, chunk: compressed.slice(split), nextTextOffset: null, descriptor,
+        }));
+        await expect(readCompressed('machine', 'child', 'parent', () => {}, descriptor)).rejects.toThrow('portable-context-invalid-inherited-page');
+
+        vi.doUnmock('./portableContextEncoding');
+    });
+
+    it('awaits an in-flight instant portable fork before preparing a nested continuation and fails closed on attach failure', async () => {
+        const { registerPendingPortableFork, resetPortableForkRuntime } = await import('./portableForkRuntime');
+        try {
+            source('child', 'CHILD_LIVE');
+            let finishAttach!: () => void;
+            registerPendingPortableFork({
+                targetSessionId: 'child',
+                sourceSessionId: 'parent',
+                sourceLineageIds: ['parent'],
+                agent: 'antigravity',
+                previewMessages: [],
+                isCurrent: () => true,
+                runAttempt: () => new Promise<void>(resolve => { finishAttach = resolve; }),
+            });
+            const { prepareSessionContinuationContext } = await import('./sessionContextHandoff');
+            const pendingPrepare = prepareSessionContinuationContext('child');
+            await Promise.resolve();
+            expect(mock.read).not.toHaveBeenCalled();
+            finishAttach();
+            const prepared = await pendingPrepare;
+            expect(prepared.archive.snapshot.sourceSessionId).toBe('child');
+
+            // Failed pending fork blocks nested continuation preparation.
+            registerPendingPortableFork({
+                targetSessionId: 'child',
+                sourceSessionId: 'parent',
+                sourceLineageIds: ['parent'],
+                agent: 'antigravity',
+                previewMessages: [],
+                isCurrent: () => true,
+                runAttempt: async () => { throw new Error('background-attach-failed'); },
+            });
+            await expect(prepareSessionContinuationContext('child')).rejects.toThrow('background-attach-failed');
+        } finally {
+            resetPortableForkRuntime();
+        }
+    });
+});

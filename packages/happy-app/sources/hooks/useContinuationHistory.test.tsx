@@ -9,6 +9,11 @@ import { sync } from '@/sync/sync';
 import { readFrozenPrefix } from '@/sync/sessionContextHandoff';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
 import { createFrozenAttachmentReader } from '@/sync/frozenContextAttachments';
+import {
+    registerPendingPortableFork,
+    resetPortableForkRuntime,
+    seedCommittedForkArchive,
+} from '@/sync/portableForkRuntime';
 
 const runtime = vi.hoisted(() => ({ machineEncryption: {} as object | null }));
 vi.mock('@/sync/sessionContextHandoff', () => ({ readFrozenPrefix: vi.fn() }));
@@ -50,6 +55,7 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks();
+    resetPortableForkRuntime();
     runtime.machineEncryption = {};
     store.setState({ machines: { machine: { id: 'machine' } }, machinesStatus: 'ready', socketStatus: 'connected' });
     vi.mocked(sync.checkSessionExists).mockResolvedValue(true);
@@ -476,4 +482,151 @@ it('exposes a manifest-scoped attachment reader on the frozen section only', asy
     expect(latest.sections[0].attachments).toBeUndefined();
     expect(latest.sections[1].attachments).toBe(vi.mocked(createFrozenAttachmentReader).mock.results[0].value);
     expect(JSON.stringify(latest.sections[1].messages)).not.toContain('private-archive-key');
+});
+
+it('shows instant pending-fork preview immediately and transitions to committed frozen history with zero RPC downloads', async () => {
+    store.setState({
+        sessions: { new: { id: 'new', createdAt: 10, metadata: { machineId: 'machine', path: '/project', flavor: 'antigravity' } } },
+        sessionMessages: { new: page({ isLoaded: false }) },
+    });
+    vi.mocked(sync.ensureMessagesLoaded).mockImplementationOnce(async () => {
+        setWindow('new', { isLoaded: true });
+    });
+    let finishFork!: () => void;
+    registerPendingPortableFork({
+        targetSessionId: 'new',
+        sourceSessionId: 'old',
+        sourceLineageIds: ['old'],
+        agent: 'antigravity',
+        previewMessages: [
+            { kind: 'agent-text', id: 'pending-fork:1:a1', localId: null, createdAt: 2, text: 'Preview answer' },
+            { kind: 'user-text', id: 'pending-fork:0:u1', localId: null, createdAt: 1, text: 'Preview question' },
+        ],
+        isCurrent: () => true,
+        runAttempt: () => new Promise<void>(resolve => { finishFork = resolve; }),
+    });
+    await mount();
+    expect(sync.ensureMessagesLoaded).toHaveBeenCalledWith('new');
+    expect(latest.sections.map(section => section.id)).toEqual(['new', 'pending-fork:new']);
+    expect(latest.sections[1].messages.map(m => (m.kind === 'user-text' || m.kind === 'agent-text') ? m.text : '')).toEqual([
+        'Preview answer',
+        'Preview question',
+    ]);
+
+    const archive = frozenArchive();
+    const descriptor = {
+        version: 1 as const,
+        id: archive.snapshot.id,
+        sha256: 'a'.repeat(64),
+        rootSessionId: 'old',
+        sourceSessionId: 'old',
+        heads: archive.snapshot.heads,
+    };
+    seedCommittedForkArchive({
+        targetSessionId: 'new',
+        descriptor,
+        archive: archive as any,
+        owner: sync.encryption,
+        isCurrent: () => true,
+    });
+    await act(async () => {
+        store.setState((state: any) => ({
+            sessions: {
+                ...state.sessions,
+                new: {
+                    ...state.sessions.new,
+                    metadata: {
+                        ...state.sessions.new.metadata,
+                        portableFork: 1,
+                        parentSessionId: 'old',
+                        continuationOfSessionId: 'old',
+                        portableContext: descriptor,
+                    },
+                },
+            },
+        }));
+        finishFork();
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(latest.sections.map(section => section.id)).toEqual(['new', `frozen:new:${archive.snapshot.id}`]);
+    expect(latest.sections[1].messages).toHaveLength(2);
+    expect(latest.olderError).toBeNull();
+
+    // Cold remount after the one-shot handoff was consumed falls back to readFrozenPrefix.
+    vi.mocked(readFrozenPrefix).mockResolvedValueOnce(archive as any);
+    await act(async () => { renderer.unmount(); renderer = undefined; });
+    await mount();
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(latest.sections.map(section => section.id)).toEqual(['new', `frozen:new:${archive.snapshot.id}`]);
+});
+
+it('auto-loads pending-fork initial messages at most once and clears transient pre-commit error when handoff commits', async () => {
+    store.setState({
+        sessions: { new: { id: 'new', createdAt: 10, metadata: { machineId: 'machine', path: '/project', flavor: 'antigravity' } } },
+        sessionMessages: { new: page({ isLoaded: false }) },
+    });
+    // First call returns early without setting isLoaded (simulating lease churn) — must not infinite-loop.
+    vi.mocked(sync.ensureMessagesLoaded).mockResolvedValueOnce(undefined);
+    let finishFork!: () => void;
+    registerPendingPortableFork({
+        targetSessionId: 'new',
+        sourceSessionId: 'old',
+        sourceLineageIds: ['old'],
+        agent: 'antigravity',
+        previewMessages: [
+            { kind: 'user-text', id: 'pending-fork:0:u1', localId: null, createdAt: 1, text: 'Preview question' },
+        ],
+        isCurrent: () => true,
+        runAttempt: () => new Promise<void>(resolve => { finishFork = resolve; }),
+    });
+    await mount();
+    expect(sync.ensureMessagesLoaded).toHaveBeenCalledTimes(1);
+
+    // Even if a transient error occurred before commit, committing the fork descriptor + handoff recovers automatically.
+    vi.mocked(sync.ensureMessagesLoaded).mockRejectedValueOnce(new Error('transient-load-error'));
+    await act(async () => latest.loadOlder());
+    expect(latest.olderError).toBe('session.continueHistoryError');
+
+    const archive = frozenArchive();
+    const descriptor = {
+        version: 1 as const,
+        id: archive.snapshot.id,
+        sha256: 'a'.repeat(64),
+        rootSessionId: 'old',
+        sourceSessionId: 'old',
+        heads: archive.snapshot.heads,
+    };
+    seedCommittedForkArchive({
+        targetSessionId: 'new',
+        descriptor,
+        archive: archive as any,
+        owner: sync.encryption,
+        isCurrent: () => true,
+    });
+    await act(async () => {
+        setWindow('new', { isLoaded: true });
+        store.setState((state: any) => ({
+            sessions: {
+                ...state.sessions,
+                new: {
+                    ...state.sessions.new,
+                    metadata: {
+                        ...state.sessions.new.metadata,
+                        portableFork: 1,
+                        parentSessionId: 'old',
+                        continuationOfSessionId: 'old',
+                        portableContext: descriptor,
+                    },
+                },
+            },
+        }));
+        finishFork();
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(latest.olderError).toBeNull();
+    expect(latest.sections.map(section => section.id)).toEqual(['new', `frozen:new:${archive.snapshot.id}`]);
 });

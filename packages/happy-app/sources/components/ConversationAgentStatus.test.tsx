@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer does not publish declarations.
 import TestRenderer from 'react-test-renderer';
 import { beginConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
+import { registerPendingPortableFork, resetPortableForkRuntime } from '@/sync/portableForkRuntime';
 import { ConversationAgentStatus } from './ConversationAgentStatus';
 
 const mocks = vi.hoisted(() => ({ sessions: {} as Record<string, any>, jobs: [] as any[], recover: vi.fn(), alert: vi.fn() }));
@@ -36,7 +37,7 @@ describe('ConversationAgentStatus', () => {
         mocks.jobs = []; mocks.recover.mockReset().mockResolvedValue(true); mocks.alert.mockReset(); finishes = [];
     });
     afterEach(() => {
-        act(() => { renderer?.unmount(); finishes.forEach(finish => finish()); });
+        act(() => { renderer?.unmount(); finishes.forEach(finish => finish()); resetPortableForkRuntime(); });
         renderer = undefined; delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
     });
     const render = (sessionId = 'root') => act(() => {
@@ -115,5 +116,70 @@ describe('ConversationAgentStatus', () => {
         expect(mocks.alert).toHaveBeenCalledWith('错误', '原回执待确认');
         expect(texts()).toContain('Antigravity 启动需要恢复');
         expect(retries()[0].props.disabled).toBe(false);
+    });
+
+    it('renders instant portable fork preparation status and retries in-place after failure', async () => {
+        mocks.sessions.forked = { id: 'forked', metadata: { flavor: 'gemini' } };
+        let rejectFirst!: (error: Error) => void;
+        let resolveSecond!: () => void;
+        const attempts = vi.fn((_current: () => boolean, attempt: number) => (
+            attempt === 1
+                ? new Promise<void>((_resolve, reject) => { rejectFirst = reject; })
+                : new Promise<void>(resolve => { resolveSecond = resolve; })
+        ));
+        act(() => {
+            registerPendingPortableFork({
+                targetSessionId: 'forked',
+                sourceSessionId: 'root',
+                sourceLineageIds: ['root'],
+                agent: 'gemini',
+                previewMessages: [],
+                isCurrent: () => true,
+                runAttempt: attempts,
+            });
+        });
+        render('forked');
+        expect(texts()).toContain('正在启动 Gemini');
+        expect(renderer.root.findByType('CodingAgentIcon').props.agent).toBe('gemini');
+        expect(retries()).toHaveLength(0);
+
+        await act(async () => {
+            rejectFirst(new Error('upload failed'));
+            await Promise.resolve();
+        });
+        expect(texts()).toContain('Gemini 启动需要恢复');
+        expect(retries()).toHaveLength(1);
+
+        let retryPromise!: Promise<void>;
+        act(() => {
+            retryPromise = retries()[0].props.onPress();
+            retries()[0].props.onPress();
+        });
+        expect(attempts).toHaveBeenCalledTimes(2);
+        await act(async () => {
+            resolveSecond();
+            await retryPromise;
+        });
+        expect(renderer.toJSON()).toBeNull();
+    });
+
+    it('surfaces an alert when portable fork retry fails again', async () => {
+        mocks.sessions.forkedFail = { id: 'forkedFail', metadata: { flavor: 'antigravity' } };
+        act(() => {
+            registerPendingPortableFork({
+                targetSessionId: 'forkedFail',
+                sourceSessionId: 'root',
+                sourceLineageIds: ['root'],
+                agent: 'antigravity',
+                previewMessages: [],
+                isCurrent: () => true,
+                runAttempt: async () => { throw new Error('attach rejected'); },
+            });
+        });
+        await act(async () => { await Promise.resolve(); });
+        render('forkedFail');
+        await act(async () => retries()[0].props.onPress());
+        expect(mocks.alert).toHaveBeenCalledWith('错误', 'attach rejected');
+        expect(texts()).toContain('Antigravity 启动需要恢复');
     });
 });

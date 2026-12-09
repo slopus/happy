@@ -5,11 +5,21 @@ import { storage } from './storage';
 import { sync } from './sync';
 import { apiSocket } from './apiSocket';
 import { sessionUpdateMetadata } from './ops';
-import { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
+import { assertPortableContextSourceScope, buildPortableContextPreview, truncatePortableForkArchive, type PortableForkBoundary } from './portableContext';
 import type { Metadata } from './storageTypes';
 import { hasConversationClaim, resolveConversationRootSessionId } from './conversationSession';
 import { uploadPortableContextChunks } from './uploadPortableContextChunks';
-import { encodePortableContextUpload } from './portableContextEncoding';
+import {
+    canDecodePortableContextGzip,
+    decodePortableContextDownload,
+    encodePortableContextUpload,
+    type PortableContextDownloadEncoding,
+} from './portableContextEncoding';
+import {
+    awaitPendingPortableFork,
+    clearCommittedForkArchive,
+    seedCommittedForkArchive,
+} from './portableForkRuntime';
 import { attachmentLocatorKey, retainPortableContextAttachments } from './retainPortableContextAttachments';
 
 export { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
@@ -77,14 +87,31 @@ function cachedLiveLineage(id: string): string[] | undefined {
 export async function readFrozenPrefix(machineId: string, rootId: string, predecessor: string, assertCurrent: () => void,
     expectedDescriptor?: PortableContextDescriptor): Promise<PortableContextArchive> {
     const expected = expectedDescriptor ? PortableContextDescriptorSchema.parse(expectedDescriptor) : undefined;
+    const acceptEncoding: PortableContextDownloadEncoding | undefined = canDecodePortableContextGzip() ? 'gzip-base64' : undefined;
     let offset = 0;
     const chunks: string[] = [];
     let descriptor: PortableContextDescriptor | undefined;
+    let encoding: PortableContextDownloadEncoding | undefined;
+    let sawEncoding = false;
     for (;;) {
         const page = await apiSocket.machineRPC<{ success: boolean; chunk?: string; nextTextOffset?: number | null;
-            descriptor?: PortableContextDescriptor }, object>(machineId, 'read-conversation-context', { sourceSessionId: rootId, textOffset: offset });
+            descriptor?: PortableContextDescriptor; encoding?: unknown }, object>(machineId, 'read-conversation-context', {
+            sourceSessionId: rootId,
+            textOffset: offset,
+            ...(acceptEncoding ? { acceptEncoding } : {}),
+        });
         assertCurrent();
         if (!page?.success || typeof page.chunk !== 'string') throw new Error('portable-context-inherited-history-unavailable');
+        const pageEncoding = page.encoding === undefined ? undefined : page.encoding === 'gzip-base64' ? 'gzip-base64' : null;
+        if (pageEncoding === null || (pageEncoding === 'gzip-base64' && !acceptEncoding)) {
+            throw new Error('portable-context-invalid-inherited-page');
+        }
+        if (!sawEncoding) {
+            encoding = pageEncoding;
+            sawEncoding = true;
+        } else if (pageEncoding !== encoding) {
+            throw new Error('portable-context-invalid-inherited-page');
+        }
         const parsed = PortableContextDescriptorSchema.safeParse(page.descriptor);
         if (!parsed.success || (expected && (parsed.data.id !== expected.id || parsed.data.sha256 !== expected.sha256
                 || parsed.data.sourceSessionId !== expected.sourceSessionId || parsed.data.rootSessionId !== expected.rootSessionId
@@ -97,7 +124,9 @@ export async function readFrozenPrefix(machineId: string, rootId: string, predec
         if (page.nextTextOffset === null) break;
         offset = page.nextTextOffset!;
     }
-    const text = chunks.join('');
+    const joined = chunks.join('');
+    const text = encoding ? await decodePortableContextDownload(joined, encoding) : joined;
+    if (encoding) assertCurrent();
     const sha256 = await digestStringAsync(CryptoDigestAlgorithm.SHA256, text);
     assertCurrent();
     let value: unknown;
@@ -110,13 +139,18 @@ export async function readFrozenPrefix(machineId: string, rootId: string, predec
 }
 
 /** Read every live logical segment and reuse any independent branch's frozen prefix. */
-export async function prepareSessionContinuationContext(id: string): Promise<PreparedSessionContinuationContext> {
+export async function prepareSessionContinuationContext(
+    id: string,
+    options?: { boundary?: PortableForkBoundary },
+): Promise<PreparedSessionContinuationContext> {
     assertAccountRuntime();
     const account = getRuntimeAccountSelection(), encryption = sync.encryption;
     const assertOwner = () => {
         assertAccountRuntime();
         if (getRuntimeAccountSelection() !== account || sync.encryption !== encryption) throw new Error('portable-context-owner-changed');
     };
+    await awaitPendingPortableFork(id);
+    assertOwner();
     assertPortableContextSourceScope(storage.getState().sessions[id]?.metadata);
     const cachedIds = cachedLiveLineage(id);
     const prefetched = cachedIds ? await mapLiveSegments(cachedIds, async value => {
@@ -231,10 +265,11 @@ export async function prepareSessionContinuationContext(id: string): Promise<Pre
     for (const segment of segments) {
         if (segment.blobKey && segment.items.some(item => item.attachments?.some(file => file.encrypted))) archive.blobKeys[segment.head.sessionId] = segment.blobKey;
     }
-    const sha256 = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(archive));
+    const finalArchive = options?.boundary ? truncatePortableForkArchive(archive, options.boundary) : archive;
+    const sha256 = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(finalArchive));
     assertCurrent();
     return {
-        context: buildPortableContextPreview(snapshot), archive, sha256, assertCurrent, assertIdentityCurrent, verifyCurrent,
+        context: buildPortableContextPreview(finalArchive.snapshot), archive: finalArchive, sha256, assertCurrent, assertIdentityCurrent, verifyCurrent,
         ...(unavailableLegacyAttachments.size ? { unavailableLegacyAttachments } : {}),
     };
 }
@@ -257,15 +292,24 @@ async function awaitPortableContextCapability(id: string, assertCurrent: () => v
 
 /** Commit a complete encrypted archive before persisting its model-visible reference. */
 export async function attachSessionContinuationContext(targetId: string, sourceId: string, prepared: PreparedSessionContinuationContext,
-    options?: { portableFork?: { forkedFromMessageId?: string } }): Promise<void> {
+    options?: {
+        portableFork?: { forkedFromMessageId?: string };
+        assertCurrent?: () => void;
+        seedUiHandoff?: boolean;
+    }): Promise<{ archive: PortableContextArchive; descriptor: PortableContextDescriptor }> {
     const initialTarget = storage.getState().sessions[targetId];
     if (!initialTarget?.metadata || prepared.archive.snapshot.sourceSessionId !== sourceId) throw new Error('portable-context-target-unavailable');
+    const owner = sync.encryption;
+    const shouldSeedUiHandoff = options?.seedUiHandoff ?? Boolean(options?.portableFork);
+    const account = shouldSeedUiHandoff ? getRuntimeAccountSelection() : null;
     const assertCurrent = () => {
         prepared.assertCurrent();
+        options?.assertCurrent?.();
         const target = storage.getState().sessions[targetId];
         if (!target?.metadata || target.metadata.machineId !== initialTarget.metadata!.machineId || target.metadata.path !== initialTarget.metadata!.path
             || target.metadata.hostPid !== initialTarget.metadata!.hostPid
             || target.metadata.portableContextBoundary || target.metadata.conversationDeletePlan
+            || target.metadata.conversationSwitch || target.metadata.conversationActiveSessionId !== undefined
             || ['archived', 'archiveRequested'].includes(target.metadata.lifecycleState ?? '')) throw new Error('portable-context-target-changed');
     };
     await prepared.verifyCurrent();
@@ -305,18 +349,42 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
         || descriptor.rootSessionId !== prepared.archive.snapshot.rootSessionId || descriptor.sourceSessionId !== sourceId
         || !sameHistoryHeads(descriptor.heads, prepared.archive.snapshot.heads)) throw new Error('portable-context-commit-unconfirmed');
     await prepared.verifyCurrent();
+    assertCurrent();
     const target = storage.getState().sessions[targetId];
     if (!target?.metadata) throw new Error('portable-context-target-unavailable');
-    const updated = await sessionUpdateMetadata(targetId, target.metadata, target.metadataVersion, metadata => {
+    if (shouldSeedUiHandoff) {
+        // Seed before sessionUpdateMetadata so an early WebSocket update-session
+        // broadcast still hits the one-shot UI handoff without re-downloading.
+        seedCommittedForkArchive({
+            targetSessionId: targetId,
+            descriptor,
+            archive,
+            owner,
+            byteLength: text.length,
+            isCurrent: () => {
+                try { assertAccountRuntime(); } catch { return false; }
+                if (sync.encryption !== owner || getRuntimeAccountSelection() !== account) return false;
+                const liveTarget = storage.getState().sessions[targetId];
+                return Boolean(liveTarget?.metadata && !liveTarget.metadata.portableContextBoundary && !liveTarget.metadata.conversationDeletePlan);
+            },
+        });
+    }
+    try {
+        const updated = await sessionUpdateMetadata(targetId, target.metadata, target.metadataVersion, metadata => {
+            assertCurrent();
+            if (metadata.portableContextBoundary) throw new Error('portable-context-target-changed');
+            return { ...metadata, continuationOfSessionId: sourceId, continuationContext: prepared.context, portableContext: descriptor,
+                portableContextAttachmentsRetained: { snapshotId: descriptor.id, sha256: descriptor.sha256 },
+                ...(options?.portableFork ? { portableFork: 1 as const, parentSessionId: sourceId,
+                    ...(options.portableFork.forkedFromMessageId ? { forkedFromMessageId: options.portableFork.forkedFromMessageId } : {}) } : {}) };
+        });
         assertCurrent();
-        if (metadata.portableContextBoundary) throw new Error('portable-context-target-changed');
-        return { ...metadata, continuationOfSessionId: sourceId, continuationContext: prepared.context, portableContext: descriptor,
-            portableContextAttachmentsRetained: { snapshotId: descriptor.id, sha256: descriptor.sha256 },
-            ...(options?.portableFork ? { portableFork: 1 as const, parentSessionId: sourceId,
-                ...(options.portableFork.forkedFromMessageId ? { forkedFromMessageId: options.portableFork.forkedFromMessageId } : {}) } : {}) };
-    });
-    assertCurrent();
-    const live = storage.getState().sessions[targetId];
-    if (!live) throw new Error('portable-context-target-unavailable');
-    if (live.metadataVersion <= updated.version) storage.getState().applySessions([{ ...live, metadata: updated.metadata, metadataVersion: updated.version }]);
+        const live = storage.getState().sessions[targetId];
+        if (!live) throw new Error('portable-context-target-unavailable');
+        if (live.metadataVersion <= updated.version) storage.getState().applySessions([{ ...live, metadata: updated.metadata, metadataVersion: updated.version }]);
+    } catch (error) {
+        if (shouldSeedUiHandoff) clearCommittedForkArchive(targetId, descriptor.id);
+        throw error;
+    }
+    return { archive, descriptor };
 }

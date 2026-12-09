@@ -156,7 +156,7 @@ type MachineRpcHandlers = {
     spawnConversationSession?: (request: ConversationSessionLaunchRequest) => Promise<SpawnSessionResult>;
     cancelConversationLaunch?: (request: ConversationSessionCancelRequest) => Promise<ConversationSessionCancelResult>;
     readConversationToolResult?: (request: { sourceSessionId: string; toolCallId: string; textOffset?: number }) => Promise<({ success: true } & NativeToolResultPage) | { success: false; error: string }>;
-    readConversationContext?: (request: { sourceSessionId: string; textOffset?: number }) => Promise<({ success: true } & PortableContextExportPage) | { success: false; error: string }>;
+    readConversationContext?: (request: { sourceSessionId: string; textOffset?: number; acceptEncoding?: 'gzip-base64' }) => Promise<({ success: true } & PortableContextExportPage) | { success: false; error: string }>;
     resumeSession?: (sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }) => Promise<SpawnSessionResult>;
     stopSession: (sessionId: string) => boolean;
     requestShutdown: () => void;
@@ -391,10 +391,14 @@ export class ApiMachineClient {
             return cancelConversationLaunch({ rootSessionId: params.rootSessionId, sourceSessionId: params.sourceSessionId, requestId: params.requestId });
         });
         if (readConversationContext) this.rpcHandlerManager.registerHandler('read-conversation-context', async (params: any) => {
-            if (typeof params?.sourceSessionId !== 'string' || !params.sourceSessionId || (params.textOffset !== undefined
-                && (!Number.isSafeInteger(params.textOffset) || params.textOffset < 0))) return { success: false, error: 'Invalid frozen context request.' };
+            if (typeof params?.sourceSessionId !== 'string' || !params.sourceSessionId
+                || (params.textOffset !== undefined && (!Number.isSafeInteger(params.textOffset) || params.textOffset < 0))
+                || (params.acceptEncoding !== undefined && params.acceptEncoding !== 'gzip-base64')) {
+                return { success: false, error: 'Invalid frozen context request.' };
+            }
             return readConversationContext({ sourceSessionId: params.sourceSessionId,
-                ...(params.textOffset !== undefined ? { textOffset: params.textOffset } : {}) });
+                ...(params.textOffset !== undefined ? { textOffset: params.textOffset } : {}),
+                ...(params.acceptEncoding !== undefined ? { acceptEncoding: params.acceptEncoding } : {}) });
         });
         this.projectGoals?.dispose();
         this.goalAssociationsAvailable = !!projectGoals && !!resolveMotionSession;

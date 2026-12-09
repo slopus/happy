@@ -89,8 +89,11 @@ describe('conversation-only machine RPC boundaries', () => {
         const handler = handlersFrom(client).get('machine-1:read-conversation-context')!;
         await handler({ sourceSessionId: 'source', textOffset: 48000, directory: '/untrusted', snapshotId: 'untrusted' });
         expect(readConversationContext).toHaveBeenCalledWith({ sourceSessionId: 'source', textOffset: 48000 });
+        await handler({ sourceSessionId: 'source', textOffset: 0, acceptEncoding: 'gzip-base64' });
+        expect(readConversationContext).toHaveBeenCalledWith({ sourceSessionId: 'source', textOffset: 0, acceptEncoding: 'gzip-base64' });
         expect(await handler({ sourceSessionId: 'source', textOffset: -1 })).toMatchObject({ success: false });
-        expect(readConversationContext).toHaveBeenCalledOnce();
+        expect(await handler({ sourceSessionId: 'source', acceptEncoding: 'br' })).toMatchObject({ success: false });
+        expect(readConversationContext).toHaveBeenCalledTimes(2);
     });
 });
 

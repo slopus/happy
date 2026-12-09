@@ -7,6 +7,7 @@ import type { Metadata, Session } from './storageTypes';
 import { getConversationSessionChain, resolveConversationRootSessionId } from './conversationSession';
 import { assertPortableContextSourceScope } from './portableContextScope';
 import { enrollConversationWriteFence } from './conversationWriteFence';
+import { awaitPendingPortableFork } from './portableForkRuntime';
 import type { ConversationSourceGuard } from '@slopus/happy-wire';
 
 export type ConversationSwitch = { rootId: string; sourceId: string; targetId: string; requestId: string };
@@ -43,6 +44,8 @@ async function update(
 
 /** A user-triggered fresh read; never treat a cached root as switch authority. */
 export async function prepareConversationSwitch(sourceId: string): Promise<string> {
+    await awaitPendingPortableFork(sourceId);
+    assertAccountRuntime();
     if (!await sync.refreshConversationSession(sourceId)) throw unavailable();
     assertAccountRuntime();
     const source = storage.getState().sessions[sourceId];

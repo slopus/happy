@@ -9,6 +9,7 @@ import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from '@/utils/responsive';
 import { useLocalSetting, useProfile, useSession, useSessionMessages, useSetting } from '@/sync/storage';
+import { getPendingPortableFork, subscribePendingPortableForks } from '@/sync/portableForkRuntime';
 import { sync } from '@/sync/sync';
 import type { Session } from '@/sync/storageTypes';
 import { isSessionTurnActive } from '@/hooks/useGroupedMessages';
@@ -34,8 +35,13 @@ function useTurnAvatar(desktopMainWidth?: number) {
 
 export const ChatList = React.memo((props: ChatListProps) => {
     const turnAvatar = useTurnAvatar(props.desktopMainWidth);
+    const pendingPortableFork = React.useSyncExternalStore(
+        subscribePendingPortableForks,
+        () => getPendingPortableFork(props.session.id),
+        () => null,
+    );
     const childProps = { ...props, turnAvatar };
-    return props.session.metadata?.continuationOfSessionId
+    return (props.session.metadata?.continuationOfSessionId || pendingPortableFork)
         ? <ContinuationChatList key={props.session.id} {...childProps} /> : <SingleSessionChatList {...childProps} />;
 });
 

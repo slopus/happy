@@ -1792,7 +1792,10 @@ export async function startDaemon(): Promise<void> {
             encryptionKey: tracked.encryption.encryptionKey, descriptor: () => source.metadata.portableContext,
             boundary: () => source.metadata.portableContextBoundary ?? savedBoundary, allowed: () => allowed(source) });
           await store.initialize(); savedBoundary = store.getSavedBoundary();
-          const result = await store.exportPage({ textOffset: request.textOffset });
+          const result = await store.exportPage({
+            textOffset: request.textOffset,
+            ...(request.acceptEncoding ? { acceptEncoding: request.acceptEncoding } : {}),
+          });
           const current = await readConversationSnapshot(request.sourceSessionId);
           const identity = (row: ConversationLaunchSnapshot) => JSON.stringify([row.metadata.machineId, row.metadata.path,
             row.metadata.portableContext, row.metadata.portableContextBoundary ?? savedBoundary]);

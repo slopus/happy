@@ -12,6 +12,10 @@ import { storage } from './storage';
 import { sync } from './sync';
 import { readFrozenPrefix } from './sessionContextHandoff';
 import { retainPortableContextAttachments } from './retainPortableContextAttachments';
+import {
+    awaitPendingPortableForksForSources,
+    hasActivePendingPortableForkForSources,
+} from './portableForkRuntime';
 import { MetadataSchema, type Metadata, type Session } from './storageTypes';
 
 const MAX_PREFLIGHT_PASSES = 5;
@@ -195,6 +199,8 @@ async function preservePortableTargetAttachments(
 }
 
 async function retainDependentHistoryLegacy(deleting: ReadonlySet<string>, assertOwner: () => void): Promise<void> {
+    await awaitPendingPortableForksForSources(deleting);
+    assertOwner();
     const catalogIds = await sync.refreshSessionCatalogForDeletion();
     assertOwner();
     const fingerprint = (ids: readonly string[]) => JSON.stringify([...ids].sort().map(id => [id, sessionIdentity(storage.getState().sessions[id])]));
@@ -228,7 +234,9 @@ async function retainDependentHistoryLegacy(deleting: ReadonlySet<string>, asser
     // preflight; never proceed based on an incomplete or stale sidebar cache.
     const latestIds = await sync.refreshSessionCatalogForDeletion();
     assertOwner();
-    if (fingerprint(latestIds) !== catalogIdentity) throw new Error('dependent-history-catalog-changed');
+    if (fingerprint(latestIds) !== catalogIdentity || hasActivePendingPortableForkForSources(deleting)) {
+        throw new Error('dependent-history-catalog-changed');
+    }
 }
 
 /**
@@ -250,6 +258,8 @@ export async function retainDependentHistory(deletingIds: readonly string[]): Pr
     };
 
     for (let pass = 0; pass < MAX_PREFLIGHT_PASSES; pass++) {
+        assertOwner();
+        await awaitPendingPortableForksForSources(deleting);
         assertOwner();
         const preflight = await fetchDeletionPreflight([...deleting]);
         assertOwner();
@@ -282,7 +292,10 @@ export async function retainDependentHistory(deletingIds: readonly string[]): Pr
             if (edge.dependentActive) entry.active = true;
         }
 
-        if (portableByTarget.size === 0) return;
+        if (portableByTarget.size === 0) {
+            if (hasActivePendingPortableForkForSources(deleting)) continue;
+            return;
+        }
 
         let targetChanged = false;
         for (const [targetId, info] of portableByTarget) {
@@ -321,7 +334,10 @@ export async function retainDependentHistory(deletingIds: readonly string[]): Pr
                 break;
             }
         }
-        if (!targetChanged) return;
+        if (!targetChanged) {
+            if (hasActivePendingPortableForkForSources(deleting)) continue;
+            return;
+        }
     }
 
     throw new Error('dependent-history-catalog-changed');

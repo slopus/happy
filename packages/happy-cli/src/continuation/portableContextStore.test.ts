@@ -401,6 +401,49 @@ describe('PortableContextStore', () => {
         mode = 'oversized';
         await expect(f.store.attachment({ attachmentId: 'video' })).rejects.toThrow('could not be materialized');
     });
+
+    it('exports deterministic gzip-base64 pages across independent store instances and omits encoding when small', async () => {
+        const f = await fixture();
+        const large = archive('完整历史上下文🙂\n'.repeat(12_000));
+        const rawLarge = JSON.stringify(large);
+        const descriptor = await upload(f.store, large);
+        f.activate(descriptor);
+
+        const chunks: string[] = [];
+        let offset = 0;
+        let pageCount = 0;
+        for (;;) {
+            // Simulate daemon/run.ts instantiating a fresh PortableContextStore per chunk.
+            const reader = new PortableContextStore(f.options);
+            cleanups.push(() => reader.dispose());
+            await reader.initialize();
+            const page = await reader.exportPage({ textOffset: offset, acceptEncoding: 'gzip-base64' });
+            expect(page.encoding).toBe('gzip-base64');
+            expect(page.descriptor).toEqual(descriptor);
+            chunks.push(page.chunk);
+            pageCount++;
+            if (page.nextTextOffset === null) break;
+            offset = page.nextTextOffset;
+        }
+        const compressed = chunks.join('');
+        expect(compressed.length).toBeLessThan(rawLarge.length);
+        expect(pageCount).toBeLessThan(Math.ceil(rawLarge.length / 48_000));
+        const restored = gunzipSync(Buffer.from(compressed, 'base64')).toString('utf8');
+        expect(restored).toBe(rawLarge);
+        expect(digest(restored)).toBe(descriptor.sha256);
+
+        // Reject unsupported export encoding values.
+        await expect(f.store.exportPage({ textOffset: 0, acceptEncoding: 'br' as any })).rejects.toThrow('Invalid portable history export encoding');
+
+        // Small archives stay uncompressed even when gzip-base64 is requested.
+        const smallFixture = await fixture();
+        const small = archive('tiny');
+        const smallDescriptor = await upload(smallFixture.store, small);
+        smallFixture.activate(smallDescriptor);
+        const smallPage = await smallFixture.store.exportPage({ textOffset: 0, acceptEncoding: 'gzip-base64' });
+        expect(smallPage.encoding).toBeUndefined();
+        expect(smallPage.chunk).toBe(JSON.stringify(small));
+    });
 });
 
 async function listen(server: Server): Promise<string> {

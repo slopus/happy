@@ -5,6 +5,7 @@ import { useRoleConfigurationReturn } from '@/hooks/useRoleConfigurationReturn';
 import { RoleConfigurationReturnButton } from '@/components/delegation/RoleConfigurationReturnButton';
 import { getConversationSessionChain, hasConversationClaim, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
 import { repairCommittedConversationMembership } from '@/sync/conversationSwitch';
+import { getPendingPortableFork, subscribePendingPortableForks } from '@/sync/portableForkRuntime';
 import { ConversationAgentStatus } from '@/components/ConversationAgentStatus';
 import { useAgyConfig } from '@/hooks/useAgyConfig';
 import { useSessionAttachmentDraft } from '@/hooks/useSessionAttachmentDraft';
@@ -2371,7 +2372,13 @@ function SessionViewLoaded({
         };
     }, [sessionId, routeOwner, isFocused]);
 
+    const pendingPortableFork = React.useSyncExternalStore(
+        subscribePendingPortableForks,
+        () => getPendingPortableFork(sessionId),
+        () => null,
+    );
     const hasTranscript = messages.length > 0 || !!session.metadata?.continuationOfSessionId
+        || !!pendingPortableFork
         || !!session.metadata?.conversationSwitch || agentComposer?.submissionSending
         || (agentComposer?.sending && agentComposer.sendingAction === 'in-chat');
     let content = (

@@ -46,6 +46,11 @@ import type { PortableContextHead } from '@slopus/happy-wire';
 import { portableItemsFromRows } from './portableContext';
 import { assertPortableContextSourceScope } from './portableContextScope';
 import {
+    awaitPendingPortableFork,
+    clearPortableForkRuntime,
+    resetPortableForkRuntime,
+} from './portableForkRuntime';
+import {
     applySettings,
     mergeServerSettings,
     mergeSessionPinnedOrders,
@@ -2011,6 +2016,7 @@ class Sync {
         this.portableContextSegmentCache.clear();
         this.portableContextSegmentCacheBytes = 0;
         this.portableContextSegmentCacheOwner = owner;
+        resetPortableForkRuntime();
     }
 
     private forgetPortableContextSegment(id: string): void {
@@ -2331,6 +2337,10 @@ class Sync {
                     ? { expectedFailedTurn: failedSession!.agentState!.turnStatus! }
                     : { expectedWorkerPid: failedSession!.metadata!.hostPid }) });
         });
+        if (!recoveryIsCurrent()) {
+            throw new Error('local-message-session-unavailable');
+        }
+        await awaitPendingPortableFork(sessionId);
         if (!recoveryIsCurrent()) {
             throw new Error('local-message-session-unavailable');
         }
@@ -6196,6 +6206,7 @@ class Sync {
         this.acceptedLocalMessageReceipts.delete(sessionId);
         this.continuationDeliveries.delete(sessionId);
         this.forgetPortableContextSegment(sessionId);
+        clearPortableForkRuntime(sessionId);
         this.continuationSendLocks.delete(sessionId);
         this.observedLocalMessageIds.delete(sessionId);
         this.encryption?.removeSessionEncryption(sessionId);

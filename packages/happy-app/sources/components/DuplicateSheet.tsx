@@ -157,6 +157,7 @@ export const DuplicateSheet = React.memo(function DuplicateSheet(props: Duplicat
                 cutAfterMessageId: selected.id,
                 forkedFromMessageId,
                 retainSelectedTurn: initialRetainSelectedTurn,
+                instant: true,
             })
             : source.kind === 'codex'
             ? await forkAndSpawn(source as ForkSource, {

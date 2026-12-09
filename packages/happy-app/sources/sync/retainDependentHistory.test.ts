@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerPendingPortableFork, resetPortableForkRuntime } from './portableForkRuntime';
 
 const mock = vi.hoisted(() => ({
     sessions: {} as Record<string, any>,
@@ -355,4 +356,74 @@ describe('server-indexed fast deletion preflight and detached metadata backfill'
         });
         await expect(retainDependentHistory(['original'])).rejects.toThrow('dependent-history-catalog-unreadable');
     });
+
+    it('drains in-flight instant portable forks before server-indexed preflight and re-runs if a fork starts mid-pass', async () => {
+        let finishFirstFork!: () => void;
+        registerPendingPortableFork({
+            targetSessionId: 'instant-branch',
+            sourceSessionId: 'original',
+            sourceLineageIds: ['original'],
+            agent: 'antigravity',
+            previewMessages: [],
+            isCurrent: () => true,
+            runAttempt: () => new Promise<void>(resolve => { finishFirstFork = resolve; }),
+        });
+
+        let finishMidPassFork!: () => void;
+        mock.preflight
+            .mockImplementationOnce(async () => {
+                // Start a second instant fork while pass 0 preflight is in flight.
+                registerPendingPortableFork({
+                    targetSessionId: 'late-branch',
+                    sourceSessionId: 'original',
+                    sourceLineageIds: ['original'],
+                    agent: 'gemini',
+                    previewMessages: [],
+                    isCurrent: () => true,
+                    runAttempt: () => new Promise<void>(resolve => { finishMidPassFork = resolve; }),
+                });
+                return { kind: 'supported', hasPendingIndex: false, dependents: [] };
+            })
+            .mockResolvedValueOnce({ kind: 'supported', hasPendingIndex: false, dependents: [] });
+
+        const deletion = retainDependentHistory(['original']);
+        await Promise.resolve();
+        // Server preflight must not start until the first in-flight instant fork drains.
+        expect(mock.preflight).not.toHaveBeenCalled();
+
+        finishFirstFork();
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(mock.preflight).toHaveBeenCalledTimes(1);
+
+        finishMidPassFork();
+        await deletion;
+        expect(mock.preflight).toHaveBeenCalledTimes(2);
+    });
+
+    it('drains in-flight instant portable forks and rejects late forks on legacy fallback path', async () => {
+        mock.preflight.mockResolvedValue({ kind: 'unsupported' });
+        delete mock.sessions.branch;
+        let finishFork!: () => void;
+        registerPendingPortableFork({
+            targetSessionId: 'legacy-instant-branch',
+            sourceSessionId: 'original',
+            sourceLineageIds: ['original'],
+            agent: 'antigravity',
+            previewMessages: [],
+            isCurrent: () => true,
+            runAttempt: async () => {
+                await new Promise<void>(resolve => { finishFork = resolve; });
+                dependent('legacy-instant-branch');
+            },
+        });
+        const pendingDelete = retainDependentHistory(['original']);
+        await Promise.resolve();
+        expect(mock.catalog).not.toHaveBeenCalled();
+        finishFork();
+        await pendingDelete;
+        expect(mock.retain).toHaveBeenCalledWith('legacy-instant-branch', expect.anything(), expect.any(Function));
+    });
+});
+afterEach(() => {
+    resetPortableForkRuntime();
 });
