@@ -261,15 +261,18 @@ split contract (v1, frozen 2026-11-15).
   account menu's Add) and signs out. A list that loads empty later (opened
   again, back from the browser) gives way to that screen too
   (`CloudScreens.servers`). Both pick their screen before showing it, from
-  `GET /v1/me`'s `server_waitlist` (`CloudMe.serverWaitlist`, kept as
-  `CloudScreens.serverWaitlist` while the account is signed in, read at
-  sign-in and as Your servers opens): true, the waitlist's Reserve server
-  handle (`CloudWaitlistViewController`), the reserved server kept
-  waitlisted; false, missing or not read, Bootstrap a server, which makes it
-  and goes straight in. Nothing waits on the flag: a server Bootstrap made
-  that answers waitlisted anyway (a stale flag) goes to its reservation,
-  joined (`CloudScreens.reserved`), still signed in and asked until it is
-  let in. An account with servers opens on the list sign-in
+  `GET /v1/me`'s `server_waitlist` (`CloudMe.serverWaitlist`), read at
+  sign-in beside the list and as Your servers opens (`CloudScreens.readMe`).
+  The empty list and + wait for that read, the one under way, at most 3
+  seconds (`CloudScreens.freshMe`, + held meanwhile); past that, or when it
+  fails (a failed read isn't kept), plain creation. True, the waitlist's
+  Reserve server handle (`CloudWaitlistViewController`), the reserved
+  server kept waitlisted; false, missing or not read, Bootstrap a server,
+  which makes it and goes straight in. A server Bootstrap made that answers
+  waitlisted anyway (a stale flag) goes to its reservation, joined
+  (`CloudScreens.reserved`), kept signed in with the token it answered to,
+  and asked until it is let in. A reservation whose keeping fails (offline)
+  tries again with each ask (`CloudWaitlistViewController.keep`). An account with servers opens on the list sign-in
   read, without reading it twice. There is no join with a code: an invite is a
   private link, which opens on a screen of its own (Invite links, below);
   one may also be accepted elsewhere, so the list loads again whenever the
@@ -285,7 +288,11 @@ split contract (v1, frozen 2026-11-15).
   whether or not it says anything); Bootstrap, enabled once the name is
   free, `POST /v1/servers`, then straight into it. Connecting takes the
   step's place (over Join a server when there is one), so Back never
-  returns to a step that is done.
+  returns to a step that is done. A server made whose sign-in fails
+  (offline, Back on Create your profile) lands on Your servers, which says
+  why and offers its Join: the list under it, or for an account's first a
+  new one in Bootstrap's place, never Bootstrap again, whose name is taken
+  now.
 - **Invite links** (`CloudInviteLink`, `CloudInviteViewController`). An
   invite is a private link in one of two forms, and both open in the app
   and finish there, with no browser but a provider's own sign-in sheet:

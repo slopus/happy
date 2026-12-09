@@ -4,10 +4,14 @@ import UIKit
 
 extension CloudScreens {
     /// A server the account may not use yet: waitlisted or banned, as the
-    /// server said (`CloudAccount.admission`) when it was joined.
+    /// server said (`CloudAccount.admission`) when it was joined, and the
+    /// token it said so to, which keeps a waitlisted one signed in
+    /// (`keepWaitlisted`) without asking for another.
     struct Unavailable: Error {
+        typealias Token = (access: OAuthAccess, grant: OAuthGrant)
         let access: CloudServer.Access
         let server: CloudServer
+        var token: Token?
     }
 }
 

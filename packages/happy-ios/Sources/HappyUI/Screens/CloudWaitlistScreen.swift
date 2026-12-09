@@ -91,6 +91,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var asking = false
+    /// The reserved server is this screen's to keep on the phone (`keep`),
+    /// and a keep is under way.
+    private var keeps = false
+    private var keeping = false
     /// Happy Cloud's welcome, measured and never shown: the ticket and
     /// title go where its art and title are, so nothing jumps between them.
     private let welcome = CloudWelcomeViewController.Reference()
@@ -337,12 +341,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         guard CloudScreens.isCurrent(self) else { return }
         reserved = server
         // Signed in to and kept, waitlisted, so it is ready when let in.
-        if let account, create == nil {
-            Task { [weak self, context, makeFlow] in
-                let id = await CloudScreens.keepWaitlisted(server, account: account, context: context, makeFlow: makeFlow)
-                self?.connection = self?.connection ?? id
-            }
-        }
+        if create == nil { keep() }
         revealsPair = true
         field.text.resignFirstResponder()
         say()
@@ -350,6 +349,23 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         // Not in the action: Set up Happy is the button now, and
         // doesn't spin while the server answers.
         Task { [weak self] in await self?.askAgain() }
+    }
+
+    /// Keeps the reserved server on the phone, signed in to and waitlisted
+    /// (`CloudScreens.keepWaitlisted`), with `token` where the server's
+    /// waitlisted answer came with one. Until that has worked, every ask
+    /// (`askAgain`) tries again with a new token, so a sign-in that failed
+    /// once (offline, say) is never left undone while the screen waits.
+    func keep(token: CloudScreens.Unavailable.Token? = nil) {
+        keeps = true
+        guard let server = reserved, let account, connection == nil, !keeping else { return }
+        keeping = true
+        Task { [weak self, context, makeFlow] in
+            let id = await CloudScreens.keepWaitlisted(server, account: account, context: context, token: token, makeFlow: makeFlow)
+            guard let self else { return }
+            keeping = false
+            connection = connection ?? id
+        }
     }
 
     /// Joined, the primary button's action: Start's Pair my computer,
@@ -394,6 +410,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// Connecting signs in to it; banned, its screen takes this one's place.
     func askAgain() async {
         guard let server = reserved, !asking else { return }
+        // Not kept yet: tried again with each ask.
+        if keeps { keep() }
         asking = true
         defer { asking = false }
         let access: CloudServer.Access
