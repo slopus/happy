@@ -105,7 +105,7 @@ class CloudAiProvidersTest {
 
     private val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
 
-    private fun actions(plan: OnboardingPlan, inference: InferenceHost?) = OnboardingActions(
+    private fun actions(plan: OnboardingPlan, inference: InferenceHost?, plugins: PluginsHost? = null) = OnboardingActions(
         skip = { asked += "skip $it" },
         check = { asked += "check" },
         saveName = {},
@@ -118,6 +118,7 @@ class CloudAiProvidersTest {
         skippable = plan.skippable,
         leave = { asked += "leave" },
         inference = inference,
+        plugins = plugins,
     )
 
     private fun step(gate: OnboardingGate, host: InferenceHost? = host()): @Composable () -> Unit = {
@@ -259,8 +260,26 @@ class CloudAiProvidersTest {
     fun shotInference() = shot("1-inference") { step(inference, host(accounts))() }
 
     @Test
-    fun shotPlugins() = shot("2-plugins") {
-        step(OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Plugins(emptyList(), listOf("GitHub", "Browser Use", "Browserbase", "Cloudflare", "Linear", "Notion", "Slack").map { Kind.Plugins.Plugin(it.lowercase(), it, required = it == "GitHub", active = false) })))()
+    fun shotPlugins() = shot("2-plugins") { pluginsStep(githubActive = false)() }
+
+    @Test
+    fun shotPluginsConnected() = shot("2-plugins-connected") { pluginsStep(githubActive = true)() }
+
+    /** The tools step over a catalog: GitHub to set up, the rest shown as icons. */
+    private fun pluginsStep(githubActive: Boolean): @Composable () -> Unit = {
+        val names = listOf("GitHub", "Linear", "Notion", "Slack", "Sentry", "Figma", "Jira", "Cloudflare", "Vercel", "Stripe", "Browserbase")
+        fun plugin(name: String) = com.slopus.happy.plugins.Plugin(name.lowercase(), name.lowercase(), name, "", "1", null, emptyList(), true, emptyList(), com.slopus.happy.plugins.Installability.Installable, false)
+        val snapshot = com.slopus.happy.plugins.PluginsSnapshot(
+            names.map(::plugin),
+            if (githubActive) listOf(com.slopus.happy.plugins.PluginInstallation("i1", "github", "GitHub", 1, null, com.slopus.happy.plugins.InstallationStatus.Active, null, null, true)) else emptyList(),
+            canManage = true,
+        )
+        val gate = OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open,
+            kind = Kind.Plugins(emptyList(), names.map { Kind.Plugins.Plugin(it.lowercase(), it, required = false, active = githubActive && it == "GitHub") }))
+        val onboarding = CloudOnboarding(false, gates = listOf(OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile), gate))
+        val plan = OnboardingPlan.of(onboarding, emptySet(), null)
+        val plugins = PluginsHost(MutableStateFlow(com.slopus.happy.plugins.PluginsState.Loaded(snapshot)), open = {}, refresh = {})
+        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, null, plugins))
     }
 
     @Test
