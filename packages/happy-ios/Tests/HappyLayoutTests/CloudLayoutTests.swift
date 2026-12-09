@@ -518,4 +518,16 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(short.inviterPicture.minX, 126.5)
         XCTAssertEqual(short.status, long.status)
     }
+
+    func testTheToolIconsWrapIntoCentredRows() {
+        let strip = CloudIconStripLayout.frames(count: 6, width: 200)
+        XCTAssertEqual(strip.frames.map(\.origin), [
+            CGPoint(x: 10, y: 0), CGPoint(x: 58, y: 0), CGPoint(x: 106, y: 0), CGPoint(x: 154, y: 0),
+            CGPoint(x: 58, y: 48), CGPoint(x: 106, y: 48),
+        ])
+        XCTAssertEqual(strip.frames.map(\.size), Array(repeating: CGSize(width: 36, height: 36), count: 6))
+        XCTAssertEqual(strip.height, 84)
+        XCTAssertEqual(CloudIconStripLayout.frames(count: 1, width: 200, origin: CGPoint(x: 0, y: 100)).frames, [CGRect(x: 82, y: 100, width: 36, height: 36)])
+        XCTAssertEqual(CloudIconStripLayout.frames(count: 0, width: 200).height, 0)
+    }
 }

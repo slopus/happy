@@ -400,6 +400,34 @@ public enum CloudColumnLayout {
     }
 }
 
+/// A wrapped strip of tool icons (the plugins step's "and more"): rows
+/// of `side` squares `gap` apart, each row centred, as many to a row as
+/// fit the width, from `origin`.
+public enum CloudIconStripLayout {
+    public enum Metrics {
+        public static let side: CGFloat = 36
+        public static let gap: CGFloat = 12
+    }
+
+    public static func frames(count: Int, width: CGFloat, origin: CGPoint = .zero, side: CGFloat = Metrics.side,
+                              gap: CGFloat = Metrics.gap) -> (frames: [CGRect], height: CGFloat) {
+        guard count > 0, width > 0 else { return ([], 0) }
+        let perRow = max(1, Int((width + gap) / (side + gap)))
+        var frames: [CGRect] = []
+        var y: CGFloat = 0
+        var start = 0
+        while start < count {
+            let inRow = min(perRow, count - start)
+            let rowWidth = CGFloat(inRow) * side + CGFloat(inRow - 1) * gap
+            let x = ((width - rowWidth) / 2).rounded(.down)
+            for index in 0..<inRow { frames.append(CGRect(x: origin.x + x + CGFloat(index) * (side + gap), y: origin.y + y, width: side, height: side)) }
+            start += inRow
+            y += side + (start < count ? gap : 0)
+        }
+        return (frames, y)
+    }
+}
+
 /// A server in Join a server's list (desktop's server row): its picture,
 /// its name over `@name`, and Join, or Joined, at the right.
 public struct CloudServerRowLayout: Equatable, Sendable {

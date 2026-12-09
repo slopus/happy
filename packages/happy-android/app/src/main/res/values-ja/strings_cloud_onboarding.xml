@@ -58,4 +58,5 @@
     <string name="cloud_onboarding_owners_or">%1$s または %2$s</string>
     <string name="cloud_onboarding_step_computer">パソコン</string>
     <string name="cloud_onboarding_plugins_body_github">まず GitHub を接続して、エージェントがチームのコードで作業できるようにしましょう。</string>
+    <string name="cloud_onboarding_plugins_more">%1$s など：いつでもプラグインから接続できます。</string>
 </resources>

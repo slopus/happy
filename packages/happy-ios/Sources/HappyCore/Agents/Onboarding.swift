@@ -171,13 +171,15 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
             plugins = ((try? c.decodeIfPresent([Lossy<Plugin>].self, forKey: .plugins)) ?? []).compactMap(\.value)
         }
 
-        /// The gate's screen: the required plugins first, in the server's
-        /// order, then every other plugin `catalog` offers; each active
-        /// as the catalog's installations say, else as the gate did.
+        /// The gate's screen on a phone: GitHub first wherever it is
+        /// offered, then the plugins the server needs, in its order; each
+        /// active as the catalog's installations say, else as the gate did.
+        /// Every other tool is only shown (`more`), never set up here.
         public func rows(_ catalog: PluginCatalog?) -> [Plugin] {
-            let needed = plugins.filter(\.required)
-            let rest = catalog.map { catalog in catalog.plugins.map { Plugin(id: $0.id, name: $0.name, required: false, active: false) } } ?? plugins
-            return (needed + rest.filter { plugin in !needed.contains { $0.id == plugin.id } }).map { plugin in
+            let needed = plugins.filter { $0.required || required.contains($0.id) }
+            let github = needed.first { $0.id == Self.github } ?? plugins.first { $0.id == Self.github }
+                ?? catalog?.plugin(Self.github).map { Plugin(id: $0.id, name: $0.name, required: false, active: false) }
+            return ([github].compactMap { $0 } + needed.filter { $0.id != Self.github }).map { plugin in
                 var plugin = plugin
                 if let installations = catalog?.installations {
                     plugin.active = installations.contains { $0.pluginId == plugin.id && $0.status == .active }
@@ -185,6 +187,15 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
                 return plugin
             }
         }
+
+        /// The other tools the team can connect later, from Plugins: the
+        /// catalog's integrations not in `rows`, as a promise.
+        public func more(_ catalog: PluginCatalog?) -> [HappyCore.Plugin] {
+            let shown = Set(rows(catalog).map(\.id))
+            return (catalog?.integrations ?? []).filter { !shown.contains($0.id) }
+        }
+
+        static let github = "github"
     }
 
     public struct Teammates: Decodable, Equatable, Sendable {

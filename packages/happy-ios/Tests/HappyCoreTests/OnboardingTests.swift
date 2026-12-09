@@ -152,7 +152,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(try Self.read(Self.sample).legacy)
     }
 
-    func testThePluginsStepListsWhatIsNeededFirstThenEverythingOffered() async throws {
+    func testThePluginsStepSetsUpGitHubFirstThenWhatIsNeededAndOnlyShowsTheRest() async throws {
         let gate = OnboardingGate.Plugins(required: ["linear"], plugins: [.init(id: "linear", name: "Linear", required: true, active: true)])
         XCTAssertEqual(gate.rows(nil).map(\.id), ["linear"], "before the catalog is read, the gate's own plugins")
         XCTAssertEqual(gate.rows(nil).map(\.active), [true])
@@ -160,14 +160,19 @@ final class OnboardingTests: XCTestCase {
         let server = ProvidersServer()
         await server.answer("GET /v0/plugins", 200, PluginsTests.catalog)
         await server.answer("GET /v0/plugins/installations", 200, PluginsTests.installations)
-        let rows = gate.rows(try await AgentClient(transport: server, token: "t").pluginCatalog())
-        XCTAssertEqual(rows.map(\.id), ["linear", "github"], "required first, then the rest as offered, each once")
-        XCTAssertEqual(rows.map(\.required), [true, false])
-        XCTAssertEqual(rows.map(\.active), [false, true], "the installations, read after the gate, say what is active")
+        let catalog = try await AgentClient(transport: server, token: "t").pluginCatalog()
+        let rows = gate.rows(catalog)
+        XCTAssertEqual(rows.map(\.id), ["github", "linear"], "GitHub at the top, then what is needed, each once")
+        XCTAssertEqual(rows.map(\.required), [false, true])
+        XCTAssertEqual(rows.map(\.active), [true, false], "the installations, read after the gate, say what is active")
+
+        let open = OnboardingGate.Plugins(plugins: [.init(id: "linear", name: "Linear", required: false, active: false)])
+        XCTAssertEqual(open.rows(catalog).map(\.id), ["github"], "nothing needed: GitHub alone is set up here")
+        XCTAssertEqual(open.more(catalog).map(\.id), ["linear"], "the other integrations are only shown")
 
         await server.answer("GET /v0/plugins/installations", 403, #"{"error":"forbidden","code":"forbidden"}"#)
         let unread = gate.rows(try await AgentClient(transport: server, token: "t").pluginCatalog())
-        XCTAssertEqual(unread.map(\.active), [true, false], "without installations, the gate's word stands")
+        XCTAssertEqual(unread.map(\.active), [false, true], "without installations, the gate's word stands")
     }
 
     func testOnboardingIsReadAgainOnTheEventsThatMoveItsGates() {

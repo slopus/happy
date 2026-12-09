@@ -97,19 +97,21 @@ class CloudOnboardingFlowTest {
     }
 
     @Test
-    fun theNeededPluginsComeFirstThenTheCatalogsOthers() {
-        val gate = Kind.Plugins(listOf("github"), listOf(Kind.Plugins.Plugin("github", "GitHub", required = true, active = false)))
-        fun plugin(id: String) = com.slopus.happy.plugins.Plugin(id, id, id.replaceFirstChar { it.uppercase() }, "", "1", null, emptyList(), true, emptyList(), com.slopus.happy.plugins.Installability.Installable, false)
+    fun gitHubLeadsThenTheNeededPluginsAndTheRestAreOnlyShown() {
+        val gate = Kind.Plugins(listOf("linear"), listOf(Kind.Plugins.Plugin("linear", "Linear", required = true, active = false)))
+        fun plugin(id: String, feature: Boolean = false) = com.slopus.happy.plugins.Plugin(id, id, id.replaceFirstChar { it.uppercase() }, "", "1", null, emptyList(), true, emptyList(), com.slopus.happy.plugins.Installability.Installable, false, feature)
         val snapshot = com.slopus.happy.plugins.PluginsSnapshot(
-            listOf(plugin("linear"), plugin("github")),
+            listOf(plugin("linear"), plugin("github"), plugin("slack"), plugin("voice", feature = true)),
             listOf(com.slopus.happy.plugins.PluginInstallation("i1", "github", "GitHub", 1, null, com.slopus.happy.plugins.InstallationStatus.Active, null, null, true)),
             canManage = true,
         )
-        val rows = pluginRows(gate, com.slopus.happy.plugins.PluginsState.Loaded(snapshot))
+        val loaded = com.slopus.happy.plugins.PluginsState.Loaded(snapshot)
+        val rows = pluginRows(gate, loaded)
         assertEquals(listOf("github" to true, "linear" to false), rows.map { it.id to it.active })
-        assertEquals(listOf(true, false), rows.map { it.required })
+        assertEquals(listOf(false, true), rows.map { it.required })
+        assertEquals(listOf("slack"), morePlugins(gate, loaded).map { it.id })
         // Before the catalog answers: the gate's own word.
-        assertEquals(listOf(PluginRow("github", "github", "GitHub", required = true, active = false)), pluginRows(gate, com.slopus.happy.plugins.PluginsState.Loading))
+        assertEquals(listOf(PluginRow("linear", "linear", "Linear", required = true, active = false)), pluginRows(gate, com.slopus.happy.plugins.PluginsState.Loading))
     }
 
     private fun teammates(invite: suspend (String?) -> com.slopus.happy.onboarding.TeamInvite, shared: MutableList<String>): (OnboardingPlan) -> OnboardingActions =
@@ -206,8 +208,8 @@ class CloudOnboardingFlowTest {
             kind = Kind.Plugins(emptyList(), listOf("GitHub", "Linear", "Notion", "Slack", "Sentry").map { Kind.Plugins.Plugin(it.lowercase(), it, required = false, active = false) }),
         )
         show(CloudOnboarding(false, gates = listOf(plugins)))
-        rule.onNodeWithTag(CloudTags.SECONDARY).assertIsDisplayed()
-        rule.onNodeWithText("Sentry").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag(CloudTags.SECONDARY).assertIsDisplayed()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsDisplayed()
+        rule.onNodeWithText("GitHub").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsDisplayed()
     }
 }

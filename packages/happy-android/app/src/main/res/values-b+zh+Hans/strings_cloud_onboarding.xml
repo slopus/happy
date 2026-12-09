@@ -58,4 +58,5 @@
     <string name="cloud_onboarding_owners_or">%1$s 或 %2$s</string>
     <string name="cloud_onboarding_step_computer">电脑</string>
     <string name="cloud_onboarding_plugins_body_github">从 GitHub 开始，让智能体能处理团队的代码。</string>
+    <string name="cloud_onboarding_plugins_more">%1$s 等：随时可在插件中连接。</string>
 </resources>

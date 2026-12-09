@@ -3,21 +3,25 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The plugins gate: the plugins the server needs connected, then every
-/// other one it offers, each a row with Set Up, or Connected with a check
-/// once it has an active installation. Set Up opens the plugin's own page
-/// on the flow (`PluginScreens.open`), where it is installed and signed
-/// in as from Plugins. A change to what is connected reads onboarding
-/// again, and once the server says the gate is done the flow moves on.
-/// Skip for now while optional. Once something is connected here and
-/// nothing needed is left, the step stays for more (`holds`), with
-/// Continue in Skip's place.
+/// The plugins gate on a phone: GitHub at the top, then any plugin the
+/// server needs, each a row with Set Up, or Connected with a check once it
+/// has an active installation. Set Up opens the plugin's own page on the
+/// flow (`PluginScreens.open`), where it is installed and signed in as
+/// from Plugins. Every other tool is only shown, as icons under the rows:
+/// setting them up is for a computer, or Plugins later. A change to what
+/// is connected reads onboarding again. Continue, once nothing needed is
+/// left, moves on: skipping the gate while it is optional and still open.
 final class OnboardingPluginsViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let gate: OnboardingGate.Plugins
     private var watch: Watch?
     private var rows: [String: CloudServerRow] = [:]
     private var order: [String] = []
+    /// The other tools, shown and not set up here.
+    private var icons: [UIImageView] = []
+    private var iconOrder: [String] = []
+    private let caption = CloudStageViewController.bodyLabel("")
+    private let optional: Bool
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var pictures: [String: UIImage] = [:]
     private var asked: Set<String> = []
@@ -32,6 +36,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     init(context: AppContext, session: Session, plugins: OnboardingGate.Plugins, optional: Bool) {
         self.session = session
         gate = plugins
+        self.optional = optional
         let github = plugins.plugins.contains { $0.id == "github" }
         super.init(context: context, scene: .wand, title: Strings.CloudOnboarding.pluginsTitle, body: Strings.CloudOnboarding.pluginsBody(github: github),
                    primary: Strings.CloudOnboarding.tryAgain, secondary: optional ? Strings.CloudOnboarding.skip : nil)
@@ -44,6 +49,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var gateDone = false
 
     /// Continue once nothing needed is left; more can still be connected.
+    /// Never the flow's: Continue is always this step's own.
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
         if released == nil { released = leave }
@@ -58,10 +64,17 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         primary.isHidden = true
         primary.action = { [weak self] in
             guard let self else { return }
-            if action(for: session.plugins.state) == .more { released?() } else { session.plugins.load() }
+            switch action(for: session.plugins.state) {
+            case .more: released?()
+            // Skip for now, as the flow set it on the quieter action.
+            case .skip: await secondary?.action?()
+            case .retry, .none: session.plugins.load()
+            }
         }
         spinner.color = StartViewController.Colors.text
+        caption.accessibilityIdentifier = "onboarding-plugins-more"
         content.addSubview(spinner)
+        content.addSubview(caption)
         watch = session.plugins.watch { [weak self] in self?.changed() }
         changed()
     }
@@ -89,21 +102,23 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         update()
     }
 
-    private enum Action { case none, retry, more }
+    private enum Action { case none, retry, more, skip }
 
     /// Try Again after a failed read; Continue once what is needed is
-    /// connected here, with more to connect, in Skip's place.
+    /// connected (or the gate is done), else Continue past it while it is
+    /// optional; nothing while a required gate waits on a row.
     private func action(for state: PluginsModel.State) -> Action {
         if state == .failed { return .retry }
-        guard connectedHere || gateDone, let catalog = state.catalog else { return .none }
-        return gate.rows(catalog).allSatisfy { !$0.required || $0.active } ? .more : .none
+        let needed = gate.rows(state.catalog).allSatisfy { !$0.required || $0.active }
+        if gateDone || connectedHere && needed { return .more }
+        return optional && secondary != nil ? .skip : .none
     }
 
     private func update() {
         let offered = action(for: session.plugins.state)
         primary.isHidden = offered == .none
-        primary.title = offered == .more ? Strings.CloudConnect.continueAction : Strings.CloudOnboarding.tryAgain
-        secondary?.isHidden = offered == .more
+        primary.title = offered == .retry ? Strings.CloudOnboarding.tryAgain : Strings.CloudConnect.continueAction
+        secondary?.isHidden = true
         say(offered == .retry ? Strings.CloudOnboarding.pluginsFailed : nil)
     }
 
@@ -136,6 +151,22 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             row.state = plugin.active ? .joined : .join
             row.picture.image = picture(offered?.image ?? catalog?.installations(of: plugin.id).first?.image)
         }
+        let more = Array(gate.more(catalog).prefix(Self.iconLimit))
+        if more.map(\.id) != iconOrder {
+            icons.forEach { $0.removeFromSuperview() }
+            iconOrder = more.map(\.id)
+            icons = more.map { _ in
+                let icon = UIImageView()
+                icon.clipsToBounds = true
+                icon.layer.cornerRadius = 9
+                icon.layer.cornerCurve = .continuous
+                icon.isAccessibilityElement = false
+                content.addSubview(icon)
+                return icon
+            }
+            caption.string = Strings.CloudOnboarding.pluginsMore(more.map(\.name))
+        }
+        for (icon, plugin) in zip(icons, more) { icon.image = picture(plugin.image) }
         relayout()
     }
 
@@ -158,6 +189,9 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         return ThumbHashImages.image(image.thumbhash) ?? Self.glyph
     }
 
+    /// Enough icons for the promise; Plugins lists every one.
+    private static let iconLimit = 12
+
     private static let glyph: UIImage? = {
         let side = CloudServerRowLayout.Metrics.picture
         let symbol = UIImage(systemName: "puzzlepiece.extension.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))?
@@ -172,20 +206,28 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     func say(_ problem: String?) { warn(problem) }
 
-    /// Rows and the initial spinner scroll under the title while Skip
-    /// stays put (`pinsActions`).
-    private func items() -> [CloudColumnLayout.Item] {
+    /// Rows, the other tools' icons and what they promise, and the initial
+    /// spinner scroll under the title while Continue stays put
+    /// (`pinsActions`).
+    private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
         let rowItems = order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(subtitleLines: 2), gap: 12) }
+        let strip = CloudIconStripLayout.frames(count: icons.count, width: width).height
         return rowItems + [
+            .init(height: strip, gap: 28),
+            .init(height: caption.string.isEmpty ? 0 : caption.measurable.height(fitting: width), gap: 12),
             .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
         ]
     }
 
-    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(), width: width).height }
+    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
 
     override func layoutContent() {
-        let frames = CloudColumnLayout.stack(items(), width: content.bounds.width).frames
+        let width = content.bounds.width
+        let frames = CloudColumnLayout.stack(items(width: width), width: width).frames
         for (index, id) in order.enumerated() { rows[id]?.setLayoutFrame(frames[index]) }
+        let strip = CloudIconStripLayout.frames(count: icons.count, width: width, origin: frames[order.count].origin).frames
+        for (icon, frame) in zip(icons, strip) { icon.setLayoutFrame(frame) }
+        caption.setLayoutFrame(frames[order.count + 1])
         spinner.setLayoutFrame(frames[frames.count - 1])
     }
 }
