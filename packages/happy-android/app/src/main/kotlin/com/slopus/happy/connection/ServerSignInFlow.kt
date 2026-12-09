@@ -233,6 +233,35 @@ class ServerSignInFlow(
         run(parsed.value, limit = CONNECT_MILLIS) { signedIn(parsed, token(parsed)) }
     }
 
+    /**
+     * Signs the device in to [address] with [granted], the grant of the
+     * answer that let the account in (Happy Cloud's connect flow, its
+     * `enter`): no token is asked for and the server isn't asked again
+     * whether it lets them in. Then as after any sign-in: checked with the
+     * server, a name if new, kept. [kept]: the connection the server was
+     * kept as while it kept its member waiting, whose own grant this is;
+     * [added]: that keeping, in this sitting, was what added the server to
+     * the phone, so this is its join. Whoever started it sets its time
+     * limit; nothing here retries.
+     */
+    fun enterWith(address: String, granted: Pair<OAuthGrant, OAuthCredential>, kept: String? = null, added: Boolean = false) {
+        val parsed = try {
+            ServerAuthClient.parseAddress(address)
+        } catch (e: ServerAuthException) {
+            mutableState.value = ServerSignInState.Failed(null, e.reason)
+            return
+        }
+        origin = parsed
+        waitlistKept = kept
+        this.added = added
+        mutableState.value = ServerSignInState.Finishing(parsed.value)
+        run(parsed.value) {
+            grant = granted
+            verified = false
+            enter(parsed)
+        }
+    }
+
     /** Resume the admitted server with its kept sign-in, not a second account token or a browser. */
     fun resumeKept(address: String, id: String) {
         waitlistKept = id

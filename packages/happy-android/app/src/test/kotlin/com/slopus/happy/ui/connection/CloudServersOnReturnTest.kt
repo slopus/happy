@@ -1,80 +1,71 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.cloudflow.Event
+import com.slopus.happy.cloudflow.Result
+import com.slopus.happy.cloudflow.Screen
 import com.slopus.happy.connection.CloudException
-import com.slopus.happy.connection.CloudServer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * An invite is a link accepted in the browser: back in the app, the
- * account's servers load again, so the one it added shows up on Join a
- * server, and the first Bootstrap gives way to it.
+ * account's servers are read again (the connect flow's `tick`, which Your
+ * servers' page sends each time it is on top again), so the one it added
+ * shows up, and a first server's name form gives way to the list.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CloudServersOnReturnTest {
-    private val acme = CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com")
-    private val beta = CloudServer(id = "s2", name = "beta", url = "https://beta.happy-clusters.com")
+    private val acme = CloudFlowFixtures.acme
+    private val beta = CloudFlowFixtures.beta
 
     @Test
-    fun theServersLoadAgainOnEveryReturnToTheForeground() = runTest(UnconfinedTestDispatcher()) {
-        val foreground = MutableStateFlow(true)
-        var listed = listOf(acme)
-        var loads = 0
-        val shown = mutableListOf<List<CloudServer>>()
-        val job = launch { serversOnReturn(foreground) { loads++; listed }.collect { shown += it } }
-        // The list showing loads its own; already in the foreground is no return.
-        assertEquals(0, loads)
-        foreground.value = false
-        listed = listOf(acme, beta)
-        assertEquals(0, loads)
-        foreground.value = true
-        assertEquals(1, loads)
-        assertEquals(listOf(listOf(acme, beta)), shown)
-        foreground.value = false
-        foreground.value = true
-        assertEquals(2, loads)
-        job.cancel()
+    fun theServersAreReadAgainOnEveryReturn() = runTest(UnconfinedTestDispatcher()) {
+        val net = FakeCloudNetwork()
+        val driver = CloudFlowDriver(net, scope = backgroundScope)
+        driver.open(account = true)
+        // The page coming on top as the list is first read asks nothing more.
+        driver.send(Event.Tick)
+        assertEquals(listOf("load"), net.log)
+        net.answer("load", Result.Home(CloudFlowFixtures.home(acme)))
+        driver.send(Event.Tick)
+        assertEquals(listOf("load", "load"), net.log)
+        // The list stays as it is meanwhile.
+        assertEquals(Screen.List(CloudFlowFixtures.home(acme), 1), driver.flow.value.screen)
+        net.answer("load", Result.Home(CloudFlowFixtures.home(acme, beta)))
+        assertEquals(Screen.List(CloudFlowFixtures.home(acme, beta), null), driver.flow.value.screen)
+        driver.send(Event.Tick)
+        assertEquals(3, net.log.size)
     }
 
     @Test
     fun aListThatFailsToLoadIsSkipped() = runTest(UnconfinedTestDispatcher()) {
-        val foreground = MutableStateFlow(true)
-        var fail = true
-        val shown = mutableListOf<List<CloudServer>>()
-        val job = launch {
-            serversOnReturn(foreground) { if (fail) throw CloudException(CloudException.Reason.Unreachable) else listOf(acme) }.collect { shown += it }
-        }
-        foreground.value = false
-        foreground.value = true
-        assertTrue(shown.isEmpty())
-        fail = false
-        foreground.value = false
-        foreground.value = true
-        assertEquals(listOf(listOf(acme)), shown)
-        job.cancel()
+        val net = FakeCloudNetwork()
+        val driver = CloudFlowDriver(net, scope = backgroundScope)
+        driver.open(account = true)
+        net.answer("load", Result.Home(CloudFlowFixtures.home(acme)))
+        driver.send(Event.Tick)
+        net.answer("load", Result.Failed, cloud = CloudException.Reason.Unreachable)
+        // As it was, with nothing said of the read that failed.
+        assertEquals(Screen.List(CloudFlowFixtures.home(acme), null), driver.flow.value.screen)
+        assertEquals(CloudFlowNotes(), driver.notes.value)
+        driver.send(Event.Tick)
+        net.answer("load", Result.Home(CloudFlowFixtures.home(acme, beta)))
+        assertEquals(Screen.List(CloudFlowFixtures.home(acme, beta), null), driver.flow.value.screen)
     }
 
-    /** The first Bootstrap waits for a return with a server, as CloudCreate does, then gives way to the list. */
+    /** The first server's name form is left alone by a return: its account's list is read when the form is left. */
     @Test
-    fun theFirstBootstrapGivesWayOnceTheAccountHasAServer() = runTest(UnconfinedTestDispatcher()) {
-        val foreground = MutableStateFlow(true)
-        var listed = emptyList<CloudServer>()
-        var gaveWay: List<CloudServer>? = null
-        val job = launch { gaveWay = serversOnReturn(foreground) { listed }.first { it.isNotEmpty() } }
-        foreground.value = false
-        foreground.value = true
-        assertEquals(null, gaveWay)
-        listed = listOf(acme)
-        foreground.value = false
-        foreground.value = true
-        assertEquals(listOf(acme), gaveWay)
-        assertTrue(job.isCompleted)
+    fun theFirstServersFormIsNotReplacedByAReturn() = runTest(UnconfinedTestDispatcher()) {
+        val net = FakeCloudNetwork()
+        val driver = CloudFlowDriver(net, scope = backgroundScope)
+        driver.open(account = true)
+        net.answer("load", Result.Home(CloudFlowFixtures.home()))
+        val form = driver.flow.value
+        driver.send(Event.Tick)
+        assertEquals(form, driver.flow.value)
+        assertEquals(listOf("load"), net.log)
     }
 }

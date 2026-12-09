@@ -517,7 +517,8 @@ class AppGraph(
     }?.also { account ->
         // Cloud servers signed in by an earlier build refresh at the accounts service, which no longer does: ended now, signed in again from their home.
         scope.launch { agentConnections.endSessions { connection, credential -> HappyCloud.isServer(connection.server) && credential.refreshToken != null && !account.issued(credential) } }
-        // Each sign-in's label: its way, and its email from `GET /v1/me` (kept without one where that read fails).
+        // Each sign-in's label for the welcome's "Last used": its way, and its email from `GET /v1/me` (kept without one where
+        // that read fails). The sign-in's own, whatever it was for (an invite's too); the connect flow reads neither.
         scope.launch {
             account.signIn.filterNotNull().collect {
                 val email = try {
@@ -530,6 +531,15 @@ class AppGraph(
                 cloudLastSignIn.remember(email, account.signInMethod)
             }
         }
+    }
+
+    /**
+     * What Happy Cloud's connect flow asks of the network
+     * ([com.slopus.happy.ui.connection.CloudFlowDriver] runs it); null
+     * where the build has no Happy Cloud.
+     */
+    val cloudFlowNetwork: com.slopus.happy.ui.connection.CloudFlowNetwork? by lazy {
+        cloudAccount?.let { com.slopus.happy.ui.connection.AppCloudFlowNetwork(this, it, scope, appContext) }
     }
 
     /**

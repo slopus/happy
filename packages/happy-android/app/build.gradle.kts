@@ -249,6 +249,10 @@ android {
         }
     }
 
+    // Happy Cloud's connect flow is one Lean model for every client (packages/happy-cloud-flow): its
+    // vectors are read where the model writes them, never copied here (CloudFlowVectorsTest).
+    sourceSets.getByName("test").resources.srcDir("../../happy-cloud-flow/vectors")
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

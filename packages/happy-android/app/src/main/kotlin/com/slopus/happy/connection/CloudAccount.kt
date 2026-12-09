@@ -63,16 +63,26 @@ data class CloudServerImage(val thumbhash: String? = null, val width: Int? = nul
  */
 enum class CloudProvider(val id: String) { Apple("apple"), GitHub("github"), Google("google") }
 
-/**
- * The account as the API names it (`GET /v1/me`), with [serverWaitlist]:
- * a server it creates now starts on Happy Cloud's waitlist
- * (`server_waitlist`; missing is false).
- */
+/** The account as the API names it: beside its servers (`GET /v1/servers`'s `account`), and in `GET /v1/me`. */
 data class CloudMe(
     val id: String,
     val name: String?,
     val email: String?,
+)
+
+/**
+ * One answer of `GET /v1/servers`, the connect flow's `Home`
+ * ([com.slopus.happy.cloudflow.Home]): the account's [servers], whether a
+ * server it creates now starts on Happy Cloud's waitlist
+ * ([serverWaitlist], `server_waitlist`; an older API sends none, which is
+ * false), and the [account] they are of (null from an API that names none:
+ * its email is then not known). All three come in the one response, so
+ * none can be another account's or another moment's.
+ */
+data class CloudListing(
+    val servers: List<CloudServer>,
     val serverWaitlist: Boolean = false,
+    val account: CloudMe? = null,
 )
 
 /** What `GET /v1/servers/availability` says of a name. */
@@ -251,22 +261,10 @@ class CloudAccount(
     /** The first list of servers read in a sign-in, by its number: whether it was empty. */
     private val listed = MutableStateFlow<Pair<Long, Boolean>?>(null)
 
-    private val mutableServerWaitlist = MutableStateFlow(false)
-
-    /**
-     * Whether a server this account creates now starts on Happy Cloud's
-     * waitlist, as the sign-in's last `GET /v1/me` said ([me]): it picks
-     * Create's screen before it shows. False until read, where it can't be
-     * read, and signed out: plain creation never blocks anyone.
-     */
-    val serverWaitlist: StateFlow<Boolean> = mutableServerWaitlist.asStateFlow()
-
     /** The session, and with it [signIn], changes here only. */
     private fun hold(next: Session?) {
         session = next
         if (next == null) signInMethod = null
-        // Another sign-in's (or none's) flag is not this one's.
-        if (next?.signIn != mutableSignIn.value) mutableServerWaitlist.value = false
         mutableSignIn.value = next?.signIn
     }
 
@@ -595,37 +593,37 @@ class CloudAccount(
     }
 
     /**
-     * Who is signed in: `GET /v1/me`'s account, whose email the sign-in's
-     * label keeps ([CloudLastSignIn]) and Your servers names, and whether
-     * its new servers wait ([serverWaitlist], kept for the sign-in it was
-     * read in). A read that fails or times out is false: an earlier true
-     * never outlives it.
+     * Who is signed in (`GET /v1/me`), for the label the phone keeps of
+     * its last sign-in ([CloudLastSignIn]) and nothing else. The connect
+     * flow never reads it: its account, and whether its new servers wait,
+     * come with its servers ([home]).
      */
     suspend fun me(): CloudMe {
-        val attempt = mutableSignIn.value
-        fun keep(waitlist: Boolean) {
-            if (attempt != null && mutableSignIn.value == attempt) mutableServerWaitlist.value = waitlist
-        }
-        try {
-            val body = call("GET", "/v1/me").second
-            val account = body["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
-            fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-            val waitlist = (body["server_waitlist"] as? JsonPrimitive)?.booleanOrNull == true
-            return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), waitlist).also { keep(waitlist) }
-        } catch (e: CloudException) {
-            keep(false)
-            throw e
-        }
+        val body = call("GET", "/v1/me").second
+        return account(body["account"] as? JsonObject) ?: throw CloudException(CloudException.Reason.Failed)
     }
 
-    suspend fun servers(): List<CloudServer> {
-        val attempt = mutableSignIn.value
-        val body = call("GET", "/v1/servers").second
-        return json.decodeFromJsonElement(ServerList.serializer(), body).servers.also { servers ->
-            // The first list in a sign-in says whether its account was new ([completed]).
-            if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
-        }
+    private fun account(account: JsonObject?): CloudMe? {
+        fun text(key: String) = (account?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+        return CloudMe(text("id") ?: return null, text("name"), text("email"))
     }
+
+    /**
+     * `GET /v1/servers`: the account's servers, whether a server it makes
+     * now starts on the waitlist, and who the account is, in one answer
+     * ([CloudListing]). With [signIn] it is that sign-in's list or none:
+     * another account signed in since is SignInRequired, nothing asked.
+     */
+    suspend fun home(signIn: Long? = null): CloudListing {
+        val attempt = signIn ?: mutableSignIn.value
+        val body = call("GET", "/v1/servers", signIn = signIn).second
+        val servers = json.decodeFromJsonElement(ServerList.serializer(), body).servers
+        // The first list in a sign-in says whether its account was new ([completed]).
+        if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
+        return CloudListing(servers, (body["server_waitlist"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true, account(body["account"] as? JsonObject))
+    }
+
+    suspend fun servers(): List<CloudServer> = home().servers
 
     suspend fun availability(name: String): CloudName {
         val body = call("GET", "/v1/servers/availability?name=${java.net.URLEncoder.encode(name, "UTF-8")}").second
@@ -638,10 +636,15 @@ class CloudAccount(
     }
 
     /**
-     * A new server named [name], the person its owner. While Happy Cloud has
-     * a waitlist an account holds one server at most: another is [CloudException.Reason.Limit].
+     * A new server named [name], the person its owner (`POST /v1/servers`,
+     * `201`). Safe to repeat: for a name this account already made the API
+     * answers that server (`200`), which is the same answer here. While
+     * Happy Cloud has a waitlist an account holds one server at most:
+     * another is [CloudException.Reason.Limit]. With [signIn] it is that
+     * sign-in's server or none.
      */
-    suspend fun create(name: String): CloudServer = server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name)))).second)
+    suspend fun create(name: String, signIn: Long? = null): CloudServer =
+        server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name))), signIn).second)
 
     /**
      * What [invite] opens (`POST /v1/invites/preview`, no session, so it

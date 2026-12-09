@@ -764,14 +764,18 @@ app code calls `Analytics` and its typed events, and maps its own types in
      StartSurface.AddAccount else StartSurface.FirstLaunch` (`onScan` back to `add::scan`, `onEnterLink` back to
      `{ add.enteringLink = true }`), and both `OnboardingStepShown(…)`
      lines.
-   - `ui/connection/AgentConnectionRoutes.kt`: the two
-     `OnboardingStepShown(…)` calls, with their comments.
-   - `ui/connection/CloudConnect.kt`: `openCloudServer`'s `created`, with
-     `created = true` and the `joinedVia = …` arguments; unwrap
-     `AnalyticsReasons.creatingCloudServer { … }`; `CloudStepShown` and
-     its four calls (with the comments on `Cloud`'s and on Create's
-     route), and `OnboardingStepShown(…)` in `CloudReserve` with its
-     comment.
+   - `ui/connection/AgentConnectionRoutes.kt`: the
+     `OnboardingStepShown(…)` call, with its comment.
+   - `ui/connection/CloudConnect.kt`: the `joinedVia = …` argument in
+     `joinCloudServer`; `CloudStepShown` and its two calls (the email
+     steps').
+   - `ui/connection/CloudFlowNetwork.kt`: `made`, with the lines that add
+     to and read it and the `joinedVia = …` argument; unwrap
+     `AnalyticsReasons.creatingCloudServer { … }` (both forms then call
+     `account.create` alike); the `surface = …` argument.
+   - `ui/connection/CloudFlowPages.kt`: `CloudStepShown(…)` in
+     `CloudServersPage` and `OnboardingStepShown(…)` in
+     `CloudServerScreen`, with their comments.
    - `ui/connection/CloudInvites.kt`: `ScreenViewedOnce(…TeamInvites)` and
      the two `AnalyticsReasons.inviteCreated(…)` lines (the link's
      `TeamInvites.invite(…)` back to one expression).

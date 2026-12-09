@@ -780,8 +780,8 @@ val CloudSlides = listOf(
  * and the last sign-in's label ([remembered]) on it.
  *
  * Signed in: Your servers ([YourServers]). An account with no server
- * never sees it empty: Create your server comes in its place
- * ([createFirstServer]).
+ * never sees it empty: the name form comes over it (the connect flow's
+ * `naming`, [CloudServerRoute]).
  */
 @Composable
 fun CloudScreen(
@@ -804,9 +804,11 @@ fun CloudScreen(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onReload: () -> Unit,
     onJoinServer: (CloudServer) -> Unit,
+    /** Use another account, in the ⋮. */
     onSignOut: () -> Unit,
     /** Create your own: Create your server over the list. */
     onCreate: () -> Unit,
+    /** Back: from the welcome, out of Happy Cloud; from Your servers, out of the account, to the welcome. */
     onBack: () -> Unit,
     /** Open: a server already in this app, signed in to again as this account. */
     onOpenServer: (CloudServer) -> Unit = {},
@@ -823,7 +825,7 @@ fun CloudScreen(
             CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
         CloudAccountState.SignedIn -> YourServers(
             servers, failure, here, joins, image, email,
-            onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
+            onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan, onBack,
         )
     }
 }
@@ -908,6 +910,7 @@ private fun YourServers(
     onCreate: () -> Unit,
     onReload: () -> Unit,
     onScan: () -> Unit,
+    onBack: () -> Unit,
 ) {
     PortraitOnPhone()
     val dark = HappyTheme.colors.dark
@@ -924,7 +927,7 @@ private fun YourServers(
             Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ServersBar(ink, opening, email, onBack = { if (!opening) onSignOut() }, onCreate, onSignOut, onHelp = { help = true })
+            ServersBar(ink, opening, email, onBack, onCreate, onSignOut, onHelp = { help = true })
             Column(column.padding(top = CloudServersSpec.titleTop), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     stringResource(R.string.cloud_servers_title),
@@ -1010,7 +1013,7 @@ private fun Modifier.listFade(): Modifier =
 /**
  * Your servers' bar: back, a round control of its own, and at the end one
  * capsule of + and ⋮, the ⋮ at the edge as the welcome's is. While a server
- * opens back is gone and the other two wait.
+ * opens the other two wait, and back stays.
  */
 @Composable
 private fun ServersBar(
@@ -1026,10 +1029,9 @@ private fun ServersBar(
         Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!opening) {
-            Box(Modifier.glass(CircleShape)) {
-                BarControl(Ionicon.ArrowBack, stringResource(R.string.common_back), ink, onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT))
-            }
+        // There while a row opens too: back then returns to the list, and what the server answers is dropped.
+        Box(Modifier.glass(CircleShape)) {
+            BarControl(Ionicon.ArrowBack, stringResource(R.string.common_back), ink, onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT))
         }
         Spacer(Modifier.weight(1f))
         Row(Modifier.glass(RoundedCornerShape(percent = 50))) {
