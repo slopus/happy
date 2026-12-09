@@ -135,7 +135,7 @@ final class CloudFlowDriverTests: XCTestCase {
     /// An access token for `audience`, as the accounts service issues one: unsigned.
     private func token(for audience: String) -> String {
         func encode(_ object: [String: Any]) -> String {
-            try! JSONSerialization.data(withJSONObject: object).base64EncodedString()
+            try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys).base64EncodedString()
                 .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         }
         return encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": audience, "sub": "steve"]) + ".c2ln"
@@ -160,7 +160,8 @@ final class CloudFlowDriverTests: XCTestCase {
             if await done() { return }
             try? await Task.sleep(for: .milliseconds(10))
         }
-        XCTFail("never settled: \(what); the flow is on \(driver.screen), the stack \(navigation.viewControllers.map { type(of: $0) })")
+        let asked = await cloud.asked.suffix(8)
+        XCTFail("never settled: \(what); the flow is on \(driver.screen), the stack \(navigation.viewControllers.map { type(of: $0) }), last asked \(asked)")
     }
 
     /// Nothing more comes: what was to happen has.
@@ -711,7 +712,7 @@ final class CloudFlowDriverTests: XCTestCase {
         await cloud.answer("GET /v1/servers", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
         open()
         let list = try await on(CloudServersViewController.self)
-        await settle("Try Again offered") { !list.primary.isHidden }
+        await settle("Try Again offered") { list.state == .failed && !list.primary.isHidden }
         XCTAssertEqual(list.state, .failed)
         XCTAssertEqual(list.toast.message, "Try again in a moment.")
         XCTAssertFalse(list.create.isEnabled, "+ before the list says how a server is made")
@@ -721,6 +722,26 @@ final class CloudFlowDriverTests: XCTestCase {
         _ = try await row("acme", in: list)
         XCTAssertTrue(list.primary.isHidden)
         XCTAssertTrue(list.create.isEnabled)
+    }
+
+    /// A list that is showing and can't be read again stays as it was and
+    /// says why; the next read that answers ends what was said.
+    func testAListThatCannotBeReadAgainStaysAndSaysSoUntilItCan() async throws {
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await cloud.answer("GET /v1/servers", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
+        foreground()
+        await settle("the failed read said") { list.toast.message == "Try again in a moment." && isList(driver.screen, reloading: false) }
+        _ = try await row("acme", in: list)
+        guard case .servers(let kept) = list.state, kept.count == 1 else { return XCTFail("\(list.state)") }
+        XCTAssertTrue(list.primary.isHidden, "Try Again over a list that still shows")
+        await lists(["acme", "globex"])
+        foreground()
+        _ = try await row("globex", in: list)
+        await settle("what was said gone") { !list.toast.isShowing }
+        XCTAssertEqual(stack, ["Start", "Servers"])
     }
 
     // MARK: A kept waitlisted server, from the switcher
@@ -738,56 +759,91 @@ final class CloudFlowDriverTests: XCTestCase {
         return id
     }
 
+    /// The kept server's own screen, as the switcher's row presents it
+    /// (`CloudScreens.presentWaitlist`): in a navigation of its own, in
+    /// front. (This bundle has no app under it, so a modal presentation
+    /// never runs here: the navigation is the window's root instead.)
+    private func openKept(_ id: String) async throws -> (CloudWaitlistViewController, UINavigationController) {
+        let screen = try XCTUnwrap(driver.beginKept(id) as? CloudWaitlistViewController)
+        let own = CloudAccessNavigationController(rootViewController: screen)
+        window?.rootViewController = own
+        await settle("its screen in front") { screen.viewIfLoaded?.window != nil && own.transitionCoordinator == nil }
+        return (screen, own)
+    }
+
     /// The switcher's Waitlist row: the reservation, joined, full screen
     /// with Close, asked through the connection the phone kept, with no
     /// account and no token from the accounts API. Still waitlisted, it
-    /// stays; let in, its screen goes and the server opens.
+    /// stays; let in, the flow is over and the server opens.
     func testAKeptWaitlistedServerOpensFromTheSwitcherAndIsLetIn() async throws {
         let kept = try await keep("hello")
         CloudScreens.waitlistEmails[origin("hello")] = "alex@example.com"
         CloudScreens.account = nil
-        CloudScreens.presentWaitlist(for: kept, context: context, over: navigation)
-        await settle("its screen presented") { (navigation.presentedViewController as? UINavigationController)?.topViewController is CloudWaitlistViewController }
-        let presented = try XCTUnwrap(navigation.presentedViewController as? UINavigationController)
-        let waitlist = try XCTUnwrap(presented.topViewController as? CloudWaitlistViewController)
-        XCTAssertEqual(presented.viewControllers.count, 1)
+        let (waitlist, own) = try await openKept(kept)
+        XCTAssertEqual(own.viewControllers.count, 1)
         XCTAssertEqual(waitlist.reserved?.name, "hello")
         XCTAssertEqual(waitlist.connection, kept)
         XCTAssertEqual(waitlist.titleLabel.string, Strings.CloudWaitlist.joinedTitle)
         XCTAssertTrue(waitlist.bodyLabel.string.contains("alex"), "\(waitlist.bodyLabel.string)")
         XCTAssertEqual(waitlist.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-waitlist-close")
-        guard case .reserved(nil, _, _) = driver.screen else { return XCTFail("\(driver.screen)") }
         await settle("the server asked") { await cloud.count("GET /v0/server/access") >= 1 }
         let ask = await cloud.requests.first { $0.url.path == "/v0/server/access" }
         XCTAssertEqual(ask?.headers["Authorization"], "Bearer \(token(for: origin("hello") + "/"))", "asked through the kept connection")
-        await quiet()
-        XCTAssertTrue(presented.topViewController === waitlist, "still waitlisted, yet it moved")
+        await rested()
+        guard case .reserved(nil, _, nil) = driver.screen else { return XCTFail("\(driver.screen)") }
+        XCTAssertTrue(own.topViewController === waitlist, "still waitlisted, yet it moved")
         XCTAssertTrue(connections.isWaitlisted(kept))
+        XCTAssertNil(connections.activeID)
 
         // Let in.
-        await rested()
         await says("hello", "active")
         foreground()
         await settle("the server open") { connections.activeID == kept }
         XCTAssertFalse(connections.isWaitlisted(kept))
-        await settle("its screen gone") { navigation.presentedViewController == nil }
+        guard case .entered = driver.screen else { return XCTFail("\(driver.screen)") }
+        XCTAssertEqual(own.viewControllers, [waitlist], "a kept server let in showed another screen on its way in")
         XCTAssertEqual(connections.accounts.count, 1)
         let asked = await cloud.asked
         XCTAssertFalse(asked.contains { $0.hasPrefix("POST /v1/servers") || $0 == "GET /v1/servers" }, "a kept server needs no account: \(asked)")
     }
 
-    /// Close on the kept server's screen: it goes, and nothing else changes.
+    /// Close on the kept server's screen: the flow is off screen, and
+    /// nothing else changes. What the server answers after that opens
+    /// nothing.
     func testClosingTheKeptServersScreenChangesNothing() async throws {
         let kept = try await keep("hello")
-        CloudScreens.presentWaitlist(for: kept, context: context, over: navigation)
-        await settle("its screen presented") { (navigation.presentedViewController as? UINavigationController)?.topViewController is CloudWaitlistViewController }
-        let waitlist = try XCTUnwrap((navigation.presentedViewController as? UINavigationController)?.topViewController as? CloudWaitlistViewController)
+        let (waitlist, _) = try await openKept(kept)
+        await rested()
+        await cloud.hold("GET /v0/server/access")
+        await says("hello", "active")
+        foreground()
+        await settle("the server asked again") { await cloud.count("GET /v0/server/access") == 2 }
         let close = try XCTUnwrap(waitlist.navigationItem.leftBarButtonItem)
         close.primaryAction?.performWithSender(nil, target: nil)
-        await settle("its screen gone") { navigation.presentedViewController == nil }
         guard case .closed = driver.screen else { return XCTFail("\(driver.screen)") }
-        XCTAssertTrue(connections.isWaitlisted(kept))
-        XCTAssertNil(connections.activeID)
+        await cloud.release("GET /v0/server/access")
+        await quiet()
+        guard case .closed = driver.screen else { return XCTFail("the late answer brought the flow back: \(driver.screen)") }
+        XCTAssertNil(connections.activeID, "the late answer opened the server")
+        XCTAssertEqual(connections.accounts.count, 1)
+    }
+
+    /// The switcher's row presents that screen full screen, in a
+    /// navigation of its own; a connection that isn't a kept waitlisted
+    /// server presents nothing.
+    func testTheSwitchersRowPresentsTheKeptServersScreen() async throws {
+        let kept = try await keep("hello")
+        CloudScreens.presentWaitlist(for: "not-one", context: context, over: navigation)
+        XCTAssertNil(navigation.presentedViewController)
+        guard case .closed = driver.screen else { return XCTFail("\(driver.screen)") }
+        CloudScreens.presentWaitlist(for: kept, context: context, over: navigation)
+        let presented = try XCTUnwrap(navigation.presentedViewController as? CloudAccessNavigationController)
+        XCTAssertEqual(presented.modalPresentationStyle, .fullScreen)
+        let waitlist = try XCTUnwrap(presented.topViewController as? CloudWaitlistViewController)
+        XCTAssertEqual(waitlist.reserved?.name, "hello")
+        XCTAssertEqual(waitlist.connection, kept)
+        guard case .reserved(nil, let server, _) = driver.screen else { return XCTFail("\(driver.screen)") }
+        XCTAssertEqual(server.kept, kept)
     }
 
     // MARK: Banned
