@@ -57,7 +57,7 @@ final class OnboardingFlow {
     private var appeared = false
 
     /// Servers, by address, whose profile was made as they were joined
-    /// (Create your profile before the server is kept, `CloudScreens.join`):
+    /// (Create your profile before the server is kept, `CloudScreens.enter`):
     /// their walk starts past it, so the profile is never asked twice. Kept
     /// until the walk finishes, so a home built again meanwhile (its own
     /// flow) passes it too.

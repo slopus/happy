@@ -156,14 +156,17 @@ final class WaitlistHarness {
         }
         let cloudAccount = CloudAccount.preview(token: "harness", http: cloud)
         CloudScreens.account = cloudAccount
-        let waitlist = CloudWaitlistViewController(context: context, account: cloudAccount, email: nil)
-        waitlist.signsOutOnBack = true
-        waitlist.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        // The connect flow itself, signed in: its list says servers start
+        // on the waitlist and has none, so the handle's form is its screen.
+        let driver = CloudScreens.driver(for: context)
+        driver.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
         let navigation = UINavigationController(rootViewController: StartViewController(context: context))
-        navigation.pushViewController(waitlist, animated: false)
+        navigation.pushViewController(driver.begin(), animated: false)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         window.rootViewController = navigation
         window.makeKeyAndVisible()
+        for _ in 0..<40 where !(navigation.topViewController is CloudWaitlistViewController) { try? await Task.sleep(for: .milliseconds(250)) }
+        guard let waitlist = navigation.topViewController as? CloudWaitlistViewController else { return say("no waitlist") }
         try? await Task.sleep(for: .seconds(1.5))
         say("open")
         waitlist.field.text.becomeFirstResponder()
@@ -240,6 +243,8 @@ actor WaitlistCloud: HTTPTransport {
     private(set) var active: Bool
     private(set) var accountsRequests = 0
     private(set) var accessRequests = 0
+    /// The handle is reserved: the account's list has its server.
+    private var made = false
     init(active: Bool) { self.active = active }
     /// The operator lets the server in (`set_server_access active`).
     func letIn() { active = true }
@@ -260,8 +265,15 @@ actor WaitlistCloud: HTTPTransport {
             accountsRequests += 1
             switch (request.method, path) {
             case ("GET", "/v1/me"): return json(200, #"{"account":{"id":"a1","email":"alex@example.com"}}"#)
+            // The list, the waitlist's setting and the account, in one answer.
+            case ("GET", "/v1/servers"):
+                let servers = made ? #"[{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}]"# : "[]"
+                return json(200, #"{"servers":\#(servers),"server_waitlist":true,"account":{"id":"a1","email":"alex@example.com"}}"#)
             case ("GET", "/v1/servers/availability"): return json(200, #"{"available":true}"#)
-            case ("POST", "/v1/servers"): return json(201, #"{"server":{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}}"#)
+            case ("POST", "/v1/servers"):
+                // Safe to repeat: the same server, 200 the second time.
+                defer { made = true }
+                return json(made ? 200 : 201, #"{"server":{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}}"#)
             // The server's token, with a refresh token the API's /token renews.
             case ("POST", "/v1/servers/s1/token"), ("POST", "/token"):
                 return json(200, #"{"access_token":"\#(Self.token(for: origin + "/"))","token_type":"Bearer","expires_in":3600,"refresh_token":"r1"}"#)

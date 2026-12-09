@@ -238,61 +238,116 @@ split contract (v1, frozen 2026-11-15).
     keeps the session: the screen says "Happy Cloud couldn't be reached.
     Check your connection and try again." and stays. Earlier builds'
     Keychain item (`happy-ios:cloud-account`) is deleted.
+- **The connect flow** (`CloudFlow`, `CloudFlowRunner`, `CloudFlowDriver`):
+  from the sign-in finishing to a server opened, or held on the waitlist,
+  the screens are one state machine's, the model every Happy client shares
+  (`packages/happy-cloud-flow`: `Model.lean`, its proofs, and the vectors
+  each client replays).
+  - `CloudFlow.step(flow, event) → (flow, effects)` (HappyCore, pure Swift)
+    is the model ported line for line: 13 screens, 12 events, 7 results, 8
+    effects. `CloudFlowVectorsTests` replays every trace of
+    `vectors/cloud_flow.json` against it, comparing the effects and the
+    whole flow after every step.
+  - `CloudFlowRunner` (HappyCore, main actor) owns the `Flow`. Every tap
+    and every network answer goes in through `send`; it runs the effects
+    through `CloudFlowWork` and answers each ticketed one exactly once: its
+    work's answer, or `failed` once its time limit has passed (30 seconds
+    for the list, the create and a server's answer; signing in has none of
+    its own, because the profile waits on the person, and limits each of
+    its requests instead). An answer for a ticket the flow no longer waits
+    for changes nothing, so a late answer can't act on a screen or an
+    account that has moved on.
+  - `CloudFlowDriver` (HappyUI, one for the app, `CloudScreens.driver`) is
+    that work on a phone, and maps `flow.screen` to the navigation stack.
+    The screens draw what it tells them and send it events (`driver`);
+    none of them navigates, reads the list, makes, asks or keeps a server.
+    Back is the navigation's own pop, told to the model as it lands; a
+    stack swapped whole (the coordinator's new home) takes the flow off
+    screen and signs nobody out.
+
+  | `flow.screen` | on the stack |
+  | --- | --- |
+  | `signedOut` | the welcome |
+  | `loading` | the sign-in still spinning where it was made, else Your servers, loading |
+  | `loadFailed`, `list` | Your servers |
+  | `naming`, `creating` | Reserve server handle (`CloudWaitlistViewController`) or Create your server (`CloudCreateViewController`), as the list's `server_waitlist` says, over Your servers when the account has a server |
+  | `connecting`, `entering`, `failed` | Connecting (`CloudConnectingViewController`), over Your servers; a handle just reserved keeps its form, spinning, until the server has answered |
+  | `reserved` | You're on the waitlist (`CloudWaitlistViewController`, joined) |
+  | `banned` | This server is unavailable (`CloudServerAccessViewController`) |
+
+  What the effects do: `load` is `GET /v1/servers`, whose one answer is the
+  list, whether a server made now starts on the waitlist
+  (`server_waitlist`, missing: false) and the account (`account`, missing:
+  email unknown) (`CloudAccount.home`, `CloudHome`); the flow reads neither
+  from `GET /v1/me`. `create` is `POST /v1/servers`, where 200 (a name
+  this account already made) and 201 are the same server. `ask` is a token
+  for the server and the server's own answer (`CloudAccount.admission`);
+  for a kept server, its kept connection's (`AgentConnections.access`).
+  `enter` signs in with the token of the answer that let the account in
+  (no other is asked for), Create your profile first where the server
+  wants one, and saves the connection. `keep` saves a waitlisted server
+  with the token of the answer that said so, locally
+  (`ServerSignInFlow.keptWaitlisted`), and is run only when the model says
+  so, as is `open`. What is saved is saved in the model's order, so a keep
+  never lands after the sign-in that let the server in.
+
+  Outside the model, as before: the sign-in itself (the welcome's
+  providers, email and its code; `CloudScreens.signedIn` tells the flow
+  when one finishes), invites and their own Connecting
+  (`CloudScreens.join`), the scanner, the name check while typing, Set up
+  Happy on my machine over the waitlist, and Create your profile inside
+  `enter`.
 - **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):
   "Your servers" and "Open any server your account is on.", then one list
   with no section names, the servers already on this phone first. Each of
   the account's servers (`GET /v1/servers`) is a row with its picture, its
   `displayName` (its node name) over `@name`, and a chevron; the whole row
-  is the button. A single tap joins it if it must, signs this phone in to
-  it as Connecting does, asks its access (The waitlist, below) and goes
-  into it, asking a profile first where the server wants one. While it
-  runs the row spins where its chevron was, the other rows are dimmed and
-  off, and Back, +, ⋯ and Scan QR code are held. Scan QR code (the app's
+  is the button. A single tap puts Connecting over the list: the server is
+  asked whether the account may use it (The waitlist, below), signed in to
+  with the token of that answer, and opened, a profile asked first where
+  the server wants one. Back works while it connects, and what the server
+  then answers opens nothing. Scan QR code (the app's
   scanner, any code to its own flow, an invite over the list; its ⋯ takes
   a pasted link) is pinned at the bottom, full width, in the first
   screen's regular glass, and the list scrolls between the header and it.
-  The bar's + (VoiceOver: Create server) opens where a server is made
-  (`CloudScreens.newServer`, below); its ⋯
-  is titled with who is signed in and holds Use another account and Get
+  The bar's + (VoiceOver: Create server) opens where a server is made, at
+  once, by the list's own answer; its ⋯
+  is titled with who is signed in (the email the list came with) and holds
+  Use another account and Get
   help. There is no empty list (Steve, 2026-12-03): signing in reads the
   servers while the sign-in still spins, and an account with none goes
   straight to where its first server is made, in the sign-in's place, so
   Back returns to where Happy Cloud was opened (the first screen, the
   account menu's Add) and signs out. A list that loads empty later (opened
-  again, back from the browser) gives way to that screen too
-  (`CloudScreens.servers`). Both pick their screen before showing it, from
-  `GET /v1/me`'s `server_waitlist` (`CloudMe.serverWaitlist`), read at
-  sign-in beside the list and as Your servers opens (`CloudScreens.readMe`).
-  The empty list and + wait for that read, the one under way, at most 3
-  seconds (`CloudScreens.freshMe`, + held meanwhile); past that, or when it
-  fails (a failed read isn't kept), plain creation. True, the waitlist's
+  again, back from the browser) gives way to that screen too. Which screen
+  that is comes with the list: `server_waitlist` true, the waitlist's
   Reserve server handle (`CloudWaitlistViewController`), the reserved
-  server kept waitlisted; false, missing or not read, Bootstrap a server,
-  which makes it and goes straight in. A server Bootstrap made that answers
-  waitlisted anyway (a stale flag) goes to its reservation, joined
-  (`CloudScreens.reserved`), kept signed in with the token it answered to,
-  and asked until it is let in. A reservation whose keeping fails (offline)
-  tries again with each ask (`CloudWaitlistViewController.keep`). An account with servers opens on the list sign-in
-  read, without reading it twice. There is no join with a code: an invite is a
-  private link, which opens on a screen of its own (Invite links, below);
-  one may also be accepted elsewhere, so the list loads again whenever the
-  app comes back to the foreground. Back from Your servers, or from that
-  first Bootstrap, signs the account out (revokes the session), so the next
-  sign-in can use another. The picture is the ThumbHash at once, then
+  server kept waitlisted; false or missing, Create your server, which
+  makes it and goes straight in. A server made there that answers
+  waitlisted anyway goes to its reservation, joined, kept with the token
+  it answered to, and asked until it is let in. Back from a reservation is
+  Your servers, which lists it. An account with servers opens on the list
+  sign-in read, without reading it twice. There is no join with a code: an
+  invite is a private link, which opens on a screen of its own (Invite
+  links, below); one may also be accepted elsewhere, so the list is read
+  again whenever it comes back in front or the app comes back to the
+  foreground. Back from Your servers, or from a first server's form, signs
+  the account out (revokes the session), so the next sign-in can use
+  another. The picture is the ThumbHash at once, then
   the bytes from the listed image `url` under the session's token (only
   ever on the API's origin), or the generated placeholder seeded by the
   server's name, as desktop's rail and the connection's own avatar are.
-- **Bootstrap a server** (`CloudCreateViewController`): a name under
+- **Create your server** (`CloudCreateViewController`): a name under
   `.<base>`, checked as it's typed with `GET /v1/servers/availability`
   ("@acme is available", "is taken.", "is reserved.", in a line kept
-  whether or not it says anything); Bootstrap, enabled once the name is
-  free, `POST /v1/servers`, then straight into it. Connecting takes the
-  step's place (over Join a server when there is one), so Back never
-  returns to a step that is done. A server made whose sign-in fails
-  (offline, Back on Create your profile) lands on Your servers, which says
-  why and offers its Join: the list under it, or for an account's first a
-  new one in Bootstrap's place, never Bootstrap again, whose name is taken
-  now.
+  whether or not it says anything); Create, enabled once the name is
+  free, tells the flow the name: `POST /v1/servers`, then straight into
+  it. Connecting takes the form's place over Your servers, which now
+  lists the server, so Back never returns to a step that is done. Back
+  works while the name is on its way, and the server made late connects
+  to nothing. A server made whose sign-in fails (offline, Back on Create
+  your profile) says why on Connecting, with Try Again and Back to
+  servers, never Create again, whose name is taken now.
 - **Invite links** (`CloudInviteLink`, `CloudInviteViewController`). An
   invite is a private link in one of two forms, and both open in the app
   and finish there, with no browser but a provider's own sign-in sheet:
@@ -462,8 +517,14 @@ split contract (v1, frozen 2026-11-15).
   `CloudServer.Access.ask`). A `401` gets a new token from the API and
   asks once more; a `404` is a server from before the waitlist, active;
   `403 forbidden` (not a member) is an error; a word the app doesn't know
-  is waitlisted. Active connects as above. Waitlisted shows "You're on
-  the waitlist" in the step's place (`CloudServerAccessViewController`),
+  is waitlisted. Active connects as above. In the connect flow a
+  waitlisted server is on its reservation, joined
+  (`CloudWaitlistViewController`), kept on the phone and asked again as
+  the screen appears, every 5 seconds while it is on top, and at once when
+  the app comes back; banned shows "This server is unavailable"
+  (`CloudServerAccessViewController`), with only Back to servers. An
+  invite's server, which is outside the flow, shows "You're on the
+  waitlist" in the step's place (`CloudServerAccessViewController`),
   asked again every 15 seconds while it is on screen with the app in
   front and at once when the app comes back (no button asks), and Connecting
   takes its place once it says active; banned shows "This server is
@@ -478,17 +539,17 @@ split contract (v1, frozen 2026-11-15).
   and connects at once. `CloudServerAccessTests`,
   `SignedInTransportTests.testHappyCloudsWaitlistIsToldNotSignedOut`,
   `AgentConnectionsTests.testAWaitlistedServerIsHeldUntilItSaysActive`,
-  `CloudScreensTests.testAWaitlistedServerShowsItsScreenUntilItIsLetIn`.
+  `CloudScreensTests.testAWaitlistedServerShowsItsScreenUntilItIsLetIn`,
+  `CloudFlowDriverTests`.
 - **Your name.** A member the server has no profile for yet
   (`GET /v0/authentication` with `userId: null`) is asked "What's your
   name?" before the connection is added. The field is prefilled with the
   name Apple gave this sign-in (only on an Apple ID's first authorization;
   in memory only), else the server's suggestion, which is
   `GET /v0/profile`'s `name` while the profile is unsaved. What they give
-  is saved with `PATCH /v0/profile`. An invite or an explicit Open then
-  opens the server without popping back to Connecting first. Join on
-  Your servers instead returns to the same row and scroll position with
-  Open. If they cancel, the server still needs a name and can be retried.
+  is saved with `PATCH /v0/profile`. The server then opens without
+  popping back to Connecting first. If they cancel, Connecting says the
+  server still needs a name, and Try Again asks it again.
   The app never makes a name
   up. A connected cloud server whose onboarding still says the member's
   `profile` step isn't done (`Onboarding.needsName`) asks the same over

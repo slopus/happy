@@ -202,14 +202,15 @@ final class CloudInviteViewController: CloudStageViewController {
                 if let offer { phase = .offered(offer) }
                 return signIn()
             }
-            guard let account, navigationController != nil else {
+            guard account != nil, navigationController != nil else {
                 context.account.cancelAddingAccount()
                 return CloudScreens.finish(from: self, opened: false)
             }
-            // In the invite's place as a flow's step is (`replace`): the
+            // Your servers: the list under the invite, or the connect
+            // flow in the invite's place (`CloudScreens.servers`): the
             // first screen of a sheet keeps the sheet's Close, so the list
             // is never a screen with no way out.
-            CloudScreens.replace(from: self, with: CloudServersViewController(context: context, account: account))
+            CloudScreens.servers(context: context, from: self)
         case .failed:
             if offer == nil { load() } else { joinOrSignIn() }
         case .loading, .joining:
