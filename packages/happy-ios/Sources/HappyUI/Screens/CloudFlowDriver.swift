@@ -630,15 +630,17 @@ final class CloudFlowDriver: CloudFlowWork {
         default: break
         }
         guard let top = shown.last else { return false }
-        guard let navigation = top.navigationController, top.viewIfLoaded?.window != nil, navigation.transitionCoordinator == nil else { return true }
+        guard let navigation = top.navigationController, navigation.transitionCoordinator == nil else { return true }
         var root: UIViewController = navigation
         while let parent = root.parent { root = parent }
         guard navigation.presentedViewController == nil, root.presentedViewController == nil else { return true }
         let stack = navigation.viewControllers
         guard let at = stack.lastIndex(where: { $0 === top }) else { return true }
-        return stack[(at + 1)...].contains { over in
+        let over = stack[(at + 1)...].contains { over in
             !(top is CloudWelcomeViewController && over is CloudSignInStep) && !profiles.values.contains { $0.screen === over }
         }
+        // What is on top (the flow's screen, or what is part of it) in the window.
+        return over || stack.last?.viewIfLoaded?.window == nil
     }
 
     private var watching: Task<Void, Never>?

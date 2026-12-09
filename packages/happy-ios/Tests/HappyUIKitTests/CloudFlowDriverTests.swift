@@ -1044,6 +1044,9 @@ final class CloudFlowDriverTests: XCTestCase {
         await cloud.hold("GET /v1/servers")
         open()
         let list = try await on(CloudServersViewController.self)
+        // On screen, as a person sees it before they tap.
+        await settle("the list in its window") { list.viewIfLoaded?.window != nil }
+        await quiet()
         guard case .loading = driver.screen else { return XCTFail("\(driver.screen)") }
         let another = try XCTUnwrap((list.moreItems().first as? UIMenu)?.children.first as? UIAction)
         another.performWithSender(nil, target: nil)

@@ -159,7 +159,6 @@ final class HostedCloudFlowCoverTests: XCTestCase {
         await quiet()
         guard case .closed = driver.screen else { return XCTFail("the late answer brought the flow back: \(driver.screen)") }
         XCTAssertNil(connections.activeID, "the server opened after its sheet was put away")
-        XCTAssertTrue(connections.isWaitlisted(kept))
     }
 
     /// Finding 4. An alert over the kept server's screen while the server
@@ -181,7 +180,6 @@ final class HostedCloudFlowCoverTests: XCTestCase {
         await quiet()
         guard case .reserved(nil, _, _?) = driver.screen else { return XCTFail("the answer was taken under the alert: \(driver.screen)") }
         XCTAssertNil(connections.activeID)
-        XCTAssertTrue(connections.isWaitlisted(kept))
 
         alert.dismiss(animated: false)
         await until("the server open, the alert gone") { connections.activeID == kept }

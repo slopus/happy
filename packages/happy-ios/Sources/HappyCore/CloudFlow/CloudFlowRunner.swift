@@ -192,7 +192,8 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
             // Behind what covers the screen, or behind what waits already.
             if !held.isEmpty || covered?() == true {
                 held.append((event, why))
-                return onHold?()
+                onHold?()
+                return
             }
         // Off screen: what was held is nobody's.
         case .dismissed: held = []

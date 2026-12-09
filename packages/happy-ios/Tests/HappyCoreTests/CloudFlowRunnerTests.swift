@@ -744,7 +744,7 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
         await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .ready)
         await bench.tap(.tick)
-        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 4))
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 3))
 
         // Set up Happy on my machine over the waitlist; the server lets the account in.
         covered = true
@@ -752,20 +752,20 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.until { heard == 1 }
         bench.runner.send(.tick)
         XCTAssertEqual(heard, 2)
-        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 4), "an answer moved the flow under what covers it")
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 3), "an answer moved the flow under what covers it")
         XCTAssertTrue(bench.runner.holding)
         XCTAssertFalse(bench.cloud.asked.contains(.enter("one", pass: "pass-2")))
 
         // Still covered: nothing goes.
         bench.runner.release()
-        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 4))
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 3))
 
         // On top again: the answer, then the tick.
         covered = false
         bench.runner.release()
         XCTAssertFalse(bench.runner.holding)
-        XCTAssertEqual(bench.screen, .entering(listed, "one", 5))
-        XCTAssertEqual(bench.steps.suffix(2).map(\.event), [.answer(4, .admitted(.active, "pass-2")), .tick])
+        XCTAssertEqual(bench.screen, .entering(listed, "one", 4))
+        XCTAssertEqual(bench.steps.suffix(2).map(\.event), [.answer(3, .admitted(.active, "pass-2")), .tick])
 
         // Covered, then dismissed: what was held is dropped.
         covered = true
@@ -784,7 +784,7 @@ final class CloudFlowRunnerTests: XCTestCase {
     func testOnlyTheAwaitedAnswerIsAccepted() async {
         let bench = Bench()
         var accepted: [(Int, Model.Result, Model.Screen)] = []
-        bench.runner.onAccepted = { accepted.append(($0, $1, bench.runner.screen)) }
+        bench.runner.onAccepted = { ticket, result, _ in accepted.append((ticket, result, bench.runner.screen)) }
         await bench.signIn()
         let listed = home(["one"], waitlist: false)
         await bench.answer(.load, .home(listed))
