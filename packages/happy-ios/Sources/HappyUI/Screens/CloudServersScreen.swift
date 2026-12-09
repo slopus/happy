@@ -61,9 +61,16 @@ enum CloudScreens {
         didSet {
             guard oldValue !== account else { return }
             pendingJoin = nil
+            serverWaitlist = false
             if let oldValue { Task { await oldValue.signOut() } }
         }
     }
+    /// Whether a server the account makes now starts on Happy Cloud's
+    /// waitlist (`CloudMe.serverWaitlist`), as `GET /v1/me` last said:
+    /// read at sign-in and as Your servers opens. False until it is read,
+    /// and when it can't be: plain creation, never held back. In memory
+    /// only, and it goes with the account.
+    static var serverWaitlist = false
     /// The name Apple gave this sign-in, which it gives only the first
     /// time: what "What's your name?" offers. In memory only.
     static var appleName: String?
@@ -141,8 +148,8 @@ enum CloudScreens {
 
     /// Signed in, on `controller`: the invite whose Sign in to join opened
     /// this sign-in, taken now, else the servers, read first while the
-    /// sign-in still spins, or, for an account with none, Create your
-    /// server (`servers`). It takes the place of the welcome and every
+    /// sign-in still spins, or, for an account with none, where its first
+    /// server is made (`servers`). It takes the place of the welcome and every
     /// sign-in step (and of the invite under them), so Back leaves Happy
     /// Cloud, to wherever it was opened from, rather than going back to a
     /// sign-in that is over.
@@ -163,7 +170,11 @@ enum CloudScreens {
         if let join {
             // An invite's sign-in doesn't list the servers: it says nothing of a new account.
             Analytics.shared.cloudSignedIn(listed: nil, provider: method)
-            Task { CloudLastSignIn.remember(email: (try? await account.me())?.email, method: method) }
+            Task {
+                let me = try? await account.me()
+                CloudLastSignIn.remember(email: me?.email, method: method)
+                if self.account === account { serverWaitlist = me?.serverWaitlist ?? false }
+            }
             return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
         }
         // Who signed in: the label the next sign-in offers (the way, and the
@@ -172,6 +183,7 @@ enum CloudScreens {
         let me = try? await account.me()
         CloudLastSignIn.remember(email: me?.email, method: method)
         guard isShown(controller), self.account === account else { return }
+        serverWaitlist = me?.serverWaitlist ?? false
         // A list that can't be read now is the servers' to say so, with Try Again.
         let listed = try? await account.servers()
         Analytics.shared.cloudSignedIn(listed: listed?.count, provider: method)
@@ -189,16 +201,47 @@ enum CloudScreens {
     }
 
     /// Your servers with `listed` (nil: read as it opens), or, when the
-    /// account has none, the waitlist in Create your server's place, to
-    /// reserve its first one's handle; its Back signs out as the list's
-    /// does: there is no empty list.
+    /// account has none, where its first server is made (`newServer`); its
+    /// Back signs out as the list's does: there is no empty list.
     static func servers(context: AppContext, account: CloudAccount, listed: [CloudServer]?, email: String? = nil) -> CloudStageViewController {
         guard let listed, !listed.contains(where: { $0.origin != nil }) else {
             return CloudServersViewController(context: context, account: account, listed: listed)
         }
+        let screen = newServer(context: context, account: account, first: true, email: email)
+        screen.signsOutOnBack = true
+        return screen
+    }
+
+    /// Where a server is made, picked by `serverWaitlist` before it shows,
+    /// the same for an account's first and for Your servers' +: on the
+    /// waitlist, its handle to reserve (`CloudWaitlistViewController`);
+    /// otherwise, or not known, Create your server, which makes it and goes
+    /// straight in. `first`: the account has none yet.
+    static func newServer(context: AppContext, account: CloudAccount, first: Bool, email: String?,
+                          makeFlow: @escaping (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) -> CloudStageViewController {
+        guard serverWaitlist else {
+            let create = CloudCreateViewController(context: context, account: account, first: first)
+            create.makeFlow = makeFlow
+            return create
+        }
         let waitlist = CloudWaitlistViewController(context: context, account: account, email: email)
-        waitlist.signsOutOnBack = true
+        waitlist.makeFlow = makeFlow
         return waitlist
+    }
+
+    /// `server`, just made, came back waitlisted after all (the flag read
+    /// earlier is stale): its reservation, joined, in `step`'s place, over
+    /// the servers' list where there is one, the server kept on the phone
+    /// waitlisted (`keepWaitlisted`). Let in, Connecting takes its place.
+    /// With no list under it, its Back signs out.
+    static func reserved(_ server: CloudServer, account: CloudAccount, context: AppContext, replacing step: UIViewController,
+                         makeFlow: @escaping (String) throws -> ServerSignInFlow) {
+        Task { await keepWaitlisted(server, account: account, context: context, makeFlow: makeFlow) }
+        let reservation = CloudWaitlistViewController(context: context, account: account, email: CloudLastSignIn.load()?.email, reserved: server)
+        reservation.makeFlow = makeFlow
+        let list = step.navigationController?.viewControllers.last { $0 is CloudServersViewController }
+        reservation.signsOutOnBack = list == nil
+        replace(from: step, with: reservation, keeping: list)
     }
 
     /// Back to the welcome when the account's pass has ended, which says
@@ -1850,9 +1893,11 @@ final class CloudProviderMarkView: UIView {
 /// connection it was given. While it runs the row spins in its chevron's
 /// place, the other rows are off and Back is held.
 ///
-/// An account with no server never sees an empty list: Create your server
-/// for its first takes the list's place (`CloudScreens.servers`). The bar's
-/// + opens that same waitlist (`CloudWaitlistViewController`) over the list; its ⋯ beside it says who is signed in, over Use another
+/// An account with no server never sees an empty list: where its first
+/// server is made takes the list's place (`CloudScreens.servers`). The bar's
+/// + opens that same screen over the list (`CloudScreens.newServer`: the
+/// waitlist's handle reserve while `GET /v1/me` says servers start on the
+/// waitlist, else Create your server); its ⋯ beside it says who is signed in, over Use another
 /// account and Get help. Scan QR code, pinned at the bottom as the first screen's is
 /// under Start, is the app's one scanner (`HappyScan`), its ⋯ taking a
 /// pasted link: an invite opens over the list (`CloudInviteViewController`),
@@ -1960,9 +2005,12 @@ final class CloudServersViewController: CloudStageViewController {
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
     }
 
-    /// Who is signed in, by the email `GET /v1/me` gives.
+    /// Who is signed in, by the email `GET /v1/me` gives, and whether a
+    /// server made now starts on the waitlist (`CloudScreens.serverWaitlist`).
     private func readAccount() async {
-        guard let email = (try? await account.me())?.email, !email.isEmpty else { return }
+        let me = try? await account.me()
+        if CloudScreens.account === account { CloudScreens.serverWaitlist = me?.serverWaitlist ?? false }
+        guard let email = me?.email, !email.isEmpty else { return }
         signedInAs = Strings.CloudConnect.signedInAs(email)
     }
 
@@ -1993,7 +2041,7 @@ final class CloudServersViewController: CloudStageViewController {
         do {
             let list = try await load()
             failedToLoad = false
-            // None (any more): Create your server takes the list's place.
+            // None (any more): where the first is made takes the list's place.
             if !list.contains(where: { $0.origin != nil }), joining.isEmpty, CloudScreens.isCurrent(self) {
                 return CloudScreens.replace(from: self, with: CloudScreens.servers(context: context, account: account, listed: list))
             }
@@ -2124,16 +2172,16 @@ final class CloudServersViewController: CloudStageViewController {
         navigationController?.pushViewController(reservation, animated: true)
     }
 
-    /// The bar's +: the same waitlist an account with no server signs in
-    /// to (`CloudScreens.servers`), its handle to reserve, pushed over the
-    /// list so its X comes back here. Reserved, the server is kept on the
-    /// phone, waitlisted, as there; let in, Connecting takes its place.
+    /// The bar's +: the same screen an account with no server signs in to
+    /// (`CloudScreens.newServer`), pushed over the list so its Back (the
+    /// waitlist's X) comes back here: the waitlist's handle to reserve, kept
+    /// on the phone waitlisted once reserved, or Create your server, which
+    /// makes it and goes straight in.
     private func createServer() {
         guard joining.isEmpty, CloudScreens.isCurrent(self) else { return }
         warn(nil)
-        let waitlist = CloudWaitlistViewController(context: context, account: account, email: CloudLastSignIn.load()?.email)
-        waitlist.makeFlow = makeFlow
-        navigationController?.pushViewController(waitlist, animated: true)
+        let screen = CloudScreens.newServer(context: context, account: account, first: false, email: CloudLastSignIn.load()?.email, makeFlow: makeFlow)
+        navigationController?.pushViewController(screen, animated: true)
     }
 
     /// The app's scanner; its ⋯ takes a pasted link instead.
@@ -2243,7 +2291,9 @@ final class CloudServersViewController: CloudStageViewController {
 /// its onboarding walks the creator through, ending in the Chief of Staff
 /// (`OnboardingFlow.created`). The picture waits on the phone until that
 /// profile is saved (`OnboardingFlow.serverPictures`). A server made whose
-/// sign-in fails lands on Your servers, which says why and offers its Join.
+/// sign-in fails lands on Your servers, which says why and offers its Join;
+/// one made on the waitlist after all lands on its reservation, joined
+/// (`CloudScreens.reserved`), never a screen that lets the sign-in go.
 final class CloudCreateViewController: CloudStageViewController, UITextFieldDelegate {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .createServer }
     private let account: CloudAccount
@@ -2252,6 +2302,8 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
     let field = CloudField(prefix: "@", placeholder: Strings.CloudConnect.namePlaceholder)
     let status = CloudStageViewController.bodyLabel("")
     private var checking: Task<Void, Never>?
+    /// The sign-in to a server made waitlisted (`CloudScreens.reserved`).
+    var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
 
     /// `first`: the account has no server yet, and the words say so.
     init(context: AppContext, account: CloudAccount, first: Bool = false) {
@@ -2379,8 +2431,11 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             CloudScreens.finish(from: self, opened: id != before)
         } catch CloudAccountError.signInRequired {
             CloudScreens.signedOut(context: context, from: self)
+        } catch let unavailable as CloudScreens.Unavailable where unavailable.access == .waitlisted {
+            // Made, on the waitlist after all: its reservation, joined, signed in to and kept.
+            CloudScreens.reserved(unavailable.server, account: account, context: context, replacing: self, makeFlow: makeFlow)
         } catch let unavailable as CloudScreens.Unavailable {
-            // Made, on the waitlist (or closed): its screen in this one's place.
+            // Made, but closed: its screen in this one's place.
             CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)
         } catch {
             // Made, but not signed in to: Your servers says why, with its Join.

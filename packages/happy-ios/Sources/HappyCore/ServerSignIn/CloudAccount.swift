@@ -249,10 +249,18 @@ public actor CloudAccount {
     }
 
     /// Who is signed in: `GET /v1/me`'s account, whose email the sign-in's
-    /// label keeps (`CloudLastSignIn`) and Your servers names.
+    /// label keeps (`CloudLastSignIn`) and Your servers names, and whether
+    /// a server it makes starts on the waitlist (`server_waitlist`).
     public func me() async throws -> CloudMe {
-        struct Response: Decodable { let account: CloudMe }
-        return try await call("GET", "/v1/me", as: Response.self).account
+        struct Response: Decodable {
+            let account: CloudMe
+            let serverWaitlist: Bool?
+            enum CodingKeys: String, CodingKey { case account, serverWaitlist = "server_waitlist" }
+        }
+        let response = try await call("GET", "/v1/me", as: Response.self)
+        var me = response.account
+        me.serverWaitlist = response.serverWaitlist ?? false
+        return me
     }
 
     public func servers() async throws -> [CloudServer] {
