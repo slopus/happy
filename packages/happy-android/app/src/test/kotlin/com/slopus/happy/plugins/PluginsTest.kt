@@ -281,4 +281,58 @@ class PluginsTest {
         runCurrent()
         assertEquals(3, server.asked.count { it == "GET /v0/plugins" })
     }
+
+    /** Plugin Store contract: `store`, `install` and default tools' `groups`, as happy-cluster's plugin-store branch types them. */
+    @Test
+    fun theStorePageAndButtonReadAsTheContractSaysThem() = runBlocking {
+        val listing = """{"plugins":[{"id":"github","name":"GitHub","description":"Agent-facing.","version":"1","image":null,"tools":[],
+            "auth":{"required":true,"methods":[{"id":"token","label":"Personal token","type":"fields","fields":[]}]},
+            "install":{"state":"needsSetup","installationId":"i1"},
+            "store":{"tagline":"Code, pull requests and issues","category":{"id":"developer","title":"Developer tools","order":1},
+              "publisher":{"name":"Happy","url":"https://happy.engineering","builtIn":true},
+              "pricing":{"kind":"ownAccount","note":"Uses your GitHub plan"},"about":"About.",
+              "facts":[{"label":"Models","value":"3","detail":null}],
+              "previews":[{"platform":"phone","caption":null,"image":{"name":"p.webp","kind":"image","digest":"d1","mime":"image/webp","thumbhash":"","width":780,"height":1688,"poster":null}},
+                          {"platform":"desktop","caption":"Wide","image":{"name":"d.webp","kind":"image","digest":"d2","mime":"image/webp","thumbhash":"","width":1600,"height":1000,"poster":null}}],
+              "featured":null,
+              "toolGroups":[{"id":"pulls","title":"Pull requests","description":"Open and merge.","icon":"git-pull-request-outline",
+                "tools":[{"name":"create_pull_request","title":"Open a pull request","description":null},{"name":"merge","title":"Merge","description":null}]}],
+              "methods":[{"id":"token","summary":"Paste a token.","recommended":false,"setupGuide":{"markdown":"![Step](t1.webp)",
+                "link":{"label":"Open GitHub settings","url":"https://github.com/settings/tokens"},
+                "assets":[{"name":"t1.webp","kind":"video","digest":"v1","mime":"video/mp4","thumbhash":"","width":1280,"height":720,
+                  "poster":{"name":"t1-poster.webp","kind":"image","digest":"v1p","mime":"image/webp","thumbhash":"","width":1280,"height":720,"poster":null}}]}}]}}]}"""
+        val defaults = """{"defaults":{"installationId":"i1","enabled":true,"allTools":false,"tools":[],"givesTools":true,"groups":[{"id":"pulls","state":"partial"}]}}"""
+        val server = Server(mapOf(
+            "GET /v0/plugins" to listOf(200 to listing),
+            "GET /v0/plugins/installations" to listOf(200 to """{"installations":[]}"""),
+            "GET /v0/plugins/installations/i1/default-tools" to listOf(200 to defaults),
+            "PUT /v0/plugins/installations/i1/default-tools" to listOf(200 to defaults),
+        ))
+        val backend = backend(server)
+        val github = backend.read()!!.plugin("github")!!
+        assertEquals(PluginInstall(PluginInstall.State.NeedsSetup, "i1"), github.install)
+        val store = github.store!!
+        assertEquals("Code, pull requests and issues", store.tagline)
+        assertEquals(StoreCategory("developer", "Developer tools", 1), store.category)
+        assertEquals(StorePricing(StorePricing.Kind.OwnAccount, "Uses your GitHub plan"), store.pricing)
+        assertEquals(listOf(true, false), store.previews.map { it.phone })
+        assertEquals("/v0/plugins/images/d1", store.previews[0].image.image.path)
+        assertEquals(2, store.actions)
+        val guide = store.method("token")!!.setupGuide!!
+        assertEquals("https://github.com/settings/tokens", guide.link!!.url)
+        assertTrue(guide.asset("t1.webp")!!.video)
+        assertEquals("/v0/plugins/images/v1p", guide.asset("t1.webp")!!.poster!!.image.path)
+        assertEquals(mapOf("pulls" to GroupState.Partial), backend.toolGroups("i1"))
+        backend.setToolGroups("i1", listOf("pulls"))
+        assertTrue(server.asked.last(), server.asked.last() == """PUT /v0/plugins/installations/i1/default-tools {"groups":["pulls"]}""")
+    }
+
+    /** A plugin without a store page, and an old server without `install`, read as before. */
+    @Test
+    fun aPluginWithoutAStorePageHasNone() = runBlocking {
+        val snapshot = backend(Server(mapOf("GET /v0/plugins" to listOf(200 to catalog), "GET /v0/plugins/installations" to listOf(200 to installations)))).read()!!
+        assertNull(snapshot.plugin("github")!!.store)
+        assertNull(snapshot.plugin("github")!!.install)
+        assertEquals(PluginInstall.State.NeedsSetup, snapshot.installOf(snapshot.plugin("github")!!).state)
+    }
 }

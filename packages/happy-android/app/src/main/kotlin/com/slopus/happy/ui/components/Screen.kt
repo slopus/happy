@@ -85,7 +85,15 @@ fun Screen(
  * whose own large name fades the bar's title in as it scrolls under it.
  */
 @Composable
-fun StackHeader(title: String, onBack: () -> Unit, titleAlpha: (() -> Float)? = null, fullWidth: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+fun StackHeader(
+    title: String,
+    onBack: () -> Unit,
+    titleAlpha: (() -> Float)? = null,
+    fullWidth: Boolean = false,
+    /** A full-screen dialog's ✕ ([Ionicon.Close], "Close") in back's place; back still does the same. */
+    closes: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     val colors = HappyTheme.colors
     Box(Modifier.fillMaxWidth().then(if (LocalBarOnGlass.current) Modifier else Modifier.background(colors.grouped.background))) {
         TopBar(
@@ -94,7 +102,12 @@ fun StackHeader(title: String, onBack: () -> Unit, titleAlpha: (() -> Float)? = 
                 // The tablet main panel's root has the sidebar's toggle here instead.
                 BackOrSidebarToggle {
                     IconButton(onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT)) {
-                        Icon(Ionicon.ArrowBack, 24.dp, LocalContentColor.current, contentDescription = stringResource(R.string.common_back))
+                        Icon(
+                            if (closes) Ionicon.Close else Ionicon.ArrowBack,
+                            24.dp,
+                            LocalContentColor.current,
+                            contentDescription = stringResource(if (closes) R.string.browser_close else R.string.common_back),
+                        )
                     }
                 }
             },

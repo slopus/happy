@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -139,6 +140,8 @@ fun ItemGroup(
 fun ItemList(
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
+    /** What it is drawn on: the grouped ground, or a flat page's surface (the plugin store's). */
+    ground: Color = HappyTheme.colors.grouped.background,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val inset = LocalBarInset.current
@@ -148,7 +151,7 @@ fun ItemList(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(HappyTheme.colors.grouped.background)
+            .background(ground)
             .then(if (scroller != null) Modifier.onGloballyPositioned { scroller.viewport = it } else Modifier)
             .verticalScroll(scrollState),
     ) {

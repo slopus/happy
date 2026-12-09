@@ -24,7 +24,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
-import com.slopus.happy.plugins.Installability
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
 import com.slopus.happy.plugins.PluginAuthMethod
@@ -32,7 +31,6 @@ import com.slopus.happy.plugins.PluginConnection
 import com.slopus.happy.plugins.PluginInstallation
 import com.slopus.happy.plugins.PluginRefusal
 import com.slopus.happy.plugins.PluginsException
-import com.slopus.happy.plugins.PluginsSnapshot
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
@@ -42,7 +40,6 @@ import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.ItemList
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.theme.HappyTheme
@@ -51,6 +48,8 @@ import kotlinx.coroutines.CancellationException
 
 object PluginActionTags {
     const val INSTALL = "plugins.install"
+    /** Another installation of a plugin that may be installed more than once, over its installations. */
+    const val INSTALL_AGAIN = "plugins.installAgain"
     const val HEADER = "plugins.installationHeader"
     const val REMOVE = "plugins.remove"
     /** A feature plugin's Uninstall, under its picture. */
@@ -110,54 +109,6 @@ internal fun refusalWords(refusal: PluginRefusal): String = when (refusal) {
 internal fun RefusalAlert(acts: PluginActs) {
     val refusal = acts.refusal?.takeIf { it !is PluginRefusal.Fields } ?: return
     HappyAlert(Alert(refusalWords(refusal), buttons = listOf(AlertButton(stringResource(android.R.string.ok)))), onDismiss = { acts.refusal = null })
-}
-
-/**
- * Under a plugin's picture, for someone who may manage plugins: Install,
- * full width; Install again once one is installed and the plugin may be
- * installed more than once; a Happy Agent host's reason where it can't.
- * Others read who may. A feature plugin is everyone's own: Install, or
- * once installed the quiet Uninstall ([onUninstall], which asks first),
- * then what uninstalling does, which deletes nothing.
- */
-@Composable
-internal fun PluginInstallActions(plugin: Plugin, snapshot: PluginsSnapshot, acts: PluginActs, onUninstall: () -> Unit = {}, onInstall: () -> Unit) {
-    val installed = snapshot.installationsOf(plugin.key).isNotEmpty()
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = PluginsSpec.heroPadding).padding(top = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val refused = plugin.installability as? Installability.Refused
-        when {
-            plugin.feature -> {
-                RoundButton(
-                    title = stringResource(if (installed) R.string.plugins_uninstall else R.string.plugins_install),
-                    onClick = if (installed) onUninstall else onInstall,
-                    display = if (installed) RoundButtonDisplay.Inverted else RoundButtonDisplay.Default,
-                    loading = acts.pending == (if (installed) PluginActionTags.UNINSTALL else PluginActionTags.INSTALL),
-                    enabled = acts.pending == null,
-                    modifier = Modifier.fillMaxWidth().testTag(if (installed) PluginActionTags.UNINSTALL else PluginActionTags.INSTALL),
-                )
-                Note(stringResource(R.string.plugins_feature_note, plugin.name), Modifier.testTag(PluginActionTags.FEATURE_NOTE))
-            }
-            !snapshot.canManage -> if (!installed) Note(stringResource(R.string.plugins_manage_note))
-            refused != null -> Note(refused.reason ?: stringResource(R.string.plugins_not_installable))
-            !installed || plugin.multiInstance -> RoundButton(
-                title = stringResource(if (installed) R.string.plugins_install_again else R.string.plugins_install),
-                onClick = onInstall,
-                // Once installed, another installation is the rarer want: the quiet button.
-                display = if (installed) RoundButtonDisplay.Inverted else RoundButtonDisplay.Default,
-                loading = acts.pending == PluginActionTags.INSTALL,
-                enabled = acts.pending == null,
-                modifier = Modifier.fillMaxWidth().testTag(PluginActionTags.INSTALL),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Note(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = happyTextStyle(fontSize = 14, lineHeight = 20), color = HappyTheme.colors.textSecondary, modifier = modifier.fillMaxWidth())
 }
 
 /** Asks before a feature plugin is uninstalled, saying that nothing is deleted. */
