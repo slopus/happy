@@ -19,7 +19,7 @@ open CloudFlow
 #print axioms keep_only_on_waitlisted_answer
 #print axioms open_only_when_ready
 #print axioms enter_only_when_let_in
-#print axioms reserved_is_kept
+#print axioms reserved_only_once_kept
 #print axioms signOut_only_when_asked
 #print axioms listed_step
 #print axioms listed_start

@@ -7,7 +7,8 @@ import CloudFlow
 against its own `step`, so iOS, Android and desktop cannot drift from the model or from
 each other.
 
-- `scenarios`: named traces, one for each way the flow went wrong before it had a model.
+- `scenarios`: named traces, one for each way the flow went wrong before it had a model, or
+  in the first clients built on it.
 - `random`: traces of taps and answers in any order, awaited, late and unasked for.
 
 The generator is deterministic: the same toolchain always writes the same file.
@@ -80,6 +81,9 @@ def screenJson (s : Screen) : Json :=
   | .entering h s t =>
     Json.mkObj [("screen", "entering"), ("home", optJson homeJson h), ("server", natJson s),
       ("ticket", natJson t)]
+  | .keeping h s t =>
+    Json.mkObj [("screen", "keeping"), ("home", optJson homeJson h), ("server", natJson s),
+      ("ticket", natJson t)]
   | .failed h s =>
     Json.mkObj [("screen", "failed"), ("home", optJson homeJson h), ("server", natJson s)]
   | .reserved h s a =>
@@ -112,6 +116,7 @@ def eventJson : Event → Json
   | .createTapped => Json.mkObj [("type", "createTapped")]
   | .submitted n => Json.mkObj [("type", "submitted"), ("name", natJson n)]
   | .anotherAccount => Json.mkObj [("type", "anotherAccount")]
+  | .sessionEnded => Json.mkObj [("type", "sessionEnded")]
   | .tick => Json.mkObj [("type", "tick")]
   | .answer t r => Json.mkObj [("type", "answer"), ("ticket", natJson t), ("result", resultJson r)]
 
@@ -121,7 +126,8 @@ def effectJson : Effect → Json
   | .ask s t => Json.mkObj [("type", "ask"), ("server", natJson s), ("ticket", natJson t)]
   | .enter s p t =>
     Json.mkObj [("type", "enter"), ("server", natJson s), ("pass", natJson p), ("ticket", natJson t)]
-  | .keep s p => Json.mkObj [("type", "keep"), ("server", natJson s), ("pass", natJson p)]
+  | .keep s p t =>
+    Json.mkObj [("type", "keep"), ("server", natJson s), ("pass", natJson p), ("ticket", natJson t)]
   | .open s => Json.mkObj [("type", "open"), ("server", natJson s)]
   | .signOut => Json.mkObj [("type", "signOut")]
   | .close => Json.mkObj [("type", "close")]
@@ -158,8 +164,9 @@ def scenarios : List (String × String × List Event) := [
   ("first_server_waitlist",
     "No server, waitlist on: Reserve server handle, kept on the device, asked until let in.",
     signIn ++ [.answer 0 (.home none₁), .submitted 7, .answer 1 (.created 17),
-      .answer 2 (.admitted .waitlisted 40), .tick, .answer 3 (.admitted .waitlisted 41), .tick,
-      .answer 4 (.admitted .active 42), .answer 5 .ready]),
+      .answer 2 (.admitted .waitlisted 40), .answer 3 .ready, .tick,
+      .answer 4 (.admitted .waitlisted 41), .tick, .answer 5 (.admitted .active 42),
+      .answer 6 .ready]),
   ("plus_plain",
     "The list's +, waitlist off: the same Create your server an account with none gets.",
     signIn ++ [.answer 0 (.home two₀), .createTapped, .submitted 7, .answer 1 (.created 17),
@@ -167,12 +174,13 @@ def scenarios : List (String × String × List Event) := [
   ("plus_waitlist",
     "The list's +, waitlist on: the same Reserve server handle, kept; Back is the list.",
     signIn ++ [.answer 0 (.home two₁), .createTapped, .submitted 7, .answer 1 (.created 17),
-      .answer 2 (.admitted .waitlisted 40), .back, .answer 3 (.home ⟨true, [1, 2, 17]⟩)]),
+      .answer 2 (.admitted .waitlisted 40), .answer 3 .ready, .back,
+      .answer 4 (.home ⟨true, [1, 2, 17]⟩)]),
   ("plain_create_comes_back_waitlisted",
     "The list said the waitlist was off, the server says waitlisted: the waitlist, kept.",
     signIn ++ [.answer 0 (.home none₀), .submitted 7, .answer 1 (.created 17),
-      .answer 2 (.admitted .waitlisted 40), .tick, .answer 3 (.admitted .active 41),
-      .answer 4 .ready]),
+      .answer 2 (.admitted .waitlisted 40), .answer 3 .ready, .tick,
+      .answer 4 (.admitted .active 41), .answer 5 .ready]),
   ("reserve_comes_back_active",
     "The list said the waitlist was on, the server lets the account in: straight in.",
     signIn ++ [.answer 0 (.home none₁), .submitted 7, .answer 1 (.created 17),
@@ -187,7 +195,7 @@ def scenarios : List (String × String × List Event) := [
     "A name the API refuses, one that is taken, one that didn't go through: the form stays, with why.",
     signIn ++ [.answer 0 (.home none₁), .submitted 7, .answer 1 (.rejected .refused),
       .submitted 8, .answer 2 (.rejected .taken), .submitted 9, .answer 3 .failed, .submitted 9,
-      .answer 4 (.created 19), .answer 5 (.admitted .waitlisted 40)]),
+      .answer 4 (.created 19), .answer 5 (.admitted .waitlisted 40), .answer 6 .ready]),
   ("late_list_keeps_the_form",
     "The list is being read again when + is tapped: its late answer doesn't take the form's place.",
     signIn ++ [.answer 0 (.home two₀), .tick, .createTapped, .answer 1 (.home ⟨true, [1, 2, 3]⟩),
@@ -201,16 +209,16 @@ def scenarios : List (String × String × List Event) := [
       .answer 2 (.home two₀), .serverTapped 2, .back, .answer 3 (.admitted .active 41)]),
   ("waitlist_left_before_it_answers",
     "On the waitlist, asked, then Back: let in late, nothing opens over the list.",
-    signIn ++ [.answer 0 (.home two₁), .serverTapped 1, .answer 1 (.admitted .waitlisted 40), .tick,
-      .back, .answer 2 (.admitted .active 41), .answer 3 (.home two₁)]),
+    signIn ++ [.answer 0 (.home two₁), .serverTapped 1, .answer 1 (.admitted .waitlisted 40),
+      .answer 2 .ready, .tick, .back, .answer 3 (.admitted .active 41), .answer 4 (.home two₁)]),
   ("entering_left_before_it_is_ready",
     "Let in, signing in, then Back: the late ready opens nothing.",
     signIn ++ [.answer 0 (.home two₀), .serverTapped 1, .answer 1 (.admitted .active 40), .back,
       .answer 2 .ready]),
   ("banned_while_waiting",
     "On the waitlist, then banned: its screen, and Back is the list.",
-    signIn ++ [.answer 0 (.home two₁), .serverTapped 2, .answer 1 (.admitted .waitlisted 40), .tick,
-      .answer 2 (.admitted .banned 0), .tick, .back]),
+    signIn ++ [.answer 0 (.home two₁), .serverTapped 2, .answer 1 (.admitted .waitlisted 40),
+      .answer 2 .ready, .tick, .answer 3 (.admitted .banned 0), .tick, .back]),
   ("banned_at_once",
     "A banned server tapped: its screen, nothing kept.",
     signIn ++ [.answer 0 (.home two₀), .serverTapped 2, .answer 1 (.admitted .banned 0)]),
@@ -218,7 +226,7 @@ def scenarios : List (String × String × List Event) := [
     "The session ends under the list's reload, the create and the waitlist's ask: the sign-in each time.",
     signIn ++ [.answer 0 (.home two₁), .tick, .answer 1 .expired, .signedIn, .answer 2 (.home none₁),
       .submitted 7, .answer 3 .expired, .signedIn, .answer 4 (.home two₁), .serverTapped 1,
-      .answer 5 (.admitted .waitlisted 40), .tick, .answer 6 .expired]),
+      .answer 5 (.admitted .waitlisted 40), .answer 6 .ready, .tick, .answer 7 .expired]),
   ("list_cannot_be_read",
     "The list fails, Try again, fails, then loads; a failed reload leaves the list as it was.",
     signIn ++ [.answer 0 .failed, .retry, .answer 1 .failed, .retry, .answer 2 (.home two₀), .tick,
@@ -247,6 +255,25 @@ def scenarios : List (String × String × List Event) := [
     signIn ++ [.createTapped, .serverTapped 1, .submitted 3, .retry, .tick, .answer 5 .ready,
       .answer 0 (.home two₀), .serverTapped 9, .submitted 3, .retry, .signedIn, .opened true,
       .openedKept 1, .answer 0 (.home none₁)]),
+  ("save_fails",
+    "On the waitlist, but the sign-in couldn't be saved: Try again, never You're on the waitlist; saved the second time.",
+    signIn ++ [.answer 0 (.home two₁), .serverTapped 1, .answer 1 (.admitted .waitlisted 40),
+      .answer 2 .failed, .retry, .answer 3 (.admitted .waitlisted 41), .answer 4 .ready]),
+  ("left_while_saving",
+    "Back while the waitlisted sign-in is being saved: the list; the late answer shows no waitlist.",
+    signIn ++ [.answer 0 (.home two₁), .serverTapped 1, .answer 1 (.admitted .waitlisted 40), .back,
+      .answer 2 .ready, .answer 3 (.home two₁)]),
+  ("name_check_finds_the_session_ended",
+    "The name check finds the session ended while the form is up: the sign-in, then the form again.",
+    signIn ++ [.answer 0 (.home none₁), .sessionEnded, .signedIn, .answer 1 (.home none₁),
+      .submitted 7, .sessionEnded, .answer 2 (.created 17)]),
+  ("session_ended_under_a_kept_server",
+    "A kept server's own screen has no account: the account's session ending changes nothing there.",
+    [.openedKept 5, .sessionEnded, .answer 0 (.admitted .waitlisted 40)]),
+  ("another_account_while_loading",
+    "Use another account while the list loads, and again when it can't be read.",
+    signIn ++ [.anotherAccount, .answer 0 (.home two₀), .signedIn, .answer 1 .failed,
+      .anotherAccount]),
   ("another_account",
     "Use another account from the list, then a different account's list.",
     signIn ++ [.answer 0 (.home two₀), .anotherAccount, .signedIn, .answer 1 (.home none₁)]),
@@ -274,7 +301,7 @@ def genFitting (s : Screen) : GenM Result := do
   | .creating _ n _ =>
     if ← chance 25 then return .rejected (← pick [.taken, .refused]) else return .created (10 + n)
   | .connecting _ _ _ | .reserved _ _ _ => return .admitted (← genAccess) (← below 50)
-  | .entering _ _ _ => return .ready
+  | .entering _ _ _ | .keeping _ _ _ => return .ready
   | _ => return .failed
 
 def genAny : GenM Result := do
@@ -304,7 +331,8 @@ def genOffered (s : Screen) : GenM Event := do
   | _ => return .back
 
 def genAnything : GenM Event := do
-  match ← below 14 with
+  match ← below 15 with
+  | 14 => return .sessionEnded
   | 0 => return .opened (← chance 50)
   | 1 => return .openedKept (← below 4)
   | 2 => return .dismissed

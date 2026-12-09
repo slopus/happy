@@ -15,7 +15,8 @@ The rules that keep it sound:
 * **Tickets are never reused** (`issued_fresh`), so an old answer never matches a new wait.
 * **What is saved or opened comes only from `step`.** `keep` (a waitlisted server saved on the
   device) and `open` are effects of the step that took the answer; the network code never does
-  either on its own.
+  either on its own. You're on the waitlist shows only once `keep` has answered that the
+  sign-in is stored (`reserved_only_once_kept`).
 * **Nothing is derived twice.** Whether the name form reserves or creates is `Home.waitlist` of
   the list just read (`Screen.form`), and where Back goes is whether that list has a server
   (`leave`). Neither is stored beside the list, so neither can disagree with it.
@@ -77,6 +78,8 @@ inductive Screen where
   | connecting (home : Option Home) (server : Server) (t : Ticket)
   /-- Connecting: let in, the device signing in (the member's profile, if asked for). -/
   | entering (home : Option Home) (server : Server) (t : Ticket)
+  /-- Connecting: on the waitlist, the sign-in being saved on the device. -/
+  | keeping (home : Option Home) (server : Server) (t : Ticket)
   /-- Connecting didn't go through: Try again. -/
   | failed (home : Option Home) (server : Server)
   /-- You're on the waitlist; `asking` while the server is being asked again. -/
@@ -94,7 +97,8 @@ inductive Result where
   | created (s : Server)
   | rejected (p : Problem)
   | admitted (a : Access) (p : Pass)
-  /-- The device is signed in to the server, the connection saved. -/
+  /-- The device is signed in to the server and the connection saved (`enter`), or the
+  waitlisted server's sign-in is saved (`keep`). -/
   | ready
   | failed
   /-- The account's session ended. -/
@@ -118,6 +122,9 @@ inductive Event where
   | submitted (n : Name)
   /-- Use another account. -/
   | anotherAccount
+  /-- The account's session was found ended by something outside the flow's own effects: the
+  name check as the person types. -/
+  | sessionEnded
   /-- Time to ask again: the screen appeared, its timer fired, the app came back. -/
   | tick
   | answer (t : Ticket) (r : Result)
@@ -132,8 +139,9 @@ inductive Effect where
   | ask (s : Server) (t : Ticket)
   /-- Sign the device in with the pass and save the connection: `ready`. -/
   | enter (s : Server) (p : Pass) (t : Ticket)
-  /-- Save the server on the device, waitlisted, with the pass. Local, at once. -/
-  | keep (s : Server) (p : Pass)
+  /-- Save the server on the device, waitlisted, with the pass: `ready` once it is stored
+  where a restart finds it, `failed` when it couldn't be. -/
+  | keep (s : Server) (p : Pass) (t : Ticket)
   /-- Open the server and end the flow. -/
   | «open» (s : Server)
   | signOut
@@ -143,7 +151,7 @@ inductive Effect where
 
 /-- The ticket an effect waits on. -/
 def Effect.ticket : Effect → Option Ticket
-  | .load t | .create _ t | .ask _ t | .enter _ _ t => some t
+  | .load t | .create _ t | .ask _ t | .enter _ _ t | .keep _ _ t => some t
   | _ => none
 
 structure Flow where
@@ -156,7 +164,7 @@ def Flow.start : Flow := ⟨.closed, 0⟩
 
 /-- The ticket a screen waits for. -/
 def Screen.waits : Screen → Option Ticket
-  | .loading t | .creating _ _ t | .connecting _ _ t | .entering _ _ t => some t
+  | .loading t | .creating _ _ t | .connecting _ _ t | .entering _ _ t | .keeping _ _ t => some t
   | .list _ r => r
   | .reserved _ _ a => a
   | _ => none
@@ -205,11 +213,14 @@ def answered (f : Flow) (r : Result) : Out :=
     | .creating h _ _, .rejected p => go f (.naming h (some p))
     | .creating h _ _, _ => go f (.naming h (some .failed))
     | .connecting home s _, .admitted .active p => issue f (.entering home s) (.enter s p)
-    | .connecting home s _, .admitted .waitlisted p => go f (.reserved home s none) [.keep s p]
+    | .connecting home s _, .admitted .waitlisted p => issue f (.keeping home s) (.keep s p)
     | .connecting home s _, .admitted .banned _ => go f (.banned home s)
     | .connecting home s _, _ => go f (.failed home s)
     | .entering _ s _, .ready => go f (.entered s) [.open s]
     | .entering home s _, _ => go f (.failed home s)
+    -- Saved: only now is it You're on the waitlist.
+    | .keeping home s _, .ready => go f (.reserved home s none)
+    | .keeping home s _, _ => go f (.failed home s)
     | .reserved home s _, .admitted .active p => issue f (.entering home s) (.enter s p)
     | .reserved home s _, .admitted .banned _ => go f (.banned home s)
     -- Still waitlisted, or not answered: asked again on the next tick.
@@ -238,8 +249,8 @@ def step (f : Flow) : Event → Out
     | .naming h _ => leave f (some h)
     -- The name is the person's again; what the create answers now changes nothing.
     | .creating h _ _ => go f (.naming h none)
-    | .connecting home _ _ | .entering home _ _ | .failed home _ | .reserved home _ _
-    | .banned home _ => leave f home
+    | .connecting home _ _ | .entering home _ _ | .keeping home _ _ | .failed home _
+    | .reserved home _ _ | .banned home _ => leave f home
   | .retry =>
     match f.screen with
     | .loadFailed => issue f .loading .load
@@ -259,7 +270,16 @@ def step (f : Flow) : Event → Out
     | _ => (f, [])
   | .anotherAccount =>
     match f.screen with
-    | .list _ _ => go f .signedOut [.signOut]
+    | .loading _ | .loadFailed | .list _ _ => go f .signedOut [.signOut]
+    | _ => (f, [])
+  | .sessionEnded =>
+    match f.screen with
+    | .loading _ | .loadFailed | .list _ _ | .naming _ _ | .creating _ _ _ =>
+      go f .signedOut [.signOut]
+    -- A kept server's own screen has no account under it.
+    | .connecting (some _) _ _ | .entering (some _) _ _ | .keeping (some _) _ _
+    | .failed (some _) _ | .reserved (some _) _ _ | .banned (some _) _ =>
+      go f .signedOut [.signOut]
     | _ => (f, [])
   | .tick =>
     match f.screen with

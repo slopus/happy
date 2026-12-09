@@ -22,15 +22,15 @@ def under : Option Home → Server → Prop
 
 /-- A server's screen over an account's list is one of that list's servers. -/
 def Screen.Listed : Screen → Prop
-  | .connecting home s _ | .entering home s _ | .failed home s | .reserved home s _
-  | .banned home s => under home s
+  | .connecting home s _ | .entering home s _ | .keeping home s _ | .failed home s
+  | .reserved home s _ | .banned home s => under home s
   | _ => True
 
 /-- How many answers a screen is from letting the person act again. -/
 def Screen.busy : Screen → Nat
   | .creating _ _ _ => 3
   | .connecting _ _ _ => 2
-  | .loading _ | .entering _ _ _ => 1
+  | .loading _ | .entering _ _ _ | .keeping _ _ _ => 1
   | _ => 0
 
 /-- On screen: every screen but the two the flow ends on. -/
@@ -58,7 +58,7 @@ macro "flow_auto" : tactic =>
 macro "flow_cases" f:ident e:ident : tactic =>
   `(tactic| (
     obtain ⟨sc, n⟩ := $f
-    rcases $e:ident with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨t', r⟩
+    rcases $e:ident with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨t', r⟩
     rotate_right
     · by_cases hw : Screen.waits sc = some t'
       · rcases r with _ | _ | _ | ⟨a, p⟩ | _ | _ | _
@@ -167,9 +167,10 @@ theorem create_only_on_submit (f : Flow) (e : Event) (name : Name) (t : Ticket) 
 /-- A server is saved as waitlisted only in the step that takes the server's own awaited
 answer that it is, with the pass that answer brought: never by a late reply, and never once
 it has answered active. -/
-theorem keep_only_on_waitlisted_answer (f : Flow) (e : Event) (s : Server) (p : Pass) :
-    .keep s p ∈ (step f e).2 →
-      ∃ home t, f.screen = .connecting home s t ∧ e = .answer t (.admitted .waitlisted p) := by
+theorem keep_only_on_waitlisted_answer (f : Flow) (e : Event) (s : Server) (p : Pass)
+    (t : Ticket) :
+    .keep s p t ∈ (step f e).2 →
+      ∃ home t', f.screen = .connecting home s t' ∧ e = .answer t' (.admitted .waitlisted p) := by
   flow_cases f e
 
 /-- A server opens only in the step that takes the awaited answer that the device is in. -/
@@ -184,20 +185,21 @@ theorem enter_only_when_let_in (f : Flow) (e : Event) (s : Server) (p : Pass) (t
       ∃ t', f.screen.waits = some t' ∧ e = .answer t' (.admitted .active p) := by
   flow_cases f e
 
-/-- You're on the waitlist never shows for a server that isn't saved: the step that brings
-the screen saves it, unless it was saved already (its own row, or the screen was there). -/
-theorem reserved_is_kept (f : Flow) (e : Event) (home : Option Home) (s : Server)
+/-- You're on the waitlist shows only once the server's sign-in is stored on the device:
+the screen comes from the awaited answer that the save is done, from the server's own row
+(saved before), or was there already. A save that failed is Try again, never the waitlist. -/
+theorem reserved_only_once_kept (f : Flow) (e : Event) (home : Option Home) (s : Server)
     (a : Option Ticket) :
     (step f e).1.screen = .reserved home s a →
-      (∃ p, .keep s p ∈ (step f e).2) ∨ e = .openedKept s
+      (∃ t, f.screen = .keeping home s t ∧ e = .answer t .ready) ∨ e = .openedKept s
         ∨ ∃ a', f.screen = .reserved home s a' := by
   flow_cases f e
 
-/-- Nobody is signed out by surprise: only Back, Use another account, or the awaited
-answer that the session ended. -/
+/-- Nobody is signed out by surprise: only Back, Use another account, or the session found
+ended (by the awaited answer, or by the name check). -/
 theorem signOut_only_when_asked (f : Flow) (e : Event) :
     .signOut ∈ (step f e).2 →
-      e = .back ∨ e = .anotherAccount
+      e = .back ∨ e = .anotherAccount ∨ e = .sessionEnded
         ∨ ∃ t, f.screen.waits = some t ∧ e = .answer t .expired := by
   flow_cases f e
 
@@ -224,13 +226,13 @@ theorem made_is_listed (h : Home) (name : Name) (t n : Ticket) (s : Server) :
 never the sign-in, and never the name form to make the same server a second time. -/
 theorem back_to_the_list (f : Flow) (h : Home) (s : Server) (hl : f.screen.Listed)
     (hs : (∃ t, f.screen = .connecting (some h) s t) ∨ (∃ t, f.screen = .entering (some h) s t)
-      ∨ f.screen = .failed (some h) s ∨ (∃ a, f.screen = .reserved (some h) s a)
+      ∨ (∃ t, f.screen = .keeping (some h) s t) ∨ f.screen = .failed (some h) s ∨ (∃ a, f.screen = .reserved (some h) s a)
       ∨ f.screen = .banned (some h) s) :
     step f .back = (⟨.list h (some f.next), f.next + 1⟩, [.load f.next]) := by
   obtain ⟨sc, n⟩ := f
   have ne : ∀ {s : Server} {l : List Server}, s ∈ l → l ≠ [] := by
     intro s l hm hn; simp [hn] at hm
-  rcases hs with ⟨t, rfl⟩ | ⟨t, rfl⟩ | rfl | ⟨a, rfl⟩ | rfl <;>
+  rcases hs with ⟨t, rfl⟩ | ⟨t, rfl⟩ | ⟨t, rfl⟩ | rfl | ⟨a, rfl⟩ | rfl <;>
     simp_all [step, leave, issue, Screen.Listed, under, ne hl]
 
 end CloudFlow

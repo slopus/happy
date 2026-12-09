@@ -9,8 +9,8 @@ No Mathlib, no `sorry`, no axioms beyond Lean's own.
 lake exe vectors    # rewrites vectors/cloud_flow.json
 ```
 
-**Status: a proposal.** No client implements it yet. The model is the source of truth: a
-change to the flow starts here, and a client that disagrees with the vectors is wrong.
+iOS, Android and desktop each run a port of it. The model is the source of truth: a change to
+the flow starts here, and a client that disagrees with the vectors is wrong.
 
 ## Why
 
@@ -40,6 +40,7 @@ screen or an account that had moved on. Here that cannot be written.
 | `creating` | the name sent | the create |
 | `connecting` | Connecting: the server asked whether the account may use it | the server's answer |
 | `entering` | Connecting: let in, the device signing in (the member's profile, if asked for) | the sign-in |
+| `keeping` | Connecting: on the waitlist, the sign-in being saved on the device | the save |
 | `failed` | connecting didn't go through: Try again | |
 | `reserved` | You're on the waitlist | the server's answer, while it is asked |
 | `banned` | This server is unavailable | |
@@ -58,6 +59,7 @@ Two things are never stored, so they can never disagree with the list:
 | --- | --- |
 | `opened(account)`, `openedKept(server)`, `dismissed` | the flow coming on screen (with a live session or not), a kept waitlisted server's row in the switcher, Close |
 | `signedIn`, `anotherAccount` | the sign-in finishing, Use another account |
+| `sessionEnded` | the session found ended outside the flow's own effects: the name check as the person types |
 | `back`, `retry` | Back, Try again |
 | `serverTapped(server)`, `createTapped`, `submitted(name)` | a row, the list's +, the name form's button |
 | `tick` | time to ask again: the screen appeared, its timer fired, the app came back |
@@ -71,7 +73,7 @@ Two things are never stored, so they can never disagree with the list:
 | `create(name, ticket)` | `POST /v1/servers` | `created`, `rejected`, `failed`, `expired` |
 | `ask(server, ticket)` | a token for the server, then the server's own answer | `admitted(access, pass)`, `failed`, `expired` |
 | `enter(server, pass, ticket)` | signs the device in with the pass, the profile if asked for, the connection saved | `ready`, `failed` |
-| `keep(server, pass)` | saves the server on the device, waitlisted. Local, at once | |
+| `keep(server, pass, ticket)` | saves the server on the device, waitlisted, with the pass | `ready` once it is stored where a restart finds it, `failed` |
 | `open(server)` | opens the server and ends the flow | |
 | `signOut`, `close` | ends the account's session; takes the flow off screen | |
 
@@ -89,18 +91,32 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 | `form_never_decides` | What the server answers decides what happens after the name is sent, never the form shown: a reserve that comes back active goes in, a plain create that comes back waitlisted is the waitlist. |
 | `create_only_on_submit` | Only the name form's button makes a server. Try again, Back and the waitlist never do. |
 | `made_is_listed`, `back_to_the_list` | A server just made is in the list at once, and Back from any of its screens is that list: never the sign-in, never the form to make it again. |
-| `reserved_is_kept` | You're on the waitlist never shows for a server that isn't saved on the device. |
+| `reserved_only_once_kept` | You're on the waitlist shows only after the awaited answer that the sign-in is stored on the device. A save that failed is Try again, never the waitlist. |
 | `keep_only_on_waitlisted_answer` | A server is saved as waitlisted only in the step that takes the server's awaited answer that it is: never by a late reply, never after it answered active. |
 | `enter_only_when_let_in`, `open_only_when_ready` | The device signs in only with the pass of the answer that let it in (no second token), and a server opens only on the awaited answer that the device is in. |
-| `signOut_only_when_asked` | Nobody is signed out except by Back, Use another account, or the awaited answer that the session ended. |
+| `signOut_only_when_asked` | Nobody is signed out except by Back, Use another account, or the session found ended. |
 
 ## What the model asks of the code around it
 
-**Of the client's network code**
+**Of the client's driver and network code**
 
-- Every effect with a ticket is answered exactly once, within a time limit. A timeout is `failed`.
-- It never saves a waitlisted server or opens one on its own: only `keep` and `open` do.
+- Every effect with a ticket is answered exactly once, within a time limit. A timeout is
+  `failed`, and so is a cancelled or thrown one. `enter` has a limit too: its clock stops only
+  while it waits on the person (the profile).
+- It never saves a waitlisted server or opens one on its own: only `keep` and `open` do. `keep`
+  answers `ready` only after the sign-in is stored where a restart finds it.
 - It never reads the account or the waitlist setting anywhere but `load`.
+- **An answer nobody waits for changes nothing the person can see.** Work whose ticket is no
+  longer awaited is cancelled where it can be. What it fetched (a server's name, a picture, an
+  email, a remembered sign-in) is written only when `step` accepted its answer, never as it
+  arrives, and what it reports to analytics is what the person saw.
+- **The flow is told the moment the person leaves a screen**: Back as the pop begins, not when
+  it ends; `dismissed` when the flow's screens are taken down whole.
+- **While something outside the flow covers its screen** (an invite, the scanner, set up Happy
+  on my machine, a sheet), the driver holds answers and ticks and gives them to `step` when the
+  flow's screen is on top again. Nothing moves, saves or opens under or over what the person is
+  looking at.
+- A read outside the flow that finds the session ended (the name check) sends `sessionEnded`.
 
 **Of the server**
 
@@ -114,9 +130,10 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
 `vectors/cloud_flow.json` holds traces from `Flow.start`, each step with its event, its effects
 and the flow after it.
 
-- `scenarios`: 25 named traces, one for each way the flow went wrong before it had a model
-  (a late list, a previous account's answer, a first server made but not connected, a plain
-  create that comes back waitlisted, a waitlist left before it answers, a ban, a session ending).
+- `scenarios`: 30 named traces, one for each way the flow went wrong before it had a model or
+  in the first clients built on it (a late list, a previous account's answer, a first server
+  made but not connected, a plain create that comes back waitlisted, a save that fails, a
+  waitlist left before it answers, a ban, a session ending).
 - `random`: 200 traces of 50 taps and answers in any order: awaited, late and never asked for.
 
 Servers, names and passes are numbers; a client maps them to its own values.
