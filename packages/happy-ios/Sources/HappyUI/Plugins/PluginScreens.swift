@@ -87,6 +87,8 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating {
         scroll.keyboardDismissMode = .onDrag
         view.addSubview(scroll)
         segments.selectedSegmentIndex = 0
+        // "Made by your team" is longer than the others; equal thirds cut it off.
+        segments.apportionsSegmentWidthsByContent = true
         segments.accessibilityIdentifier = "plugins-segments"
         segments.addAction(UIAction { [weak self] _ in
             guard let self else { return }
