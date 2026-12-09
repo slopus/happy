@@ -63,11 +63,16 @@ data class CloudServerImage(val thumbhash: String? = null, val width: Int? = nul
  */
 enum class CloudProvider(val id: String) { Apple("apple"), GitHub("github"), Google("google") }
 
-/** The account as the API names it (`GET /v1/me`). */
+/**
+ * The account as the API names it (`GET /v1/me`), with [serverWaitlist]:
+ * a server it creates now starts on Happy Cloud's waitlist
+ * (`server_waitlist`; missing is false).
+ */
 data class CloudMe(
     val id: String,
     val name: String?,
     val email: String?,
+    val serverWaitlist: Boolean = false,
 )
 
 /** What `GET /v1/servers/availability` says of a name. */
@@ -246,10 +251,22 @@ class CloudAccount(
     /** The first list of servers read in a sign-in, by its number: whether it was empty. */
     private val listed = MutableStateFlow<Pair<Long, Boolean>?>(null)
 
+    private val mutableServerWaitlist = MutableStateFlow(false)
+
+    /**
+     * Whether a server this account creates now starts on Happy Cloud's
+     * waitlist, as the sign-in's last `GET /v1/me` said ([me]): it picks
+     * Create's screen before it shows. False until read, where it can't be
+     * read, and signed out: plain creation never blocks anyone.
+     */
+    val serverWaitlist: StateFlow<Boolean> = mutableServerWaitlist.asStateFlow()
+
     /** The session, and with it [signIn], changes here only. */
     private fun hold(next: Session?) {
         session = next
         if (next == null) signInMethod = null
+        // Another sign-in's (or none's) flag is not this one's.
+        if (next?.signIn != mutableSignIn.value) mutableServerWaitlist.value = false
         mutableSignIn.value = next?.signIn
     }
 
@@ -577,11 +594,21 @@ class CloudAccount(
         if (session?.signIn == signIn) expire()
     }
 
-    /** Who is signed in: `GET /v1/me`'s account, whose email the sign-in's label keeps ([CloudLastSignIn]) and Your servers names. */
+    /**
+     * Who is signed in: `GET /v1/me`'s account, whose email the sign-in's
+     * label keeps ([CloudLastSignIn]) and Your servers names, and whether
+     * its new servers wait ([serverWaitlist], kept for the sign-in it was
+     * read in).
+     */
     suspend fun me(): CloudMe {
-        val account = call("GET", "/v1/me").second["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
+        val attempt = mutableSignIn.value
+        val body = call("GET", "/v1/me").second
+        val account = body["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
         fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"))
+        val waitlist = (body["server_waitlist"] as? JsonPrimitive)?.booleanOrNull == true
+        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), waitlist).also {
+            if (attempt != null && mutableSignIn.value == attempt) mutableServerWaitlist.value = waitlist
+        }
     }
 
     suspend fun servers(): List<CloudServer> {

@@ -83,7 +83,12 @@ import kotlinx.serialization.Serializable
  * Create your server, over Your servers; [first] when the account has none
  * yet, which comes in its place: back then goes where the sign-in began.
  */
-@Serializable data class CloudCreateRoute(val first: Boolean = false)
+/**
+ * Create your server; the account's [first] when it has none. [waitlist]:
+ * Happy Cloud's waitlist page in its place, picked from
+ * [CloudAccount.serverWaitlist] before it shows, the same way from either.
+ */
+@Serializable data class CloudCreateRoute(val first: Boolean = false, val waitlist: Boolean = false)
 
 /** An invite link's Join screen; its token waits in [CloudInvites], never in the route. */
 @Serializable data object CloudInviteRoute
@@ -153,10 +158,10 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     val account = graph.cloudAccount ?: return
     page<CloudRoute> { Cloud(graph, account, nav) }
     page<CloudCreateRoute> { entry ->
-        val first = entry.toRoute<CloudCreateRoute>().first
-        // The first server's Create is the waitlist page, which tells its own ([CloudReserve]).
-        if (!first) CloudStepShown(graph, account, OnboardingStep.CreateServer)
-        CloudCreate(graph, account, nav, first)
+        val route = entry.toRoute<CloudCreateRoute>()
+        // The waitlist page tells its own ([CloudReserve]).
+        if (!route.waitlist) CloudStepShown(graph, account, OnboardingStep.CreateServer)
+        CloudCreate(graph, account, nav, route.first, route.waitlist)
     }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
     page<CloudEmailRoute> {
@@ -230,9 +235,9 @@ internal fun NavController.openServerSignIn() {
  * list (Steve), so its back goes where the sign-in began. Once: the list's
  * page, still drawn while it leaves, finds itself gone from the stack.
  */
-internal fun NavController.createFirstServer() {
+internal fun NavController.createFirstServer(waitlist: Boolean = false) {
     if (!cloudListed()) return
-    navigate(CloudCreateRoute(first = true)) { popUpTo<CloudRoute> { inclusive = true } }
+    navigate(CloudCreateRoute(first = true, waitlist = waitlist)) { popUpTo<CloudRoute> { inclusive = true } }
 }
 
 private fun NavController.cloudListed(): Boolean = try {
@@ -287,8 +292,9 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         // Back from the browser, where an invite link may have added a server.
         serversOnReturn(graph.isForeground, account::servers).collect(picker::show)
     }
-    val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true
-    LaunchedEffect(none) { if (none) nav.createFirstServer() }
+    // Once `GET /v1/me` has answered or failed, so the waitlist or plain Create is picked before either shows.
+    val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true && picker.accountRead
+    LaunchedEffect(none) { if (none) nav.createFirstServer(waitlist = account.serverWaitlist.value) }
     // Signed out, the welcome; signed in, Your servers once there is a list (or why there isn't): none is Create in its place.
     CloudStepShown(
         graph,
@@ -369,7 +375,8 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             }
         },
         onSignOut = signOut,
-        onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute()) { launchSingleTop = true } },
+        // The same screen an account with no server gets, by the same flag.
+        onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute(waitlist = account.serverWaitlist.value)) { launchSingleTop = true } },
         onBack = { nav.popBackStack() },
     )
 }
@@ -404,15 +411,20 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     var me by mutableStateOf<CloudMe?>(null)
         private set
     val email: String? get() = me?.email
+    /** [readAccount] has answered or failed. */
+    var accountRead by mutableStateOf(false)
+        private set
 
     /** Reads who signed in; null where that can't be read. */
     fun readAccount() {
+        accountRead = false
         viewModelScope.launch {
             me = try {
                 account.me()
             } catch (_: CloudException) {
                 null
             }
+            accountRead = true
         }
     }
 
@@ -458,6 +470,7 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
         joins.clear()
         opening = null
         me = null
+        accountRead = false
     }
 }
 
@@ -470,9 +483,10 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
  * the Chief of Staff.
  */
 @Composable
-private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostController, first: Boolean) {
-    // The account's first server, while Happy Cloud keeps new servers on its waitlist: reserved there.
-    if (first) return CloudReserve(graph, account, nav)
+private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostController, first: Boolean, waitlist: Boolean) {
+    // While Happy Cloud keeps new servers on its waitlist: reserved there. Plain Create's server that comes back
+    // waitlisted anyway is the same page, joined, in its sign-in ([openCloudServer], `ServerSignIn`).
+    if (waitlist) return CloudReserve(graph, account, nav)
     var name by remember { mutableStateOf("") }
     var availability by remember { mutableStateOf<CloudName?>(null) }
     var busy by remember { mutableStateOf(false) }

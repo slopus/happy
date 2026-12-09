@@ -1626,11 +1626,16 @@ change its wire behaviour on Android alone.
   `GET /v1/me` and the way, Apple, Google, GitHub or email): the welcome
   marks that way's pill "Last used" and the email step starts with the
   email; the next sign-in replaces both (no Forget: Steve).
-  **The waitlist is per server, with no API of its own** (Kirill): signed
-  in, Happy Cloud shows Your servers at once (`GET /v1/me` only names the
-  email beside it). An account with no server gets, in Create your server
-  (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
-  `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
+  **The waitlist is per server** (Kirill): signed in, Happy Cloud shows
+  Your servers at once. `GET /v1/me` names the email beside it and says
+  whether a server the account creates now starts waitlisted
+  (`server_waitlist`, `CloudAccount.serverWaitlist`, read at sign-in and
+  each time the list opens; missing, false or unread is not). Every
+  Create picks its screen from that before it shows
+  (`CloudCreateRoute(waitlist)`), the same for an account with no server
+  (`createFirstServer`, which waits for that read) and the list's +:
+  false is plain Create your server, which goes straight in, and never
+  waitlist words; true, in its place (`CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
   `CloudFrame` `spread`: the ticket right under the bar, the title close
   under it, the rest stacked from the top): the ticket stub,
   Kirill's note in one paragraph (the beta; then reserve and he emails the
@@ -1659,7 +1664,10 @@ change its wire behaviour on Android alone.
   strand the other on a spent token.
   A name to give, a ban or a failure hands the sign-in to
   `ServerSignInRoute`, where a server kept in `CloudWaitlistReservations`
-  (tried again, or opened from Your servers) draws the same page. The
+  (tried again, or opened from Your servers) draws the same page, and so
+  does any Happy Cloud server that answers waitlisted there: plain
+  Create's, when the flag was stale, turns joined and is kept, never a
+  bare "You're on the waitlist" that drops the sign-in. The
   field is never focused for them. Banned is `CloudAccessScreen`; a failed
   sign-in, `CloudConnectingScreen`.
   A create refused because the account already has a server while the
