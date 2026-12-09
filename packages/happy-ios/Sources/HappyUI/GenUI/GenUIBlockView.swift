@@ -323,8 +323,7 @@ final class GenUIBlockView: UIView {
     var identity: String? { shown?.identity }
     /// What its elements may run, as `show` was told.
     var runs: GenUIRuns? { shown?.runs }
-    /// The version a conversation shows in it (`apply(_: GenUIEmbed)`).
-    var conversationVersion: (artifactId: String, version: Int)?
+    /// The tool call a conversation shows in it (`apply(_: GenUIMessageEmbed)`).
     var conversationMessage: String?
 
     override init(frame: CGRect) {
@@ -337,7 +336,7 @@ final class GenUIBlockView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // A conversation's card, put in the conversation after it was given its version.
+        // A conversation's tool call, put in the conversation after it was given its document.
         if window != nil { sharesAnswers() }
     }
 

@@ -50,15 +50,17 @@ private enum GenUIMessagePlanners {
     }
 }
 
+/// The conversation a Gen UI tool call sits in, found up the responder
+/// chain: the computer its answers are kept on, and what runs its actions.
 @MainActor
 protocol GenUIMessageActing: AnyObject {
+    var genUIClient: AgentClient { get }
     func genUIMessage(run action: GenUIAction, agentId: String)
 }
 
 extension GenUIBlockView {
     func apply(_ embed: GenUIMessageEmbed) {
         accessibilityIdentifier = "chat-gen-ui-message"
-        conversationVersion = nil
         conversationMessage = embed.identity
         interaction.onViewer = nil
         // No artifact authority: no secret forms, and a plugin's page reports no setup.
@@ -67,11 +69,27 @@ extension GenUIBlockView {
         runs.messageOnly = true
         interaction.onAction = { [weak self] _, action in
             guard let self, let agentId = embed.agentId, runs(action),
-                  let host = GenUIChatFiles.host(self) as? GenUIMessageActing else { return }
+                  let host = self.messageHost else { return }
             host.genUIMessage(run: action, agentId: agentId)
         }
         show(embed.planner, width: embed.width, identity: embed.identity, files: nil, runs: runs)
         sharesAnswers()
+    }
+
+    /// A conversation's tool call's answers on its computer, once the view
+    /// is in the conversation to ask.
+    func sharesAnswers() {
+        guard let identity = conversationMessage, let client = messageHost?.genUIClient else { return }
+        interaction.use(.message(client, identity: identity))
+    }
+
+    private var messageHost: GenUIMessageActing? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let host = current as? GenUIMessageActing { return host }
+            responder = current.next
+        }
+        return nil
     }
 }
 #endif

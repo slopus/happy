@@ -115,9 +115,8 @@ public actor Store {
     private var agents = Agents()
     /// Artifact titles references asked for, as read; and those being read.
     private var artifactTitles: [String: References.Artifact] = [:]
-    private var artifactPages: [String: References.Page] = [:]
     private var artifactApps: [String: Int] = [:]
-    private var artifactGenUI: [String: References.GenUI] = [:]
+    private var artifactPreviews: [String: References.Preview] = [:]
     private var artifactReads: Set<String> = []
     /// People messages mention, as named, and those being read; the person reading.
     private var userNames: [String: String] = [:]
@@ -453,9 +452,8 @@ public actor Store {
             heldEvents = nil
             // What changed while away is read again when next asked for.
             artifactTitles = [:]
-            artifactPages = [:]
             artifactApps = [:]
-            artifactGenUI = [:]
+            artifactPreviews = [:]
             for event in pending { receive(event) }
             publish()
             keeping?.cancel()
@@ -573,50 +571,33 @@ public actor Store {
         Task {
             for id in wanted {
                 let read: References.Artifact?
-                var page: References.Page?
                 var app: Int?
-                var genUI: References.GenUI?
+                var preview: References.Preview?
                 do {
                     let object = try await client.artifact(id)
                     read = References.artifact(object)
-                    page = References.page(object)
-                    // An app is never run inline, so a page waits for its
-                    // start to say it isn't one; unread, it shows as before.
+                    preview = References.preview(object)
+                    // An app's card opens it full screen; unread, it is a plain card.
                     if let entry = References.entry(object),
                        (try? await client.artifactPage(id, version: entry.version, path: entry.path))?.mode == .app {
                         app = entry.version
-                    }
-                    if let version = References.genUIVersion(object) {
-                        genUI = await Self.genUI(client, artifactId: id, version: version)
                     }
                 } catch AgentClientError.status(404, _, _) {
                     read = .missing
                 } catch {
                     read = nil
                 }
-                await artifactRead(id, read, page: page, app: app, genUI: genUI)
+                await artifactRead(id, read, app: app, preview: preview)
             }
         }
     }
 
-    /// A `gen_ui` version's render document (`GenUIRenderDocument.path`),
-    /// read and parsed here, off the main thread, with the agent that made
-    /// the version; nil when the document can't be had. A version that
-    /// can't be read names no agent, and its actions that need one are
-    /// drawn disabled.
-    private static func genUI(_ client: AgentClient, artifactId: String, version: Int) async -> References.GenUI? {
-        async let read = try? client.artifactVersion(artifactId, version: version)
-        guard let data = try? await client.genUIRender(artifactId, version: version), let document = GenUIRenderDocument.parse(data) else { return nil }
-        return References.GenUI(version: version, document: document, origin: await read?.origin)
-    }
-
-    private func artifactRead(_ id: String, _ read: References.Artifact?, page: References.Page?, app: Int?, genUI: References.GenUI?) {
+    private func artifactRead(_ id: String, _ read: References.Artifact?, app: Int?, preview: References.Preview?) {
         artifactReads.remove(id)
         guard let read else { return }
         artifactTitles[id] = read
-        artifactPages[id] = page
         artifactApps[id] = app
-        artifactGenUI[id] = genUI
+        artifactPreviews[id] = preview
         publish()
     }
 
@@ -784,11 +765,10 @@ public actor Store {
                 artifactTitles[id] = .active(title: changes["title"]?.stringValue ?? title, type: kind, latestVersion: changes["latestVersion"]?.numberValue.map { Int($0) } ?? latest)
             }
             if type == "artifact.deleted" || changes["status"]?.stringValue == "deleted" {
-                artifactPages[id] = nil
                 artifactApps[id] = nil
-                artifactGenUI[id] = nil
-            } else if case .active(_, let kind, _) = held, kind == "html" || kind == "gen_ui" {
-                // A page or Gen UI shown inline follows its latest version and display.
+                artifactPreviews[id] = nil
+            } else if case .active = held {
+                // Its card's picture, and whether it opens an app, follow its latest version.
                 read(artifacts: [id])
             }
 
@@ -886,9 +866,8 @@ public actor Store {
         snapshot.botAgentIds = Set(places.bots.compactMap { $0.agent?.id })
         var references = References.entities(owners: bootstrapped?.owners ?? composedOwners)
         references.artifacts = artifactTitles
-        references.pages = artifactPages
         references.apps = artifactApps
-        references.genUI = artifactGenUI
+        references.previews = artifactPreviews
         references.genUIServed = GenUIServed(capabilities)
         references.users = userNames
         references.me = me

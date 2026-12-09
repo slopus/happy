@@ -40,8 +40,6 @@ actor ChatPlanner {
         var references = References()
         /// The agents this one spawned, by ID, as titled.
         var subagentTitles: [String: String] = [:]
-        /// Inline pages' heights as they measured themselves, by artifact ID.
-        var pageHeights: [String: CGFloat] = [:]
         /// The composer's model, which a failure card offers to continue on.
         var switchTarget: SwitchTarget?
         /// Models' names by ID, for what a failure was switched to.
@@ -109,9 +107,6 @@ actor ChatPlanner {
             }
         }
     }
-
-    /// An inline page's height until it has measured itself.
-    static let pageHeight: CGFloat = 120
 
     private let syntax: CodeSyntaxService
     /// Each row as last planned, by item ID. Behind a lock rather than the
@@ -530,8 +525,6 @@ actor ChatPlanner {
             case gallery([Media])
             case tree(ChatMediaPlan.Tree)
             case card(ChatMediaPlan.Card)
-            case page(InlinePage)
-            case genUI(GenUIEmbed)
             case genUIMessage(GenUIMessageEmbed)
             case proposal(String)
             /// Words the planner writes, read but not selectable.
@@ -560,21 +553,13 @@ actor ChatPlanner {
                 drafts.append(.card(ChatMediaPlan.card(file: media)))
                 parts.append(.card)
             case .artifact(let artifact):
-                // An app is never run in the conversation: its card opens it full screen.
+                // An artifact is never drawn in the conversation, whatever its
+                // `display`: its card, with its picture when it has one,
+                // opens it, an app full screen.
                 let app = key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest)
-                drafts.append(.card(app ? ChatMediaPlan.card(app: artifact) : ChatMediaPlan.card(artifact: artifact)))
-                parts.append(.card)
-                let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
-                // A Gen UI under its card, as tall as its document plans at
-                // the column's width, so the row is right on its first layout.
-                if !app, let embed = GenUIPlanners.embed(artifact, references: key.references, width: inner, environment: environment, server: key.server, agentId: key.agentId) {
-                    drafts.append(.genUI(embed))
-                    parts.append(.page(height: embed.height))
-                } else if !app, artifact.followsLatest, let page = key.references.pages[artifact.id] {
-                    // Desktop's inline page, under its card: only where the call follows the latest version.
-                    drafts.append(.page(InlinePage(artifactId: artifact.id, title: artifact.title, page: page)))
-                    parts.append(.page(height: key.pageHeights[artifact.id] ?? Self.pageHeight))
-                }
+                let preview = key.references.previews[artifact.id]
+                drafts.append(.card(app ? ChatMediaPlan.card(app: artifact, preview: preview) : ChatMediaPlan.card(artifact: artifact, preview: preview)))
+                parts.append(preview == nil ? .card : .previewCard)
             case .genUI(let toolCallId, let document):
                 let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
                 let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment,
@@ -642,10 +627,6 @@ actor ChatPlanner {
                 }
             case (.card(let frame), .card(let drafted)):
                 card(drafted, frame)
-            case (.page(let frame), .page(let page)):
-                items.append(.embed(.page(page), frame: frame))
-            case (.page(let frame), .genUI(let embed)):
-                items.append(.embed(.genUI(embed), frame: frame))
             case (.page(let frame), .genUIMessage(let embed)):
                 items.append(.embed(.genUIMessage(embed), frame: frame))
             case (.markdown(let placed, let origin), .line(let markdown)):

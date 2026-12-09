@@ -104,6 +104,8 @@ enum ChatMediaPlan {
         var file: Media? = nil
         /// An app's: what its button says, in place of the chevron.
         var button: String? = nil
+        /// An artifact's picture, across the card's top.
+        var preview: References.Preview? = nil
     }
 
     static func card(file media: Media) -> Card {
@@ -114,24 +116,26 @@ enum ChatMediaPlan {
         )
     }
 
-    static func card(artifact: Artifact) -> Card {
+    static func card(artifact: Artifact, preview: References.Preview? = nil) -> Card {
         Card(
             glyph: glyph(artifact.type),
             title: artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title,
             detail: Strings.artifactDetail(type: artifact.type, version: artifact.version),
-            action: .openArtifact(artifact)
+            action: .openArtifact(artifact),
+            preview: preview
         )
     }
 
     /// An app (`ArtifactPageMode`): never run in the conversation, its
     /// card says so and offers to open it full screen.
-    static func card(app artifact: Artifact) -> Card {
+    static func card(app artifact: Artifact, preview: References.Preview? = nil) -> Card {
         Card(
             glyph: .ionicons("game-controller"),
             title: artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title,
             detail: Strings.ArtifactApp.kind,
             action: .openArtifact(artifact),
-            button: Strings.ArtifactApp.open
+            button: Strings.ArtifactApp.open,
+            preview: preview
         )
     }
 
@@ -155,7 +159,7 @@ enum ChatMediaPlan {
         let scale = environment?.scale.multiplier ?? 1
         let buttonFont = Fonts.ui(.semiBold, size: 13 * min(scale, 1.2))
         let words = card.button.map { ($0 as NSString).size(withAttributes: [.font: buttonFont]).width + 1 }
-        let layout = ResultCardLayout(frame: frame, opens: true, button: words)
+        let layout = ResultCardLayout(frame: frame, opens: true, button: words, preview: card.preview != nil)
         func line(_ text: String, weight: Fonts.Weight, size: CGFloat, color: ColorToken, frame: CGRect) -> ChatDrawItem {
             // One line exactly the frame's height, the glyphs centred in it.
             let font = Fonts.ui(weight, size: size * min(scale, 1.2))
@@ -171,6 +175,11 @@ enum ChatMediaPlan {
         }
         var items: [ChatDrawItem] = [
             .box(ChatBox(frame: frame, fill: Palette.cardFill, border: Palette.divider, borderWidth: 1, radius: C.radius)),
+        ]
+        if let preview = card.preview, let top = layout.preview {
+            items.append(.cover(ChatCover(preview: preview, radius: C.radius - C.border), frame: top))
+        }
+        items += [
             .box(ChatBox(frame: layout.chip, fill: Palette.cardChip, radius: C.chipRadius)),
             line(card.title, weight: .semiBold, size: 14, color: Palette.cardTitle, frame: layout.title),
         ]

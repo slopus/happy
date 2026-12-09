@@ -225,6 +225,15 @@ enum ChatDrawItem {
     case toolLine(ChatToolLine, frame: CGRect)
     /// Another person's face beside their message (`ChatFaceView`).
     case face(ChatPersonFace, frame: CGRect)
+    /// An artifact's picture across its card's top (`ChatCoverView`).
+    case cover(ChatCover, frame: CGRect)
+}
+
+/// An artifact's picture as its card shows it: filling the frame, its top
+/// corners rounded by `radius`.
+struct ChatCover: Equatable, Sendable {
+    var preview: References.Preview
+    var radius: CGFloat
 }
 
 /// A person's face as a channel shows it beside their message: their
@@ -236,19 +245,8 @@ struct ChatPersonFace: Equatable, Sendable {
 
 /// What an embedded view shows.
 enum ChatEmbed: Equatable, Sendable {
-    /// An HTML artifact's page (`InlinePageView`).
-    case page(InlinePage)
-    /// A `gen_ui` artifact's document (`GenUIBlockView`).
-    case genUI(GenUIEmbed)
+    /// A `gen_ui` tool call's document (`GenUIBlockView`).
     case genUIMessage(GenUIMessageEmbed)
-}
-
-/// An artifact's page shown inline in a V2 conversation: the
-/// version and entry its web view loads through the paired computer.
-struct InlinePage: Equatable, Sendable {
-    var artifactId: String
-    var title: String
-    var page: References.Page
 }
 
 /// A diagram in a row: `index` is its place among the row's diagrams, so

@@ -2,13 +2,6 @@
 import HappyCore
 import UIKit
 
-/// A screen that runs what a Gen UI it shows reports (SPEC.md rule 7),
-/// found up the responder chain by a conversation's block.
-@MainActor
-protocol GenUIActing: AnyObject {
-    func genUI(run action: GenUIAction, key: String, artifactId: String, version: Int, in block: GenUIBlockView)
-}
-
 /// What every screen showing a Gen UI runs the same way: `open` an https
 /// address in the browser, `copy`, `plugin`, the plugin's page, and
 /// `billing`, the connection's Billing (or Settings, where it isn't). Only
