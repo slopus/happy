@@ -321,6 +321,21 @@ split contract (v1, frozen 2026-11-15).
     signs out only while it is still the one held. The stack always matches
     `flow.screen`: a sign-in's list read that answers takes its email
     steps off, whatever it said.
+  - `CloudFlowRandomTests` runs the real driver, runner and `step` in a
+    real navigation stack (animations off) over real stores, against a
+    fake API whose calls the test executes and returns later, apart and
+    in any order, with what the API held when each call reached it. A
+    seeded run of moves (taps, sign-ins as the same account or another,
+    invites, covers, the scanner, kept servers, limits, sessions ended)
+    is checked after every move against what was really done: the API's
+    record of who sent what, the store read back from disk, the server
+    really open, the rows and email on screen. Each run ends healthy:
+    covers put away, every call answered, the waiting member let in, the
+    person on their server, every ticket answered once. A fixed set of
+    seeds runs with the suite and must reach every move and branch it
+    lists; `CLOUD_FLOW_SEEDS` (and `CLOUD_FLOW_SEED`, `CLOUD_FLOW_MOVES`)
+    run more. `scripts/cloud-flow-mutations.py` makes each of a list of
+    deliberate breaks and checks the test catches it.
 
   | `flow.screen` | on the stack |
   | --- | --- |
