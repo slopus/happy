@@ -135,6 +135,7 @@ import {
     fetchLegacySessionSnapshots,
     fetchSessionSnapshot,
     fetchSessionSnapshotPage,
+    isSessionConfirmedDeleted,
 } from './apiSessions';
 import { useSessionListSyncState } from './sessionListSyncState';
 import {
@@ -2119,43 +2120,68 @@ class Sync {
         for (let index = items.length - 1; index >= 0; index--) if (items[index].nativeToolCallId
             && privateToolIds.has(items[index].nativeToolCallId!)) items.splice(index, 1);
         items.sort((a, b) => a.seq - b.seq || a.id.localeCompare(b.id, undefined, { numeric: true }));
-        for (const item of items) {
-            if (!item.nativeResultMissing || !item.nativeToolCallId) continue;
-            let recovered = '';
-            let offset = 0;
-            let failure: string | undefined;
-            let isError = false;
-            let exitCode: number | undefined;
-            try {
-                if (!metadata.machineId || (metadata.flavor !== 'claude' && metadata.flavor !== 'codex')) {
-                    throw new Error('The older provider did not retain a recoverable original tool result');
+        const missingResultItems = items.filter(item => item.nativeResultMissing && item.nativeToolCallId);
+        let hasRetryableNativeResultGap = false;
+        if (missingResultItems.length > 0) {
+            const canRecoverNatively = Boolean(metadata.machineId && (metadata.flavor === 'claude' || metadata.flavor === 'codex'));
+            if (!canRecoverNatively) {
+                for (const item of missingResultItems) {
+                    item.text += '\nOriginal result unavailable: The older provider did not retain a recoverable original tool result. This is a known historical gap; do not infer success or rerun a command merely to fill it.';
                 }
-                for (;;) {
-                    const page = await apiSocket.machineRPC<{ success: boolean; outputText?: string; isError?: boolean; exitCode?: number;
-                        nextTextOffset?: number | null; error?: string }, object>(metadata.machineId, 'read-conversation-tool-result', {
-                        sourceSessionId: id, toolCallId: item.nativeToolCallId, textOffset: offset,
-                    });
-                    assertCurrent();
-                    if (!page?.success) throw new Error('The original native tool result is no longer available on the execution machine');
-                    if (typeof page.outputText !== 'string' || typeof page.isError !== 'boolean'
-                        || (page.nextTextOffset !== null && (!Number.isSafeInteger(page.nextTextOffset)
-                            || page.nextTextOffset !== offset + page.outputText.length || page.nextTextOffset <= offset))) {
-                        throw new Error('Invalid native tool result page');
+            } else {
+                let nextIndex = 0;
+                let fatalError: { error: unknown } | undefined;
+                const recoverWorker = async () => {
+                    while (!fatalError) {
+                        try {
+                            assertCurrent();
+                            const index = nextIndex++;
+                            if (index >= missingResultItems.length) return;
+                            const item = missingResultItems[index];
+                            let recovered = '';
+                            let offset = 0;
+                            let failure: string | undefined;
+                            let isError = false;
+                            let exitCode: number | undefined;
+                            try {
+                                for (;;) {
+                                    if (fatalError) return;
+                                    const page = await apiSocket.machineRPC<{ success: boolean; outputText?: string; isError?: boolean; exitCode?: number;
+                                        nextTextOffset?: number | null; error?: string }, object>(metadata.machineId!, 'read-conversation-tool-result', {
+                                        sourceSessionId: id, toolCallId: item.nativeToolCallId!, textOffset: offset,
+                                    });
+                                    assertCurrent();
+                                    if (!page?.success) throw new Error('The original native tool result is no longer available on the execution machine');
+                                    if (typeof page.outputText !== 'string' || typeof page.isError !== 'boolean'
+                                        || (page.nextTextOffset !== null && (!Number.isSafeInteger(page.nextTextOffset)
+                                            || page.nextTextOffset !== offset + page.outputText.length || page.nextTextOffset <= offset))) {
+                                        throw new Error('Invalid native tool result page');
+                                    }
+                                    recovered += page.outputText;
+                                    isError = page.isError;
+                                    exitCode = page.exitCode;
+                                    if (page.nextTextOffset === null) break;
+                                    offset = page.nextTextOffset!;
+                                }
+                            } catch (error) {
+                                assertCurrent(); // A changed account/source is never a recoverable omission.
+                                failure = error instanceof Error ? error.message : 'Original native tool result unavailable';
+                            }
+                            item.text += failure
+                                ? `\nOriginal result unavailable: ${failure}. This is a known historical gap; do not infer success or rerun a command merely to fill it.`
+                                : `\nRecovered original result (${isError ? 'failed' : 'completed'}):\n${recovered}${exitCode !== undefined ? `\nExit code: ${exitCode}` : ''}`;
+                            if (!failure) delete item.nativeResultMissing;
+                            else hasRetryableNativeResultGap = true;
+                        } catch (error) { fatalError ??= { error }; }
                     }
-                    recovered += page.outputText;
-                    isError = page.isError;
-                    exitCode = page.exitCode;
-                    if (page.nextTextOffset === null) break;
-                    offset = page.nextTextOffset!;
-                }
-            } catch (error) {
-                assertCurrent(); // A changed account/source is never a recoverable omission.
-                failure = error instanceof Error ? error.message : 'Original native tool result unavailable';
+                };
+                // Deployed CLI caches up to 2 parsed Claude JSONL transcripts; keep
+                // Claude concurrency <= 2 to avoid cache thrashing across pages.
+                const concurrency = metadata.flavor === 'claude' ? 2 : 4;
+                await Promise.all(Array.from({ length: Math.min(concurrency, missingResultItems.length) }, recoverWorker));
+                assertCurrent();
+                if (fatalError) throw fatalError.error;
             }
-            item.text += failure
-                ? `\nOriginal result unavailable: ${failure}. This is a known historical gap; do not infer success or rerun a command merely to fill it.`
-                : `\nRecovered original result (${isError ? 'failed' : 'completed'}):\n${recovered}${exitCode !== undefined ? `\nExit code: ${exitCode}` : ''}`;
-            if (!failure) delete item.nativeResultMissing;
         }
         if (items.some(item => item.attachments?.some(file => file.encrypted)) && !blobKey) throw new Error('portable-context-attachment-key-unavailable');
         // A one-shot check after pagination detects a source changed by another
@@ -2163,9 +2189,11 @@ class Sync {
         await verifyHeadCurrent(head);
         const data: PortableContextSegmentData = { head, items, boundary: metadata.portableContextBoundary,
             ...(blobKey ? { blobKey: encodeBase64(blobKey, 'base64') } : {}) };
-        // An absent native original can become available later without a new
-        // server row. Retry those known gaps rather than caching the omission.
-        if (!items.some(item => item.nativeResultMissing)) {
+        // An absent Claude/Codex native original can become available later
+        // without a new server row; retry those known gaps rather than caching.
+        // Non-recoverable providers (e.g. Antigravity/Gemini) have deterministic
+        // omissions and are safe to cache for the same verified revision.
+        if (!hasRetryableNativeResultGap) {
             const serialized = JSON.stringify(data);
             const bytes = (serialized.length + initial.length) * 2;
             if (bytes <= Sync.PORTABLE_CONTEXT_CACHE_MAX_BYTES) {
@@ -3173,6 +3201,11 @@ class Sync {
     public checkSessionExists = async (sessionId: string): Promise<boolean> => {
         if (!this.credentials) throw new Error('Session credentials unavailable');
         return (await fetchSessionSnapshot(this.credentials, sessionId)) !== null;
+    };
+
+    public isSessionConfirmedDeleted = async (sessionId: string): Promise<boolean> => {
+        if (!this.credentials) throw new Error('Session credentials unavailable');
+        return isSessionConfirmedDeleted(this.credentials, sessionId);
     };
 
     public ensureSessionHydrated = async (sessionId: string): Promise<boolean> => {

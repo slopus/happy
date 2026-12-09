@@ -4,6 +4,7 @@ import {
     fetchActiveSessionSnapshots,
     fetchSessionSnapshot,
     fetchSessionSnapshotPage,
+    isSessionConfirmedDeleted,
 } from './apiSessions';
 
 vi.mock('./serverConfig', () => ({
@@ -166,5 +167,22 @@ describe('session snapshot API readers', () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ session: withoutMetadata })));
 
         await expect(fetchSessionSnapshot(credentials, 'malformed-session')).rejects.toThrow();
+    });
+
+    it('confirms deletion only for explicit API 404 Session not found responses', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'Session not found' }, 404)));
+        await expect(isSessionConfirmedDeleted(credentials, 'deleted')).resolves.toBe(true);
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>404 Not Found</html>', { status: 404 })));
+        await expect(isSessionConfirmedDeleted(credentials, 'proxy-404')).resolves.toBe(false);
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'Not Found' }, 404)));
+        await expect(isSessionConfirmedDeleted(credentials, 'route-404')).resolves.toBe(false);
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ session: sessionSnapshot('alive') }, 200)));
+        await expect(isSessionConfirmedDeleted(credentials, 'alive')).resolves.toBe(false);
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'Unavailable' }, 503)));
+        await expect(isSessionConfirmedDeleted(credentials, 'transient')).rejects.toMatchObject({ kind: 'http', status: 503 });
     });
 });

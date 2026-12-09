@@ -102,6 +102,27 @@ export async function fetchSessionSnapshot(
     });
 }
 
+/** Confirms a session is explicitly missing on the API (not a proxy/gateway 404). */
+export async function isSessionConfirmedDeleted(
+    credentials: AuthCredentials,
+    sessionId: string,
+): Promise<boolean> {
+    return readSessionResponse(credentials, `/v2/sessions/${encodeURIComponent(sessionId)}`, async response => {
+        if (response.status === 404) {
+            try {
+                const body = await response.json();
+                return body?.error === 'Session not found';
+            } catch {
+                return false;
+            }
+        }
+        if (!response.ok) {
+            throw new SessionRequestError('http', response.status);
+        }
+        return false;
+    });
+}
+
 export async function fetchActiveSessionSnapshots(
     credentials: AuthCredentials,
     limit: number,

@@ -38,7 +38,14 @@ const {
         ) ?? null;
     });
 
-    const dbMock = { session: { findFirst: sessionFindFirst } };
+    const sessionFindMany = vi.fn(async (args: any) => {
+        const ids: string[] = args?.where?.id?.in ?? [];
+        return state.sessions
+            .filter((s) => ids.includes(s.id) && s.accountId === args?.where?.accountId)
+            .map((s) => ({ id: s.id }));
+    });
+
+    const dbMock = { session: { findFirst: sessionFindFirst, findMany: sessionFindMany } };
 
     const filesMock = {
         s3client: {
@@ -662,5 +669,58 @@ describe("attachmentRoutes — retain inherited attachments", () => {
             headers: { "x-user-id": "owner", "content-type": "application/octet-stream" }, payload: Buffer.from("replacement") });
         expect(result.statusCode).toBe(404);
         expect(filesMock.putLocalFile).not.toHaveBeenCalled();
+    });
+
+    it("checks and copies multi-attachment batches with bounded concurrency", async () => {
+        app = await createApp();
+        const batch = Array.from({ length: 12 }, (_, i) => {
+            const ref = `sessions/source/attachments/file-${i}.enc`;
+            state.uploads.set(ref, Buffer.from(`bytes-${i}`));
+            return { sourceSessionId: "source", ref };
+        });
+        let activeExists = 0;
+        let maxExists = 0;
+        let activeCopy = 0;
+        let maxCopy = 0;
+        const origExists = filesMock.retainedAttachmentExists.getMockImplementation()!;
+        const origCopy = filesMock.copyRetainedAttachment.getMockImplementation()!;
+        filesMock.retainedAttachmentExists.mockImplementation(async (ref: string) => {
+            activeExists++;
+            maxExists = Math.max(maxExists, activeExists);
+            await new Promise(resolve => setTimeout(resolve, 10));
+            activeExists--;
+            return origExists(ref);
+        });
+        filesMock.copyRetainedAttachment.mockImplementation(async (src: string, dst: string) => {
+            activeCopy++;
+            maxCopy = Math.max(maxCopy, activeCopy);
+            await new Promise(resolve => setTimeout(resolve, 10));
+            activeCopy--;
+            return origCopy(src, dst);
+        });
+        const result = await app.inject(request(batch));
+        expect(result.statusCode).toBe(200);
+        expect(result.json().attachments).toHaveLength(12);
+        expect(maxExists).toBeGreaterThan(1);
+        expect(maxExists).toBeLessThanOrEqual(10);
+        expect(maxCopy).toBeGreaterThan(1);
+        expect(maxCopy).toBeLessThanOrEqual(8);
+    });
+
+    it("returns already-retained entries on 404 when a deleted source has partially retained items and deduplicates copies", async () => {
+        app = await createApp();
+        const retainedFirst = retainedAttachmentRef("target", source.sourceSessionId, source.ref);
+        const missing = { sourceSessionId: "source", ref: "sessions/source/attachments/missing.enc" };
+        // First retain source.ref, then delete source session so missing.ref cannot be copied.
+        expect((await app.inject(request([source, source]))).statusCode).toBe(200);
+        expect(filesMock.copyRetainedAttachment).toHaveBeenCalledTimes(1);
+        state.sessions = state.sessions.filter(session => session.id !== "source");
+        state.uploads.delete(source.ref);
+        const partial = await app.inject(request([source, missing]));
+        expect(partial.statusCode).toBe(404);
+        expect(partial.json()).toEqual({
+            error: "Session not found",
+            retained: [{ ...source, retainedRef: retainedFirst }],
+        });
     });
 });

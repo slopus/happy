@@ -44,3 +44,84 @@ it('rejects results after owner change', async () => {
     mock.request.mockImplementation(async () => { current = false; return new Response('{}'); });
     await expect(retainPortableContextAttachments('target', archive(), () => { if (!current) throw new Error('owner-changed'); })).rejects.toThrow('owner-changed');
 });
+it('groups by source session and skips only confirmed deleted legacy sources while preserving live sources', async () => {
+    const value = archive(1);
+    value.snapshot.items.push({
+        id: 'dead/1', sourceSessionId: 'dead-ancestor', seq: 1, role: 'tool', text: 'Legacy',
+        attachments: [
+            { id: 'dead-0', sourceSessionId: 'dead-ancestor', ref: 'sessions/dead-ancestor/attachments/d0.enc', name: 'old.png', size: 8, kind: 'image', encrypted: true },
+            { id: 'dead-1', sourceSessionId: 'dead-ancestor', ref: 'sessions/dead-ancestor/attachments/d1.enc', name: 'old2.png', size: 8, kind: 'image', encrypted: true },
+        ],
+    });
+    mock.request.mockImplementation(async (_url, options) => {
+        const inputs = JSON.parse(options.body).attachments;
+        if (inputs[0].sourceSessionId === 'dead-ancestor') {
+            return new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 });
+        }
+        return new Response(JSON.stringify({ attachments: inputs.map((a: any) => ({ ...a, retainedRef: retainedRef(a.sourceSessionId, a.ref) })) }));
+    });
+    const unavailable = new Set<string>();
+    const result = await retainPortableContextAttachments('target', value, () => {}, {
+        unavailableKeys: unavailable,
+        onMissingLegacySource: async (sourceSessionId, err) => sourceSessionId === 'dead-ancestor' && err === 'Session not found',
+    });
+    expect(mock.request).toHaveBeenCalledTimes(2);
+    expect(result.snapshot.items[0].attachments![0].storage).toEqual({ sessionId: 'target', ref: retainedRef('source', 'sessions/source/attachments/a0.enc') });
+    expect(result.snapshot.items[1].attachments![0]).not.toHaveProperty('storage');
+    expect(result.snapshot.items[1].attachments![1]).not.toHaveProperty('storage');
+    expect(unavailable.size).toBe(2);
+    // Passing skipKeys avoids re-requesting already-confirmed unavailable legacy attachments.
+    mock.request.mockClear();
+    await retainPortableContextAttachments('target', result, () => {}, { skipKeys: unavailable });
+    expect(mock.request).not.toHaveBeenCalled();
+});
+it('fails closed when onMissingLegacySource rejects or error status is non-404', async () => {
+    const value = archive(1);
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 }));
+    await expect(retainPortableContextAttachments('target', value, () => {}, {
+        onMissingLegacySource: async () => false,
+    })).rejects.toThrow('portable-context-attachment-retention-failed');
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Attachment retention failed' }), { status: 503 }));
+    const onMissing = vi.fn(async () => true);
+    await expect(retainPortableContextAttachments('target', value, () => {}, {
+        onMissingLegacySource: onMissing,
+    })).rejects.toThrow('portable-context-attachment-retention-failed');
+    expect(onMissing).not.toHaveBeenCalled();
+});
+it('preserves partially retained items returned on 404 and never degrades explicit storage locators', async () => {
+    const value = archive(2);
+    const keepRef = value.snapshot.items[0].attachments![0].ref;
+    const expectedKeep = retainedRef('source', keepRef);
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({
+        error: 'Session not found',
+        retained: [{ sourceSessionId: 'source', ref: keepRef, retainedRef: expectedKeep }],
+    }), { status: 404 }));
+    const unavailable = new Set<string>();
+    const result = await retainPortableContextAttachments('target', value, () => {}, {
+        unavailableKeys: unavailable,
+        onMissingLegacySource: async () => true,
+    });
+    expect(result.snapshot.items[0].attachments![0].storage).toEqual({ sessionId: 'target', ref: expectedKeep });
+    expect(result.snapshot.items[0].attachments![1]).not.toHaveProperty('storage');
+    expect(unavailable.size).toBe(1);
+
+    // Explicit attachment.storage must still fail closed and never invoke onMissingLegacySource.
+    const explicit = archive(1);
+    explicit.snapshot.items[0].attachments![0].storage = { sessionId: 'ext', ref: 'sessions/ext/attachments/retained-' + 'a'.repeat(64) };
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 }));
+    const onMissing = vi.fn(async () => true);
+    await expect(retainPortableContextAttachments('target', explicit, () => {}, {
+        onMissingLegacySource: onMissing,
+    })).rejects.toThrow('portable-context-attachment-retention-failed');
+    expect(onMissing).not.toHaveBeenCalled();
+});
+it('keeps multi-source batches flat when no legacy missing-source policy is provided', async () => {
+    const value = archive(1);
+    value.snapshot.items.push({
+        id: 'other/1', sourceSessionId: 'other', seq: 1, role: 'tool', text: 'Other',
+        attachments: [{ id: 'b0', sourceSessionId: 'other', ref: 'sessions/other/attachments/b0.enc', name: 'b.png', size: 4, kind: 'image', encrypted: true }],
+    });
+    await retainPortableContextAttachments('target', value, () => {});
+    expect(mock.request).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(mock.request.mock.calls[0][1].body).attachments).toHaveLength(2);
+});

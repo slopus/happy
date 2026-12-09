@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 const mock = vi.hoisted(() => ({ sessions: {} as Record<string, any>, machines: { machine: {} },
     segments: {} as Record<string, any>, read: vi.fn(), spawn: vi.fn(), update: vi.fn(), send: vi.fn(), hydrate: vi.fn(), rpc: vi.fn(), machineRpc: vi.fn(), request: vi.fn(),
+    refreshConversationSession: vi.fn(), isSessionConfirmedDeleted: vi.fn(),
     updateSessionFastMode: vi.fn(), updateSessionPermissionMode: vi.fn(), updateSessionModelMode: vi.fn(), updateSessionEffortLevel: vi.fn(),
     applySessions: (rows: any[]) => { for (const row of rows) mock.sessions[row.id] = row; },
 }));
@@ -14,7 +15,8 @@ vi.mock('react-native-mmkv', () => ({ MMKV: class {
 vi.mock('expo-crypto', () => ({ randomUUID: () => '9efc1c63-e694-44c6-b14e-3b1e6fae0706', CryptoDigestAlgorithm: { SHA256: 'SHA256' },
     digestStringAsync: async (_alg: string, text: string) => (await import('node:crypto')).createHash('sha256').update(text).digest('hex') }));
 vi.mock('./storage', () => ({ storage: { getState: () => mock, subscribe: () => () => {} } }));
-vi.mock('./sync', () => ({ sync: { sendMessage: mock.send, readPortableContextSegment: mock.read } }));
+vi.mock('./sync', () => ({ sync: { sendMessage: mock.send, readPortableContextSegment: mock.read,
+    refreshConversationSession: mock.refreshConversationSession, isSessionConfirmedDeleted: mock.isSessionConfirmedDeleted } }));
 vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: mock.rpc, machineRPC: mock.machineRpc, request: mock.request } }));
 vi.mock('./ops', () => ({ machineSpawnNewSession: mock.spawn, sessionUpdateMetadata: mock.update }));
 vi.mock('./ensureSessionHydratedWithRetry', () => ({ ensureSessionHydratedWithRetry: mock.hydrate }));
@@ -26,6 +28,8 @@ let archiveText: string[];
 beforeEach(() => {
     vi.resetModules(); vi.resetAllMocks(); persisted.clear();
     mock.sessions = {}; mock.segments = {}; archiveText = [];
+    mock.refreshConversationSession.mockImplementation(async (id: string) => Boolean(mock.sessions[id]));
+    mock.isSessionConfirmedDeleted.mockImplementation(async (id: string) => !mock.sessions[id]);
     mock.read.mockImplementation(async id => {
         if (!mock.segments[id]) throw new Error('portable-context-history-unavailable');
         return mock.segments[id];
@@ -343,4 +347,81 @@ it('continues a protected legacy branch after original deletion by copying from 
     expect(mock.sessions.child.metadata.portableContext.sha256).toBe(originalHash);
     expect(JSON.stringify(prefix)).toBe(originalText);
     expect(mock.read).toHaveBeenCalledExactlyOnceWith('child');
+});
+
+it('degrades permanently deleted pre-retention ancestor attachments while still retaining live attachments', async () => {
+    source('child', 'CHILD_WORK');
+    mock.sessions.child.metadata.continuationOfSessionId = 'pre-retention-deleted';
+    const deadRef = 'sessions/pre-retention-deleted/attachments/old.enc';
+    const liveRef = 'sessions/child/attachments/live.enc';
+    const retainedRef = (owner: string, sourceId: string, ref: string) =>
+        `sessions/${owner}/attachments/retained-${createHash('sha256').update(sourceId + String.fromCharCode(0) + ref).digest('hex')}`;
+    mock.segments.child.items.push({
+        id: 'child/2/0', sourceSessionId: 'child', seq: 2, role: 'tool', text: 'Live file',
+        attachments: [{ id: 'live-att', sourceSessionId: 'child', ref: liveRef, name: 'live.png', size: 4, kind: 'image', encrypted: true }],
+    });
+    mock.segments.child.head.throughSeq = 2;
+    mock.segments.child.blobKey = Buffer.alloc(32, 2).toString('base64');
+    const prefix = { snapshot: { version: 1, id: '542f508a-1122-446b-9039-b98f8a3f67ea', rootSessionId: 'pre-retention-deleted', sourceSessionId: 'pre-retention-deleted',
+        heads: [{ sessionId: 'pre-retention-deleted', throughSeq: 1, afterSeq: 0 }], items: [{
+            id: 'pre-retention-deleted/1/0', sourceSessionId: 'pre-retention-deleted', seq: 1, role: 'tool', text: 'Old photo',
+            attachments: [{ id: 'dead-att', sourceSessionId: 'pre-retention-deleted', ref: deadRef, name: 'old.png', size: 3, kind: 'image', encrypted: true }],
+        }] }, blobKeys: { 'pre-retention-deleted': Buffer.alloc(32, 1).toString('base64') } };
+    const originalText = JSON.stringify(prefix);
+    const descriptor = { version: 1, id: prefix.snapshot.id, sha256: createHash('sha256').update(originalText).digest('hex'),
+        rootSessionId: 'pre-retention-deleted', sourceSessionId: 'pre-retention-deleted', heads: prefix.snapshot.heads };
+    mock.sessions.child.metadata.portableContext = descriptor;
+    mock.machineRpc.mockResolvedValue({ success: true, chunk: originalText, nextTextOffset: null, descriptor });
+    mock.request.mockImplementation(async (url: string, options?: any) => {
+        const owner = /sessions\/([^/]+)\/attachments\/retain$/.exec(url)![1];
+        const inputs = JSON.parse(options.body).attachments;
+        if (inputs.some((a: any) => a.sourceSessionId === 'pre-retention-deleted')) {
+            return new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 });
+        }
+        return new Response(JSON.stringify({ attachments: inputs.map((a: any) => ({ ...a, retainedRef: retainedRef(owner, a.sourceSessionId, a.ref) })) }));
+    });
+    mock.sessions.target = { id: 'target', metadataVersion: 1, metadata: { path: '/project', machineId: 'machine', portableContextProtocol: 1,
+        hostPid: 123, portableContextAttachmentStorage: { version: 1, hostPid: 123 } } };
+    const { prepareSessionContinuationContext, attachSessionContinuationContext } = await import('./sessionContextHandoff');
+    const prepared = await prepareSessionContinuationContext('child');
+    expect(prepared.archive.snapshot.items[0].attachments![0]).not.toHaveProperty('storage');
+    expect(prepared.unavailableLegacyAttachments?.size).toBe(1);
+    await attachSessionContinuationContext('target', 'child', prepared);
+    const retainCalls = mock.request.mock.calls.filter(call => String(call[0]).includes('/attachments/retain'));
+    expect(retainCalls).toHaveLength(2);
+    expect(retainCalls[0][0]).toBe('/v1/sessions/child/attachments/retain');
+    expect(retainCalls[1][0]).toBe('/v1/sessions/target/attachments/retain');
+    expect(JSON.parse(retainCalls[1][1].body).attachments).toEqual([{ sourceSessionId: 'child', ref: liveRef }]);
+    const installed = JSON.parse(archiveText.join(''));
+    expect(installed.snapshot.items[0].attachments[0]).not.toHaveProperty('storage');
+    expect(installed.snapshot.items[2].attachments[0].storage).toEqual({ sessionId: 'target', ref: retainedRef('target', 'child', liveRef) });
+});
+
+it('fails closed when root session vanishes or ancestor session is not confirmed 404 during legacy fallback', async () => {
+    source('child', 'CHILD_WORK');
+    mock.sessions.child.metadata.continuationOfSessionId = 'legacy-parent';
+    const prefix = { snapshot: { version: 1, id: '542f508a-1122-446b-9039-b98f8a3f67ea', rootSessionId: 'legacy-parent', sourceSessionId: 'legacy-parent',
+        heads: [{ sessionId: 'legacy-parent', throughSeq: 1, afterSeq: 0 }], items: [{
+            id: 'legacy-parent/1/0', sourceSessionId: 'legacy-parent', seq: 1, role: 'tool', text: 'Old photo',
+            attachments: [{ id: 'a', sourceSessionId: 'legacy-parent', ref: 'sessions/legacy-parent/attachments/old.enc', name: 'old.png', size: 3, kind: 'image', encrypted: true }],
+        }] }, blobKeys: { 'legacy-parent': Buffer.alloc(32, 1).toString('base64') } };
+    const originalText = JSON.stringify(prefix);
+    const descriptor = { version: 1, id: prefix.snapshot.id, sha256: createHash('sha256').update(originalText).digest('hex'),
+        rootSessionId: 'legacy-parent', sourceSessionId: 'legacy-parent', heads: prefix.snapshot.heads };
+    mock.sessions.child.metadata.portableContext = descriptor;
+    mock.machineRpc.mockResolvedValue({ success: true, chunk: originalText, nextTextOffset: null, descriptor });
+    // Case 1: root session itself disappeared on server
+    mock.refreshConversationSession.mockResolvedValueOnce(false);
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 }));
+    const { prepareSessionContinuationContext } = await import('./sessionContextHandoff');
+    await expect(prepareSessionContinuationContext('child')).rejects.toThrow('portable-context-attachment-retention-failed');
+    // Case 2: ancestor session check returns false (e.g. non-API 404 or still alive) or throws (503)
+    mock.refreshConversationSession.mockResolvedValueOnce(true);
+    mock.isSessionConfirmedDeleted.mockResolvedValueOnce(false);
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 }));
+    await expect(prepareSessionContinuationContext('child')).rejects.toThrow('portable-context-attachment-retention-failed');
+    mock.refreshConversationSession.mockResolvedValueOnce(true);
+    mock.isSessionConfirmedDeleted.mockRejectedValueOnce(new Error('http 503'));
+    mock.request.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Session not found' }), { status: 404 }));
+    await expect(prepareSessionContinuationContext('child')).rejects.toThrow('portable-context-attachment-retention-failed');
 });

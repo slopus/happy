@@ -1894,6 +1894,51 @@ describe('complete detached portable source pagination', () => {
         expect(mocks.machineRPC).toHaveBeenCalledTimes(2);
     });
 
+    it('caches non-recoverable antigravity tool-result omissions on repeat scans', async () => {
+        const decrypt = await reader();
+        const session = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!, machineId: 'machine', flavor: 'antigravity' } }]);
+        decrypt.mockImplementation(async (rows: any[]) => rows.map(row => raw(row.seq, { role: 'session', content: { type: 'session', data: {
+            id: 'missing-result', time: 1, role: 'agent', turn: 'root-turn', ev: { t: 'tool-call-end', call: 'missing-call' },
+        } } })));
+        serveRows();
+        const first = await sync.readPortableContextSegment('writer-session');
+        const second = await sync.readPortableContextSegment('writer-session');
+        expect(first.items[0].nativeResultMissing).toBe(true);
+        expect(first.items[0].text).toContain('The older provider did not retain a recoverable original tool result');
+        expect(second.items).toEqual(first.items);
+        expect(decrypt).toHaveBeenCalledTimes(1);
+        expect(mocks.machineRPC).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['codex', 4],
+        ['claude', 2],
+    ] as const)('recovers multiple missing %s native tool results with bounded concurrency <= %d', async (flavor, cap) => {
+        const decrypt = await reader();
+        const session = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!, machineId: 'machine', flavor } }]);
+        decrypt.mockImplementation(async (rows: any[]) => rows.map(row => raw(row.seq, { role: 'session', content: { type: 'session', data: {
+            id: `missing-${row.seq}`, time: row.seq, role: 'agent', turn: 'root-turn', ev: { t: 'tool-call-end', call: `call-${row.seq}` },
+        } } })));
+        let active = 0;
+        let maxActive = 0;
+        mocks.machineRPC.mockImplementation(async (_machine: string, _method: string, params: any) => {
+            active++;
+            maxActive = Math.max(maxActive, active);
+            await new Promise(resolve => setTimeout(resolve, 15));
+            active--;
+            return { success: true, outputText: `recovered-${params.toolCallId}`, isError: false, nextTextOffset: null };
+        });
+        serveRows(6);
+        const segment = await sync.readPortableContextSegment('writer-session');
+        expect(maxActive).toBeGreaterThan(1);
+        expect(maxActive).toBeLessThanOrEqual(cap);
+        expect(segment.items.map(item => item.text)).toEqual(
+            Array.from({ length: 6 }, (_, i) => expect.stringContaining(`recovered-call-${i + 1}`)),
+        );
+    });
+
     it('evicts least-recently-read segments by count and rereads them without losing source content', async () => {
         const decrypt = await reader();
         serveRows();

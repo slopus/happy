@@ -10,12 +10,14 @@ import type { Metadata } from './storageTypes';
 import { hasConversationClaim, resolveConversationRootSessionId } from './conversationSession';
 import { uploadPortableContextChunks } from './uploadPortableContextChunks';
 import { encodePortableContextUpload } from './portableContextEncoding';
-import { retainPortableContextAttachments } from './retainPortableContextAttachments';
+import { attachmentLocatorKey, retainPortableContextAttachments } from './retainPortableContextAttachments';
 
 export { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
 export type PreparedSessionContinuationContext = {
     context: string; archive: PortableContextArchive; sha256: string;
     assertCurrent: () => void; assertIdentityCurrent: () => void; verifyCurrent: () => Promise<void>;
+    /** Locator keys already verified as permanently unavailable from deleted legacy ancestors. */
+    unavailableLegacyAttachments?: ReadonlySet<string>;
 };
 
 /** Wire parsing may reorder object properties; segment identity and bounds must match. */
@@ -170,12 +172,53 @@ export async function prepareSessionContinuationContext(id: string): Promise<Pre
         assertCurrent();
     };
     assertCurrent();
-    const inherited = inheritedFrom ? await readFrozenPrefix(machineId!, rootSessionId, inheritedFrom, assertCurrent) : undefined;
+    const rootMetadata = storage.getState().sessions[rootSessionId]?.metadata;
+    const expectedPrefixDescriptor = rootMetadata?.portableContext?.sourceSessionId === inheritedFrom
+        ? rootMetadata?.portableContext : undefined;
+    const inherited = inheritedFrom
+        ? await readFrozenPrefix(machineId!, rootSessionId, inheritedFrom, assertCurrent, expectedPrefixDescriptor)
+        : undefined;
     // Legacy archives retain original provenance only. Their owner can already
     // hold deterministic protected copies after the original session is gone.
     // Bind those locators before exporting to another independent destination,
     // without rewriting the owner's immutable archive or its bound hash.
-    const prefix = inherited ? await retainPortableContextAttachments(rootSessionId, inherited, assertCurrent) : undefined;
+    // If an older ancestor was already permanently deleted before retention
+    // existed, degrade only those proven-deleted legacy attachments instead of
+    // blocking the entire fork/continuation.
+    const unavailableLegacyAttachments = new Set<string>();
+    const verifiedDeletedLegacySources = new Map<string, boolean>();
+    const inheritedHeadIds = new Set(inherited?.snapshot.heads.map(head => head.sessionId) ?? []);
+    const isDeletedLegacySource = async (sourceSessionId: string, errorMessage: string): Promise<boolean> => {
+        assertCurrent();
+        if (errorMessage !== 'Session not found' || sourceSessionId === rootSessionId
+            || seen.has(sourceSessionId) || !inheritedHeadIds.has(sourceSessionId)) {
+            return false;
+        }
+        if (typeof sync.refreshConversationSession !== 'function' || typeof sync.isSessionConfirmedDeleted !== 'function') {
+            return false;
+        }
+        const rootAlive = await sync.refreshConversationSession(rootSessionId);
+        assertCurrent();
+        if (!rootAlive) return false;
+        const cachedDecision = verifiedDeletedLegacySources.get(sourceSessionId);
+        if (cachedDecision !== undefined) return cachedDecision;
+        let deleted = false;
+        try {
+            deleted = await sync.isSessionConfirmedDeleted(sourceSessionId);
+        } catch {
+            assertCurrent();
+            return false;
+        }
+        assertCurrent();
+        verifiedDeletedLegacySources.set(sourceSessionId, deleted);
+        return deleted;
+    };
+    const prefix = inherited
+        ? await retainPortableContextAttachments(rootSessionId, inherited, assertCurrent, {
+            unavailableKeys: unavailableLegacyAttachments,
+            onMissingLegacySource: isDeletedLegacySource,
+        })
+        : undefined;
     assertCurrent();
     const ordered = [...segments].reverse();
     const heads = [...(prefix?.snapshot.heads ?? []), ...ordered.map(segment => segment.head)];
@@ -190,7 +233,10 @@ export async function prepareSessionContinuationContext(id: string): Promise<Pre
     }
     const sha256 = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(archive));
     assertCurrent();
-    return { context: buildPortableContextPreview(snapshot), archive, sha256, assertCurrent, assertIdentityCurrent, verifyCurrent };
+    return {
+        context: buildPortableContextPreview(snapshot), archive, sha256, assertCurrent, assertIdentityCurrent, verifyCurrent,
+        ...(unavailableLegacyAttachments.size ? { unavailableLegacyAttachments } : {}),
+    };
 }
 
 /** Wait for a real MCP-ready capability event; never probe an old worker with fallback text. */
@@ -224,13 +270,18 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
     };
     await prepared.verifyCurrent();
     await awaitPortableContextCapability(targetId, assertCurrent);
-    const hasAttachments = prepared.archive.snapshot.items.some(item => item.attachments?.length);
+    const unavailable = prepared.unavailableLegacyAttachments;
+    const hasRetainableAttachments = prepared.archive.snapshot.items.some(item => (item.attachments ?? []).some(attachment => {
+        const locator = attachment.storage ?? { sessionId: attachment.sourceSessionId, ref: attachment.ref };
+        return !unavailable?.has(attachmentLocatorKey(locator.sessionId, locator.ref));
+    }));
     const receiver = storage.getState().sessions[targetId]?.metadata;
-    if (hasAttachments && (receiver?.portableContextAttachmentStorage?.version !== 1
+    if (hasRetainableAttachments && (receiver?.portableContextAttachmentStorage?.version !== 1
         || receiver.portableContextAttachmentStorage.hostPid !== receiver.hostPid)) {
         throw new Error('portable-context-worker-upgrade-required');
     }
-    const archive = await retainPortableContextAttachments(targetId, prepared.archive, assertCurrent);
+    const archive = await retainPortableContextAttachments(targetId, prepared.archive, assertCurrent,
+        unavailable?.size ? { skipKeys: unavailable } : undefined);
     const text = JSON.stringify(archive);
     const sha256 = archive === prepared.archive ? prepared.sha256 : await digestStringAsync(CryptoDigestAlgorithm.SHA256, text);
     const targetMetadata = storage.getState().sessions[targetId]?.metadata;

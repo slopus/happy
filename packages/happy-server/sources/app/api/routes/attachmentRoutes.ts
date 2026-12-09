@@ -112,6 +112,24 @@ export function retainedAttachmentRef(targetSessionId: string, sourceSessionId: 
     return `sessions/${targetSessionId}/attachments/retained-${digest}`;
 }
 
+/** Bounded worker pool preserving error propagation without overloading storage. */
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+    const results = new Array<R>(items.length);
+    let next = 0;
+    let firstError: { error: unknown } | undefined;
+    const worker = async () => {
+        while (!firstError) {
+            const index = next++;
+            if (index >= items.length) return;
+            try { results[index] = await fn(items[index]); }
+            catch (error) { firstError ??= { error }; }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+    if (firstError) throw firstError.error;
+    return results;
+}
+
 export function attachmentRoutes(app: Fastify) {
 
     app.post('/v1/sessions/:sessionId/attachments/retain', {
@@ -126,7 +144,12 @@ export function attachmentRoutes(app: Fastify) {
                     sourceSessionId: z.string(), ref: z.string(), retainedRef: z.string(),
                 })) }),
                 400: z.object({ error: z.string() }),
-                404: z.object({ error: z.string() }),
+                404: z.object({
+                    error: z.string(),
+                    retained: z.array(z.object({
+                        sourceSessionId: z.string(), ref: z.string(), retainedRef: z.string(),
+                    })).optional(),
+                }),
                 429: z.object({ error: z.string() }),
                 503: z.object({ error: z.string() }),
             },
@@ -154,21 +177,26 @@ export function attachmentRoutes(app: Fastify) {
         const retained = attachments.map(attachment => ({ ...attachment,
             retainedRef: retainedAttachmentRef(sessionId, attachment.sourceSessionId, attachment.ref) }));
         try {
-            const pending = [];
-            for (const attachment of retained) {
-                // A deletion retry can confirm its destination-owned bytes
-                // after the original row is gone. Never read that source in
-                // this case; the authenticated target owns the existing copy.
-                if (!await retainedAttachmentExists(attachment.retainedRef)) pending.push(attachment);
-            }
-            for (const id of new Set(pending.map(attachment => attachment.sourceSessionId))) {
-                if (!await db.session.findFirst({ where: { id, accountId: request.userId } })) {
-                    return reply.code(404).send({ error: 'Session not found' });
+            const existsList = await mapBounded(retained, 10, attachment => retainedAttachmentExists(attachment.retainedRef));
+            const alreadyRetained = retained.filter((_attachment, index) => existsList[index]);
+            const pending = retained.filter((_attachment, index) => !existsList[index]);
+            const sourceIds = [...new Set(pending.map(attachment => attachment.sourceSessionId))];
+            if (sourceIds.length > 0) {
+                const foundSources = await db.session.findMany({
+                    where: { id: { in: sourceIds }, accountId: request.userId },
+                    select: { id: true },
+                });
+                if (foundSources.length !== sourceIds.length) {
+                    return reply.code(404).send({
+                        error: 'Session not found',
+                        ...(alreadyRetained.length > 0 ? { retained: alreadyRetained } : {}),
+                    });
                 }
             }
-            for (const attachment of pending) await copyRetainedAttachment(attachment.ref, attachment.retainedRef);
+            const uniquePending = [...new Map(pending.map(attachment => [attachment.retainedRef, attachment] as const)).values()];
+            await mapBounded(uniquePending, 8, attachment => copyRetainedAttachment(attachment.ref, attachment.retainedRef));
         } catch (error) {
-            const code = (error as { code?: string }).code;
+            const code = (error as { code?: string } | null)?.code;
             if (['ENOENT', 'NoSuchKey', 'NoSuchObject', 'NotFound'].includes(code ?? '')) {
                 return reply.code(404).send({ error: 'Attachment not found' });
             }
