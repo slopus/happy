@@ -144,6 +144,21 @@ describe('theme pack interactive surfaces', () => {
         expect(contrastRatio(background, tint)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(backgroundPressed, tint)).toBeGreaterThanOrEqual(4.5);
     });
+
+    it('derives blockquote border from the active palette and keeps alert titles readable across all themes', () => {
+        expect(appThemes.ginghamDark.colors.markdown.blockquoteBorder)
+            .toBe(multiplyColorOpacity(appThemes.ginghamDark.colors.text, 0.35));
+        expect(appThemes.ginghamDark.colors.markdown.blockquoteBorder)
+            .not.toBe(appThemes.caramelDark.colors.markdown.blockquoteBorder);
+        expect(appThemes.dreamskinDark.colors.markdown.blockquoteBorder)
+            .toBe(multiplyColorOpacity(appThemes.dreamskinDark.colors.text, 0.35));
+
+        for (const theme of Object.values(appThemes)) {
+            for (const alert of Object.values(theme.colors.markdown.alerts)) {
+                expect(contrastRatio(alert.title, theme.colors.surface)).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+    });
 });
 
 describe('DreamSkin desktop theme', () => {

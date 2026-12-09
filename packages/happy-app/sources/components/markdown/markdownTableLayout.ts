@@ -11,13 +11,24 @@ const TABLE_CELL_H_PADDING = 24;
 const WIDE_CHARACTER = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff01-\uff60\uffe0-\uffe6]/;
 
 export function spansDisplayWidth(spans: MarkdownSpan[]): number {
-    let width = 0;
+    let maxWidth = 0;
+    let currentWidth = 0;
     for (const span of spans) {
         for (const character of Array.from(span.text)) {
-            width += WIDE_CHARACTER.test(character) ? 2 : 1;
+            if (character === '\n') {
+                if (currentWidth > maxWidth) {
+                    maxWidth = currentWidth;
+                }
+                currentWidth = 0;
+                continue;
+            }
+            if (character === '\r') {
+                continue;
+            }
+            currentWidth += WIDE_CHARACTER.test(character) ? 2 : 1;
         }
     }
-    return width;
+    return Math.max(maxWidth, currentWidth);
 }
 
 function estimateColumnWidth(spans: MarkdownSpan[]): number {

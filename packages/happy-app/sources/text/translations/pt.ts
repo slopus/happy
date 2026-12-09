@@ -2454,6 +2454,11 @@ failedContinueTask: "Continuar tarefa pendente",
         mermaidRenderFailed: 'Falha ao renderizar diagrama mermaid',
         mermaidOpenFullscreen: 'Abrir diagrama em tela cheia',
         mermaidCloseFullscreen: 'Fechar diagrama em tela cheia',
+        alertNote: 'Nota',
+        alertTip: 'Dica',
+        alertImportant: 'Importante',
+        alertWarning: 'Aviso',
+        alertCaution: 'Cuidado',
     },
 
     artifacts: {

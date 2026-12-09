@@ -30,10 +30,18 @@ vi.mock('react-native-gesture-handler', () => ({
     GestureDetector: 'GestureDetector',
 }));
 vi.mock('react-native-unistyles', () => {
-    const nestedTheme = new Proxy({}, {
-        get: (_target, property) => property === 'toString' ? () => '#000000'
-            : ['surface', 'surfacePressed', 'surfaceSelected'].includes(String(property)) ? `theme.${String(property)}` : nestedTheme,
+    const makeThemeProxy = (path = 'theme'): any => new Proxy({}, {
+        get: (_target, property) => {
+            if (property === 'toString') return () => '#000000';
+            const key = String(property);
+            const nextPath = `${path}.${key}`;
+            if (['surface', 'surfacePressed', 'surfaceSelected', 'blockquoteBorder', 'border', 'title'].includes(key)) {
+                return nextPath;
+            }
+            return makeThemeProxy(nextPath);
+        },
     });
+    const nestedTheme = makeThemeProxy('theme');
     return {
         StyleSheet: {
             create: (factory: (theme: object) => object) => factory({ colors: nestedTheme }),
@@ -343,14 +351,103 @@ describe('MarkdownView typography scope', () => {
         expect(openExternalUrl).toHaveBeenCalledWith('https://example.com');
         expect(openReference).not.toHaveBeenCalled();
     });
+
+    it('renders ordinary blockquotes and all GitHub alert callouts with theme tokens and localized labels', () => {
+        const md = [
+            '> Ordinary quote',
+            '',
+            '> [!note]',
+            '> Note line 1',
+            '> Note line 2',
+            '',
+            '> [!TIP]',
+            '> Helpful tip',
+            '',
+            '> [!IMPORTANT]',
+            '> Key requirement',
+            '',
+            '> [!WARNING]',
+            '> Watch out',
+            '',
+            '> [!CAUTION]',
+            '> Destructive action',
+        ].join('\n');
+
+        act(() => {
+            renderer = TestRenderer.create(<MarkdownView markdown={md} typography="chatMono" />);
+        });
+
+        const plainQuote = renderer.root.findByProps({ testID: 'markdown-blockquote' });
+        expect(flattenStyle(plainQuote.props.style).borderLeftColor).toBe('theme.markdown.blockquoteBorder');
+        expect(textNode(renderer, 'Ordinary quote')).toBeDefined();
+
+        const alerts = [
+            ['note', 'markdown.alertNote', 'information-circle-outline'],
+            ['tip', 'markdown.alertTip', 'bulb-outline'],
+            ['important', 'markdown.alertImportant', 'alert-circle-outline'],
+            ['warning', 'markdown.alertWarning', 'warning-outline'],
+            ['caution', 'markdown.alertCaution', 'stop-circle-outline'],
+        ] as const;
+
+        for (const [kind, labelKey, iconName] of alerts) {
+            const container = renderer.root.findByProps({ testID: `markdown-alert-${kind}` });
+            expect(container.props.role).toBe('note');
+            expect(container.props.dataSet).toEqual({ markdownAlert: kind });
+            expect(flattenStyle(container.props.style).borderLeftColor).toBe(`theme.markdown.alerts.${kind}.border`);
+
+            const header = renderer.root.findByProps({ testID: `markdown-alert-header-${kind}` });
+            const icon = header.findByType('Ionicons');
+            expect(icon.props.name).toBe(iconName);
+            expect(icon.props.color).toBe(`theme.markdown.alerts.${kind}.title`);
+
+            const label = textNode(renderer, labelKey);
+            expect(label).toBeDefined();
+            expect(flattenStyle(label.props.style)).toMatchObject({
+                color: `theme.markdown.alerts.${kind}.title`,
+                fontFamily: 'MapleMonoNL-SemiBold',
+            });
+        }
+
+        expect(textNode(renderer, 'Note line 1\nNote line 2')).toBeDefined();
+    });
+
+    it('renders <br> inside table cells as line breaks without literal tags', () => {
+        const md = [
+            '| 方案 | 价格 |',
+            '| --- | --- |',
+            '| A | $3.5~$6 / 月<br>按小时计费 |',
+        ].join('\n');
+
+        act(() => {
+            renderer = TestRenderer.create(<MarkdownView markdown={md} />);
+        });
+
+        expect(textNode(renderer, '$3.5~$6 / 月\n按小时计费')).toBeDefined();
+        expect(textNode(renderer, '$3.5~$6 / 月<br>按小时计费')).toBeUndefined();
+    });
+
+    it('keeps foldedPrompt alert titles on MapleMonoNL-SemiBold without synthetic bold weight', () => {
+        act(() => {
+            renderer = TestRenderer.create(<MarkdownView markdown={'> [!NOTE]'} variant="foldedPrompt" />);
+        });
+
+        const label = textNode(renderer, 'markdown.alertNote');
+        expect(flattenStyle(label.props.style)).toMatchObject({
+            fontFamily: 'MapleMonoNL-SemiBold',
+            fontWeight: 'normal',
+            color: 'theme.markdown.alerts.note.title',
+        });
+        const header = renderer.root.findByProps({ testID: 'markdown-alert-header-note' });
+        expect(flattenStyle(header.props.style).marginBottom).toBe(0);
+    });
 });
 
 it('exposes point-pick targets only when the document opts in, without changing text', () => {
     let renderer: any;
-    act(() => { renderer = TestRenderer.create(<MarkdownView markdown={'# Heading\n\nBody paragraph.'} readOnly annotationTargets />); });
+    act(() => { renderer = TestRenderer.create(<MarkdownView markdown={'# Heading\n\nBody paragraph.\n\n> [!note]\n> Quoted note.'} readOnly annotationTargets />); });
     const targets = () => renderer.root.findAll((node: any) => node.type === 'View' && node.props.dataSet?.annotationBlock);
-    expect(targets().map((node: any) => node.props.dataSet?.annotationBlock)).toEqual(['header', 'text']);
-    act(() => renderer.update(<MarkdownView markdown={'# Heading\n\nBody paragraph.'} readOnly />));
+    expect(targets().map((node: any) => node.props.dataSet?.annotationBlock)).toEqual(['header', 'text', 'blockquote']);
+    act(() => renderer.update(<MarkdownView markdown={'# Heading\n\nBody paragraph.\n\n> [!note]\n> Quoted note.'} readOnly />));
     expect(targets()).toHaveLength(0);
     expect(renderer.root.findAllByType('Text').some((node: any) => node.props.children?.props?.spans?.[0]?.text === 'Body paragraph.')).toBe(true);
     act(() => renderer.unmount());

@@ -235,6 +235,18 @@ export const lightTheme = {
         agentMessageText: '#000000',
         agentEventText: '#666666',
 
+        // Markdown blockquote & GitHub alert callout colors
+        markdown: {
+            blockquoteBorder: 'rgba(61, 46, 34, 0.35)',
+            alerts: {
+                note: { border: 'rgba(59, 130, 246, 0.72)', title: '#1D4ED8' },
+                tip: { border: 'rgba(16, 185, 129, 0.72)', title: '#065F46' },
+                important: { border: 'rgba(168, 85, 247, 0.72)', title: '#7E22CE' },
+                warning: { border: 'rgba(245, 158, 11, 0.72)', title: '#92400E' },
+                caution: { border: 'rgba(239, 68, 68, 0.72)', title: '#B91C1C' },
+            },
+        },
+
         // Code/Syntax colors
         syntaxKeyword: '#1d4ed8',
         syntaxString: '#059669',
@@ -484,6 +496,18 @@ export const darkTheme = {
         userMessageText: '#F0E6DA',
         agentMessageText: '#FFFFFF',
         agentEventText: '#8E8E93',
+
+        // Markdown blockquote & GitHub alert callout colors
+        markdown: {
+            blockquoteBorder: 'rgba(240, 230, 218, 0.35)',
+            alerts: {
+                note: { border: 'rgba(96, 165, 250, 0.72)', title: '#60A5FA' },
+                tip: { border: 'rgba(52, 211, 153, 0.72)', title: '#34D399' },
+                important: { border: 'rgba(192, 132, 252, 0.72)', title: '#C084FC' },
+                warning: { border: 'rgba(251, 191, 36, 0.72)', title: '#FBBF24' },
+                caution: { border: 'rgba(248, 113, 113, 0.72)', title: '#FCA5A5' },
+            },
+        },
 
         // Code/Syntax colors (brighter for dark mode)
         syntaxKeyword: '#569CD6',

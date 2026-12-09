@@ -3,6 +3,13 @@ import type { MarkdownSpan } from "./parseMarkdown";
 const spanPattern = /(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]+)\](?:\((<[^>\r\n]+>|[^)]+)\))?)|(`(.*?)(?:`|$))/g;
 // Within emphasis, preserve bare URLs before interpreting their query characters.
 const emphasisPattern = new RegExp(spanPattern.source + '|(https?://[^\\s<]+)', spanPattern.flags);
+// Convert HTML <br> line-break tags in non-code text into newlines, collapsing adjacent
+// horizontal whitespace and an immediately following source newline to match HTML behavior.
+const htmlBreakPattern = /[ \t]*<br\s*\/?>[ \t]*(?:\r?\n)?/gi;
+
+function normalizeHtmlBreaks(text: string): string {
+    return text.includes('<') ? text.replace(htmlBreakPattern, '\n') : text;
+}
 
 function pushTextWithAutoLinks(spans: MarkdownSpan[], text: string, styles: MarkdownSpan['styles']) {
     const urlPattern = /https?:\/\/[^\s<]+/g;
@@ -10,7 +17,7 @@ function pushTextWithAutoLinks(spans: MarkdownSpan[], text: string, styles: Mark
     let match: RegExpExecArray | null;
 
     while ((match = urlPattern.exec(text)) !== null) {
-        const plainText = text.slice(lastIndex, match.index);
+        const plainText = normalizeHtmlBreaks(text.slice(lastIndex, match.index));
         if (plainText) {
             spans.push({ styles, text: plainText, url: null });
         }
@@ -33,7 +40,10 @@ function pushTextWithAutoLinks(spans: MarkdownSpan[], text: string, styles: Mark
     }
 
     if (lastIndex < text.length) {
-        spans.push({ styles, text: text.slice(lastIndex), url: null });
+        const tail = normalizeHtmlBreaks(text.slice(lastIndex));
+        if (tail) {
+            spans.push({ styles, text: tail, url: null });
+        }
     }
 }
 
@@ -70,7 +80,7 @@ function parseSpans(markdown: string, header: boolean, tokenPattern: RegExp): Ma
             if (match[7]) {
                 const destination = match[7];
                 const url = destination.startsWith('<') && destination.endsWith('>') ? destination.slice(1, -1) : destination;
-                spans.push({ styles: [], text: match[6], url });
+                spans.push({ styles: [], text: normalizeHtmlBreaks(match[6]), url });
             } else {
                 // If no URL part, treat as plain text with brackets
                 pushTextWithAutoLinks(spans, `[${match[6]}]`, []);

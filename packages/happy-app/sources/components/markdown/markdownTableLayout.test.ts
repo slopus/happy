@@ -34,4 +34,12 @@ describe('markdown table layout', () => {
 
         expect(narrowViewportWidths).toEqual(naturalWidths);
     });
+
+    it('measures multi-line cells by their widest line instead of summing all lines', () => {
+        expect(spansDisplayWidth(spans('$3.5~$6 / 月\n按小时计费'))).toBe(12);
+
+        const singleLineWidths = calculateTableColumnWidths([spans('价格')], [[spans('$3.5~$6 / 月 按小时计费')]], null);
+        const multiLineWidths = calculateTableColumnWidths([spans('价格')], [[spans('$3.5~$6 / 月\n按小时计费')]], null);
+        expect(multiLineWidths[0]).toBeLessThan(singleLineWidths[0]);
+    });
 });

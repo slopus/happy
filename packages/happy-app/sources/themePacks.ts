@@ -83,6 +83,11 @@ function applyAccent(base: typeof lightTheme, a: AccentMode): typeof lightTheme 
             // 用户消息气泡背景随主题包
             userMessageBackground: a.surfaceHighest,
             userMessageText: a.text,
+            // 引用块竖线与当前主题正文同色系（35% 不透明度），不残留默认焦糖暖色
+            markdown: {
+                ...base.colors.markdown,
+                blockquoteBorder: multiplyColorOpacity(a.text, 0.35),
+            },
         },
     };
 }

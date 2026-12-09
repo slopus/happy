@@ -4,7 +4,7 @@ import type { ArtifactReadResult } from '@slopus/happy-wire';
 import { AnnotatableFile } from '@/components/annotations/MessageAnnotations';
 import type { FileReference } from './context';
 import { MarkdownView } from '@/components/markdown/MarkdownView';
-import { parseReadOnlyMarkdown } from '@/components/markdown/parseMarkdown';
+import { type MarkdownBlock, parseReadOnlyMarkdown } from '@/components/markdown/parseMarkdown';
 import { resolvePreviewPath } from './previewResources';
 import { HtmlFilePreview } from './HtmlFilePreview';
 import type { VersionController } from './versionController';
@@ -17,7 +17,8 @@ export function ArtifactPreview({sessionId,versions,value,onReady,annotationFile
  React.useEffect(()=>{
   let cancelled=false;const blobs:string[]=[];setImages(null);onReady?.(false);
   if(value.artifact.kind!=='markdown')return;
-  const urls=[...new Set(parseReadOnlyMarkdown(value.entryContent, {allowImages:true}).filter(b=>b.type==='image').map(b=>(b as {url:string}).url))];
+  const collectImageUrls = (blocks: MarkdownBlock[]): string[] => blocks.flatMap(b => b.type === 'image' ? [b.url] : b.type === 'blockquote' ? collectImageUrls(b.blocks) : []);
+  const urls=[...new Set(collectImageUrls(parseReadOnlyMarkdown(value.entryContent, {allowImages:true})))];
   void Promise.all(urls.map(async url=>{
    if(/^data:image\/(png|jpeg|gif|webp);base64,/i.test(url))return [url,url] as const;
    try {

@@ -3450,6 +3450,11 @@ failedContinueTask: "继续未完成的任务",
         mermaidRenderFailed: '渲染 mermaid 图表失败',
         mermaidOpenFullscreen: '全屏打开图表',
         mermaidCloseFullscreen: '关闭全屏图表',
+        alertNote: '说明',
+        alertTip: '提示',
+        alertImportant: '重要',
+        alertWarning: '警告',
+        alertCaution: '注意',
     },
 
     artifacts: {

@@ -1,19 +1,22 @@
 import type { DisplayItem } from '@/hooks/useGroupedMessages';
 import type { UserMessageAnchor } from '@/hooks/useUserMessageAnchors';
-import { parseMarkdown } from './markdown/parseMarkdown';
+import { type MarkdownBlock, parseMarkdown } from './markdown/parseMarkdown';
+
+function blockPlainText(block: MarkdownBlock): string {
+    switch (block.type) {
+        case 'text': case 'header': return block.content.map(span => span.text).join('');
+        case 'blockquote': return block.blocks.map(blockPlainText).join(' ');
+        case 'list': case 'numbered-list': return block.items.map(item => item.spans.map(span => span.text).join('')).join(' ');
+        case 'code-block': case 'mermaid': return block.content;
+        case 'image': return block.alt;
+        case 'table': return [...block.headers, ...block.rows.flat()].map(cell => cell.map(span => span.text).join('')).join(' ');
+        default: return '';
+    }
+}
 
 /** Parse only the hovered turn, and bound work even for very long responses. */
 function plainText(text: string): string {
-    return parseMarkdown(text.slice(0, 1500)).map(block => {
-        switch (block.type) {
-            case 'text': case 'header': return block.content.map(span => span.text).join('');
-            case 'list': case 'numbered-list': return block.items.map(item => item.spans.map(span => span.text).join('')).join(' ');
-            case 'code-block': case 'mermaid': return block.content;
-            case 'image': return block.alt;
-            case 'table': return [...block.headers, ...block.rows.flat()].map(cell => cell.map(span => span.text).join('')).join(' ');
-            default: return '';
-        }
-    }).join(' ').replace(/\s+/g, ' ').trim();
+    return parseMarkdown(text.slice(0, 1500)).map(blockPlainText).join(' ').replace(/\s+/g, ' ').trim();
 }
 
 export function conversationAnchorPreview(anchor: UserMessageAnchor, items: DisplayItem[]) {

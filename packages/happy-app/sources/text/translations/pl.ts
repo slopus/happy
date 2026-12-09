@@ -2471,6 +2471,11 @@ failedContinueTask: "Kontynuuj niedokończone zadanie",
         mermaidRenderFailed: 'Nie udało się wyświetlić diagramu mermaid',
         mermaidOpenFullscreen: 'Otwórz diagram na pełnym ekranie',
         mermaidCloseFullscreen: 'Zamknij diagram pełnoekranowy',
+        alertNote: 'Uwaga',
+        alertTip: 'Wskazówka',
+        alertImportant: 'Ważne',
+        alertWarning: 'Ostrzeżenie',
+        alertCaution: 'Ostrożność',
     },
 
     artifacts: {

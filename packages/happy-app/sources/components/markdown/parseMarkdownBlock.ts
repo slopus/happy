@@ -1,5 +1,5 @@
 import { parseSessionLink } from '@/utils/sessionLinks';
-import type { MarkdownBlock, MarkdownSpan } from "./parseMarkdown";
+import type { MarkdownAlertKind, MarkdownBlock, MarkdownSpan } from "./parseMarkdown";
 import { parseMarkdownSpans } from "./parseMarkdownSpans";
 import {
     isHappyOtaPreviewBlock,
@@ -13,6 +13,10 @@ import {
 } from '@/utils/sessionFinanceCharts';
 
 const OTA_BLOCK_CLOSE = '</happy-ota-preview>';
+const BLOCKQUOTE_LINE = /^ {0,3}> ?([^\r]*)\r?$/;
+// Aligned with GitHub/T3 Code alert markers: case-insensitive and must occupy the line alone.
+const GITHUB_ALERT_MARKER = /^ {0,3}\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i;
+const MAX_BLOCKQUOTE_DEPTH = 8;
 
 // Split a pipe-delimited table row into cells, stripping only the leading/trailing
 // empty strings caused by outer pipes while preserving interior empty cells.
@@ -78,7 +82,7 @@ function parseTable(lines: string[], startIndex: number): { table: MarkdownBlock
     return { table, nextIndex: index };
 }
 
-function isMarkdownBlockStart(lines: string[], index: number): boolean {
+function isMarkdownBlockStart(lines: string[], index: number, depth: number): boolean {
     const line = lines[index];
     const trimmed = line.trim();
 
@@ -86,6 +90,9 @@ function isMarkdownBlockStart(lines: string[], index: number): boolean {
         return true;
     }
     if (/^#{1,6} /.test(line)) {
+        return true;
+    }
+    if (depth < MAX_BLOCKQUOTE_DEPTH && BLOCKQUOTE_LINE.test(line)) {
         return true;
     }
     if (trimmed.startsWith('```')) {
@@ -123,7 +130,7 @@ function isMarkdownBlockStart(lines: string[], index: number): boolean {
     return false;
 }
 
-export function parseMarkdownBlock(markdown: string) {
+export function parseMarkdownBlock(markdown: string, depth = 0): MarkdownBlock[] {
     const blocks: MarkdownBlock[] = [];
     const lines = markdown.split('\n');
     let index = 0;
@@ -137,6 +144,29 @@ export function parseMarkdownBlock(markdown: string) {
                 blocks.push({ type: 'header', level: i as 1 | 2 | 3 | 4 | 5 | 6, content: parseMarkdownSpans(line.slice(i + 1).trim(), true) });
                 continue outer;
             }
+        }
+
+        // Blockquotes and GitHub-style alerts (> [!NOTE], > [!TIP], etc.)
+        const quoteMatch = depth < MAX_BLOCKQUOTE_DEPTH ? BLOCKQUOTE_LINE.exec(line) : null;
+        if (quoteMatch) {
+            const innerLines = [quoteMatch[1]];
+            while (index < lines.length) {
+                const nextQuoteMatch = BLOCKQUOTE_LINE.exec(lines[index]);
+                if (!nextQuoteMatch) break;
+                innerLines.push(nextQuoteMatch[1]);
+                index++;
+            }
+            const firstNonEmptyIndex = innerLines.findIndex(item => item.trim().length > 0);
+            const alertMatch = firstNonEmptyIndex >= 0 ? GITHUB_ALERT_MARKER.exec(innerLines[firstNonEmptyIndex]) : null;
+            const alert = alertMatch ? (alertMatch[1].toLowerCase() as MarkdownAlertKind) : undefined;
+            const bodyLines = alert ? innerLines.slice(firstNonEmptyIndex + 1) : innerLines;
+            const innerBlocks = parseMarkdownBlock(bodyLines.join('\n'), depth + 1);
+            if (alert || innerBlocks.length > 0) {
+                blocks.push(alert
+                    ? { type: 'blockquote', alert, blocks: innerBlocks }
+                    : { type: 'blockquote', blocks: innerBlocks });
+            }
+            continue outer;
         }
 
         // Trim
@@ -321,7 +351,7 @@ export function parseMarkdownBlock(markdown: string) {
         // Fallback
         if (trimmed.length > 0) {
             const textLines = [line];
-            while (index < lines.length && !isMarkdownBlockStart(lines, index)) {
+            while (index < lines.length && !isMarkdownBlockStart(lines, index, depth)) {
                 textLines.push(lines[index]);
                 index++;
             }

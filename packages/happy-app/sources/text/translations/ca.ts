@@ -2455,6 +2455,11 @@ failedContinueTask: "Continua la tasca pendent",
         mermaidRenderFailed: 'Error al renderitzar el diagrama mermaid',
         mermaidOpenFullscreen: 'Obre el diagrama a pantalla completa',
         mermaidCloseFullscreen: 'Tanca el diagrama a pantalla completa',
+        alertNote: 'Nota',
+        alertTip: 'Consell',
+        alertImportant: 'Important',
+        alertWarning: 'Avís',
+        alertCaution: 'Precaució',
     },
 
     artifacts: {

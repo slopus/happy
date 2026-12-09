@@ -2471,6 +2471,11 @@ failedContinueTask: "Продолжить незавершённую задач�
         mermaidRenderFailed: 'Не удалось отобразить диаграмму mermaid',
         mermaidOpenFullscreen: 'Открыть диаграмму на весь экран',
         mermaidCloseFullscreen: 'Закрыть полноэкранную диаграмму',
+        alertNote: 'Примечание',
+        alertTip: 'Совет',
+        alertImportant: 'Важно',
+        alertWarning: 'Предупреждение',
+        alertCaution: 'Осторожно',
     },
 
     artifacts: {

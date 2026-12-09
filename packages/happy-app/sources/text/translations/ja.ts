@@ -2456,6 +2456,11 @@ failedContinueTask: "未完了の作業を続ける",
         mermaidRenderFailed: 'Mermaidダイアグラムのレンダリングに失敗しました',
         mermaidOpenFullscreen: 'ダイアグラムを全画面で開く',
         mermaidCloseFullscreen: '全画面表示のダイアグラムを閉じる',
+        alertNote: '注記',
+        alertTip: 'ヒント',
+        alertImportant: '重要',
+        alertWarning: '警告',
+        alertCaution: '注意',
     },
 
     artifacts: {

@@ -2204,6 +2204,11 @@ failedContinueTask: "Continue unfinished task",
         mermaidRenderFailed: 'Failed to render mermaid diagram',
         mermaidOpenFullscreen: 'Open diagram in full screen',
         mermaidCloseFullscreen: 'Close full-screen diagram',
+        alertNote: 'Note',
+        alertTip: 'Tip',
+        alertImportant: 'Important',
+        alertWarning: 'Warning',
+        alertCaution: 'Caution',
     },
 
     artifacts: {

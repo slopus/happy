@@ -2453,6 +2453,11 @@ failedContinueTask: "Continua il lavoro in sospeso",
         mermaidRenderFailed: 'Impossibile renderizzare il diagramma mermaid',
         mermaidOpenFullscreen: 'Apri il diagramma a schermo intero',
         mermaidCloseFullscreen: 'Chiudi il diagramma a schermo intero',
+        alertNote: 'Nota',
+        alertTip: 'Suggerimento',
+        alertImportant: 'Importante',
+        alertWarning: 'Avviso',
+        alertCaution: 'Attenzione',
     },
 
     artifacts: {

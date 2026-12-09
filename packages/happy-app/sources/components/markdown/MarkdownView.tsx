@@ -1,7 +1,7 @@
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
 import { splitSessionFileText, parseSessionFileLink, decodeSessionFileHref } from '@/utils/sessionFileLinks';
 import { IndependentSessionCard } from '@/components/IndependentSessionCard';
-import { MarkdownSpan, parseMarkdown, parseReadOnlyMarkdown } from './parseMarkdown';
+import { MarkdownAlertKind, MarkdownBlock, MarkdownSpan, parseMarkdown, parseReadOnlyMarkdown } from './parseMarkdown';
 import * as React from 'react';
 import { Image, Pressable, View, Platform, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -115,58 +115,79 @@ export const MarkdownView = React.memo((props: {
             Modal.alert('Error', 'Failed to open text selection. Please try again.');
         }
     }, [props.markdown, router]);
+    const renderBlockList = (blockList: MarkdownBlock[], nested = false, keyPrefix = ''): React.ReactNode => {
+        return blockList.map((block, index) => {
+            const nextBlock = blockList[index + 1];
+            const previousBlock = blockList[index - 1];
+            const isQuestion = (candidate: typeof block | undefined) => candidate?.type === 'text'
+                && /[?？:：]$/.test(candidate.content.map(span => span.text).join('').trim());
+            const isQuestionCard = (candidate: typeof block | undefined) => candidate?.type === 'options'
+                && Boolean(props.onOptionPress) && parseImageStyleOptions(candidate.items).length === 0;
+            const first = index === 0;
+            const last = index === blockList.length - 1;
+            const renderBlock = () => {
+                if (block.type === 'text' && isQuestion(block) && isQuestionCard(nextBlock)) return null;
+                if (block.type === 'text') {
+                    return <RenderTextBlock spans={block.content} key={index} first={first} last={last} nested={nested} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
+                } else if (block.type === 'header') {
+                    return <RenderHeaderBlock level={block.level} spans={block.content} key={index} first={first} last={last} nested={nested} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
+                } else if (block.type === 'blockquote') {
+                    return (
+                        <RenderBlockquoteBlock
+                            alert={block.alert}
+                            hasChildren={block.blocks.length > 0}
+                            key={index}
+                            first={first}
+                            last={last}
+                            nested={nested}
+                            selectable={selectable}
+                            variant={variant}
+                        >
+                            {renderBlockList(block.blocks, true, `${keyPrefix}q${index}:`)}
+                        </RenderBlockquoteBlock>
+                    );
+                } else if (block.type === 'horizontal-rule') {
+                    return <View style={[style.horizontalRule, nested && first && style.nestedFirst, nested && last && style.nestedLast]} key={index} />;
+                } else if (block.type === 'list') {
+                    return <RenderListBlock items={block.items} key={index} first={first} last={last} nested={nested} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
+                } else if (block.type === 'numbered-list') {
+                    return <RenderNumberedListBlock items={block.items} key={index} first={first} last={last} nested={nested} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
+                } else if (block.type === 'code-block') {
+                    return <RenderCodeBlock content={block.content} language={block.language} key={index} first={first} last={last} nested={nested} selectable={selectable} variant={variant} />;
+                } else if (block.type === 'mermaid') {
+                    return <MermaidRenderer content={block.content} key={index} typography={props.typography} />;
+                } else if (block.type === 'options') {
+                    const responseKey = props.optionKey ? `${props.optionKey}:${keyPrefix}${index}` : undefined;
+                    return <RenderOptionsBlock items={block.items} key={index} first={first} last={last} selectable={selectable} onOptionPress={props.onOptionPress} variant={variant} question={isQuestion(previousBlock) && previousBlock.type === 'text' ? previousBlock.content : undefined} onLinkPress={handleLinkPress}
+                        responseKey={responseKey} response={(responseKey && props.optionResponses?.[responseKey]) || props.optionResponse}
+                        inactive={props.optionsInactive} onDismiss={props.onOptionDismiss} />;
+                } else if (block.type === 'table') {
+                    return <RenderTableBlock headers={block.headers} rows={block.rows} onLinkPress={handleLinkPress} selectable={selectable} key={index} first={first} last={last} nested={nested} variant={variant} />;
+                } else if (block.type === 'image') {
+                    return <RenderImageBlock url={block.url} alt={block.alt} key={index} first={first} last={last} nested={nested} />;
+                } else if (block.type === 'ota-preview') {
+                    return <RenderOtaPreviewBlock preview={block.preview} key={index} first={first} last={last} />;
+                } else if (block.type === 'session-link') {
+                    return <IndependentSessionCard link={block.link} key={index} />;
+                } else if (block.type === 'finance-chart') {
+                    return <RenderFinanceChartBlock chart={block.chart} key={index} first={first} last={last} />;
+                } else {
+                    return null;
+                }
+            };
+            const element = renderBlock();
+            if (!nested && element && props.annotationTargets && Platform.OS === 'web' && ['text', 'header', 'blockquote', 'list', 'numbered-list', 'table'].includes(block.type)) {
+                return <View key={index} {...({ dataSet: { annotationBlock: block.type } } as any)}>{element}</View>;
+            }
+            return element;
+        });
+    };
+
     const renderContent = () => {
         return (
             <MarkdownImagesContext.Provider value={props.imageUrls}><MarkdownFileLinksContext.Provider value={fileLinksEnabled}><MarkdownOutsideWorkspaceLinksContext.Provider value={!props.readOnly}><MarkdownTypographyContext.Provider value={props.typography ?? 'default'}>
                 <View style={{ width: '100%' }}>
-                    {blocks.map((block, index) => {
-                    const nextBlock = blocks[index + 1];
-                    const previousBlock = blocks[index - 1];
-                    const isQuestion = (candidate: typeof block | undefined) => candidate?.type === 'text'
-                        && /[?？:：]$/.test(candidate.content.map(span => span.text).join('').trim());
-                    const isQuestionCard = (candidate: typeof block | undefined) => candidate?.type === 'options'
-                        && Boolean(props.onOptionPress) && parseImageStyleOptions(candidate.items).length === 0;
-                    const renderBlock = () => {
-                    if (block.type === 'text' && isQuestion(block) && isQuestionCard(nextBlock)) return null;
-                    if (block.type === 'text') {
-                        return <RenderTextBlock spans={block.content} key={index} first={index === 0} last={index === blocks.length - 1} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
-                    } else if (block.type === 'header') {
-                        return <RenderHeaderBlock level={block.level} spans={block.content} key={index} first={index === 0} last={index === blocks.length - 1} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
-                    } else if (block.type === 'horizontal-rule') {
-                        return <View style={style.horizontalRule} key={index} />;
-                    } else if (block.type === 'list') {
-                        return <RenderListBlock items={block.items} key={index} first={index === 0} last={index === blocks.length - 1} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
-                    } else if (block.type === 'numbered-list') {
-                        return <RenderNumberedListBlock items={block.items} key={index} first={index === 0} last={index === blocks.length - 1} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
-                    } else if (block.type === 'code-block') {
-                        return <RenderCodeBlock content={block.content} language={block.language} key={index} first={index === 0} last={index === blocks.length - 1} selectable={selectable} variant={variant} />;
-                    } else if (block.type === 'mermaid') {
-                        return <MermaidRenderer content={block.content} key={index} typography={props.typography} />;
-                    } else if (block.type === 'options') {
-                        const responseKey = props.optionKey ? `${props.optionKey}:${index}` : undefined;
-                        return <RenderOptionsBlock items={block.items} key={index} first={index === 0} last={index === blocks.length - 1} selectable={selectable} onOptionPress={props.onOptionPress} variant={variant} question={isQuestion(previousBlock) && previousBlock.type === 'text' ? previousBlock.content : undefined} onLinkPress={handleLinkPress}
-                            responseKey={responseKey} response={(responseKey && props.optionResponses?.[responseKey]) || props.optionResponse}
-                            inactive={props.optionsInactive} onDismiss={props.onOptionDismiss} />;
-                    } else if (block.type === 'table') {
-                        return <RenderTableBlock headers={block.headers} rows={block.rows} onLinkPress={handleLinkPress} selectable={selectable} key={index} first={index === 0} last={index === blocks.length - 1} variant={variant} />;
-                    } else if (block.type === 'image') {
-                        return <RenderImageBlock url={block.url} alt={block.alt} key={index} first={index === 0} last={index === blocks.length - 1} />;
-                    } else if (block.type === 'ota-preview') {
-                        return <RenderOtaPreviewBlock preview={block.preview} key={index} first={index === 0} last={index === blocks.length - 1} />;
-                    } else if (block.type === 'session-link') {
-                        return <IndependentSessionCard link={block.link} key={index} />;
-                    } else if (block.type === 'finance-chart') {
-                        return <RenderFinanceChartBlock chart={block.chart} key={index} first={index === 0} last={index === blocks.length - 1} />;
-                    } else {
-                        return null;
-                    }
-                    };
-                    const element = renderBlock();
-                    if (element && props.annotationTargets && Platform.OS === 'web' && ['text', 'header', 'list', 'numbered-list', 'table'].includes(block.type)) {
-                        return <View key={index} {...({ dataSet: { annotationBlock: block.type } } as any)}>{element}</View>;
-                    }
-                    return element;
-                    })}
+                    {renderBlockList(blocks)}
                 </View>
             </MarkdownTypographyContext.Provider></MarkdownOutsideWorkspaceLinksContext.Provider></MarkdownFileLinksContext.Provider></MarkdownImagesContext.Provider>
         );
@@ -207,29 +228,105 @@ type RenderSpanProps = {
     variant?: MarkdownViewVariant;
 };
 
-function RenderTextBlock(props: { spans: MarkdownSpan[], first: boolean, last: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
+const MARKDOWN_ALERT_META: Record<MarkdownAlertKind, {
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+    labelKey: 'markdown.alertNote' | 'markdown.alertTip' | 'markdown.alertImportant' | 'markdown.alertWarning' | 'markdown.alertCaution';
+}> = {
+    note: { icon: 'information-circle-outline', labelKey: 'markdown.alertNote' },
+    tip: { icon: 'bulb-outline', labelKey: 'markdown.alertTip' },
+    important: { icon: 'alert-circle-outline', labelKey: 'markdown.alertImportant' },
+    warning: { icon: 'warning-outline', labelKey: 'markdown.alertWarning' },
+    caution: { icon: 'stop-circle-outline', labelKey: 'markdown.alertCaution' },
+};
+
+function RenderBlockquoteBlock(props: {
+    alert?: MarkdownAlertKind;
+    hasChildren: boolean;
+    children: React.ReactNode;
+    first: boolean;
+    last: boolean;
+    nested?: boolean;
+    selectable: boolean;
+    variant: MarkdownViewVariant;
+}) {
+    const { theme } = useUnistyles();
+    const typography = useMarkdownTypography();
+    const foldedPrompt = props.variant === 'foldedPrompt';
+    const alertMeta = props.alert ? MARKDOWN_ALERT_META[props.alert] : undefined;
+    const alertColors = props.alert ? theme.colors.markdown.alerts[props.alert] : undefined;
+    const borderColor = alertColors ? alertColors.border : theme.colors.markdown.blockquoteBorder;
+
+    return (
+        <View
+            testID={props.alert ? `markdown-alert-${props.alert}` : 'markdown-blockquote'}
+            style={[
+                style.blockquote,
+                foldedPrompt && style.foldedBlockquote,
+                { borderLeftColor: borderColor },
+                props.first && style.first,
+                props.last && style.last,
+                props.nested && props.first && style.nestedFirst,
+                props.nested && props.last && style.nestedLast,
+            ]}
+            {...(Platform.OS === 'web' && props.alert
+                ? ({ role: 'note', dataSet: { markdownAlert: props.alert } } as any)
+                : {})}
+        >
+            {alertMeta && alertColors && (
+                <View
+                    testID={`markdown-alert-header-${props.alert}`}
+                    style={[
+                        style.alertHeader,
+                        foldedPrompt && style.foldedAlertHeader,
+                        !props.hasChildren && style.alertHeaderSolo,
+                    ]}
+                >
+                    <Ionicons
+                        name={alertMeta.icon}
+                        size={foldedPrompt ? 13 : 15}
+                        color={alertColors.title}
+                    />
+                    <Text
+                        selectable={props.selectable}
+                        style={[
+                            style.alertTitle,
+                            foldedPrompt && style.foldedAlertTitle,
+                            typography.strong,
+                            { color: alertColors.title },
+                        ]}
+                    >
+                        {t(alertMeta.labelKey)}
+                    </Text>
+                </View>
+            )}
+            {props.children}
+        </View>
+    );
+}
+
+function RenderTextBlock(props: { spans: MarkdownSpan[], first: boolean, last: boolean, nested?: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
     const textStyle = getTextStyle(props.variant);
     const typography = useMarkdownTypography();
     const resolvedTextStyle = [textStyle, typography.body];
-    return <Text selectable={props.selectable} style={[resolvedTextStyle, props.first && style.first, props.last && style.last]}><RenderSpans spans={props.spans} baseStyle={resolvedTextStyle} selectable={props.selectable} onLinkPress={props.onLinkPress} variant={props.variant} /></Text>;
+    return <Text selectable={props.selectable} style={[resolvedTextStyle, props.first && style.first, props.last && style.last, props.nested && props.first && style.nestedFirst, props.nested && props.last && style.nestedLast]}><RenderSpans spans={props.spans} baseStyle={resolvedTextStyle} selectable={props.selectable} onLinkPress={props.onLinkPress} variant={props.variant} /></Text>;
 }
 
-function RenderHeaderBlock(props: { level: 1 | 2 | 3 | 4 | 5 | 6, spans: MarkdownSpan[], first: boolean, last: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
+function RenderHeaderBlock(props: { level: 1 | 2 | 3 | 4 | 5 | 6, spans: MarkdownSpan[], first: boolean, last: boolean, nested?: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
     const typography = useMarkdownTypography();
     const s = (style as any)[`header${props.level}`];
     const headerStyle = props.variant === 'foldedPrompt'
-        ? [style.foldedHeader, typography.strong, props.first && style.first, props.last && style.last]
-        : [style.header, s, typography.strong, typography.headings?.[props.level], props.first && style.first, props.last && style.last];
+        ? [style.foldedHeader, typography.strong, props.first && style.first, props.last && style.last, props.nested && props.first && style.nestedFirst, props.nested && props.last && style.nestedLast]
+        : [style.header, s, typography.strong, typography.headings?.[props.level], props.first && style.first, props.last && style.last, props.nested && props.first && style.nestedFirst, props.nested && props.last && style.nestedLast];
     return <Text selectable={props.selectable} style={headerStyle}><RenderSpans spans={props.spans} baseStyle={headerStyle} selectable={props.selectable} onLinkPress={props.onLinkPress} variant={props.variant} /></Text>;
 }
 
 const BULLETS = ['•', '◦', '▪'] as const;
 
-function RenderListBlock(props: { items: { depth: number, spans: MarkdownSpan[] }[], first: boolean, last: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
+function RenderListBlock(props: { items: { depth: number, spans: MarkdownSpan[] }[], first: boolean, last: boolean, nested?: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
     const typography = useMarkdownTypography();
     const listStyle = [getTextStyle(props.variant), style.list, props.variant === 'foldedPrompt' && style.foldedList, typography.body];
     return (
-        <View style={{ flexDirection: 'column', marginBottom: 8, gap: 6 }}>
+        <View style={[style.listContainer, props.nested && props.last && style.nestedLast]}>
             {props.items.map((item, index) => (
                 <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: item.depth * 16 }}>
                     <Text selectable={false} style={[listStyle, { marginRight: 8, marginTop: 1 }]}>{BULLETS[Math.min(item.depth, BULLETS.length - 1)]}</Text>
@@ -240,11 +337,11 @@ function RenderListBlock(props: { items: { depth: number, spans: MarkdownSpan[] 
     );
 }
 
-function RenderNumberedListBlock(props: { items: { number: number, depth: number, spans: MarkdownSpan[] }[], first: boolean, last: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
+function RenderNumberedListBlock(props: { items: { number: number, depth: number, spans: MarkdownSpan[] }[], first: boolean, last: boolean, nested?: boolean, selectable: boolean, onLinkPress: (url: string) => void, variant: MarkdownViewVariant }) {
     const typography = useMarkdownTypography();
     const listStyle = [getTextStyle(props.variant), style.list, props.variant === 'foldedPrompt' && style.foldedList, typography.body];
     return (
-        <View style={{ flexDirection: 'column', marginBottom: 8, gap: 6 }}>
+        <View style={[style.listContainer, props.nested && props.last && style.nestedLast]}>
             {props.items.map((item, index) => (
                 <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: item.depth * 16 }}>
                     <Text selectable={false} style={[listStyle, { marginRight: 8, marginTop: 1 }]}>{item.number}.</Text>
@@ -255,7 +352,7 @@ function RenderNumberedListBlock(props: { items: { number: number, depth: number
     );
 }
 
-function RenderCodeBlock(props: { content: string, language: string | null, first: boolean, last: boolean, selectable: boolean, variant: MarkdownViewVariant }) {
+function RenderCodeBlock(props: { content: string, language: string | null, first: boolean, last: boolean, nested?: boolean, selectable: boolean, variant: MarkdownViewVariant }) {
     const { theme } = useUnistyles();
     const typographyMode = useMarkdownTypographyMode();
     const typography = getMarkdownTypography(typographyMode);
@@ -267,7 +364,7 @@ function RenderCodeBlock(props: { content: string, language: string | null, firs
 
     return (
         <View
-            style={[style.codeBlock, foldedPrompt && style.foldedCodeBlock, props.first && style.first, props.last && style.last]}
+            style={[style.codeBlock, foldedPrompt && style.foldedCodeBlock, props.first && style.first, props.last && style.last, props.nested && props.first && style.nestedFirst, props.nested && props.last && style.nestedLast]}
             // @ts-ignore - Web only events
             onMouseEnter={() => setIsHovered(true)}
             // @ts-ignore - Web only events
@@ -296,7 +393,7 @@ function RenderCodeBlock(props: { content: string, language: string | null, firs
     );
 }
 
-function RenderImageBlock(props: { url: string, alt: string, first: boolean, last: boolean }) {
+function RenderImageBlock(props: { url: string, alt: string, first: boolean, last: boolean, nested?: boolean }) {
     const urls = React.useContext(MarkdownImagesContext);
     const imageUrl = urls ? urls[props.url] : props.url;
     const accessibleLabel = props.alt || 'Markdown image';
@@ -304,7 +401,7 @@ function RenderImageBlock(props: { url: string, alt: string, first: boolean, las
 
     if (!imageUrl) return <Text accessibilityRole="alert">{props.alt + ' — ' + t('fileWorkspace.previewFailed')}</Text>;
     return (
-        <View style={[style.imageBlock, props.first && style.first, props.last && style.last]}>
+        <View style={[style.imageBlock, props.first && style.first, props.last && style.last, props.nested && props.first && style.nestedFirst, props.nested && props.last && style.nestedLast]}>
             {/* Tap to open the fullscreen zoomable viewer. */}
             <Pressable
                 onPress={() => imageViewer.open({ uri: imageUrl })}
@@ -718,6 +815,7 @@ function RenderTableBlock(props: {
     selectable: boolean,
     first: boolean,
     last: boolean,
+    nested?: boolean,
     variant: MarkdownViewVariant,
 }) {
     const typography = useMarkdownTypography();
@@ -748,7 +846,7 @@ function RenderTableBlock(props: {
     }, []);
 
     return (
-        <View style={[style.tableContainer, foldedPrompt && style.foldedTableContainer, props.first && style.first, props.last && style.last]}>
+        <View style={[style.tableContainer, foldedPrompt && style.foldedTableContainer, props.first && style.first, props.last && style.last, props.nested && props.first && style.nestedFirst, props.nested && props.last && style.nestedLast]}>
             {/* flexGrow:0 stops iOS from stretching the horizontal ScrollView
                 vertically to fill the parent — the cause of the table's frame
                 extending down past the last row into empty space. */}
@@ -913,6 +1011,11 @@ const style = StyleSheet.create((theme) => ({
     // List
     //
 
+    listContainer: {
+        flexDirection: 'column',
+        marginBottom: 8,
+        gap: 6,
+    },
     list: {
         ...Typography.default(),
         color: theme.colors.text,
@@ -927,6 +1030,46 @@ const style = StyleSheet.create((theme) => ({
     },
 
     //
+    // Blockquote & GitHub Alert Callout
+    //
+
+    blockquote: {
+        borderLeftWidth: 2,
+        paddingLeft: 12,
+        paddingVertical: 2,
+        marginVertical: 8,
+    },
+    foldedBlockquote: {
+        paddingLeft: 10,
+        marginVertical: 6,
+    },
+    alertHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginBottom: 4,
+    },
+    foldedAlertHeader: {
+        gap: 5,
+        marginBottom: 3,
+    },
+    alertHeaderSolo: {
+        marginBottom: 0,
+    },
+    alertTitle: {
+        ...Typography.default('semiBold'),
+        fontSize: 14,
+        lineHeight: 20,
+    },
+    foldedAlertTitle: {
+        ...Typography.mono('semiBold'),
+        fontSize: 12,
+        lineHeight: 18,
+        // MapleMonoNL-SemiBold carries its weight; reset web semiBold weight from alertTitle.
+        fontWeight: 'normal',
+    },
+
+    //
     // Common
     //
 
@@ -935,6 +1078,12 @@ const style = StyleSheet.create((theme) => ({
     },
     last: {
         // marginBottom: 0
+    },
+    nestedFirst: {
+        marginTop: 0,
+    },
+    nestedLast: {
+        marginBottom: 0,
     },
 
     //

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseMarkdown } from './parseMarkdown';
+import { parseMarkdown, parseReadOnlyMarkdown } from './parseMarkdown';
 
 const spans = (text: string) => text ? [{ styles: [], text, url: null }] : [];
 
@@ -173,5 +173,241 @@ describe('parseMarkdownBlock - table parsing', () => {
         if (blocks[0].type !== 'finance-chart') throw new Error('not a finance chart block');
         expect(blocks[0].chart.symbol).toBe('000001.SS');
         expect(blocks[0].chart.latest.close).toBe(4043.64);
+    });
+
+    it('converts <br> tags in table cells into newlines while keeping inline code literal', () => {
+        const md = [
+            '| 方案 | 商家 | 价格 | 代码 |',
+            '| --- | --- | --- | --- |',
+            '| A | Vultr ($3.5/月) <br>DigitalOcean ($4/月) | $49.99 / 年<br> (约 $4.17/月) | `<br>` |',
+            '| B | **一<br/>二**<BR />三 | https://a.test<br>https://b.test | ok |',
+        ].join('\n');
+
+        const blocks = parseMarkdown(md);
+        expect(blocks).toHaveLength(1);
+        const table = blocks[0];
+        if (table.type !== 'table') throw new Error('expected table');
+
+        expect(table.rows[0][1]).toEqual(spans('Vultr ($3.5/月)\nDigitalOcean ($4/月)'));
+        expect(table.rows[0][2]).toEqual(spans('$49.99 / 年\n(约 $4.17/月)'));
+        expect(table.rows[0][3]).toEqual([{ styles: ['code'], text: '<br>', url: null }]);
+        expect(table.rows[1][1]).toEqual([
+            { styles: ['bold'], text: '一\n二', url: null },
+            { styles: [], text: '\n三', url: null },
+        ]);
+        expect(table.rows[1][2]).toEqual([
+            { styles: [], text: 'https://a.test', url: 'https://a.test' },
+            { styles: [], text: '\n', url: null },
+            { styles: [], text: 'https://b.test', url: 'https://b.test' },
+        ]);
+    });
+
+    it('collapses <br> followed by a source newline to one break while keeping <br><br>', () => {
+        expect(parseMarkdown('Line 1<br>\nLine 2')).toEqual([
+            { type: 'text', content: spans('Line 1\nLine 2') },
+        ]);
+        expect(parseMarkdown('Line 1<br>\r\nLine 2')).toEqual([
+            { type: 'text', content: spans('Line 1\nLine 2') },
+        ]);
+        expect(parseMarkdown('Line 1<br><br>Line 2')).toEqual([
+            { type: 'text', content: spans('Line 1\n\nLine 2') },
+        ]);
+    });
+
+    it('converts <br> inside link labels while leaving non-<br> HTML tags untouched', () => {
+        expect(parseMarkdown('[Line 1<br>Line 2](https://example.com) and <b>bold</b> <break>')).toEqual([
+            {
+                type: 'text',
+                content: [
+                    { styles: [], text: 'Line 1\nLine 2', url: 'https://example.com' },
+                    { styles: [], text: ' and <b>bold</b> <break>', url: null },
+                ],
+            },
+        ]);
+    });
+});
+
+describe('parseMarkdownBlock - blockquotes and GitHub alerts', () => {
+    it('parses ordinary blockquotes including nested quotes and preceding text separation', () => {
+        const md = [
+            'Intro paragraph',
+            '> Quoted line 1',
+            '> Quoted line 2',
+            '> > Nested quote',
+        ].join('\n');
+
+        const blocks = parseMarkdown(md);
+        expect(blocks).toEqual([
+            { type: 'text', content: spans('Intro paragraph') },
+            {
+                type: 'blockquote',
+                blocks: [
+                    { type: 'text', content: spans('Quoted line 1\nQuoted line 2') },
+                    {
+                        type: 'blockquote',
+                        blocks: [{ type: 'text', content: spans('Nested quote') }],
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it.each([
+        ['[!note]', 'note'],
+        ['[!NOTE]', 'note'],
+        ['[!tip]', 'tip'],
+        ['[!IMPORTANT]', 'important'],
+        ['[!Warning]', 'warning'],
+        ['[!CAUTION]', 'caution'],
+    ] as const)('parses case-insensitive %s GitHub alert callout', (marker, kind) => {
+        const md = [
+            `> ${marker}`,
+            '> 第一行 **加粗** 说明。',
+            '> 第二行补充。',
+        ].join('\n');
+
+        const blocks = parseMarkdown(md);
+        expect(blocks).toEqual([
+            {
+                type: 'blockquote',
+                alert: kind,
+                blocks: [
+                    {
+                        type: 'text',
+                        content: [
+                            { styles: [], text: '第一行 ', url: null },
+                            { styles: ['bold'], text: '加粗', url: null },
+                            { styles: [], text: ' 说明。\n第二行补充。', url: null },
+                        ],
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it('keeps nested headings and paragraphs after a marker-only line', () => {
+        const md = [
+            '> [!WARNING]',
+            '>',
+            '> ### A heading',
+            '>',
+            '> And a paragraph.',
+        ].join('\n');
+
+        expect(parseMarkdown(md)).toEqual([
+            {
+                type: 'blockquote',
+                alert: 'warning',
+                blocks: [
+                    { type: 'header', level: 3, content: spans('A heading') },
+                    { type: 'text', content: spans('And a paragraph.') },
+                ],
+            },
+        ]);
+    });
+
+    it('leaves a quote as an ordinary blockquote when text shares the marker line', () => {
+        expect(parseMarkdown('> [!NOTE] an ordinary quote')).toEqual([
+            {
+                type: 'blockquote',
+                blocks: [
+                    {
+                        type: 'text',
+                        content: [
+                            { styles: [], text: '[!NOTE]', url: null },
+                            { styles: [], text: ' an ordinary quote', url: null },
+                        ],
+                    },
+                ],
+            },
+        ]);
+        expect(parseMarkdown('> [!TIP]**joined**')).toEqual([
+            {
+                type: 'blockquote',
+                blocks: [
+                    {
+                        type: 'text',
+                        content: [
+                            { styles: [], text: '[!TIP]', url: null },
+                            { styles: ['bold'], text: 'joined', url: null },
+                        ],
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it('recursively sanitizes nested blocks inside blockquotes for read-only markdown', () => {
+        const md = [
+            '> [!note]',
+            '> > ![tracker](https://tracking.example/pixel.png)',
+            '>',
+            '> <options>',
+            '> <option>Click me</option>',
+            '> </options>',
+        ].join('\n');
+
+        const blocks = parseReadOnlyMarkdown(md);
+        expect(blocks).toHaveLength(1);
+        const quote = blocks[0];
+        if (quote.type !== 'blockquote') throw new Error('expected blockquote');
+        expect(quote.alert).toBe('note');
+        const nested = quote.blocks[0];
+        if (nested?.type !== 'blockquote') throw new Error('expected nested blockquote');
+        expect(nested.blocks).toEqual([
+            { type: 'text', content: spans('![tracker](https://tracking.example/pixel.png)') },
+        ]);
+        expect(quote.blocks[1]?.type).toBe('text');
+
+        const allowed = parseReadOnlyMarkdown('> > ![diagram](diagram.svg)', { allowImages: true });
+        expect(allowed).toEqual([
+            {
+                type: 'blockquote',
+                blocks: [
+                    {
+                        type: 'blockquote',
+                        blocks: [{ type: 'image', alt: 'diagram', url: 'diagram.svg' }],
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it('handles CRLF alerts, marker-only alerts, empty quotes, separation, and nesting depth cap', () => {
+        expect(parseMarkdown('> [!note]\r\n> CRLF line\r\n')).toEqual([
+            {
+                type: 'blockquote',
+                alert: 'note',
+                blocks: [{ type: 'text', content: spans('CRLF line') }],
+            },
+        ]);
+
+        expect(parseMarkdown('> [!NOTE]')).toEqual([
+            { type: 'blockquote', alert: 'note', blocks: [] },
+        ]);
+
+        expect(parseMarkdown('>')).toEqual([]);
+
+        expect(parseMarkdown('> First quote\n\n> Second quote')).toEqual([
+            { type: 'blockquote', blocks: [{ type: 'text', content: spans('First quote') }] },
+            { type: 'blockquote', blocks: [{ type: 'text', content: spans('Second quote') }] },
+        ]);
+
+        // Non-quoted line ends the quote rather than lazily continuing it.
+        expect(parseMarkdown('> Quoted\nNot quoted')).toEqual([
+            { type: 'blockquote', blocks: [{ type: 'text', content: spans('Quoted') }] },
+            { type: 'text', content: spans('Not quoted') },
+        ]);
+
+        // Depth cap prevents unbounded recursion; level 9 remains plain text.
+        const deep = parseMarkdown(`${'> '.repeat(9)}deep`);
+        let cursor = deep[0];
+        let depth = 0;
+        while (cursor?.type === 'blockquote') {
+            depth += 1;
+            cursor = cursor.blocks[0];
+        }
+        expect(depth).toBe(8);
+        expect(cursor).toEqual({ type: 'text', content: spans('> deep') });
     });
 });

@@ -2754,6 +2754,11 @@ failedContinueTask: "繼續未完成的工作",
         mermaidRenderFailed: '渲染 mermaid 圖表失敗',
         mermaidOpenFullscreen: '以全螢幕開啟圖表',
         mermaidCloseFullscreen: '關閉全螢幕圖表',
+        alertNote: '說明',
+        alertTip: '提示',
+        alertImportant: '重要',
+        alertWarning: '警告',
+        alertCaution: '注意',
     },
 
     artifacts: {
