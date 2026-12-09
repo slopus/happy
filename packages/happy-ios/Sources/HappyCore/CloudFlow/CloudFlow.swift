@@ -39,7 +39,8 @@ public enum CloudFlowForm: Equatable, Sendable {
 /// - **Tickets are never reused**, so an old answer never matches a new
 ///   wait.
 /// - **What is saved or opened comes only from `step`**: `keep` and `open`
-///   are effects of the step that took the answer.
+///   are effects of the step that took the answer. You're on the waitlist
+///   shows only once `keep` has answered that the sign-in is stored.
 /// - **Nothing is derived twice.** Whether the name form reserves or
 ///   creates is `Home.waitlist` of the list just read (`Screen.form`), and
 ///   where Back goes is whether that list has a server (`leave`).
@@ -102,6 +103,8 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case connecting(Home?, Server, Ticket)
         /// Connecting: let in, the device signing in (the member's profile, if asked for).
         case entering(Home?, Server, Ticket)
+        /// Connecting: on the waitlist, the sign-in being saved on the device.
+        case keeping(Home?, Server, Ticket)
         /// Connecting didn't go through: Try again.
         case failed(Home?, Server)
         /// You're on the waitlist; `asking` while the server is being asked again.
@@ -114,7 +117,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The ticket a screen waits for.
         public var waits: Ticket? {
             switch self {
-            case .loading(let t), .creating(_, _, let t), .connecting(_, _, let t), .entering(_, _, let t): t
+            case .loading(let t), .creating(_, _, let t), .connecting(_, _, let t), .entering(_, _, let t), .keeping(_, _, let t): t
             case .list(_, let r): r
             case .reserved(_, _, let a): a
             default: nil
@@ -137,7 +140,8 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case created(Server)
         case rejected(Problem)
         case admitted(Access, Pass)
-        /// The device is signed in to the server, the connection saved.
+        /// The device is signed in to the server and the connection saved
+        /// (`enter`), or the waitlisted server's sign-in is saved (`keep`).
         case ready
         case failed
         /// The account's session ended.
@@ -162,6 +166,9 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case submitted(Name)
         /// Use another account.
         case anotherAccount
+        /// The account's session was found ended by something outside the
+        /// flow's own effects: the name check as the person types.
+        case sessionEnded
         /// Time to ask again: the screen appeared, its timer fired, the app came back.
         case tick
         case answer(Ticket, Result)
@@ -176,8 +183,10 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case ask(Server, Ticket)
         /// Sign the device in with the pass and save the connection: `ready`.
         case enter(Server, Pass, Ticket)
-        /// Save the server on the device, waitlisted, with the pass. Local, at once.
-        case keep(Server, Pass)
+        /// Save the server on the device, waitlisted, with the pass: `ready`
+        /// once it is stored where a restart finds it, `failed` when it
+        /// couldn't be.
+        case keep(Server, Pass, Ticket)
         /// Open the server and end the flow.
         case open(Server)
         case signOut
@@ -187,7 +196,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The ticket an effect waits on.
         public var ticket: Ticket? {
             switch self {
-            case .load(let t), .create(_, let t), .ask(_, let t), .enter(_, _, let t): t
+            case .load(let t), .create(_, let t), .ask(_, let t), .enter(_, _, let t), .keep(_, _, let t): t
             default: nil
             }
         }
@@ -244,11 +253,14 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case (.creating(let h, _, _), .rejected(let p)): return go(f, .naming(h, problem: p))
         case (.creating(let h, _, _), _): return go(f, .naming(h, problem: .failed))
         case (.connecting(let home, let s, _), .admitted(.active, let p)): return issue(f, { .entering(home, s, $0) }, { .enter(s, p, $0) })
-        case (.connecting(let home, let s, _), .admitted(.waitlisted, let p)): return go(f, .reserved(home, s, asking: nil), [.keep(s, p)])
+        case (.connecting(let home, let s, _), .admitted(.waitlisted, let p)): return issue(f, { .keeping(home, s, $0) }, { .keep(s, p, $0) })
         case (.connecting(let home, let s, _), .admitted(.banned, _)): return go(f, .banned(home, s))
         case (.connecting(let home, let s, _), _): return go(f, .failed(home, s))
         case (.entering(_, let s, _), .ready): return go(f, .entered(s), [.open(s)])
         case (.entering(let home, let s, _), _): return go(f, .failed(home, s))
+        // Saved: only now is it You're on the waitlist.
+        case (.keeping(let home, let s, _), .ready): return go(f, .reserved(home, s, asking: nil))
+        case (.keeping(let home, let s, _), _): return go(f, .failed(home, s))
         case (.reserved(let home, let s, _), .admitted(.active, let p)): return issue(f, { .entering(home, s, $0) }, { .enter(s, p, $0) })
         case (.reserved(let home, let s, _), .admitted(.banned, _)): return go(f, .banned(home, s))
         // Still waitlisted, or not answered: asked again on the next tick.
@@ -285,8 +297,8 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             case .naming(let h, _): return leave(f, h)
             // The name is the person's again; what the create answers now changes nothing.
             case .creating(let h, _, _): return go(f, .naming(h, problem: nil))
-            case .connecting(let home, _, _), .entering(let home, _, _), .failed(let home, _), .reserved(let home, _, _),
-                 .banned(let home, _):
+            case .connecting(let home, _, _), .entering(let home, _, _), .keeping(let home, _, _), .failed(let home, _),
+                 .reserved(let home, _, _), .banned(let home, _):
                 return leave(f, home)
             }
         case .retry:
@@ -312,7 +324,17 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .anotherAccount:
             switch f.screen {
-            case .list: return go(f, .signedOut, [.signOut])
+            case .loading, .loadFailed, .list: return go(f, .signedOut, [.signOut])
+            default: return (f, [])
+            }
+        case .sessionEnded:
+            switch f.screen {
+            case .loading, .loadFailed, .list, .naming, .creating:
+                return go(f, .signedOut, [.signOut])
+            // A kept server's own screen has no account under it.
+            case .connecting(.some, _, _), .entering(.some, _, _), .keeping(.some, _, _),
+                 .failed(.some, _), .reserved(.some, _, _), .banned(.some, _):
+                return go(f, .signedOut, [.signOut])
             default: return (f, [])
             }
         case .tick:

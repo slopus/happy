@@ -12,8 +12,17 @@ extension CloudScreens {
     }
 }
 
-/// The access screen's own navigation, over a signed-in server's home.
+/// The access screen's own navigation, over a signed-in server's home,
+/// and a kept waitlisted server's (the connect flow's, from the
+/// switcher's row). Put away whole (a link coming in, the coordinator's
+/// new home), the connect flow in it is off screen, so the server it was
+/// asking opens nothing after.
 final class CloudAccessNavigationController: UINavigationController {
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed { CloudScreens.closing(self) }
+    }
+
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 }
 

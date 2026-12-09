@@ -283,7 +283,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
             guard !Task.isCancelled, let self, self.handle == name else { return }
             switch answer {
             case .success(let availability): check = .answered(availability)
-            // The flow's next read finds a session ended; the check only can't say.
+            // The session ended: the flow's sign-in, which says so.
+            case .failure(CloudAccountError.signInRequired):
+                driver?.send(.sessionEnded)
+                return
             case .failure: check = .failed
             }
             say()

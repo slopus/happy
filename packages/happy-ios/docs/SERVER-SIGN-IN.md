@@ -244,26 +244,44 @@ split contract (v1, frozen 2026-11-15).
   (`packages/happy-cloud-flow`: `Model.lean`, its proofs, and the vectors
   each client replays).
   - `CloudFlow.step(flow, event) → (flow, effects)` (HappyCore, pure Swift)
-    is the model ported line for line: 13 screens, 12 events, 7 results, 8
+    is the model ported line for line: 14 screens, 13 events, 7 results, 8
     effects. `CloudFlowVectorsTests` replays every trace of
     `vectors/cloud_flow.json` against it, comparing the effects and the
     whole flow after every step.
-  - `CloudFlowRunner` (HappyCore, main actor) owns the `Flow`. Every tap
-    and every network answer goes in through `send`; it runs the effects
-    through `CloudFlowWork` and answers each ticketed one exactly once: its
-    work's answer, or `failed` once its time limit has passed (30 seconds
-    for the list, the create and a server's answer; signing in has none of
-    its own, because the profile waits on the person, and limits each of
-    its requests instead). An answer for a ticket the flow no longer waits
-    for changes nothing, so a late answer can't act on a screen or an
-    account that has moved on.
+  - `CloudFlowRunner` (HappyCore, main actor; `step` is O(1) and runs
+    there too) owns the `Flow`. Every tap and every network answer goes in
+    through `send`; it runs the effects through `CloudFlowWork` and answers
+    each ticketed one exactly once: its work's answer, or `failed` once its
+    time limit has passed (30 seconds for the list, the create, a server's
+    answer and the keep; 60 for signing in, whose clock, `CloudFlowClock`,
+    stands still while Create your profile waits for the person and runs
+    while it saves, each of its requests limited too). An answer for a
+    ticket the flow no longer waits for changes nothing, so a late answer
+    can't act on a screen or an account that has moved on, and what its
+    work fetched is written only when the model takes it
+    (`onAccepted`): the picture a server was made with (captured as the
+    create was sent), that it was made here, the connection a sign-in or
+    a keep saved, what its onboarding is told (`CloudScreens.Landing`),
+    and what analytics hears (a server made here is created, not joined).
+    While something outside the flow covers its screen (an invite, the
+    scanner, Set up Happy on my machine, a sheet, an alert) or the stack
+    is moving, answers and ticks are held (`covered`) and given to the
+    model, in order, once its screen is on top again; `dismissed` drops
+    them.
   - `CloudFlowDriver` (HappyUI, one for the app, `CloudScreens.driver`) is
     that work on a phone, and maps `flow.screen` to the navigation stack.
     The screens draw what it tells them and send it events (`driver`);
     none of them navigates, reads the list, makes, asks or keeps a server.
-    Back is the navigation's own pop, told to the model as it lands; a
-    stack swapped whole (the coordinator's new home) takes the flow off
-    screen and signs nobody out.
+    Back is the navigation's own pop, told to the model as it begins (an
+    edge swipe once the finger lets go and it goes on; let go halfway, it
+    is no Back); a stack swapped whole (the coordinator's new home, a
+    link), the access screen's sheet put away included, takes the flow
+    off screen and signs nobody out. The account changing under the
+    flow's screens (an invite for another email) starts it again in the
+    same place: the new flow's first screen takes the old ones' place at
+    once, under whatever lies over them. The stack always matches
+    `flow.screen`: a sign-in's list read that answers takes its email
+    steps off, whatever it said.
 
   | `flow.screen` | on the stack |
   | --- | --- |
@@ -271,7 +289,7 @@ split contract (v1, frozen 2026-11-15).
   | `loading` | the sign-in still spinning where it was made, else Your servers, loading |
   | `loadFailed`, `list` | Your servers |
   | `naming`, `creating` | Reserve server handle (`CloudWaitlistViewController`) or Create your server (`CloudCreateViewController`), as the list's `server_waitlist` says, over Your servers when the account has a server |
-  | `connecting`, `entering`, `failed` | Connecting (`CloudConnectingViewController`), over Your servers; a handle just reserved keeps its form, spinning, until the server has answered |
+  | `connecting`, `entering`, `keeping`, `failed` | Connecting (`CloudConnectingViewController`), over Your servers; a handle just reserved keeps its form, spinning, until the server is kept |
   | `reserved` | You're on the waitlist (`CloudWaitlistViewController`, joined) |
   | `banned` | This server is unavailable (`CloudServerAccessViewController`) |
 
@@ -287,16 +305,19 @@ split contract (v1, frozen 2026-11-15).
   (no other is asked for), Create your profile first where the server
   wants one, and saves the connection. `keep` saves a waitlisted server
   with the token of the answer that said so, locally
-  (`ServerSignInFlow.keptWaitlisted`), and is run only when the model says
-  so, as is `open`. What is saved is saved in the model's order, so a keep
-  never lands after the sign-in that let the server in.
+  (`ServerSignInFlow.keptWaitlisted`), and answers `ready` only once it is
+  stored where a restart finds it (`failed` otherwise: Try Again, never
+  You're on the waitlist); it is run only when the model says so, as is
+  `open`. What is saved is saved in the model's order, so a keep never
+  lands after the sign-in that let the server in.
 
   Outside the model, as before: the sign-in itself (the welcome's
   providers, email and its code; `CloudScreens.signedIn` tells the flow
   when one finishes), invites and their own Connecting
-  (`CloudScreens.join`), the scanner, the name check while typing, Set up
-  Happy on my machine over the waitlist, and Create your profile inside
-  `enter`.
+  (`CloudScreens.join`), the scanner, the name check while typing (which
+  sends `sessionEnded` when it finds the session ended), Set up Happy on
+  my machine over the waitlist, and Create your profile inside `enter`,
+  which answers once whatever happens to it while it saves.
 - **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):
   "Your servers" and "Open any server your account is on.", then one list
   with no section names, the servers already on this phone first. Each of

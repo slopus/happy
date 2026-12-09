@@ -17,12 +17,14 @@ private final class FakeCloud: CloudFlowWork {
         case create(String)
         case ask(String)
         case enter(String, pass: String)
+        /// Kept with the pass, under the list of this email ("-": none).
+        case keep(String, pass: String, email: String)
     }
 
     /// Everything asked, in order, answered or not.
     private(set) var asked: [Asked] = []
     private var pending: [(what: Asked, answer: CheckedContinuation<Answer, Never>)] = []
-    /// What was done on the device, in order: "keep s pass email", "open s", "signOut", "close".
+    /// What was done on the device, in order: "open s", "signOut", "close".
     private(set) var did: [String] = []
 
     private func wait(_ what: Asked) async -> Answer {
@@ -31,10 +33,18 @@ private final class FakeCloud: CloudFlowWork {
     }
 
     func load() async -> Answer { await wait(.load) }
-    func create(_ name: String) async -> Answer { await wait(.create(name)) }
+    func create(_ name: String, ticket: Model.Ticket) async -> Answer { await wait(.create(name)) }
     func ask(_ server: String) async -> Answer { await wait(.ask(server)) }
-    func enter(_ server: String, with pass: String) async -> Answer { await wait(.enter(server, pass: pass)) }
-    func keep(_ server: String, with pass: String, under home: Model.Home?) { did.append("keep \(server) \(pass) \(home?.account ?? "-")") }
+    /// The clock each `enter` was given, by its server.
+    private(set) var clocks: [String: CloudFlowClock] = [:]
+    func enter(_ server: String, with pass: String, ticket: Model.Ticket, clock: CloudFlowClock) async -> Answer {
+        clocks[server] = clock
+        return await wait(.enter(server, pass: pass))
+    }
+    func keep(_ server: String, with pass: String, under home: Model.Home?, ticket: Model.Ticket) async -> Answer {
+        await wait(.keep(server, pass: pass, email: home?.account ?? "-"))
+    }
+    func kept(_ server: String) -> Int { asked.filter { if case .keep(server, _, _) = $0 { true } else { false } }.count }
     func open(_ server: String) { did.append("open \(server)") }
     func signOut() { did.append("signOut") }
     func close() { did.append("close") }
@@ -140,16 +150,20 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.answer(.create("acme"), .created("s-acme"))
         await bench.answer(.ask("s-acme"), .admitted(.waitlisted, "pass-1"))
         let listed = home(["s-acme"], waitlist: true)
+        // Connecting still, until the device says it is stored.
+        XCTAssertEqual(bench.screen, .keeping(listed, "s-acme", 3))
+        XCTAssertEqual(bench.cloud.asked.last, .keep("s-acme", pass: "pass-1", email: "alex@example.com"), "kept with the answer's pass, and the list's own email")
+        await bench.answer(.keep("s-acme", pass: "pass-1", email: "alex@example.com"), .ready)
         XCTAssertEqual(bench.screen, .reserved(listed, "s-acme", asking: nil))
-        XCTAssertEqual(bench.cloud.did, ["keep s-acme pass-1 alex@example.com"], "kept with the answer's pass, and the list's own email")
+        XCTAssertEqual(bench.cloud.did, [])
 
         // Asked on each tick, one ask at a time.
         await bench.tap(.tick)
         await bench.tap(.tick)
-        XCTAssertEqual(bench.screen, .reserved(listed, "s-acme", asking: 3))
+        XCTAssertEqual(bench.screen, .reserved(listed, "s-acme", asking: 4))
         await bench.answer(.ask("s-acme"), .admitted(.waitlisted, "pass-2"))
         XCTAssertEqual(bench.screen, .reserved(listed, "s-acme", asking: nil))
-        XCTAssertEqual(bench.cloud.did.count, 1, "kept again on a later answer")
+        XCTAssertEqual(bench.cloud.kept("s-acme"), 1, "kept again on a later answer")
         XCTAssertEqual(bench.cloud.asked.filter { $0 == .ask("s-acme") }.count, 2, "a tick while asking asked again")
 
         // Not answered: still the waitlist, asked on the next tick.
@@ -159,10 +173,11 @@ final class CloudFlowRunnerTests: XCTestCase {
 
         await bench.tap(.tick)
         await bench.answer(.ask("s-acme"), .admitted(.active, "pass-4"))
-        XCTAssertEqual(bench.screen, .entering(listed, "s-acme", 6))
+        XCTAssertEqual(bench.screen, .entering(listed, "s-acme", 7))
         await bench.answer(.enter("s-acme", pass: "pass-4"), .ready)
         XCTAssertEqual(bench.screen, .entered("s-acme"))
-        XCTAssertEqual(bench.cloud.did, ["keep s-acme pass-1 alex@example.com", "open s-acme"])
+        XCTAssertEqual(bench.cloud.did, ["open s-acme"])
+        XCTAssertEqual(bench.cloud.kept("s-acme"), 1)
         XCTAssertEqual(bench.cloud.asked.filter { $0 == .create("acme") }.count, 1, "made once")
     }
 
@@ -175,8 +190,9 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.tap(.submitted("acme"))
         await bench.answer(.create("acme"), .created("s-acme"))
         await bench.answer(.ask("s-acme"), .admitted(.waitlisted, "pass-1"))
+        await bench.answer(.keep("s-acme", pass: "pass-1", email: "alex@example.com"), .ready)
         await bench.tap(.back)
-        XCTAssertEqual(bench.screen, .list(home(["s-acme"], waitlist: true), reload: 3))
+        XCTAssertEqual(bench.screen, .list(home(["s-acme"], waitlist: true), reload: 4))
         XCTAssertFalse(bench.cloud.did.contains("signOut"))
         await bench.answer(.load, .home(home(["s-acme"], waitlist: true)))
         XCTAssertEqual(bench.screen, .list(home(["s-acme"], waitlist: true), reload: nil))
@@ -205,9 +221,11 @@ final class CloudFlowRunnerTests: XCTestCase {
             await bench.tap(.submitted("acme"))
             await bench.answer(.create("acme"), .created("s-acme"))
             await bench.answer(.ask("s-acme"), .admitted(waitlist ? .waitlisted : .active, "pass"))
+            if waitlist { await bench.answer(.keep("s-acme", pass: "pass", email: "alex@example.com"), .ready) }
             await bench.tap(.back)
-            XCTAssertEqual(bench.screen, .list(home(["one", "two", "s-acme"], waitlist: waitlist), reload: waitlist ? 3 : 4))
-            XCTAssertEqual(bench.cloud.did, waitlist ? ["keep s-acme pass alex@example.com"] : [])
+            XCTAssertEqual(bench.screen, .list(home(["one", "two", "s-acme"], waitlist: waitlist), reload: 4))
+            XCTAssertEqual(bench.cloud.did, [])
+            XCTAssertEqual(bench.cloud.kept("s-acme"), waitlist ? 1 : 0)
         }
     }
 
@@ -222,14 +240,16 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.answer(.create("acme"), .created("s-acme"))
         await bench.answer(.ask("s-acme"), .admitted(.waitlisted, "pass-1"))
         let listed = home(["s-acme"], waitlist: false)
+        XCTAssertEqual(bench.screen, .keeping(listed, "s-acme", 3))
+        await bench.answer(.keep("s-acme", pass: "pass-1", email: "alex@example.com"), .ready)
         XCTAssertEqual(bench.screen, .reserved(listed, "s-acme", asking: nil))
-        XCTAssertEqual(bench.cloud.did, ["keep s-acme pass-1 alex@example.com"])
         await bench.tap(.tick)
         await bench.answer(.ask("s-acme"), .admitted(.active, "pass-2"))
         XCTAssertEqual(bench.cloud.asked.last, .enter("s-acme", pass: "pass-2"), "the device signs in with the pass that let it in")
         await bench.answer(.enter("s-acme", pass: "pass-2"), .ready)
         XCTAssertEqual(bench.screen, .entered("s-acme"))
-        XCTAssertEqual(bench.cloud.did, ["keep s-acme pass-1 alex@example.com", "open s-acme"], "kept once, then opened: never kept again once let in")
+        XCTAssertEqual(bench.cloud.did, ["open s-acme"])
+        XCTAssertEqual(bench.cloud.kept("s-acme"), 1, "kept once, then opened: never kept again once let in")
     }
 
     /// The first server is made, then connecting fails: Try again asks the
@@ -330,7 +350,7 @@ final class CloudFlowRunnerTests: XCTestCase {
         XCTAssertEqual(bench.screen, .list(listed, reload: 2), "Back was held while connecting")
         await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
         XCTAssertEqual(bench.screen, .list(listed, reload: 2))
-        XCTAssertEqual(bench.cloud.did, [], "a late waitlisted answer kept the server")
+        XCTAssertEqual(bench.cloud.kept("one"), 0, "a late waitlisted answer kept the server")
         await bench.answer(.load, .home(listed))
 
         await bench.tap(.serverTapped("two"))
@@ -410,10 +430,11 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.answer(.load, .home(listed))
         await bench.tap(.serverTapped("one"))
         await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .ready)
         await bench.tap(.tick)
         await bench.answer(.ask("one"), .expired)
         XCTAssertEqual(bench.screen, .signedOut)
-        XCTAssertEqual(bench.cloud.did, ["signOut", "signOut", "keep one pass-1 alex@example.com", "signOut"])
+        XCTAssertEqual(bench.cloud.did, ["signOut", "signOut", "signOut"])
 
         // An expiry nobody waits for signs nobody out.
         await bench.tap(.signedIn)
@@ -421,7 +442,7 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.tap(.serverTapped("one"))
         await bench.tap(.back)
         await bench.answer(.ask("one"), .expired)
-        XCTAssertEqual(bench.screen, .list(listed, reload: 9))
+        XCTAssertEqual(bench.screen, .list(listed, reload: 10))
         XCTAssertEqual(bench.cloud.did.filter { $0 == "signOut" }.count, 3, "a late expiry signed the account out")
     }
 
@@ -478,10 +499,12 @@ final class CloudFlowRunnerTests: XCTestCase {
 
         await bench.tap(.serverTapped("one"))
         await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .ready)
         await bench.tap(.tick)
         await bench.answer(.ask("one"), .admitted(.banned, ""))
         XCTAssertEqual(bench.screen, .banned(listed, "one"))
-        XCTAssertEqual(bench.cloud.did, ["keep one pass-1 alex@example.com"])
+        XCTAssertEqual(bench.cloud.did, [])
+        XCTAssertEqual(bench.cloud.kept("one"), 1)
     }
 
     /// The list fails, Try again, then loads; a reload that fails leaves
@@ -573,15 +596,16 @@ final class CloudFlowRunnerTests: XCTestCase {
         await bench.answer(.load, .home(listed))
         await bench.tap(.serverTapped("one"))
         await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .ready)
         await bench.tap(.tick)
         await bench.tap(.back)
-        // The waitlist's ask (ticket 2) and the list's reload (ticket 3) are both out.
+        // The waitlist's ask (ticket 3) and the list's reload (ticket 4) are both out.
         XCTAssertEqual(bench.cloud.waiting, [.ask("one"), .load])
         await bench.answer(.load, .home(listed))
         XCTAssertEqual(bench.screen, .list(listed, reload: nil))
         await bench.answer(.ask("one"), .admitted(.active, "pass-2"))
         XCTAssertEqual(bench.screen, .list(listed, reload: nil), "let in late: nothing opens over the list")
-        XCTAssertEqual(bench.steps.suffix(2).map(\.event), [.answer(3, .home(listed)), .answer(2, .admitted(.active, "pass-2"))])
+        XCTAssertEqual(bench.steps.suffix(2).map(\.event), [.answer(4, .home(listed)), .answer(3, .admitted(.active, "pass-2"))])
     }
 
     /// An event sent from inside an effect's work is taken after the one
@@ -594,10 +618,10 @@ final class CloudFlowRunnerTests: XCTestCase {
             typealias Account = String
             var runner: CloudFlowRunner<Reentrant>?
             func load() async -> Answer { CloudFlowAnswer(.failed) }
-            func create(_ name: String) async -> Answer { CloudFlowAnswer(.failed) }
+            func create(_ name: String, ticket: Model.Ticket) async -> Answer { CloudFlowAnswer(.failed) }
             func ask(_ server: String) async -> Answer { CloudFlowAnswer(.failed) }
-            func enter(_ server: String, with pass: String) async -> Answer { CloudFlowAnswer(.failed) }
-            func keep(_ server: String, with pass: String, under home: Model.Home?) {}
+            func enter(_ server: String, with pass: String, ticket: Model.Ticket, clock: CloudFlowClock) async -> Answer { CloudFlowAnswer(.failed) }
+            func keep(_ server: String, with pass: String, under home: Model.Home?, ticket: Model.Ticket) async -> Answer { CloudFlowAnswer(.failed) }
             func open(_ server: String) {}
             // Signing out, the app opens the flow's sign-in again at once.
             func signOut() { runner?.send(.signedIn) }
@@ -613,5 +637,185 @@ final class CloudFlowRunnerTests: XCTestCase {
         runner.send(.back)
         XCTAssertEqual(events, [.opened(account: true), .back, .signedIn])
         XCTAssertEqual(screens, [.loading(0), .signedOut, .loading(1)])
+    }
+
+    // MARK: Model v2: the keep answers, the session found ended, Use another account while loading
+
+    /// A keep that couldn't store the sign-in is Try again, never You're on
+    /// the waitlist: the screen never says "Secured" for a server a restart
+    /// wouldn't find. Try again asks the server again and keeps again.
+    func testAKeepThatFailsIsTryAgainNeverTheWaitlist() async {
+        let bench = Bench()
+        await bench.signIn()
+        let listed = home(["one"], waitlist: true)
+        await bench.answer(.load, .home(listed))
+        await bench.tap(.serverTapped("one"))
+        await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        XCTAssertEqual(bench.screen, .keeping(listed, "one", 2))
+        await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .failed)
+        XCTAssertEqual(bench.screen, .failed(listed, "one"))
+        XCTAssertFalse(bench.steps.contains { if case .reserved = $0.after.screen { true } else { false } }, "the waitlist showed for a server not kept")
+        await bench.tap(.retry)
+        await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-2"))
+        await bench.answer(.keep("one", pass: "pass-2", email: "alex@example.com"), .ready)
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: nil))
+        XCTAssertEqual(bench.cloud.kept("one"), 2)
+
+        // A keep past its limit is the same Try again.
+        let slow = Bench()
+        slow.runner.limits.keep = .milliseconds(30)
+        await slow.signIn()
+        await slow.answer(.load, .home(listed))
+        await slow.tap(.serverTapped("one"))
+        await slow.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        await slow.until { slow.screen == .failed(listed, "one") }
+        XCTAssertEqual(slow.screen, .failed(listed, "one"))
+        XCTAssertTrue(slow.steps.last?.why is CloudFlowTimedOut)
+    }
+
+    /// Back while the sign-in is being stored: the list, and the store's
+    /// late ready shows nothing.
+    func testBackWhileKeepingLeavesAndTheLateReadyShowsNothing() async {
+        let bench = Bench()
+        await bench.signIn()
+        let listed = home(["one"], waitlist: true)
+        await bench.answer(.load, .home(listed))
+        await bench.tap(.serverTapped("one"))
+        await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        await bench.tap(.back)
+        XCTAssertEqual(bench.screen, .list(listed, reload: 3))
+        await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .ready)
+        XCTAssertEqual(bench.screen, .list(listed, reload: 3), "a late keep showed the waitlist over the list")
+    }
+
+    /// The name check finding the session ended (`sessionEnded`): the
+    /// sign-in, signed out once, from the name form and from a server's
+    /// screen over the list; a kept server's own screen, which has no
+    /// account under it, stays.
+    func testTheSessionFoundEndedGoesToTheSignIn() async {
+        let bench = Bench()
+        await bench.signIn()
+        await bench.answer(.load, .home(home([], waitlist: true)))
+        await bench.tap(.sessionEnded)
+        XCTAssertEqual(bench.screen, .signedOut)
+        XCTAssertEqual(bench.cloud.did, ["signOut"])
+
+        let kept = Bench()
+        await kept.tap(.openedKept("kept"))
+        await kept.tap(.sessionEnded)
+        XCTAssertEqual(kept.screen, .reserved(nil, "kept", asking: 0))
+        XCTAssertEqual(kept.cloud.did, [])
+    }
+
+    /// Use another account is there while the list loads and when it
+    /// couldn't be read.
+    func testUseAnotherAccountWhileTheListLoadsOrFailed() async {
+        let loading = Bench()
+        await loading.signIn()
+        await loading.tap(.anotherAccount)
+        XCTAssertEqual(loading.screen, .signedOut)
+        XCTAssertEqual(loading.cloud.did, ["signOut"])
+        await loading.answer(.load, .home(home(["one"], waitlist: false)))
+        XCTAssertEqual(loading.screen, .signedOut, "the signed-out account's list showed")
+
+        let failed = Bench()
+        await failed.signIn()
+        await failed.answer(.load, .failed)
+        await failed.tap(.anotherAccount)
+        XCTAssertEqual(failed.screen, .signedOut)
+        XCTAssertEqual(failed.cloud.did, ["signOut"])
+    }
+
+    // MARK: What the runner owes the screens
+
+    /// While something covers the flow's screen, answers and ticks wait,
+    /// in order, and are taken once it is on top again; one that comes
+    /// meanwhile waits behind them. Dismissed, they are dropped.
+    func testAnswersAndTicksWaitWhileTheScreenIsCovered() async {
+        let bench = Bench()
+        var covered = false
+        var heard = 0
+        bench.runner.covered = { covered }
+        bench.runner.onHold = { heard += 1 }
+        await bench.signIn()
+        let listed = home(["one"], waitlist: true)
+        await bench.answer(.load, .home(listed))
+        await bench.tap(.serverTapped("one"))
+        await bench.answer(.ask("one"), .admitted(.waitlisted, "pass-1"))
+        await bench.answer(.keep("one", pass: "pass-1", email: "alex@example.com"), .ready)
+        await bench.tap(.tick)
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 4))
+
+        // Set up Happy on my machine over the waitlist; the server lets the account in.
+        covered = true
+        XCTAssertTrue(bench.cloud.answer(.ask("one"), .admitted(.active, "pass-2")))
+        await bench.until { heard == 1 }
+        bench.runner.send(.tick)
+        XCTAssertEqual(heard, 2)
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 4), "an answer moved the flow under what covers it")
+        XCTAssertTrue(bench.runner.holding)
+        XCTAssertFalse(bench.cloud.asked.contains(.enter("one", pass: "pass-2")))
+
+        // Still covered: nothing goes.
+        bench.runner.release()
+        XCTAssertEqual(bench.screen, .reserved(listed, "one", asking: 4))
+
+        // On top again: the answer, then the tick.
+        covered = false
+        bench.runner.release()
+        XCTAssertFalse(bench.runner.holding)
+        XCTAssertEqual(bench.screen, .entering(listed, "one", 5))
+        XCTAssertEqual(bench.steps.suffix(2).map(\.event), [.answer(4, .admitted(.active, "pass-2")), .tick])
+
+        // Covered, then dismissed: what was held is dropped.
+        covered = true
+        bench.runner.send(.tick)
+        XCTAssertTrue(bench.runner.holding)
+        bench.runner.send(.dismissed)
+        XCTAssertFalse(bench.runner.holding)
+        covered = false
+        bench.runner.release()
+        XCTAssertEqual(bench.screen, .closed)
+    }
+
+    /// The model takes an answer it waited for: `onAccepted` hears it, under
+    /// its ticket, before that step's effects run. A late answer is never
+    /// accepted.
+    func testOnlyTheAwaitedAnswerIsAccepted() async {
+        let bench = Bench()
+        var accepted: [(Int, Model.Result, Model.Screen)] = []
+        bench.runner.onAccepted = { accepted.append(($0, $1, bench.runner.screen)) }
+        await bench.signIn()
+        let listed = home(["one"], waitlist: false)
+        await bench.answer(.load, .home(listed))
+        await bench.tap(.serverTapped("one"))
+        await bench.tap(.back)
+        await bench.answer(.ask("one"), .admitted(.active, "late"))
+        XCTAssertEqual(accepted.map(\.0), [0], "a late answer was accepted")
+        XCTAssertEqual(accepted.first?.2, .loading(0), "heard before its step changes the flow")
+        await bench.answer(.load, .home(listed))
+        XCTAssertEqual(accepted.map(\.0), [0, 2])
+    }
+
+    /// `enter`'s limit stands still while its work waits on the person,
+    /// however long, and runs on once they have answered.
+    func testEntersLimitStopsWhileItWaitsOnThePerson() async {
+        let bench = Bench()
+        bench.runner.limits.enter = .milliseconds(80)
+        await bench.signIn()
+        let listed = home(["one"], waitlist: false)
+        await bench.answer(.load, .home(listed))
+        await bench.tap(.serverTapped("one"))
+        await bench.answer(.ask("one"), .admitted(.active, "pass-1"))
+        let clock = try? XCTUnwrap(bench.cloud.clocks["one"])
+        // Create your profile: the person takes their time.
+        clock?.stop()
+        try? await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(bench.screen, .entering(listed, "one", 2), "the limit ran while the person was typing")
+        // Continue: the save is limited again, and never answers.
+        clock?.start()
+        await bench.until { bench.screen == .failed(listed, "one") }
+        XCTAssertEqual(bench.screen, .failed(listed, "one"), "a save that never answers held Connecting for good")
+        XCTAssertTrue(bench.steps.last?.why is CloudFlowTimedOut)
     }
 }

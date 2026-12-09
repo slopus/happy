@@ -162,6 +162,7 @@ final class CloudFlowVectorsTests: XCTestCase {
             case "retry": return .retry
             case "createTapped": return .createTapped
             case "anotherAccount": return .anotherAccount
+            case "sessionEnded": return .sessionEnded
             case "tick": return .tick
             default: throw Unreadable("event", json)
             }
@@ -211,6 +212,7 @@ final class CloudFlowVectorsTests: XCTestCase {
             return .object(["screen": "creating", "home": json(h), "form": form, "name": .number(n), "ticket": .number(t)])
         case .connecting(let h, let s, let t): return .object(["screen": "connecting", "home": json(h), "server": .number(s), "ticket": .number(t)])
         case .entering(let h, let s, let t): return .object(["screen": "entering", "home": json(h), "server": .number(s), "ticket": .number(t)])
+        case .keeping(let h, let s, let t): return .object(["screen": "keeping", "home": json(h), "server": .number(s), "ticket": .number(t)])
         case .failed(let h, let s): return .object(["screen": "failed", "home": json(h), "server": .number(s)])
         case .reserved(let h, let s, let a): return .object(["screen": "reserved", "home": json(h), "server": .number(s), "asking": json(a)])
         case .banned(let h, let s): return .object(["screen": "banned", "home": json(h), "server": .number(s)])
@@ -228,7 +230,7 @@ final class CloudFlowVectorsTests: XCTestCase {
         case .create(let n, let t): .object(["type": "create", "name": .number(n), "ticket": .number(t)])
         case .ask(let s, let t): .object(["type": "ask", "server": .number(s), "ticket": .number(t)])
         case .enter(let s, let p, let t): .object(["type": "enter", "server": .number(s), "pass": .number(p), "ticket": .number(t)])
-        case .keep(let s, let p): .object(["type": "keep", "server": .number(s), "pass": .number(p)])
+        case .keep(let s, let p, let t): .object(["type": "keep", "server": .number(s), "pass": .number(p), "ticket": .number(t)])
         case .open(let s): .object(["type": "open", "server": .number(s)])
         case .signOut: .object(["type": "signOut"])
         case .close: .object(["type": "close"])
@@ -273,7 +275,7 @@ final class CloudFlowVectorsTests: XCTestCase {
         try Self.fields(vectors, ["scenarios", "random"])
         let scenarios = try XCTUnwrap(vectors["scenarios"]?.items)
         let random = try XCTUnwrap(vectors["random"]?.items)
-        XCTAssertEqual(scenarios.count, 25)
+        XCTAssertEqual(scenarios.count, 30)
         XCTAssertEqual(random.count, 200)
         var seen = Seen()
         var names: Set<String> = []
@@ -282,18 +284,18 @@ final class CloudFlowVectorsTests: XCTestCase {
             names.insert(name)
             try replay(try XCTUnwrap(scenario["steps"]?.items, name), name, seen: &seen)
         }
-        XCTAssertEqual(names.count, 25, "a scenario is named twice")
+        XCTAssertEqual(names.count, 30, "a scenario is named twice")
         for (index, trace) in random.enumerated() {
             let steps = try XCTUnwrap(trace.items, "random \(index)")
             XCTAssertEqual(steps.count, 50, "random \(index)")
             try replay(steps, "random \(index)", seen: &seen)
         }
         XCTAssertGreaterThan(seen.steps, 200 * 50)
-        // The model's 13 screens, 12 events, 7 results and 8 effects, all met.
+        // The model's 14 screens, 13 events, 7 results and 8 effects, all met.
         XCTAssertEqual(seen.screens, ["closed", "signedOut", "loading", "loadFailed", "list", "naming", "creating", "connecting", "entering",
-                                      "failed", "reserved", "banned", "entered"])
+                                      "keeping", "failed", "reserved", "banned", "entered"])
         XCTAssertEqual(seen.events, ["opened", "openedKept", "dismissed", "signedIn", "back", "retry", "serverTapped", "createTapped", "submitted",
-                                     "anotherAccount", "tick", "answer"])
+                                     "anotherAccount", "sessionEnded", "tick", "answer"])
         XCTAssertEqual(seen.results, ["home", "created", "rejected", "admitted", "ready", "failed", "expired"])
         XCTAssertEqual(seen.effects, ["load", "create", "ask", "enter", "keep", "open", "signOut", "close"])
     }

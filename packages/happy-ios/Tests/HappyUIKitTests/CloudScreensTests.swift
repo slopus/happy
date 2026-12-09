@@ -303,11 +303,11 @@ final class CloudScreensTests: XCTestCase {
 
     /// A waitlisted server is kept by the flow's `keep`, once for each
     /// time the server says waitlisted to a fresh ask (the model's rule),
-    /// with the token of that answer and no request of its own: there is
-    /// no keep retried in the background any more, whose late success
-    /// could put a server let in meanwhile back on the waitlist. One whose
-    /// keeping failed is kept the next time its row is opened.
-    func testAWaitlistedServerIsKeptAgainWhenItsRowIsOpened() async throws {
+    /// with the token of that answer and no request of its own, and it is
+    /// You're on the waitlist only once the phone has stored it. One whose
+    /// keeping failed is Connecting's Try Again, never the reservation;
+    /// Try Again asks the server again and keeps it.
+    func testAWaitlistedServerWhoseKeepFailedIsTryAgain() async throws {
         let origin = HappyCloud.server(named: "happy")
         let http = CloudHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}]}"#)
@@ -327,24 +327,21 @@ final class CloudScreensTests: XCTestCase {
         let list = try await list(in: navigation)
         await settle { Self.find("cloud-server-happy", in: list.view) != nil }
         (Self.find("cloud-server-happy", in: list.view) as? CloudServerRow)?.tapped()
-        await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
-        var reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertNil(reservation.connection, "kept, though its sign-in couldn't be made")
-        XCTAssertTrue(context.account.agentConnections.accounts.isEmpty)
+        await settle { (navigation.topViewController as? CloudConnectingViewController)?.primary.isHidden == false && navigation.transitionCoordinator == nil }
+        let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController, "\(navigation.viewControllers)")
+        XCTAssertFalse(connecting.primary.isHidden, "no Try Again for a keep that failed")
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudWaitlistViewController }, "the waitlist showed for a server not kept: \(navigation.viewControllers)")
         XCTAssertEqual(flows.made, 1, "a keep that failed was tried again behind the screen")
 
-        // Back, and its row again: kept.
-        navigation.popViewController(animated: false)
-        await settle { navigation.topViewController === list && navigation.transitionCoordinator == nil }
-        try await Task.sleep(for: .milliseconds(100))
-        (Self.find("cloud-server-happy", in: list.view) as? CloudServerRow)?.tapped()
+        // Try Again: asked again, kept, and only then the reservation.
+        connecting.primary.tapped()
         await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
-        reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
-        await settle { reservation.connection != nil }
-        let kept = try XCTUnwrap(reservation.connection, "not kept when its row was opened again")
+        let reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
+        let kept = try XCTUnwrap(reservation.connection, "the reservation showed before its server was kept")
         XCTAssertTrue(context.account.agentConnections.isWaitlisted(kept))
         XCTAssertEqual(context.account.agentConnections.accounts.count, 1)
+        let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
+        XCTAssertEqual(tokens, 2, "one token for each ask, none for the keep")
     }
 
     /// The waitlist asks at once when the app comes back, not at its next

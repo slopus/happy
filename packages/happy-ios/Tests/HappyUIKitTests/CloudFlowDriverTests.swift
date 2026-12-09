@@ -35,11 +35,23 @@ private actor FlowCloud: HTTPTransport {
     }
 }
 
-/// A cloud server's daemon: ready, and nothing more.
+/// A cloud server's daemon: ready, and nothing more, unless told; any
+/// `METHOD path` held until released.
 private actor FlowDaemon: AgentTransport {
     private(set) var requests: [String] = []
+    private var held: Set<String> = []
+    private var waiting: [String: [CheckedContinuation<Void, Never>]] = [:]
+
+    func hold(_ request: String) { held.insert(request) }
+    func release(_ request: String) {
+        held.remove(request)
+        waiting.removeValue(forKey: request)?.forEach { $0.resume() }
+    }
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
-        requests.append("\(method) \(path)")
+        let request = "\(method) \(path)"
+        requests.append(request)
+        if held.contains(request) { await withCheckedContinuation { waiting[request, default: []].append($0) } }
         return HTTP1Response(status: 200, body: Data((path == "/v0/health" ? #"{"ready":true}"# : "{}").utf8))
     }
     func browserConnection() async throws -> any BrowserStream { throw BrowserError.unavailable }
@@ -66,6 +78,9 @@ final class CloudFlowDriverTests: XCTestCase {
     private var start: UIViewController!
     private var account: CloudAccount!
     private var poll: Duration = .seconds(5)
+    /// What the flow reported: each create (made or not), each join.
+    private var reportedCreates: [Bool] = []
+    private var reportedJoins: [String] = []
 
     private typealias Model = CloudFlowDriver.Model
 
@@ -82,6 +97,10 @@ final class CloudFlowDriverTests: XCTestCase {
         context = AppContext(account: accounts, variant: .preview, version: "test")
         driver = CloudScreens.driver(for: context)
         driver.makeFlow = { try ServerSignInFlow.cloud($0, http: cloud, makeTransport: { _ in daemon }) }
+        reportedCreates = []
+        reportedJoins = []
+        driver.reportCreated = { [weak self] error, _ in self?.reportedCreates.append(error == nil) }
+        driver.reportJoined = { [weak self] in self?.reportedJoins.append($0) }
         account = CloudAccount.preview(token: "account", http: cloud)
         start = UIViewController()
         navigation = UINavigationController(rootViewController: start)
@@ -929,6 +948,500 @@ final class CloudFlowDriverTests: XCTestCase {
         await settle("the list read again, back in front") { await cloud.count("GET /v1/servers") == read + 1 }
         XCTAssertTrue(isList(driver.screen), "leaving what lay over the list was taken for Back on the list: \(driver.screen)")
         XCTAssertTrue(CloudScreens.account === account)
+    }
+
+    // MARK: The review's findings
+
+    private static let invite = CloudInvite(url: URL(string: "https://happybases.com/join#q7Xk2_bN-9vLmR4tY8wE1zA6sD3fG5hJ0kP2oI9uYtR")!)!
+
+    /// Finding 1. An invite scanned over Your servers is for another
+    /// email; Sign in with another email signs the account out. The flow
+    /// starts again in the same place: its welcome takes the old list's
+    /// place under the invite at once, and no screen of the old account's
+    /// is ever left on the stack. Backing out of the invite's welcome and
+    /// the invite comes to the flow's own welcome, whose Back is the
+    /// flow's.
+    func testChangingAccountsFromAScannedInviteLeavesNoOldList() async throws {
+        await lists(["acme"])
+        await cloud.answer("POST /v1/invites/preview", 200, #"{"server":{"name":"acme","displayName":null,"image":null},"inviter":{"name":null,"image":null},"roleName":"Member","expiresAt":null}"#)
+        await cloud.answer("POST /v1/invites/accept", 403, #"{"code":"email_mismatch","error":"This invitation is for another email address.","emailHint":"s…@…"}"#)
+        CloudScreens.inviteHTTP = cloud
+        addTeardownBlock { @MainActor in
+            CloudScreens.inviteHTTP = NoRedirectURLSessionTransport()
+            CloudScreens.pendingJoin = nil
+        }
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+
+        // Scanned: the invite over the list, offered, then refused for another email.
+        list.openInvite(.invite(Self.invite))
+        let invite = try await on(CloudInviteViewController.self)
+        XCTAssertEqual(stack, ["Start", "Servers", "Invite"])
+        await settle("Join offered") { if case .offered = invite.phase { true } else { false } }
+        invite.primary.tapped()
+        await settle("the other email said") { if case .refused = invite.phase { true } else { false } }
+        invite.primary.tapped()
+        let theirs = try await on(CloudWelcomeViewController.self)
+        XCTAssertNil(CloudScreens.account)
+        guard case .signedOut = driver.screen else { return XCTFail("\(driver.screen)") }
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServersViewController }, "the old account's list was left on the stack: \(stack)")
+        XCTAssertEqual(stack, ["Start", "Welcome", "Invite", "Welcome"], "the flow's welcome in the list's place, under the invite")
+        XCTAssertFalse(driver.shows(theirs), "the invite's welcome is its own")
+
+        // Back out of the invite's welcome, then the invite: the flow's welcome, the flow's own.
+        await back()
+        XCTAssertTrue(top === invite, "\(stack)")
+        await back()
+        let welcome = try await on(CloudWelcomeViewController.self)
+        XCTAssertTrue(driver.shows(welcome), "a welcome the flow doesn't know: \(stack)")
+        XCTAssertEqual(stack, ["Start", "Welcome"])
+        guard case .signedOut = driver.screen else { return XCTFail("\(driver.screen)") }
+        await back()
+        XCTAssertEqual(stack, ["Start"])
+        guard case .closed = driver.screen else { return XCTFail("its Back isn't the flow's: \(driver.screen)") }
+    }
+
+    /// Finding 2. The name check finding the session ended, on either name
+    /// form: the flow's sign-in, which says so, and the account let go;
+    /// never a form whose button can't be enabled.
+    func testTheNameCheckFindingTheSessionEndedGoesToTheSignIn() async throws {
+        for waitlist in [false, true] {
+            navigation.setViewControllers([start], animated: false)
+            await lists([], waitlist: waitlist)
+            await cloud.answer("GET /v1/servers/availability", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
+            open()
+            let form: CloudStageViewController
+            if waitlist {
+                let reserve = try await on(CloudWaitlistViewController.self)
+                reserve.field.text.text = "hello"
+                reserve.edited()
+                form = reserve
+            } else {
+                let create = try await on(CloudCreateViewController.self)
+                create.field.text.text = "hello"
+                create.edited()
+                form = create
+            }
+            await settle("the name checked") { await cloud.count("GET /v1/servers/availability") == 1 }
+            let welcome = try await on(CloudWelcomeViewController.self, "after the name check (waitlist \(waitlist))")
+            XCTAssertFalse(navigation.viewControllers.contains { $0 === form }, "\(stack)")
+            XCTAssertEqual(stack, ["Start", "Welcome"])
+            XCTAssertNil(CloudScreens.account, "the ended session is still held")
+            await settle("the welcome says so") { welcome.toast.message != nil }
+            XCTAssertEqual(welcome.toast.message, Strings.CloudConnect.expired)
+            guard case .signedOut = driver.screen else { return XCTFail("\(driver.screen)") }
+            // The next form, as another account.
+            account = CloudAccount.preview(token: "account", http: cloud)
+        }
+    }
+
+    /// Finding 2. Use another account is there while the list is read and
+    /// when it couldn't be: signed out, the sign-in, and the list read for
+    /// the signed-out account shows nothing.
+    func testUseAnotherAccountWhileTheListLoadsOrCouldntBeRead() async throws {
+        await lists(["acme"])
+        await cloud.hold("GET /v1/servers")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        guard case .loading = driver.screen else { return XCTFail("\(driver.screen)") }
+        let another = try XCTUnwrap((list.moreItems().first as? UIMenu)?.children.first as? UIAction)
+        another.performWithSender(nil, target: nil)
+        _ = try await on(CloudWelcomeViewController.self)
+        XCTAssertNil(CloudScreens.account)
+        XCTAssertEqual(stack, ["Start", "Welcome"])
+        await cloud.release("GET /v1/servers")
+        await quiet()
+        XCTAssertEqual(stack, ["Start", "Welcome"], "the signed-out account's list showed")
+
+        navigation.setViewControllers([start], animated: false)
+        account = CloudAccount.preview(token: "account", http: cloud)
+        await cloud.answer("GET /v1/servers", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
+        open()
+        let failed = try await on(CloudServersViewController.self)
+        await settle("Try Again offered") { failed.state == .failed }
+        let again = try XCTUnwrap((failed.moreItems().first as? UIMenu)?.children.first as? UIAction)
+        again.performWithSender(nil, target: nil)
+        _ = try await on(CloudWelcomeViewController.self)
+        XCTAssertNil(CloudScreens.account)
+        guard case .signedOut = driver.screen else { return XCTFail("\(driver.screen)") }
+    }
+
+    /// Finding 3. A waitlisted server whose sign-in couldn't be stored on
+    /// the phone is Try Again on Connecting: the reservation never says
+    /// Secured for a server a restart wouldn't find. Try Again asks again
+    /// and keeps it; only then is it You're on the waitlist, with the
+    /// connection kept.
+    func testAWaitlistedServerNotStoredIsTryAgainNeverSecured() async throws {
+        await lists([], waitlist: true)
+        await serves("hello", "waitlisted")
+        final class Flows { var made = 0 }
+        let flows = Flows()
+        let cloud = cloud, daemon = daemon
+        driver.makeFlow = { origin in
+            flows.made += 1
+            if flows.made == 1 { throw URLError(.cannotCreateFile) }
+            return try ServerSignInFlow.cloud(origin, http: cloud, makeTransport: { _ in daemon })
+        }
+        open()
+        let form = try await on(CloudWaitlistViewController.self)
+        form.field.text.text = "hello"
+        form.primary.tapped()
+        await lists(["hello"], waitlist: true)
+        let connecting = try await on(CloudConnectingViewController.self, "the keep failed")
+        await settle("the failure said") { !connecting.primary.isHidden }
+        guard case .failed = driver.screen else { return XCTFail("\(driver.screen)") }
+        XCTAssertNil(form.reserved, "the form said reserved for a server not stored")
+        XCTAssertEqual(form.titleLabel.string, Strings.CloudWaitlist.title)
+        XCTAssertFalse(navigation.viewControllers.contains { ($0 as? CloudWaitlistViewController)?.reserved != nil }, "\(stack)")
+        XCTAssertTrue(connections.accounts.isEmpty)
+        XCTAssertEqual(stack, ["Start", "Servers", "Connecting"])
+
+        connecting.primary.tapped()
+        let reservation = try await on(CloudWaitlistViewController.self)
+        XCTAssertEqual(reservation.reserved?.name, "hello")
+        let kept = try XCTUnwrap(reservation.connection, "Secured, with no connection kept")
+        XCTAssertTrue(connections.isWaitlisted(kept))
+        XCTAssertEqual(flows.made, 2)
+        let made = await cloud.count("POST /v1/servers")
+        XCTAssertEqual(made, 1, "Try Again made it again")
+    }
+
+    /// Finding 4. Set up Happy on my machine over the waitlist while the
+    /// server is being asked: its answer, the account let in, waits under
+    /// it. Nothing signs in, nothing is pushed over it, nothing opens,
+    /// until the reservation is on top again; then it goes on.
+    func testAnAnswerWaitsUnderSetUpHappyUntilTheWaitlistIsOnTop() async throws {
+        driver.connected = { false }
+        await lists(["hello"], waitlist: true)
+        await serves("hello", "waitlisted")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("hello", in: list).tapped()
+        let reservation = try await on(CloudWaitlistViewController.self)
+        await rested()
+        await cloud.hold("GET /v0/server/access")
+        await says("hello", "active")
+        foreground()
+        await settle("asked again") { if case .reserved(_, _, _?) = driver.screen { true } else { false } }
+
+        // Set up Happy on my machine, over it.
+        XCTAssertFalse(reservation.primary.isHidden)
+        reservation.primary.tapped()
+        let setUp = try await on(InstallDesktopViewController.self)
+        await cloud.release("GET /v0/server/access")
+        await quiet()
+        await quiet()
+        XCTAssertTrue(top === setUp, "the answer moved the screen under Set up Happy: \(stack)")
+        guard case .reserved(_, _, _?) = driver.screen else { return XCTFail("the answer was taken under Set up Happy: \(driver.screen)") }
+        let signedIn = await cloud.asked
+        XCTAssertFalse(signedIn.contains("GET /v0/authentication"), "it signed in under Set up Happy")
+        XCTAssertNil(connections.activeID)
+
+        // Back on the reservation: the answer is taken, and the server opens.
+        await back()
+        await settle("the server open") { connections.activeID != nil }
+        guard case .entered = driver.screen else { return XCTFail("\(driver.screen)") }
+    }
+
+    /// Finding 4. An invite pushed over the list while it is read again:
+    /// the answer waits; the list doesn't change under the invite, and
+    /// takes it once it is in front.
+    func testTheListsAnswerWaitsUnderAnInvite() async throws {
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await lists(["acme", "globex"])
+        await cloud.hold("GET /v1/servers")
+        foreground()
+        await settle("read again") { isList(driver.screen, reloading: true) }
+        let over = CloudInviteViewController(context: context, link: .invalid)
+        navigation.pushViewController(over, animated: false)
+        await cloud.release("GET /v1/servers")
+        await quiet()
+        XCTAssertTrue(isList(driver.screen, reloading: true), "the answer was taken under the invite: \(driver.screen)")
+        guard case .servers(let before) = list.state else { return XCTFail("\(list.state)") }
+        XCTAssertEqual(before.map(\.server.name), ["acme"])
+        await back()
+        _ = try await row("globex", in: list)
+        XCTAssertTrue(isList(driver.screen, reloading: false))
+    }
+
+    /// A server that wants the member's profile: Create your profile over
+    /// Connecting. The token is the server's; the name is asked.
+    private func profiled() async throws -> CloudProfileViewController {
+        await lists(["acme"])
+        await serves("acme", "active")
+        await cloud.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        let profile = try await on(CloudProfileViewController.self)
+        XCTAssertEqual(stack, ["Start", "Servers", "Connecting", "Profile"])
+        profile.nameField.text.text = "Alex"
+        profile.edited()
+        return profile
+    }
+
+    /// Finding 5. Create your profile put away while its name is saved (a
+    /// link swapping the stack whole): the sign-in is answered once, and
+    /// the save finishing after says nothing more (it once resumed a
+    /// continuation twice and stopped the app). Nothing is kept or opened.
+    func testCreateYourProfilePutAwayWhileSavingAnswersOnce() async throws {
+        let profile = try await profiled()
+        await daemon.hold("PATCH /v0/profile")
+        profile.primary.tapped()
+        await settle("the name on its way") { await daemon.requests.contains("PATCH /v0/profile") }
+        navigation.setViewControllers([start], animated: false)
+        await settle("the flow off screen") { if case .closed = driver.screen { true } else { false } }
+        await cloud.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u1","methods":[]}"#)
+        await daemon.release("PATCH /v0/profile")
+        await quiet()
+        await quiet()
+        XCTAssertTrue(connections.accounts.isEmpty, "kept after its screen was put away")
+        XCTAssertNil(connections.activeID)
+        XCTAssertEqual(stack, ["Start"], "something came back over the new stack")
+    }
+
+    /// Finding 5. `enter` has a limit, which stands still while Create your
+    /// profile waits for the person, and runs once Continue saves: a save
+    /// that never answers ends as Connecting's Try Again, the profile
+    /// taken off, never a spinner holding Back for good.
+    func testEntersLimitWaitsForThePersonButNotForAHangingSave() async throws {
+        driver.runner.limits.enter = .milliseconds(500)
+        let profile = try await profiled()
+        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertTrue(top === profile, "the limit ran while the person typed: \(stack)")
+        guard case .entering = driver.screen else { return XCTFail("\(driver.screen)") }
+
+        await daemon.hold("PATCH /v0/profile")
+        profile.primary.tapped()
+        await settle("the name on its way") { await daemon.requests.contains("PATCH /v0/profile") }
+        let connecting = try await on(CloudConnectingViewController.self, "the save past the limit")
+        guard case .failed = driver.screen else { return XCTFail("\(driver.screen)") }
+        await settle("Try Again offered") { !connecting.primary.isHidden }
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudProfileViewController }, "\(stack)")
+        XCTAssertEqual(stack, ["Start", "Servers", "Connecting"])
+        await daemon.release("PATCH /v0/profile")
+        await quiet()
+        XCTAssertTrue(top === connecting)
+        XCTAssertNil(connections.activeID)
+    }
+
+    /// Finding 6. A code checked on the email steps signs in, and the
+    /// first list read says the session has ended: the welcome, which says
+    /// so, with the address and the used code taken off over it.
+    func testAnEndedFirstReadTakesTheUsedCodeOff() async throws {
+        open(signedIn: false)
+        let welcome = try await on(CloudWelcomeViewController.self)
+        let email = CloudEmailViewController(context: context, http: cloud)
+        let code = CloudEmailCodeViewController(context: context, email: "alex@example.com", http: cloud, sentAt: Date())
+        navigation.pushViewController(email, animated: false)
+        navigation.pushViewController(code, animated: false)
+        XCTAssertEqual(stack, ["Start", "Welcome", "Email", "EmailCode"])
+        await cloud.answer("GET /v1/servers", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
+        await CloudScreens.signedIn(account, method: .email, context: context, from: code)
+        await settle("the welcome on top") { top === welcome && still }
+        XCTAssertEqual(stack, ["Start", "Welcome"], "a used code left on screen")
+        XCTAssertNil(CloudScreens.account)
+        await settle("the welcome says so") { welcome.toast.message != nil }
+        XCTAssertEqual(welcome.toast.message, Strings.CloudConnect.expired)
+        guard case .signedOut = driver.screen else { return XCTFail("\(driver.screen)") }
+    }
+
+    private static func picture(_ color: UIColor) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+    }
+
+    /// Finding 7. A create left behind (Back while its name was on its way),
+    /// answering while another form is open with another picture, writes
+    /// nothing: no picture, no "made here", no report. The create that is
+    /// taken keeps the picture its own form had as it was sent.
+    func testALateCreateTakesNoPictureAndTheTakenOneItsOwn() async throws {
+        await lists(["acme"])
+        await serves("happy", "active")
+        await cloud.hold("POST /v1/servers")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        list.create.primaryAction?.performWithSender(nil, target: nil)
+        let first = try await on(CloudCreateViewController.self)
+        first.picture.choose(Self.picture(.red))
+        first.field.text.text = "happy"
+        first.primary.tapped()
+        await settle("the name sent") { await cloud.count("POST /v1/servers") == 1 }
+        await back()
+        XCTAssertTrue(top === list, "\(stack)")
+        await settle("the list at rest") { isList(driver.screen, reloading: false) }
+
+        // Another form, another picture; the first create answers only now.
+        list.create.primaryAction?.performWithSender(nil, target: nil)
+        let second = try await on(CloudCreateViewController.self)
+        XCTAssertNotIdentical(second, first)
+        second.picture.choose(Self.picture(.blue))
+        let blue = await second.picture.jpeg()
+        await cloud.release("POST /v1/servers")
+        await quiet()
+        XCTAssertTrue(top === second)
+        XCTAssertFalse(OnboardingFlow.created.contains(origin("happy")), "a create nobody waited for was kept as made here")
+        XCTAssertTrue(OnboardingFlow.serverPictures.isEmpty, "a create nobody waited for took a picture")
+        XCTAssertEqual(reportedCreates, [], "a create nobody waited for was reported")
+
+        // This form's own: taken, with its own picture.
+        await serves("other", "active")
+        await cloud.answer("POST /v1/servers", 201, #"{"server":\#(server("other"))}"#)
+        second.field.text.text = "other"
+        second.primary.tapped()
+        await settle("the picture kept") { OnboardingFlow.serverPictures[origin("other")] != nil }
+        XCTAssertEqual(OnboardingFlow.serverPictures[origin("other")], blue)
+        XCTAssertNil(OnboardingFlow.serverPictures[origin("happy")])
+        XCTAssertTrue(OnboardingFlow.created.contains(origin("other")))
+        XCTAssertEqual(reportedCreates, [true])
+    }
+
+    /// Finding 8. Back on Connecting as an animated pop: the model is told
+    /// as the pop begins, so the server's answer arriving while it still
+    /// animates is nobody's: nothing signs in, nothing opens over the list.
+    func testBackIsToldAsTheAnimatedPopBegins() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        await cloud.hold("GET /v0/server/access")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        _ = try await on(CloudConnectingViewController.self)
+        await settle("the server asked") { await cloud.count("GET /v0/server/access") == 1 }
+
+        navigation.popViewController(animated: true)
+        XCTAssertNotNil(navigation.transitionCoordinator, "the pop isn't animated")
+        await settle("Back told") { isList(driver.screen) }
+        XCTAssertNotNil(navigation.transitionCoordinator, "Back was told only once the pop had ended")
+        await cloud.release("GET /v0/server/access")
+        await settle("the pop") { still }
+        await quiet()
+        XCTAssertTrue(top === list, "\(stack)")
+        XCTAssertTrue(isList(driver.screen), "\(driver.screen)")
+        let asked = await cloud.asked
+        XCTAssertFalse(asked.contains("GET /v0/authentication"), "the answer during the pop signed in")
+        XCTAssertTrue(connections.accounts.isEmpty)
+        XCTAssertNil(connections.activeID)
+    }
+
+    /// Finding 8. The edge swipe, driven as a finger does
+    /// (`InteractivePop`): while the finger is down, the server's answer
+    /// waits. Let go halfway and it comes back: no Back, and the answer is
+    /// taken once the stack is still (here, a failure Connecting says).
+    /// Swiped all the way: Back as the finger lets go, and the answer
+    /// coming during the rest of the pop is nobody's.
+    func testAnEdgeSwipeIsBackOnlyWhenItGoesOn() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        await cloud.answer("GET \(origin("acme"))/v0/server/access", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
+        await cloud.hold("GET /v0/server/access")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        let connecting = try await on(CloudConnectingViewController.self)
+        await settle("the server asked") { await cloud.count("GET /v0/server/access") == 1 }
+        var swipe = InteractivePop()
+        navigation.delegate = swipe
+        defer { navigation.delegate = nil }
+
+        // A finger halfway, the answer meanwhile, then let go: it comes back.
+        navigation.popViewController(animated: true)
+        await settle("the swipe begun") { navigation.transitionCoordinator?.isInteractive == true }
+        swipe.interaction.update(0.4)
+        await cloud.release("GET /v0/server/access")
+        await quiet()
+        guard case .connecting = driver.screen else { return XCTFail("taken while the finger was down: \(driver.screen)") }
+        swipe.interaction.cancel()
+        await settle("the swipe back") { still && top === connecting }
+        await settle("the answer taken once still") { if case .failed = driver.screen { true } else { false } }
+        XCTAssertTrue(top === connecting, "\(stack)")
+        await settle("the failure said") { !connecting.primary.isHidden }
+        XCTAssertTrue(CloudScreens.account === account)
+
+        // Try Again, then all the way: Back as the finger lets go.
+        await cloud.answer("GET \(origin("acme"))/v0/server/access", 200, #"{"access":"active"}"#)
+        await cloud.hold("GET /v0/server/access")
+        connecting.primary.tapped()
+        await settle("asked again") { await cloud.count("GET /v0/server/access") == 2 }
+        swipe = InteractivePop()
+        navigation.delegate = swipe
+        navigation.popViewController(animated: true)
+        await settle("the swipe begun") { navigation.transitionCoordinator?.isInteractive == true }
+        swipe.interaction.update(0.6)
+        await quiet()
+        guard case .connecting = driver.screen else { return XCTFail("Back before the finger let go: \(driver.screen)") }
+        swipe.interaction.finish()
+        await settle("Back told") { isList(driver.screen) }
+        await cloud.release("GET /v0/server/access")
+        await settle("the pop") { still }
+        await quiet()
+        XCTAssertTrue(top === list, "\(stack)")
+        XCTAssertTrue(isList(driver.screen), "\(driver.screen)")
+        XCTAssertNil(connections.activeID, "the answer during the pop opened the server")
+    }
+
+    /// Finding 10. A server made here and opened is created, not joined; a
+    /// listed server new to the phone is joined.
+    func testAServerMadeHereIsCreatedNotJoined() async throws {
+        await lists([])
+        await serves("happy", "active")
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        create.field.text.text = "happy"
+        create.primary.tapped()
+        await settle("the server open") { connections.activeID != nil }
+        XCTAssertEqual(reportedCreates, [true])
+        XCTAssertEqual(reportedJoins, [], "a create was reported as a join")
+
+        navigation.setViewControllers([start], animated: false)
+        await lists(["happy", "acme"])
+        await serves("acme", "active")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        await settle("acme open") { connections.activeID != nil && connections.accounts.count == 2 }
+        await settle("the join reported") { reportedJoins.count == 1 }
+        XCTAssertEqual(reportedJoins, [connections.activeID].compactMap { $0 })
+        XCTAssertEqual(reportedCreates, [true])
+    }
+}
+
+/// The edge swipe's interactive pop, driven by the test as a finger would:
+/// `interaction.update`, then `cancel` (let go halfway) or `finish`.
+@MainActor
+private final class InteractivePop: NSObject, UINavigationControllerDelegate, UIViewControllerAnimatedTransitioning {
+    let interaction = UIPercentDrivenInteractiveTransition()
+
+    func navigationController(_ navigationController: UINavigationController, animationControllerFor operation: UINavigationController.Operation,
+                              from fromVC: UIViewController, to toVC: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
+        operation == .pop ? self : nil
+    }
+
+    func navigationController(_ navigationController: UINavigationController,
+                              interactionControllerFor animationController: any UIViewControllerAnimatedTransitioning) -> (any UIViewControllerInteractiveTransitioning)? {
+        interaction
+    }
+
+    nonisolated func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval { 0.3 }
+
+    nonisolated func animateTransition(using transitionContext: any UIViewControllerContextTransitioning) {
+        MainActor.assumeIsolated {
+            guard let from = transitionContext.view(forKey: .from), let to = transitionContext.view(forKey: .to),
+                  let toController = transitionContext.viewController(forKey: .to) else { return transitionContext.completeTransition(false) }
+            transitionContext.containerView.insertSubview(to, belowSubview: from)
+            to.frame = transitionContext.finalFrame(for: toController)
+            let width = transitionContext.containerView.bounds.width
+            UIView.animate(withDuration: 0.3, delay: 0, options: .curveLinear, animations: { from.frame.origin.x = width }) { _ in
+                transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+            }
+        }
     }
 }
 #endif
