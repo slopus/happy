@@ -410,6 +410,9 @@ final class PluginFactsView: UIView {
             let cell = (UILabel.store(StoreFonts.factCaption, Palette.settingsSecondary), UILabel.store(StoreFonts.factValue, Palette.text),
                         UILabel.store(StoreFonts.factDetail, Palette.settingsSecondary))
             for label in [cell.0, cell.1, cell.2] { label.textAlignment = .center; scroll.addSubview(label) }
+            // A value like "Needs setup" shrinks to its cell rather than truncating.
+            cell.1.adjustsFontSizeToFitWidth = true
+            cell.1.minimumScaleFactor = 0.7
             cells.append(cell)
         }
         while cells.count > facts.count {
