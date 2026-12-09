@@ -60,8 +60,6 @@
     <string name="cloud_onboarding_plugins_body_github">Начните с GitHub, чтобы агенты могли работать с кодом вашей команды.</string>
     <string name="cloud_onboarding_plugins_more">Лучше всего их настроит ваш Chief of Staff: просто попросите его, когда войдёте. Или нажмите, чтобы настроить сейчас.</string>
     <string name="cloud_onboarding_tools_ship">Выпуск</string>
-    <string name="cloud_onboarding_tools_apps">Мобильные приложения</string>
-    <string name="cloud_onboarding_tools_web">Веб и браузер</string>
-    <string name="cloud_onboarding_tools_growth">Рост</string>
-    <string name="cloud_onboarding_tools_more">И ещё %1$d</string>
+    <string name="cloud_onboarding_tools_apps">Приложения и рост</string>
+    <string name="cloud_onboarding_tools_more">И многое другое</string>
 </resources>

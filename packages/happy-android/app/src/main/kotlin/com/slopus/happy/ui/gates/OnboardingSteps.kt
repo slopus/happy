@@ -6,13 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -201,31 +199,33 @@ internal fun pluginRows(gate: OnboardingGate.Kind.Plugins, state: PluginsState):
     return listOfNotNull(github) + needed.filter { it.id != GITHUB }.map { row(it.id, it.name, required = true, fallback = it.active) }
 }
 
-/** The jobs the other tools are grouped by, desktop's (happyAgentPluginJobs.ts) with Grafana under Ship, each with the plugins it lists in order. */
+/** The groups the other tools are shown in, broader than desktop's jobs so each fills its pill, with the plugins each lists in order. */
 private val TOOL_JOBS: List<Pair<Int, List<String>>> = listOf(
     R.string.cloud_onboarding_tools_ship to listOf("vercel", "cloudflare", "kubernetes", "grafana"),
-    R.string.cloud_onboarding_tools_apps to listOf("app_store", "google_play"),
-    R.string.cloud_onboarding_tools_web to listOf("browser_use", "browserbase"),
-    R.string.cloud_onboarding_tools_growth to listOf("revenuecat", "firecrawl"),
+    R.string.cloud_onboarding_tools_apps to listOf("app_store", "google_play", "revenuecat", "stripe"),
 )
 
-/** At most this many logos a section; Plugins lists every one. */
+/** What "And many more" shows first, of the tools no group claims; any other follows in the catalog's order. */
+private val MORE_FIRST = listOf("browser_use", "browserbase", "firecrawl", "google_search_console", "mcp")
+
+/** At most this many logos a section, one line of them; Plugins lists every one. */
 private const val TOOLS_PER_SECTION = 4
 
-/** One group of the other tools: its job's name (null: desktop's "And N more"), the tools in it, and how many there are. */
-internal data class ToolSection(val title: Int?, val plugins: List<Plugin>, val count: Int = plugins.size)
+/** One group of the other tools: its name (null: "And many more") and the tools it shows. */
+internal data class ToolSection(val title: Int?, val plugins: List<Plugin>)
 
 /**
- * The other tools the team can connect, by the job they do, desktop's
- * order, then those no job claims as "And N more"; never a feature plugin
- * or one of [pluginRows]. Each section shows at most [TOOLS_PER_SECTION].
+ * The other tools the team can connect, by group, then those no group
+ * claims as "And many more"; never a feature plugin or one of
+ * [pluginRows]. Each section shows at most [TOOLS_PER_SECTION].
  */
 internal fun toolSections(gate: OnboardingGate.Kind.Plugins, state: PluginsState): List<ToolSection> {
     val shown = pluginRows(gate, state).map { it.id }.toSet()
     val offered = (state as? PluginsState.Loaded)?.snapshot?.plugins.orEmpty().filter { !it.feature && it.id !in shown }
     val claimed = TOOL_JOBS.flatMap { it.second }.toSet()
+    val rest = offered.filter { it.id !in claimed }.sortedBy { MORE_FIRST.indexOf(it.id).let { i -> if (i == -1) MORE_FIRST.size else i } }
     val sections = TOOL_JOBS.map { (title, ids) -> ToolSection(title, ids.mapNotNull { id -> offered.firstOrNull { it.id == id } }) } +
-        ToolSection(null, offered.filter { it.id !in claimed })
+        ToolSection(null, rest)
     return sections.filter { it.plugins.isNotEmpty() }.map { it.copy(plugins = it.plugins.take(TOOLS_PER_SECTION)) }
 }
 
@@ -280,13 +280,11 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
 
 /** The plugins gate's measures: the GitHub card's, iOS's CloudServerRow, and the tool tiles'. */
 private object ToolsSpec {
-    val rowPicture = 48.dp
-    val rowPictureRadius = 12.dp
-    val tile = 64.dp
-    val mark = 44.dp
-    val markRadius = 11.dp
-    val pillPadding = 6.dp
-    val sectionGap = 10.dp
+    val rowPicture = 56.dp
+    val rowPictureRadius = 14.dp
+    val mark = 52.dp
+    val markRadius = 13.dp
+    val pillPadding = 8.dp
     /** A logo's faint edge, so a white one stands apart from the white pill. */
     const val EDGE_ALPHA = 0.1f
 }
@@ -300,10 +298,10 @@ private fun EdgedMark(image: PluginImage?, size: Dp, radius: Dp) {
 }
 
 /**
- * The other tools by job: a line saying the Chief of Staff is best at
- * setting them up, then each job's name over a pill as wide as its tools,
- * flowing two to a line where they fit, so no pill keeps an empty slot.
- * Each tool is a logo over its name, which opens it as Set up does.
+ * The other tools by group: a line saying the Chief of Staff is best at
+ * setting them up, then each group's name over a pill as wide as the
+ * GitHub card, its tools spread across it, each a logo over its name that
+ * opens it as Set up does.
  */
 @Composable
 private fun MoreTools(sections: List<ToolSection>, onOpen: (Plugin) -> Unit) {
@@ -316,30 +314,24 @@ private fun MoreTools(sections: List<ToolSection>, onOpen: (Plugin) -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         )
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ToolsSpec.sectionGap, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            for (section in sections) {
-                Column(Modifier.width(ToolsSpec.tile * section.plugins.size + ToolsSpec.pillPadding * 2)) {
-                    Text(
-                        section.title?.let { stringResource(it) } ?: stringResource(R.string.cloud_onboarding_tools_more, section.count),
-                        style = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
-                    )
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(CloudSpec.rowRadius))
-                            .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
-                            .padding(ToolsSpec.pillPadding),
-                    ) {
-                        for (plugin in section.plugins) ToolTile(plugin, onOpen = { onOpen(plugin) })
-                    }
+        for (section in sections) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(section.title ?: R.string.cloud_onboarding_tools_more),
+                    style = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = CloudSpec.rowPadding, bottom = 6.dp),
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(CloudSpec.rowRadius))
+                        .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+                        .padding(ToolsSpec.pillPadding),
+                ) {
+                    for (plugin in section.plugins) ToolTile(plugin, Modifier.weight(1f), onOpen = { onOpen(plugin) })
                 }
             }
         }
@@ -347,10 +339,9 @@ private fun MoreTools(sections: List<ToolSection>, onOpen: (Plugin) -> Unit) {
 }
 
 @Composable
-private fun ToolTile(plugin: Plugin, onOpen: () -> Unit) {
+private fun ToolTile(plugin: Plugin, modifier: Modifier, onOpen: () -> Unit) {
     Column(
-        Modifier
-            .width(ToolsSpec.tile)
+        modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(vertical = 8.dp, horizontal = 4.dp)

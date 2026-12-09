@@ -66,8 +66,6 @@
     <string name="cloud_onboarding_plugins_body_github">Start with GitHub, so agents can work in your team’s code.</string>
     <string name="cloud_onboarding_plugins_more">Your Chief of Staff is best at setting these up: just ask it once you’re in. Or tap one to do it now.</string>
     <string name="cloud_onboarding_tools_ship">Ship</string>
-    <string name="cloud_onboarding_tools_apps">Mobile apps</string>
-    <string name="cloud_onboarding_tools_web">Web and browsing</string>
-    <string name="cloud_onboarding_tools_growth">Growth</string>
-    <string name="cloud_onboarding_tools_more">And %1$d more</string>
+    <string name="cloud_onboarding_tools_apps">Apps and growth</string>
+    <string name="cloud_onboarding_tools_more">And many more</string>
 </resources>

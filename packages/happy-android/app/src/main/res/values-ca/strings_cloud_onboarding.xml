@@ -60,8 +60,6 @@
     <string name="cloud_onboarding_plugins_body_github">Comença amb GitHub perquè els agents puguin treballar amb el codi del teu equip.</string>
     <string name="cloud_onboarding_plugins_more">El teu Chief of Staff és qui millor els configura: demana-li-ho quan entris. O toca\'n un per fer-ho ara.</string>
     <string name="cloud_onboarding_tools_ship">Publicar</string>
-    <string name="cloud_onboarding_tools_apps">Apps mòbils</string>
-    <string name="cloud_onboarding_tools_web">Web i navegació</string>
-    <string name="cloud_onboarding_tools_growth">Creixement</string>
-    <string name="cloud_onboarding_tools_more">I %1$d més</string>
+    <string name="cloud_onboarding_tools_apps">Apps i creixement</string>
+    <string name="cloud_onboarding_tools_more">I molts més</string>
 </resources>

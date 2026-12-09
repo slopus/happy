@@ -60,8 +60,6 @@
     <string name="cloud_onboarding_plugins_body_github">從 GitHub 開始，讓代理程式能處理團隊的程式碼。</string>
     <string name="cloud_onboarding_plugins_more">這些最好交給你的 Chief of Staff 來設定：進來後直接請它幫忙。也可以現在點一個自己設定。</string>
     <string name="cloud_onboarding_tools_ship">發佈</string>
-    <string name="cloud_onboarding_tools_apps">行動應用程式</string>
-    <string name="cloud_onboarding_tools_web">網頁與瀏覽</string>
-    <string name="cloud_onboarding_tools_growth">成長</string>
-    <string name="cloud_onboarding_tools_more">另外 %1$d 個</string>
+    <string name="cloud_onboarding_tools_apps">應用程式與成長</string>
+    <string name="cloud_onboarding_tools_more">還有更多</string>
 </resources>

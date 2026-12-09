@@ -60,8 +60,6 @@
     <string name="cloud_onboarding_plugins_body_github">まず GitHub を接続して、エージェントがチームのコードで作業できるようにしましょう。</string>
     <string name="cloud_onboarding_plugins_more">設定は Chief of Staff に任せるのがいちばんです。参加したら頼んでみてください。今すぐ設定するならタップしてください。</string>
     <string name="cloud_onboarding_tools_ship">リリース</string>
-    <string name="cloud_onboarding_tools_apps">モバイルアプリ</string>
-    <string name="cloud_onboarding_tools_web">ウェブとブラウジング</string>
-    <string name="cloud_onboarding_tools_growth">グロース</string>
-    <string name="cloud_onboarding_tools_more">ほか %1$d 件</string>
+    <string name="cloud_onboarding_tools_apps">アプリとグロース</string>
+    <string name="cloud_onboarding_tools_more">ほかにもたくさん</string>
 </resources>

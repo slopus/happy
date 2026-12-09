@@ -60,8 +60,6 @@
     <string name="cloud_onboarding_plugins_body_github">从 GitHub 开始，让智能体能处理团队的代码。</string>
     <string name="cloud_onboarding_plugins_more">这些最好交给你的 Chief of Staff 来设置：进来后直接让它帮忙。也可以现在点一个自己设置。</string>
     <string name="cloud_onboarding_tools_ship">发布</string>
-    <string name="cloud_onboarding_tools_apps">移动应用</string>
-    <string name="cloud_onboarding_tools_web">网页与浏览</string>
-    <string name="cloud_onboarding_tools_growth">增长</string>
-    <string name="cloud_onboarding_tools_more">另外 %1$d 个</string>
+    <string name="cloud_onboarding_tools_apps">应用与增长</string>
+    <string name="cloud_onboarding_tools_more">还有更多</string>
 </resources>
