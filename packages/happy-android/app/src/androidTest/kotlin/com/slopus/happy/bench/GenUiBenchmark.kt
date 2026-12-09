@@ -37,11 +37,11 @@ import java.util.Locale
  * logcat under `GenUiBench` and to `genui-bench.txt` in the app's external files.
  *
  * - genui_scroll: GenUiChatGymActivity's 100 rows (an answer and a Gen UI
- *   block under its card each), flung through, against the same rows with
- *   each block as its card and fallback words (`genui.plain`), in
+ *   tool result each), flung through, against the same rows with
+ *   each result as an artifact's card and fallback words (`genui.plain`), in
  *   interleaved rounds (`-e rounds N`, 5 by default; ABBA order; `-e plain off`
  *   for Gen UI alone, to compare two builds round by round). Every
- *   round warms the process's read versions first, so only drawing is
+ *   round warms the process (every row composed once) first, so only drawing is
  *   measured. Per variant: whole-frame and main-thread percentiles, the main
  *   thread split into animation (recomposition), layout (measure) and draw,
  *   main-thread CPU per frame, and the spread of p90/p99 over rounds.
@@ -89,7 +89,7 @@ class GenUiBenchmark {
         lateinit var window: android.view.Window
         scenario.onActivity { window = it.window }
         SystemClock.sleep(1_500)
-        // Warm: every version read and every row composed once, then back to the top.
+        // Warm: every row composed once, then back to the top.
         repeat(10) { fling(down = true) }
         repeat(10) { fling(down = false) }
         val recorder = FrameRecorder(window)

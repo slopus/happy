@@ -173,10 +173,12 @@ class ConversationScreenActions(
     /** The connection's media kept on this phone, with Telegram's download ring on each tile; null where nothing is kept. */
     val kept: com.slopus.happy.conversation.KeptMedia? = null,
     val onOpenArtifact: ((com.slopus.happy.conversation.ConversationRow.Artifact) -> Unit)? = null,
-    /** HTML artifacts shown inline under their cards; null where none are. */
-    val pages: com.slopus.happy.ui.artifacts.InlinePages? = null,
-    /** Gen UI artifacts drawn under their cards; null where none are. */
+    /** What a `gen_ui` tool result's block acts through; null where nothing does. */
     val genUi: com.slopus.happy.ui.genui.GenUiInline? = null,
+    /** Where artifact cards' covers and stills are read; null where none are. */
+    val artifactCovers: com.slopus.happy.feed.FeedCovers? = null,
+    /** An older computer's pictures for artifact cards without a still; null where none are. */
+    val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
     /** The newest message is on screen while the app is up: unread clears. */
     val onVisible: (Boolean) -> Unit = {},
     /** How a secret request is made and answered; null where this build cannot. */
@@ -328,8 +330,9 @@ fun ConversationScreen(
             onOpenTool = actions.onOpenTool,
             kept = store.kept,
             videos = videos,
-            pages = actions.pages,
             genUi = actions.genUi,
+            artifactCovers = actions.artifactCovers,
+            artifactThumbnails = actions.artifactThumbnails,
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },

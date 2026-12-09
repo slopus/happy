@@ -40,7 +40,7 @@ class GenUiMessageBlockTest {
     @Test fun canonicalBlockHasNativeHeightAndSendsOnlyToItsConversation() {
         val document = GenUiMessage.document(Json.parseToJsonElement(File("src/debug/assets/genui/fixtures/01-stats.json").readText()))
         val sent = ArrayList<String>()
-        val inline = GenUiInline(client, null, "origin", onMessage = { sent += "origin:$it" }, onOpenWeb = {})
+        val inline = GenUiInline(client, "origin", onMessage = { sent += "origin:$it" }, onOpenWeb = {})
         rule.setHappyContent {
             Column {
                 GenUiMessageBlock("call", document, inline)
@@ -55,7 +55,7 @@ class GenUiMessageBlockTest {
         val host = inline.messageState("call")
         host.choose("choice", "picked")
         assertSame(host, inline.messageState("call"))
-        val other = GenUiInline(client, null, "other", onMessage = { fail("wrong conversation") }, onOpenWeb = {})
+        val other = GenUiInline(client, "other", onMessage = { fail("wrong conversation") }, onOpenWeb = {})
         assertNotSame(host, other.messageState("call"))
     }
 
@@ -67,7 +67,7 @@ class GenUiMessageBlockTest {
           "unsafe":{"type":"button","props":{"label":"Unsafe","action":{"type":"open","url":"https://user:pass@example.com"}}}
         }}"""))
         val sent = ArrayList<String>()
-        val inline = GenUiInline(client, null, "origin", onMessage = { sent += it }, onOpenWeb = { fail("unsafe URL opened") })
+        val inline = GenUiInline(client, "origin", onMessage = { sent += it }, onOpenWeb = { fail("unsafe URL opened") })
         rule.setHappyContent { GenUiMessageBlock("call", document, inline) }
         rule.onNodeWithText("Continue").assertIsEnabled().performClick()
         assertEquals(listOf("next"), sent)

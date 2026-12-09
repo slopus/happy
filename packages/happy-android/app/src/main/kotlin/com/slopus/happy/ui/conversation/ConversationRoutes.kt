@@ -76,10 +76,10 @@ import com.slopus.happy.ui.artifacts.openArtifact
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.ui.artifacts.openBrowser
-import com.slopus.happy.ui.artifacts.InlinePages
 import com.slopus.happy.ui.genui.GenUiInline
+import com.slopus.happy.artifacts.ArtifactClient
+import com.slopus.happy.ui.artifacts.ArtifactThumbnails
 import com.slopus.happy.ui.artifacts.computerName
 import com.slopus.happy.ui.browser.LinkOpener
 import com.slopus.happy.ui.browser.ProvideLinks
@@ -527,6 +527,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         LinkOpener.agent(context, computer, app = references::open, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
     }
     val kept = rememberKeptMedia(graph, session, conversation.agentId)
+    // An older computer's pictures for artifact cards without a still, read whole as the artifact lists do.
+    val thumbnails = remember(session) { ArtifactThumbnails(ArtifactClient(session.client), scope) }
     // A team's role writes content; the Chief of Staff too, each member's own conversation with it.
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val roleCanSend = permissions.allows(Permission.CONTENT_WRITE)
@@ -573,14 +575,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onAnswer = conversation::answer,
                     onLoadOlder = { retry -> conversation.loadOlder(retry) },
                     onOpenArtifact = { row -> nav.openArtifact(route.connectionId, row.ref) },
-                    // A Happy URL a page followed opens in the app; any other its own browser.
-                    pages = InlinePages.of(session.client) { url ->
-                        if (happyLinks?.open(url, route.connectionId) != true && BrowserPolicy.route(url) == BrowserPolicy.Route.Web) {
-                            nav.openBrowser(route.connectionId, url, conversation.agentId)
-                        }
-                    },
                     genUi = GenUiInline(
-                        session.client, session.media, conversation.agentId,
+                        session.client, conversation.agentId,
                         onMessage = { words -> conversation.send(words) },
                         onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
                         plugins = session.pluginsAvailable,
@@ -588,6 +584,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                         conversations = session.conversations,
                     ),
+                    artifactCovers = session.feedCovers,
+                    artifactThumbnails = thumbnails,
                     onRetryLoad = conversation::retryLoad,
                     loadMedia = conversation::media,
                     // A recording streams a range at a time, as iOS's MediaStream asks.

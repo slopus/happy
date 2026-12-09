@@ -19,11 +19,9 @@ class GenUiMessageTest {
         val message = Message("m", "agent", 0, listOf(Block.ToolCall("call", "gen_ui", "completed", presentation)))
         val restored = Message.parse(KeptConversation.messageJson(message))!!
         assertEquals(presentation, (restored.content.single() as Block.ToolCall).presentation)
-        var artifactReads = 0
-        val builder = ConversationRowBuilder().apply { pages = { artifactReads++ } }
+        val builder = ConversationRowBuilder()
         val row = builder.rows(restored, "origin", null, false).single() as ConversationRow.GenUi
         assertTrue(row.document.drawable)
-        assertEquals(0, artifactReads)
         assertTrue(row.tool.isResult)
         assertFalse(ToolSections.joins(ConversationRow.Tool("tool", "call", row.tool)))
         val step = ConversationRow.Tool("step", "step", ToolUse("read", "completed"))
