@@ -143,7 +143,15 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
   a create included. If asking again cannot be done, the answer is `failed`, never `expired`.
   An account that cannot be told to be the same is another account.
 - **A call that answered in time has answered.** Its result is taken when it arrives; what a
-  cover delays is giving it to `step`, never the limit's clock.
+  cover delays is giving it to `step`.
+- **One limit for one ticket.** It counts the time its calls are out and the time it waits
+  uncovered. Time spent held before a call under a cover is the person's, and is not counted:
+  the work goes on when the cover goes. Asking again (a refused call under a new session, a
+  read that failed and is read again) spends the same limit and never starts it over.
+- **A read that could not be made is not an answer about what it reads.** A sign-in that could
+  not be read is neither ended nor stored: the read is made again inside the limit, and what
+  is known right before a request or a removal is sent decides it, not what was known when the
+  wait began.
 - **Until a new sign-in is known to be the same account, it is another one**: nothing of the
   old account is live on screen (a plain loading screen while nothing else covers the flow),
   and no write is sent or sent again. What tells the newest read of who is signed in from an
