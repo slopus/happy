@@ -320,7 +320,7 @@ final class PluginViewController: UIViewController {
     }
 
     /// Runs `act` with the button spinning; a refusal is said under `failure`.
-    private func run<T: Sendable>(_ name: String, failure: String, _ act: @escaping @Sendable (AgentClient) async throws -> T, then: @escaping (T) -> Void = { _ in }) {
+    private func run<T: Sendable>(_ name: String, failure: String, _ act: @escaping @Sendable (AgentClient) async throws -> T, then: ((T) -> Void)? = nil) {
         guard !busy.contains(name) else { return }
         busy.insert(name)
         render()
@@ -330,7 +330,7 @@ final class PluginViewController: UIViewController {
                 let value = try await session.plugins.write(act)
                 busy.remove(name)
                 render()
-                then(value)
+                then?(value)
             } catch {
                 busy.remove(name)
                 render()
