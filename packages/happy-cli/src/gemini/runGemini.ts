@@ -132,6 +132,7 @@ export async function runGemini(opts: {
     machineId,
     startedBy: opts.startedBy,
     sandbox: sandboxConfig,
+    parentSessionId: process.env.HAPPY_FORKED_FROM_SESSION_ID,
   });
   const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
 
@@ -216,6 +217,7 @@ export async function runGemini(opts: {
   // Track current overrides to apply per message
   let currentPermissionMode: PermissionMode | undefined = undefined;
   let currentModel: string | undefined = undefined;
+  let currentAppendSystemPrompt: string | undefined = undefined;
 
   session.onUserMessage((message) => {
     // Resolve permission mode (validate) - same as Codex
@@ -268,17 +270,21 @@ export async function runGemini(opts: {
       // If message.meta.model is undefined, keep currentModel
     }
 
+    if (message.meta && Object.prototype.hasOwnProperty.call(message.meta, 'appendSystemPrompt')) {
+      currentAppendSystemPrompt = typeof message.meta.appendSystemPrompt === 'string' ? message.meta.appendSystemPrompt : undefined;
+    }
+
     // Build the full prompt with appendSystemPrompt if provided
     // Only include system prompt for the first message to avoid forcing tool usage on every message
     const originalUserMessage = message.content.text;
     let fullPrompt = originalUserMessage;
-    if (isFirstMessage && message.meta?.appendSystemPrompt) {
+    if (isFirstMessage && currentAppendSystemPrompt) {
       // Prepend system prompt to user message only for first message
       // Also add change_title instruction (like Codex does)
       // Use EXACT same format as Codex: add instruction AFTER user message
       // This matches Codex's approach exactly - instruction comes after user message
       // Codex format: system prompt + user message + change_title instruction
-      fullPrompt = message.meta.appendSystemPrompt + '\n\n' + originalUserMessage + '\n\n' + CHANGE_TITLE_INSTRUCTION;
+      fullPrompt = currentAppendSystemPrompt + '\n\n' + originalUserMessage + '\n\n' + CHANGE_TITLE_INSTRUCTION;
       isFirstMessage = false;
     }
 
@@ -547,6 +553,11 @@ export async function runGemini(opts: {
   //
 
   const happyServer = await startHappyServer(session, {
+    delegationContext: () => ({
+      permissionMode: currentPermissionMode ?? 'default',
+      ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
+    }),
+    currentDelegationSessionId: () => session.sessionId,
     archiveSession: async (reason?: string) => {
       setTimeout(() => {
         void handleKillSession(reason || 'Requested by user');

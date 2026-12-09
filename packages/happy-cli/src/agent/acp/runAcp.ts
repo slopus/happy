@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ApiClient } from '@/api/api';
 import type { ApiSessionClient } from '@/api/apiSession';
 import type { AgentMessage } from '@/agent/core';
-import { AcpBackend, ACP_HAPPY_DELEGATION_TOOLS, normalizeAcpPermissionResult, type AcpPermissionHandler } from './AcpBackend';
+import { AcpBackend, ACP_HAPPY_DELEGATION_TOOLS, ACP_HAPPY_SESSION_TOOLS, normalizeAcpPermissionResult, type AcpPermissionHandler } from './AcpBackend';
 import { DefaultTransport } from '@/agent/transport';
 import { AcpSessionManager } from './AcpSessionManager';
 import type { SessionEnvelope } from '@slopus/happy-wire';
@@ -286,6 +286,7 @@ type AcpSwitchMode = {
   effort?: string | null;
   permissionMode?: string;
   model?: string | null;
+  appendSystemPrompt?: string;
 };
 
 type AcpSelectableOption = {
@@ -455,11 +456,12 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
     'archive_session',
     'happy__archive_session',
     'mcp__happy__archive_session',
-    ...ACP_HAPPY_DELEGATION_TOOLS.flatMap(name => [name, `happy__${name}`, `mcp__happy__${name}`, `mcp_happy_${name}`]),
+    ...[...ACP_HAPPY_DELEGATION_TOOLS, ...ACP_HAPPY_SESSION_TOOLS].flatMap(name => [name, `happy__${name}`, `mcp__happy__${name}`, `mcp_happy_${name}`]),
   ]);
   private static readonly ALWAYS_AUTO_APPROVE_ID_PREFIXES: readonly string[] = [
     'change_title',
     'archive_session',
+    'start_session',
   ];
 
   constructor(session: ApiSessionClient, agentName: string, private readonly sessionCallId: (id: string) => string) {
@@ -659,10 +661,20 @@ export async function runAcp(opts: {
   let currentPermissionMode: string | undefined;
   let permissionModeOverride: 'default' | 'bypassPermissions' | null = null;
   let currentAppendSystemPrompt: string | undefined;
-  const effectiveDelegationContext = () => ({
-    permissionMode: permissionModeOverride ?? (currentPermissionMode === 'bypassPermissions' ? 'bypassPermissions' as const : 'default' as const),
-    ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
-  });
+  let appendSystemPromptInjected = false;
+  const effectiveDelegationContext = () => {
+    const validDelegationModes = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'read-only', 'safe-yolo', 'yolo'] as const;
+    type DelegationPermissionMode = typeof validDelegationModes[number];
+    const resolvedPermissionMode: DelegationPermissionMode = opts.agentName === 'antigravity'
+      ? (permissionModeOverride ?? (currentPermissionMode === 'bypassPermissions' ? 'bypassPermissions' : 'default'))
+      : (currentPermissionMode && (validDelegationModes as readonly string[]).includes(currentPermissionMode)
+        ? currentPermissionMode as DelegationPermissionMode
+        : 'default');
+    return {
+      permissionMode: resolvedPermissionMode,
+      ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
+    };
+  };
   let currentModel: string | null | undefined;
   let modeSelector: AcpConfigSelector | null = null;
   let modelSelector: AcpConfigSelector | null = null;
@@ -1166,6 +1178,7 @@ export async function runAcp(opts: {
       currentAppendSystemPrompt = typeof message.meta.appendSystemPrompt === 'string' ? message.meta.appendSystemPrompt : undefined;
     }
     const mode: AcpSwitchMode = { permissionMode: currentPermissionMode, model: currentModel,
+      ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
       ...(opts.agentName === 'antigravity' ? { effort: message.meta?.effort ?? null } : {}),
       ...(claimedImages.length ? { imageBatchId: randomUUID() } : {}) };
     pendingInputCount += 1;
@@ -1495,10 +1508,22 @@ export async function runAcp(opts: {
           promptStarted = true;
           root.promptStarted = true;
           const images = (batch.attachments ?? []).filter((a): a is ImageAttachment => !isMediaAttachment(a));
+          const systemInstructions = !appendSystemPromptInjected && batch.mode.appendSystemPrompt?.trim()
+            ? batch.mode.appendSystemPrompt.trim()
+            : undefined;
           const discovery = delegationPrompt.getPrompt();
-          const prompt = discovery ? `${batch.message}\n\n<happy-delegation-discovery>\n${discovery}\n</happy-delegation-discovery>` : batch.message;
+          const promptParts: string[] = [];
+          if (systemInstructions) {
+            promptParts.push(`<happy-system-instructions>\n${systemInstructions}\n</happy-system-instructions>`);
+          }
+          promptParts.push(batch.message);
+          if (discovery) {
+            promptParts.push(`<happy-delegation-discovery>\n${discovery}\n</happy-delegation-discovery>`);
+          }
+          const prompt = promptParts.join('\n\n');
           if (images.length) await backend.sendPrompt(acpSessionId, prompt, images);
           else await backend.sendPrompt(acpSessionId, prompt);
+          if (systemInstructions) appendSystemPromptInjected = true;
           delegationPrompt.markPromptSent();
         }
         await turnEnded;

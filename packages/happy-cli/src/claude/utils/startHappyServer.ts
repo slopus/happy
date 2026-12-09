@@ -154,7 +154,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
 
     mcp.registerTool('start_session', {
         title: 'Start Independent Session',
-        description: 'Start a real independent Paws session on this machine and send its initial task. Use once per task when the user asks to delegate work into separate sessions; calls may run in parallel. Supply a stable unique requestId for retries. Child has separate history; include all necessary context in prompt. Sessions share the filesystem: use separate worktrees for concurrent edits. Return the supplied happy-session block in your reply so the user can open the child. A failed result with sessionId means the child exists but its task delivery was not confirmed; retry with the same requestId to resend safely; do not create another task ID.',
+        description: 'Start a real independent Paws session on this machine and send its initial task. Use once per task when the user asks to delegate work into separate sessions; calls may run in parallel. Omit agent to use the current session agent, or pass agent (claude, codex, gemini, opencode, antigravity) when the user explicitly requests a specific agent. Supply a stable unique requestId for retries. Child has separate history; include all necessary context in prompt. Sessions share the filesystem: use separate worktrees for concurrent edits. Return the supplied happy-session block in your reply so the user can open the child. A failed result with sessionId means the child exists but its task delivery was not confirmed; retry with the same requestId to resend safely; do not create another task ID.',
         inputSchema: independentTaskSchema.shape,
     }, async task => {
         const result = await handlers.startSession(task);
@@ -425,7 +425,7 @@ export async function startHappyServer(
             : client.readPortableContextAttachment(PortableThreadAttachmentSchema.parse(args)),
         motionProjectContext: input => callDaemonMotionProjectContext({ sessionId: client.sessionId, ...input }),
         projectCanvas: command => callDaemonProjectCanvas({ sessionId: client.sessionId, command }),
-        startSession: task => launchIndependentDaemonSession(client.sessionId, task, options?.delegationContext?.()),
+        startSession: task => launchIndependentDaemonSession(options?.currentDelegationSessionId?.() ?? client.sessionId, task, options?.delegationContext?.()),
         delegation: async action => {
             const parentSessionId = options?.currentDelegationSessionId?.() ?? client.sessionId;
             const release = action.action === 'start' && action.wait === true ? options?.onDelegationWait?.() : undefined;

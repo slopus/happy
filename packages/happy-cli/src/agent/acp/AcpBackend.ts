@@ -142,8 +142,11 @@ type ExtendedRequestPermissionRequest = RequestPermissionRequest & {
 export const ACP_HAPPY_DELEGATION_TOOLS = [
   'agent_roles', 'delegate_task', 'read_delegated_task', 'cancel_delegated_task',
 ] as const satisfies readonly DelegationMcpToolName[];
-const nativeHappyPermissionTitles = new Map<string, string>(ACP_HAPPY_DELEGATION_TOOLS.map(name =>
-  [`Run mcp_happy_${name}`, `mcp_happy_${name}`] as const));
+export const ACP_HAPPY_SESSION_TOOLS = ['start_session'] as const;
+const nativeHappyPermissionTitles = new Map<string, string>(
+  [...ACP_HAPPY_DELEGATION_TOOLS, ...ACP_HAPPY_SESSION_TOOLS].map(name =>
+    [`Run mcp_happy_${name}`, `mcp_happy_${name}`] as const),
+);
 const ACP_PERMISSION_TOOL_NAME_META = 'paws.acpPermissionToolName';
 
 function preservePermissionToolIdentity(params: unknown): unknown {

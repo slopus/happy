@@ -82,7 +82,6 @@ const AGENT_LABELS: Record<string, string> = {
     codex: 'codex',
     opencode: 'opencode',
     antigravity: 'Antigravity',
-    openclaw: 'openclaw',
 };
 
 const HEADER_MODE_AGENT_OPTIONS = Object.entries(AGENT_LABELS).map(([key, label]) => ({ key: key as NewSessionAgentType, label }));

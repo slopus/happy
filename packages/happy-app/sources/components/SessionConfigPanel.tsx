@@ -81,7 +81,6 @@ const ALL_AGENTS: { key: AgentKey; label: string }[] = [
     { key: 'antigravity', label: 'Antigravity' },
     { key: 'claude', label: 'Claude Code' },
     { key: 'codex', label: 'Codex' },
-    { key: 'openclaw', label: 'OpenClaw' },
 ];
 
 export type PickerItem = { key: string; label: string; subtitle?: string; dimmed?: boolean };

@@ -1889,4 +1889,38 @@ describe('runAcp', () => {
     expect(endStatuses()).toEqual(['failed']);
     expect(mocks.backendState.disposeCalls).toBe(1);
   });
+
+  it.each(['antigravity', 'opencode'] as const)('auto-approves Happy start_session tool calls in default mode for %s', async (agentName) => {
+    const run = runAcp({ credentials: { token: 't' } as any, agentName, command: agentName, args: [], startedBy: 'daemon' });
+    try {
+      await vi.waitFor(() => expect(mocks.backendState.constructorArgs?.permissionHandler).toBeDefined());
+      const handler = mocks.backendState.constructorArgs.permissionHandler;
+      const options = [
+        { optionId: 'reject-id', kind: 'reject_once', name: 'Reject' },
+        { optionId: 'once-id', kind: 'allow_once', name: 'Allow once' },
+      ];
+      await expect(handler.handleToolCall('call-1', 'mcp_happy_start_session', { requestId: 'r1' }, options)).resolves.toEqual({ decision: 'approved', optionId: 'once-id' });
+      await expect(handler.handleToolCall('call-2', 'start_session', { requestId: 'r2' }, options)).resolves.toEqual({ decision: 'approved', optionId: 'once-id' });
+      await expect(handler.handleToolCall('start_session-123', 'other', { requestId: 'r3' }, options)).resolves.toEqual({ decision: 'approved', optionId: 'once-id' });
+    } finally {
+      await mocks.getKillHandler()!();
+      await run;
+    }
+  });
+
+  it('injects appendSystemPrompt once on the first ACP turn and omits it on follow-up turns', async () => {
+    const run = runDelegationWorker();
+    try {
+      await vi.waitFor(() => expect(mocks.getUserMessageHandler()).toBeTypeOf('function'));
+      mocks.getUserMessageHandler()!({ content: { text: 'first task' }, meta: { appendSystemPrompt: 'Use start_session for independent tasks.' } });
+      await vi.waitFor(() => expect(endStatuses()).toEqual(['completed']));
+      mocks.getUserMessageHandler()!({ content: { text: 'second task' }, meta: { appendSystemPrompt: 'Use start_session for independent tasks.' } });
+      await vi.waitFor(() => expect(endStatuses()).toEqual(['completed', 'completed']));
+      expect(mocks.backendState.prompts[0].prompt).toContain('<happy-system-instructions>\nUse start_session for independent tasks.\n</happy-system-instructions>\n\nfirst task');
+      expect(mocks.backendState.prompts[1].prompt).toBe('second task');
+    } finally {
+      await mocks.getKillHandler()!();
+      await run;
+    }
+  });
 });

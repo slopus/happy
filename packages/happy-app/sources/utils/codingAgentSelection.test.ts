@@ -9,10 +9,10 @@ describe('enabled coding agents', () => {
         expect(enabledCodingAgents(choices, 'm2', { m1: ['antigravity'] }, { antigravity: true })).toEqual([]);
         expect(enabledCodingAgents(choices, 'm1', { m1: ['antigravity'] }, {})).toEqual([]);
     });
-    it('ignores a saved Gemini CLI opt-in while retaining Antigravity', () => {
-        const choices = [{ key: 'gemini' }, { key: 'antigravity' }];
-        expect(enabledCodingAgents(choices, 'm1', { m1: ['gemini', 'antigravity'] }, { gemini: true, antigravity: true })).toEqual([{ key: 'antigravity' }]);
-        expect(enabledCodingAgents(choices, 'm1', { m1: ['gemini'] }, { gemini: true })).toEqual([]);
+    it('ignores saved Gemini CLI and OpenClaw opt-ins while retaining Antigravity', () => {
+        const choices = [{ key: 'gemini' }, { key: 'openclaw' }, { key: 'antigravity' }];
+        expect(enabledCodingAgents(choices, 'm1', { m1: ['gemini', 'openclaw', 'antigravity'] }, { gemini: true, openclaw: true, antigravity: true })).toEqual([{ key: 'antigravity' }]);
+        expect(enabledCodingAgents(choices, 'm1', { m1: ['gemini', 'openclaw'] }, { gemini: true, openclaw: true })).toEqual([]);
     });
     const agents = [{ key: 'codex' }, { key: 'claude' }, { key: 'opencode' }];
     it('starts with Codex only and respects an explicitly empty selection', () => {
@@ -25,14 +25,21 @@ describe('enabled coding agents', () => {
     });
 });
 
-it('keeps legacy responses and session identity readable without offering Gemini CLI', () => {
+it('keeps legacy responses and session identity readable without offering Gemini CLI or OpenClaw', () => {
     expect(supportedCodingAgentIds).not.toContain('gemini');
-    expect(getCodingAgentCycle([{ key: 'gemini' }, { key: 'antigravity' }, { key: 'codex' }])).toEqual([{ key: 'codex' }, { key: 'antigravity' }]);
+    expect(supportedCodingAgentIds).not.toContain('openclaw');
+    expect(getCodingAgentCycle([{ key: 'gemini' }, { key: 'openclaw' }, { key: 'antigravity' }, { key: 'codex' }])).toEqual([{ key: 'codex' }, { key: 'antigravity' }]);
     expect(agentKeys).not.toContain('gemini');
+    expect(agentKeys).not.toContain('openclaw');
     expect(agentKeys).toContain('antigravity');
     expect(normalizeAgentKey('gemini')).toBe('gemini');
+    expect(normalizeAgentKey('openclaw')).toBe('openclaw');
     expect(getCodeAgentDefaults('gemini').modelMode).toBe('gemini-2.5-pro');
+    expect(getCodeAgentDefaults('openclaw').permissionMode).toBe('default');
     expect(CodingAgentsInspectResponseSchema.safeParse({
-        agents: [{ id: 'gemini', installed: true, version: '1.0', latestVersion: null, executable: '/cli/gemini', source: 'npm', reason: null }], checkedAt: 1,
+        agents: [
+            { id: 'gemini', installed: true, version: '1.0', latestVersion: null, executable: '/cli/gemini', source: 'npm', reason: null },
+            { id: 'openclaw', installed: true, version: '1.0', latestVersion: null, executable: '/cli/openclaw', source: 'npm', reason: null },
+        ], checkedAt: 1,
     }).success).toBe(true);
 });

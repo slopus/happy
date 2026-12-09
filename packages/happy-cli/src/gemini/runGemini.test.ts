@@ -212,4 +212,25 @@ describe('runGemini turn lifecycle', () => {
     ]);
     expect(events[1].id).toBe(events[0].id);
   });
+
+  it('forwards parentSessionId and passes delegationContext to Happy MCP server', async () => {
+    const { createSessionMetadata } = await import('@/utils/createSessionMetadata');
+    const { startHappyServer } = await import('@/claude/utils/startHappyServer');
+    vi.stubEnv('HAPPY_FORKED_FROM_SESSION_ID', 'parent-session-1');
+    try {
+      await runScenario('complete');
+      expect(createSessionMetadata).toHaveBeenCalledWith(expect.objectContaining({
+        flavor: 'gemini',
+        parentSessionId: 'parent-session-1',
+      }));
+      const options = vi.mocked(startHappyServer).mock.calls[0]?.[1];
+      expect(options?.currentDelegationSessionId?.()).toBe('happy-session');
+      expect(options?.delegationContext?.()).toEqual({ permissionMode: 'default' });
+      const onUserMessage = vi.mocked(session.onUserMessage).mock.calls[0]?.[0];
+      onUserMessage?.({ content: { text: 'hi' }, meta: { permissionMode: 'safe-yolo', appendSystemPrompt: 'Keep isolated' } } as any);
+      expect(options?.delegationContext?.()).toEqual({ permissionMode: 'safe-yolo', appendSystemPrompt: 'Keep isolated' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

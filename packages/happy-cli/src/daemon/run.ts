@@ -1259,9 +1259,9 @@ export async function startDaemon(): Promise<void> {
         // withCodexAccountLaunch checks the parent's account audit before spawn.
         grant: async () => (await api.createCodexSessionGrant({ machineId })).grant,
         spawn: spawnSession,
-        send: async (child, prompt, localId, permissionMode, appendSystemPrompt) => {
+        send: async (child, prompt, localId, permissionMode, appendSystemPrompt, options) => {
           const encryption = child.encryption!;
-          const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, independentTaskMessage(prompt, permissionMode, appendSystemPrompt)));
+          const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, independentTaskMessage(prompt, permissionMode, appendSystemPrompt, options)));
           await axios.post(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(child.happySessionId!)}/messages`,
             { messages: [{ localId, content }] }, { headers: { Authorization: `Bearer ${credentials.token}` }, timeout: 15000 });
         },

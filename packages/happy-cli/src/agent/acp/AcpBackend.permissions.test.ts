@@ -75,6 +75,14 @@ describe('ACP permission choices through the real connection', () => {
     expect(result.outcome).toEqual({ outcome: 'selected', optionId: 'once-id' });
   });
 
+  it('preserves native Happy start_session MCP identity through the permission RPC', async () => {
+    const result = await request({ decision: 'approved' }, options, { toolCallId: 'native-start-session', kind: 'other',
+      title: 'Run mcp_happy_start_session', rawInput: { requestId: 'req-1', title: 'Audit', prompt: 'Inspect repo' } });
+    expect(result.permissionCalls).toEqual([{ toolCallId: 'native-start-session', toolName: 'mcp_happy_start_session',
+      input: { requestId: 'req-1', title: 'Audit', prompt: 'Inspect repo' } }]);
+    expect(result.outcome).toEqual({ outcome: 'selected', optionId: 'once-id' });
+  });
+
   it('prefers an explicit tool identity over a conflicting native title', async () => {
     const result = await request({ decision: 'denied' }, options, { toolCallId: 'native-other-server', kind: 'other',
       toolName: 'mcp__other__delegate_task', title: 'Run mcp_happy_delegate_task', rawInput: {} });

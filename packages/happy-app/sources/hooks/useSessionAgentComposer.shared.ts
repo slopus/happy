@@ -28,7 +28,6 @@ import { appendPendingConversationSubmission, getConversationSubmissions, subscr
 const agents: { key: NewSessionAgentType; label: string }[] = [
     { key: 'codex', label: 'Codex' }, { key: 'claude', label: 'Claude Code' },
     { key: 'opencode', label: 'OpenCode' }, { key: 'antigravity', label: 'Antigravity' },
-    { key: 'openclaw', label: 'OpenClaw' },
 ];
 type Choice = { permissionMode?: string | null; modelMode?: string | null; effortLevel?: string | null;
     modelSelection?: DraftModeSelection; effortSelection?: DraftModeSelection; fastMode?: boolean };

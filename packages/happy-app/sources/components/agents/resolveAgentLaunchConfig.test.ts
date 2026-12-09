@@ -126,6 +126,6 @@ describe('resolveAgentLaunchConfig', () => {
     });
 });
 
-it('rejects saved Gemini CLI launchers instead of launching a different agent', () => {
-    expect(resolveAgentLaunchConfig({ agent: { ...persistedAgent, agentType: 'gemini' }, draft: {}, defaults: {} }).type).toBe('error');
+it.each(['gemini', 'openclaw'] as const)('rejects saved %s launchers instead of launching a different agent', (agentType) => {
+    expect(resolveAgentLaunchConfig({ agent: { ...persistedAgent, agentType }, draft: {}, defaults: {} }).type).toBe('error');
 });

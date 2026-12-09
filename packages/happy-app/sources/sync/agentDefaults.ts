@@ -3,8 +3,8 @@ import { supportedCodingAgentIds } from '@slopus/happy-wire';
 import { isRetiredAgentFlavor } from './retiredSessions';
 
 export const agentKeys = ['claude', ...supportedCodingAgentIds.filter(id => id !== 'claude')] as const;
-// Gemini remains a readable historical flavor, but is no longer a launch choice.
-export type AgentKey = typeof agentKeys[number] | 'gemini';
+// Gemini and OpenClaw remain readable historical flavors, but are no longer launch choices.
+export type AgentKey = typeof agentKeys[number] | 'gemini' | 'openclaw';
 
 export const AgentDefaultOverrideSchema = z.object({
     permissionMode: z.string().optional(),

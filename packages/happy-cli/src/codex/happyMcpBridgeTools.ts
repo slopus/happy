@@ -50,7 +50,7 @@ export function registerHappyBridgeTools(
 ): void {
   server.registerTool('start_session', {
     title: 'Start Independent Session',
-    description: 'Start a real independent Paws session on this machine and send its initial task. Use once per task when the user asks for separate sessions; calls may run in parallel. Include the full task context in prompt. Supply a stable requestId for retries. Children share the filesystem; use separate worktrees for concurrent edits. Include the returned <happy-session> block in your reply so the user can open the child. Retry failures with the same requestId, never create a replacement task ID automatically.',
+    description: 'Start a real independent Paws session on this machine and send its initial task. Use once per task when the user asks for separate sessions; calls may run in parallel. Omit agent to use the current session agent, or pass agent (claude, codex, gemini, opencode, antigravity) when the user explicitly requests a specific agent. Include the full task context in prompt. Supply a stable requestId for retries. Children share the filesystem; use separate worktrees for concurrent edits. Include the returned <happy-session> block in your reply so the user can open the child. Retry failures with the same requestId, never create a replacement task ID automatically.',
     inputSchema: independentTaskSchema.shape,
   }, async args => forwardHappyToolCall('start_session', args, ensureHttpClient, 'Failed to start independent session'));
 

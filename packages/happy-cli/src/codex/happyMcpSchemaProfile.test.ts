@@ -225,6 +225,21 @@ describe('AGY MCP schema profile through the real SDK', () => {
     expect(await client.callTool({ name: 'agent_roles', arguments: args })).toMatchObject({ isError: true });
     expect(forwarded).toEqual([]);
   });
+
+  it('exposes start_session cleanly under the AGY schema profile and forwards optional agent', async () => {
+    const { client, forwarded } = await connect('antigravity');
+    const tool = (await client.listTools()).tools.find(entry => entry.name === 'start_session')!;
+    expect(tool.inputSchema.properties).toMatchObject({
+      requestId: { type: 'string' },
+      title: { type: 'string' },
+      prompt: { type: 'string' },
+      agent: { type: 'string', enum: ['claude', 'codex', 'gemini', 'opencode', 'antigravity'] },
+    });
+    expect(JSON.stringify(tool.inputSchema)).not.toContain('anyOf');
+    const args = { requestId: 'agy-1', title: 'Audit', prompt: 'Inspect code', agent: 'antigravity' };
+    expect(await client.callTool({ name: 'start_session', arguments: args })).toMatchObject({ content: [{ text: 'forwarded' }] });
+    expect(forwarded).toEqual([{ name: 'start_session', arguments: args }]);
+  });
 });
 
 describe('schema profile JSON-RPC fences and lifecycle', () => {

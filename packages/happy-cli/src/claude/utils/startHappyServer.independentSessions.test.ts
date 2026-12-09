@@ -25,4 +25,22 @@ describe('independent-session MCP tool', () => {
             expect(JSON.stringify(result.content)).toContain('child');
         } finally { await client.close(); server.stop(); }
     });
+
+    it('uses currentDelegationSessionId after session swap and forwards optional target agent', async () => {
+        vi.mocked(launchIndependentDaemonSession).mockResolvedValue({ success: true, sessionId: 'child-2', title: 'AGY Task' });
+        let liveSessionId = 'initial-parent';
+        const server = await startHappyServer({ sessionId: 'initial-parent' } as ApiSessionClient, {
+            currentDelegationSessionId: () => liveSessionId,
+            delegationContext: () => ({ permissionMode: 'default' }),
+        });
+        const client = new Client({ name: 'delegation-test', version: '1' });
+        try {
+            await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
+            liveSessionId = 'swapped-parent';
+            const task = { requestId: 'task-2', title: 'AGY Task', prompt: 'Inspect sources', agent: 'antigravity' as const };
+            const result = await client.callTool({ name: 'start_session', arguments: task });
+            expect(result.isError).toBe(false);
+            expect(launchIndependentDaemonSession).toHaveBeenCalledWith('swapped-parent', task, { permissionMode: 'default' });
+        } finally { await client.close(); server.stop(); }
+    });
 });
