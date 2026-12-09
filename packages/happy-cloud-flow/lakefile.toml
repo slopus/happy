@@ -1,0 +1,11 @@
+name = "CloudFlow"
+version = "0.1.0"
+defaultTargets = ["CloudFlow", "vectors"]
+
+[[lean_lib]]
+name = "CloudFlow"
+
+# `lake exe vectors` regenerates the conformance vectors in `vectors/`.
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"
