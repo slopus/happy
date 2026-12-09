@@ -63,5 +63,5 @@
     <string name="cloud_onboarding_tools_apps">App mobili</string>
     <string name="cloud_onboarding_tools_web">Web e navigazione</string>
     <string name="cloud_onboarding_tools_growth">Crescita</string>
-    <string name="cloud_onboarding_tools_more">Altro</string>
+    <string name="cloud_onboarding_tools_more">E altri %1$d</string>
 </resources>

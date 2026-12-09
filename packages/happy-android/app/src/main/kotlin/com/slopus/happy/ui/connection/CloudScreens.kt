@@ -396,6 +396,8 @@ internal fun CloudFrame(
      * actions and fading at both. Never under the bar, which stays.
      */
     raised: Boolean = false,
+    /** With [raised], the scene, title and body scroll with [content] from the start, so the whole step scrolls; only the bar and the actions stay. */
+    scrollsHeader: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright, as iOS's do.
@@ -550,7 +552,7 @@ internal fun CloudFrame(
                 val scroll = rememberScrollState()
                 var headerHeight by remember { mutableIntStateOf(0) }
                 val room = viewport - CloudSpec.barHeight - CloudSpec.raisedLead - StartSpec.bottomPadding - RoundButtonSize.Large.height
-                val headerScrolls = with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE
+                val headerScrolls = scrollsHeader || with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE
                 val raisedHeader: @Composable (Modifier) -> Unit = { modifier ->
                     Column(
                         column.then(modifier).onSizeChanged { headerHeight = it.height },

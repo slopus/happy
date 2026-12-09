@@ -276,6 +276,7 @@ class CloudAiProvidersTest {
             "github" to "GitHub", "vercel" to "Vercel", "cloudflare" to "Cloudflare", "kubernetes" to "Kubernetes",
             "app_store" to "App Store Connect", "google_play" to "Google Play", "browser_use" to "Browser Use", "browserbase" to "Browserbase",
             "revenuecat" to "RevenueCat", "firecrawl" to "Firecrawl", "grafana" to "Grafana", "stripe" to "Stripe", "mcp" to "MCP",
+            "google_search_console" to "Google Search Console",
         )
         val logos = System.getenv("HAPPY_LOGOS_DIR")?.let(::File)
         fun plugin(id: String, name: String) = com.slopus.happy.plugins.Plugin(

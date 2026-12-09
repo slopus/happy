@@ -63,5 +63,5 @@
     <string name="cloud_onboarding_tools_apps">行動應用程式</string>
     <string name="cloud_onboarding_tools_web">網頁與瀏覽</string>
     <string name="cloud_onboarding_tools_growth">成長</string>
-    <string name="cloud_onboarding_tools_more">更多</string>
+    <string name="cloud_onboarding_tools_more">另外 %1$d 個</string>
 </resources>

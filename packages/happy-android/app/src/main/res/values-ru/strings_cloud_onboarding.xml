@@ -63,5 +63,5 @@
     <string name="cloud_onboarding_tools_apps">Мобильные приложения</string>
     <string name="cloud_onboarding_tools_web">Веб и браузер</string>
     <string name="cloud_onboarding_tools_growth">Рост</string>
-    <string name="cloud_onboarding_tools_more">Ещё</string>
+    <string name="cloud_onboarding_tools_more">И ещё %1$d</string>
 </resources>

@@ -63,5 +63,5 @@
     <string name="cloud_onboarding_tools_apps">モバイルアプリ</string>
     <string name="cloud_onboarding_tools_web">ウェブとブラウジング</string>
     <string name="cloud_onboarding_tools_growth">グロース</string>
-    <string name="cloud_onboarding_tools_more">その他</string>
+    <string name="cloud_onboarding_tools_more">ほか %1$d 件</string>
 </resources>
