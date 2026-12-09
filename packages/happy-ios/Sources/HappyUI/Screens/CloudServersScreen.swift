@@ -1852,7 +1852,7 @@ final class CloudProviderMarkView: UIView {
 ///
 /// An account with no server never sees an empty list: Create your server
 /// for its first takes the list's place (`CloudScreens.servers`). The bar's
-/// + opens Create your server (`CloudCreateViewController`) over the list; its ⋯ beside it says who is signed in, over Use another
+/// + opens that same waitlist (`CloudWaitlistViewController`) over the list; its ⋯ beside it says who is signed in, over Use another
 /// account and Get help. Scan QR code, pinned at the bottom as the first screen's is
 /// under Start, is the app's one scanner (`HappyScan`), its ⋯ taking a
 /// pasted link: an invite opens over the list (`CloudInviteViewController`),
@@ -2124,11 +2124,16 @@ final class CloudServersViewController: CloudStageViewController {
         navigationController?.pushViewController(reservation, animated: true)
     }
 
-    /// The bar's +: the account's first server says so.
+    /// The bar's +: the same waitlist an account with no server signs in
+    /// to (`CloudScreens.servers`), its handle to reserve, pushed over the
+    /// list so its X comes back here. Reserved, the server is kept on the
+    /// phone, waitlisted, as there; let in, Connecting takes its place.
     private func createServer() {
         guard joining.isEmpty, CloudScreens.isCurrent(self) else { return }
         warn(nil)
-        CloudScreens.pushTyping(CloudCreateViewController(context: context, account: account), on: navigationController)
+        let waitlist = CloudWaitlistViewController(context: context, account: account, email: CloudLastSignIn.load()?.email)
+        waitlist.makeFlow = makeFlow
+        navigationController?.pushViewController(waitlist, animated: true)
     }
 
     /// The app's scanner; its ⋯ takes a pasted link instead.
