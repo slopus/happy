@@ -168,9 +168,15 @@ extension Strings {
         static func pluginsBody(github: Bool) -> String {
             github ? "Start with GitHub, so agents can work in your team’s code." : "Plugins let agents work in the tools your team already uses."
         }
-        /// Under the other tools' icons: shown on a phone, connected later.
-        static func pluginsMore(_ names: [String]) -> String {
-            names.isEmpty ? "" : "\(names.prefix(3).joined(separator: ", ")) and more: connect them anytime from Plugins."
+        /// Over the other tools: who sets them up best.
+        static let pluginsMore = "Your Chief of Staff is best at setting these up: just ask it once you’re in. Or tap one to do it now."
+        /// A group of the other tools, over its pill.
+        static func toolGroup(_ group: OnboardingGate.Plugins.Group) -> String {
+            switch group {
+            case .ship: "Ship"
+            case .apps: "Apps and growth"
+            case .more: "And many more"
+            }
         }
         static let setUp = "Set Up"
         static let connected = "Connected"

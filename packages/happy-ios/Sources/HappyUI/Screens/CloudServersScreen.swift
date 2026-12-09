@@ -1100,6 +1100,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// actions stay in place around it (`CloudStageLayout`): a list that
     /// can be long. Set before the view loads.
     var pinsActions = false
+    /// With `pinsActions` and a raised header, the art, title and line
+    /// scroll with the content from the start: the whole step scrolls,
+    /// only the bar and the actions stay. Set before the view loads.
+    var scrollsHeader = false
     /// The art right under the bar, the title and line after it, and what
     /// the step holds right under them (`CloudStageLayout`'s `raised`):
     /// onboarding's steps. What scrolls up fades before it reaches the bar.
@@ -1429,6 +1433,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             artHeld: keyboardDrop == nil ? nil : restingArtShown,
             letterArt: letterAnchors?.art,
             letterTitle: letterAnchors?.title,
+            scrollsHeader: scrollsHeader,
             actions: actions
         )
         if keyboardDrop == nil { restingArtShown = layout.artShown }
@@ -2713,6 +2718,10 @@ final class CloudServerRow: UIView {
     var compactButton = false {
         didSet { setNeedsLayout() }
     }
+    /// The picture's side, `CloudServerRowLayout.Metrics.picture` unless a list wants its own (the plugins step's larger logos).
+    var pictureSide = CloudServerRowLayout.Metrics.picture {
+        didSet { setNeedsLayout() }
+    }
 
     init(action: String = Strings.CloudConnect.join, done: String = Strings.CloudConnect.joined) {
         join = RoundButton(title: action, size: .small)
@@ -2797,15 +2806,15 @@ final class CloudServerRow: UIView {
         let minButton = compactButton || state == .opens || state == .opening ? 0 : CloudServerRowLayout.Metrics.buttonWidth
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
         var layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines,
-                                          titleHeight: lines.title, subtitleHeight: lines.subtitle)
+                                          titleHeight: lines.title, subtitleHeight: lines.subtitle, picture: pictureSide)
         // No subtitle: the name alone, centred. A shorter subtitle than its room: the name and it stay together, centred.
         if subtitle.string.isEmpty {
             layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines, usedLines: 0,
-                                          titleHeight: lines.title, subtitleHeight: lines.subtitle)
+                                          titleHeight: lines.title, subtitleHeight: lines.subtitle, picture: pictureSide)
         } else if subtitleLines > 1 {
             let used = Int(ceil(subtitle.sizeThatFits(CGSize(width: layout.subtitle.width, height: .greatestFiniteMagnitude)).height / lines.subtitle - 0.25))
             layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines, usedLines: max(1, used),
-                                          titleHeight: lines.title, subtitleHeight: lines.subtitle)
+                                          titleHeight: lines.title, subtitleHeight: lines.subtitle, picture: pictureSide)
         }
         glass.setLayoutFrame(bounds)
         picture.setLayoutFrame(layout.picture)

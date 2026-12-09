@@ -64,10 +64,11 @@ object PluginsSpec {
 /**
  * A plugin's picture over its ThumbHash, a rounded square, or the plugin
  * glyph on its orange tile where it has none (desktop's `PluginMark`).
+ * A logo shows at full strength as soon as it is read, never dissolving in.
  */
 @Composable
 internal fun PluginMark(image: PluginImage?, size: Dp, radius: Dp = size * 0.25f) {
-    if (image != null) AgentPicture(image.path, image.thumbhash, size, radius) else TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange, size)
+    if (image != null) AgentPicture(image.path, image.thumbhash, size, radius, fades = false) else TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange, size)
 }
 
 /** How one installation is named to people: the plugin's name, with its label when it has one. */

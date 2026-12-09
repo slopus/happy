@@ -152,10 +152,12 @@ fun RemoteImage(
     onState: (RemoteImageState) -> Unit = {},
     /** What was decoded, once it shows: an animated cover's drawable, to pause. */
     onImage: (Image) -> Unit = {},
+    /** False: the picture shows at once rather than dissolving in (a plugin's logo). */
+    fades: Boolean = true,
 ) {
     val context = LocalContext.current
     val loader = rememberImageLoader()
-    val still = rememberReduceMotion()
+    val still = rememberReduceMotion() || !fades
     val request = remember(model, cacheKey, context, still, decoder) {
         ImageRequest.Builder(context)
             .data(model)

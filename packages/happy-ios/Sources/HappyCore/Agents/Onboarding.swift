@@ -188,11 +188,31 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
             }
         }
 
-        /// The other tools the team can connect later, from Plugins: the
-        /// catalog's integrations not in `rows`, as a promise.
-        public func more(_ catalog: PluginCatalog?) -> [HappyCore.Plugin] {
+        /// The groups the other tools are shown in on a phone (Android's
+        /// `TOOL_JOBS`), each with the plugins it lists in order.
+        public enum Group: Equatable, Sendable { case ship, apps, more }
+        static let groups: [(Group, [String])] = [
+            (.ship, ["vercel", "cloudflare", "kubernetes", "grafana"]),
+            (.apps, ["app_store", "google_play", "revenuecat", "stripe"]),
+        ]
+        /// What "And many more" shows first; any other follows in the catalog's order.
+        static let moreFirst = ["browser_use", "browserbase", "firecrawl", "google_search_console", "mcp"]
+        /// At most this many logos a group: one line of them. Plugins lists every one.
+        public static let perGroup = 4
+
+        /// The other tools the team can connect, by group, then those no
+        /// group claims as "And many more": the catalog's integrations not
+        /// in `rows`, at most `perGroup` a group, never an empty one.
+        public func sections(_ catalog: PluginCatalog?) -> [(group: Group, plugins: [HappyCore.Plugin])] {
             let shown = Set(rows(catalog).map(\.id))
-            return (catalog?.integrations ?? []).filter { !shown.contains($0.id) }
+            let offered = (catalog?.integrations ?? []).filter { !shown.contains($0.id) }
+            let claimed = Set(Self.groups.flatMap(\.1))
+            let rank = { (id: String) in Self.moreFirst.firstIndex(of: id) ?? Self.moreFirst.count }
+            let rest = offered.enumerated().filter { !claimed.contains($0.element.id) }
+                .sorted { (rank($0.element.id), $0.offset) < (rank($1.element.id), $1.offset) }.map(\.element)
+            let all = Self.groups.map { group, ids in (group: group, plugins: ids.compactMap { id in offered.first { $0.id == id } }) }
+                + [(group: Group.more, plugins: rest)]
+            return all.filter { !$0.plugins.isEmpty }.map { (group: $0.group, plugins: Array($0.plugins.prefix(Self.perGroup))) }
         }
 
         static let github = "github"

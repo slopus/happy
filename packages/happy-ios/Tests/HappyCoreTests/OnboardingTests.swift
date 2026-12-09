@@ -168,7 +168,8 @@ final class OnboardingTests: XCTestCase {
 
         let open = OnboardingGate.Plugins(plugins: [.init(id: "linear", name: "Linear", required: false, active: false)])
         XCTAssertEqual(open.rows(catalog).map(\.id), ["github"], "nothing needed: GitHub alone is set up here")
-        XCTAssertEqual(open.more(catalog).map(\.id), ["linear"], "the other integrations are only shown")
+        XCTAssertEqual(open.sections(catalog).map(\.group), [.more], "the other integrations, by group")
+        XCTAssertEqual(open.sections(catalog).flatMap { $0.plugins.map(\.id) }, ["linear"])
 
         await server.answer("GET /v0/plugins/installations", 403, #"{"error":"forbidden","code":"forbidden"}"#)
         let unread = gate.rows(try await AgentClient(transport: server, token: "t").pluginCatalog())

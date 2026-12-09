@@ -10,8 +10,11 @@ import UIKit
 /// web (GitHub's App) goes straight to that page in the in-app browser:
 /// installed where needed, no plugin page between, and the page goes once
 /// the installation is active, back on this step. Any other opens the
-/// plugin's own page on the flow (`PluginScreens.open`). Every other tool is only shown, as icons under the rows:
-/// setting them up is for a computer, or Plugins later. A change to what
+/// plugin's own page on the flow (`PluginScreens.open`). Every other tool
+/// follows by group (`OnboardingGate.Plugins.sections`), a pill of logos
+/// each, under a line saying the Chief of Staff is best at setting them
+/// up; any can be tapped into as Set Up is. The whole step scrolls
+/// (`scrollsHeader`); only the bar and Continue stay. A change to what
 /// is connected reads onboarding again. Continue, once nothing needed is
 /// left, moves on: skipping the gate while it is optional and still open.
 final class OnboardingPluginsViewController: CloudStageViewController, OnboardingStepScreen {
@@ -20,10 +23,11 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var watch: Watch?
     private var rows: [String: CloudServerRow] = [:]
     private var order: [String] = []
-    /// The other tools, shown and not set up here.
-    private var icons: [UIImageView] = []
-    private var iconOrder: [String] = []
-    private let caption = CloudStageViewController.bodyLabel("")
+    /// The other tools by group: each group's name over its pill.
+    private var sectionTitles: [StyledLabel] = []
+    private var pills: [OnboardingToolPill] = []
+    private var sectionOrder: [[String]] = []
+    private let caption = CloudStageViewController.bodyLabel(Strings.CloudOnboarding.pluginsMore)
     private let optional: Bool
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var pictures: [String: UIImage] = [:]
@@ -49,6 +53,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
                    primary: Strings.CloudOnboarding.tryAgain, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         pinsActions = true
         raisesHeader = true
+        scrollsHeader = true
         keepsActionRoom = false
     }
 
@@ -143,8 +148,10 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
                 let row = CloudServerRow(action: Strings.CloudOnboarding.setUp, done: Strings.CloudOnboarding.connected)
                 row.subtitleLines = 2
                 row.compactButton = true
-                row.picture.layer.cornerRadius = 12
+                row.pictureSide = Self.rowPicture
+                row.picture.layer.cornerRadius = 14
                 row.picture.layer.cornerCurve = .continuous
+                Self.edge(row.picture)
                 row.join.accessibilityIdentifier = "onboarding-plugin-\(id)"
                 row.join.onTap = { [weak self] in self?.open(id) }
                 content.addSubview(row)
@@ -162,22 +169,30 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             row.state = plugin.active ? .joined : .join
             row.picture.image = picture(offered?.image ?? catalog?.installations(of: plugin.id).first?.image)
         }
-        let more = Array(gate.more(catalog).prefix(Self.iconLimit))
-        if more.map(\.id) != iconOrder {
-            icons.forEach { $0.removeFromSuperview() }
-            iconOrder = more.map(\.id)
-            icons = more.map { _ in
-                let icon = UIImageView()
-                icon.clipsToBounds = true
-                icon.layer.cornerRadius = 9
-                icon.layer.cornerCurve = .continuous
-                icon.isAccessibilityElement = false
-                content.addSubview(icon)
-                return icon
+        let sections = gate.sections(catalog)
+        if sections.map({ $0.plugins.map(\.id) }) != sectionOrder {
+            (sectionTitles as [UIView] + pills as [UIView]).forEach { $0.removeFromSuperview() }
+            sectionOrder = sections.map { $0.plugins.map(\.id) }
+            sectionTitles = sections.map { section in
+                let title = StyledLabel(style: TextStyle(.semiBold, size: 13, lineHeight: 18, maxScale: CloudStageLayout.Metrics.pillTextMaxScale),
+                                        color: Palette.startTextSecondary, lines: 1)
+                title.string = Strings.CloudOnboarding.toolGroup(section.group)
+                title.accessibilityTraits = .header
+                content.addSubview(title)
+                return title
             }
-            caption.string = Strings.CloudOnboarding.pluginsMore(more.map(\.name))
+            pills = sections.map { section in
+                let pill = OnboardingToolPill(names: section.plugins.map(\.name))
+                pill.onTap = { [weak self] index in self?.open(section.plugins[index].id) }
+                content.addSubview(pill)
+                return pill
+            }
         }
-        for (icon, plugin) in zip(icons, more) { icon.image = picture(plugin.image) }
+        for (pill, section) in zip(pills, sections) {
+            for (index, plugin) in section.plugins.enumerated() {
+                pill.logos[index].image = picture(plugin.image ?? catalog?.installations(of: plugin.id).first?.image)
+            }
+        }
         relayout()
     }
 
@@ -235,8 +250,14 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         return ThumbHashImages.image(image.thumbhash) ?? Self.glyph
     }
 
-    /// Enough icons for the promise; Plugins lists every one.
-    private static let iconLimit = 12
+    /// The GitHub card's logo, larger than a server row's picture.
+    static let rowPicture: CGFloat = 56
+
+    /// A logo's faint edge, so a white one stands apart from the white pill.
+    static func edge(_ view: UIView) {
+        view.layer.borderWidth = 1
+        view.layer.borderColor = UIColor(Palette.startText).withAlphaComponent(0.1).cgColor
+    }
 
     private static let glyph: UIImage? = {
         let side = CloudServerRowLayout.Metrics.picture
@@ -252,17 +273,18 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     func say(_ problem: String?) { warn(problem) }
 
-    /// Rows, the other tools' icons and what they promise, and the initial
-    /// spinner scroll under the title while Continue stays put
-    /// (`pinsActions`).
+    /// Rows, what the Chief of Staff is for, each group's name over its
+    /// pill, and the initial spinner, all scrolling with the header while
+    /// Continue stays put (`pinsActions`, `scrollsHeader`).
     private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
         let rowItems = order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(subtitleLines: 2), gap: 12) }
-        let strip = CloudIconStripLayout.frames(count: icons.count, width: width).height
-        return rowItems + [
-            .init(height: strip, gap: 28),
-            .init(height: caption.string.isEmpty ? 0 : caption.measurable.height(fitting: width), gap: 12),
-            .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
-        ]
+        let shown = !pills.isEmpty
+        var items = rowItems + [.init(height: shown ? caption.measurable.height(fitting: width - 16) : 0, gap: 24)]
+        for title in sectionTitles {
+            items.append(.init(height: title.lineHeight, gap: 16))
+            items.append(.init(height: OnboardingToolPillLayout.Metrics.height, gap: 6))
+        }
+        return items + [.init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true)]
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -271,12 +293,72 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         let width = content.bounds.width
         let frames = CloudColumnLayout.stack(items(width: width), width: width).frames
         for (index, id) in order.enumerated() { rows[id]?.setLayoutFrame(frames[index]) }
-        let strip = CloudIconStripLayout.frames(count: icons.count, width: width, origin: frames[order.count].origin).frames
-        for (icon, frame) in zip(icons, strip) { icon.setLayoutFrame(frame) }
-        caption.setLayoutFrame(frames[order.count + 1])
+        caption.isHidden = pills.isEmpty
+        caption.setLayoutFrame(frames[order.count].insetBy(dx: 8, dy: 0))
+        for (index, title) in sectionTitles.enumerated() {
+            title.setLayoutFrame(frames[order.count + 1 + index * 2].insetBy(dx: CloudServerRowLayout.Metrics.padding, dy: 0))
+            pills[index].setLayoutFrame(frames[order.count + 2 + index * 2])
+        }
         spinner.setLayoutFrame(frames[frames.count - 1])
     }
 }
+/// One group of the other tools: glass as the GitHub card's, its tools
+/// spread across it (`OnboardingToolPillLayout`), each a logo with a faint
+/// edge over its name, cut short; a tap on one opens it.
+final class OnboardingToolPill: UIView {
+    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    let logos: [UIImageView]
+    private let names: [StyledLabel]
+    private let targets: [UIControl]
+    var onTap: ((Int) -> Void)?
+
+    init(names: [String]) {
+        logos = names.map { _ in UIImageView() }
+        self.names = names.map { name in
+            let label = StyledLabel(style: TextStyle(.regular, size: 12, lineHeight: 16, maxScale: CloudStageLayout.Metrics.pillTextMaxScale),
+                                    color: Palette.startText, lines: 1)
+            label.string = name
+            label.alignment = .center
+            label.lineBreakMode = .byTruncatingTail
+            return label
+        }
+        targets = names.map { _ in UIControl() }
+        super.init(frame: .zero)
+        glass.clipsToBounds = true
+        glass.layer.cornerRadius = 22
+        glass.layer.cornerCurve = .continuous
+        glass.isUserInteractionEnabled = false
+        addSubview(glass)
+        for (index, name) in names.enumerated() {
+            let logo = logos[index]
+            logo.contentMode = .scaleAspectFill
+            logo.clipsToBounds = true
+            logo.layer.cornerRadius = OnboardingToolPillLayout.Metrics.logoRadius
+            logo.layer.cornerCurve = .continuous
+            OnboardingPluginsViewController.edge(logo)
+            let target = targets[index]
+            target.isAccessibilityElement = true
+            target.accessibilityLabel = name
+            target.accessibilityTraits = .button
+            target.accessibilityIdentifier = "onboarding-tool-\(index)"
+            target.addAction(UIAction { [weak self] _ in self?.onTap?(index) }, for: .touchUpInside)
+            for view in [logo, self.names[index], target] as [UIView] { addSubview(view) }
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        glass.setLayoutFrame(bounds)
+        for (index, tile) in OnboardingToolPillLayout(count: logos.count, width: bounds.width).tiles.enumerated() {
+            logos[index].setLayoutFrame(tile.logo)
+            names[index].setLayoutFrame(tile.name)
+            targets[index].setLayoutFrame(tile.frame)
+        }
+    }
+}
+
 extension OnboardingPluginsViewController: @MainActor SFSafariViewControllerDelegate {
     /// Closed by hand: the list is read again, and says what came of it.
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {

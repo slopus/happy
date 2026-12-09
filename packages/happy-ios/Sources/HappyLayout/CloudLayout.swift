@@ -216,8 +216,9 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// With `pinsActions`, where the scrolled list starts to fade out under
     /// the line over it; zero without.
     public var listTop: CGFloat
-    /// A raised list too short under its header: the art, title and line
-    /// scroll with it, fading out under the bar (`listTop` is the bar's foot).
+    /// A raised list too short under its header, or one whose step asks
+    /// (`scrollsHeader`): the art, title and line scroll with it, fading out
+    /// under the bar (`listTop` is the bar's foot).
     public var headerScrolls = false
 
     /// The column's width in a window this size: what the step's own parts
@@ -258,7 +259,7 @@ public struct CloudStageLayout: Equatable, Sendable {
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
                 titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil,
-                letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, actions: [Action]) {
+                letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, scrollsHeader: Bool = false, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -339,7 +340,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         if letter, !pinsActions, let first = frames.first {
             self.content.size.height = max(contentHeight, first.minY - M.actionsGap - self.content.minY)
         }
-        if raised, pinsActions, (frames.first?.minY ?? bottom) - M.actionsGap - self.content.minY < M.raisedListRoom {
+        if raised, pinsActions, scrollsHeader || (frames.first?.minY ?? bottom) - M.actionsGap - self.content.minY < M.raisedListRoom {
             headerScrolls = true
             listTop = safeArea.top
         }
@@ -400,31 +401,38 @@ public enum CloudColumnLayout {
     }
 }
 
-/// A wrapped strip of tool icons (the plugins step's "and more"): rows
-/// of `side` squares `gap` apart, each row centred, as many to a row as
-/// fit the width, from `origin`.
-public enum CloudIconStripLayout {
+/// One group of the plugins step's other tools: a pill as wide as the
+/// column, its tools spread evenly across it, each a logo over its name.
+public struct OnboardingToolPillLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let side: CGFloat = 36
-        public static let gap: CGFloat = 12
+        public static let padding: CGFloat = 8
+        public static let tilePadding: CGFloat = 8
+        public static let logo: CGFloat = 52
+        public static let logoRadius: CGFloat = 13
+        public static let nameGap: CGFloat = 6
+        public static let nameHeight: CGFloat = 16
+        public static let height = (padding + tilePadding) * 2 + logo + nameGap + nameHeight
     }
 
-    public static func frames(count: Int, width: CGFloat, origin: CGPoint = .zero, side: CGFloat = Metrics.side,
-                              gap: CGFloat = Metrics.gap) -> (frames: [CGRect], height: CGFloat) {
-        guard count > 0, width > 0 else { return ([], 0) }
-        let perRow = max(1, Int((width + gap) / (side + gap)))
-        var frames: [CGRect] = []
-        var y: CGFloat = 0
-        var start = 0
-        while start < count {
-            let inRow = min(perRow, count - start)
-            let rowWidth = CGFloat(inRow) * side + CGFloat(inRow - 1) * gap
-            let x = ((width - rowWidth) / 2).rounded(.down)
-            for index in 0..<inRow { frames.append(CGRect(x: origin.x + x + CGFloat(index) * (side + gap), y: origin.y + y, width: side, height: side)) }
-            start += inRow
-            y += side + (start < count ? gap : 0)
+    public struct Tile: Equatable, Sendable {
+        /// The whole tile, what a tap lands on.
+        public var frame: CGRect
+        public var logo: CGRect
+        public var name: CGRect
+    }
+
+    public var tiles: [Tile]
+
+    public init(count: Int, width: CGFloat) {
+        typealias M = Metrics
+        guard count > 0 else { tiles = []; return }
+        let tileWidth = ((width - M.padding * 2) / CGFloat(count)).rounded(.down)
+        tiles = (0..<count).map { index in
+            let frame = CGRect(x: M.padding + CGFloat(index) * tileWidth, y: M.padding, width: tileWidth, height: M.height - M.padding * 2)
+            let logo = CGRect(x: frame.minX + ((tileWidth - M.logo) / 2).rounded(.down), y: frame.minY + M.tilePadding, width: M.logo, height: M.logo)
+            let name = CGRect(x: frame.minX + 4, y: logo.maxY + M.nameGap, width: tileWidth - 8, height: M.nameHeight)
+            return Tile(frame: frame, logo: logo, name: name)
         }
-        return (frames, y)
     }
 }
 
@@ -462,11 +470,11 @@ public struct CloudServerRowLayout: Equatable, Sendable {
     /// name and the `usedLines` its subtitle fills are centred down it
     /// (none: the name alone, centred).
     public init(width: CGFloat, button buttonSize: CGSize, minButton: CGFloat = Metrics.buttonWidth, subtitleLines: Int = 1, usedLines: Int? = nil,
-                titleHeight: CGFloat = Metrics.titleHeight, subtitleHeight: CGFloat = Metrics.subtitleHeight) {
+                titleHeight: CGFloat = Metrics.titleHeight, subtitleHeight: CGFloat = Metrics.subtitleHeight, picture side: CGFloat = Metrics.picture) {
         typealias M = Metrics
         let lines = usedLines == 0 ? 0 : CGFloat(min(max(1, usedLines ?? subtitleLines), max(1, subtitleLines)))
         let height = Self.height(subtitleLines: subtitleLines, titleHeight: titleHeight, subtitleHeight: subtitleHeight)
-        picture = CGRect(x: M.padding, y: (height - M.picture) / 2, width: M.picture, height: M.picture)
+        picture = CGRect(x: M.padding, y: (height - side) / 2, width: side, height: side)
         let buttonWidth = max(minButton, buttonSize.width)
         button = CGRect(x: width - M.padding - buttonWidth, y: (height - buttonSize.height) / 2, width: buttonWidth, height: buttonSize.height)
         let textX = picture.maxX + M.gap

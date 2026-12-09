@@ -519,15 +519,16 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(short.status, long.status)
     }
 
-    func testTheToolIconsWrapIntoCentredRows() {
-        let strip = CloudIconStripLayout.frames(count: 6, width: 200)
-        XCTAssertEqual(strip.frames.map(\.origin), [
-            CGPoint(x: 10, y: 0), CGPoint(x: 58, y: 0), CGPoint(x: 106, y: 0), CGPoint(x: 154, y: 0),
-            CGPoint(x: 58, y: 48), CGPoint(x: 106, y: 48),
+    func testAToolPillSpreadsItsToolsAcrossTheColumn() {
+        let four = OnboardingToolPillLayout(count: 4, width: 344)
+        XCTAssertEqual(four.tiles.map(\.frame), [
+            CGRect(x: 8, y: 8, width: 82, height: 90), CGRect(x: 90, y: 8, width: 82, height: 90),
+            CGRect(x: 172, y: 8, width: 82, height: 90), CGRect(x: 254, y: 8, width: 82, height: 90),
         ])
-        XCTAssertEqual(strip.frames.map(\.size), Array(repeating: CGSize(width: 36, height: 36), count: 6))
-        XCTAssertEqual(strip.height, 84)
-        XCTAssertEqual(CloudIconStripLayout.frames(count: 1, width: 200, origin: CGPoint(x: 0, y: 100)).frames, [CGRect(x: 82, y: 100, width: 36, height: 36)])
-        XCTAssertEqual(CloudIconStripLayout.frames(count: 0, width: 200).height, 0)
+        XCTAssertEqual(four.tiles[0].logo, CGRect(x: 23, y: 16, width: 52, height: 52))
+        XCTAssertEqual(four.tiles[0].name, CGRect(x: 12, y: 74, width: 74, height: 16))
+        XCTAssertEqual(OnboardingToolPillLayout.Metrics.height, 106)
+        XCTAssertEqual(OnboardingToolPillLayout(count: 2, width: 344).tiles.map(\.logo.minX), [64, 228])
+        XCTAssertEqual(OnboardingToolPillLayout(count: 0, width: 344).tiles, [])
     }
 }
