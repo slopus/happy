@@ -23,33 +23,21 @@ public struct References: Equatable, Sendable {
         case missing
     }
 
-    /// An HTML artifact whose latest version asks to be shown inline at its
-    /// full height (`display` `inline_expanded`): the version and entry the
-    /// conversation's web view loads, and the colour behind it, if any.
-    public struct Page: Equatable, Sendable {
-        public var version: Int
-        public var entry: String
-        public var background: String?
+    /// The picture an artifact's card shows across its top: its latest
+    /// version's cover, else its picture or recording's still (or, for an
+    /// image, the picture itself), else the artifact's own picture. Served
+    /// at `path`; `width` by `height` pixels, 0 when unknown.
+    public struct Preview: Equatable, Sendable {
+        public var path: String
+        public var width: Double
+        public var height: Double
+        public var thumbhash: String?
 
-        public init(version: Int, entry: String, background: String? = nil) {
-            self.version = version
-            self.entry = entry
-            self.background = background
-        }
-    }
-
-    /// A `gen_ui` artifact a conversation draws inline: its latest
-    /// version, the render document its daemon compiled, and the agent
-    /// that made the version (`ArtifactVersion.origin`), if read.
-    public struct GenUI: Equatable, Sendable {
-        public var version: Int
-        public var document: GenUIRenderDocument
-        public var origin: String?
-
-        public init(version: Int, document: GenUIRenderDocument, origin: String? = nil) {
-            self.version = version
-            self.document = document
-            self.origin = origin
+        public init(path: String, width: Double = 0, height: Double = 0, thumbhash: String? = nil) {
+            self.path = path
+            self.width = width
+            self.height = height
+            self.thumbhash = thumbhash
         }
     }
 
@@ -72,14 +60,12 @@ public struct References: Equatable, Sendable {
     public var agents: [String: Entity] = [:]
     public var workspaces: [String: Entity] = [:]
     public var artifacts: [String: Artifact] = [:]
-    /// The artifacts read so far that want to be shown inline, by ID.
-    public var pages: [String: Page] = [:]
+    /// The artifacts read so far that have a picture for their card, by ID.
+    public var previews: [String: Preview] = [:]
     /// The artifacts read so far whose latest version is an app
     /// (`ArtifactPageMode`), by ID: that version. An app is never run in
     /// the conversation; its card opens it full screen.
     public var apps: [String: Int] = [:]
-    /// The `gen_ui` artifacts read so far that a conversation draws, by ID.
-    public var genUI: [String: GenUI] = [:]
     /// What the server runs of their actions.
     public var genUIServed = GenUIServed()
     /// The conversation's own subagents, by ID, as titled ("" untitled):
@@ -145,19 +131,26 @@ public struct References: Equatable, Sendable {
         return .active(title: title, type: object["type"]?.stringValue ?? "", latestVersion: Int(object["latestVersion"]?.numberValue ?? 1))
     }
 
-    /// An artifact object as a page the conversation shows inline: an active
-    /// HTML artifact of files (not a live URL) whose latest version asks for
-    /// `inline_expanded`. Nil for anything else, which stays a card.
-    public static func page(_ object: JSONValue) -> Page? {
-        guard object["status"]?.stringValue != "deleted", object["type"]?.stringValue == "html",
-              object["display"]?.stringValue == "inline_expanded",
-              object["live"] == nil || object["live"] == .null,
-              let entry = object["entry"]?["path"]?.stringValue, let version = object["latestVersion"]?.numberValue else { return nil }
-        // `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, and nothing else.
-        let background = object["background"]?.stringValue.flatMap { value in
-            value.range(of: "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil ? value.lowercased() : nil
+    /// An artifact object's picture for its card, if it has one.
+    public static func preview(_ object: JSONValue) -> Preview? {
+        guard let artifact = ArtifactSummary(json: object), !artifact.deleted else { return nil }
+        if let cover = artifact.cover, let path = artifact.coverPath {
+            if let still = artifact.coverPreviewPath, let size = cover.preview {
+                return Preview(path: still, width: size.width, height: size.height, thumbhash: cover.thumbhash)
+            }
+            return Preview(path: path, width: cover.width, height: cover.height, thumbhash: cover.thumbhash)
         }
-        return Page(version: Int(version), entry: entry, background: background)
+        if let path = artifact.entryPreviewPath, let entry = artifact.entry, let size = entry.preview {
+            return Preview(path: path, width: size.width, height: size.height, thumbhash: entry.thumbhash)
+        }
+        if artifact.type == "image", !artifact.live, let entry = artifact.entry, entry.mimeType.hasPrefix("image/") {
+            let path = ArtifactSummary.served(id: artifact.id, version: artifact.latestVersion, route: "files", file: entry.path)
+            return Preview(path: path, thumbhash: entry.thumbhash)
+        }
+        if let path = artifact.imagePath {
+            return Preview(path: path, thumbhash: artifact.imageThumbhash)
+        }
+        return nil
     }
 
     /// An artifact object's latest page, whose start says whether it is an
@@ -167,16 +160,6 @@ public struct References: Equatable, Sendable {
               object["live"] == nil || object["live"] == .null,
               let path = object["entry"]?["path"]?.stringValue, let version = object["latestVersion"]?.numberValue else { return nil }
         return (Int(version), path)
-    }
-
-    /// The latest version of an active `gen_ui` artifact a conversation
-    /// draws: any whose `display` is not `inline_compact` or `side`, as
-    /// desktop starts it. Nil for anything else, which stays a card.
-    public static func genUIVersion(_ object: JSONValue) -> Int? {
-        guard object["status"]?.stringValue != "deleted", object["type"]?.stringValue == "gen_ui",
-              !["inline_compact", "side"].contains(object["display"]?.stringValue ?? ""),
-              let version = object["latestVersion"]?.numberValue else { return nil }
-        return Int(version)
     }
 
     /// Whether `artifact`, as a message shows it, opens as an app.

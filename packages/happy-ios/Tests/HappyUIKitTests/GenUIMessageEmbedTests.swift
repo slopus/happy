@@ -69,18 +69,16 @@ final class GenUIMessageEmbedTests: XCTestCase {
             view.apply(plan)
             let block = try XCTUnwrap(view.subviews.compactMap { $0 as? GenUIBlockView }.first)
             XCTAssertEqual(block.frame, frame)
-            XCTAssertNil(block.conversationVersion)
             XCTAssertEqual(block.accessibilityIdentifier, "chat-gen-ui-message")
         }
     }
 }
 
 @MainActor
-private final class MessageHost: UIViewController, PageHosting, GenUIMessageActing {
-    let pageClient = AgentClient(transport: MessageOffline(), token: "test")
+private final class MessageHost: UIViewController, GenUIMessageActing {
+    let genUIClient = AgentClient(transport: MessageOffline(), token: "test")
     var actions: [GenUIAction] = []
     var origins: [String] = []
-    func page(_ artifactId: String, measured height: CGFloat) { XCTFail("unexpected artifact") }
     func genUIMessage(run action: GenUIAction, agentId: String) { actions.append(action); origins.append(agentId) }
 }
 

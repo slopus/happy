@@ -46,9 +46,9 @@ final class ChatPlanView: UIView {
     var onChunksPlaced: (() -> Void)?
     /// A chunk of a tall plan: touches go through it to the row's other chunks.
     private var passesTouches = false
-    /// The pictures, recordings, pages and Gen UI the plan shows now.
+    /// The pictures, recordings and Gen UI the plan shows now.
     var mediaViews: [UIView] {
-        (media as [UIView] + pages as [UIView] + genUIs as [UIView]).filter { !$0.isHidden }
+        (media as [UIView] + genUIs as [UIView]).filter { !$0.isHidden }
             + chunkViews.keys.sorted().flatMap { chunkViews[$0]?.mediaViews ?? [] }
     }
     private var boxes: [ChatBoxView] = []
@@ -69,11 +69,11 @@ final class ChatPlanView: UIView {
     private var mermaids: [ChatMermaidView] = []
     private var media: [ChatMediaView] = []
     private var fileStatuses: [ChatFileStatusView] = []
-    private var pages: [InlinePageView] = []
     private var genUIs: [GenUIBlockView] = []
     private var deliveries: [ChatDeliveryView] = []
     private var toolLines: [ChatToolLineView] = []
     private var faces: [ChatFaceView] = []
+    private var covers: [ChatCoverView] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -175,11 +175,11 @@ final class ChatPlanView: UIView {
         var mermaidIndex = 0
         var mediaIndex = 0
         var fileStatusIndex = 0
-        var pageIndex = 0
         var genUIIndex = 0
         var deliveryIndex = 0
         var toolLineIndex = 0
         var faceIndex = 0
+        var coverIndex = 0
         var order: [UIView] = []
         for item in items {
             switch item {
@@ -307,16 +307,6 @@ final class ChatPlanView: UIView {
                 view.setLayoutFrame(frame)
                 view.apply(status)
                 order.append(view)
-            case .embed(.page(let page), let frame):
-                let view = take(&pages, &pageIndex) { InlinePageView() }
-                view.setLayoutFrame(frame)
-                view.apply(page)
-                order.append(view)
-            case .embed(.genUI(let embed), let frame):
-                let view = take(&genUIs, &genUIIndex) { GenUIBlockView() }
-                view.setLayoutFrame(frame)
-                view.apply(embed)
-                order.append(view)
             case .embed(.genUIMessage(let embed), let frame):
                 let view = take(&genUIs, &genUIIndex) { GenUIBlockView() }
                 view.setLayoutFrame(frame)
@@ -336,6 +326,11 @@ final class ChatPlanView: UIView {
                 let view = take(&faces, &faceIndex) { ChatFaceView() }
                 view.setLayoutFrame(frame)
                 view.apply(face)
+                order.append(view)
+            case .cover(let cover, let frame):
+                let view = take(&covers, &coverIndex) { ChatCoverView() }
+                view.setLayoutFrame(frame)
+                view.apply(cover)
                 order.append(view)
             }
         }
@@ -392,10 +387,6 @@ final class ChatPlanView: UIView {
             view.apply(nil)
             view.isHidden = true
         }
-        for view in pages[pageIndex...] {
-            view.apply(nil)
-            view.isHidden = true
-        }
         for view in genUIs[genUIIndex...] { view.isHidden = true }
         for view in deliveries[deliveryIndex...] {
             view.apply(nil)
@@ -406,6 +397,10 @@ final class ChatPlanView: UIView {
             view.isHidden = true
         }
         for view in faces[faceIndex...] {
+            view.apply(nil)
+            view.isHidden = true
+        }
+        for view in covers[coverIndex...] {
             view.apply(nil)
             view.isHidden = true
         }
@@ -488,7 +483,7 @@ extension ChatDrawItem {
         case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _),
              .diff(_, let frame, _, _, _, _), .diffHeader(_, _, let frame), .scroller(_, let frame, _, _), .attachment(_, let frame),
              .webImage(_, let frame, _), .mermaid(_, let frame), .media(_, let frame), .fileStatus(_, let frame), .embed(_, let frame), .delivery(_, let frame), .toolLine(_, let frame),
-             .face(_, let frame): frame
+             .face(_, let frame), .cover(_, let frame): frame
         }
     }
 }

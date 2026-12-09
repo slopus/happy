@@ -441,8 +441,9 @@ public struct MessageLayout: Equatable, Sendable {
         case tree([MediaTreeLayout.Box])
         /// A document, file or artifact: one card across the column.
         case card
-
-        /// An HTML artifact shown inline, across the column at the height its page measured.
+        /// An artifact's card with its picture across its top.
+        case previewCard
+        /// A Gen UI tool call's document, across the column at its planned height.
         case page(height: CGFloat)
         /// A sidebar Prioritizing proposed, at the column's left.
         case proposal(SidebarProposalLayout.Input)
@@ -538,7 +539,10 @@ public struct MessageLayout: Equatable, Sendable {
             case .card:
                 placed.append(.card(CGRect(x: left, y: y, width: inner, height: ResultCardLayout.height)))
                 y += ResultCardLayout.height
-
+            case .previewCard:
+                let height = ResultCardLayout.height(preview: true)
+                placed.append(.card(CGRect(x: left, y: y, width: inner, height: height)))
+                y += height
             case .page(let height):
                 placed.append(.page(CGRect(x: left, y: y, width: inner, height: height)))
                 y += height
@@ -770,7 +774,13 @@ public struct ResultCardLayout: Equatable, Sendable {
     public static let detailHeight: CGFloat = 18
     public static let buttonHeight: CGFloat = 28
     public static let buttonPadding: CGFloat = 12
+    /// An artifact's picture across the card's top: always this tall, so
+    /// its row doesn't move when the picture comes in.
+    public static let previewHeight: CGFloat = 160
+    public static let border: CGFloat = 1
 
+    /// The picture across the top, inside the card's border.
+    public var preview: CGRect?
     public var chip: CGRect
     public var glyph: CGRect
     public var title: CGRect
@@ -780,9 +790,21 @@ public struct ResultCardLayout: Equatable, Sendable {
     public var button: CGRect?
     public var buttonLabel: CGRect?
 
-    /// `button`: the width of the words of an action shown in place of the chevron.
-    public init(frame: CGRect, opens: Bool, button words: CGFloat? = nil) {
+    /// A card's height, with a picture across its top or without.
+    public static func height(preview: Bool) -> CGFloat {
+        preview ? height + previewHeight : height
+    }
+
+    /// `button`: the width of the words of an action shown in place of the
+    /// chevron. With `preview` the picture takes the top of `frame` and
+    /// the row the rest.
+    public init(frame whole: CGRect, opens: Bool, button words: CGFloat? = nil, preview: Bool = false) {
         typealias C = ResultCardLayout
+        var frame = whole
+        if preview {
+            self.preview = CGRect(x: whole.minX + C.border, y: whole.minY + C.border, width: max(0, whole.width - 2 * C.border), height: C.previewHeight - C.border)
+            frame = CGRect(x: whole.minX, y: whole.minY + C.previewHeight, width: whole.width, height: max(0, whole.height - C.previewHeight))
+        }
         chip = CGRect(x: frame.minX + C.padding, y: frame.minY + (frame.height - C.chip) / 2, width: C.chip, height: C.chip)
         glyph = CGRect(x: chip.midX - C.glyph / 2, y: chip.midY - C.glyph / 2, width: C.glyph, height: C.glyph)
         let textX = chip.maxX + C.gap

@@ -164,11 +164,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         /// Each row's making last looked into, and its words then.
         var revisions: [String: UInt64] = [:]
         var texts: [String: String] = [:]
-        /// The HTML artifacts rows show, read until their pages are known.
+        /// The artifacts rows show, read until their cards' pictures, and
+        /// whether they are apps, are known.
         var pages: Set<String> = []
     }
-    /// Inline pages' heights as they measured themselves.
-    private var pageHeights: [String: CGFloat] = [:]
     /// The references with this conversation's own subagents, which the
     /// sidebar's lists never hold.
     private var subagentReferences: References {
@@ -1264,7 +1263,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private var planKey: ChatPlanner.Key {
-        var key = ChatPlanner.Key(width: transcriptWidth, maxContentWidth: ContentWidth.maxWidth, environment: traitCollection.textEnvironment, references: subagentReferences, subagentTitles: chat.subagentTitles, pageHeights: pageHeights)
+        var key = ChatPlanner.Key(width: transcriptWidth, maxContentWidth: ContentWidth.maxWidth, environment: traitCollection.textEnvironment, references: subagentReferences, subagentTitles: chat.subagentTitles)
         key.server = session.server
         key.agentId = media.agentId
         // Only a failure card reads the composer's model; without one the
@@ -1485,11 +1484,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let store = session.store
             Task { await store.readArtifacts(unread) }
         }
-        // An HTML artifact a call shows is read for whether it wants to be
-        // inline, or is an app, whose card opens it full screen; a Gen UI
-        // for its document, drawn under its card.
+        // An artifact a call shows is read for its card's picture, and for
+        // whether it is an app, whose card opens it full screen.
         for piece in changed.lazy.flatMap(\.pieces) {
-            if case .artifact(let artifact) = piece, artifact.type == "html" || artifact.type == "gen_ui" { scanned.pages.insert(artifact.id) }
+            if case .artifact(let artifact) = piece { scanned.pages.insert(artifact.id) }
         }
         let pages = scanned.pages.filter { references.artifacts[$0] == nil }
         if !pages.isEmpty {
@@ -2505,47 +2503,15 @@ extension ChatViewController: ChatMediaProviding, ChatFaceProviding {
     var faceImages: Images? { session.images }
 }
 
-extension ChatViewController: PageHosting {
-    var pageClient: AgentClient { session.client }
-    func page(open url: URL) { openBrowser(url, session: session, agentID: media.agentId) }
-
-    func page(_ artifactId: String, measured height: CGFloat) {
-        let height = min(max(1, height.rounded(.up)), 4000)
-        guard pageHeights[artifactId].map({ abs($0 - height) >= 1 }) ?? (height != ChatPlanner.pageHeight) else { return }
-        pageHeights[artifactId] = height
-        replan()
-    }
-}
-
 extension ChatViewController: GenUIMessageActing {
+    var genUIClient: AgentClient { session.client }
+
     func genUIMessage(run action: GenUIAction, agentId: String) {
         guard agentId == media.agentId, !previewing, GenUIMessage.enables(action) else { return }
         // Direct Gen UI opens a plugin's page where the server serves plugins; it reports nothing.
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
         if GenUIActionRunner.run(action, session: session, from: self, agentId: agentId) { return }
         guard case .message(let text) = action else { return }
-        Haptics.play(.send)
-        followsNewest = true
-        ultra.revealNextSend(animated: true)
-        let conversation = conversation
-        Task { await conversation.send(text: text) }
-    }
-}
-
-extension ChatViewController: GenUIActing {
-    /// A `message` goes as the person's next message here, the origin
-    /// agent's own conversation (the only place it is enabled).
-    func genUI(run action: GenUIAction, key: String, artifactId: String, version: Int, in block: GenUIBlockView) {
-        if case .plugin(let pluginId) = action {
-            return GenUIActionRunner.openPlugin(pluginId, key: key, artifactId: artifactId, version: version, in: block, session: session,
-                                                origin: session.snapshot.references.genUI[artifactId]?.origin, from: self)
-        }
-        if GenUIActionRunner.run(action, session: session, from: self, agentId: media.agentId) { return }
-        if action.opensSecretForm {
-            let tracker = GenUIActionTracker.make(session: session, block: block, key: key, origin: session.snapshot.references.genUI[artifactId]?.origin)
-            return GenUIActionRunner.openForm(action, key: key, artifactId: artifactId, version: version, in: block, client: session.client, tracker: tracker, from: self)
-        }
-        guard case .message(let text) = action, !previewing else { return }
         Haptics.play(.send)
         followsNewest = true
         ultra.revealNextSend(animated: true)
