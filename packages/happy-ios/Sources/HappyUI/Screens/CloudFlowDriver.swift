@@ -532,16 +532,22 @@ final class CloudFlowDriver: CloudFlowWork {
         }
         let moves = stack.last !== old.last
         let animated = moves && navigation.view.window != nil
-        if moves {
-            // Built first, so the keyboard and the push start together.
-            stack.last?.loadViewIfNeeded()
-            navigation.view.window?.endEditing(true)
-        }
+        // Built first, so the keyboard and the push start together.
+        if moves { stack.last?.loadViewIfNeeded() }
+        let window = navigation.view.window
         if moves, back, let top = old.last, !stack.contains(where: { $0 === top }) {
             // Back: what was on top leaves as Back's pop does, over where the flow now is.
+            window?.endEditing(true)
             navigation.setViewControllers(stack + [top], animated: false)
             navigation.popViewController(animated: animated)
+        } else if moves, animated {
+            // The keyboard goes down as the push starts moving, however
+            // long the screen coming in takes to draw first.
+            navigation.setViewControllers(stack, animated: true)
+            guard let coordinator = navigation.transitionCoordinator else { window?.endEditing(true); return }
+            coordinator.animate(alongsideTransition: { _ in window?.endEditing(true) })
         } else {
+            if moves { window?.endEditing(true) }
             navigation.setViewControllers(stack, animated: animated)
         }
     }

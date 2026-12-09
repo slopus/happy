@@ -460,12 +460,23 @@ enum CloudScreens {
                     await before()
                     let (id, added) = try await inTime(handle) { try await accounts.addServer(named, open: false) }
                     continuation.resume(returning: (id, added, screen))
+                    await opened(id, over: screen, accounts: accounts)
                 } catch {
                     if navigation.viewControllers.contains(controller) { navigation.popToViewController(controller, animated: true) }
                     continuation.resume(throwing: error)
                 }
             }
             pushTyping(screen, on: navigation)
+        }
+    }
+
+    /// Create your profile's Continue spins on from the name saved until
+    /// the server it saved is open over it (the model's `open`, an
+    /// invite's `join`), or the step has left the screen: this waits for
+    /// that, never without end.
+    private static func opened(_ id: String, over screen: UIViewController, accounts: AccountController) async {
+        for _ in 0..<200 where isShown(screen) && accounts.agentConnections.activeID != id {
+            try? await Task.sleep(for: .milliseconds(25))
         }
     }
 

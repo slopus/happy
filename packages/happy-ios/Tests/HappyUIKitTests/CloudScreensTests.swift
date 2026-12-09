@@ -984,6 +984,10 @@ final class CloudScreensTests: XCTestCase {
         profile.edited()
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u1","methods":[]}"#)
         profile.primary.tapped()
+        XCTAssertTrue(profile.primary.isLoading)
+        // Continue spins on until the server is open.
+        await settle { !profile.primary.isLoading }
+        XCTAssertNotNil(context.account.agentConnections.activeID, "Continue stopped spinning before the server was open")
         await settle { context.account.agentConnections.activeID != nil }
         XCTAssertNotNil(context.account.agentConnections.activeID, "the profile saved, yet the server didn't open")
         let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
