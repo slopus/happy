@@ -8,10 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.slopus.happy.R
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -53,11 +58,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * The waitlist of Happy Cloud server [connectionId], kept on the phone
- * while it keeps its member waiting: its joined waitlist page over home,
- * from the account menu's row or a link ([closes]: with a ✕), where
- * Happy Cloud's connect flow comes on screen as that server's
- * ([CloudKeptPage], the flow's `openedKept`). Never the start screen's
- * Sign up, which is Happy Cloud's sign-in whatever is kept.
+ * while it keeps its member waiting: the joined waitlist page, from its
+ * row in Your servers, or ([closes]) the account menu's row, over home,
+ * with a ✕. Never the start screen's Sign up, which is Happy Cloud's
+ * sign-in whatever is kept.
  */
 @Serializable data class CloudWaitlistRoute(val connectionId: String, val closes: Boolean = false)
 
@@ -74,7 +78,7 @@ val LocalServerSignIn: androidx.compose.runtime.ProvidableCompositionLocal<((Ser
 fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostController) {
     page<PairingRoute> { Pairing(graph, nav) }
     page<ServerSignInRoute> { ServerSignIn(graph, nav) }
-    page<CloudWaitlistRoute> { entry -> CloudKeptPage(graph, nav, entry.toRoute<CloudWaitlistRoute>(), entry) }
+    page<CloudWaitlistRoute> { entry -> CloudWaitlistPage(graph, nav, entry.toRoute<CloudWaitlistRoute>()) }
     cloudRoutes(graph, nav)
     artifactRoutes(graph, nav)
     pluginRoutes(graph, nav)
@@ -85,6 +89,36 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
     systemMonitorRoutes(graph, nav)
+}
+
+/**
+ * A waitlisted server's page ([CloudWaitlistRoute]): joined, asked again
+ * at once, every 5 s while shown and on coming back
+ * ([AgentConnections.recheckAccess]). Let in, it closes and the server
+ * opens, signed in already, as any connection; gone, it closes.
+ */
+@Composable
+private fun CloudWaitlistPage(graph: AppGraph, nav: NavHostController, route: CloudWaitlistRoute) {
+    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val connection = agents.firstOrNull { it.id == route.connectionId }
+    // Kept as it leaves, so the page doesn't change look on its way out.
+    val shown = com.slopus.happy.ui.settings.rememberLast(connection)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var left by remember { mutableStateOf(false) }
+    LaunchedEffect(connection, lifecycle) {
+        if (connection?.waitlisted == true && !connection.sessionEnded || left) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (left) return@repeatOnLifecycle
+            left = true
+            nav.popBackStack()
+            // Let in, or its own sign-in ended (never the Happy Cloud account's): onboarding, or that server's sign-in again.
+            if (connection?.access == ServerAccess.Active || connection?.sessionEnded == true) nav.continueCloudWaitlist(graph, connection)
+        }
+    }
+    OnboardingStepShown(OnboardingStep.Waitlist.takeIf { connection?.waitlisted == true }, surface = { graph.signInSurface() }, account = { graph.analyticsAccount(route.connectionId) })
+    if (connection?.waitlisted == true) PollWhileShown { graph.agentConnections.recheckAccess(route.connectionId) }
+    val server = shown?.server ?: return
+    CloudWaitlistJoined(graph, nav, HappyCloud.serverName(server).orEmpty(), closes = route.closes) { nav.popBackStack() }
 }
 
 /** A reserved handle is already done. Ask for Profile only if sign-in hasn't identified a member yet. */
@@ -178,15 +212,12 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     val state = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value } ?: ServerSignInState.Checking("")
     val context = androidx.compose.ui.platform.LocalContext.current
     val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
-    // Create your profile made here: the server's onboarding starts past its profile step.
-    if (state is ServerSignInState.NeedsName) holder.named = true
     LaunchedEffect(state is ServerSignInState.NeedsName, flow) {
         if (state is ServerSignInState.NeedsName) flow?.keptWaitlistId?.let { graph.agentConnections.dismissWaitlistNotice(it) }
     }
     LaunchedEffect(state) {
         val done = state as? ServerSignInState.Done ?: return@LaunchedEffect
         val server = done.account.server
-        if (holder.named) server?.let(com.slopus.happy.ui.gates.CloudOnboardingProfiled::add)
         // A Happy Cloud server new to the phone is a join: it ends where the server lands it.
         if (server != null && (flow?.replacing == null || flow?.keptWaitlistId != null) && HappyCloud.isServer(server)) com.slopus.happy.ui.gates.CloudOnboardingJoins.add(server)
         // The name is in and the server kept: a picture that didn't go up is said, and can be added later.
@@ -208,8 +239,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     // Kept once known: Done no longer names the server, and the screen must not change look as it leaves.
     state.server?.let { holder.cloud = HappyCloud.handle(it) }
     val cloud = holder.cloud
-    // A Happy Cloud server that keeps its member waiting (an invite's, or one signed in to again; the account's own
-    // come through its connect flow, CloudFlowPages.kt): its waitlist page, joined, asked again as Happy Cloud's
+    // Any Happy Cloud server that keeps its member waiting: its waitlist page, joined, asked again as Happy Cloud's
     // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
     val waitlisted = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Waitlisted
     state.server?.takeIf { waitlisted && HappyCloud.isServer(it) }?.let { holder.reserved = it }
@@ -228,46 +258,11 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         // Once kept on its waitlist, the server's own connection; before, its kind with no ids.
         account = { flow?.keptWaitlistId?.let(graph::analyticsAccount) ?: AnalyticsAccounts.server(reserved ?: state.server) },
     )
-    if (cloud != null && state is ServerSignInState.NeedsName) {
-        val unreadable = androidx.compose.ui.res.stringResource(R.string.settings_could_not_change_photo)
-        val choosePhoto = rememberProfilePhotoPicker(
-            onPicked = { flow?.choosePhoto(it) },
-            onFailed = { android.widget.Toast.makeText(context, unreadable, android.widget.Toast.LENGTH_SHORT).show() },
-        )
-        CloudProfileScreen(
-            server = graph.cloudOnboardingMarks.name(state.server) ?: cloud,
-            seed = HappyCloud.serverName(state.server) ?: state.server,
-            suggested = state.suggested,
-            photo = rememberPhoto(state.photo),
-            saving = state.saving,
-            failed = state.failed,
-            onChoosePhoto = choosePhoto,
-            onSubmit = { flow?.submitName(it) },
-            onBack = { nav.popBackStack() },
-        )
-        return
-    }
+    if (cloud != null && state is ServerSignInState.NeedsName) return CloudProfile(graph, flow, state, onBack = { nav.popBackStack() })
     if (reserved != null && !banned && state !is ServerSignInState.Failed) {
         val joined = state is ServerSignInState.Restricted
         if (joined) PollWhileShown { flow?.recheck() }
-        val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
-        CloudWaitlistScreen(
-            waitlist = if (joined) CloudWaitlist.Joined else CloudWaitlist.Pending,
-            email = label?.email,
-            handle = HappyCloud.serverName(reserved).orEmpty(),
-            availability = com.slopus.happy.connection.CloudName.Available,
-            checkFailed = false,
-            onHandle = {},
-            joining = !joined,
-            failed = false,
-            onJoin = {},
-            onCloseFailure = {},
-            onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
-            onBack = { nav.popBackStack() },
-            onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
-            connected = rememberUsableConnection(graph),
-        )
-        return
+        return CloudWaitlistJoined(graph, nav, HappyCloud.serverName(reserved).orEmpty(), joining = !joined) { nav.popBackStack() }
     }
     if (state is ServerSignInState.Restricted) {
         CloudAccessScreen(state.access, onCheck = { flow?.recheck() }, onBack = { nav.popBackStack() })
@@ -330,9 +325,6 @@ private class ServerSignInHolder(private val graph: AppGraph) : ViewModel() {
 
     /** A Happy Cloud server's `@name`, drawn as [CloudConnectingScreen]; null for any other server. */
     var cloud: String? = null
-
-    /** Create your profile was shown: the name was given here. */
-    var named = false
 
     /** The Happy Cloud server, once it said it keeps its member waiting: its waitlist page from then on. */
     var reserved: String? = null

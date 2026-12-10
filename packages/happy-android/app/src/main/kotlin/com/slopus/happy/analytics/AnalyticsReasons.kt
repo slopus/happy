@@ -181,14 +181,25 @@ object AnalyticsReasons {
     }
 
     /**
-     * `cloud_server_created`: a Happy Cloud server's `POST /v1/servers`
-     * answered as the person saw it, after [tookMillis]; [error] when it
-     * made none. Told as the connect flow takes the answer: a create the
-     * person left before it answered tells nothing.
+     * Makes a Happy Cloud server with [create] (`POST /v1/servers`):
+     * `cloud_server_created` once it answered or failed, with how long that
+     * took; nothing when it was left.
      */
-    fun cloudServerCreated(error: CloudException?, tookMillis: Long) {
-        val code = error?.let { if (it.reason == CloudException.Reason.Unreachable) CreateError.Offline else CreateError.Refused }
-        Analytics.record(AnalyticsEvent.CloudServerCreated(code, DurationBucket.of(tookMillis)), AnalyticsAccount.HappyCloud(null, null, null))
+    suspend fun <T> creatingCloudServer(create: suspend () -> T): T {
+        val began = System.nanoTime()
+        fun took() = DurationBucket.of((System.nanoTime() - began) / 1_000_000)
+        val server = AnalyticsAccount.HappyCloud(null, null, null)
+        val made = try {
+            create()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CloudException) {
+            val code = if (e.reason == CloudException.Reason.Unreachable) CreateError.Offline else CreateError.Refused
+            Analytics.record(AnalyticsEvent.CloudServerCreated(code, took()), server)
+            throw e
+        }
+        Analytics.record(AnalyticsEvent.CloudServerCreated(null, took()), server)
+        return made
     }
 
     /**

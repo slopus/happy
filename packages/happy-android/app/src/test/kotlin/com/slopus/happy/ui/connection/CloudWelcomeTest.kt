@@ -279,9 +279,9 @@ class CloudWelcomeTest {
         val help = rule.onNodeWithText("Get help").bounds
         assertTrue("signed in, another account, help, in that order", signedIn.top < another.top && another.top < help.top)
         rule.onNodeWithText("Use another account").performClick()
-        // Back leaves the account too, so the welcome can use another: its own tap (the connect flow's `back`), not Use another account's.
+        // Back leaves the account, so the welcome can use another.
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("join acme", "open beta", "scan", "create", "signOut", "back"), taps)
+        assertEquals(listOf("join acme", "open beta", "scan", "create", "signOut", "signOut"), taps)
     }
 
     /** Before `GET /v1/me` answers, the ⋮ says only that someone is signed in. */
@@ -335,7 +335,7 @@ class CloudWelcomeTest {
         assertEquals(listOf("join acme"), taps)
     }
 
-    /** While one opens, nothing else goes: the other rows, +, ⋮ and Scan QR code wait. Back stays, the one way out. */
+    /** While one opens, nothing else goes: the other rows, +, ⋮ and Scan QR code wait, and Back is gone. */
     @Test
     fun whileOneJoinsNothingElseGoes() {
         screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), here = setOf("https://beta.happy-clusters.com"), joins = mapOf("s1" to CloudJoin.Joining))
@@ -343,10 +343,9 @@ class CloudWelcomeTest {
         rule.node(CloudTags.CREATE).assertIsNotEnabled()
         rule.node(CloudTags.SCAN).assertIsNotEnabled()
         rule.node(CloudTags.MENU).assertIsNotEnabled()
+        // Back goes until it is done, as iOS's does.
+        rule.node(HeaderTags.LEFT).assertDoesNotExist()
         assertEquals(emptyList<String>(), taps)
-        // Back is never held (the connect flow's `back`): it returns to the list, whatever the server answers then.
-        rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("back"), taps)
     }
 
     /** The account's first server: Create your server says it is the first, with no invite to type in. */
@@ -358,15 +357,5 @@ class CloudWelcomeTest {
         rule.onNodeWithText("Create your server").assertExists()
         rule.onNodeWithText("Name your team’s first server. You can always change this later.").assertExists()
         rule.onNodeWithText("Have an invite? Join a server").assertDoesNotExist()
-    }
-
-    /** Plain Create says its name check failed (the review's fifth finding) where it said "Checking…" for good before. */
-    @Test
-    fun plainCreateSaysTheCheckFailed() {
-        rule.setHappyContent {
-            CloudCreateScreen(name = "acme", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, checkFailed = true)
-        }
-        rule.onNodeWithText("Couldn’t check @acme. Check your connection.").assertExists()
-        rule.onNodeWithText("Checking…").assertDoesNotExist()
     }
 }

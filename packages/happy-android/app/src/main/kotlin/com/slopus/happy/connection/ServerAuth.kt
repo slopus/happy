@@ -475,24 +475,15 @@ class ServerAuthClient(
             }
         }
 
-        /** A JWT's claims, unverified; none for a token that isn't a JWT. */
-        private fun claims(token: String): JsonObject? {
+        /** A JWT's `aud`, a string or an array, unverified; none for a token that isn't a JWT. */
+        private fun audiences(token: String): List<String> {
             val parts = token.split('.')
-            if (parts.size != 3) return null
-            return try {
+            if (parts.size != 3) return emptyList()
+            val claims = try {
                 parse(Base64.getUrlDecoder().decode(parts[1]))
             } catch (_: IllegalArgumentException) {
                 null
-            }
-        }
-
-        /** A JWT's `sub`, unverified: whose it is. None for a token that isn't a JWT or says no one. */
-        internal fun subject(token: String): String? =
-            (claims(token)?.get("sub") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
-
-        /** A JWT's `aud`, a string or an array, unverified; none for a token that isn't a JWT. */
-        private fun audiences(token: String): List<String> {
-            val claims = claims(token) ?: return emptyList()
+            } ?: return emptyList()
             return when (val aud = claims["aud"]) {
                 is JsonPrimitive -> listOfNotNull(aud.takeIf { it.isString }?.content)
                 is JsonArray -> aud.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
