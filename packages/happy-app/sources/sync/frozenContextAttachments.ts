@@ -1,5 +1,5 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
-import type { PortableContextArchive, PortableContextAttachment } from '@slopus/happy-wire';
+import type { PortableContextArchive } from '@slopus/happy-wire';
 import { decodeBase64 } from '@/encryption/base64';
 import { decryptBlob } from '@/encryption/blob';
 import { sync } from './sync';
@@ -8,8 +8,9 @@ import { captureAttachmentContext } from './attachmentCacheContext';
 import { createMediaPlaybackSource } from './createMediaPlaybackSource';
 import { resolveMediaAttachmentSource } from './resolveMediaAttachmentSource';
 import type { MediaPlaybackSource } from './mediaPlaybackSourceTypes';
+import { frozenAttachmentDescriptor, type FrozenAttachmentDescriptor } from './frozenAttachmentDescriptor';
 
-export type FrozenAttachmentDescriptor = Pick<PortableContextAttachment, 'id' | 'name' | 'size' | 'kind' | 'mimeType'>;
+export type { FrozenAttachmentDescriptor } from './frozenAttachmentDescriptor';
 /** Narrow capability. Private source keys and locators never enter rendered message props. */
 export type FrozenAttachmentReader = {
     list(messageId: string): readonly FrozenAttachmentDescriptor[];
@@ -29,7 +30,7 @@ export function createFrozenAttachmentReader(targetId: string, archive: Portable
     assertCurrent: () => void): FrozenAttachmentReader {
     const byId = new Map(archive.snapshot.items.flatMap(item => (item.attachments ?? []).map(attachment => [attachment.id, attachment] as const)));
     const rows = new Map(archive.snapshot.items.map(item => [`frozen:${archive.snapshot.id}:${item.id}`,
-        (item.attachments ?? []).map(({ id, name, size, kind, mimeType }) => ({ id, name, size, kind, mimeType }))]));
+        (item.attachments ?? []).map(attachment => frozenAttachmentDescriptor(item, attachment))]));
     const isCurrent = () => { try { assertCurrent(); return true; } catch { return false; } };
     return {
         isCurrent,

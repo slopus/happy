@@ -10,12 +10,19 @@ import { storage } from '@/sync/storage';
 import { subscribeAttachmentCache } from '@/sync/attachmentCacheContext';
 import { MediaAttachmentPlayer } from './tools/views/MediaAttachmentPlayer';
 import { t } from '@/text';
+import { useDesktopReadingWidth } from './DesktopReadingWidth';
 
 /** Original history attachments stay visible without becoming live tool calls. */
-export function FrozenAttachmentList({ reader, messageId }: { reader: FrozenAttachmentReader; messageId: string }) {
-    const attachments = reader.list(messageId);
+export function FrozenAttachmentList({ reader, messageId, presentation = 'all' }: {
+    reader: FrozenAttachmentReader;
+    messageId: string;
+    presentation?: 'all' | 'attachments' | 'tool-payloads';
+}) {
+    const readingWidth = useDesktopReadingWidth();
+    const attachments = reader.list(messageId).filter(attachment => presentation === 'all'
+        || (presentation === 'tool-payloads' ? Boolean(attachment.toolPayload) : !attachment.toolPayload));
     if (!attachments.length) return null;
-    return <View style={styles.list}>{attachments.map(attachment =>
+    return <View style={[styles.list, { maxWidth: readingWidth }]}>{attachments.map(attachment =>
         <FrozenAttachmentRow key={attachment.id} reader={reader} attachment={attachment} />)}</View>;
 }
 function FrozenAttachmentRow({ reader, attachment }: { reader: FrozenAttachmentReader; attachment: FrozenAttachmentDescriptor }) {
@@ -103,7 +110,7 @@ function FrozenAttachmentRow({ reader, attachment }: { reader: FrozenAttachmentR
     </View>;
 }
 const styles = StyleSheet.create(() => ({
-    list: { gap: 8, marginHorizontal: 16, marginBottom: 12 },
+    list: { gap: 8, width: '100%', alignSelf: 'center', paddingHorizontal: 16, marginBottom: 12 },
     attachment: { gap: 6 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderRadius: 8 },
     details: { flex: 1, minWidth: 0 },

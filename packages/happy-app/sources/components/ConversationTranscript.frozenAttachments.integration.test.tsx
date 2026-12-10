@@ -11,6 +11,8 @@ import { readFrozenPrefix } from '@/sync/sessionContextHandoff';
 import { storage } from '@/sync/storage';
 import { imageViewer, useImageViewerStore } from '@/sync/imageViewer';
 import type { PortableContextArchive } from '@slopus/happy-wire';
+import { frozenAttachmentDescriptor } from '@/sync/frozenAttachmentDescriptor';
+import { openDocumentAttachment } from '@/sync/openDocumentAttachment';
 
 // Render list items rather than only inspecting FlatList.data. Grouping,
 // MessageView routing, activity aggregation, context and progress actions are real.
@@ -60,10 +62,15 @@ const runtime = vi.hoisted(() => ({ resolve: vi.fn() }));
 vi.mock('@/sync/frozenContextAttachments', () => ({ createFrozenAttachmentReader: (_targetId: string, archive: PortableContextArchive) => ({
     isCurrent: () => true, resolve: runtime.resolve,
     list: (messageId: string) => archive.snapshot.items.filter(item => messageId === `frozen:${archive.snapshot.id}:${item.id}`)
-        .flatMap(item => (item.attachments ?? []).map(({ id, name, kind, size, mimeType }) => ({ id, name, kind, size, mimeType }))),
+        .flatMap(item => (item.attachments ?? []).map(attachment => frozenAttachmentDescriptor(item, attachment))),
 }) }));
 vi.mock('./MessageView', () => ({ MessageView: 'MessageView' }));
-vi.mock('./ToolGroupView', () => ({ AgentWorkGroupView: 'AgentWorkGroupView', ToolGroupView: 'ToolGroupView' }));
+vi.mock('./WorkGroupViewport', () => ({
+    WorkGroupViewport: (props: any) => <>{props.items.map((item: any) =>
+        <React.Fragment key={props.getKey(item)}>{props.renderItem(item)}</React.Fragment>)}</>,
+    useWorkGroupViewportIdentity: () => ({ keyFor: (id: string) => id, stateKeys: () => [], ownerKey: 'test' }),
+}));
+vi.mock('@/hooks/useOpenSessionFile', () => ({ useOpenSessionFile: () => vi.fn() }));
 vi.mock('./delegation/DelegatedTaskGroup', () => ({ DelegatedTaskGroup: () => null }));
 vi.mock('@/modal', () => ({ Modal: {} }));
 vi.mock('@/modal/components/BaseModal', () => ({ BaseModal: 'BaseModal' }));
@@ -135,7 +142,7 @@ it.each([
     expect(containing).toBeDefined();
     if (groupTools && !emptyText) {
         expect(containing?.type).toBe('agent-work-group');
-        expect(renderer.root.findByType('AgentWorkGroupView').props.expanded).toBe(false);
+        expect(renderer.root.findAll((node: any) => node.type === 'Pressable' && node.props.testID === 'conversation-agent-work-toggle')[0].props.accessibilityState.expanded).toBe(false);
     }
     for (const row of renderer.root.findAllByType('MessageView')) {
         expect(row.props.showUserMessageActions).toBe(false);
@@ -155,4 +162,50 @@ it.each(['tool-group', 'agent-work-group', 'image-group'] as const)('keeps a gro
         scopedItems={[item]} isAtLatest={false} />); });
     expect(renderer.root.findAll((node: any) => node.type === 'Pressable' && node.props.testID === 'frozen-attachment-source/8/0/attachment')).toHaveLength(1);
     expect(runtime.resolve).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('keeps internal JSON with its tool details while ordinary images remain visible (grouping=%s)', async groupTools => {
+    const value = archive();
+    const item = value.snapshot.items[2];
+    const payload = { ...attachment, id: `${item.id}/output-json`, kind: 'file' as const,
+        name: 'tool-output.json', mimeType: 'application/json', size: 10655 };
+    item.attachments!.push(payload);
+    vi.mocked(readFrozenPrefix).mockResolvedValue(value);
+    await act(async () => { renderer = TestRenderer.create(<Pipeline groupTools={groupTools} />); });
+    const buttons = (id: string) => renderer.root.findAll((node: any) => node.type === 'Pressable'
+        && node.props.testID === `frozen-attachment-${id}`);
+    expect(buttons(attachment.id)).toHaveLength(1);
+    expect(buttons(payload.id)).toHaveLength(groupTools ? 0 : 1);
+    expect(runtime.resolve).not.toHaveBeenCalled();
+    if (groupTools) {
+        await act(async () => { renderer.root.findAll((node: any) => node.type === 'Pressable'
+            && node.props.testID === 'conversation-agent-work-toggle')[0].props.onPress(); });
+    }
+    expect(buttons(payload.id)).toHaveLength(1);
+    await act(async () => buttons(payload.id)[0].props.onPress());
+    expect(runtime.resolve).toHaveBeenCalledWith(payload.id);
+    expect(openDocumentAttachment).toHaveBeenCalledWith('blob:verified-original', 'tool-output.json', 'application/json');
+    if (groupTools) {
+        await act(async () => { renderer.root.findAll((node: any) => node.type === 'Pressable'
+            && node.props.testID === 'conversation-agent-work-toggle')[0].props.onPress(); });
+        expect(buttons(payload.id)).toHaveLength(0);
+        expect(buttons(attachment.id)).toHaveLength(1);
+    }
+});
+
+it.each([true, false])('keeps an empty historical tool result with its JSON original reachable (grouping=%s)', async groupTools => {
+    const value = archive(true);
+    const item = value.snapshot.items[2];
+    const payload = { ...attachment, id: `${item.id}/output-json`, kind: 'file' as const,
+        name: 'tool-output.json', mimeType: 'application/json', size: 10655 };
+    item.attachments = [payload];
+    vi.mocked(readFrozenPrefix).mockResolvedValue(value);
+    await act(async () => { renderer = TestRenderer.create(<Pipeline groupTools={groupTools} />); });
+    const button = renderer.root.findAll((node: any) => node.type === 'Pressable'
+        && node.props.testID === `frozen-attachment-${payload.id}`);
+    expect(button).toHaveLength(1);
+    expect(runtime.resolve).not.toHaveBeenCalled();
+    await act(async () => button[0].props.onPress());
+    expect(runtime.resolve).toHaveBeenCalledWith(payload.id);
+    expect(openDocumentAttachment).toHaveBeenCalledWith('blob:verified-original', 'tool-output.json', 'application/json');
 });

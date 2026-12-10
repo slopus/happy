@@ -570,6 +570,10 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         const sourceId = item.source?.sessionId ?? props.sessionId;
         const sourceMetadata = item.source ? item.source.metadata : props.metadata;
         const readOnly = item.source?.readOnly ?? false;
+        const attachmentReader = item.source?.attachments;
+        const renderToolPayloads = attachmentReader ? (message: Message) => attachmentReader.list(message.id).some(attachment => attachment.toolPayload)
+            ? <React.Suspense fallback={null}><FrozenAttachmentList reader={attachmentReader} messageId={message.id} presentation="tool-payloads" /></React.Suspense>
+            : null : undefined;
         if (item.continuationBoundary) return <ContextHandoffDivider endpoints={item.handoffEndpoints}
             description={(readOnly || item.continuationWaiting) ? t(readOnly ? 'session.continueOld' : 'session.continueWaiting') : undefined} />;
         if (item.type === 'tool-group') {
@@ -580,6 +584,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
                     sessionId={sourceId}
                     expanded={isGroupExpanded(item)}
                     onToggle={() => handleToggleGroup(item.id)}
+                    renderMessageAttachments={renderToolPayloads}
                 />
             );
         }
@@ -602,6 +607,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
                     sessionId={sourceId}
                     expanded={isGroupExpanded(item)}
                     onToggle={() => handleToggleGroup(item.id)}
+                    renderMessageAttachments={renderToolPayloads}
                 />
             );
         }
@@ -627,6 +633,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
                     )}
                     onEditUserMessage={readOnly ? undefined : props.onEditUserMessage}
                 />
+                {renderToolPayloads?.(item.message)}
             </>
         );
     }, [
@@ -653,11 +660,11 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         const sourceId = item.source?.sessionId ?? props.sessionId;
         const row = item.source ? <TranscriptReadOnlyContext.Provider value={item.source.readOnly}><BrowserProgressContext.Provider value={{ sessionId: item.source.sessionId, runs: item.source.browserRuns ?? [] }}>{renderItemContent({ item })}</BrowserProgressContext.Provider></TranscriptReadOnlyContext.Provider> : renderItemContent({ item });
         const attachmentReader = item.source?.attachments;
-        const attachmentMessages = attachmentReader ? itemMessages(item).filter(message => attachmentReader.list(message.id).length > 0) : [];
+        const attachmentMessages = attachmentReader ? itemMessages(item).filter(message => attachmentReader.list(message.id).some(attachment => !attachment.toolPayload)) : [];
         const rowWithAttachments = attachmentReader && attachmentMessages.length > 0 ? <>
             {row}
             <React.Suspense fallback={null}>
-                {attachmentMessages.map(message => <FrozenAttachmentList key={message.id} reader={attachmentReader} messageId={message.id} />)}
+                {attachmentMessages.map(message => <FrozenAttachmentList key={message.id} reader={attachmentReader} messageId={message.id} presentation="attachments" />)}
             </React.Suspense>
         </> : row;
         const content = <TranscriptReadingMarker messageId={itemMessages(item)[0]?.id ?? item.id}>

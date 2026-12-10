@@ -37,11 +37,12 @@ interface ToolGroupViewProps {
     onToggle: () => void;
     nested?: boolean;
     hideSingleToolChildren?: boolean;
+    renderMessageAttachments?: (message: Message) => React.ReactNode;
 }
 
 export const ToolGroupView = React.memo<ToolGroupViewProps>((props) => {
     const readingWidth = useDesktopReadingWidth();
-    const { group, metadata, sessionId, expanded, onToggle, nested, hideSingleToolChildren } = props;
+    const { group, metadata, sessionId, expanded, onToggle, nested, hideSingleToolChildren, renderMessageAttachments } = props;
     const viewportIdentity = useWorkGroupViewportIdentity(sessionId);
     const router = useRouter();
     const openFile = useOpenSessionFile(sessionId);
@@ -73,8 +74,9 @@ export const ToolGroupView = React.memo<ToolGroupViewProps>((props) => {
             metadata={metadata}
             sessionId={sessionId}
         />
+        {renderMessageAttachments?.(msg)}
         </TranscriptReadingMarker>
-    ), [metadata, sessionId]);
+    ), [metadata, sessionId, renderMessageAttachments]);
 
     const body = (
         <View style={nested ? styles.nestedInnerContainer : [styles.innerContainer, { maxWidth: readingWidth }]}>
@@ -118,12 +120,13 @@ interface AgentWorkGroupViewProps {
     sessionId?: string;
     expanded: boolean;
     onToggle: () => void;
+    renderMessageAttachments?: (message: Message) => React.ReactNode;
 }
 
 export const AgentWorkGroupView = React.memo<AgentWorkGroupViewProps>((props) => {
     const readingWidth = useDesktopReadingWidth();
     const durableExpansion = React.useContext(TranscriptGroupExpansionContext);
-    const { group, metadata, sessionId, expanded, onToggle } = props;
+    const { group, metadata, sessionId, expanded, onToggle, renderMessageAttachments } = props;
     const viewportIdentity = useWorkGroupViewportIdentity(sessionId);
     const summaryCategory = React.useMemo(() => getGroupSummaryCategory(group.messages), [group.messages]);
     const runningElapsedSeconds = useElapsedTime(group.completedAt === null ? group.startedAt : null);
@@ -214,6 +217,7 @@ export const AgentWorkGroupView = React.memo<AgentWorkGroupViewProps>((props) =>
                     onToggle={() => durableExpansion ? durableExpansion.toggle(item) : handleToggleNestedGroup(item.id)}
                     nested
                     hideSingleToolChildren
+                    renderMessageAttachments={renderMessageAttachments}
                 />
                 </TranscriptReadingMarker>
             );
@@ -225,9 +229,10 @@ export const AgentWorkGroupView = React.memo<AgentWorkGroupViewProps>((props) =>
                 metadata={metadata}
                 sessionId={sessionId}
             />
+            {renderMessageAttachments?.(item.message)}
             </TranscriptReadingMarker>
         );
-    }, [collapsedToolGroups, handleToggleNestedGroup, metadata, sessionId, durableExpansion]);
+    }, [collapsedToolGroups, handleToggleNestedGroup, metadata, sessionId, durableExpansion, renderMessageAttachments]);
 
     return (
         <View style={styles.outerContainer}>

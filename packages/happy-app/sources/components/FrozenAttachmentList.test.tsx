@@ -7,6 +7,7 @@ import { FrozenAttachmentList } from './FrozenAttachmentList';
 import { imageViewer, useImageViewerStore } from '@/sync/imageViewer';
 import { openDocumentAttachment } from '@/sync/openDocumentAttachment';
 import type { FrozenAttachmentReader } from '@/sync/frozenContextAttachments';
+import { DesktopReadingWidthContext } from './DesktopReadingWidth';
 const callbacks = vi.hoisted(() => ({ store: null as null | (() => void), cache: null as null | (() => void) }));
 vi.mock('react-native', () => ({ ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', Text: 'Text', View: 'View' }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
@@ -17,6 +18,7 @@ vi.mock('@/sync/attachmentCacheContext', () => ({ subscribeAttachmentCache: (cal
 vi.mock('@/sync/openDocumentAttachment', () => ({ openDocumentAttachment: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./tools/views/MediaAttachmentPlayer', () => ({ MediaAttachmentPlayer: 'MediaAttachmentPlayer' }));
 vi.mock('@/text', () => ({ t: (key: string, params?: { name: string }) => key === 'imageUpload.documentOpen' ? `Open ${params?.name}` : key }));
+vi.mock('./layout', () => ({ layout: { maxWidth: 800 } }));
 let renderer: any;
 let valid: boolean;
 let reader: FrozenAttachmentReader;
@@ -89,4 +91,12 @@ it('keeps document source alive until the share/download operation finishes', as
     expect(release).not.toHaveBeenCalled();
     await act(async () => complete());
     expect(release).toHaveBeenCalledTimes(1);
+});
+it('uses the session reading width for standalone inherited attachments', async () => {
+    await act(async () => { renderer = TestRenderer.create(<DesktopReadingWidthContext.Provider value={620}>
+        <FrozenAttachmentList reader={reader} messageId="frozen:snapshot:item" />
+    </DesktopReadingWidthContext.Provider>); });
+    const list = renderer.root.findAllByType('View').find((node: any) => Array.isArray(node.props.style)
+        && node.props.style.some((style: any) => style?.maxWidth === 620));
+    expect(list?.props.style).toContainEqual(expect.objectContaining({ width: '100%', alignSelf: 'center', paddingHorizontal: 16 }));
 });
