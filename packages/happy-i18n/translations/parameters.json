@@ -43,6 +43,12 @@
     "name": "text",
     "maxMb": "number"
   },
+  "filesAtMost": {
+    "maxMb": "number"
+  },
+  "photosAtMost": {
+    "maxMb": "number"
+  },
   "uploadFailedMessage": {
     "count": "number"
   },

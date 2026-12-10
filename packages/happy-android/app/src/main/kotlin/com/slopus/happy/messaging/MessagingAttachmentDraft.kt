@@ -164,10 +164,11 @@ internal class MessagingAttachmentDraft(
         } ?: local.uri.lastPathSegment.orEmpty()
         local.name = safeAttachmentName(name)
         change(id) { it.copy(name = local.name) }
-        val max = if (local.mime.startsWith("image/")) MESSAGING_PHOTO_LIMIT else MESSAGING_FILE_LIMIT
+        val photo = local.mime.startsWith("image/")
+        val max = if (photo) MESSAGING_PHOTO_LIMIT else MESSAGING_FILE_LIMIT
         if (local.staged != null) {
             check(local.file.isFile)
-            if (local.file.length() > max) throw MessagingException(MessagingRefusal.FileTooLarge(max))
+            if (local.file.length() > max) throw MessagingException(MessagingRefusal.FileTooLarge(max, photo))
             local.digest = "sha256:${AttachmentUploads.digest(local.file)}"
             return
         }
@@ -184,7 +185,7 @@ internal class MessagingAttachmentDraft(
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        if (total > max) throw MessagingException(MessagingRefusal.FileTooLarge(max))
+                        if (total > max) throw MessagingException(MessagingRefusal.FileTooLarge(max, photo))
                         output.write(buffer, 0, count)
                     }
                 }

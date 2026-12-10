@@ -89,11 +89,13 @@ account's desktop snapshot, events, conversation checkpoints and durable
 message outbox. Direct accounts never create a LocalStore, HappyAPI,
 socket.io connection or relay SyncEngine.
 
-The direct composer accepts images, videos and documents up to 50 MiB per
-file. Picker copies become queue-owned files under the account's Application
-Support directory before the draft clears. Supported images up to 5 MiB
-(29 MiB total) accompany `/send` as image blocks; larger images and other
-files use the existing authenticated workspace file PUT over Tailcat. The
+The direct composer accepts videos and documents up to 500 MiB per file and
+pictures up to 50 MiB. Picker copies become queue-owned files under the
+account's Application Support directory before the draft clears. They go as
+the conversation's attachments, read from the queued copy one 8 MiB chunk at
+a time. A computer without attachments gets supported images up to 5 MiB
+(29 MiB total) with `/send` as image blocks; larger images and other files,
+up to 50 MiB, use the existing authenticated workspace file PUT over Tailcat. The
 agent response supplies the execution workspace ID, which is persisted
 before the first upload. Stable message paths, create-only writes and
 SHA-256 matching make a lost acknowledgement safe to retry. Per-file upload

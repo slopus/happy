@@ -2,7 +2,6 @@
 <resources>
     <string name="messaging_attachment_limit">Puedes adjuntar hasta 10 archivos.</string>
     <string name="messaging_attachment_camera_denied">Permite el acceso a la cámara para hacer una foto.</string>
-    <string name="messaging_attachment_too_large">Este archivo supera el límite de %1$d MB.</string>
     <string name="messaging_attachment_opening">Abriendo…</string>
     <string name="messaging_attachment_open">Abrir</string>
     <string name="messaging_attachment_share">Compartir</string>

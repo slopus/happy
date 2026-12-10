@@ -234,6 +234,8 @@
     <string name="image_upload_limit_message">Можно прикрепить не более %1$d изображений на сообщение.</string>
     <string name="image_upload_file_too_large_title">Файл слишком большой</string>
     <string name="image_upload_file_too_large_message">\"%1$s\" превышает лимит %2$dМБ и не был добавлен.</string>
+    <string name="image_upload_files_at_most">Файлы могут быть не больше %1$d МБ.</string>
+    <string name="image_upload_photos_at_most">Фотографии могут быть не больше %1$d МБ.</string>
     <string name="image_upload_upload_failed_title">Ошибка загрузки</string>
     <plurals name="image_upload_upload_failed_message">
         <item quantity="one">%1$d изображений не удалось загрузить — они не были отправлены.</item>

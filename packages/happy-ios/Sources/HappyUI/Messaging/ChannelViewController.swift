@@ -112,7 +112,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         feed = session.engine.messaging.feed(for: channelId)
         card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, showsExpand: true))
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: session.engine.messaging.attachmentDirectory),
-                                       maxFileBytes: 1024 * 1024 * 1024, maxPhotoBytes: 50 * 1024 * 1024, maxItems: 10)
+                                       maxFileBytes: MessagingRules.maxFileBytes, maxPhotoBytes: MessagingRules.maxPhotoBytes, maxItems: 10)
         mentions = MentionPalette(images: session.images)
         planner = ChatPlanner(syntax: session.syntax)
         super.init(nibName: nil, bundle: nil)

@@ -62,7 +62,7 @@ class AttachmentStagingTest {
         )
         assertEquals(listOf("ok.txt"), staged.attachments.map { it.name })
         assertEquals(
-            listOf(StagingProblem.TooLarge("clip.mp4", 0), StagingProblem.TooLarge("big.bin", 0), StagingProblem.Unreadable("gone.txt")),
+            listOf(StagingProblem.TooLarge("clip.mp4", false), StagingProblem.TooLarge("big.bin", false), StagingProblem.Unreadable("gone.txt")),
             staged.problems,
         )
         // The cut-off copy left nothing behind.

@@ -273,7 +273,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         proposals = SidebarProposals(client: session.client, store: session.store)
         media = MediaLoader(client: session.client, agentId: agentId, library: session.media)
         let files = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Agents", isDirectory: true)
-        pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: files), maxFileBytes: AttachmentRules.maxFileBytes)
+        pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: files), maxFileBytes: AttachmentRules.maxFileBytes,
+                                       maxPhotoBytes: AttachmentRules.maxImageBytes)
         super.init(nibName: nil, bundle: nil)
         self.title = title
         if newTask == nil, !title.isEmpty { card.configuration.placeholder = Strings.Composer.reply(to: title) }

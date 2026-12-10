@@ -66,6 +66,17 @@ final class Images {
 
     nonisolated static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return thumbnail(source, maxPixels: maxPixels)
+    }
+
+    /// A file's picture, read from the file as far as it takes: a large
+    /// file that is no picture is never read whole.
+    nonisolated static func decode(_ url: URL, maxPixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return thumbnail(source, maxPixels: maxPixels)
+    }
+
+    private nonisolated static func thumbnail(_ source: CGImageSource, maxPixels: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

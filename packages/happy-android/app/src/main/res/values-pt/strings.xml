@@ -229,6 +229,8 @@
     <string name="image_upload_limit_message">Você pode anexar até %1$d imagens por mensagem.</string>
     <string name="image_upload_file_too_large_title">Arquivo muito grande</string>
     <string name="image_upload_file_too_large_message">\"%1$s\" excede o limite de %2$dMB e não foi adicionado.</string>
+    <string name="image_upload_files_at_most">Os arquivos podem ter no máximo %1$d MB.</string>
+    <string name="image_upload_photos_at_most">As fotos podem ter no máximo %1$d MB.</string>
     <string name="image_upload_upload_failed_title">Falha no envio</string>
     <plurals name="image_upload_upload_failed_message">
         <item quantity="one">Não foi possível enviar uma imagem e não foi enviada.</item>

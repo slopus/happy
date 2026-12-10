@@ -91,6 +91,8 @@ extension Strings {
         public static func limitMessage(_ max: Int) -> String { localized("imageUpload.limitMessage", ["max": .number(max)], "You can attach up to \(max) images per message.") }
         public static var fileTooLargeTitle: String { localized("imageUpload.fileTooLargeTitle", "File Too Large") }
         public static func fileTooLargeMessage(name: String, maxMb: Int) -> String { localized("imageUpload.fileTooLargeMessage", ["name": .text(name), "maxMb": .number(maxMb)], "\"\(name)\" exceeds the \(maxMb)MB limit and was not added.") }
+        public static func filesAtMost(maxMb: Int) -> String { localized("imageUpload.filesAtMost", ["maxMb": .number(maxMb)], "Files can be at most \(maxMb) MB.") }
+        public static func photosAtMost(maxMb: Int) -> String { localized("imageUpload.photosAtMost", ["maxMb": .number(maxMb)], "Photos can be at most \(maxMb) MB.") }
         public static var uploadFailedTitle: String { localized("imageUpload.uploadFailedTitle", "Upload Failed") }
         public static func uploadFailedMessage(_ count: Int) -> String { localized("imageUpload.uploadFailedMessage", ["count": .number(count)], count == 1 ? "One image could not be uploaded and was not sent." : "\(count) images could not be uploaded and were not sent.") }
         public static var notSupportedTitle: String { localized("imageUpload.notSupportedTitle", "Images Not Supported") }

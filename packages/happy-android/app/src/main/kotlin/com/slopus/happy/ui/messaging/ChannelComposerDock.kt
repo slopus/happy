@@ -44,6 +44,7 @@ import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.MAX_MENTIONS
 import com.slopus.happy.messaging.MAX_MESSAGING_FILES
 import com.slopus.happy.messaging.MESSAGING_FILE_LIMIT
+import com.slopus.happy.messaging.MESSAGING_PHOTO_LIMIT
 import com.slopus.happy.messaging.MessagingDraftFile
 import com.slopus.happy.messaging.MessagingRefusal
 import com.slopus.happy.references.HappyMarkdownLinks
@@ -62,7 +63,7 @@ import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
 
-private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FILE_LIMIT, maxItems = MAX_MESSAGING_FILES, normalizePhotos = false)
+private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FILE_LIMIT, maxPhotoBytes = MESSAGING_PHOTO_LIMIT, maxItems = MAX_MESSAGING_FILES, normalizePhotos = false)
 
 /** Channels offer only their own members, with the agent composer's person rows and caret handling. */
 internal class ChannelMentionSuggestions(private val members: List<TeamUser>) : SuggestionSource {

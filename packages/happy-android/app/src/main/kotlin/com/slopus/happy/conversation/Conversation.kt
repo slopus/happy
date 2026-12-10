@@ -14,6 +14,7 @@ import com.slopus.happy.analytics.ProviderKind
 import com.slopus.happy.analytics.SessionClient
 import com.slopus.happy.analytics.TaskSource
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.attachments.AttachAccepts
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.attachments.PendingPicture
 import com.slopus.happy.chat.arr
@@ -1412,6 +1413,8 @@ class Conversation(
         val workspaceId = agent?.workspaceId
             ?: withRetries { api.bootstrap(agentId) }.agent.workspaceId
             ?: throw IllegalStateException("This chat has no folder on the computer to put files in.")
+        // Each goes whole as one JSON request, which an older computer takes up to 50 MB.
+        files.firstOrNull { !it.uploaded && it.size > AttachAccepts.WORKSPACE_MAX_FILE_BYTES }?.let { throw FileTooLarge(it.name, AttachAccepts.WORKSPACE_MAX_FILE_BYTES) }
         for (file in files) {
             if (file.uploaded) continue
             withRetries { api.uploadFile(workspaceId, file.path, file.file, io) }
@@ -1423,17 +1426,22 @@ class Conversation(
     /**
      * [files] as the agent's Happy Cloud attachments, each uploaded once: a
      * file past what the server takes fails before any is read, and a
-     * server without the route says it takes none yet.
+     * server without the route says it takes none yet. A small one goes in
+     * one request; a larger one in chunks ([AttachmentUploads]), read a
+     * chunk at a time.
      */
     private suspend fun attach(files: List<OutgoingFile>): List<SentAttachment> {
-        files.firstOrNull { it.size > WorkspaceUploads.CLOUD_MAX_BYTES }?.let { throw FileTooLarge(it.name) }
+        files.firstOrNull { it.size > AttachAccepts.AGENT_MAX_FILE_BYTES }?.let { throw FileTooLarge(it.name, AttachAccepts.AGENT_MAX_FILE_BYTES) }
         for (file in files) {
             if (file.attachmentId != null) continue
             file.attachmentId = try {
-                withRetries { api.uploadAttachment(agentId, file, io) }
+                if (file.size <= AttachmentUploads.DIRECT) withRetries { api.uploadAttachment(agentId, file, io) }
+                else api.attach(agentId, file, io, retryDelayMillis)
+            } catch (e: AttachmentRouteMissing) {
+                throw FilesUnavailable()
             } catch (e: ConversationApiException) {
                 if (e.status == 404 || e.status == 405 || e.status == 501) throw FilesUnavailable()
-                if (e.status == 413) throw FileTooLarge(file.name)
+                if (e.status == 413) throw FileTooLarge(file.name, AttachAccepts.AGENT_MAX_FILE_BYTES)
                 throw e
             }
         }
@@ -1455,7 +1463,7 @@ class Conversation(
         // Pictures without files of their own can only go inline.
         if (all.isEmpty() || pictures.size != send.images.size) return null
         val sizes = withContext(io) { all.map { it.file.length() } }
-        all.zip(sizes).firstOrNull { (_, size) -> size > AttachmentUploads.MAX_SIZE }?.let { (file, _) -> throw FileTooLarge(file.name) }
+        all.zip(sizes).firstOrNull { (_, size) -> size > AttachAccepts.AGENT_MAX_FILE_BYTES }?.let { (file, _) -> throw FileTooLarge(file.name, AttachAccepts.AGENT_MAX_FILE_BYTES) }
         all.forEachIndexed { index, file ->
             val key = UploadBoard.pictureKey(send.id, index).takeIf { index < pictures.size }
             val size = sizes[index].coerceAtLeast(1)
@@ -1467,7 +1475,7 @@ class Conversation(
                 attachmentRoute.markMissing()
                 return null
             } catch (e: ConversationApiException) {
-                if (e.status == 413) throw FileTooLarge(file.name)
+                if (e.status == 413) throw FileTooLarge(file.name, AttachAccepts.AGENT_MAX_FILE_BYTES)
                 throw e
             }
             key?.let { uploads.set(it, UploadPhase.Done) }
@@ -2082,7 +2090,7 @@ class Conversation(
 
         private fun describeOther(e: Exception): Problem = when (e) {
             is FilesUnavailable -> Problem.FilesUnavailable
-            is FileTooLarge -> Problem.FileTooLarge(e.name)
+            is FileTooLarge -> Problem.FileTooLarge(e.name, (e.maxBytes / (1024 * 1024)).toInt())
             is AgentConnectionException -> Problem.Link(e.reason)
             is ConversationApiException -> e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Refused(e.status)
             else -> e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Unknown
@@ -2094,4 +2102,4 @@ class Conversation(
 private class FilesUnavailable : Exception("File attachments aren't available on this server yet.")
 
 /** A send's file [name], past what the server takes. */
-private class FileTooLarge(val name: String) : Exception("$name is too large to send.")
+private class FileTooLarge(val name: String, val maxBytes: Long) : Exception("$name is too large to send.")

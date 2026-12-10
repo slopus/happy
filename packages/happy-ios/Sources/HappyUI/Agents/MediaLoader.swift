@@ -220,7 +220,7 @@ final class MediaLoader: NSObject, ChatMediaSource {
             return UIImage(cgImage: frame.image)
         }
         return await Task.detached(priority: .userInitiated) {
-            (try? Data(contentsOf: file.file, options: .mappedIfSafe)).flatMap { Images.decode($0, maxPixels: pixels) }
+            Images.decode(file.file, maxPixels: pixels)
         }.value
     }
 

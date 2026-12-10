@@ -219,6 +219,8 @@
     <string name="image_upload_limit_message">每条消息最多可附加 %1$d 张图片。</string>
     <string name="image_upload_file_too_large_title">文件过大</string>
     <string name="image_upload_file_too_large_message">\"%1$s\"超过了 %2$dMB 的限制，未能添加。</string>
+    <string name="image_upload_files_at_most">文件最大为 %1$d MB。</string>
+    <string name="image_upload_photos_at_most">照片最大为 %1$d MB。</string>
     <string name="image_upload_upload_failed_title">上传失败</string>
     <plurals name="image_upload_upload_failed_message">
         <item quantity="other">%1$d 张图片上传失败，未发送。</item>
