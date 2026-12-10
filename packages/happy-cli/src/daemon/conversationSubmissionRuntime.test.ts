@@ -376,4 +376,59 @@ describe('durable conversation input runtime', () => {
         expect(await second.handle({ ...g.request, configuration: { ...g.request.configuration, permissionMode: 'read-only' } })).toMatchObject({ success: false, errorCode: 'changed' });
         expect((await fs.readdir(g.directory)).some(name => name.endsWith('.enc'))).toBe(false); expect(g.posts).toHaveLength(0);
     });
+
+    it('clears one-time continuationContext from target metadata after commit while keeping lineage pointers', async () => {
+        const f = await fixture('antigravity');
+        f.snapshots.target.metadata.continuationContext = 'PORTABLE_PREVIEW_'.repeat(1000);
+        const queue = await f.create(); f.ready();
+        expect(await queue.handle(f.request)).toMatchObject({ success: true });
+        await queue.settled();
+        expect(f.snapshots.root.metadata.conversationActiveSessionId).toBe('target');
+        expect(f.snapshots.target.metadata.continuationContext).toBeUndefined();
+        expect(f.snapshots.target.metadata.continuationOfSessionId).toBe('source');
+        expect(f.snapshots.target.metadata.portableContext?.id).toBe(f.request.contextId);
+    });
+
+    it('keeps continuationContext when the delivered message had no continuationContextSourceId and survives best-effort cleanup conflicts', async () => {
+        const f = await fixture('codex');
+        f.snapshots.target.metadata.continuationContext = 'KEEP_ME';
+        f.messages[1].content = f.seal({ role: 'user', content: { type: 'text', text: 'plain' },
+            meta: { permissionMode: 'yolo', permissionModeExplicit: true, model: 'model', effort: 'high' } });
+        f.request.transportEnvelope = f.seal({ version: 1, sessionId: 'target', messages: f.messages });
+        const queue = await f.create(); f.ready();
+        await queue.handle(f.request); await queue.settled();
+        expect(f.snapshots.target.metadata.continuationContext).toBe('KEEP_ME');
+
+        const g = await fixture('antigravity');
+        g.snapshots.target.metadata.continuationContext = 'BEST_EFFORT_CLEANUP';
+        const originalCompare = g.compareMetadata.getMockImplementation()!;
+        g.compareMetadata.mockImplementation(async (id, key, version, metadata, guard) => {
+            if (id === 'target' && !('continuationContext' in metadata)) throw new Error('version conflict');
+            return originalCompare(id, key, version, metadata, guard);
+        });
+        const queue2 = await g.create(); g.ready();
+        await queue2.handle(g.request); await queue2.settled();
+        expect(g.snapshots.root.metadata.conversationActiveSessionId).toBe('target');
+        expect(await queue2.handle({ action: 'read', rootId: 'root', requestId: g.request.record.requestId }))
+            .toMatchObject({ success: true, submission: { status: 'completed', deliveryConfirmed: true } });
+    });
+
+    it('clears continuationContext when recovering an already-committed switch via the committed() branch', async () => {
+        const f = await fixture('antigravity');
+        f.snapshots.target.metadata.continuationContext = 'RECOVERED_HANDOFF_CONTEXT';
+        f.failCommit();
+        const first = await f.create(); f.ready();
+        await first.handle(f.request); await first.settled(); await first.dispose();
+        expect(f.snapshots.root.metadata.conversationActiveSessionId).toBe('source');
+        expect(f.snapshots.target.metadata.continuationContext).toBe('RECOVERED_HANDOFF_CONTEXT');
+
+        // Simulate the root switch already committed server-side while target cleanup has not run yet.
+        delete f.snapshots.root.metadata.conversationSwitch;
+        f.snapshots.root.metadata.conversationActiveSessionId = 'target';
+        f.snapshots.root.metadataVersion++;
+
+        const second = await f.create(); second.recover(); await second.settled();
+        expect(f.snapshots.target.metadata.continuationContext).toBeUndefined();
+        expect(f.snapshots.target.metadata.continuationOfSessionId).toBe('source');
+    });
 });

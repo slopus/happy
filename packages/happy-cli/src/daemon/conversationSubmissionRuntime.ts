@@ -218,6 +218,40 @@ export async function createDaemonConversationSubmissionRuntime(input: {
         }
         return result;
     }
+    function transportDeliveredContinuation(request: QueueConversationInputRequest): boolean {
+        try {
+            const key = encryption(request.record.targetId);
+            const raw = decrypt(key.encryptionKey, key.encryptionVariant, decodeBase64(request.transportEnvelope));
+            const parsed = ConversationSubmissionTransportSchema.safeParse(raw);
+            if (!parsed.success) return false;
+            return parsed.data.messages.some(message => {
+                try {
+                    const content = decrypt(key.encryptionKey, key.encryptionVariant, decodeBase64(message.content));
+                    return (content as { role?: unknown; meta?: { continuationContextSourceId?: unknown } })?.role === 'user'
+                        && (content as { meta?: { continuationContextSourceId?: unknown } }).meta?.continuationContextSourceId === request.record.sourceId;
+                } catch {
+                    return false;
+                }
+            });
+        } catch {
+            return false;
+        }
+    }
+    async function clearTargetContinuationContext(request: QueueConversationInputRequest, target: ConversationSubmissionSnapshot): Promise<void> {
+        if (!target.metadata.continuationContext
+            || target.metadata.continuationOfSessionId !== request.record.sourceId
+            || !transportDeliveredContinuation(request)) {
+            return;
+        }
+        const { continuationContext: _consumed, ...rest } = target.metadata;
+        try {
+            await input.compareMetadata(target.id, encryption(target.id), target.metadataVersion,
+                rest as Metadata,
+                { fenceProtocolVersion: 1, requiredDependencySourceIds: [request.record.rootId, request.record.sourceId] });
+        } catch {
+            // Best-effort compaction after the switch has already committed.
+        }
+    }
     return createConversationSubmissionController({ journal, deps: {
         validate, prepare, publish: input.publish,
         async plan(entry) {
@@ -256,7 +290,11 @@ export async function createDaemonConversationSubmissionRuntime(input: {
             let snapshots = await bundle(request);
             const committed = () => snapshots.root.metadata.conversationActiveSessionId === request.record.targetId && !snapshots.root.metadata.conversationSwitch;
             checkTarget(request, snapshots.root, snapshots.target, { allowWorkerChange: committed() });
-            if (committed()) { await repairTargetHint(request, snapshots, true); return; }
+            if (committed()) {
+                snapshots = await repairTargetHint(request, snapshots, true);
+                await clearTargetContinuationContext(request, snapshots.target);
+                return;
+            }
             checkSource(request, snapshots, entry.sourceSeq);
             snapshots = await repairTargetHint(request, snapshots);
             const { conversationSwitch: _pending, ...metadata } = snapshots.root.metadata;
@@ -269,6 +307,7 @@ export async function createDaemonConversationSubmissionRuntime(input: {
                 checkTarget(request, snapshots.root, snapshots.target, { allowWorkerChange: committed() });
                 if (!committed()) throw unavailable();
             }
+            await clearTargetContinuationContext(request, snapshots.target);
         },
     } });
 }

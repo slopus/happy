@@ -1270,9 +1270,9 @@ describe('ApiSessionClient v3 messages API migration', () => {
         const saved = decrypt(session.encryptionKey, variant, decodeBase64(last.agentState)) as AgentState;
         expect(saved.turnStatus).toEqual({ status: 'completed', updatedAt: 2, turnId: 'root' });
         expect(saved.requests).toEqual({ pending });
-        expect(Buffer.byteLength(JSON.stringify(saved.completedRequests), 'utf8')).toBeLessThanOrEqual(128 * 1024);
-        expect(Object.keys(saved.completedRequests!).length).toBeLessThanOrEqual(100);
-        expect(saved.completedRequests!['approval-399']).toEqual(completedRequests['approval-399']);
+        expect(Buffer.byteLength(JSON.stringify(saved.completedRequests), 'utf8')).toBeLessThanOrEqual(16 * 1024);
+        expect(Object.keys(saved.completedRequests!).length).toBeLessThanOrEqual(50);
+        expect(saved.completedRequests!['approval-399']).toEqual({ ...completedRequests['approval-399'], arguments: {} });
         expect(Object.keys(completedRequests)).toHaveLength(400);
     });
 

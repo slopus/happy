@@ -137,6 +137,8 @@ beforeEach(() => {
     subject.sessionEventCursors?.clear();
     subject.pendingOutbox.clear();
     subject.userActivityWrites.clear();
+    subject.continuationContextCleanups.clear();
+    subject.localSendPreparations.clear();
     mocks.updateMetadata.mockImplementation(async (_id, metadata, version, _encryption, update, _retries, assertCurrent) => {
         assertCurrent?.();
         return { metadata: update(metadata), version: version + 1 };
@@ -977,6 +979,232 @@ describe('real session writer composition', () => {
         await sync.sendMessage('writer-session', 'Next');
         expect((encrypted.mock.calls.at(-1)![0] as any).content.text).toBe('Next');
         expect(mocks.apiRequest).toHaveBeenCalledTimes(2); // initial evidence GET and outbox POST
+    });
+
+    it('clears continuationContext from session metadata after outbox acknowledgement drains while keeping lineage pointers', async () => {
+        await continuationWriter();
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, summary: { text: 'Keep title', updatedAt: 1 }, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const strippedContexts: Array<Record<string, unknown>> = [];
+        mocks.updateMetadata.mockImplementation(async (_sid, metadata, version, _enc, update, _retries, assertCurrent) => {
+            assertCurrent?.();
+            const next = update(metadata);
+            if (metadata.continuationContext !== undefined && next.continuationContext === undefined) strippedContexts.push(next);
+            return { version: version + 1, metadata: next };
+        });
+        const first = await sync.sendMessage('writer-session', 'First');
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: first.localIds.map((localId, index) => ({ id: 'ack-' + index, localId, seq: index + 1, createdAt: 1, updatedAt: 1 })) }) });
+        await subject.flushOutbox('writer-session');
+        await vi.waitFor(() => expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBeUndefined());
+        expect(storage.getState().sessions['writer-session']?.metadata?.continuationOfSessionId).toBe('parent');
+        expect(strippedContexts).toHaveLength(1);
+    });
+
+    it('defers continuationContext cleanup while another message remains queued so its write fence stays valid', async () => {
+        await continuationWriter();
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, summary: { text: 'Keep title', updatedAt: 1 }, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const strippedContexts: Array<Record<string, unknown>> = [];
+        mocks.updateMetadata.mockImplementation(async (_sid, metadata, version, _enc, update, _retries, assertCurrent) => {
+            assertCurrent?.();
+            const next = update(metadata);
+            if (metadata.continuationContext !== undefined && next.continuationContext === undefined) strippedContexts.push(next);
+            return { version: version + 1, metadata: next };
+        });
+        const first = await sync.sendMessage('writer-session', 'First');
+        const second = await sync.sendMessage('writer-session', 'Second');
+        // Acknowledge only the first message while the second stays queued in the outbox.
+        const outbox = subject.pendingOutbox.get('writer-session')!;
+        const heldSecond = outbox.pop()!;
+        mocks.apiRequest.mockImplementationOnce(async () => {
+            outbox.push(heldSecond);
+            return { ok: true, json: async () => ({ messages: [{ id: 'ack-0', localId: first.localIds[0], seq: 1, createdAt: 1, updatedAt: 1 }] }) };
+        });
+        await subject.flushOutbox('writer-session');
+        expect(strippedContexts).toHaveLength(0);
+        expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBe('Project ORCHID');
+
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: 'ack-1', localId: second.localIds[0], seq: 2, createdAt: 2, updatedAt: 2 }] }) });
+        await subject.flushOutbox('writer-session');
+        await vi.waitFor(() => expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBeUndefined());
+        expect(strippedContexts).toHaveLength(1);
+    });
+
+    it('does not reject a follow-up send if delivered continuationContext is stripped concurrently during encryption', async () => {
+        const { encrypted } = await continuationWriter();
+        const first = await sync.sendMessage('writer-session', 'First');
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: first.localIds.map((localId, index) => ({ id: 'ack-' + index, localId, seq: index + 1, createdAt: 1, updatedAt: 1 })) }) });
+        await subject.flushOutbox('writer-session');
+
+        const gate = deferred<string>();
+        encrypted.mockReturnValueOnce(gate.promise);
+        const sending = sync.sendMessage('writer-session', 'Second');
+        await vi.waitFor(() => expect(encrypted).toHaveBeenCalledTimes(2));
+        const live = storage.getState().sessions['writer-session'];
+        const { continuationContext: _consumed, ...rest } = live.metadata!;
+        storage.getState().applySessions([{ ...live, metadata: rest, metadataVersion: live.metadataVersion + 1 }]);
+        gate.resolve('AA==');
+        await expect(sending).resolves.toMatchObject({ type: 'queued', sessionId: 'writer-session' });
+    });
+
+    it('clears persisted continuationContext when a network message page confirms prior delivery, unless a switch is still pending', async () => {
+        await continuationWriter();
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        mocks.updateMetadata.mockImplementation(async (_sid, metadata, version, _enc, update, _retries, assertCurrent) => {
+            assertCurrent?.();
+            return { version: version + 1, metadata: update(metadata) };
+        });
+        const persisted = [{ id: 'm1', seq: 1, localId: 'u1', createdAt: 1, content: { role: 'user', content: { type: 'text', text: 'hi' }, meta: { continuationContextSourceId: 'parent' } } }];
+
+        // Hold cleanup while a conversation switch still targets this session.
+        storage.getState().applySessions([{ ...current, id: 'root-session', metadata: { ...current.metadata!, conversationSwitch: { id: 'sw-1', sourceSessionId: 'parent', targetSessionId: 'writer-session' } } }]);
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        expect(mocks.updateMetadata).not.toHaveBeenCalled();
+
+        // Once the switch finishes, observing the persisted handoff clears continuationContext.
+        storage.getState().applySessions([{ ...storage.getState().sessions['root-session'], metadata: { ...storage.getState().sessions['root-session'].metadata!, conversationSwitch: undefined } }]);
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        await vi.waitFor(() => expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBeUndefined());
+        expect(storage.getState().sessions['writer-session']?.metadata?.continuationOfSessionId).toBe('parent');
+    });
+
+    it('awaits an in-flight continuationContext cleanup before sealing deferred send write guards', async () => {
+        await continuationWriter();
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, summary: { text: 'Keep title', updatedAt: 1 }, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const cipher = subject.encryption.getSessionEncryption('writer-session');
+        vi.spyOn(cipher, 'encryptRaw').mockImplementation(async value => JSON.stringify(value));
+        const cleanupGate = deferred<{ version: number; metadata: any }>();
+        const cleanupStarted = deferred<void>();
+        mocks.updateMetadata.mockImplementationOnce(async (_sid, metadata, version, _enc, update, _retries, assertCurrent) => {
+            assertCurrent?.();
+            cleanupStarted.resolve();
+            const next = update(metadata);
+            const result = await cleanupGate.promise;
+            return { version: result.version, metadata: next };
+        });
+        const persisted = [{ id: 'm1', seq: 1, localId: 'u1', createdAt: 1, content: { role: 'user', content: { type: 'text', text: 'hi' }, meta: { continuationContextSourceId: 'parent' } } }];
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        await cleanupStarted.promise;
+
+        const sending = sync.sendMessage('writer-session', 'Follow-up', { deferSending: true });
+        cleanupGate.resolve({ version: 2, metadata: {} });
+        const receipt = await sending;
+        expect(receipt.transportEnvelope).toBeDefined();
+        const envelopePayload = JSON.parse(receipt.transportEnvelope!);
+        expect(envelopePayload.messages[0].conversationGuard.targetMetadataVersion).toBe(2);
+        expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBeUndefined();
+    });
+
+    it('blocks opportunistic continuationContext cleanup while a local send is preparing before outbox commit', async () => {
+        const { encrypted } = await continuationWriter();
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, summary: { text: 'Keep title', updatedAt: 1 }, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const gate = deferred<string>();
+        encrypted.mockReturnValueOnce(gate.promise);
+        const sending = sync.sendMessage('writer-session', 'First');
+        await vi.waitFor(() => expect(encrypted).toHaveBeenCalledTimes(1));
+
+        // Outbox is still empty while encryption is in flight; passive cleanup must not run.
+        expect(subject.pendingOutbox.size).toBe(0);
+        const persisted = [{ id: 'm1', seq: 1, localId: 'u1', createdAt: 1, content: { role: 'user', content: { type: 'text', text: 'hi' }, meta: { continuationContextSourceId: 'parent' } } }];
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        expect(mocks.updateMetadata).not.toHaveBeenCalled();
+
+        gate.resolve('AA==');
+        await expect(sending).resolves.toMatchObject({ type: 'queued', sessionId: 'writer-session' });
+    });
+
+    it('defers continuationContext cleanup when conversationRootSessionId points to an unhydrated root and fences stale cleanup ownership', async () => {
+        await continuationWriter();
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, conversationRootSessionId: 'unhydrated-root', continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const persisted = [{ id: 'm1', seq: 1, localId: 'u1', createdAt: 1, content: { role: 'user', content: { type: 'text', text: 'hi' }, meta: { continuationContextSourceId: 'parent' } } }];
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        expect(mocks.updateMetadata).not.toHaveBeenCalled();
+
+        // Hydrate root without a pending switch, start cleanup #1, then switch accounts before cleanup #1 resolves.
+        storage.getState().applySessions([{ ...current, id: 'unhydrated-root', metadata: { ...current.metadata!, conversationActiveSessionId: 'writer-session' } }]);
+        const firstGate = deferred<{ version: number; metadata: any }>();
+        const firstStarted = deferred<void>();
+        mocks.updateMetadata.mockImplementationOnce(async (_sid, metadata, version, _enc, update, _retries, assertCurrent) => {
+            assertCurrent?.();
+            firstStarted.resolve();
+            await firstGate.promise;
+            return { version: version + 1, metadata: update(metadata) };
+        });
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        await firstStarted.promise;
+
+        const nextOwner = encryption();
+        subject.encryption = nextOwner;
+        const secondGate = deferred<{ version: number; metadata: any }>();
+        const secondStarted = deferred<void>();
+        await sync.ensureSessionHydrated('writer-session');
+        const rehydrated = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...rehydrated, metadata: { ...rehydrated.metadata!, continuationOfSessionId: 'parent', continuationContext: 'NEXT_ACCOUNT_CTX' } }]);
+        mocks.updateMetadata.mockImplementationOnce(async (_sid, metadata, version, _enc, update, _retries, assertCurrent) => {
+            assertCurrent?.();
+            secondStarted.resolve();
+            await secondGate.promise;
+            return { version: version + 1, metadata: update(metadata) };
+        });
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        await secondStarted.promise;
+
+        // Resolving stale cleanup #1 must neither touch the new account's store nor clear cleanup #2's entry.
+        firstGate.resolve({ version: 99, metadata: {} });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBe('NEXT_ACCOUNT_CTX');
+        expect(subject.continuationContextCleanups.get('writer-session')?.owner).toBe(nextOwner);
+
+        secondGate.resolve({ version: 2, metadata: {} });
+        await vi.waitFor(() => expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBeUndefined());
+    });
+
+    it('defers root continuationContext cleanup during an outgoing conversationSwitch or when a child outbox guards rootMetadataVersion', async () => {
+        await continuationWriter();
+        const root = storage.getState().sessions['writer-session'];
+        const persisted = [{ id: 'm1', seq: 1, localId: 'u1', createdAt: 1, content: { role: 'user', content: { type: 'text', text: 'hi' }, meta: { continuationContextSourceId: 'parent' } } }];
+
+        // 1. Outgoing conversationSwitch on the root itself blocks cleanup on root.
+        storage.getState().applySessions([{
+            ...root,
+            metadata: {
+                ...root.metadata!,
+                continuationOfSessionId: 'parent',
+                continuationContext: 'ROOT_CTX',
+                conversationSwitch: { id: 'sw-out', sourceSessionId: 'writer-session', targetSessionId: 'child-session' },
+            },
+        }]);
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        expect(mocks.updateMetadata).not.toHaveBeenCalled();
+
+        // 2. After switch commits, a child session with a queued message guarding rootMetadataVersion still blocks cleanup on root.
+        storage.getState().applySessions([{
+            ...root,
+            metadata: {
+                ...root.metadata!,
+                continuationOfSessionId: 'parent',
+                continuationContext: 'ROOT_CTX',
+                conversationActiveSessionId: 'child-session',
+                conversationSwitch: undefined,
+            },
+        }]);
+        subject.pendingOutbox.set('child-session', [{
+            localId: 'child-msg',
+            content: 'AA==',
+            conversationGuard: { rootSessionId: 'writer-session', rootMetadataVersion: 1, targetMetadataVersion: 1 },
+        }]);
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        expect(mocks.updateMetadata).not.toHaveBeenCalled();
+
+        // 3. Once the child outbox drains, cleanup proceeds on root.
+        subject.pendingOutbox.delete('child-session');
+        subject.observeDeliveredContinuationMessages('writer-session', persisted);
+        await vi.waitFor(() => expect(storage.getState().sessions['writer-session']?.metadata?.continuationContext).toBeUndefined());
     });
 
     it('discards a delivery lookup after the account encryption owner changes', async () => {

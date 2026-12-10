@@ -4370,5 +4370,59 @@ describe('reducer', () => {
 
             expect(result.todos).toBeUndefined();
         });
+
+        it('preserves full durable tool inputs when completedRequests was compacted without truncated values', () => {
+            const state = createReducer();
+            const fullCommand = `echo "${'a'.repeat(900)}"`;
+            const fullContent = 'line\n'.repeat(400);
+            const result = reducer(state, [
+                {
+                    id: 'msg-1',
+                    localId: null,
+                    createdAt: 1000,
+                    role: 'agent',
+                    isSidechain: false,
+                    content: [{
+                        type: 'tool-call',
+                        id: 'call-cmd',
+                        name: 'Bash',
+                        input: { command: fullCommand, path: '/repo/script.sh' },
+                        description: null,
+                        uuid: 'uuid-cmd',
+                        parentUUID: null,
+                    }, {
+                        type: 'tool-call',
+                        id: 'call-edit',
+                        name: 'Edit',
+                        input: { path: '/repo/app.ts', Content: fullContent },
+                        description: null,
+                        uuid: 'uuid-edit',
+                        parentUUID: null,
+                    }],
+                },
+            ], {
+                completedRequests: {
+                    'call-cmd': {
+                        tool: 'Bash',
+                        arguments: { path: '/repo/script.sh' },
+                        createdAt: 990,
+                        completedAt: 995,
+                        status: 'approved',
+                    },
+                    'call-edit': {
+                        tool: 'Edit',
+                        arguments: { path: '/repo/app.ts' },
+                        createdAt: 991,
+                        completedAt: 996,
+                        status: 'approved',
+                    },
+                },
+            });
+
+            const cmdMsg = result.messages.find(message => message.kind === 'tool-call' && message.tool.callId === 'call-cmd');
+            const editMsg = result.messages.find(message => message.kind === 'tool-call' && message.tool.callId === 'call-edit');
+            expect(cmdMsg?.kind === 'tool-call' && cmdMsg.tool.input).toEqual({ command: fullCommand, path: '/repo/script.sh' });
+            expect(editMsg?.kind === 'tool-call' && editMsg.tool.input).toEqual({ path: '/repo/app.ts', Content: fullContent });
+        });
     });
 });

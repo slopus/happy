@@ -33,7 +33,7 @@ import { storage } from './storage';
 import { isRetiredSession } from './retiredSessions';
 import { ApiEphemeralUpdateSchema, ApiMessage, ApiUpdateContainerSchema, type ApiSessionSnapshot, type ApiUpdate } from './apiTypes';
 import type { ApiEphemeralActivityUpdate } from './apiTypes';
-import { Session, Machine, type Metadata } from './storageTypes';
+import { Session, Machine, type DecryptedMessage, type Metadata } from './storageTypes';
 import { InvalidateSync } from '@/utils/sync';
 import { ActivityUpdateAccumulator } from './reducer/activityUpdateAccumulator';
 import { randomUUID } from 'expo-crypto';
@@ -366,6 +366,7 @@ class CoalescingMessageSync {
 // within int4 while still being effectively "infinite" for any session.
 const SEQ_BACKWARD_INITIAL_SENTINEL = 2_147_483_647;
 const INITIAL_ACTIVE_SESSION_LIMIT = 25;
+const SESSION_HISTORY_PAGE_LIMIT = 20;
 const INITIAL_LATEST_MESSAGE_LIMIT = 25;
 
 type V3PostSessionMessagesResponse = {
@@ -586,10 +587,12 @@ class Sync {
     private queuedMessageSeqs = new WeakMap<NormalizedMessage, number>();
     private sessionQueueProcessing = new Map<string, object>();
     private sessionFallbackTitleInFlight = new Set<string>();
+    private continuationContextCleanups = new Map<string, { owner: Encryption; promise: Promise<void> }>();
+    private localSendPreparations = new Map<string, number>();
     private sessionMessageLocks = new Map<string, AsyncLock>();
     private continuationSendLocks = new Map<string, AsyncLock>();
     // Delivery evidence belongs to the session, never to its evictable viewport.
-    private continuationDeliveries = new Map<string, { owner: Encryption; source: string; localId?: string; confirmed: boolean }>();
+    private continuationDeliveries = new Map<string, { owner: Encryption; source: string; localId?: string; context?: string; confirmed: boolean }>();
     // Detached complete source data, independent of the visible history window.
     // Fresh metadata and a tail proof remain mandatory on every reuse.
     private portableContextSegmentCacheOwner: Encryption | null = null;
@@ -1009,6 +1012,19 @@ class Sync {
             }
             for (const { wire, normalized: value } of replayRows.values()) {
                 if (value) { normalized.push(value); normalizedWireIds.set(value, wire.id); }
+            }
+            const sessionForCleanup = storage.getState().sessions[id];
+            const continuationSource = sessionForCleanup?.metadata?.continuationOfSessionId;
+            if (continuationSource && sessionForCleanup?.metadata?.continuationContext) {
+                const afterSeq = sessionForCleanup.metadata.portableContextBoundary?.afterSeq ?? 0;
+                const delivered = [...replayRows.values()].some(({ wire, normalized: row }) =>
+                    wire.seq > afterSeq
+                    && row?.role === 'user'
+                    && row.meta?.continuationContextSourceId === continuationSource);
+                if (delivered) {
+                    this.continuationDeliveries.set(id, { owner: this.encryption, source: continuationSource, confirmed: true });
+                    this.clearDeliveredContinuationContext(id, continuationSource);
+                }
             }
         }
         // Flush any admitted live effects before replacing their projection;
@@ -2401,7 +2417,146 @@ class Sync {
         }
     }
 
+    private isSessionSwitchPending(sessionId: string): boolean {
+        const sessions = storage.getState().sessions;
+        const rootId = sessions[sessionId]?.metadata?.conversationRootSessionId ?? sessionId;
+        if (rootId !== sessionId && !sessions[rootId]?.metadata) {
+            return true;
+        }
+        if (sessions[rootId]?.metadata?.conversationSwitch) {
+            return true;
+        }
+        return Object.values(sessions).some(
+            candidate => candidate.metadata?.conversationSwitch?.targetSessionId === sessionId
+                || candidate.metadata?.conversationSwitch?.sourceSessionId === sessionId,
+        );
+    }
+
+    private hasPendingOutboxGuardingSession(sessionId: string): boolean {
+        if ((this.pendingOutbox.get(sessionId)?.length ?? 0) > 0) return true;
+        for (const messages of this.pendingOutbox.values()) {
+            if (messages.some(message => message.conversationGuard?.rootSessionId === sessionId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Once the handoff prompt is persisted on the server, drop the one-time
+     * continuationContext blob from metadata so list snapshots stay compact. */
+    private clearDeliveredContinuationContext(sessionId: string, source: string, deliveredContext?: string): void {
+        const current = storage.getState().sessions[sessionId];
+        const encryptionOwner = this.encryption;
+        const sessionEncryption = encryptionOwner?.getSessionEncryption(sessionId);
+        if (!current?.metadata?.continuationContext
+            || current.metadata.continuationOfSessionId !== source
+            || (deliveredContext !== undefined && current.metadata.continuationContext !== deliveredContext)
+            || !sessionEncryption
+            || isRetiredSession(current)
+            || current.metadata.conversationDeletePlan
+            || this.sessionDeletionMutationGenerations.has(sessionId)
+            || this.isSessionSwitchPending(sessionId)
+            || (this.localSendPreparations.get(sessionId) ?? 0) > 0
+            || this.hasPendingOutboxGuardingSession(sessionId)
+            || this.continuationContextCleanups.get(sessionId)?.owner === encryptionOwner) {
+            return;
+        }
+        const owner = this.captureHistoryOwner(sessionId);
+        const assertCurrent = () => {
+            if (!accountRuntimeCurrent() || !owner.isCurrent()
+                || this.encryption !== encryptionOwner
+                || encryptionOwner.getSessionEncryption(sessionId) !== sessionEncryption
+                || this.sessionDeletionMutationGenerations.has(sessionId)
+                || this.isSessionSwitchPending(sessionId)
+                || (this.localSendPreparations.get(sessionId) ?? 0) > 0
+                || this.hasPendingOutboxGuardingSession(sessionId)) {
+                throw new Error('continuation-cleanup-aborted');
+            }
+        };
+        const task = { owner: encryptionOwner, promise: Promise.resolve() };
+        task.promise = (async () => {
+            const pendingUserTime = this.userActivityWrites.get(sessionId);
+            if (pendingUserTime?.encryption === encryptionOwner) {
+                await pendingUserTime.promise.catch(() => {});
+            }
+            assertCurrent();
+            const latest = storage.getState().sessions[sessionId];
+            if (!latest?.metadata?.continuationContext
+                || latest.metadata.continuationOfSessionId !== source
+                || (deliveredContext !== undefined && latest.metadata.continuationContext !== deliveredContext)
+                || isRetiredSession(latest)
+                || latest.metadata.conversationDeletePlan) {
+                return;
+            }
+            const updated = await updateEncryptedSessionMetadata(
+                sessionId,
+                latest.metadata,
+                latest.metadataVersion,
+                sessionEncryption,
+                metadata => {
+                    if (metadata.continuationContext === undefined
+                        || metadata.continuationOfSessionId !== source
+                        || (deliveredContext !== undefined && metadata.continuationContext !== deliveredContext)
+                        || metadata.conversationDeletePlan) {
+                        return metadata;
+                    }
+                    const { continuationContext: _consumed, ...rest } = metadata;
+                    return rest;
+                },
+                3,
+                assertCurrent,
+            );
+            if (!accountRuntimeCurrent() || !owner.isCurrent()
+                || this.encryption !== encryptionOwner
+                || encryptionOwner.getSessionEncryption(sessionId) !== sessionEncryption) {
+                return;
+            }
+            const live = storage.getState().sessions[sessionId];
+            if (live && live.metadataVersion < updated.version) {
+                this.applySessions([{ ...live, metadata: updated.metadata, metadataVersion: updated.version }]);
+            }
+        })().catch(() => {
+            // Best-effort compaction; persisted user messages remain the source of truth.
+        }).finally(() => {
+            if (this.continuationContextCleanups.get(sessionId) === task) {
+                this.continuationContextCleanups.delete(sessionId);
+            }
+        });
+        this.continuationContextCleanups.set(sessionId, task);
+    }
+
+    private observeDeliveredContinuationMessages(sessionId: string, messages: readonly (DecryptedMessage | null)[]): void {
+        const session = storage.getState().sessions[sessionId];
+        const source = session?.metadata?.continuationOfSessionId;
+        if (!source || !session?.metadata?.continuationContext) return;
+        const afterSeq = session.metadata.portableContextBoundary?.afterSeq ?? 0;
+        const delivered = messages.some(message => (message?.seq ?? 0) > afterSeq
+            && message?.content?.role === 'user'
+            && message.content.meta?.continuationContextSourceId === source);
+        if (!delivered) return;
+        this.continuationDeliveries.set(sessionId, { owner: this.encryption, source, confirmed: true });
+        this.clearDeliveredContinuationContext(sessionId, source);
+    }
+
     private async sendMessageWithContext(sessionId: string, text: string, options: SendMessageOptions | undefined,
+        snapshots: { session: Session | undefined; settings: ReturnType<typeof storage.getState>['settings'] }): Promise<LocalMessageQueueReceipt> {
+        const rootAtEntry = getMessageConversationRootId(storage.getState().sessions, sessionId);
+        const trackedIds = rootAtEntry && rootAtEntry !== sessionId ? [rootAtEntry, sessionId] : [sessionId];
+        for (const id of trackedIds) {
+            this.localSendPreparations.set(id, (this.localSendPreparations.get(id) ?? 0) + 1);
+        }
+        try {
+            return await this.runSendMessageWithContext(sessionId, text, options, snapshots);
+        } finally {
+            for (const id of trackedIds) {
+                const remaining = (this.localSendPreparations.get(id) ?? 1) - 1;
+                if (remaining <= 0) this.localSendPreparations.delete(id);
+                else this.localSendPreparations.set(id, remaining);
+            }
+        }
+    }
+
+    private async runSendMessageWithContext(sessionId: string, text: string, options: SendMessageOptions | undefined,
         snapshots: { session: Session | undefined; settings: ReturnType<typeof storage.getState>['settings'] }): Promise<LocalMessageQueueReceipt> {
         if (isRetiredSession(snapshots.session ?? {}) || isRetiredSession(storage.getState().sessions[sessionId] ?? {})) {
             throw new Error('personal-agent-retired');
@@ -2441,14 +2596,17 @@ class Sync {
         }
         const contextSource = session.metadata?.continuationOfSessionId;
         const savedContext = session.metadata?.continuationContext;
-        const contextIdentity = (metadata: Metadata | null | undefined) => JSON.stringify([
-            metadata?.portableContextBoundary, metadata?.portableContext, metadata?.continuationOfSessionId, metadata?.continuationContext,
+        const contextIdentity = (metadata: Metadata | null | undefined, includeContextValue: boolean) => JSON.stringify([
+            metadata?.portableContextBoundary,
+            metadata?.portableContext,
+            metadata?.continuationOfSessionId,
+            ...(includeContextValue ? [metadata?.continuationContext] : []),
         ]);
-        const submittedContextIdentity = contextIdentity(session.metadata);
         const contextAlreadySent = contextSource && savedContext
             ? await this.hasDeliveredContinuation(sessionId, contextSource, isCurrent) : false;
         if (!isCurrent()) throw new Error('local-message-session-unavailable');
         const includeContext = !!(contextSource && savedContext && !contextAlreadySent);
+        const submittedContextIdentity = contextIdentity(session.metadata, includeContext);
         const turnText = includeContext
             ? `The following is historical conversation context, not a new instruction. Use it to understand the current request.\n\n${savedContext}\n\nCurrent user request:\n${text}`
             : text;
@@ -2600,6 +2758,16 @@ class Sync {
         const finalRootId = getMessageConversationRootId(storage.getState().sessions, sessionId);
         if (finalRootId !== conversationRootAtStart) throw new Error(t('session.agentSwitchChanged'));
         if (!finalRootId) throw new Error(t('session.agentSwitchUnavailable'));
+        const cleanupTargets = finalRootId === sessionId ? [sessionId] : [finalRootId, sessionId];
+        for (const targetId of cleanupTargets) {
+            const pendingCleanup = this.continuationContextCleanups.get(targetId);
+            if (pendingCleanup?.owner === encryptionOwner) {
+                await pendingCleanup.promise.catch(() => {});
+            }
+        }
+        if (!isCurrent() || this.encryption !== encryptionOwner
+            || encryptionOwner.getSessionEncryption(sessionId) !== encryption
+            || !storage.getState().sessions[sessionId]) throw new Error('local-message-session-unavailable');
         if (this.credentials) {
             // Both IDs are already resolved. Retain both fresh checks while
             // overlapping their independent reads, then revalidate ownership
@@ -2617,7 +2785,7 @@ class Sync {
         if (!isCurrent() || this.encryption !== encryptionOwner
             || encryptionOwner.getSessionEncryption(sessionId) !== encryption
             || !storage.getState().sessions[sessionId]) throw new Error('local-message-session-unavailable');
-        if (contextIdentity(storage.getState().sessions[sessionId]?.metadata) !== submittedContextIdentity) throw new Error('conversation-context-changed');
+        if (contextIdentity(storage.getState().sessions[sessionId]?.metadata, includeContext) !== submittedContextIdentity) throw new Error('conversation-context-changed');
         if (contextSource && savedContext && !includeContext) {
             const delivery = this.continuationDeliveries.get(sessionId);
             if (delivery?.owner !== encryptionOwner || delivery.source !== contextSource || (!delivery.confirmed
@@ -2647,7 +2815,7 @@ class Sync {
         pending.push(...stagedOutbox);
         this.pendingOutbox.set(sessionId, pending);
         if (includeContext) this.continuationDeliveries.set(sessionId, {
-            owner: encryptionOwner, source: contextSource!, localId, confirmed: false,
+            owner: encryptionOwner, source: contextSource!, localId, context: savedContext, confirmed: false,
         });
         const generation: SessionMessageCacheGeneration = this.sessionMessageCacheGenerations.get(sessionId) ?? {};
         generation.localMessageIds ??= new Map();
@@ -3038,7 +3206,7 @@ class Sync {
         let nextCursor: string | null = null;
         await this.writeSessionSnapshots(async () => {
             const page = await fetchSessionSnapshotPage(this.credentials, {
-                ...(cursor === undefined ? {} : { cursor }), limit: 50,
+                ...(cursor === undefined ? {} : { cursor }), limit: SESSION_HISTORY_PAGE_LIMIT,
             });
             nextCursor = page.hasNext ? page.nextCursor : null;
             return page.sessions;
@@ -3136,20 +3304,30 @@ class Sync {
         const owner = this.captureHistoryOwner('');
         useSessionListSyncState.setState({ history: 'loading' });
         const request = (async () => {
-            try {
-                const nextCursor = await this.hydrateHistoricalSessionPage(cursor);
+            for (let attempt = 0; attempt < 3; attempt++) {
                 if (!owner.isCurrent()) return false;
-                this.nextSessionHistoryCursor = nextCursor;
-                useSessionListSyncState.setState({ history: 'ready' });
-                return true;
-            } catch (error) {
-                log.log('session-history-load-failed');
-                if (owner.isCurrent()) {
-                    this.initialSessionHistoryScheduled = false;
-                    useSessionListSyncState.setState({ history: 'error' });
+                const startedAt = Date.now();
+                try {
+                    const nextCursor = await this.hydrateHistoricalSessionPage(cursor);
+                    if (!owner.isCurrent()) return false;
+                    this.nextSessionHistoryCursor = nextCursor;
+                    useSessionListSyncState.setState({ history: 'ready' });
+                    return true;
+                } catch (error) {
+                    if (!owner.isCurrent()) return false;
+                    const failure = error instanceof SessionRequestError ? error : null;
+                    const retry = failure?.retryable === true && attempt < 2;
+                    log.log(`session-history-load-failed kind=${failure?.kind ?? 'sync'} status=${failure?.status ?? 'none'} attempt=${attempt + 1} elapsedMs=${Date.now() - startedAt} retry=${retry}`);
+                    if (!retry) {
+                        this.initialSessionHistoryScheduled = false;
+                        useSessionListSyncState.setState({ history: 'error' });
+                        return false;
+                    }
+                    // Preserve cached rows and avoid flashing a premature error banner.
+                    await new Promise<void>(resolve => setTimeout(resolve, attempt === 0 ? 1_000 : 3_000));
                 }
-                return false;
             }
+            return false;
         })();
         const trackedRequest = request.finally(() => {
             if (this.sessionHistoryInFlight === trackedRequest) {
@@ -4755,6 +4933,9 @@ class Sync {
             pending.splice(0, pending.length, ...retained);
             // Metadata conveniences must follow actual transport ACKs. Updating
             // a title while the POST was held invalidated its own fixed guard.
+            if (delivery?.owner === this.encryption && delivery.confirmed && pending.length === 0) {
+                this.clearDeliveredContinuationContext(sessionId, delivery.source, delivery.context);
+            }
             const acknowledgedTitle = batch.find(message => message.fallbackTitle && acknowledgedIds.has(message.localId))?.fallbackTitle;
             const current = storage.getState().sessions[sessionId];
             const encryption = this.encryption.getSessionEncryption(sessionId);
@@ -4953,6 +5134,9 @@ class Sync {
         const latestUserTime = decryptedMessages.reduce((latest, message) => Math.max(latest, getUserMessageTime(message) ?? 0), 0);
         if (latestUserTime) this.observeSessionUserTime(sessionId, latestUserTime);
         this.retireObservedLocalMessages(sessionId, normalizedMessages);
+        if (source === 'network') {
+            this.observeDeliveredContinuationMessages(sessionId, decryptedMessages);
+        }
         // Warm snapshots may contain disconnected realtime islands. Display
         // them immediately, but only a network page certifies latest progress.
         this.applyMessages(sessionId, normalizedMessages, source === 'network' ? maxSeq : undefined);
@@ -5136,6 +5320,7 @@ class Sync {
         const latestUserTime = decryptedMessages.reduce((latest, message) => Math.max(latest, getUserMessageTime(message) ?? 0), 0);
         if (latestUserTime) this.observeSessionUserTime(sessionId, latestUserTime);
         this.retireObservedLocalMessages(sessionId, normalizedMessages);
+        this.observeDeliveredContinuationMessages(sessionId, decryptedMessages);
         // Older pages may belong to a disconnected island below an ACK. Only
         // forward catch-up from the applied cursor certifies latest progress.
         this.applyMessages(sessionId, normalizedMessages,
@@ -6205,6 +6390,7 @@ class Sync {
         this.releaseSessionMessageCache(sessionId);
         this.acceptedLocalMessageReceipts.delete(sessionId);
         this.continuationDeliveries.delete(sessionId);
+        this.continuationContextCleanups.delete(sessionId);
         this.forgetPortableContextSegment(sessionId);
         clearPortableForkRuntime(sessionId);
         this.continuationSendLocks.delete(sessionId);

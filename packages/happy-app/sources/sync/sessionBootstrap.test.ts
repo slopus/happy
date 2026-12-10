@@ -497,14 +497,14 @@ describe('active-first session bootstrap', () => {
         } finally { vi.useRealTimers(); }
     });
 
-    it('bounds the initial active request while retaining 50-summary explicit history pagination', async () => {
+    it('bounds the initial active request while using compact 20-summary explicit history pagination', async () => {
         await syncForTest.bootstrapSessions();
 
         expect(mocks.fetchActive).toHaveBeenCalledWith(syncForTest.credentials, 25);
 
         await syncForTest.hydrateHistoricalSessionPage();
 
-        expect(mocks.fetchPage).toHaveBeenCalledWith(syncForTest.credentials, { limit: 50 });
+        expect(mocks.fetchPage).toHaveBeenCalledWith(syncForTest.credentials, { limit: 20 });
     });
 
     it('yields to input between bounded warm-cache publications during native startup', async () => {
@@ -731,7 +731,7 @@ describe('active-first session bootstrap', () => {
         await Promise.resolve();
 
         expect(mocks.fetchPage).toHaveBeenCalledTimes(1);
-        expect(mocks.fetchPage).toHaveBeenCalledWith(syncForTest.credentials, { limit: 50 });
+        expect(mocks.fetchPage).toHaveBeenCalledWith(syncForTest.credentials, { limit: 20 });
         expect(mocks.state.sessions['historical-session']).toBeDefined();
     });
 
@@ -1059,7 +1059,7 @@ describe('active-first session bootstrap', () => {
         expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
         expect(mocks.fetchPage).toHaveBeenLastCalledWith(syncForTest.credentials, {
             cursor: 'cursor-page-2',
-            limit: 50,
+            limit: 20,
         });
         expect(mocks.state.sessions['history-page-2']).toBeDefined();
     });
@@ -1087,8 +1087,83 @@ describe('active-first session bootstrap', () => {
         await syncForTest.sessionRouteBecameInteractive();
 
         expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
-        expect(mocks.fetchPage).toHaveBeenLastCalledWith(syncForTest.credentials, { limit: 50 });
+        expect(mocks.fetchPage).toHaveBeenLastCalledWith(syncForTest.credentials, { limit: 20 });
         expect(mocks.state.sessions['retried-history']).toBeDefined();
+    });
+
+    it.each([new SessionRequestError('network'), new SessionRequestError('timeout'), new SessionRequestError('http', 503)])('recovers transient history pagination %s automatically without flashing an error', async (failure) => {
+        vi.useFakeTimers();
+        mocks.state.sessions.cached = hydrated(snapshot('cached'));
+        mocks.fetchPage.mockRejectedValueOnce(failure);
+        mocks.fetchPage.mockResolvedValueOnce({
+            sessions: [snapshot('recovered-history', { active: false })],
+            nextCursor: 'cursor-next',
+            hasNext: true,
+        });
+        await syncForTest.bootstrapSessions();
+        const request = syncForTest.loadNextSessionHistoryPage();
+        try {
+            await vi.advanceTimersByTimeAsync(0);
+            expect(useSessionListSyncState.getState().history).toBe('loading');
+            expect(mocks.state.sessions.cached).toBeDefined();
+            await vi.advanceTimersByTimeAsync(5_000);
+            await expect(request).resolves.toBe(true);
+            expect(useSessionListSyncState.getState().history).toBe('ready');
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(2);
+            expect(mocks.state.sessions['recovered-history']).toBeDefined();
+            expect(syncForTest.nextSessionHistoryCursor).toBe('cursor-next');
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('settles persistent transient history failure after 3 bounded attempts and retries the same cursor manually', async () => {
+        vi.useFakeTimers();
+        mocks.fetchPage.mockRejectedValue(new SessionRequestError('timeout'));
+        await syncForTest.bootstrapSessions();
+        const request = syncForTest.loadNextSessionHistoryPage();
+        try {
+            await vi.advanceTimersByTimeAsync(5_000);
+            await expect(request).resolves.toBe(false);
+            expect(useSessionListSyncState.getState().history).toBe('error');
+            expect(syncForTest.initialSessionHistoryScheduled).toBe(false);
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(3);
+            expect(vi.getTimerCount()).toBe(0);
+            mocks.fetchPage.mockResolvedValue({
+                sessions: [snapshot('manual-history', { active: false })],
+                nextCursor: null,
+                hasNext: false,
+            });
+            await expect(syncForTest.loadNextSessionHistoryPage()).resolves.toBe(false);
+            expect(useSessionListSyncState.getState().history).toBe('ready');
+            expect(mocks.state.sessions['manual-history']).toBeDefined();
+        } finally { vi.useRealTimers(); }
+    });
+
+    it.each([new SessionRequestError('http', 401), new SessionRequestError('http', 403), new SessionRequestError('invalid-response')])('does not retry permanent history pagination failure: %s', async (failure) => {
+        vi.useFakeTimers();
+        mocks.fetchPage.mockRejectedValue(failure);
+        await syncForTest.bootstrapSessions();
+        try {
+            await expect(syncForTest.loadNextSessionHistoryPage()).resolves.toBe(false);
+            expect(useSessionListSyncState.getState().history).toBe('error');
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('does not retry a previous account history page after ownership changes during backoff', async () => {
+        vi.useFakeTimers();
+        mocks.fetchPage.mockRejectedValueOnce(new SessionRequestError('timeout'));
+        await syncForTest.bootstrapSessions();
+        const request = syncForTest.loadNextSessionHistoryPage();
+        try {
+            await vi.advanceTimersByTimeAsync(0);
+            syncForTest.encryption = { ...syncForTest.encryption };
+            syncForTest.resetSessionListOwner();
+            await vi.advanceTimersByTimeAsync(5_000);
+            await expect(request).resolves.toBe(false);
+            expect(useSessionListSyncState.getState().history).toBe('idle');
+            expect(mocks.fetchPage).toHaveBeenCalledTimes(1);
+        } finally { vi.useRealTimers(); }
     });
 
     it('keeps newer store fields when an older history page arrives', async () => {
