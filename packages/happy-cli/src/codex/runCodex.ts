@@ -5,6 +5,7 @@ import { immediateCodexCommandEnvelopes } from './codexImmediateCommand';
 import { createCodexSteerHandler, type CodexSteerRequest, type CodexSteerResponse } from './codexSteerRpc';
 import { createComposerPredictionHandlers } from './composerPrediction';
 import { ApiClient } from '@/api/api';
+import { createSessionArchivedBinder } from '@/api/sessionArchivedHandler';
 import {
     CodexAppServerClient,
     isAppServerAvailable,
@@ -536,6 +537,7 @@ export async function runCodex(opts: {
     // (assigned later at line ~385 after client setup)
     let permissionHandler: CodexPermissionHandler;
     let client!: CodexAppServerClient;
+    let happyServer: Awaited<ReturnType<typeof startHappyServer>> | null = null;
     let reasoningProcessor!: ReasoningProcessor;
     let abortInProgress: Promise<boolean> | null = null;
     let asyncQuestionHandler: ReturnType<typeof createCodexAsyncQuestionHandler> | null = null;
@@ -551,6 +553,7 @@ export async function runCodex(opts: {
     let mcpAppRpcHandlers: ReturnType<typeof registerMcpAppRpcHandlers> | null = null;
     const messageQueue = new MessageQueue2<EnhancedMode>(hashCodexEnhancedMode);
     const queuedMessageStatus = createCodexMessageQueueStatus(() => messageQueue.size(), () => session);
+    let archivedBinder: ReturnType<typeof createSessionArchivedBinder> | undefined;
     const { session: initialSession, reconnectionHandle } = setupOfflineReconnection({
         api,
         sessionTag,
@@ -581,6 +584,7 @@ export async function runCodex(opts: {
                 newSession.rpcHandlerManager.registerHandler('composerPrediction', predictionHandlers.request);
                 newSession.rpcHandlerManager.registerHandler('composerPredictionCancel', predictionHandlers.cancel);
             }
+            archivedBinder?.bind();
         }
     });
     session = initialSession;
@@ -958,70 +962,81 @@ export async function runCodex(opts: {
      * Abort stops the current inference but keeps the session alive.
      * Kill terminates the entire process.
      */
+    let killSessionPromise: Promise<void> | null = null;
     const handleKillSession = async (archiveReason = 'User terminated', settledDelegation = false) => {
-        logger.debug('[Codex] Kill session requested - terminating process');
-        if (settledDelegation) {
-            const succeeded = await finishDelegationRetirement([
-                { name: 'bindings', run: () => { mcpAppRpcHandlers?.dispose(); mcpAppBindingRegistry.clear(); } },
-                { name: 'archive', run: async () => {
-                    await codexCursorSync;
-                    await session.updateMetadataAndAwait(meta => ({ ...meta, lifecycleState: 'archived',
-                        lifecycleStateSince: Date.now(), archivedBy: 'cli', archiveReason }));
-                    if (session.getMetadata()?.lifecycleState !== 'archived') throw new Error('Delegated worker archive was not acknowledged');
-                } },
-                { name: 'session-death', run: () => session.sendSessionDeath() },
-                { name: 'backend', run: () => client.disconnect({ waitForExit: true }) },
-                { name: 'bridge', run: () => happyServer.stop() },
-                { name: 'outbox', run: () => session.flush() },
-                { name: 'session', run: () => session.close() },
-                { name: 'attachments', run: () => cleanupAllStagedMediaAttachments() },
-                { name: 'account', run: () => accountObserver.finish() },
-            ], (step, error) => logger.debug(`[Codex] Delegation retirement ${step} failed`, error));
-            return process.exit(succeeded ? 0 : 1);
-        }
-        await handleAbort();
-        logger.debug('[Codex] Abort completed, proceeding with termination');
-        mcpAppRpcHandlers?.dispose();
-        mcpAppBindingRegistry.clear();
-
-        try {
-            // Update lifecycle state to archived before closing
-            if (session) {
-                await codexCursorSync;
-                session.updateMetadata((currentMetadata) => ({
-                    ...currentMetadata,
-                    lifecycleState: 'archived',
-                    lifecycleStateSince: Date.now(),
-                    archivedBy: 'cli',
-                    archiveReason
-                }));
-                
-                // Send session death message
-                session.sendSessionDeath();
-                await session.flush();
-                await session.close();
+        if (!settledDelegation && delegationRetiring) return;
+        if (killSessionPromise) return killSessionPromise;
+        killSessionPromise = (async () => {
+            logger.debug('[Codex] Kill session requested - terminating process');
+            shouldExit = true;
+            archivedBinder?.unbind();
+            messageQueue.close();
+            if (settledDelegation) {
+                const succeeded = await finishDelegationRetirement([
+                    { name: 'bindings', run: () => { mcpAppRpcHandlers?.dispose(); mcpAppBindingRegistry.clear(); } },
+                    { name: 'archive', run: async () => {
+                        await codexCursorSync;
+                        await session.updateMetadataAndAwait(meta => ({ ...meta, lifecycleState: 'archived',
+                            lifecycleStateSince: Date.now(), archivedBy: 'cli', archiveReason }));
+                        if (session.getMetadata()?.lifecycleState !== 'archived') throw new Error('Delegated worker archive was not acknowledged');
+                    } },
+                    { name: 'session-death', run: () => session.sendSessionDeath() },
+                    { name: 'backend', run: () => client ? client.disconnect({ waitForExit: true }) : Promise.resolve() },
+                    { name: 'bridge', run: () => happyServer?.stop() },
+                    { name: 'outbox', run: () => session.flush() },
+                    { name: 'session', run: () => session.close() },
+                    { name: 'attachments', run: () => cleanupAllStagedMediaAttachments() },
+                    { name: 'account', run: () => accountObserver.finish() },
+                ], (step, error) => logger.debug(`[Codex] Delegation retirement ${step} failed`, error));
+                return process.exit(succeeded ? 0 : 1);
             }
+            await handleAbort();
+            logger.debug('[Codex] Abort completed, proceeding with termination');
+            mcpAppRpcHandlers?.dispose();
+            mcpAppBindingRegistry.clear();
 
-            // Force close Codex transport (best-effort) so we don't leave stray processes
             try {
-                await client.disconnect({ waitForExit: true });
-            } catch (e) {
-                logger.debug('[Codex] Error disconnecting Codex during termination', e);
+                // Update lifecycle state to archived before closing
+                if (session) {
+                    await codexCursorSync;
+                    session.updateMetadata((currentMetadata) => ({
+                        ...currentMetadata,
+                        lifecycleState: 'archived',
+                        lifecycleStateSince: Date.now(),
+                        archivedBy: 'cli',
+                        archiveReason
+                    }));
+                    
+                    // Send session death message
+                    session.sendSessionDeath();
+                    await session.flush();
+                    await session.close();
+                }
+
+                // Force close Codex transport (best-effort) so we don't leave stray processes
+                try {
+                    if (client) {
+                        await client.disconnect({ waitForExit: true });
+                    }
+                } catch (e) {
+                    logger.debug('[Codex] Error disconnecting Codex during termination', e);
+                }
+
+                // Stop Happy MCP server
+                happyServer?.stop();
+                await cleanupAllStagedMediaAttachments();
+                await accountObserver.finish();
+
+                logger.debug('[Codex] Session termination complete, exiting');
+                process.exit(0);
+            } catch (error) {
+                logger.debug('[Codex] Error during session termination:', error);
+                await cleanupAllStagedMediaAttachments();
+                await accountObserver.finish();
+                process.exit(1);
             }
-
-            // Stop Happy MCP server
-            happyServer.stop();
-            await cleanupAllStagedMediaAttachments();
-            await accountObserver.finish();
-
-            logger.debug('[Codex] Session termination complete, exiting');
-            process.exit(0);
-        } catch (error) {
-            logger.debug('[Codex] Error during session termination:', error);
-            await cleanupAllStagedMediaAttachments();
-            await accountObserver.finish();
-            process.exit(1);
-        }
+        })();
+        return killSessionPromise;
     };
 
     // Register abort handler
@@ -1038,6 +1053,15 @@ export async function runCodex(opts: {
 
     registerSessionTitleWorker(session, 'codex');
     registerKillSessionHandler(session.rpcHandlerManager, handleKillSession);
+    archivedBinder = createSessionArchivedBinder({
+        getCurrentSession: () => session,
+        isSuppressed: () => delegationRetiring,
+        onArchived: () => {
+            logger.debug('[Codex] Session archived from web/mobile, terminating...');
+            void handleKillSession('Archived from app');
+        },
+    });
+    archivedBinder.bind();
     const retireDelegatedWorker = createDelegationRetireHandler({
         launch: delegatedLaunch,
         state: () => ({ metadata: session.getMetadata() ?? null, queueSize: messageQueue.size(),
@@ -1399,7 +1423,7 @@ export async function runCodex(opts: {
     });
 
     // Start Happy MCP server (HTTP) and prepare STDIO bridge config for Codex
-    const happyServer = await startHappyServer(session, {
+    const startedHappyServer = await startHappyServer(session, {
         currentDelegationSessionId: () => session.sessionId,
         delegationContext: () => ({ permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt }),
         archiveSession: async (reason?: string) => {
@@ -1409,6 +1433,7 @@ export async function runCodex(opts: {
             return { success: true };
         },
     });
+    happyServer = startedHappyServer;
     delegationContextHandler = async () => ({ agent: 'codex',
         permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt, hostPid: process.pid,
         lifecycleState: session.getMetadata()?.lifecycleState });
@@ -1466,7 +1491,7 @@ export async function runCodex(opts: {
     const mcpServers = applicationPolicy ? {} : {
         happy: {
             command: process.execPath,
-            args: ['--no-warnings', '--no-deprecation', bridgeEntrypoint, '--url', happyServer.url],
+            args: ['--no-warnings', '--no-deprecation', bridgeEntrypoint, '--url', startedHappyServer.url],
             // These first-party control-plane operations must remain callable
             // when the native filesystem sandbox is read-only / approval=never.
             // Keep approval scoped to these exact tools; do not relax sandbox policy.
@@ -2218,6 +2243,7 @@ export async function runCodex(opts: {
     } finally {
         // Clean up resources when main loop exits
         logger.debug('[codex]: Final cleanup start');
+        archivedBinder?.unbind();
         messageQueue.close();
         if (abortInProgress) {
             await abortInProgress.catch(error => logger.debug('[Codex] Abort failed during shutdown:', error));
@@ -2277,7 +2303,7 @@ export async function runCodex(opts: {
         logger.debug('[codex]: client.disconnect done');
         // Stop Happy MCP server
         logger.debug('[codex]: happyServer.stop');
-        happyServer.stop();
+        happyServer?.stop();
 
         // Clean up ink UI
         if (process.stdin.isTTY) {

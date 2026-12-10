@@ -4,6 +4,7 @@ import { resolveExecutable } from '@/environment/processRunner';
 import { join } from 'node:path';
 import { ApiClient } from '@/api/api';
 import type { ApiSessionClient } from '@/api/apiSession';
+import { createSessionArchivedBinder } from '@/api/sessionArchivedHandler';
 import type { AgentMessage } from '@/agent/core';
 import { AcpBackend, ACP_HAPPY_DELEGATION_TOOLS, ACP_HAPPY_SESSION_TOOLS, normalizeAcpPermissionResult, type AcpPermissionHandler } from './AcpBackend';
 import { DefaultTransport } from '@/agent/transport';
@@ -614,6 +615,7 @@ export async function runAcp(opts: {
   let bindPermissionModeHandler: (() => void) | undefined;
   let bindDelegationHandlers: (() => void) | undefined;
   let unbindPermissionMetadata: (() => void) | undefined;
+  let archivedBinder: ReturnType<typeof createSessionArchivedBinder> | undefined;
   const { session: initialSession, reconnectionHandle } = setupOfflineReconnection({
     api,
     sessionTag,
@@ -629,6 +631,7 @@ export async function runAcp(opts: {
       }
       bindPermissionModeHandler?.();
       bindDelegationHandlers?.();
+      archivedBinder?.bind();
     },
   });
   session = initialSession;
@@ -1232,13 +1235,19 @@ export async function runAcp(opts: {
     }
   }
 
+  let sessionArchivePromise: Promise<void> | null = null;
   async function requestSessionArchive(reason = 'User terminated') {
-    archiveReason = reason;
-    shouldExit = true;
-    rejectBackendReady(new Error('Session terminated'));
-    messageQueue.close();
-    clearPendingTurn(new Error('Session terminated'));
-    await handleAbort();
+    if (delegationRetiring) return;
+    if (sessionArchivePromise) return sessionArchivePromise;
+    sessionArchivePromise = (async () => {
+      archiveReason = reason;
+      shouldExit = true;
+      rejectBackendReady(new Error('Session terminated'));
+      messageQueue.close();
+      clearPendingTurn(new Error('Session terminated'));
+      await handleAbort();
+    })();
+    return sessionArchivePromise;
   }
 
   session.rpcHandlerManager.registerHandler('abort', handleAbort);
@@ -1439,6 +1448,15 @@ export async function runAcp(opts: {
   };
 
   registerKillSessionHandler(session.rpcHandlerManager, () => requestSessionArchive());
+  archivedBinder = createSessionArchivedBinder({
+    getCurrentSession: () => session,
+    isSuppressed: () => delegationRetiring,
+    onArchived: () => {
+      logger.debug(`[${opts.agentName}] Session archived from web/mobile, shutting down...`);
+      void requestSessionArchive('Archived from app');
+    },
+  });
+  archivedBinder.bind();
 
   try {
     const started = await backend.startSession();
@@ -1559,6 +1577,7 @@ export async function runAcp(opts: {
     shouldExit = true;
     rejectBackendReady(new Error('ACP runner shutting down'));
     unbindPermissionMetadata?.();
+    archivedBinder?.unbind();
     pendingImages = [];
     clearInterval(keepAliveInterval);
     reconnectionHandle?.cancel();

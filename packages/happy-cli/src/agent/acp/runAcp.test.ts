@@ -9,14 +9,23 @@ const mocks = vi.hoisted(() => {
   let agentState: Record<string, any> = {};
   const metadataListeners = new Set<(metadata: any) => void>();
   const connectedListeners = new Set<() => void>();
+  const archivedListeners = new Set<() => void>();
   const mockSession = {
     sessionId: 'session-1',
     getMetadata: vi.fn(() => null as any),
     getCurrentRootTurnId: vi.fn(() => undefined as string | undefined),
     acknowledgeCancelledUserInput: vi.fn(),
     hasPendingUserInputs: vi.fn(() => false),
-    on: vi.fn((name: string, callback: any) => { if (name === 'metadata-updated') metadataListeners.add(callback); if (name === 'connected') connectedListeners.add(callback); }),
-    off: vi.fn((name: string, callback: any) => { if (name === 'metadata-updated') metadataListeners.delete(callback); if (name === 'connected') connectedListeners.delete(callback); }),
+    on: vi.fn((name: string, callback: any) => {
+      if (name === 'metadata-updated') metadataListeners.add(callback);
+      if (name === 'connected') connectedListeners.add(callback);
+      if (name === 'archived') archivedListeners.add(callback);
+    }),
+    off: vi.fn((name: string, callback: any) => {
+      if (name === 'metadata-updated') metadataListeners.delete(callback);
+      if (name === 'connected') connectedListeners.delete(callback);
+      if (name === 'archived') archivedListeners.delete(callback);
+    }),
     onFileEvent: vi.fn((handler: (message: any) => void) => { fileHandler = handler; }),
     downloadAndDecryptAttachment: vi.fn(async (_ref: string) => new Uint8Array([137, 80, 78, 71])),
     onUserMessage: vi.fn((handler: (message: any) => void, onFile?: (message: any) => void) => {
@@ -97,6 +106,7 @@ const mocks = vi.hoisted(() => {
     mockSession,
     metadataListeners,
     connectedListeners,
+    archivedListeners,
     getAgentState: () => agentState,
     resetAgentState: () => { agentState = {}; },
     getFileHandler: () => fileHandler,
@@ -251,6 +261,7 @@ describe('runAcp', () => {
     mocks.resetAgentState();
     mocks.metadataListeners.clear();
     mocks.connectedListeners.clear();
+    mocks.archivedListeners.clear();
     mocks.mockSession.updateMetadata.mockReset();
     mocks.mockSession.getMetadata.mockReset().mockReturnValue({ flavor: 'antigravity', hostPid: process.pid });
     mocks.mockSession.updateMetadataAndAwait.mockReset().mockImplementation(async handler => {
@@ -1922,5 +1933,70 @@ describe('runAcp', () => {
       await mocks.getKillHandler()!();
       await run;
     }
+  });
+
+  it('shuts down cleanly when session emits archived without a killSession RPC', async () => {
+    let latestMetadata: any = { flavor: 'antigravity', hostPid: process.pid };
+    mocks.mockSession.updateMetadata.mockImplementation(apply => { latestMetadata = apply(latestMetadata); });
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.archivedListeners.size).toBe(1));
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+
+    for (const listener of [...mocks.archivedListeners]) listener();
+    await run;
+
+    expect(mocks.backendState.disposeCalls).toBe(1);
+    expect(latestMetadata).toMatchObject({ lifecycleState: 'archived', archivedBy: 'cli', archiveReason: 'Archived from app' });
+    expect(mocks.mockSession.sendSessionDeath).toHaveBeenCalledTimes(1);
+    expect(mocks.mockSession.close).toHaveBeenCalledTimes(1);
+    expect(mocks.archivedListeners.size).toBe(0);
+  });
+
+  it('deduplicates shutdown when archived signal and killSession RPC both fire', async () => {
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.archivedListeners.size).toBe(1));
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+
+    for (const listener of [...mocks.archivedListeners]) listener();
+    await mocks.getKillHandler()!();
+    await run;
+
+    expect(mocks.backendState.disposeCalls).toBe(1);
+    expect(mocks.mockSession.sendSessionDeath).toHaveBeenCalledTimes(1);
+    expect(mocks.mockSession.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('rebinds the archived listener across offline reconnection session swaps', async () => {
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.archivedListeners.size).toBe(1));
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+
+    const oldArchivedListener = [...mocks.archivedListeners][0];
+    const nextArchivedListeners = new Set<() => void>();
+    const nextSession = {
+      ...mocks.mockSession,
+      sessionId: 'session-2',
+      on: vi.fn((name: string, callback: any) => {
+        if (name === 'archived') nextArchivedListeners.add(callback);
+      }),
+      off: vi.fn((name: string, callback: any) => {
+        if (name === 'archived') nextArchivedListeners.delete(callback);
+      }),
+    };
+    mocks.mockSetupOfflineReconnection.mock.calls[0][0].onSessionSwap(nextSession);
+
+    expect(mocks.archivedListeners.size).toBe(0);
+    expect(nextArchivedListeners.size).toBe(1);
+
+    // A stale event from the pre-swap session must be ignored.
+    oldArchivedListener();
+    await Promise.resolve();
+    expect(mocks.backendState.disposeCalls).toBe(0);
+
+    for (const listener of [...nextArchivedListeners]) listener();
+    await run;
+
+    expect(mocks.backendState.disposeCalls).toBe(1);
+    expect(nextArchivedListeners.size).toBe(0);
   });
 });
