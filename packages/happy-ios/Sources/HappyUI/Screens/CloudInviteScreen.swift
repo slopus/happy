@@ -21,7 +21,7 @@ import UIKit
 ///                                                     step's place (`CloudScreens.signedIn`):
 ///                                                     the tap was the consent
 ///                 └─ Back ──▶ offered (signed out)
-///     joining ── 200 ──▶ Connecting                   in the invite's place, for good
+///     joining ── 200 ──▶ the connect flow             in the invite's place, for good
 ///             ├─ 403 email_mismatch ──▶ refused(.emailMismatch)
 ///             │        └ Sign in with another email ─▶ the account signed out ─▶ the welcome
 ///             ├─ 410 ──▶ refused
@@ -33,11 +33,9 @@ import UIKit
 /// tap (it is unauthenticated, and says nothing about the account). The
 /// consent of Sign in to join is that one sign-in's (`CloudScreens.PendingJoin`).
 ///
-/// Once the invite is taken this screen is over: Connecting gets the
-/// server's token for the account that took it and opens the server as
-/// that member, never a session someone else left on the phone for the
-/// same server, and whatever fails there is tried again there. So the
-/// invite is never taken twice.
+/// Once the invite is taken this screen is over: the connect flow opens
+/// the server from the account's list as a tap on its row does
+/// (`CloudFlowDriver.join`), so the invite is never taken twice.
 ///
 /// An answer that comes back after the person has left this screen (it
 /// was closed, or another link took its place) or after the account
@@ -90,8 +88,8 @@ final class CloudInviteViewController: CloudStageViewController {
     /// Measures each line the status could say, for the room it keeps.
     private let measure = CloudStageViewController.bodyLabel("")
     private var statusRoom: (width: CGFloat, text: String, height: CGFloat)?
-    /// The Connecting step after Join; a test's stand-in.
-    var connecting: (CloudAccount, CloudServer) -> UIViewController
+    /// Where a taken invite's server goes: the connect flow; a test's stand-in.
+    var joined: ((CloudServer) async -> Void)?
     /// Refused for good (not for another email): the button is the one way out.
     private var isOver: Bool {
         guard case .refused(let refusal) = phase else { return false }
@@ -117,7 +115,6 @@ final class CloudInviteViewController: CloudStageViewController {
             invite = nil
             phase = .refused(CloudInviteRefusal(.invalid))
         }
-        connecting = { CloudConnectingViewController(context: context, account: $0, server: $1) }
         super.init(context: context, scene: nil, title: Strings.CloudConnect.inviteLoadingTitle, body: Strings.CloudConnect.inviteLoading,
                    primary: Strings.CloudConnect.inviteJoin, secondary: Strings.CloudConnect.inviteNotNow)
     }
@@ -170,7 +167,7 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     /// Still the screen the person is on, in the flow now going.
-    private var isCurrent: Bool { CloudScreens.isCurrent(self) }
+    private var isCurrent: Bool { CloudScreens.isShown(self) }
 
     private func load() {
         guard let invite else { return }
@@ -206,11 +203,8 @@ final class CloudInviteViewController: CloudStageViewController {
                 context.account.cancelAddingAccount()
                 return CloudScreens.finish(from: self, opened: false)
             }
-            // Your servers: the list under the invite, or the connect
-            // flow in the invite's place (`CloudScreens.servers`): the
-            // first screen of a sheet keeps the sheet's Close, so the list
-            // is never a screen with no way out.
-            CloudScreens.servers(context: context, from: self)
+            // Your servers in its place, with the sheet's Close where it is the first.
+            CloudScreens.driver(for: context).begin(inPlaceOf: self)
         case .failed:
             if offer == nil { load() } else { joinOrSignIn() }
         case .loading, .joining:
@@ -247,7 +241,7 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     /// Takes the invite (`POST /v1/invites/accept`), under the account,
-    /// and hands over to Connecting for good.
+    /// and hands the server to the connect flow.
     private func join() {
         guard let invite, let offer else { return }
         guard let account else {
@@ -259,15 +253,9 @@ final class CloudInviteViewController: CloudStageViewController {
             do {
                 let server = try await account.accept(invite)
                 guard isCurrent else { return }
-                // Connecting in the invite's place, over the servers' list
-                // where there is one, so Back never returns to it. It adds
-                // the server as the member this account is there
-                // (`CloudScreens.join`), whoever else's session for the
-                // same server is on the phone. The account stays signed in
-                // when the flow ends over the server, so the next invite
-                // link opens straight on Join.
-                let list = navigationController?.viewControllers.last { $0 is CloudServersViewController }
-                CloudScreens.replace(from: self, with: connecting(account, server), keeping: list)
+                // The flow in the invite's place opens it, as a tap on its row does.
+                if let joined { return await joined(server) }
+                await CloudScreens.driver(for: context).join(server, inPlaceOf: self)
             } catch {
                 guard isCurrent else { return }
                 // Another account since the tap: this answer was the old one's.

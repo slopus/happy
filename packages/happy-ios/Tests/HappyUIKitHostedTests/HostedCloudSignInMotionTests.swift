@@ -364,6 +364,23 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     }
 
     /// Settled: no transition, and the keyboard where it is going.
+    /// The connect flow's list of one server, acme at `origin`, signed in
+    /// over `http`, its member nameless: a tap on it goes on to Create your profile.
+    private func listing(_ origin: String, http: SignInHTTP) async throws -> (CloudFlowDriver, CloudFlowServer, UIWindow, CloudNavigationController) {
+        let context = context()
+        CloudScreens.account = CloudAccount.preview(token: "account", http: http)
+        addTeardownBlock { @MainActor in CloudScreens.account = nil }
+        let server = CloudFlowServer(CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member))
+        let driver = CloudScreens.driver(for: context)
+        let daemon = NamelessDaemon()
+        driver.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+        driver.loads = { (.home(.init(waitlist: false, servers: [server])), nil) }
+        let (window, navigation) = try await present(CloudScreens.first(context: context))
+        try await settle(navigation)
+        _ = await driver.read()
+        return (driver, server, window, navigation)
+    }
+
     private func settle(_ navigation: UINavigationController) async throws {
         _ = try await until { navigation.transitionCoordinator == nil }
         try await Task.sleep(for: .milliseconds(700))
@@ -488,14 +505,14 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     func testTheProfileComesInWithItsKeyboard() async throws {
         let origin = HappyCloud.server(named: "acme")
         let http = SignInHTTP()
-        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
-        let connecting = CloudConnectingViewController(context: context(), account: CloudAccount.preview(token: "account", http: http),
-                                                       server: CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member), startsAtOnce: false)
-        let daemon = NamelessDaemon()
-        connecting.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
-        let (window, navigation) = try await present(connecting)
+        let (driver, server, window, navigation) = try await listing(origin, http: http)
+        // No token at first: Connecting stays, failed, with Try Again.
+        driver.send(.serverTapped(server))
+        _ = try await until { (navigation.topViewController as? CloudConnectingViewController)?.secondary?.isHidden == false }
         try await settle(navigation)
+        let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController)
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         let frames = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudProfileViewController })
         await frames.sample(seconds: 1.6) {
             connecting.primary.tapped()
@@ -669,12 +686,8 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let driver = CloudScreens.driver(for: context)
         driver.loads = {
             await gate.wait()
-            do {
-                let home = try await account.home()
-                return CloudFlowAnswer(.home(.init(waitlist: home.serverWaitlist, servers: home.servers.map { CloudFlowServer($0) }, account: home.account)))
-            } catch {
-                return CloudFlowAnswer(.failed, why: error)
-            }
+            let servers = (try? await account.home().servers) ?? []
+            return (.home(.init(waitlist: false, servers: servers.map { CloudFlowServer($0) })), nil)
         }
         let servers = try XCTUnwrap(CloudScreens.first(context: context) as? CloudServersViewController)
         let (window, navigation) = try await present(servers)
@@ -748,16 +761,12 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let http = SignInHTTP()
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
-        let connecting = CloudConnectingViewController(context: context(), account: CloudAccount.preview(token: "account", http: http),
-                                                       server: CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member), startsAtOnce: false)
-        let daemon = NamelessDaemon()
-        connecting.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
-        let (window, navigation) = try await present(connecting)
-        try await settle(navigation)
-        connecting.primary.tapped()
+        let (driver, server, window, navigation) = try await listing(origin, http: http)
+        driver.send(.serverTapped(server))
         _ = try await until { navigation.topViewController is CloudProfileViewController }
         try await settle(navigation)
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
+        let connecting = try XCTUnwrap(navigation.viewControllers.first { $0 is CloudConnectingViewController })
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u1","methods":[]}"#)
         let frames = CloudFrames(window: window, navigation: navigation, views: ["profile": { profile.view }])
         await frames.sample(seconds: 1.0) {
@@ -767,7 +776,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         frames.attachStrip("profile-saved", to: self)
         print(frames.summary("profile-saved", []))
         XCTAssertFalse(frames.frames.contains { $0.top === connecting }, "never back on Connecting")
-        XCTAssertEqual(connecting.context.account.agentConnections.accounts.count, 1, "the server is kept")
+        XCTAssertEqual(driver.context.account.agentConnections.accounts.count, 1, "the server is kept")
     }
 }
 

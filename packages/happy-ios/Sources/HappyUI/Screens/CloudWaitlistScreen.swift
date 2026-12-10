@@ -2,58 +2,31 @@
 import HappyAnalytics
 import HappyCore
 import HappyLayout
-import OSLog
 import UIKit
 
 /// Happy Cloud's waitlist, in Create your server's place while the
-/// account's list says servers start on it (`GET /v1/servers`'s
-/// `server_waitlist`), as Android's, a letter (`CloudStageLayout`'s
-/// `letter`): the ticket stub, small, right under the bar, the title close
-/// under it, then a note from Kirill, left-aligned, one paragraph that
-/// ends with the address he will write to, in bold, where it is known
-/// (the email the list came with); the sign-off right under it
+/// account's list says servers start on it (`server_waitlist`), as
+/// Android's, a letter (`CloudStageLayout`'s `letter`): the ticket stub,
+/// small, right under the bar, the title close under it, then a note from
+/// Kirill, left-aligned, one paragraph that ends with the address he will
+/// write to, in bold, where it is known; the sign-off right under it
 /// ("[picture] Kirill, Happy co-founder"); the handle's field under that,
 /// desktop's fixed `@` before it and not focused for them, with what the
 /// name check says centred under it in one line's kept room; then Reserve
 /// and join waitlist at the bottom, enabled once the handle is free. The
 /// parts stack top down (`CloudWaitlistLayout`).
 ///
-/// It is one of the connect flow's screens (`CloudFlowDriver`), in two
-/// states of the model: the name form (`naming` with a list that says
-/// waitlist), and the reservation (`reserved`). The screen draws what the
-/// flow says (`show`, `say`, `join`) and tells it three things: Reserve's
-/// handle, Back, and that it is in front (`tick`: as it appears, every 5
-/// seconds while it is on top, not while install desktop covers it, and
-/// at once when the app comes back). It makes no server, asks none,
-/// keeps none and goes nowhere itself.
-///
-/// Reserving is Create your server's own `POST /v1/servers`, the flow's:
-/// while Happy Cloud's waitlist is on, the server starts waitlisted. Its
-/// button spins until the server has said so; then the screen stays and
-/// says it: You're on the waitlist, the field locked, its `@` faded with
-/// the handle, "Secured" and a green check at its end. Under it, in room
-/// both states keep, so nothing moves: "Don't want to wait your turn?
-/// Just message me :D" and one centred group, Email me (mail to Kirill),
-/// X and Discord, rising no higher than 24 over the primary on a short
-/// phone. The primary, in the same place, is Set up Happy on my machine
-/// now; it opens Start's own (install desktop): someone waiting for Happy
-/// Cloud can pair their computer meanwhile, and Back from there comes
-/// back here, signed in. The X at the top left is Back (or Close), as iOS
-/// 26 places Close, with nothing at the right. Let in, the flow puts
-/// Connecting in this screen's place and signs in as any server's row
-/// does, into onboarding. A reserve that didn't go through says so over
-/// the top, the API's own words where it has them (one server per account
-/// while waitlisted). The ticket is never hidden: with the keyboard up it
-/// scrolls up with the words. Back from the form of an account's first
-/// server signs out; from a reservation it is Your servers, which lists it.
-///
-/// Reserved, the flow keeps the server on the phone, waitlisted, with the
-/// token the server answered to (`keep`): never opened, listed as
-/// Waitlist in the switcher, kept through a restart. Such a kept server
-/// opens this screen joined on its own (`CloudScreens.presentWaitlist`:
-/// full screen from the switcher's row with Close; never from Start's
-/// Sign up, which is Happy Cloud's sign-in whatever is kept), the flow
-/// asking the server itself through its kept connection.
+/// The connect flow's name form and reservation (`CloudFlowDriver`); while
+/// reserved and on top it ticks every 5 seconds and as the app comes back,
+/// which asks the server again. Reserved, the screen says so: You're on the waitlist, the field locked, its `@` faded
+/// with the handle, "Secured" and a green check at its end. Under it, in
+/// room both states keep, so nothing moves: "Don't want to wait your
+/// turn? Just message me :D" and one centred group, Email me (mail to
+/// Kirill), X and Discord, rising no higher than 24 over the primary on a
+/// short phone. The primary, in the same place, is Set up Happy on my
+/// machine now; it opens Start's own (install desktop). The X at the top
+/// left is Back (or Close), as iOS 26 places Close. The ticket is never
+/// hidden: with the keyboard up it scrolls up with the words.
 ///
 /// Joined on a phone that already has a connection it can use
 /// (`hasUsableConnection`: a Happy account, or an agent connection no
@@ -72,7 +45,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         case failed
     }
 
-    /// The kept connection to the reserved server, once the flow has kept it.
+    /// The kept connection to the reserved server, once kept.
     var connection: String?
     private var email: String?
     /// The server reserved, once it is: the waitlist joined.
@@ -81,7 +54,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let picture = UIImageView(image: UIImage.happy("kirill-founder"))
     private let signature = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, lines: 1)
     let field = CloudField(prefix: "@", placeholder: Strings.CloudConnect.namePlaceholder)
-    let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
+    private let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
     /// At the field's end once joined: "Secured" and a check, in green.
     private let secured = CloudWaitlistSecured()
     /// Joined, under the field: the line over the group, and the group.
@@ -91,16 +64,13 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let discordButton = CloudWaitlistButton(glyph: CloudWaitlistLogo.discord.image(side: CloudWaitlistLayout.Metrics.glyph), label: Strings.CloudWaitlist.discordLabel)
     private var check: Check?
     private var checking: Task<Void, Never>?
-    /// The timer that tells the flow the reservation is still in front.
     private var ticking: Task<Void, Never>?
-    /// The handle is on its way: the flow is reserving it.
+    /// The handle is on its way.
     private(set) var busy = false
     /// Happy Cloud's welcome, measured and never shown: the ticket and
     /// title go where its art and title are, so nothing jumps between them.
     private let welcome = CloudWelcomeViewController.Reference()
-    /// The Close the screen was presented with (the flow's first screen
-    /// in a sheet, a kept server from the switcher), in the X's place at
-    /// the top left; nil: the X is Back.
+    /// The Close it was presented with, in the X's place; nil: the X is Back.
     var close: UIBarButtonItem? {
         didSet { if isViewLoaded { navigationItem.leftBarButtonItem = close ?? back } }
     }
@@ -115,8 +85,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
 
-    /// The name check's stand-in (a preview's, a test's); the account's otherwise.
-    var availability: ((String) async throws -> CloudAccount.Availability)?
     /// Whether the phone has a connection it can use (`hasUsableConnection`).
     var connected: (() -> Bool)?
 
@@ -146,9 +114,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-waitlist"
         // An X at the top left in Back's place, as iOS 26 places Close
-        // (leading; a confirm goes trailing), nothing at the right: Back
-        // (the pop, which the flow then hears), or Close where the screen
-        // was presented with one (`close`).
+        // (leading; a confirm goes trailing), nothing at the right.
         if close == nil, let given = navigationItem.leftBarButtonItem { close = given }
         navigationItem.hidesBackButton = true
         navigationItem.leftBarButtonItem = close ?? back
@@ -204,30 +170,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         ticking = nil
     }
 
-    // MARK: What the flow says
-
-    /// The kept server's own sign-in ended: it shows as home shows a
-    /// server signed out (`ServerSignedOutView`), its Sign In over the
-    /// waitlist. Nil: the waitlist again.
-    private(set) var signedOutView: ServerSignedOutView?
-
-    func showSignedOut(_ server: String?, signIn: @escaping () -> Void) {
-        guard let server else {
-            signedOutView?.removeFromSuperview()
-            signedOutView = nil
-            return
-        }
-        guard signedOutView == nil else { return }
-        view.endEditing(true)
-        let signedOut = ServerSignedOutView(server: server, signIn: signIn)
-        signedOut.frame = view.bounds
-        signedOut.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(signedOut)
-        signedOutView = signedOut
-    }
-
-    /// The form as the flow has it: the address the list came with, and
-    /// whether the handle is on its way.
+    /// The address the list came with, and whether the handle is on its way.
     func show(email: String?, busy: Bool) {
         if let email, email != self.email {
             self.email = email
@@ -238,16 +181,13 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if isViewLoaded { say() }
     }
 
-    /// The handle wasn't reserved: another account's, the API's own
-    /// refusal in its words (one server per account while waitlisted), or
-    /// no answer.
+    /// The handle wasn't reserved, in the API's words where it has them.
     func say(_ problem: CloudFlowProblem, why: (any Error)?) {
         let at = HappyCloud.handle(handle)
         warn(why.map { Self.failure($0, handle: at) } ?? Strings.CloudWaitlist.joinFailed(at))
     }
 
-    /// Reserved: the waitlist joined, as `server`, kept on the phone as
-    /// `connection` once it is.
+    /// Reserved: the waitlist joined.
     func join(_ server: CloudServer, connection: String?) {
         if let connection { self.connection = connection }
         guard reserved != server else { return }
@@ -286,36 +226,16 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let valid = Self.isValid(name)
         check = valid ? .checking : .typing
         say()
-        checking = Task { [weak self, availability, account = CloudScreens.account] in
-            try? await Task.sleep(for: CloudScreens.nameCheckDelay)
-            guard !Task.isCancelled else { return }
+        checking = Task { [weak self] in
             guard valid else {
+                try? await Task.sleep(for: CloudScreens.nameCheckDelay)
+                guard !Task.isCancelled else { return }
                 self?.check = nil
                 self?.say()
                 return
             }
-            let answer: Result<CloudAccount.Availability, any Error>
-            do {
-                if let availability { answer = .success(try await availability(name)) }
-                else if let account { answer = .success(try await account.availability(name)) }
-                // Nobody to ask: nothing said, never "checking" with nothing asked.
-                else {
-                    self?.check = nil
-                    self?.say()
-                    return
-                }
-            } catch { answer = .failure(error) }
-            guard !Task.isCancelled, let self, self.handle == name else { return }
-            switch answer {
-            case .success(let availability): check = .answered(availability)
-            // The session ended: the flow's sign-in, which says so.
-            case .failure(CloudAccountError.signInRequired):
-                check = nil
-                say()
-                driver?.sessionEnded(under: account)
-                return
-            case .failure: check = .failed
-            }
+            guard let self, let answer = await CloudScreens.check(name, on: self), self.handle == name else { return }
+            check = (try? answer.get()).map { .answered($0) } ?? .failed
             say()
         }
     }
@@ -338,14 +258,12 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         // Nothing yet: its room kept, nothing said.
         case _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
         case _ where !Self.isValid(name): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
-        // Nothing asked (nobody to ask, a check the session ended): nothing said.
-        case (_, nil): ("", Palette.startTextSecondary)
         case (_, .failed?): (Strings.CloudWaitlist.checkFailed(at), Palette.cloudWaitlistBad)
         case (_, .answered(.available)?): (Strings.CloudWaitlist.available(at), Palette.cloudWaitlistGood)
         case (_, .answered(.taken)?): (Strings.CloudWaitlist.taken(at), Palette.cloudWaitlistBad)
         case (_, .answered(.reserved)?): (Strings.CloudWaitlist.unavailable(at), Palette.cloudWaitlistBad)
         case (_, .answered(.invalid)?): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
-        case (_, .checking?): (Strings.CloudWaitlist.checking(at), Palette.startTextSecondary)
+        case (_, .checking?), (_, nil): (Strings.CloudWaitlist.checking(at), Palette.startTextSecondary)
         }
         status.string = text
         status.color = color
@@ -387,8 +305,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     // MARK: Reserving
 
-    /// Reserve and join waitlist: the handle, told to the flow, which
-    /// makes the server under it.
+    /// Reserve and join waitlist: the handle, told to the flow.
     private func reserve() {
         let name = handle
         guard Self.isValid(name), reserved == nil, !busy else { return }
@@ -412,12 +329,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     // MARK: Waiting
 
-    /// How often a joined waitlist tells the flow it is still in front.
+    /// How often a joined waitlist asks while it is in front.
     static var pollInterval: Duration = .seconds(5)
 
-    /// Tells the flow at once, then every `pollInterval` while in front:
-    /// nothing waits a whole interval before the first answer. The flow
-    /// asks the server when it isn't asking already.
+    /// Tells the flow at once, then every `pollInterval` while in front.
     private func startTicking() {
         guard reserved != nil, ticking == nil, viewIfLoaded?.window != nil else { return }
         ticking = Task { [weak self] in

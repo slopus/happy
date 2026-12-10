@@ -121,7 +121,7 @@ final class AccountSwitcher: NSObject {
     }
 
     /// A waitlisted server as a row's picture is picked for it.
-    static func waitlistSummary(_ connection: AgentConnection) -> AccountSummary {
+    private static func waitlistSummary(_ connection: AgentConnection) -> AccountSummary {
         var summary = AccountSummary(id: connection.id, serverURL: URL(string: "http://server.tailcat")!, name: connection.name,
                                      avatarThumbhash: connection.thumbhash, isActive: false, usesSharedItem: false)
         summary.isAgentConnection = true

@@ -478,9 +478,7 @@ public final class AppCoordinator {
 
     /// The Happy Cloud server on screen turned its account away, banned
     /// (`AgentConnections.refusals`; a waitlisted one is never the one on
-    /// screen, `AgentConnections.waitlisted`): its screen over home, the
-    /// one joining shows, asked again (`AgentConnections.access`) until it
-    /// lets the account in, which puts it away and connects. Back to
+    /// screen, `AgentConnections.waitlisted`): its screen over home. Back to
     /// servers puts it away for Happy Cloud's servers, until the server
     /// says something else; another account on screen puts it away too.
     /// The account stays signed in throughout.
@@ -493,11 +491,7 @@ public final class AppCoordinator {
         shownRefusal = refusal
         let present = { [weak self] in
             guard let self, let refusal, self.shownRefusal == refusal else { return }
-            let screen = CloudServerAccessViewController(context: context, access: refusal.access, check: {
-                try await connections.access(refusal.id)
-            }, answered: { [weak self] _, _ in
-                self?.showServerAccess()
-            }, back: { [weak self] screen in
+            let screen = CloudServerAccessViewController(context: context, back: { [weak self] screen in
                 screen.navigationController?.dismiss(animated: true) {
                     guard let self, let top = self.shell.topViewController else { return }
                     AccountAdding.connectToCloud(context: self.context, from: top)

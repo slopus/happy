@@ -27,13 +27,10 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     /// late or typed never swaps it.
     let picture: CloudPictureSlot
     let nameField = CloudField(prefix: nil, placeholder: Strings.CloudConnect.profileNamePlaceholder)
-    /// Told once, and only once: whether the picture was saved, or nil
-    /// when the person left without saving (or the screen was put away
-    /// while it saved, whose save then tells nothing). Continue spins
-    /// until it returns.
+    /// Told once: whether the picture was saved, or nil when the person
+    /// left without saving. Continue spins until it returns.
     var finished: ((Bool?) async -> Void)?
     private var done = false
-    private var told = false
 
     init(context: AppContext, handle: String, prefill: String?, seed: String, save: @escaping Save) {
         let offered = prefill?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -77,16 +74,8 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
         // Back, or the whole flow put away: nothing saved.
         guard !done, isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true else { return }
         done = true
-        guard let tell = tell(nil) else { return }
-        Task { await tell() }
-    }
-
-    /// `finished`, with `photoSaved`, the first time only: nil after.
-    private func tell(_ photoSaved: Bool?) -> (() async -> Void)? {
-        guard !told else { return nil }
-        told = true
         let finished = finished
-        return { await finished?(photoSaved) }
+        Task { await finished?(nil) }
     }
 
     /// The server's name in the line, in the line's face at its weight.
@@ -143,8 +132,7 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
         do {
             let photoSaved = try await save(name, jpeg)
             done = true
-            // Put away while it saved: that was told already.
-            await tell(photoSaved && (picked == nil || jpeg != nil))?()
+            await finished?(photoSaved && (picked == nil || jpeg != nil))
         } catch {
             warn(Strings.CloudConnect.nameFailed)
             setBusy(false)
@@ -285,20 +273,9 @@ final class CloudPictureSlot: NSObject {
     /// What is shown, as a JPEG for the server: the picture picked, else
     /// the placeholder still.
     func jpeg() async -> Data? {
-        await captured().value
-    }
-
-    /// The picture as it is now (the one picked, else the placeholder),
-    /// encoded as it comes: what a server made now was given, whatever is
-    /// picked after.
-    func captured() -> Task<Data?, Never> {
-        let photo = photo
-        let seed = seed
-        return Task { @MainActor in
-            if let photo { return await ProfilePhotoPicker.jpeg(photo) }
-            guard let still = await AvatarPlaceholderImages.image(seed: seed, side: 512) else { return nil }
-            return await ProfilePhotoPicker.jpeg(still)
-        }
+        if let photo { return await ProfilePhotoPicker.jpeg(photo) }
+        guard let still = await AvatarPlaceholderImages.image(seed: seed, side: 512) else { return nil }
+        return await ProfilePhotoPicker.jpeg(still)
     }
 
     private func show() {

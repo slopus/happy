@@ -248,26 +248,15 @@ public actor CloudAccount {
         backend.delete(KeychainItemQuery(service: "happy-ios:cloud-account", account: Data("account".utf8), generic: Data("account".utf8)))
     }
 
-    /// Who is signed in: `GET /v1/me`'s account. Only the sign-in's own
-    /// label reads it (`CloudLastSignIn`, for an invite's sign-in, which
-    /// lists no servers); the connect flow never does: its email and its
-    /// waitlist setting come with the list (`home`).
+    /// Who is signed in: `GET /v1/me`'s account, for an invite's sign-in's label.
     public func me() async throws -> CloudMe {
         struct Response: Decodable { let account: CloudMe }
         return try await call("GET", "/v1/me", as: Response.self).account
     }
 
-    /// `GET /v1/servers`, whole: the account's servers, whether a server it
-    /// makes now starts on the waitlist, and who the account is, in the
-    /// one response. The connect flow's `Home` is this and nothing else
-    /// (`CloudFlow`), so the form it shows and the email it names can
-    /// never be another read's, or another account's.
+    /// `GET /v1/servers`, whole: the list, the waitlist's setting and the account.
     public func home() async throws -> CloudHome {
         try await call("GET", "/v1/servers", as: CloudHome.self)
-    }
-
-    public func servers() async throws -> [CloudServer] {
-        try await home().servers
     }
 
     public enum Availability: Equatable, Sendable { case available, taken, reserved, invalid }
@@ -280,9 +269,7 @@ public actor CloudAccount {
         switch answer.reason { case "taken": return .taken; case "reserved": return .reserved; default: return .invalid }
     }
 
-    /// Makes the server `name` (`POST /v1/servers`, `201`). Safe to
-    /// repeat: for a name this account already made, the API answers that
-    /// server (`200`), which is the same answer here.
+    /// Makes the server `name`; for one this account already made, that server.
     public func create(_ name: String) async throws -> CloudServer {
         struct Response: Decodable { let server: CloudServer }
         return try await call("POST", "/v1/servers", body: ["name": name], as: Response.self).server

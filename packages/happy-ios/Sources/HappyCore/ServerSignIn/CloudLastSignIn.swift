@@ -37,8 +37,7 @@ public struct CloudLastSignIn: Codable, Equatable, Sendable {
     }
 }
 
-/// The account as the API names it (`GET /v1/servers`' `account`, and
-/// `GET /v1/me`).
+/// The account as the API names it (`GET /v1/me`).
 public struct CloudMe: Decodable, Equatable, Sendable {
     public var id: String
     public var name: String?
@@ -51,29 +50,12 @@ public struct CloudMe: Decodable, Equatable, Sendable {
     }
 }
 
-/// One answer of `GET /v1/servers`: the account's servers, whether a
-/// server it makes now starts on Happy Cloud's waitlist, and the account.
+/// `GET /v1/servers`: the account's servers, whether a server it makes now
+/// starts on the waitlist (missing: no), and who the account is.
 public struct CloudHome: Decodable, Equatable, Sendable {
     public var servers: [CloudServer]
-    /// `server_waitlist`. Missing (an older API) is false.
-    public var serverWaitlist: Bool
-    /// `account`. Missing (an older API): who it is isn't known, and no
-    /// email is shown.
+    public var serverWaitlist: Bool?
     public var account: CloudMe?
 
     private enum CodingKeys: String, CodingKey { case servers, serverWaitlist = "server_waitlist", account }
-
-    public init(servers: [CloudServer], serverWaitlist: Bool = false, account: CloudMe? = nil) {
-        self.servers = servers
-        self.serverWaitlist = serverWaitlist
-        self.account = account
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        servers = try container.decode([CloudServer].self, forKey: .servers)
-        serverWaitlist = (try? container.decodeIfPresent(Bool.self, forKey: .serverWaitlist)) ?? false
-        // One this phone can't read is one it doesn't know: the list still shows.
-        account = try? container.decodeIfPresent(CloudMe.self, forKey: .account)
-    }
 }
