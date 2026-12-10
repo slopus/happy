@@ -1,7 +1,6 @@
 #if canImport(UIKit)
 import HappyAnalytics
 import HappyCore
-import OSLog
 import UIKit
 
 /// One of the account's servers, or, with `kept`, a waitlisted server
@@ -22,8 +21,6 @@ enum CloudFlowPass: Equatable, Sendable {
     case kept(String)
 }
 
-struct CloudFlowTimedOut: Error {}
-
 /// Happy Cloud's connect flow: runs the shared model (`CloudFlow`), its
 /// effects, each answer under its ticket and time limit, and arranges the
 /// navigation stack to match `flow.screen`. Screens draw and send taps; a
@@ -41,14 +38,12 @@ final class CloudFlowDriver {
     var limit: Duration? = .seconds(30)
     // Stand-ins for previews and tests.
     var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
-    var signInHTTP: (any HTTPTransport)?
     var loads: (() async -> Answer)?
     var creates: ((String) async -> Answer)?
     var asks: ((CloudFlowServer) async -> Answer)?
     var availability: ((String) async throws -> CloudAccount.Availability)?
     var connected: (() -> Bool)?
 
-    private static let log = Logger(subsystem: "engineering.happy", category: "cloud-flow")
     private var events: [(Model.Event, (any Error)?)] = []
     private var stepping = false
     private var loaded: [CheckedContinuation<Void, Never>] = []
@@ -96,7 +91,7 @@ final class CloudFlowDriver {
         if let limit {
             Task {
                 try? await Task.sleep(for: limit)
-                send(.answer(ticket, .failed), why: CloudFlowTimedOut())
+                send(.answer(ticket, .failed))
             }
         }
         Task {
@@ -199,14 +194,10 @@ final class CloudFlowDriver {
         if case .answer(_, let result) = event { (answered, expired) = (true, result == .expired) }
         for controller in shown { draw(controller, why: why, answered: answered, expired: expired) }
         if case .loading = screen {} else {
-            let waiting = loaded
+            loaded.forEach { $0.resume() }
             loaded = []
-            for continuation in waiting { continuation.resume() }
         }
-        if shown.isEmpty {
-            placed = []
-            attached = nil
-        }
+        if shown.isEmpty { (placed, attached) = ([], nil) }
         guard !shown.isEmpty, !popping else { return }
         arrange()
     }
@@ -263,10 +254,7 @@ final class CloudFlowDriver {
     }
 
     private func welcomeScreen() -> CloudWelcomeViewController {
-        if let welcome = shown.lazy.compactMap({ $0 as? CloudWelcomeViewController }).first { return welcome }
-        let welcome = made(CloudWelcomeViewController(context: context))
-        if let signInHTTP { welcome.http = signInHTTP }
-        return welcome
+        shown.lazy.compactMap { $0 as? CloudWelcomeViewController }.first ?? made(CloudWelcomeViewController(context: context))
     }
 
     private func listScreen() -> CloudServersViewController {
@@ -457,12 +445,11 @@ final class CloudFlowDriver {
         do {
             guard let origin = server.server.origin else { throw ServerSignInError.invalidURL }
             let signedIn = try await makeFlow(origin).signedInWaitlisted(access: access, grant: grant)
-            entered[server.server.id] = try await Self.unhurried { try await accounts.addServer(signedIn, open: false, waitlisted: true).id }
+            entered[server.server.id] = try await accounts.addServer(signedIn, open: false, waitlisted: true).id
             OnboardingCache.keepTitle(server.server.title, for: signedIn.origin.value)
             CloudScreens.waitlistEmails[signedIn.origin.value] = email
             return (.ready, nil)
         } catch {
-            Self.log.error("keeping waitlisted \(server.server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             return (.failed, error)
         }
     }
@@ -477,12 +464,7 @@ final class CloudFlowDriver {
             return own.dismiss(animated: true) { HomeAnnouncements.open(id, context: context) }
         }
         Task {
-            do {
-                try await Self.unhurried { try await CloudScreens.open(id, context: context, from: top) }
-            } catch {
-                Self.log.error("opening \(server.server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
-                CloudScreens.finish(from: top, opened: false)
-            }
+            if (try? await CloudScreens.open(id, context: context, from: top)) == nil { CloudScreens.finish(from: top, opened: false) }
         }
     }
 
@@ -495,18 +477,10 @@ final class CloudFlowDriver {
             navigation.dismiss(animated: true)
         }
     }
-
-    /// Waits out another account switch rather than dropping the save.
-    private static func unhurried<T>(_ operation: @MainActor () async throws -> T) async throws -> T {
-        for _ in 0..<19 {
-            do { return try await operation() } catch AccountSwitchError.operationInProgress { try await Task.sleep(for: .milliseconds(250)) }
-        }
-        return try await operation()
-    }
 }
 
-private extension CloudFlow.Screen {
-    var home: Home? {
+private extension CloudFlowDriver.Model.Screen {
+    var home: CloudFlowDriver.Model.Home? {
         switch self {
         case .list(let home, _), .naming(let home, _), .creating(let home, _, _): home
         case .connecting(let home, _, _), .entering(let home, _, _), .keeping(let home, _, _), .failed(let home, _), .reserved(let home, _, _), .banned(let home, _): home

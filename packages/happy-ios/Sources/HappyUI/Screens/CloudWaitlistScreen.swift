@@ -16,12 +16,9 @@ import UIKit
 /// and join waitlist at the bottom, enabled once the handle is free. The
 /// parts stack top down (`CloudWaitlistLayout`).
 ///
-/// One of the connect flow's screens (`CloudFlowDriver`): the name form
-/// (`naming`) and the reservation (`reserved`). It draws what the flow
-/// says and tells it Reserve's handle, Back, and that it is in front
-/// (`tick`: as it appears, every 5 seconds while on top, and as the app
-/// comes back), which asks the server again. Reserved, the screen stays
-/// and says so: You're on the waitlist, the field locked, its `@` faded
+/// The connect flow's name form and reservation (`CloudFlowDriver`); while
+/// reserved and on top it ticks every 5 seconds and as the app comes back,
+/// which asks the server again. Reserved, the screen says so: You're on the waitlist, the field locked, its `@` faded
 /// with the handle, "Secured" and a green check at its end. Under it, in
 /// room both states keep, so nothing moves: "Don't want to wait your
 /// turn? Just message me :D" and one centred group, Email me (mail to
@@ -29,9 +26,7 @@ import UIKit
 /// short phone. The primary, in the same place, is Set up Happy on my
 /// machine now; it opens Start's own (install desktop). The X at the top
 /// left is Back (or Close), as iOS 26 places Close. The ticket is never
-/// hidden: with the keyboard up it scrolls up with the words. A kept
-/// server opens this screen joined on its own
-/// (`CloudScreens.presentWaitlist`, from the switcher's row with Close).
+/// hidden: with the keyboard up it scrolls up with the words.
 ///
 /// Joined on a phone that already has a connection it can use
 /// (`hasUsableConnection`: a Happy account, or an agent connection no

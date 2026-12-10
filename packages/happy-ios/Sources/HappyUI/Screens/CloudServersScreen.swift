@@ -431,7 +431,6 @@ enum CloudScreens {
         switch error {
         case is NameNeeded: Strings.ServerSignIn.nameNeeded
         case let error as TimedOut: Strings.CloudConnect.timedOut(error.server)
-        case is CloudFlowTimedOut: Strings.HappyCloud.unreachable
         case let error as CloudAccountError: Strings.HappyCloud.failure(error)
         // Happy Cloud's API out of reach, or its session's refresh: the
         // account stays signed in, to try again.
@@ -1735,9 +1734,6 @@ final class CloudServersViewController: CloudStageViewController {
 
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
     private(set) var state: State = .loading
-    private var servers: [CloudFlowServer] {
-        if case .servers(let servers) = state { servers } else { [] }
-    }
     private var rows: [String: CloudServerRow] = [:]
     /// The rows as drawn: in this app first, then the ones to join.
     private var order: [String] = []
@@ -1836,7 +1832,7 @@ final class CloudServersViewController: CloudStageViewController {
 
     private func draw() {
         if state == .loading { spinner.startAnimating() } else { spinner.stopAnimating() }
-        let listed = servers
+        let listed: [CloudFlowServer] = if case .servers(let servers) = state { servers } else { [] }
         let visible = Set(listed.map(\.server.id))
         for id in Set(rows.keys).subtracting(visible) { rows.removeValue(forKey: id)?.removeFromSuperview() }
         var here: [String] = []
@@ -1995,7 +1991,6 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         primary.onTap = { [weak self] in self?.submit() }
         status.accessibilityIdentifier = "cloud-create-status"
         for subview in [field, status] as [UIView] { content.addSubview(subview) }
-        drawBusy()
     }
 
     override var typingField: UITextField? { field.text }
@@ -2014,24 +2009,15 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
 
     func show(first: Bool, busy: Bool) {
         bodyLabel.string = first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage
-        guard busy != self.busy else { return }
         self.busy = busy
-        if isViewLoaded { drawBusy() }
-    }
-
-    private func drawBusy() {
         primary.isLoading = busy
         field.text.isEnabled = !busy
         picture.isEnabled = !busy
     }
 
     func say(_ problem: CloudFlowProblem, why: (any Error)?) {
-        let text: String = switch (problem, why) {
-        case (_, let why?): CloudScreens.problem(why)
-        case (.taken, nil): Strings.CloudConnect.unavailable(.taken, name: name) ?? Strings.HappyCloud.unreachable
-        case (_, nil): Strings.HappyCloud.unreachable
-        }
-        say(text, problem: true)
+        let taken = problem == .taken ? Strings.CloudConnect.unavailable(.taken, name: name) : nil
+        say(why.map(CloudScreens.problem) ?? taken ?? Strings.HappyCloud.unreachable, problem: true)
     }
 
     @objc func edited() {
@@ -2099,8 +2085,6 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
 final class CloudConnectingViewController: CloudStageViewController {
     let server: CloudServer
     private let spinner = UIActivityIndicatorView(style: .large)
-    private var problem: String?
-    private var offersBack = false
 
     init(context: AppContext, server: CloudServer) {
         self.server = server
@@ -2117,7 +2101,6 @@ final class CloudConnectingViewController: CloudStageViewController {
         secondary?.onTap = { [weak self] in self?.driver?.send(.back) }
         spinner.color = StartViewController.Colors.text
         content.addSubview(spinner)
-        draw()
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { 44 }
@@ -2126,18 +2109,12 @@ final class CloudConnectingViewController: CloudStageViewController {
     }
 
     func show(problem: String?, offersBack: Bool) {
-        self.problem = problem
-        self.offersBack = offersBack
-        if isViewLoaded { draw() }
-        warn(problem)
-    }
-
-    private func draw() {
         bodyLabel.alpha = problem == nil ? 1 : 0
         if problem == nil { spinner.startAnimating() } else { spinner.stopAnimating() }
         primary.isHidden = problem == nil
         secondary?.isHidden = problem == nil || !offersBack
-        relayout()
+        if isViewLoaded { relayout() }
+        warn(problem)
     }
 }
 
@@ -2196,6 +2173,11 @@ final class CloudServerRow: UIView {
         }
     }
     var state: State = .join {
+        didSet { apply() }
+    }
+    /// Join's spoken name, "Join Acme": the button sets its own label from
+    /// its title whenever it changes, so it is put back after.
+    var joinLabel: String? {
         didSet { apply() }
     }
     /// Room for this many subtitle lines (`CloudServerRowLayout.height`).
@@ -2258,6 +2240,7 @@ final class CloudServerRow: UIView {
 
     private func apply() {
         join.isHidden = state != .join
+        if let joinLabel { join.accessibilityLabel = joinLabel }
         joined.isHidden = state != .joined
         chevron.isHidden = state != .opens
         setNeedsLayout()
@@ -2374,7 +2357,6 @@ public enum CloudScreensPreview {
                             http: any HTTPTransport = NoRedirectURLSessionTransport(), send: Bool = false, code: String? = nil) -> UINavigationController {
         let account = CloudAccount.preview(token: token, expiresAt: nil, http: http)
         let driver = CloudScreens.driver(for: context)
-        driver.signInHTTP = http
         CloudScreens.account = screen == "expired" || screen == "invite" ? nil : account
         let welcome = CloudWelcomeViewController(context: context, expired: screen == "expired")
         welcome.http = http
@@ -2382,17 +2364,13 @@ public enum CloudScreensPreview {
         let server = CloudServer(id: "preview", name: name ?? "acme", url: "", role: .owner, displayName: "Acme")
         let list = [server, CloudServer(id: "preview-2", name: "globex-labs", url: "", role: .member, displayName: "Globex Labs")]
         let me = CloudMe(id: "preview", name: "Alex Rivera", email: "alex@example.com")
-        typealias Model = CloudFlowDriver.Model
-        /// The list the flow reads: `servers`, and whether a server made now starts on the waitlist.
-        func lists(_ servers: [CloudServer], waitlist: Bool = false) {
-            driver.loads = { (.home(Model.Home(waitlist: waitlist, servers: servers.map { CloudFlowServer($0) }, account: me)), nil) }
-        }
-        /// The flow's first screen, over `under`.
-        func begin(over under: UIViewController? = nil) {
+        /// The flow's first screen over `under`, its list `servers` (nil: the account's).
+        func begin(_ servers: [CloudServer]?, waitlist: Bool = false, over under: UIViewController? = nil) {
+            if let servers { driver.loads = { (.home(.init(waitlist: waitlist, servers: servers.map { CloudFlowServer($0) }, account: me)), nil) } }
             navigation.setViewControllers([under ?? welcome, driver.begin()], animated: false)
         }
         /// `event`, once the list is read.
-        func listed(_ event: Model.Event) {
+        func listed(_ event: CloudFlowDriver.Model.Event) {
             Task { @MainActor in
                 _ = await driver.read()
                 driver.send(event)
@@ -2400,20 +2378,14 @@ public enum CloudScreensPreview {
         }
         switch screen {
         case "test": navigation.pushViewController(CloudTestSignInViewController(context: context), animated: false)
-        case "servers":
-            lists(list)
-            begin()
+        case "servers": begin(list)
         case "serversMany":
-            lists(["core", "test", "hello", "hello2", "globex-labs"].map { CloudServer(id: "preview-\($0)", name: $0, url: "", role: .member) })
-            begin()
+            begin(["core", "test", "hello", "hello2", "globex-labs"].map { CloudServer(id: "preview-\($0)", name: $0, url: "", role: .member) })
             (navigation.topViewController as? CloudServersViewController)?.inApp = ["preview-core", "preview-test"]
-        case "empty":
-            lists([])
-            begin()
-        case "live": begin()
+        case "empty": begin([])
+        case "live": begin(nil)
         case "create":
-            lists(list)
-            begin()
+            begin(list)
             listed(.createTapped)
             if let name {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -2424,7 +2396,6 @@ public enum CloudScreensPreview {
             }
         case "connecting", "connectingLive":
             // Live: it asks at once, through `http` (a server that never answers shows the timeout).
-            lists(list)
             if screen == "connecting" {
                 driver.limit = nil
                 driver.asks = { _ in
@@ -2432,7 +2403,7 @@ public enum CloudScreensPreview {
                     return (.failed, nil)
                 }
             }
-            begin()
+            begin(list)
             listed(.serverTapped(CloudFlowServer(server)))
         case "profile", "profileFilled", "profilePhoto":
             let profile = CloudProfileViewController(context: context, handle: server.title, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
@@ -2494,7 +2465,6 @@ public enum CloudScreensPreview {
         // connection already, so nothing to set up. The API is stood in for.
         case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined", "waitlistJoinedConnected":
             let joined = screen.hasPrefix("waitlistJoined")
-            lists(joined ? [server] : [], waitlist: true)
             driver.connected = { screen == "waitlistJoinedConnected" }
             driver.availability = { _ in .available }
             driver.creates = { name in
@@ -2504,7 +2474,7 @@ public enum CloudScreensPreview {
             // Kept nowhere: the preview's server isn't one.
             driver.asks = { _ in (.admitted(.waitlisted, .kept("preview")), nil) }
             // Over the first screen, as signing in leaves it.
-            begin(over: StartViewController(context: context))
+            begin(joined ? [server] : [], waitlist: true, over: StartViewController(context: context))
             if joined { listed(.serverTapped(CloudFlowServer(server))) }
             if screen == "waitlistTyped" || screen == "waitlistKeyboard" || screen == "waitlistReserve" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {

@@ -505,12 +505,17 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     func testTheProfileComesInWithItsKeyboard() async throws {
         let origin = HappyCloud.server(named: "acme")
         let http = SignInHTTP()
-        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
         let (driver, server, window, navigation) = try await listing(origin, http: http)
+        // No token at first: Connecting stays, failed, with Try Again.
+        driver.send(.serverTapped(server))
+        _ = try await until { (navigation.topViewController as? CloudConnectingViewController)?.secondary?.isHidden == false }
+        try await settle(navigation)
+        let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController)
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         let frames = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudProfileViewController })
         await frames.sample(seconds: 1.6) {
-            driver.send(.serverTapped(server))
+            connecting.primary.tapped()
             _ = try? await until { navigation.topViewController is CloudProfileViewController }
         }
         try requireKeyboard(frames)
