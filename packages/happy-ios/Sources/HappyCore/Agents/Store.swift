@@ -1012,7 +1012,7 @@ public actor Store {
     public func newTask(drafts: Drafts? = nil) async -> NewTask {
         if let unsent {
             if !unsent.isDraft, !(await unsent.isMade) { return unsent }
-            if unsent.isDraft, !(await unsent.isSent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+            if unsent.isDraft, !(await unsent.isSent), !settled(unsent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
                 return unsent
             }
         }
@@ -1023,6 +1023,15 @@ public actor Store {
             Task { _ = try? await task.make() }
         }
         return task
+    }
+
+    /// The computer says the draft compose made is not one to open again:
+    /// its first message went from somewhere else (its row's own screen,
+    /// another device), which `NewTask.sent` never hears of, or it was
+    /// discarded elsewhere. Not read yet, it still is.
+    private func settled(_ task: NewTask) -> Bool {
+        guard let kept = tasks.first(where: { $0["id"]?.stringValue == task.identity.taskId }) else { return false }
+        return kept["draft"]?.boolValue != true || kept["archivedAt"].map { $0 != .null } == true
     }
 
     /// The draft compose would open again was archived: the next compose makes another.
