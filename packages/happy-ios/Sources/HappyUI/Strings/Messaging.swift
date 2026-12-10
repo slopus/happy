@@ -76,7 +76,7 @@ extension Strings {
         static let searchPeople = "Search people"
         static let attach = "Attach files"
         static let files = "Files"
-        static let attachmentFailed = "One or more files couldn’t be added. Photos can be up to 50 MB. Videos and documents can be up to 1 GB."
+        static let attachmentFailed = "One or more files couldn’t be added. Photos can be up to 50 MB. Videos and documents can be up to 500 MB."
         static let attachmentOpenFailed = "This attachment couldn’t be opened."
         static let share = "Share"
 
