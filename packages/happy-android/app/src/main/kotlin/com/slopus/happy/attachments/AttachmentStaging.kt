@@ -10,7 +10,8 @@ import java.util.UUID
 sealed interface StagingProblem {
     val name: String
 
-    data class TooLarge(override val name: String, val maxMb: Int) : StagingProblem
+    /** Past the chat's limit for a [photo], or for any other file. */
+    data class TooLarge(override val name: String, val photo: Boolean) : StagingProblem
     data class Unreadable(override val name: String) : StagingProblem
 }
 
@@ -23,7 +24,7 @@ data class Staged(val attachments: List<AttachmentPreview>, val problems: List<S
  * composer has always sent one ([ImageNormalizer]: upright, at most 3072,
  * JPEG 0.92), a video or any other file copied as it is. Each lands in its
  * own directory under [directory], so two picks of one name never collide.
- * Anything larger than [AttachAccepts.maxFileBytes] is left out and said.
+ * Anything larger than [AttachAccepts.maxBytes] is left out and said.
  */
 class AttachmentStaging(
     private val directory: File,
@@ -32,19 +33,20 @@ class AttachmentStaging(
     fun stage(items: List<PickedMedia>, accepts: AttachAccepts): Staged {
         val attachments = ArrayList<AttachmentPreview>(items.size)
         val problems = ArrayList<StagingProblem>()
-        val maxMb = (accepts.maxFileBytes / (1024 * 1024)).toInt()
         for (item in items) {
-            if (!accepts.fits(item.size)) {
-                problems += StagingProblem.TooLarge(item.name, maxMb)
+            val isPhoto = accepts.isPhoto(item)
+            val max = accepts.maxBytes(item)
+            if (!accepts.fits(item)) {
+                problems += StagingProblem.TooLarge(item.name, isPhoto)
                 continue
             }
             try {
-                val staged = if (item.kind == PickedKind.Photo && accepts.normalizePhotos) photo(item) ?: copy(item, accepts.maxFileBytes) else copy(item, accepts.maxFileBytes)
+                val staged = if (item.kind == PickedKind.Photo && accepts.normalizePhotos) photo(item) ?: copy(item, max) else copy(item, max)
                 if (staged == null) {
-                    problems += StagingProblem.TooLarge(item.name, maxMb)
-                } else if (staged.size > accepts.maxFileBytes) {
+                    problems += StagingProblem.TooLarge(item.name, isPhoto)
+                } else if (staged.size > max) {
                     Uri.parse(staged.uri).path?.let { File(it).delete() }
-                    problems += StagingProblem.TooLarge(item.name, maxMb)
+                    problems += StagingProblem.TooLarge(item.name, isPhoto)
                 } else {
                     attachments += staged
                 }

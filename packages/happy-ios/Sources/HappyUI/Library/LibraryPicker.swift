@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import AVFoundation
+import HappyCore
 import HappyLayout
 import Photos
 import UIKit
@@ -174,10 +175,13 @@ enum LibraryPicker {
     /// A file from Files (already this app's copy) as a pick: a picture by
     /// its bytes, a recording when recordings are wanted, else as a file,
     /// moved under `files` so it is the caller's. A picture nothing can draw
-    /// (an SVG) is a file. Nothing is left behind when it can't be kept.
+    /// (an SVG) is a file, and so is one past the photo limit, which the
+    /// composer then refuses without reading it whole. Nothing is left
+    /// behind when it can't be kept.
     nonisolated static func document(_ url: URL, videos: Bool) -> LibraryPick? {
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
-        if type.conforms(to: .image), let data = try? Data(contentsOf: url), let pick = picture(data, type: type) {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
+        if type.conforms(to: .image), size <= AttachmentRules.maxImageBytes, let data = try? Data(contentsOf: url), let pick = picture(data, type: type) {
             try? FileManager.default.removeItem(at: url)
             return pick
         }

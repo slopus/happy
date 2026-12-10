@@ -1070,6 +1070,12 @@
     "imageUpload.fileTooLargeMessage": {
       "t": "\"${name}\"超过了 ${maxMb}MB 的限制，未能添加。"
     },
+    "imageUpload.filesAtMost": {
+      "t": "文件最大为 ${maxMb} MB。"
+    },
+    "imageUpload.photosAtMost": {
+      "t": "照片最大为 ${maxMb} MB。"
+    },
     "imageUpload.uploadFailedTitle": "上传失败",
     "imageUpload.uploadFailedMessage": {
       "p": "count",

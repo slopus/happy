@@ -1125,6 +1125,12 @@
     "imageUpload.fileTooLargeMessage": {
       "t": "\"${name}\" supera el límit de ${maxMb}MB i no s'ha afegit."
     },
+    "imageUpload.filesAtMost": {
+      "t": "Els fitxers poden ocupar com a màxim ${maxMb} MB."
+    },
+    "imageUpload.photosAtMost": {
+      "t": "Les fotos poden ocupar com a màxim ${maxMb} MB."
+    },
     "imageUpload.uploadFailedTitle": "Error en la càrrega",
     "imageUpload.uploadFailedMessage": {
       "p": "count",

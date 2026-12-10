@@ -85,7 +85,7 @@ fun Resources.messagingRefusalText(refusal: MessagingRefusal): String = when (re
     MessagingRefusal.NotFound -> getString(R.string.messaging_error_missing)
     is MessagingRefusal.Conflict -> if (refusal.code?.contains("name") == true) getString(R.string.messaging_channel_name_taken) else refusal.said ?: getString(R.string.messaging_error_failed)
     is MessagingRefusal.Said -> refusal.text
-    is MessagingRefusal.FileTooLarge -> getString(R.string.messaging_attachment_too_large, refusal.maxBytes / (1024 * 1024))
+    is MessagingRefusal.FileTooLarge -> getString(if (refusal.photo) R.string.image_upload_photos_at_most else R.string.image_upload_files_at_most, (refusal.maxBytes / (1024 * 1024)).toInt())
     is MessagingRefusal.PosterRequired -> getString(R.string.messaging_error_poster)
     MessagingRefusal.Failed -> getString(R.string.messaging_error_failed)
 }

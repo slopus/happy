@@ -36,7 +36,7 @@ final class AttachmentPickerTests: XCTestCase {
         XCTAssertEqual(picker.images.first?.attachment.name, "clip.mov")
     }
 
-    func testPickerAdmitsFiftyMiBAndRejectsTheNextByte() async throws {
+    func testPickerAdmitsFiveHundredMiBAndRejectsTheNextByte() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -1075,6 +1075,12 @@
     "imageUpload.fileTooLargeMessage": {
       "t": "\"${name}\"は${maxMb}MBの制限を超えているため追加されませんでした。"
     },
+    "imageUpload.filesAtMost": {
+      "t": "ファイルは最大 ${maxMb} MB までです。"
+    },
+    "imageUpload.photosAtMost": {
+      "t": "写真は最大 ${maxMb} MB までです。"
+    },
     "imageUpload.uploadFailedTitle": "アップロードに失敗しました",
     "imageUpload.uploadFailedMessage": {
       "t": "${count}枚の画像をアップロードできず、送信されませんでした。"

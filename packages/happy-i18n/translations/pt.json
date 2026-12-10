@@ -1125,6 +1125,12 @@
     "imageUpload.fileTooLargeMessage": {
       "t": "\"${name}\" excede o limite de ${maxMb}MB e não foi adicionado."
     },
+    "imageUpload.filesAtMost": {
+      "t": "Os arquivos podem ter no máximo ${maxMb} MB."
+    },
+    "imageUpload.photosAtMost": {
+      "t": "As fotos podem ter no máximo ${maxMb} MB."
+    },
     "imageUpload.uploadFailedTitle": "Falha no envio",
     "imageUpload.uploadFailedMessage": {
       "p": "count",

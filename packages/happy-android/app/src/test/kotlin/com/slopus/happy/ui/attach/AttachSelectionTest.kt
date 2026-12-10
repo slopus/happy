@@ -43,7 +43,13 @@ class AttachSelectionTest {
     @Test fun `what each chat takes`() {
         assertEquals(listOf(AttachTabKind.Gallery, AttachTabKind.Files), AttachAccepts.Agent.tabs)
         assertTrue(AttachAccepts.Agent.videos && AttachAccepts.Agent.files)
-        assertEquals(50L * 1024 * 1024, AttachAccepts.Agent.maxFileBytes)
+        assertEquals(500L * 1024 * 1024, AttachAccepts.Agent.maxFileBytes)
+        assertEquals(50L * 1024 * 1024, AttachAccepts.Agent.maxPhotoBytes)
+        // A picture picked as a file is held to the photo limit; a gallery photo is re-encoded first.
+        assertFalse(AttachAccepts.Agent.fits(PickedMedia("a", PickedKind.File, "scan.png", "image/png", size = 50L * 1024 * 1024 + 1)))
+        assertTrue(AttachAccepts.Agent.fits(PickedMedia("b", PickedKind.Photo, "IMG.heic", "image/heic", size = 60L * 1024 * 1024)))
+        assertTrue(AttachAccepts.Agent.fits(PickedMedia("c", PickedKind.File, "film.mov", "video/quicktime", size = 500L * 1024 * 1024)))
+        assertFalse(AttachAccepts.Agent.fits(PickedMedia("d", PickedKind.Video, "film.mov", "video/quicktime", size = 500L * 1024 * 1024 + 1)))
         // A relay CLI reads pictures alone: the File tab holds the system picker and paste.
         assertEquals(listOf(AttachTabKind.Gallery, AttachTabKind.Files), AttachAccepts.RelayPictures.tabs)
         assertFalse(AttachAccepts.RelayPictures.videos || AttachAccepts.RelayPictures.files)

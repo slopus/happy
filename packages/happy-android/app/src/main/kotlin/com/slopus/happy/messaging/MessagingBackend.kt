@@ -24,7 +24,8 @@ sealed interface MessagingRefusal {
     data class Conflict(val code: String?, val said: String?) : MessagingRefusal
     /** The server's own sentence for a 4xx, shown as it came. */
     data class Said(val text: String) : MessagingRefusal
-    data class FileTooLarge(val maxBytes: Long) : MessagingRefusal
+    /** Past the most a [photo] or any other file may be. */
+    data class FileTooLarge(val maxBytes: Long, val photo: Boolean) : MessagingRefusal
     /** A recording posted without its poster (`409 poster_required`): [digests], the recordings that lack one. */
     data class PosterRequired(val digests: List<String>) : MessagingRefusal
     data object Failed : MessagingRefusal

@@ -85,12 +85,13 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
     func add(file: URL, name: String, mimeType: String) async {
         guard room() > 0 else { return }
         let staging = staging
-        let limit = mimeType.hasPrefix("image/") ? maxPhotoBytes ?? maxFileBytes : maxFileBytes
+        let photo = mimeType.hasPrefix("image/")
+        let limit = photo ? maxPhotoBytes ?? maxFileBytes : maxFileBytes
         do {
             let attachment = try await Task.detached { () -> OutgoingAttachment in
                 let values = try URL(fileURLWithPath: file.path).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard values.isRegularFile == true, let size = values.fileSize, size <= limit else {
-                    throw ComposerImageError.tooLarge
+                    throw ComposerImageError.tooLarge(photo: photo)
                 }
                 let destination = try staging.newFile(extension: file.pathExtension)
                 try FileManager.default.copyItem(at: file, to: destination)
@@ -101,9 +102,8 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
             }.value
             guard remaining > 0 else { staging.remove(attachment.fileURL); return }
             images.append(ComposerPickedImage(id: ComposerAttachmentRules.previewId(), attachment: attachment))
-        } catch ComposerImageError.tooLarge {
-            alert(Strings.ImageUpload.fileTooLargeTitle,
-                Strings.ImageUpload.fileTooLargeMessage(name: name, maxMb: limit / 1024 / 1024))
+        } catch ComposerImageError.tooLarge(let photo) {
+            tooLargeAlert(name: name, photo: photo)
         } catch { uploadFailedAlert() }
     }
 
@@ -195,8 +195,8 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
                 do {
                     guard let media = pick?.media else { throw ComposerImageError.unreadable }
                     attachment = try await Task.detached(priority: .userInitiated) { try await Self.prepare(media, into: staging, limit: limit, photoLimit: photoLimit) }.value
-                } catch ComposerImageError.tooLarge {
-                    self?.alert(Strings.ImageUpload.fileTooLargeTitle, Strings.ImageUpload.fileTooLargeMessage(name: "image", maxMb: limit / 1024 / 1024))
+                } catch ComposerImageError.tooLarge(let photo) {
+                    self?.tooLargeAlert(name: "image", photo: photo)
                     attachment = nil
                 } catch {
                     if !Task.isCancelled { self?.uploadFailedAlert() }
@@ -270,7 +270,7 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
             let image = try ComposerImageNormalizer.normalize(source, into: staging)
             guard image.size <= photoLimit else {
                 staging.remove(image.fileURL)
-                throw ComposerImageError.tooLarge
+                throw ComposerImageError.tooLarge(photo: true)
             }
             return OutgoingAttachment(fileURL: image.fileURL, name: ComposerAttachmentRules.jpegName(nil, now: Date()), mimeType: "image/jpeg",
                                       size: image.size, width: image.width, height: image.height)
@@ -280,7 +280,9 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
             else { mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "video/mp4" }
             let values = try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values.isRegularFile == true, let size = values.fileSize else { throw ComposerImageError.unreadable }
-            guard size <= limit else { throw ComposerImageError.tooLarge }
+            // A picture that goes as a file has the photo limit.
+            let photo = mime.hasPrefix("image/")
+            guard size <= (photo ? photoLimit : limit) else { throw ComposerImageError.tooLarge(photo: photo) }
             let destination = try staging.newFile(extension: url.pathExtension)
             try FileManager.default.copyItem(at: url, to: destination)
             let shape = await shape(destination, mimeType: mime)
@@ -403,13 +405,9 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
 
     /// `previewForAsset`'s size check, then onto the end of the list.
     private func admit(_ image: ComposerNormalizedImage, name: String?) {
-        let limit = maxPhotoBytes ?? maxFileBytes
-        guard image.size <= limit else {
+        guard image.size <= maxPhotoBytes ?? maxFileBytes else {
             staging.remove(image.fileURL)
-            alert(
-                Strings.ImageUpload.fileTooLargeTitle,
-                Strings.ImageUpload.fileTooLargeMessage(name: name ?? "image", maxMb: limit / 1024 / 1024)
-            )
+            tooLargeAlert(name: name ?? "image", photo: true)
             return
         }
         guard remaining > 0 else {
@@ -433,6 +431,18 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
 
     private func limitAlert() {
         alert(Strings.ImageUpload.limitTitle, Strings.ImageUpload.limitMessage(maxItems))
+    }
+
+    /// A pick past its limit. A picker with a photo limit (an agent's
+    /// chat, a channel) says the limit as desktop does; the relay's names
+    /// the pick and its one limit.
+    private func tooLargeAlert(name: String, photo: Bool) {
+        let message = if let maxPhotoBytes {
+            photo ? Strings.ImageUpload.photosAtMost(maxMb: maxPhotoBytes / 1024 / 1024) : Strings.ImageUpload.filesAtMost(maxMb: maxFileBytes / 1024 / 1024)
+        } else {
+            Strings.ImageUpload.fileTooLargeMessage(name: name, maxMb: maxFileBytes / 1024 / 1024)
+        }
+        alert(Strings.ImageUpload.fileTooLargeTitle, message)
     }
 
     private func uploadFailedAlert() {
@@ -485,7 +495,8 @@ private struct PickedItem: @unchecked Sendable {
 }
 
 enum ComposerImageError: Error {
-    case tooLarge
+    /// Past the picker's limit for a photo, or for any other file.
+    case tooLarge(photo: Bool)
     case unreadable
     case unwritable
 }

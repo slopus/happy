@@ -70,6 +70,36 @@ public enum Attachments {
     }
 }
 
+/// An attachment's bytes as they go up: held, as a picture's are, or
+/// read from its file one request's worth at a time, so a large file is
+/// never in memory whole.
+enum AttachmentBytes: Sendable {
+    case data(Data)
+    case file(URL, size: Int)
+
+    var count: Int {
+        switch self {
+        case .data(let data): data.count
+        case .file(_, let size): size
+        }
+    }
+
+    func read(_ range: Range<Int>) throws -> Data {
+        switch self {
+        case .data(let data):
+            return data.subdata(in: range)
+        case .file(let url, _):
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            try handle.seek(toOffset: UInt64(range.lowerBound))
+            guard let bytes = try handle.read(upToCount: range.count), bytes.count == range.count else {
+                throw AttachmentRules.invalid("The queued attachment changed.")
+            }
+            return bytes
+        }
+    }
+}
+
 /// The computer has no attachments route (happy-agent older than
 /// 2026.11.6-preview.4, a server without them): its messages carry
 /// pictures inline instead.
@@ -100,6 +130,12 @@ extension AgentClient {
     /// route: there it is the refusal it says.
     func attach(_ agentId: String, id: String, bytes: Data, name: String, mimeType: String, chunk: Int = Attachments.chunk, retryDelay: Duration = .seconds(1),
                 progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        try await attach(agentId, id: id, source: .data(bytes), name: name, mimeType: mimeType, chunk: chunk, retryDelay: retryDelay, progress: progress)
+    }
+
+    /// `attach` from `source`, which is read a request's worth at a time.
+    func attach(_ agentId: String, id: String, source: AttachmentBytes, name: String, mimeType: String, chunk: Int = Attachments.chunk, retryDelay: Duration = .seconds(1),
+                progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         struct Answer: Decodable {
             struct Attachment: Decodable { let id: String }
             struct Upload: Decodable {
@@ -110,7 +146,7 @@ extension AgentClient {
             let upload: Upload?
         }
         let path = "/v0/agents/\(Self.escape(agentId))/attachments/\(id)?name=\(Self.escape(name))"
-        let size = bytes.count
+        let size = source.count
         let whole = size <= chunk
         // Nil until the computer has said what it holds.
         var held: [ClosedRange<Int>]?
@@ -126,9 +162,9 @@ extension AgentClient {
             if let held {
                 guard let range = Attachments.next(held, size: size, chunk: chunk) else { throw AgentClientError.invalidResponse }
                 headers["Content-Range"] = "bytes \(range.lowerBound)-\(range.upperBound - 1)/\(size)"
-                body = bytes.subdata(in: range)
+                body = try source.read(range)
             } else if whole {
-                body = bytes
+                body = try source.read(0..<size)
             } else {
                 headers["Content-Range"] = "bytes */\(size)"
             }
@@ -181,27 +217,35 @@ extension AgentClient {
 
     /// `deliverMessage` over attachments: each picture and file uploaded,
     /// then one send naming them all. The bytes are kept in `media` as
-    /// the attachment's own, so the sender never reads them back.
+    /// the attachment's own, so the sender never reads them back. A file
+    /// is hashed and sent from its queued copy a piece at a time.
     func deliverAttached(_ message: QueuedMessage, pictureKeys: [String], fileKeys: [String], board: UploadProgressBoard, media: MediaStore?,
                          retryDelay: Duration) async throws {
         guard let mode = message.mode else { throw AgentClientError.invalidResponse }
         var blocks: [JSONValue] = []
-        func attached(_ bytes: Data, name: String, mimeType: String, key: String) async throws {
+        func attached(_ source: AttachmentBytes, id: String, name: String, mimeType: String, key: String) async throws {
             try Task.checkCancellation()
-            let id = Attachments.id(bytes)
-            try await attach(message.agentID, id: id, bytes: bytes, name: name, mimeType: mimeType, retryDelay: retryDelay) { board.set(key, .uploading($0)) }
+            try await attach(message.agentID, id: id, source: source, name: name, mimeType: mimeType, retryDelay: retryDelay) { board.set(key, .uploading($0)) }
             board.set(key, .done)
-            try? media?.keep(Media.attachmentResource(agentId: message.agentID, id: id), data: bytes)
+            let resource = Media.attachmentResource(agentId: message.agentID, id: id)
+            switch source {
+            case .data(let bytes): try? media?.keep(resource, data: bytes)
+            case .file(let url, _): try? media?.keep(resource, file: url)
+            }
             blocks.append(.object(["type": .string("file"), "attachment": .string(id), "name": .string(name)]))
         }
         for (index, picture) in message.pictures.enumerated() {
             let ext = ["image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic"][picture.mimeType] ?? "bin"
-            try await attached(picture.data, name: "image-\(index + 1).\(ext)", mimeType: picture.mimeType, key: pictureKeys[index])
+            try await attached(.data(picture.data), id: Attachments.id(picture.data), name: "image-\(index + 1).\(ext)", mimeType: picture.mimeType, key: pictureKeys[index])
         }
         for (index, file) in (message.files ?? []).enumerated() {
-            let bytes = try Data(contentsOf: file.fileURL, options: .mappedIfSafe)
-            guard bytes.count == file.size else { throw AttachmentRules.invalid("The queued attachment is unavailable or its size changed.") }
-            try await attached(bytes, name: AttachmentRules.safeName(file.name), mimeType: file.mimeType, key: fileKeys[index])
+            try Task.checkCancellation()
+            let values = try URL(fileURLWithPath: file.fileURL.path).resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile == true, values.fileSize == file.size else {
+                throw AttachmentRules.invalid("The queued attachment is unavailable or its size changed.")
+            }
+            let id = try Hashing.sha256(file: file.fileURL).map { String(format: "%02x", $0) }.joined()
+            try await attached(.file(file.fileURL, size: file.size), id: id, name: AttachmentRules.safeName(file.name), mimeType: file.mimeType, key: fileKeys[index])
         }
         try Task.checkCancellation()
         let caption = message.text.isEmpty ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text

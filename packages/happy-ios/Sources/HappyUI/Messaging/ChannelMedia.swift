@@ -99,7 +99,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
             let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
             image = await picture(file, variant: variant, pixels: pixels)
         } else if let url = sentFile(key) {
-            image = await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: url)).flatMap { Images.decode($0, maxPixels: pixels) } }.value
+            image = await Task.detached(priority: .userInitiated) { Images.decode(url, maxPixels: pixels) }.value
         }
         if let image { pictures.setObject(image, forKey: "\(key)#\(pixels)" as NSString) }
         return image

@@ -219,6 +219,8 @@
     <string name="image_upload_limit_message">1メッセージに添付できる画像は最大%1$d枚です。</string>
     <string name="image_upload_file_too_large_title">ファイルが大きすぎます</string>
     <string name="image_upload_file_too_large_message">\"%1$s\"は%2$dMBの制限を超えているため追加されませんでした。</string>
+    <string name="image_upload_files_at_most">ファイルは最大 %1$d MB までです。</string>
+    <string name="image_upload_photos_at_most">写真は最大 %1$d MB までです。</string>
     <string name="image_upload_upload_failed_title">アップロードに失敗しました</string>
     <plurals name="image_upload_upload_failed_message">
         <item quantity="other">%1$d枚の画像をアップロードできず、送信されませんでした。</item>

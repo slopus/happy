@@ -11,6 +11,13 @@ public enum MessagingRules {
     public static let nameLimit = 80
     public static let topicLimit = 250
 
+    // MARK: Files
+
+    /// The largest file a message carries, and the largest photo, as the
+    /// server and desktop have them.
+    public static let maxFileBytes = 500 * 1024 * 1024
+    public static let maxPhotoBytes = 50 * 1024 * 1024
+
     /// What a channel name typed becomes: lowercase, spaces and other
     /// separators as `-`, everything outside `[a-z0-9_-]` dropped, at most
     /// 80 characters. "Design Review!" is `design-review`.

@@ -21,7 +21,10 @@ import java.io.File
 import java.io.RandomAccessFile
 
 internal const val MAX_MESSAGING_FILES = 10
-internal const val MESSAGING_FILE_LIMIT = 1024L * 1024 * 1024
+/** The largest file a message may carry, as the server and desktop have it. */
+internal const val MESSAGING_FILE_LIMIT = 500L * 1024 * 1024
+/** The largest file a message read may name: what the server took before the limit came down from 1 GiB. */
+private const val MESSAGING_FILE_READ_LIMIT = 1024L * 1024 * 1024
 internal const val MESSAGING_PHOTO_LIMIT = 50L * 1024 * 1024
 
 enum class MessagingFileKind { Photo, Video, Document }
@@ -34,7 +37,7 @@ data class MessagingVariant(val digest: String, val mime: String, val width: Int
             return MessagingVariant(
                 o["digest"].str ?: return null, o["mime"].str ?: return null,
                 o["width"].positiveInt ?: return null, o["height"].positiveInt ?: return null,
-                o["size"].long?.takeIf { it in 1..MESSAGING_FILE_LIMIT } ?: return null, o["thumbhash"].str,
+                o["size"].long?.takeIf { it in 1..MESSAGING_FILE_READ_LIMIT } ?: return null, o["thumbhash"].str,
             )
         }
     }
@@ -70,7 +73,7 @@ data class MessagingFile(
             val media = (if (kind == MessagingFileKind.Photo) o["photo"] else o["video"]).obj
             return MessagingFile(
                 o["digest"].str ?: return null, o["name"].str ?: return null, o["mime"].str ?: return null,
-                o["size"].long?.takeIf { it in 0..MESSAGING_FILE_LIMIT } ?: return null, kind,
+                o["size"].long?.takeIf { it in 0..MESSAGING_FILE_READ_LIMIT } ?: return null, kind,
                 media?.get("width").positiveInt, media?.get("height").positiveInt, media?.get("thumbhash").str,
                 media?.get("durationMs").long, MessagingVariant.parse(media?.get("preview")), MessagingVariant.parse(media?.get("poster")),
                 o["document"].obj?.get("pages").positiveInt, media?.get("codec").str, media?.get("hasAudio").bool,
