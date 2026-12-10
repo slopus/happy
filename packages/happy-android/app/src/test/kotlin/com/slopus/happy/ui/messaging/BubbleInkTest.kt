@@ -87,13 +87,18 @@ class BubbleInkTest {
         return out
     }
 
-    /** The baseline of the line in [rows]: where most of its columns' ink ends. */
-    private fun baseline(area: Rect, rows: IntRange, ink: (Int, Int) -> Boolean): Float {
+    /**
+     * The baseline of the line in [rows]: where most of its columns' ink ends, or with [share]
+     * the lowest row that ends that share of them. A time is too short for the most: in
+     * "4:46 PM" the 4s' bars and the P's bowl end more columns than its feet do.
+     */
+    private fun baseline(area: Rect, rows: IntRange, ink: (Int, Int) -> Boolean, share: Float? = null): Float {
         val ends = HashMap<Int, Int>()
         for (x in area.left until area.right) {
             val end = rows.lastOrNull { ink(x, it) } ?: continue
             ends[end] = (ends[end] ?: 0) + 1
         }
+        if (share != null) return ends.filter { it.value >= share * ends.values.sum() }.maxOf { it.key } + 1f
         return ends.maxByOrNull { it.value }!!.key + 1f
     }
 
@@ -134,7 +139,7 @@ class BubbleInkTest {
         val firstBase = if (flat) baseline(box, lines.first(), wordsInk) else lines.first().last + 1f
         val lastBase = if (flat) baseline(box, lines.last(), wordsInk) else lines.last().last + 1f
         val timeInk = inker(time, emptyList())
-        val timeBase = baseline(time, bands(time, d.toInt(), timeInk).last(), timeInk)
+        val timeBase = baseline(time, bands(time, d.toInt(), timeInk).last(), timeInk, share = 0.2f)
         val statusInk = inker(status, emptyList())
         val statusEnd = extent(status, statusInk)!!
         val capTop = if (name != null) {

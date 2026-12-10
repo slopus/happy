@@ -48,8 +48,8 @@ class CallSessionTest {
         assertEquals(null, CallAgent.id("agent_"))
         assertEquals(null, CallAgent.id("sk_live"))
         assertEquals(null, CallAgent.id(null))
-        // Tests build without one.
-        assertEquals(null, CallAgent.hostedAgentId)
+        // The build's own, read the same way: a release's environment may set one for the whole run.
+        assertEquals(CallAgent.id(com.slopus.happy.BuildConfig.CALL_AGENT_ID), CallAgent.hostedAgentId)
     }
 
     @Test
