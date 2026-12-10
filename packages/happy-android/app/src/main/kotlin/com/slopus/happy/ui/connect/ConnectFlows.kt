@@ -83,15 +83,7 @@ class ConnectFlow internal constructor(
     /** Add's "Enter link manually" prompt is open. */
     var enteringLink by mutableStateOf(false)
     internal var process: suspend (String) -> Boolean = { false }
-
-    /**
-     * A scan is under way: the scanner up, or what it read being routed,
-     * until the screen that code opens is on its way (an invite link
-     * offered, a page navigated to). Happy Cloud's connect flow counts it
-     * as over its page ([com.slopus.happy.ui.connection.CloudFlowNavigator]).
-     */
-    var scanning by mutableStateOf(false)
-        private set
+    private var scanning = false
 
     /**
      * connectTerminal / connectAccount: opens the scanner and routes the

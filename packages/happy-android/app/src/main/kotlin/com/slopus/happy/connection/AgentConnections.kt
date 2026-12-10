@@ -65,23 +65,6 @@ data class AgentConnection(
     val waitlistNotice: Boolean = false,
     /** This installation has dismissed the notice or already continued into onboarding. */
     val waitlistNoticeSeen: Boolean = false,
-    /**
-     * The Happy Cloud account's email this server was kept with on its
-     * waitlist, as the list read then said; null where none was said. Its
-     * waitlist page says it, never the phone's last sign-in, which may be
-     * another account's.
-     */
-    val cloudEmail: String? = null,
-    /** The Happy Cloud account (its id) this server was kept with on its waitlist, as the list read then said; null where none was said. */
-    val cloudUser: String? = null,
-    /**
-     * The secure store's item that holds this connection's credentials: a
-     * new sign-in's is staged under a new item, then this entry is pointed
-     * at it, so a write that fails or a process that ends between the two
-     * leaves the old entry with the old credential. Null: the item is named
-     * by [id], as every connection written before this was.
-     */
-    val credentialKey: String? = null,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows
@@ -100,32 +83,6 @@ data class AgentConnection(
     /** Kept while on the waitlist; the server hasn't yet given the signed-in member a profile id. */
     val needsKeptCloudProfile: Boolean get() = access == ServerAccess.Active && userId == null && !sessionEnded && HappyCloud.isServer(server)
 }
-
-/**
- * Whether a sign-in may still be written for whoever asked for it
- * ([AgentConnections.keepServer]): Happy Cloud's connect flow still waiting
- * for its answer, and its page not covered. Looked at right before the
- * write, after every wait, never once at the start.
- */
-interface KeepGate {
-    /** Now, without waiting: the last look, under the registry's lock, right before the write. */
-    fun open(): Boolean
-
-    /** Waits until it may be written; false when it never will be (nobody waits for it any more). */
-    suspend fun await(): Boolean
-
-    companion object {
-        /** Anyone else's sign-in: always wanted. */
-        val Always = object : KeepGate {
-            override fun open() = true
-
-            override suspend fun await() = true
-        }
-    }
-}
-
-/** A sign-in nobody waits for any more ([KeepGate]): nothing of it was written. */
-class KeepWithdrawnException : Exception("Nobody waits for this sign-in any more")
 
 /** A server's connection as [AgentConnections.keepServer] kept it: [added] when this phone had no connection of this member there. */
 data class KeptServer(val account: AgentConnection, val added: Boolean)
@@ -162,8 +119,7 @@ class AgentConnections(
     init {
         // Credentials whose entry went in a disconnect the process didn't live to finish, or whose session ended
         // before ending one forgot them ([AgentConnection.sessionEnded]).
-        // So are credentials staged for a sign-in whose entry was never committed, and those an entry pointed away from.
-        val kept = state.value.filterNot { it.sessionEnded }.mapTo(HashSet(), ::credentialKey)
+        val kept = state.value.filterNot { it.sessionEnded }.mapTo(HashSet()) { it.id }
         secrets.keys().filterNot { it in kept }.forEach(secrets::deleteItem)
     }
 
@@ -179,7 +135,7 @@ class AgentConnections(
     private suspend fun saveEndpoint(id: String, next: AgentConnectionCredentials) = lock.withLock {
         withContext(Dispatchers.IO) {
             if (state.value.none { it.id == id } || read(id)?.deviceToken != next.deviceToken) throw CancellationException("connection removed")
-            secrets.setItem(key(id), json.encodeToString(AgentConnectionCredentials.serializer(), next))
+            secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), next))
         }
     }
 
@@ -251,7 +207,7 @@ class AgentConnections(
             } finally {
                 transport.close()
             }
-            secrets.setItem(key(id), json.encodeToString(AgentConnectionCredentials.serializer(), savedCredentials))
+            secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), savedCredentials))
             val previous = state.value.firstOrNull { it.id == id }
             val account = keep(
                 AgentConnection(
@@ -308,28 +264,7 @@ class AgentConnections(
      * the server said of the member: a Happy Cloud server's waitlist is kept
      * too, signed in, before the server knows who they are (no
      * [OAuthCredential.userId] yet); the sign-in that follows its let-in
-     * takes that connection over. [email] and [cloudUser]: the Happy Cloud
-     * account's, kept with it ([AgentConnection.cloudEmail],
-     * [AgentConnection.cloudUser]). [continuing]: the connection whose own
-     * grant this one renews (its kept sign-in, or one renewed through the
-     * account it was kept by), which it takes over whoever it is.
-     *
-     * Who a waitlisted connection is kept for is known only by the Happy
-     * Cloud account that kept it. One kept with no account said, or
-     * another's, never takes over a connection kept on that server's
-     * waitlist by an account it can't be told is its own: it is kept beside
-     * it, so nobody's sign-in is overwritten, and it carries only what it
-     * said itself (its email, or none), never the other's.
-     *
-     * Returns once the connection is stored where a restart finds it, and
-     * throws when it couldn't be. A waitlisted server is stored first and
-     * asked who it is after ([identify], the caller's to run): nothing
-     * between the answer and the write can lose it. Any other asks first,
-     * so a sign-in cancelled or failed there leaves everything as it was.
-     * The credential is staged under an item of its own and the entry
-     * pointed at it in one commit ([stage]): failed or ended at any point,
-     * the old entry is there with its old credential, and requests go on
-     * with its grant.
+     * takes that connection over.
      */
     suspend fun keepServer(
         origin: AgentOrigin,
@@ -338,10 +273,6 @@ class AgentConnections(
         fallbackName: String,
         replacing: String? = null,
         admission: ServerAccess = ServerAccess.Active,
-        email: String? = null,
-        cloudUser: String? = null,
-        continuing: String? = null,
-        gate: KeepGate = KeepGate.Always,
     ): KeptServer {
         val credentials = AgentConnectionCredentials(
             address = origin.host,
@@ -353,121 +284,7 @@ class AgentConnections(
             oauth = credential,
         )
         // Who the server is, asked before anything here changes: cancelled or failed, everything stays as it was.
-        // A waitlist's sign-in is kept first instead, and asked after ([identify]).
-        val agent = if (admission == ServerAccess.Waitlisted) null else identity(credentials, access, fallbackName)
-        while (true) {
-            if (!gate.await()) throw KeepWithdrawnException()
-            keepUnder(gate, origin, credential, credentials, access, fallbackName, replacing, admission, email, cloudUser, continuing, agent)?.let { return it }
-        }
-    }
-
-    /** [keepServer]'s write, under [lock], once [gate] still says so there: null, nothing written, when it doesn't (covered again since its wait). */
-    private suspend fun keepUnder(
-        gate: KeepGate,
-        origin: AgentOrigin,
-        credential: OAuthCredential,
-        credentials: AgentConnectionCredentials,
-        access: AccessToken,
-        fallbackName: String,
-        replacing: String?,
-        admission: ServerAccess,
-        email: String?,
-        cloudUser: String?,
-        continuing: String?,
-        agent: AgentInfo?,
-    ): KeptServer? =
-        lock.withLock {
-            withContext(Dispatchers.IO) {
-                // The last look, after every wait: nothing is written for a flow that left, or under a cover.
-                if (!gate.open()) return@withContext null
-                val userId = credential.userId
-                val list = state.value
-                fun sameMember(account: AgentConnection) = userId != null && account.server == origin.value && account.userId == userId
-                // Kept while waitlisted, before the server knew who: this sign-in's to take over.
-                fun waiting(account: AgentConnection) = account.server == origin.value && account.userId == null
-                // Kept by the same Happy Cloud account: its id says so where both have one, else its email.
-                fun sameAccount(account: AgentConnection) = when {
-                    cloudUser != null && account.cloudUser != null -> account.cloudUser == cloudUser
-                    else -> email != null && account.cloudEmail != null && account.cloudEmail.equals(email, ignoreCase = true)
-                }
-                // A waitlist kept for someone the phone can't tell is the same takes nobody's place.
-                fun mayTakeOver(account: AgentConnection) = waiting(account) && (admission != ServerAccess.Waitlisted || sameAccount(account))
-                val continued = list.firstOrNull { it.id == continuing && it.server == origin.value && (it.userId == null || it.userId == userId) }
-                val replaced = list.firstOrNull { it.id == replacing }
-                val existing = continued
-                    ?: replaced?.takeIf(::sameMember) ?: list.firstOrNull(::sameMember)
-                    // Signed in again where it was asked to be: one whose sign-in ended holds nobody's to lose.
-                    ?: replaced?.takeIf { mayTakeOver(it) || (waiting(it) && it.sessionEnded) } ?: list.firstOrNull(::mayTakeOver)
-                // This member's own grant, renewed: what was kept with it (the account's email) is still theirs. Anyone else's isn't.
-                val verified = existing != null && (existing === continued || sameMember(existing) || sameAccount(existing))
-                // Another member's: nothing of theirs stays for this one to see. A waitlist kept beside one replaces nothing.
-                val dropped = replaced?.takeIf { it.id != existing?.id && admission != ServerAccess.Waitlisted }
-                val id = existing?.id ?: "agent-connection-${UUID.randomUUID()}"
-                val account = keep(
-                    AgentConnection(
-                        id = id,
-                        name = agent?.name ?: existing?.name ?: fallbackName,
-                        thumbhash = agent?.thumbhash ?: existing?.thumbhash,
-                        avatarFile = existing?.avatarFile,
-                        avatarETag = existing?.avatarETag,
-                        addedAt = existing?.addedAt ?: now(),
-                        server = origin.value,
-                        instanceId = agent?.instanceId ?: existing?.instanceId,
-                        userId = userId,
-                        daemonVersion = agent?.daemonVersion ?: existing?.daemonVersion,
-                        protocol = agent?.protocol ?: existing?.protocol,
-                        access = admission,
-                        pushRegistrations = agent?.pushRegistrations ?: existing?.pushRegistrations ?: false,
-                        waitlistNoticeSeen = existing?.waitlistNoticeSeen ?: false,
-                        cloudEmail = email ?: existing?.cloudEmail?.takeIf { verified },
-                        cloudUser = cloudUser ?: existing?.cloudUser?.takeIf { verified },
-                    ),
-                    agent?.avatar ?: NodeAvatar.Unchanged,
-                )
-                // One commit: the list changes once, from the replaced member's to this one's; then theirs is let go.
-                // Committed, or it throws: the caller never takes it as kept when it isn't.
-                val kept = stage(account, credentials, access) { staged -> state.value.filterNot { it.id == id || it.id == dropped?.id } + staged }
-                if (dropped != null) withContext(NonCancellable) { forget(dropped, keepEntry = true) }
-                KeptServer(kept, added = existing == null)
-            }
-        }
-
-    /**
-     * [account]'s new [credentials], kept: staged under an item of their
-     * own, then the registry committed with [account] pointing at it
-     * ([list] makes the whole list from it), then [access] used for its
-     * requests and the item it pointed at before deleted. Until the commit
-     * the old entry and its credential stand, in memory and on disk; a
-     * process ending anywhere leaves one or the other whole (the item staged
-     * for an entry never committed is deleted at the next start). Throws,
-     * having changed nothing, when either write fails. Holding [lock], on IO.
-     */
-    private suspend fun stage(account: AgentConnection, credentials: AgentConnectionCredentials, access: AccessToken, list: (AgentConnection) -> List<AgentConnection>): AgentConnection =
-        withContext(NonCancellable) {
-            val id = account.id
-            val before = state.value.firstOrNull { it.id == id }?.let(::credentialKey)
-            val item = "$id.${UUID.randomUUID()}"
-            // This member's credential first: if it can't be kept, nothing else changes.
-            secrets.setItem(item, json.encodeToString(AgentConnectionCredentials.serializer(), credentials))
-            val staged = account.copy(credentialKey = item)
-            try {
-                write(list(staged), durable = true)
-            } catch (e: Exception) {
-                secrets.deleteItem(item)
-                throw e
-            }
-            // Committed: only now do requests go out with the new grant, and the old credential goes.
-            synchronized(tokens) {
-                generations[id] = (generations[id] ?: 0) + 1
-                tokens[id] = access
-            }
-            if (before != null && before != item) secrets.deleteItem(before)
-            staged
-        }
-
-    /** Who the server at [credentials] is, or null when it couldn't be asked. */
-    private suspend fun identity(credentials: AgentConnectionCredentials, access: AccessToken, fallbackName: String): AgentInfo? =
-        withContext(Dispatchers.IO) {
+        val agent = withContext(Dispatchers.IO) {
             val transport = makeTransport(credentials)
             try {
                 AgentIdentity.refresh(transport, access.value, fallbackName, oauth = true)
@@ -479,27 +296,48 @@ class AgentConnections(
                 withContext(NonCancellable) { transport.close() }
             }
         }
-
-    /**
-     * Who [id]'s server is (its name, picture, installation), asked after
-     * [keepServer] stored it waitlisted, and kept on it. Nothing changes when
-     * it isn't answered, or [id] was signed in again or let go meanwhile.
-     */
-    suspend fun identify(id: String, access: AccessToken, fallbackName: String) {
-        val generation = grant(id)
-        val credentials = credentials(id)?.takeIf { it.oauth != null } ?: return
-        val agent = identity(credentials, access, fallbackName) ?: return
-        lock.withLock {
-            if (generation != grant(id)) return@withLock
-            change(id, agent.avatar) {
-                it.copy(
-                    name = agent.name,
-                    thumbhash = agent.thumbhash ?: it.thumbhash,
-                    instanceId = agent.instanceId ?: it.instanceId,
-                    daemonVersion = agent.daemonVersion ?: it.daemonVersion,
-                    protocol = agent.protocol ?: it.protocol,
-                    pushRegistrations = agent.pushRegistrations ?: it.pushRegistrations,
-                )
+        return lock.withLock {
+            withContext(Dispatchers.IO) {
+                val userId = credential.userId
+                fun sameMember(account: AgentConnection) = userId != null && account.server == origin.value && account.userId == userId
+                val replaced = state.value.firstOrNull { it.id == replacing }
+                // Kept while waitlisted, before the server knew who: this sign-in's to take over.
+                fun waiting(account: AgentConnection) = account.server == origin.value && account.userId == null
+                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember) ?: state.value.firstOrNull(::waiting)
+                // Another member's: nothing of theirs stays for this one to see.
+                val dropped = replaced?.takeIf { it.id != existing?.id }
+                val id = existing?.id ?: "agent-connection-${UUID.randomUUID()}"
+                // This member's credential first: if it can't be kept, nothing else changes.
+                secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), credentials))
+                withContext(NonCancellable) {
+                    val account = keep(
+                        AgentConnection(
+                            id = id,
+                            name = agent?.name ?: existing?.name ?: fallbackName,
+                            thumbhash = agent?.thumbhash ?: existing?.thumbhash,
+                            avatarFile = existing?.avatarFile,
+                            avatarETag = existing?.avatarETag,
+                            addedAt = existing?.addedAt ?: now(),
+                            server = origin.value,
+                            instanceId = agent?.instanceId ?: existing?.instanceId,
+                            userId = userId,
+                            daemonVersion = agent?.daemonVersion ?: existing?.daemonVersion,
+                            protocol = agent?.protocol ?: existing?.protocol,
+                            access = admission,
+                            pushRegistrations = agent?.pushRegistrations ?: existing?.pushRegistrations ?: false,
+                            waitlistNoticeSeen = existing?.waitlistNoticeSeen ?: false,
+                        ),
+                        agent?.avatar ?: NodeAvatar.Unchanged,
+                    )
+                    synchronized(tokens) {
+                        generations[id] = (generations[id] ?: 0) + 1
+                        tokens[id] = access
+                    }
+                    // One write: the list changes once, from the replaced member's to this one's; then theirs is let go.
+                    write(state.value.filterNot { it.id == id || it.id == dropped?.id } + account)
+                    if (dropped != null) forget(dropped, keepEntry = true)
+                    KeptServer(account, added = existing == null)
+                }
             }
         }
     }
@@ -547,7 +385,7 @@ class AgentConnections(
      */
     private suspend fun endSession(id: String) {
         synchronized(tokens) { tokens.remove(id) }
-        withContext(Dispatchers.IO) { secrets.deleteItem(key(id)) }
+        withContext(Dispatchers.IO) { secrets.deleteItem(id) }
         change(id) { it.copy(signInRequired = true, profileRequired = false) }
     }
 
@@ -570,18 +408,10 @@ class AgentConnections(
      */
     suspend fun recheckAccess(id: String): ServerAccess? {
         val gate = synchronized(checkingAccess) { checkingAccess.getOrPut(id) { Mutex() } }
-        return gate.withLock { readAccess(id)?.let { recordAccess(id, it) } }
+        return gate.withLock { checkAccess(id) }
     }
 
-    /** What [id]'s server said of its member, and under which of [id]'s sign-ins ([grant]) it was asked. */
-    class AccessRead(val access: ServerAccess, val generation: Long)
-
-    /**
-     * Asks [id]'s Happy Cloud server whether it lets its member in, as
-     * [recheckAccess] does, keeping nothing: the connect flow's ask, whose
-     * answer is recorded ([recordAccess]) only once the flow takes it.
-     */
-    suspend fun readAccess(id: String): AccessRead? {
+    private suspend fun checkAccess(id: String): ServerAccess? {
         val auth = serverAuth ?: return null
         val origin = state.value.firstOrNull { it.id == id }?.takeUnless { it.sessionEnded }
             ?.server?.let(HappyCloud::originOf) ?: return null
@@ -603,17 +433,8 @@ class AgentConnections(
             android.util.Log.d("ServerAccess", "Access check failed: ${e.javaClass.simpleName}")
             return null
         }
-        return AccessRead(access, generation)
-    }
-
-    /**
-     * Keeps what [read] found of [id]'s access; null, and nothing changed,
-     * when [id] was signed in again, signed out or let go since it was asked.
-     */
-    suspend fun recordAccess(id: String, read: AccessRead): ServerAccess? {
-        val access = read.access
         return lock.withLock {
-            if (read.generation != grant(id) || state.value.none { it.id == id && !it.sessionEnded }) return@withLock null
+            if (generation != grant(id) || state.value.none { it.id == id && !it.sessionEnded }) return@withLock null
             change(id) {
                 it.copy(access = access, waitlistNotice = when {
                     access != ServerAccess.Active -> false
@@ -679,7 +500,7 @@ class AgentConnections(
                     // A rotated refresh token: the old one may already be spent.
                     withContext(Dispatchers.IO) {
                         val saved = read(id) ?: return@withContext
-                        secrets.setItem(key(id), json.encodeToString(AgentConnectionCredentials.serializer(), saved.copy(oauth = next)))
+                        secrets.setItem(id, json.encodeToString(AgentConnectionCredentials.serializer(), saved.copy(oauth = next)))
                     }
                 }
                 synchronized(tokens) { tokens[id] = access }
@@ -745,19 +566,14 @@ class AgentConnections(
             tokens.remove(id)
             generations.remove(id)
         }
-        secrets.deleteItem(credentialKey(account))
+        secrets.deleteItem(id)
         account.avatarFile?.let { File(it).delete() }
     }
 
-    /** The secure store's item [id]'s credentials are in ([AgentConnection.credentialKey]). */
-    private fun key(id: String): String = state.value.firstOrNull { it.id == id }?.let(::credentialKey) ?: id
+    private fun read(id: String): AgentConnectionCredentials? = read(secrets, id)
 
-    private fun read(id: String): AgentConnectionCredentials? = read(secrets, key(id))
-
-    /** [list] as the registry; [durable]: committed to disk, or [IOException] and nothing changed. */
-    private fun write(list: List<AgentConnection>, durable: Boolean = false) {
-        val committed = registry.edit().putString(KEY, json.encodeToString(list)).commit()
-        if (durable && !committed) throw IOException("The connection registry couldn't be written")
+    private fun write(list: List<AgentConnection>) {
+        registry.edit().putString(KEY, json.encodeToString(list)).commit()
         state.value = list
     }
 
@@ -778,15 +594,9 @@ class AgentConnections(
             emptyList()
         }
 
-        /** The secure store's item [connection]'s credentials are in: its own, or, written before items were versioned, its id. */
-        fun credentialKey(connection: AgentConnection): String = connection.credentialKey ?: connection.id
-
-        /** [connection]'s credentials in [secrets]; null when gone or unreadable. Blocks on the Keystore. */
-        fun read(secrets: ExpoSecureStore, connection: AgentConnection): AgentConnectionCredentials? = read(secrets, credentialKey(connection))
-
-        /** The credentials in [secrets]' item [key]; null when gone or unreadable. Blocks on the Keystore. */
-        private fun read(secrets: ExpoSecureStore, key: String): AgentConnectionCredentials? = try {
-            secrets.getItem(key)?.let { json.decodeFromString(AgentConnectionCredentials.serializer(), it) }
+        /** [id]'s credentials in [secrets]; null when gone or unreadable. Blocks on the Keystore. */
+        fun read(secrets: ExpoSecureStore, id: String): AgentConnectionCredentials? = try {
+            secrets.getItem(id)?.let { json.decodeFromString(AgentConnectionCredentials.serializer(), it) }
         } catch (_: Exception) {
             null
         }

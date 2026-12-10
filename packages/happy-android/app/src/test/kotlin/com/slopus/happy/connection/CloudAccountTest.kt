@@ -1,6 +1,7 @@
 package com.slopus.happy.connection
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.cloudflow.Home
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,8 +19,6 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +118,19 @@ class CloudAccountTest {
         assertEquals(CloudAccountState.SignedOut(expired = true), account.state.value)
         assertEquals(1, accounts.requestCount)
         assertEquals(1, server.requestCount)
+    }
+
+    /** The list says whether a server made now waits (`server_waitlist`): only `true` is true, and missing is false. */
+    @Test
+    fun theListSaysWhetherNewServersWait() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"servers":[{"id":"s1","name":"acme","url":"https://acme.happy.computer/"}],"server_waitlist":true}"""))
+        assertEquals(Home(true, listOf(CloudServer("s1", "acme", "https://acme.happy.computer/")), Unit), account.home())
+        server.enqueue(json("""{"servers":[]}"""))
+        assertEquals(false, account.home().waitlist)
+        server.enqueue(json("""{"servers":[],"server_waitlist":"true"}"""))
+        assertEquals(false, account.home().waitlist)
     }
 
     /** Apple is the same web sign-in, the service sent to Apple instead. */
@@ -496,81 +508,6 @@ class CloudAccountTest {
         assertEquals("Bearer $access", request.headers["Authorization"])
     }
 
-    /**
-     * `GET /v1/servers` answers the servers, `server_waitlist` and the
-     * account in one response, and that answer is all there is: no flag is
-     * kept beside it, so a read that fails after a true one leaves nothing
-     * stale to pick Create's screen from, and nothing asks `GET /v1/me`.
-     */
-    @Test
-    fun theListAnswersItsWaitlistAndItsAccountInOneResponse() = runBlocking {
-        val account = account()
-        signIn(account, jwt(audience, tag = "a1"))
-        server.enqueue(json("""{"servers":[{"id":"s1","name":"acme","url":"https://acme.happy.computer/"}],"server_waitlist":true,"account":{"id":"u1","name":"Ada","email":"a@b.c"}}"""))
-        val home = account.home()
-        assertEquals(CloudListing(listOf(CloudServer("s1", "acme", "https://acme.happy.computer/")), serverWaitlist = true, account = CloudMe("u1", "Ada", "a@b.c")), home)
-        assertEquals("GET /v1/servers", server.takeRequest().let { "${it.method} ${it.target}" })
-        server.enqueue(json("""{"error":"down"}""", code = 503))
-        try {
-            account.home()
-            fail("A failed read must throw")
-        } catch (e: CloudException) {
-            assertEquals(CloudException.Reason.Unreachable, e.reason)
-        }
-        assertEquals("GET /v1/servers", server.takeRequest().let { "${it.method} ${it.target}" })
-        // Missing is false, and no account is an email not known: an API that sends neither yet.
-        server.enqueue(json("""{"servers":[]}"""))
-        assertEquals(CloudListing(emptyList(), serverWaitlist = false, account = null), account.home())
-        // Only `true` is true, and an account with no id is none.
-        server.enqueue(json("""{"servers":[],"server_waitlist":"true","account":{"email":"a@b.c"}}"""))
-        assertEquals(CloudListing(emptyList(), serverWaitlist = false, account = null), account.home())
-        server.enqueue(json("""{"servers":[],"server_waitlist":false,"account":{"id":"u1"}}"""))
-        assertEquals(CloudListing(emptyList(), serverWaitlist = false, account = CloudMe("u1", null, null)), account.home())
-        // The session, and five lists: nothing else was asked, `GET /v1/me` least of all.
-        assertEquals(6, server.requestCount)
-    }
-
-    /** A list pinned to its sign-in is that account's or none: another signed in since is refused before anything is sent. */
-    @Test
-    fun aListPinnedToItsSignInIsNeverAnotherAccounts() = runBlocking {
-        val account = account()
-        signIn(account, jwt(audience, tag = "a1"))
-        val first = account.signIn.value!!
-        server.enqueue(json("{}"))
-        account.signOut()
-        assertEquals("/revoke", server.takeRequest().target)
-        signIn(account, jwt(audience, tag = "b1"))
-        val sent = server.requestCount
-        try {
-            account.home(first)
-            fail("Another account's list must not be read as this sign-in's")
-        } catch (e: CloudException) {
-            assertEquals(CloudException.Reason.SignInRequired, e.reason)
-        }
-        try {
-            account.create("acme", first)
-            fail("Another account must not be made a server as this sign-in")
-        } catch (e: CloudException) {
-            assertEquals(CloudException.Reason.SignInRequired, e.reason)
-        }
-        assertEquals(sent, server.requestCount)
-        // The account signed in now is left as it is.
-        assertEquals(CloudAccountState.SignedIn, account.state.value)
-    }
-
-    /** `POST /v1/servers` is safe to repeat: `200` with the server this account already made is the same answer as `201`. */
-    @Test
-    fun aCreateRepeatedAnswersTheServerAlreadyMade() = runBlocking {
-        val account = account()
-        signIn(account, jwt(audience, tag = "a1"))
-        val body = """{"server":{"id":"s1","name":"acme","url":"https://acme.happy.computer/","role":"owner"}}"""
-        server.enqueue(json(body, code = 201))
-        val made = account.create("acme")
-        server.enqueue(json(body, code = 200))
-        assertEquals(made, account.create("acme"))
-        assertEquals(CloudServer("s1", "acme", "https://acme.happy.computer/", "owner"), made)
-    }
-
     /** A second server while Happy Cloud has a waitlist: `409 limit`, the service's sentence kept to be said. */
     @Test
     fun aCreateOverTheLimitSaysTheServicesSentence() = runBlocking {
@@ -940,35 +877,6 @@ class CloudAccountTest {
     }
 
     /**
-     * Whose a sign-in is, by its session token's `sub`: Alex signing in
-     * again is the same account (the connect flow keeps its pages), Blake
-     * another, and a sign-in not known is no one's but its own.
-     */
-    @Test
-    fun twoSignInsOfOneSubAreTheSameAccount() = runBlocking {
-        val account = account()
-        signIn(account, jwt(audience, tag = "alex"))
-        val first = account.signIn.value!!
-        server.enqueue(json("{}"))
-        account.signOut()
-        assertEquals("/revoke", server.takeRequest().target)
-        signIn(account, jwt(audience, tag = "alex"))
-        val again = account.signIn.value!!
-        server.enqueue(json("{}"))
-        account.signOut()
-        assertEquals("/revoke", server.takeRequest().target)
-        signIn(account, jwt(audience, tag = "blake"))
-        val other = account.signIn.value!!
-        assertTrue(account.sameAccount(first, again))
-        assertTrue(account.sameAccount(again, first))
-        assertFalse(account.sameAccount(first, other))
-        assertTrue(account.sameAccount(other, other))
-        assertFalse(account.sameAccount(first, other + 10))
-        // Two whose accounts aren't known are not taken for one.
-        assertFalse(account.sameAccount(other + 10, other + 11))
-    }
-
-    /**
      * An accept is one account's from start to end. Refused with a 401, it
      * refreshes and goes once more, but only as the same account: with
      * another signed in while the refresh was out, nothing more is sent,
@@ -1030,36 +938,6 @@ class CloudAccountTest {
         // B's own press is B's to make.
         assertEquals("6f1c", account.acceptInvite(invite, asB!!).id)
         assertEquals(listOf<String?>("Bearer $a", "Bearer $b"), accepts.toList())
-    }
-
-    /**
-     * Review round 2, finding 2: a name check of the old sign-in's (its
-     * retry firing late) finds no session after the person signed out for
-     * an invite's other account and began a browser sign-in. It is refused
-     * as nobody's, and the sign-in under way is left alone: its redirect
-     * still lands, and nothing says a sign-in ended.
-     */
-    @Test
-    fun aNameCheckWithNoSessionLeavesTheBrowserSignInUnderWayAlone() = runBlocking {
-        val account = account()
-        signIn(account, jwt(audience, tag = "a1"))
-        val first = checkNotNull(account.signIn.value)
-        server.enqueue(json("{}"))
-        account.signOut()
-        server.takeRequest()
-        val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
-        assertEquals(CloudAccountState.InBrowser, account.state.value)
-        // The old form's retry, pinned to the sign-in it began under, and one asked as whoever is signed in.
-        assertFails(CloudException.Reason.SignInRequired) { account.availability("acme", first) }
-        assertFails(CloudException.Reason.SignInRequired) { account.availability("acme") }
-        assertEquals(CloudAccountState.InBrowser, account.state.value)
-        assertEquals(false, account.signsInAgain)
-        // The browser's redirect for the sign-in under way is still this sign-in's.
-        accounts.enqueue(identity(tag = "id2"))
-        server.enqueue(session(jwt(audience, tag = "a2")))
-        account.callback("happy://oauth/callback?code=c2&state=${page.queryParameter("state")}")
-        withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn || it is CloudAccountState.Failed } }
-        assertEquals(CloudAccountState.SignedIn, account.state.value)
     }
 
     private suspend fun assertFails(reason: CloudException.Reason, block: suspend () -> Unit) {
