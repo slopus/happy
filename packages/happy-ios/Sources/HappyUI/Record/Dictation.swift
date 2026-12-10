@@ -9,6 +9,14 @@ import UIKit
 /// only, so nothing said leaves the phone until it is sent as text. It
 /// listens from the press; the words are recognized as they are spoken
 /// (`DictationRecognition`), and `finish` waits for the last of them.
+///
+/// Or, when Settings › Agents › Dictation has a transcription service
+/// chosen (`DictationSettings.active`), the recording goes to a temporary
+/// file and, once stopped, to that service (`TranscriptionClient`): no
+/// words while speaking, the whole text after. The file is deleted once
+/// the words are in, the recording is thrown away, or a failure is
+/// dismissed; nothing is kept. A failed upload is never retried
+/// elsewhere on its own: `retryOnDevice` runs only when the person asks.
 @MainActor
 final class Dictation {
     enum Access: Equatable {
@@ -26,6 +34,21 @@ final class Dictation {
         case audio
     }
 
+    /// What a finished recording came to.
+    enum Outcome: Equatable {
+        /// The words; empty when nothing was heard.
+        case text(String)
+        /// The service gave no words. The recording is kept for
+        /// `retryOnDevice` until `discardPending`.
+        case failed(TranscriptionFailure)
+        /// Asked to try on the phone, which can't recognize this language.
+        case deviceUnavailable
+        /// The recording couldn't be written whole: nothing is uploaded.
+        case recordingFailed
+        /// Asked to try on the phone, but Speech Recognition isn't allowed.
+        case speechDenied
+    }
+
     /// The voice's loudness, 0 to 1, a few times a second.
     var onLevel: ((CGFloat) -> Void)?
     /// The words so far as they are recognized: what is settled, and the
@@ -41,17 +64,33 @@ final class Dictation {
     private var scripted: Task<Void, Never>?
     private(set) var isRunning = false
 
-    /// What may be used now, without asking.
-    static func access() -> Access {
+    /// The service this recording goes to; nil on the phone.
+    private var service: TranscriptionService?
+    /// The recording on its way to a file, while it records for a service.
+    private var writer: DictationFileWriter?
+    /// The recorded file, from the stop until its words are in or it is
+    /// thrown away.
+    private(set) var pendingAudio: URL?
+    private var startedAt: Date?
+    private var upload: Task<Outcome, Never>?
+    /// Never follows a redirect: the audio goes only where it was set to go.
+    private static let transport = NoRedirectURLSessionTransport(requestTimeout: 300)
+
+    /// Whether this recording goes to a service.
+    var usesService: Bool { service != nil }
+
+    /// What may be used now, without asking. A service needs only the
+    /// microphone: speech recognition stays off the phone.
+    static func access(service: Bool = false) -> Access {
         if fileSource != nil {
-            return speechAccess() ?? .needsAsking
+            return service ? .granted : speechAccess() ?? .needsAsking
         }
         switch AVAudioApplication.shared.recordPermission {
         case .undetermined: return .needsAsking
         case .denied: return .microphoneDenied
         default: break
         }
-        return speechAccess() ?? .needsAsking
+        return service ? .granted : speechAccess() ?? .needsAsking
     }
 
     private static func speechAccess() -> Access? {
@@ -66,10 +105,11 @@ final class Dictation {
     /// Allowed, the models for two languages start downloading at once,
     /// not when a microphone next appears, so the next recordings can
     /// already choose (`prefetch`).
-    static func ask(multilingual: Bool) async -> Access {
+    static func ask(multilingual: Bool, service: Bool = false) async -> Access {
         if fileSource == nil, AVAudioApplication.shared.recordPermission == .undetermined {
             _ = await AVAudioApplication.requestRecordPermission()
         }
+        if service { return access(service: true) }
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
             _ = await askSpeech()
         }
@@ -117,9 +157,13 @@ final class Dictation {
         DictationRecognition.prefetch(locales)
     }
 
-    /// Starts listening at once.
-    func start() throws {
+    /// Starts listening at once: on the phone, or into a file for
+    /// `service` when one is given.
+    func start(service: TranscriptionService? = nil) throws {
         guard !isRunning, recognition == nil else { throw Failure.audio }
+        discardPending()
+        self.service = nil
+        if let service { return try startRecording(for: service) }
         guard let recognizer = Self.recognizer() else { throw Failure.unavailable }
         publish(DictationTranscript())
         let candidates = Self.candidates(multilingual: multilingual)
@@ -130,7 +174,7 @@ final class Dictation {
             Task { @MainActor in self?.onLevel?(value) }
         }
         if let file = Self.fileSource {
-            feeding = Self.feed(file, into: audio, level: level)
+            feeding = Self.feed(file, into: audio.append, level: level)
         } else {
             let session = AVAudioSession.sharedInstance()
             do {
@@ -139,7 +183,7 @@ final class Dictation {
                 let input = engine.inputNode
                 let format = input.outputFormat(forBus: 0)
                 input.removeTap(onBus: 0)
-                input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(audio, level: level))
+                input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(audio.append, level: level))
                 engine.prepare()
                 try engine.start()
             } catch {
@@ -160,8 +204,194 @@ final class Dictation {
         isRunning = true
     }
 
+    /// The microphone into a file, for a service: the same audio session
+    /// and level as on the phone, no recognizer.
+    /// It publishes no transcript: the host's text stays as it is until
+    /// the words are back.
+    private func startRecording(for service: TranscriptionService) throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(Self.filePrefix)\(UUID().uuidString).m4a")
+        let writer = DictationFileWriter(url: url)
+        let level: @Sendable (CGFloat) -> Void = { [weak self] value in
+            Task { @MainActor in self?.onLevel?(value) }
+        }
+        let sink: @Sendable (AVAudioPCMBuffer) -> Void = { buffer in writer.append(buffer) }
+        if let file = Self.fileSource {
+            feeding = Self.feed(file, into: sink, level: level)
+        } else {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP])
+                try session.setActive(true)
+                let input = engine.inputNode
+                let format = input.outputFormat(forBus: 0)
+                input.removeTap(onBus: 0)
+                input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tap(sink, level: level))
+                engine.prepare()
+                try engine.start()
+            } catch {
+                stopAudio()
+                writer.close()
+                try? FileManager.default.removeItem(at: url)
+                throw Failure.audio
+            }
+        }
+        DictationLog.note("start service")
+        self.service = service
+        self.writer = writer
+        pendingAudio = url
+        startedAt = Date()
+        isRunning = true
+    }
+
+    /// Stops listening and waits, a moment at most, for the last words; for
+    /// a service, until it has answered, given up or been cancelled.
+    func finish() async -> Outcome {
+        if service != nil { return await finishRecording() }
+        return .text(await finishListening())
+    }
+
+    private func finishRecording() async -> Outcome {
+        guard isRunning else { return .failed(.cancelled) }
+        isRunning = false
+        stopAudio()
+        let wroteWhole = writer?.close() ?? false
+        writer = nil
+        guard let service, let url = pendingAudio else { return .failed(.cancelled) }
+        guard wroteWhole else {
+            discardPending()
+            return .recordingFailed
+        }
+        let seconds = startedAt.map { Date().timeIntervalSince($0) } ?? 0
+        let language = multilingual ? nil : Self.candidates(multilingual: false).first?.language.languageCode?.identifier
+        // A stop before the first sound: no file was ever made.
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            discardPending()
+            return .text("")
+        }
+        let audio: Data
+        do {
+            audio = try Data(contentsOf: url)
+        } catch {
+            discardPending()
+            return .recordingFailed
+        }
+        // A press too short to hold any sound: nothing was said.
+        guard !audio.isEmpty else {
+            discardPending()
+            return .text("")
+        }
+        // Long recordings take the service a while: a minute, and a second
+        // more for each second said past half a minute.
+        let timeout = Duration.seconds(60 + max(0, Int(seconds) - 30))
+        let client = TranscriptionClient(transport: Self.transport, timeout: timeout)
+        let started = Date()
+        let upload = Task.detached { () -> Outcome in
+            do throws(TranscriptionFailure) {
+                return .text(try await client.transcribe(audio, fileName: "dictation.m4a", mimeType: "audio/mp4", language: language, service: service))
+            } catch {
+                return .failed(error)
+            }
+        }
+        self.upload = upload
+        let outcome = await upload.value
+        if self.upload == upload { self.upload = nil }
+        DictationLog.note("service \(Self.describe(outcome)) after \(Int(Date().timeIntervalSince(started) * 1000)) ms, \(audio.count) bytes")
+        // Kept only while a retry on the phone may still be asked for, and
+        // only if a cancel hasn't already taken it.
+        switch outcome {
+        case .failed(.cancelled), .text: if pendingAudio == url { discardPending() }
+        case .failed, .deviceUnavailable, .recordingFailed, .speechDenied: break
+        }
+        return outcome
+    }
+
+    /// Stops the upload under way; its `finish` returns `.failed(.cancelled)`.
+    func cancelTranscription() {
+        upload?.cancel()
+    }
+
+    /// The on-device retry under way, if any: a cancel ends it.
+    private var retrying: RetryRecognition?
+
+    /// The kept recording, recognized on the phone this time, because the
+    /// person asked after the service failed. On the device only.
+    func retryOnDevice() async -> Outcome {
+        guard let url = pendingAudio else { return .failed(.cancelled) }
+        if SFSpeechRecognizer.authorizationStatus() == .notDetermined { _ = await Self.askSpeech() }
+        // Cancelled while asked (the file is gone): nothing to recognize.
+        guard pendingAudio == url else { return .failed(.cancelled) }
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return .speechDenied }
+        guard let recognizer = Self.recognizer(), recognizer.supportsOnDeviceRecognition else { return .deviceUnavailable }
+        let retry = RetryRecognition()
+        retrying = retry
+        defer { if retrying === retry { retrying = nil } }
+        let text = await Self.recognize(url, locale: recognizer.locale, retry: retry)
+        DictationLog.note("retry on device \(text == nil ? "failed" : "done")")
+        // Only this recording's file: a newer one may be pending by now.
+        if pendingAudio == url { discardPending() }
+        guard let text else { return .deviceUnavailable }
+        if !text.isEmpty { DictationLanguages.rememberSuccess(locale: recognizer.locale) }
+        return .text(text)
+    }
+
+    /// The kept recording goes: nothing of it stays on the phone.
+    func discardPending() {
+        guard let url = pendingAudio else { return }
+        pendingAudio = nil
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    static let filePrefix = "happy-dictation-"
+
+    /// Recordings a crash or a kill left in the temporary folder go at the
+    /// first microphone after launch.
+    static func sweepLeftovers() {
+        let folder = FileManager.default.temporaryDirectory
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasPrefix(filePrefix) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    static func describe(_ outcome: Outcome) -> String {
+        switch outcome {
+        case .text(let text): text.isEmpty ? "nothing heard" : "done"
+        case .failed(let failure): "failed \(failure)"
+        case .deviceUnavailable: "device unavailable"
+        case .recordingFailed: "recording failed"
+        case .speechDenied: "speech denied"
+        }
+    }
+
+    /// A whole file through Speech, on the device only: its final words,
+    /// or nil when it couldn't, was cancelled (`retry.cancel()`) or took
+    /// longer than two minutes.
+    nonisolated private static func recognize(_ url: URL, locale: Locale, retry: RetryRecognition) async -> String? {
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition else { return nil }
+        let request = SFSpeechURLRecognitionRequest(url: url)
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = false
+        request.addsPunctuation = true
+        let once = ResumeOnce()
+        return await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
+            nonisolated(unsafe) let task = recognizer.recognitionTask(with: request) { result, error in
+                if let result, result.isFinal {
+                    once.run { done.resume(returning: result.bestTranscription.formattedString) }
+                } else if error != nil {
+                    once.run { done.resume(returning: nil) }
+                }
+            }
+            let stop: @Sendable () -> Void = {
+                task.cancel()
+                once.run { done.resume(returning: nil) }
+            }
+            retry.onCancel(stop)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 120, execute: stop)
+        }
+    }
+
     /// Stops listening and waits, a moment at most, for the last words.
-    func finish() async -> String {
+    private func finishListening() async -> String {
         guard isRunning else { return transcript.text }
         isRunning = false
         stopAudio()
@@ -178,14 +408,24 @@ final class Dictation {
         return transcript.text
     }
 
-    /// Stops listening and forgets what was heard.
+    /// Stops listening and forgets what was heard: a recording for a
+    /// service is deleted, and an upload under way stops.
     func cancel() {
-        guard isRunning else { return }
-        isRunning = false
-        stopAudio()
-        recognition?.cancel()
-        recognition = nil
-        publish(DictationTranscript())
+        retrying?.cancel()
+        retrying = nil
+        upload?.cancel()
+        upload = nil
+        if isRunning {
+            isRunning = false
+            stopAudio()
+            writer?.close()
+            writer = nil
+            recognition?.cancel()
+            recognition = nil
+            // A service's recording showed nothing: nothing to take back.
+            if service == nil { publish(DictationTranscript()) }
+        }
+        discardPending()
     }
 
     private func publish(_ transcript: DictationTranscript) {
@@ -226,10 +466,10 @@ final class Dictation {
 
     /// The microphone's tap, made outside the main actor: it runs on the
     /// audio thread.
-    nonisolated private static func tap(_ audio: DictationAudio, level: @escaping @Sendable (CGFloat) -> Void) -> AVAudioNodeTapBlock {
+    nonisolated private static func tap(_ sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void, level: @escaping @Sendable (CGFloat) -> Void) -> AVAudioNodeTapBlock {
         var last = 0.0
         return { buffer, when in
-            audio.append(buffer)
+            sink(buffer)
             let now = AVAudioTime.seconds(forHostTime: when.hostTime)
             // A level 20 times a second is plenty for the ring's lag.
             guard now - last > 0.05 || last == 0 else { return }
@@ -266,8 +506,8 @@ final class Dictation {
             trial = dictation
             do { try dictation.start() } catch { return DictationLog.note("trial start failed \(error)") }
             try? await Task.sleep(for: .seconds(seconds))
-            let text = await dictation.finish()
-            DictationLog.note("trial done [\(text)]")
+            let outcome = await dictation.finish()
+            DictationLog.note("trial done \(describe(outcome))")
             trial = nil
         }
     }
@@ -301,7 +541,7 @@ final class Dictation {
         #endif
     }
 
-    nonisolated private static func feed(_ url: URL, into audio: DictationAudio, level: @escaping @Sendable (CGFloat) -> Void) -> Task<Void, Never> {
+    nonisolated private static func feed(_ url: URL, into sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void, level: @escaping @Sendable (CGFloat) -> Void) -> Task<Void, Never> {
         Task.detached {
             guard let file = try? AVAudioFile(forReading: url) else { return }
             // When it played, beside the file, so a film of the run can be
@@ -312,7 +552,7 @@ final class Dictation {
             while !Task.isCancelled {
                 guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk),
                       (try? file.read(into: buffer, frameCount: chunk)) != nil, buffer.frameLength > 0 else { break }
-                audio.append(buffer)
+                sink(buffer)
                 level(RecordMotion.level(rms: rms(buffer)))
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -335,6 +575,109 @@ final class Dictation {
             try? line.write(to: log)
         }
     }
+}
+#endif
+
+#if canImport(UIKit)
+/// A recording for a service, written as it is heard: AAC in an MPEG-4
+/// file at the microphone's own rate and channels, so no conversion runs
+/// on the audio thread. The file is opened on the first buffer, whose
+/// format it takes, and closed (`close`) before it is read.
+final class DictationFileWriter: @unchecked Sendable {
+    let url: URL
+    private let lock = NSLock()
+    private var file: AVAudioFile?
+    private var done = false
+    /// A write failed or the file couldn't be made: what is there isn't
+    /// the whole recording.
+    private var failed = false
+
+    init(url: URL) { self.url = url }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        lock.withLock {
+            guard !done else { return }
+            if file == nil {
+                let format = buffer.format
+                let settings: [String: Any] = [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: format.sampleRate,
+                    AVNumberOfChannelsKey: format.channelCount,
+                ]
+                file = try? AVAudioFile(forWriting: url, settings: settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+                // Unwritable: nothing more is tried, and the stop says so.
+                if file == nil { done = true; failed = true; return }
+            }
+            do {
+                try file?.write(from: buffer)
+            } catch {
+                done = true
+                failed = true
+            }
+        }
+    }
+
+    /// Ends the file: AVAudioFile writes its last packets and header when
+    /// it goes.
+    /// Whether the file holds everything heard; a stop before the first
+    /// buffer counts as whole (an empty recording).
+    @discardableResult
+    func close() -> Bool {
+        lock.withLock {
+            done = true
+            file = nil
+            return !failed
+        }
+    }
+}
+
+/// Resumes a continuation once, whatever the callback does after.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ran = false
+    func run(_ body: () -> Void) {
+        let first = lock.withLock { () -> Bool in
+            defer { ran = true }
+            return !ran
+        }
+        if first { body() }
+    }
+}
+#endif
+
+#if canImport(UIKit)
+/// A cancel for an on-device retry, from the main actor to Speech's
+/// callback: whichever comes first runs the stop, once.
+final class RetryRecognition: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stop: (@Sendable () -> Void)?
+    private var cancelled = false
+
+    func onCancel(_ stop: @escaping @Sendable () -> Void) {
+        let now = lock.withLock { () -> Bool in
+            if cancelled { return true }
+            self.stop = stop
+            return false
+        }
+        if now { stop() }
+    }
+
+    func cancel() {
+        let stop = lock.withLock { () -> (@Sendable () -> Void)? in
+            cancelled = true
+            defer { self.stop = nil }
+            return self.stop
+        }
+        stop?()
+    }
+}
+#endif
+
+#if canImport(UIKit)
+/// The app's way in to `Dictation.sweepLeftovers`, at launch.
+@MainActor
+public enum DictationCleanup {
+    public static func sweep() { Dictation.sweepLeftovers() }
 }
 #endif
 

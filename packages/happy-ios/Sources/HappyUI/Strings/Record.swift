@@ -16,7 +16,7 @@ extension Strings {
         /// Settings › Agents: whether a task started from home's
         /// microphone opens.
         static var opensTask: String { "Open task after dictating" }
-        static var opensTaskFooter: String { "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background." }
+        static var opensTaskFooter: String { "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background. With a transcription service and Send Right Away off (Dictation), letting go opens a new task with the words as a draft instead, whatever this says." }
         /// Settings › Agents: whether a recording listens in two languages.
         static var multilingual: String { "Multilingual dictation" }
         static var multilingualFooter: String { "Detect which of your two languages you’re speaking. When this is off, dictation uses your most likely language." }
