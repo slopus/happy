@@ -32,6 +32,8 @@ public enum AgentInputChip: Sendable {
     case permission
     case model
     case effort
+    /// Ruflo's switch, just before the model.
+    case ruflo
 }
 
 /// A control in the action row that can refuse a press
@@ -41,6 +43,7 @@ public enum AgentInputControl: Sendable {
     case permission
     case model
     case effort
+    case ruflo
     /// The compact card's options button, which holds the chips.
     case options
 
@@ -49,6 +52,7 @@ public enum AgentInputControl: Sendable {
         case .permission: self = .permission
         case .model: self = .model
         case .effort: self = .effort
+        case .ruflo: self = .ruflo
         }
     }
 }
@@ -176,6 +180,9 @@ public struct AgentInputChipConfiguration: Equatable, Sendable {
     /// A usage ring before the label (`ChipRingLayout`): what is left of the
     /// window the selected account warns about. Nil draws none.
     public var ring: Ring?
+    /// The label in the secondary ink inside a hairline capsule: a switch
+    /// that is off (Ruflo's).
+    public var capsule = false
 
     public struct Ring: Equatable, Sendable {
         public var left: Int
@@ -187,12 +194,13 @@ public struct AgentInputChipConfiguration: Equatable, Sendable {
         }
     }
 
-    public init(content: Content, accessibilityLabel: String, menu: AgentInputMenu?, opensPicker: Bool = false, ring: Ring? = nil) {
+    public init(content: Content, accessibilityLabel: String, menu: AgentInputMenu?, opensPicker: Bool = false, ring: Ring? = nil, capsule: Bool = false) {
         self.content = content
         self.accessibilityLabel = accessibilityLabel
         self.menu = menu
         self.opensPicker = opensPicker
         self.ring = ring
+        self.capsule = capsule
     }
 }
 
@@ -237,6 +245,8 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
     public var permission: AgentInputChipConfiguration?
     public var model: AgentInputChipConfiguration?
     public var effort: AgentInputChipConfiguration?
+    /// Ruflo's switch, before the model chip; the compact card leaves it out.
+    public var ruflo: AgentInputChipConfiguration?
     public var primaryAction: AgentInputPrimaryAction
     /// A spinner instead of the glyph (`isAborting`).
     public var isPrimaryBusy: Bool
@@ -283,6 +293,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         permission: AgentInputChipConfiguration? = nil,
         model: AgentInputChipConfiguration? = nil,
         effort: AgentInputChipConfiguration? = nil,
+        ruflo: AgentInputChipConfiguration? = nil,
         primaryAction: AgentInputPrimaryAction = .idle,
         isPrimaryBusy: Bool = false,
         primaryAccessibilityLabel: String? = nil,
@@ -305,6 +316,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         self.permission = permission
         self.model = model
         self.effort = effort
+        self.ruflo = ruflo
         self.primaryAction = primaryAction
         self.isPrimaryBusy = isPrimaryBusy
         self.primaryAccessibilityLabel = primaryAccessibilityLabel
@@ -423,6 +435,7 @@ public final class AgentInputCardView: UIView {
     private let modelChip = ComposerChipButton(chip: .model)
     private let separator = UILabel()
     private let effortChip = ComposerChipButton(chip: .effort)
+    private let rufloChip = ComposerChipButton(chip: .ruflo)
     /// The compact card's button for the chips.
     private let optionsButton = ComposerOptionsButton()
     private var menuPresenter: ComposerMenuPresenter?
@@ -614,7 +627,7 @@ public final class AgentInputCardView: UIView {
 
         middle.clipsToBounds = true
         actionsGroup.addSubview(middle)
-        for chip in [permissionChip, modelChip, effortChip] {
+        for chip in [permissionChip, rufloChip, modelChip, effortChip] {
             chip.onSelect = { [weak self] key, which in
                 guard let self else { return }
                 self.delegate?.agentInputCard(self, didSelect: key, in: which)
@@ -703,7 +716,7 @@ public final class AgentInputCardView: UIView {
     /// Every font the card draws, at `textScale`.
     private func applyTextSize() {
         separator.attributedText = chipStyle.attributedString("·", color: UIColor(Palette.textSecondary))
-        for chip in [permissionChip, modelChip, effortChip] {
+        for chip in [permissionChip, rufloChip, modelChip, effortChip] {
             chip.textScale = textScale
         }
         placeholderLabel.attributedText = inputStyle.attributedString(
@@ -960,6 +973,7 @@ public final class AgentInputCardView: UIView {
         case .permission: permissionChip
         case .model: modelChip
         case .effort: effortChip
+        case .ruflo: rufloChip
         }
         guard !middle.isHidden, !button.isHidden, button.window != nil else { return nil }
         return button.convert(button.bounds, to: view)
@@ -1299,6 +1313,7 @@ public final class AgentInputCardView: UIView {
             modelIsMenu: config.model?.menu != nil,
             effort: config.effort.map { _ in chip(effortChip) },
             separator: config.effort == nil || !measuresChips ? .zero : separator.sizeThatFits(.zero),
+            ruflo: config.ruflo.map { _ in chip(rufloChip) },
             zenMode: config.zenMode,
             offersExpand: config.showsExpand,
             compact: compact,
@@ -1378,6 +1393,8 @@ public final class AgentInputCardView: UIView {
         middle.setLayoutFrame(layout.middle)
         let content = layout.middleContent
         place(permissionChip, content.permission)
+        place(rufloChip, content.ruflo)
+        rufloChip.capsuleFrame = content.rufloCapsule ?? .zero
         place(modelChip, content.model)
         place(effortChip, content.effort)
         if let frame = content.separator {
@@ -1495,12 +1512,13 @@ public final class AgentInputCardView: UIView {
         addButton.tint = config.attachments.isEmpty ? Palette.text : Palette.radioActive
         attachmentStrip.attachments = config.attachments
 
-        for chip in [permissionChip, modelChip, effortChip] {
+        for chip in [permissionChip, rufloChip, modelChip, effortChip] {
             chip.refuses = config.refusesControls
         }
         permissionChip.configure(nil)
         modelChip.configure(config.zenMode ? nil : config.model)
         effortChip.configure(config.zenMode ? nil : config.effort)
+        rufloChip.configure(config.zenMode ? nil : config.ruflo)
         separator.isHidden = config.zenMode || config.effort == nil
         optionsButton.refuses = config.refusesControls
         optionsButton.configure(config.zenMode ? [] : [config.model.map { (.model, $0) }, config.effort.map { (.effort, $0) }].compactMap { $0 })
@@ -1792,7 +1810,13 @@ final class ComposerChipButton: UIButton {
     private let label = UILabel()
     private let iconView = IconView(size: AgentInputCardLayout.Metrics.permissionIconSize, tint: Palette.text)
     private let ringView = UsageRingView()
+    private let capsule = UIView()
     private var chipConfiguration: AgentInputChipConfiguration?
+
+    /// The capsule round the label, in the chip, from the layout.
+    var capsuleFrame: CGRect = .zero {
+        didSet { setNeedsLayout() }
+    }
 
     /// The label, in the chip, from the layout.
     var labelFrame: CGRect = .zero {
@@ -1804,8 +1828,13 @@ final class ComposerChipButton: UIButton {
         super.init(frame: .zero)
         label.lineBreakMode = .byTruncatingTail
         label.isUserInteractionEnabled = false
+        capsule.isUserInteractionEnabled = false
+        capsule.isHidden = true
+        capsule.layer.cornerCurve = .continuous
+        addSubview(capsule)
         addSubview(label)
         addSubview(iconView)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyCapsule() }
         ringView.isHidden = true
         addSubview(ringView)
         showsMenuAsPrimaryAction = false
@@ -1877,6 +1906,7 @@ final class ComposerChipButton: UIButton {
         alpha = configuration.menu != nil || configuration.opensPicker ? 1 : AgentInputCardLayout.Metrics.disabledChipOpacity
         ringView.isHidden = configuration.ring == nil
         if let ring = configuration.ring { ringView.reading = (ring.left, ring.tone) }
+        applyCapsule()
         setNeedsLayout()
         applyMenu()
     }
@@ -1884,7 +1914,14 @@ final class ComposerChipButton: UIButton {
     private func renderLabel() {
         guard case .label(let text) = chipConfiguration?.content else { return }
         let style = textScale.map { TextStyles.composerChip.scaled($0) } ?? TextStyles.composerChip
-        label.attributedText = style.attributedString(text, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
+        let ink = chipConfiguration?.capsule == true ? Palette.textSecondary : Palette.text
+        label.attributedText = style.attributedString(text, color: UIColor(ink), lineBreakMode: .byTruncatingTail)
+    }
+
+    private func applyCapsule() {
+        capsule.isHidden = chipConfiguration?.capsule != true
+        capsule.layer.borderWidth = 1 / max(1, traitCollection.displayScale)
+        capsule.layer.borderColor = UIColor(Palette.textSecondary).withAlphaComponent(0.45).resolvedColor(with: traitCollection).cgColor
     }
 
     /// A refusing chip takes the press itself (RefusableControl's blocker
@@ -1905,6 +1942,8 @@ final class ComposerChipButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         iconView.frame = labelFrame
+        capsule.frame = capsuleFrame
+        capsule.layer.cornerRadius = capsuleFrame.height / 2
         if chipConfiguration?.ring != nil {
             let split = ChipRingLayout(content: labelFrame, labelHeight: labelSize.height)
             ringView.frame = split.ring

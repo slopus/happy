@@ -1112,6 +1112,11 @@ public actor SyncEngine {
         try await setSetting(DesktopSettingKeys.projectsVisibility, value: .object(["projectsHidden": .bool(hidden)]))
     }
 
+    /// Ruflo's main switch and limits, as desktop writes them.
+    public func setRuflo(_ settings: RufloSettings) async throws {
+        try await setSetting(RufloSettings.key, value: settings.value)
+    }
+
     /// The person's settings on this computer: edits on their way over the
     /// computer's copy.
     public func userSettings() -> [String: JSONValue] { snapshot.settings }

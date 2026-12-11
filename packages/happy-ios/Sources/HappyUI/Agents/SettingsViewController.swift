@@ -104,6 +104,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var prioritizing: Bool?
     private var connectionSettingsWatch: Task<Void, Never>?
     private var projectsHidden = false
+    /// Ruflo's main switch and limits on the shown computer.
+    private var ruflo = RufloSettings()
     /// Whether the shown computer serves provider sign-in; read from its
     /// health each time it is shown.
     private var providerSignIn = false
@@ -395,6 +397,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         watchProfile()
         connectionSettingsWatch?.cancel(); connectionSettingsWatch = nil
         projectsHidden = false
+        ruflo = RufloSettings()
         pluginsServed = false
         pushServed = false
         pushServedRead?.cancel(); pushServedRead = nil
@@ -431,8 +434,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 let hidden = DesktopSettingKeys.projectsHidden(snapshot.settings)
                 let preferences = ModelPreferences(snapshot.settings)
                 let plugins = snapshot.allRows.contains { $0.targetKind == "plugins" }
-                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed else { continue }
+                let ruflo = RufloSettings(snapshot.settings)
+                guard hidden != projectsHidden || preferences != modelPreferences || plugins != pluginsServed || ruflo != self.ruflo else { continue }
                 projectsHidden = hidden
+                self.ruflo = ruflo
                 modelPreferences = preferences
                 pluginsServed = plugins
                 rebuild()
@@ -601,7 +606,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     Row(Index.dataStorage, action: { [weak self] in self?.open(.dataStorage) }),
                 ] + notificationsRows(session),
                 [supportRow()],
-                ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
+                ([Row(Index.agents, action: { [weak self] in self?.open(.agents) }),
+                  Row(Index.ruflo, value: ruflo.enabled ? Strings.Ruflo.on : Strings.Ruflo.off, action: { [weak self] in self?.open(.ruflo) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
             ]
             // Members and Teams, desktop's Server group, on Happy Cloud;
             // then Billing, wherever the server lets the reader manage it.
@@ -677,14 +683,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
 
     /// The pages a row opens in settings' cards.
     enum Page: CaseIterable {
-        case appearance, agents, supportUs, account, backup, language, dataStorage, agentVoice, privacy
+        case appearance, agents, ruflo, supportUs, account, backup, language, dataStorage, agentVoice, privacy
     }
 
     /// Whether `profile`'s page has `page`: a computer's look, or a Happy
     /// account's own pages, once that account is the active one.
     private func has(_ page: Page, _ profile: Profile) -> Bool {
         switch page {
-        case .appearance, .agents: profile.isAgentConnection
+        case .appearance, .agents, .ruflo: profile.isAgentConnection
         case .agentVoice: profile.isAgentConnection || activeSession != nil
         case .privacy: true
         // An agent connection's is Support Happy, the boba row.
@@ -698,6 +704,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         switch page {
         case .appearance: SettingsPageViewController(title: SettingsIndex.appearance.title) { [weak self] in self?.appearanceRows() ?? [] }
         case .agents: SettingsPageViewController(title: SettingsIndex.agents.title) { [weak self] in self?.agentRows() ?? [] }
+        case .ruflo: SettingsPageViewController(title: SettingsIndex.ruflo.title) { [weak self] in self?.rufloRows() ?? [] }
         case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title) { [weak self] in self.map { [[$0.analyticsRow()], [$0.privacyPolicyRow()]] } ?? [] }
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
@@ -838,6 +845,61 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 self?.context.account.localSettings.multilingualDictation = on
             })].withFooter(Strings.Record.multilingualFooter),
         ]
+    }
+
+    /// Ruflo's main switch and its limits, desktop's Settings › Ruflo row
+    /// for row. They are the person's settings on the computer
+    /// (`RufloSettings`), off unless switched on there; the switch wins
+    /// over every conversation.
+    private func rufloRows() -> [[SettingsRow]] {
+        typealias Row = SettingsRow
+        typealias Text = Strings.Ruflo
+        guard shown?.isAgentConnection == true else { return [] }
+        let settings = ruflo
+        var main = Row(id: "ruflo-enabled", title: Text.title, accessory: .toggle, isOn: settings.enabled, toggled: { [weak self] on in
+            self?.updateRuflo { $0.enabled = on }
+        })
+        main.subtitle = Text.mainDetail
+        main.subtitleLines = 0
+        var agents = Row(id: "ruflo-agents", title: Text.extraAgents, value: String(settings.maxAgents), accessory: .none)
+        agents.pullDown = { [weak self] in
+            UIMenu(children: RufloSettings.agentChoices.map { count in
+                UIAction(title: String(count), state: count == settings.maxAgents ? .on : .off) { _ in
+                    self?.updateRuflo { $0.maxAgents = count }
+                }
+            })
+        }
+        let limit = settings.usageLimit == RufloSettings.standardStop ? Text.standardStop : settings.usageLimit
+        let projects = settings.projects.isEmpty ? Text.noneSelected : Text.projectsSelected(settings.projects.count)
+        let off = settings.onDisable == RufloSettings.keepResume ? Text.keepResume : settings.onDisable
+        // The longer values go under their names, whole, as a phone has
+        // no room for them beside.
+        func described(_ id: String, _ title: String, _ value: String) -> Row {
+            var row = Row(id: id, title: title, accessory: .none)
+            row.subtitle = value
+            row.subtitleLines = 0
+            return row
+        }
+        return [
+            [main],
+            [
+                agents,
+                described("ruflo-usage", Text.usageLimit, limit),
+                Row(id: "ruflo-projects", title: Text.eligibleProjects, value: projects, accessory: .none),
+                described("ruflo-off", Text.whenTurnedOff, off),
+            ],
+        ]
+    }
+
+    private func updateRuflo(_ change: (inout RufloSettings) -> Void) {
+        guard let id = shown?.id, let engine = context.account.agentConnections.syncEngine(for: id) else { return }
+        var next = ruflo
+        change(&next)
+        guard next != ruflo else { return }
+        // Shown at once; the computer's copy follows.
+        ruflo = next
+        rebuild()
+        Task { try? await engine.setRuflo(next) }
     }
 
     /// The models a new session can start on, by service: those an account

@@ -1082,6 +1082,7 @@ extension HomeDockFocusViewController: AgentInputCardDelegate {
         case .permission: controller.composer.selectPermission(key)
         case .model: controller.composer.selectModel(key)
         case .effort: controller.composer.selectEffort(key)
+        case .ruflo: break
         }
     }
 }

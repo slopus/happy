@@ -239,7 +239,8 @@ final class PickerLineView: UIControl {
             isEnabled = !disabled
             alpha = disabled ? 0.48 : 1
             accessibilityIdentifier = "picker-row:\(key)"
-            accessibilityLabel = [label, gauge.map { Strings.percentLeft($0.left) }].compactMap { $0 }.joined(separator: ", ")
+            // Words in the gauge's place are read as they are.
+            accessibilityLabel = [label, gauge.map { $0.ring ? Strings.percentLeft($0.left) : $0.text }].compactMap { $0 }.joined(separator: ", ")
             accessibilityTraits = checked ? [.button, .selected] : .button
             if disabled { accessibilityTraits.insert(.notEnabled) }
         case .heading(let service, let account, let gauges, let opens, let label):

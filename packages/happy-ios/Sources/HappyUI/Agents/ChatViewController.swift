@@ -983,6 +983,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The row's name as the sidebar has it, and whether it is one of its own.
     private var rowName: (label: String, titled: Bool)?
     private var homeWatch: Watch?
+    /// Ruflo's main switch and limits on this computer, for its chip.
+    private var ruflo = RufloSettings()
 
     /// The name home gives this conversation's row, as it changes: a bot
     /// or task the agent renames is renamed here too, on a computer whose
@@ -991,6 +993,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// session too, whenever home has it: from a closed app that is after
     /// this screen is up.
     private func follow(_ home: HomeSnapshot) {
+        let ruflo = RufloSettings(home.settings)
+        if ruflo != self.ruflo {
+            self.ruflo = ruflo
+            updateChips()
+        }
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences
@@ -1184,9 +1191,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if reading(chat), picked == nil {
             card.configuration.model = nil
             card.configuration.effort = nil
+            card.configuration.ruflo = nil
         } else {
-            ModelPickers.configure(card, menus: menus, usage: session.models.usage)
+            ModelPickers.configure(card, menus: menus, usage: session.models.usage, ruflo: ruflo)
             picker?.update(menus: menus, usage: session.models.usage)
+            picker?.update(ruflo: ruflo)
         }
         updateMeter()
     }
@@ -2473,9 +2482,14 @@ extension ChatViewController: AgentInputCardDelegate {
 
     /// A chip opens its list; with no models yet, they are asked for again.
     func agentInputCard(_ card: AgentInputCardView, didPress chip: AgentInputChip) {
-        guard let menus, !reading(chat) || picked != nil else { return session.models.load() }
+        let list: PickerPresenter.List = switch chip {
+        case .effort: .effort
+        case .ruflo: .ruflo
+        case .model, .permission: .model
+        }
+        guard list == .ruflo || menus != nil, !reading(chat) || picked != nil else { return session.models.load() }
         picker?.close(animated: false)
-        let picker = PickerPresenter(list: chip == .effort ? .effort : .model, card: card, menus: menus, usage: session.models.usage) { [weak self] key in
+        let picker = PickerPresenter(list: list, card: card, menus: menus, usage: session.models.usage, ruflo: ruflo) { [weak self] key in
             self?.choose(key)
         }
         picker.onClose = { [weak self, weak picker] in
@@ -2485,7 +2499,7 @@ extension ChatViewController: AgentInputCardDelegate {
         picker.top = { [weak self] in self?.view.safeAreaInsets.top ?? 0 }
         self.picker = picker
         picker.show(in: view)
-        ModelPickers.opened(session.models, mode: mode)
+        if list != .ruflo { ModelPickers.opened(session.models, mode: mode) }
     }
 
     func agentInputCard(_ card: AgentInputCardView, didOpenMenuIn chip: AgentInputChip) {

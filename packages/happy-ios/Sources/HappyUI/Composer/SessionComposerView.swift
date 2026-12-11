@@ -543,6 +543,8 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
             case .permission: creation.selectPermission(key)
             case .model: creation.selectModel(key)
             case .effort: creation.selectEffort(key)
+            // Ruflo is an agent connection's; a Happy CLI composer has none.
+            case .ruflo: return
             }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             return
@@ -564,6 +566,8 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         case .effort:
             guard let level = modes.availableEffortLevels.first(where: { $0.key == key }) else { return }
             patch = ComposerModes.patch(selectingEffort: level)
+        case .ruflo:
+            return
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         // Shown at once; the op writes the composer state, then the metadata.

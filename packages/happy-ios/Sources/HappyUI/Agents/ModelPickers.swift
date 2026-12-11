@@ -175,7 +175,7 @@ final class ModelState {
 /// The "+" sheet's permission stays a native menu.
 @MainActor
 enum ModelPickers {
-    enum Kind: String { case model, provider, effort, speed, permission }
+    enum Kind: String { case model, provider, effort, speed, permission, ruflo }
     typealias Line = PickerContent.Line
 
     /// The chips' labels for a mode: provider, model, effort. A speed other
@@ -190,7 +190,7 @@ enum ModelPickers {
             service.accounts.count > 1 ? Strings.serviceAccount(service.label, menus.selectedAccount?.label ?? service.label) : service.label
         } ?? menus.selection.providerId
         let effort = menus.current.flatMap { $0.efforts.isEmpty ? nil : menus.effort.map(ModelMenus.effortName) }
-        let speed = menus.speed.flatMap { $0.id != nil || effort == nil ? $0.label : nil }
+        let speed = menus.speed.flatMap { $0.id != nil || effort == nil ? ModelMenus.speedName($0) : nil }
         let chip = effort.map { effort in speed.map { Strings.effortAndSpeed(effort, $0) } ?? effort } ?? speed
         return (provider, menus.current?.label ?? menus.selection.modelId, chip)
     }
@@ -200,7 +200,10 @@ enum ModelPickers {
     /// list. With nothing to list a press asks for the models again. While
     /// the selected account runs low, a ring before the model's name warns
     /// of it, as desktop's closed pill does, and the chip reads it out.
-    static func configure(_ card: AgentInputCardView, menus: ModelMenus?, usage: [String: AccountUsage] = [:], now: Date = Date()) {
+    ///
+    /// With `ruflo`, Ruflo's chip stands before the model's: Off, as no
+    /// conversation can turn it on yet.
+    static func configure(_ card: AgentInputCardView, menus: ModelMenus?, usage: [String: AccountUsage] = [:], ruflo: RufloSettings? = nil, now: Date = Date()) {
         let labels = chips(menus)
         func chip(_ kind: String, _ value: String) -> AgentInputChipConfiguration {
             AgentInputChipConfiguration(content: .label(value), accessibilityLabel: Strings.chipLabel(kind, value), menu: nil, opensPicker: true)
@@ -214,6 +217,9 @@ enum ModelPickers {
         card.configuration.model = model
         let kind = menus?.speeds.isEmpty == false ? Strings.effortAndSpeedKind : Strings.effort
         card.configuration.effort = labels.effort.map { chip(kind, $0) }
+        card.configuration.ruflo = ruflo.map { _ in
+            AgentInputChipConfiguration(content: .label(Strings.Ruflo.chipOff), accessibilityLabel: Strings.chipLabel(Strings.Ruflo.chipKind, Strings.Ruflo.off), menu: nil, opensPicker: true, capsule: true)
+        }
     }
 
     /// The window the selected account warns about, if it runs low.
@@ -281,29 +287,89 @@ enum ModelPickers {
 
     /// The selected model's efforts, least to most, the current one
     /// checked. When it offers a choice of speed (desktop's Speed menu),
-    /// the speeds follow under their own heading, the efforts under theirs.
-    static func effortContent(_ menus: ModelMenus) -> PickerContent {
+    /// the speeds follow under their own heading, the efforts under theirs;
+    /// with one speed while Fast is offered elsewhere, a dimmed line says
+    /// so. When its service has more than one route, the routes follow
+    /// under Harness, each with the speeds it offers, the selected one
+    /// checked. `notice` heads the list: a route just taken that couldn't
+    /// keep the speed.
+    static func effortContent(_ menus: ModelMenus, notice: String? = nil) -> PickerContent {
         let current = menus.effort
         let efforts: [Line] = (menus.current?.efforts ?? []).map { level in
             .option(key: key(.effort, level), label: ModelMenus.effortName(level), checked: level == current, disabled: false, gauge: nil)
         }
         let speeds = menus.speeds
-        guard !speeds.isEmpty else {
+        let routes = menus.routes
+        let unavailable = menus.speedUnavailable
+        guard !speeds.isEmpty || !routes.isEmpty || unavailable || notice != nil else {
             return PickerContent(
                 id: "picker-efforts", label: Strings.selectEffort, lines: efforts,
                 minWidth: PickerMetrics.effortsMinWidth, maxWidth: PickerMetrics.modelsMaxWidth
             )
         }
         func heading(_ title: String) -> Line { .heading(service: title, account: nil, gauges: [], opens: nil, label: title) }
-        var lines: [Line] = efforts.isEmpty ? [] : [heading(Strings.effort)] + efforts + [.separator]
-        lines.append(heading(Strings.speed))
-        lines += speeds.map { speed in
-            .option(key: key(.speed, speed.id ?? ""), label: speed.label, checked: speed == menus.speed, disabled: false, gauge: nil)
+        var lines: [Line] = []
+        func block() { if !lines.isEmpty { lines.append(.separator) } }
+        if let notice { lines.append(.notice(notice, warning: true)) }
+        if !efforts.isEmpty {
+            block()
+            lines += [heading(Strings.effort)] + efforts
         }
+        if !speeds.isEmpty {
+            block()
+            lines.append(heading(Strings.speed))
+            lines += speeds.map { speed in
+                .option(key: key(.speed, speed.id ?? ""), label: ModelMenus.speedName(speed), checked: speed == menus.speed, disabled: false, gauge: nil)
+            }
+        } else if unavailable {
+            block()
+            lines.append(.option(key: key(.speed, "unavailable"), label: Strings.RouteSpeed.standardOnly, checked: false, disabled: true, gauge: detail(Strings.RouteSpeed.fastNotHere)))
+        }
+        if !routes.isEmpty {
+            block()
+            lines.append(heading(Strings.RouteSpeed.harness))
+            lines += routes.map { route in
+                .option(key: key(.provider, route.id), label: route.label, checked: route.checked, disabled: route.disabled, gauge: detail(Strings.RouteSpeed.speeds(route.speeds)))
+            }
+        }
+        let label = !routes.isEmpty ? Strings.RouteSpeed.selectEffortSpeedAndHarness : efforts.isEmpty ? Strings.selectSpeed : Strings.selectEffortAndSpeed
         return PickerContent(
-            id: "picker-efforts", label: efforts.isEmpty ? Strings.selectSpeed : Strings.selectEffortAndSpeed, lines: lines,
-            minWidth: PickerMetrics.effortsMinWidth, maxWidth: PickerMetrics.modelsMaxWidth
+            id: "picker-efforts", label: label, lines: lines,
+            minWidth: PickerMetrics.effortsMinWidth, maxWidth: routes.isEmpty && !unavailable ? PickerMetrics.modelsMaxWidth : PickerMetrics.harnessMaxWidth
         )
+    }
+
+    /// Quiet words at a line's end, in the gauge's place.
+    static func detail(_ text: String) -> PickerContent.Gauge {
+        PickerContent.Gauge(text: text, left: 0, tone: .ample, ring: false)
+    }
+
+    /// Ruflo's chip's list: Off, checked, and On, which can't be picked,
+    /// with why; under them, that Ruflo is not a model.
+    static func rufloContent(_ settings: RufloSettings) -> PickerContent {
+        let why = switch settings.unavailable {
+        case .turnedOff: Strings.Ruflo.turnedOffInSettings
+        case .noRuntime: Strings.Ruflo.notOnThisComputer
+        }
+        let lines: [Line] = [
+            .heading(service: Strings.Ruflo.forConversation, account: nil, gauges: [], opens: nil, label: Strings.Ruflo.forConversation),
+            .option(key: key(.ruflo, "off"), label: Strings.Ruflo.off, checked: true, disabled: false, gauge: nil),
+            .option(key: key(.ruflo, "on"), label: Strings.Ruflo.on, checked: false, disabled: true, gauge: detail(why)),
+            .separator,
+            .notice(Strings.Ruflo.notAModel, warning: false),
+        ]
+        return PickerContent(
+            id: "picker-ruflo", label: Strings.Ruflo.selectRuflo, lines: lines,
+            minWidth: PickerMetrics.accountsMinWidth, maxWidth: PickerMetrics.accountsMaxWidth
+        )
+    }
+
+    /// What a route taken from `menus` says once the mode is `next`: that
+    /// it couldn't keep the speed, which went back to Standard; else nil.
+    static func lostSpeed(_ menus: ModelMenus, route: String, next: AgentWire.Mode) -> String? {
+        guard menus.selection.serviceTier != nil, next.serviceTier == nil, next.providerId != menus.selection.providerId else { return nil }
+        let speed = menus.speed.map(ModelMenus.speedName) ?? ModelMenus.speedName(.init(id: menus.selection.serviceTier, label: menus.selection.serviceTier ?? ""))
+        return Strings.RouteSpeed.notOffered(speed, on: route)
     }
 
     /// A service's accounts, the one it lists checked, each with what is
@@ -420,6 +486,9 @@ enum ModelPickers {
             var mode = current
             mode.permissionMode = id
             return mode
+        case .ruflo:
+            // Ruflo is no part of the mode.
+            return nil
         }
     }
 
@@ -451,13 +520,21 @@ enum ModelPickers {
 /// selection and the readings change, closed by a pick or a touch outside.
 @MainActor
 final class PickerPresenter {
-    enum List { case model, effort }
+    enum List { case model, effort, ruflo }
 
     let list: List
     private weak var card: AgentInputCardView?
     private let overlay = PickerOverlay()
-    private var menus: ModelMenus
+    /// Nil only for Ruflo's list, which needs no models.
+    private var menus: ModelMenus?
     private var usage: [String: AccountUsage]
+    private var ruflo: RufloSettings
+    /// A route taken here couldn't keep the speed: said at the list's top
+    /// until it closes.
+    private var notice: String?
+    /// The route just taken, its name, and what the mode was before it,
+    /// until the mode comes back on it.
+    private var taking: (route: String, label: String, before: ModelMenus)?
     /// The service whose accounts are stacked over the models.
     private var accounts: String?
     /// An account was switched: the models open again on the one picked.
@@ -468,11 +545,12 @@ final class PickerPresenter {
     /// under it. The safe area's top when nil.
     var top: (() -> CGFloat)?
 
-    init(list: List, card: AgentInputCardView, menus: ModelMenus, usage: [String: AccountUsage], onChoose: @escaping (String) -> Void) {
+    init(list: List, card: AgentInputCardView, menus: ModelMenus?, usage: [String: AccountUsage], ruflo: RufloSettings = RufloSettings(), onChoose: @escaping (String) -> Void) {
         self.list = list
         self.card = card
         self.menus = menus
         self.usage = usage
+        self.ruflo = ruflo
         self.onChoose = onChoose
         overlay.onOutside = { [weak self] in self?.outside() }
         overlay.onLayout = { [weak self] in self?.place(opening: false) }
@@ -493,12 +571,25 @@ final class PickerPresenter {
     }
 
     func update(menus: ModelMenus?, usage: [String: AccountUsage]) {
+        if list == .ruflo { return }
         guard let menus else { return close(animated: true) }
         guard menus != self.menus || usage != self.usage else { return }
         self.menus = menus
         self.usage = usage
-        if list == .effort, menus.current?.efforts.isEmpty != false, menus.speeds.isEmpty { return close(animated: true) }
+        if let taking, menus.selection.providerId == taking.route {
+            self.taking = nil
+            notice = ModelPickers.lostSpeed(taking.before, route: taking.label, next: menus.selection)
+            if let notice { UIAccessibility.post(notification: .announcement, argument: notice) }
+        }
+        if list == .effort, menus.current?.efforts.isEmpty != false, menus.speeds.isEmpty, menus.routes.isEmpty, !menus.speedUnavailable { return close(animated: true) }
         place(opening: false)
+    }
+
+    /// Ruflo's main switch or limits changed on the computer.
+    func update(ruflo: RufloSettings) {
+        guard ruflo != self.ruflo else { return }
+        self.ruflo = ruflo
+        if list == .ruflo { place(opening: false) }
     }
 
     /// The chip moved (the keyboard, the card growing): the panels follow.
@@ -531,9 +622,22 @@ final class PickerPresenter {
     }
 
     private func baseContent() -> PickerContent {
+        guard let menus, list != .ruflo else { return ModelPickers.rufloContent(ruflo) }
         switch list {
-        case .model: ModelPickers.modelContent(menus, usage: usage)
-        case .effort: ModelPickers.effortContent(menus)
+        case .model:
+            var content = ModelPickers.modelContent(menus, usage: usage)
+            if let notice { content.lines.insert(contentsOf: [.notice(notice, warning: true), .separator], at: 0) }
+            return content
+        case .effort, .ruflo: return ModelPickers.effortContent(menus, notice: notice)
+        }
+    }
+
+    /// The chip the list stands over.
+    private var chip: AgentInputChip {
+        switch list {
+        case .model: .model
+        case .effort: .effort
+        case .ruflo: .ruflo
         }
     }
 
@@ -544,7 +648,7 @@ final class PickerPresenter {
         guard let card, let base = overlay.panels.first else { return }
         let top = max(overlay.safeAreaInsets.top, top?() ?? 0)
         let bounds = CGRect(x: 0, y: top, width: overlay.bounds.width, height: overlay.bounds.height - top)
-        let anchor = card.chipFrame(list == .model ? .model : .effort, in: overlay) ?? card.convert(card.bounds, to: overlay)
+        let anchor = card.chipFrame(chip, in: overlay) ?? card.convert(card.bounds, to: overlay)
         let content = baseContent()
         let layout = Self.layout(content, in: bounds) { items, footer, width in
             PickerPanelLayout(items: items, footer: footer, width: width, over: anchor, in: bounds, selected: content.selected)
@@ -552,7 +656,7 @@ final class PickerPresenter {
         base.apply(content, layout: layout, opening: opening || reopens)
         reopens = false
         guard overlay.panels.count > 1 else { return }
-        guard let id = accounts, let service = menus.services.first(where: { $0.id == id }) else { return closeAccounts() }
+        guard let menus, let id = accounts, let service = menus.services.first(where: { $0.id == id }) else { return closeAccounts() }
         let stacked = ModelPickers.accountsContent(service, menus: menus, usage: usage)
         let stackedLayout = Self.layout(stacked, in: bounds) { items, footer, width in
             PickerPanelLayout(items: items, footer: footer, width: width, stackedOver: layout.frame, in: bounds, selected: stacked.selected)
@@ -569,9 +673,19 @@ final class PickerPresenter {
         switch line {
         case .heading(_, _, _, let opens?, _):
             openAccounts(opens)
-        case .option(let key, _, _, _, _):
+        case .option(let key, let label, let checked, _, _):
             Haptics.play(.pick)
-            if level > 0 {
+            // A route taken: the list stays, on it, and says if the speed
+            // couldn't come along.
+            let route = key.hasPrefix(ModelPickers.key(.provider, ""))
+            taking = nil
+            if route, !checked, let menus {
+                notice = nil
+                taking = (String(key.dropFirst(ModelPickers.key(.provider, "").count)), label, menus)
+            }
+            if route, list == .effort {
+                onChoose(key)
+            } else if level > 0 {
                 // An account is not the last choice: the models stay, on
                 // that account's, open on the one it switched to.
                 reopens = true
