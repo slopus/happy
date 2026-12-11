@@ -128,6 +128,25 @@ describe('environment process runner', () => {
     await expect(resolveExecutable('missing', directory, [nonExecutable, executable])).resolves.toBe(executable);
   });
 
+  it('resolves Windows PATHEXT executables such as codex.exe and agy.exe when bare filenames are absent', async () => {
+    const directory = await fixtureDirectory();
+    const codexExe = join(directory, 'codex.exe');
+    const agyCmd = join(directory, 'agy.cmd');
+    await writeFile(codexExe, 'binary-placeholder');
+    await writeFile(agyCmd, '@echo off\r\n');
+
+    await expect(resolveExecutable('codex', directory, [], {
+      platform: 'win32',
+      pathExt: '.EXE;.CMD;.BAT',
+      pathDelimiter: ';',
+    })).resolves.toBe(codexExe);
+    await expect(resolveExecutable('agy', directory, [], {
+      platform: 'win32',
+      pathExt: '.EXE;.CMD;.BAT',
+      pathDelimiter: ';',
+    })).resolves.toBe(agyCmd);
+  });
+
   it.each(['missing', 'non-executable', 'missing-cwd'] as const)('settles a real spawn error for %s', async (failure) => {
     const directory = await fixtureDirectory();
     const blocked = join(directory, 'blocked');

@@ -2586,6 +2586,7 @@ failedContinueTask: "Continua il lavoro in sospeso",
     },
 
     usage: {
+        ...projectGoalsBase.usage,
         // Usage panel strings
         apiUsage: 'Utilizzo API',
         today: 'Oggi',

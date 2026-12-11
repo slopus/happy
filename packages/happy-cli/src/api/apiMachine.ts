@@ -162,6 +162,7 @@ type MachineRpcHandlers = {
     requestShutdown: () => void;
     refreshCodexUsage?: () => Promise<void>;
     refreshCodexAccountQuota?: (grant: string) => Promise<{ type: 'success'; accepted: boolean } | { type: 'error'; errorMessage: string }>;
+    refreshAgentUsage?: (params?: { providers?: Array<'codex' | 'antigravity' | 'claude'>; force?: boolean }) => Promise<{ type: 'success'; agentUsage?: unknown } | { type: 'error'; error: string }>;
     projectGoals?: Pick<ProjectGoalDependencies, 'history' | 'send' | 'conversationCatalog' | 'conversationIndex' | 'releaseConversationCatalog' | 'disposeConversationCatalog'>;
     tailscaleDirect?: TailscaleDirectManager;
 }
@@ -302,6 +303,7 @@ export class ApiMachineClient {
         requestShutdown,
         refreshCodexUsage,
         refreshCodexAccountQuota,
+        refreshAgentUsage,
         projectGoals,
         resolveMotionSession,
         getMotionSessionAuthority,
@@ -498,6 +500,20 @@ export class ApiMachineClient {
                 const grant = typeof (params as { grant?: unknown } | null)?.grant === 'string' ? (params as { grant: string }).grant : '';
                 if (!/^[A-Za-z0-9_-]{43}$/.test(grant)) throw new Error('A valid Codex quota probe grant is required');
                 return refreshCodexAccountQuota(grant);
+            });
+        }
+        if (refreshAgentUsage) {
+            this.rpcHandlerManager.registerHandler('refresh-agent-usage', async (params: unknown) => {
+                const raw = (params && typeof params === 'object') ? params as { providers?: unknown; force?: unknown } : {};
+                const validProviders = Array.isArray(raw.providers)
+                    ? raw.providers.filter((item): item is 'codex' | 'antigravity' | 'claude' => (
+                        item === 'codex' || item === 'antigravity' || item === 'claude'
+                    ))
+                    : undefined;
+                return refreshAgentUsage({
+                    ...(validProviders && validProviders.length > 0 ? { providers: validProviders } : {}),
+                    force: raw.force === true,
+                });
             });
         }
 
@@ -822,30 +838,90 @@ export class ApiMachineClient {
 
     /**
      * Update daemon state (runtime info) - similar to session updateAgentState
-     * Simplified without lock - relies on backoff for retry
+     * Simplified without lock - relies on backoff for retry.
+     * When `options.timeoutMs` is provided, enforces a hard terminable deadline across retries
+     * so lost ACKs stop retrying instead of looping indefinitely in the background.
      */
-    async updateDaemonState(handler: (state: DaemonState | null) => DaemonState): Promise<void> {
-        await backoff(async () => {
-            const updated = handler(this.machine.daemonState);
+    async updateDaemonState(
+        handler: (state: DaemonState | null) => DaemonState,
+        options?: { timeoutMs?: number },
+    ): Promise<void> {
+        class DaemonStateRejectedError extends Error {
+            constructor(reason: string) {
+                super(`Daemon state update rejected: ${reason}`);
+                this.name = 'DaemonStateRejectedError';
+            }
+        }
 
-            const answer = await this.socket.emitWithAck('machine-update-state', {
+        const totalTimeoutMs = options?.timeoutMs;
+        const isBounded = typeof totalTimeoutMs === 'number' && Number.isFinite(totalTimeoutMs) && totalTimeoutMs > 0;
+
+        const attempt = async (ackTimeoutMs: number): Promise<void> => {
+            const updated = handler(this.machine.daemonState);
+            const emitter = typeof this.socket?.timeout === 'function'
+                ? this.socket.timeout(ackTimeoutMs)
+                : this.socket;
+
+            const answer = await emitter.emitWithAck('machine-update-state', {
                 machineId: this.machine.id,
                 daemonState: encodeBase64(encrypt(this.machine.encryptionKey, this.machine.encryptionVariant, updated)),
                 expectedVersion: this.machine.daemonStateVersion
             });
 
-            if (answer.result === 'success') {
+            if (answer?.result === 'success') {
                 this.machine.daemonState = decrypt(this.machine.encryptionKey, this.machine.encryptionVariant, decodeBase64(answer.daemonState));
                 this.machine.daemonStateVersion = answer.version;
                 logger.debug('[API MACHINE] Daemon state updated successfully');
-            } else if (answer.result === 'version-mismatch') {
+            } else if (answer?.result === 'version-mismatch') {
                 if (answer.version > this.machine.daemonStateVersion) {
                     this.machine.daemonStateVersion = answer.version;
                     this.machine.daemonState = decrypt(this.machine.encryptionKey, this.machine.encryptionVariant, decodeBase64(answer.daemonState));
                 }
                 throw new Error('Daemon state version mismatch'); // Triggers retry
+            } else {
+                const rawAnswer = answer as unknown as { result?: unknown; error?: unknown } | null | undefined;
+                const reason = typeof rawAnswer?.error === 'string'
+                    ? rawAnswer.error
+                    : String(rawAnswer?.result ?? 'unknown');
+                if (isBounded) {
+                    throw new DaemonStateRejectedError(reason);
+                }
+                // Preserve legacy non-blocking completion for unbounded callers (e.g. shutdown)
+                // so a persistent server rejection never loops forever inside `backoff`.
+                logger.debug('[API MACHINE] Daemon state update rejected (unbounded):', reason);
             }
-        });
+        };
+
+        if (isBounded) {
+            const deadline = Date.now() + totalTimeoutMs;
+            let failures = 0;
+            while (true) {
+                const remaining = deadline - Date.now();
+                if (remaining <= 0) {
+                    throw new Error(`Daemon state update timed out after ${totalTimeoutMs}ms`);
+                }
+                try {
+                    await attempt(Math.min(10_000, remaining));
+                    return;
+                } catch (error) {
+                    if (error instanceof DaemonStateRejectedError) {
+                        throw error;
+                    }
+                    failures++;
+                    const leftAfterError = deadline - Date.now();
+                    if (leftAfterError <= 0) {
+                        throw error;
+                    }
+                    const waitMs = Math.min(leftAfterError, Math.min(1000, 250 * failures));
+                    await new Promise<void>((resolve) => {
+                        const timer = setTimeout(resolve, waitMs);
+                        timer.unref?.();
+                    });
+                }
+            }
+        }
+
+        await backoff(() => attempt(10_000));
     }
 
     private advertiseDelegation(): void {

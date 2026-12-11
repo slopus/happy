@@ -18,7 +18,7 @@ import { nativeCodexConfig, nativeCodexRequest } from '@/daemon/appDelegation/na
  * app-server wrapper or approval callbacks. See docs/plans/codex-app-server-migration.md.
  */
 
-import { execFileSync, type ChildProcess } from 'node:child_process';
+import { execFile, execFileSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -137,8 +137,10 @@ export type CodexApprovalAuthority = 'desktop' | 'paws';
 export type CodexAccountRateLimitsResponse = {
     rateLimits: {
         limitId?: string | null;
+        planType?: string | null;
         primary?: { usedPercent?: number; windowDurationMins?: number; resetsAt?: number } | null;
         secondary?: { usedPercent?: number; windowDurationMins?: number; resetsAt?: number } | null;
+        credits?: unknown;
     } | null;
 };
 
@@ -237,21 +239,82 @@ export function resolveCodexExecutablePath(env: NodeJS.ProcessEnv = process.env)
     return configuredPath;
 }
 
+const CODEX_VERSION_CHECK_TIMEOUT_MS = 5_000;
+
+function isSupportedAppServerVersionOutput(version: string): boolean {
+    const match = version.trim().match(/codex-cli\s+(\d+\.\d+\.\d+)/);
+    if (!match) return false;
+    const [, ver] = match;
+    const [major, minor] = ver.split('.').map(Number);
+    // app-server available in recent versions
+    return major > 0 || minor >= 100;
+}
+
 export function isAppServerAvailable(command: string): boolean {
     try {
         const version = execFileSync(command, ['--version'], {
             encoding: 'utf8',
+            timeout: CODEX_VERSION_CHECK_TIMEOUT_MS,
             windowsHide: true,
-        }).trim();
-        const match = version.match(/codex-cli\s+(\d+\.\d+\.\d+)/);
-        if (!match) return false;
-        const [, ver] = match;
-        const [major, minor] = ver.split('.').map(Number);
-        // app-server available in recent versions
-        return major > 0 || minor >= 100;
+        });
+        return isSupportedAppServerVersionOutput(version);
     } catch {
         return false;
     }
+}
+
+export async function isAppServerAvailableAsync(
+    command: string,
+    timeoutMs = CODEX_VERSION_CHECK_TIMEOUT_MS,
+    env: NodeJS.ProcessEnv = process.env,
+    signal?: AbortSignal,
+): Promise<boolean> {
+    if (signal?.aborted) return false;
+    return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        let child: ReturnType<typeof execFile> | null = null;
+        const finish = (value: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(hardTimer);
+            signal?.removeEventListener('abort', onAbort);
+            resolve(value);
+        };
+        const killAndFail = () => {
+            try {
+                child?.kill('SIGKILL');
+            } catch {
+                // Ignore kill errors after exit.
+            }
+            finish(false);
+        };
+        const onAbort = () => killAndFail();
+        signal?.addEventListener('abort', onAbort, { once: true });
+        const hardTimer = setTimeout(killAndFail, timeoutMs);
+        hardTimer.unref?.();
+        try {
+            child = execFile(
+                command,
+                ['--version'],
+                {
+                    encoding: 'utf8',
+                    timeout: timeoutMs,
+                    killSignal: 'SIGKILL',
+                    env,
+                    windowsHide: true,
+                },
+                (error, stdout) => {
+                    if (error) {
+                        finish(false);
+                        return;
+                    }
+                    finish(isSupportedAppServerVersionOutput(typeof stdout === 'string' ? stdout : String(stdout ?? '')));
+                },
+            );
+        } catch {
+            finish(false);
+        }
+    });
 }
 
 function buildCodexProcessEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
@@ -354,6 +417,10 @@ function normalizeRawFileChangeList(changes: unknown): LegacyPatchChanges | unde
 
 export class CodexAppServerClient {
     private process: ChildProcess | null = null;
+    private exitingProcesses = new Set<ChildProcess>();
+    private connectEpoch = 0;
+    private activeConnectAbort: AbortController | null = null;
+    private activeConnectPromise: Promise<void> | null = null;
     private readline: ReadlineInterface | null = null;
     private socket: WebSocket | null = null;
     private nextId = 1;
@@ -1067,63 +1134,111 @@ export class CodexAppServerClient {
 
     // ─── Lifecycle ──────────────────────────────────────────────
 
-    async connect(): Promise<void> {
+    async connect(options?: { signal?: AbortSignal }): Promise<void> {
         if (this.connected) return;
+        if (options?.signal?.aborted) {
+            throw new Error('Codex connect aborted');
+        }
         this.mcpUiCapability = null;
 
-        const codexCommand = this.connection.type === 'spawn'
-            ? resolveCodexExecutablePath(this.processEnv)
-            : undefined;
-        if (codexCommand && !isAppServerAvailable(codexCommand)) {
-            throw new Error(
-                'Codex CLI is not installed\n\n' +
-                'Please install Codex CLI using one of these methods:\n\n' +
-                'Option 1 - npm (recommended):\n  npm install -g @openai/codex\n\n' +
-                'Option 2 - Homebrew (macOS):\n  brew install --cask codex\n\n' +
-                'Alternatively, use Claude Code:\n  happy claude',
-            );
-        }
-
-        try {
-            await this.connectWithCapabilityFallback(codexCommand);
-            if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) await this.assertAccountConfig();
-            if (this.modelCatalogRefreshEnabled) {
-                try { await this.prepareModelCatalogRefresh(); }
-                catch (error) { logger.debug('[Codex] Model catalog refresh unavailable after reconnect', error); }
+        const attemptEpoch = ++this.connectEpoch;
+        const abortController = new AbortController();
+        const onExternalAbort = () => abortController.abort();
+        options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
+        this.activeConnectAbort = abortController;
+        const assertConnectActive = () => {
+            if (this.connectEpoch !== attemptEpoch || abortController.signal.aborted) {
+                throw new Error('Codex connect aborted');
             }
-        } catch (error) {
-            await this.disconnectInternal({ preserveThreadState: this._threadId !== null });
-            throw error;
-        }
+        };
+
+        const run = (async () => {
+            const codexCommand = this.connection.type === 'spawn'
+                ? resolveCodexExecutablePath(this.processEnv)
+                : undefined;
+            if (codexCommand) {
+                const available = await isAppServerAvailableAsync(
+                    codexCommand,
+                    CODEX_VERSION_CHECK_TIMEOUT_MS,
+                    this.processEnv,
+                    abortController.signal,
+                );
+                assertConnectActive();
+                if (!available) {
+                    throw new Error(
+                        'Codex CLI is not installed\n\n' +
+                        'Please install Codex CLI using one of these methods:\n\n' +
+                        'Option 1 - npm (recommended):\n  npm install -g @openai/codex\n\n' +
+                        'Option 2 - Homebrew (macOS):\n  brew install --cask codex\n\n' +
+                        'Alternatively, use Claude Code:\n  happy claude',
+                    );
+                }
+            }
+
+            try {
+                assertConnectActive();
+                await this.connectWithCapabilityFallback(codexCommand, assertConnectActive);
+                assertConnectActive();
+                if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) await this.assertAccountConfig();
+                assertConnectActive();
+                if (this.modelCatalogRefreshEnabled) {
+                    try { await this.prepareModelCatalogRefresh(); }
+                    catch (error) { logger.debug('[Codex] Model catalog refresh unavailable after reconnect', error); }
+                }
+            } catch (error) {
+                await this.disconnectInternal({ preserveThreadState: this._threadId !== null });
+                throw error;
+            }
+        })().finally(() => {
+            options?.signal?.removeEventListener('abort', onExternalAbort);
+            if (this.activeConnectAbort === abortController) {
+                this.activeConnectAbort = null;
+            }
+            if (this.activeConnectPromise === run) {
+                this.activeConnectPromise = null;
+            }
+        });
+        this.activeConnectPromise = run;
+        return run;
     }
 
-    private async connectWithCapabilityFallback(codexCommand?: string): Promise<void> {
+    private async connectWithCapabilityFallback(codexCommand?: string, assertConnectActive?: () => void): Promise<void> {
         try {
-            await this.openTransport(codexCommand);
+            assertConnectActive?.();
+            await this.openTransport(codexCommand, assertConnectActive);
+            assertConnectActive?.();
             await this.initializeConnection(InitializeAttempt.McpUi);
+            assertConnectActive?.();
             this.mcpUiCapability = 'enabled';
         } catch (error) {
             if (!isInvalidInitializeParams(error)) throw error;
+            assertConnectActive?.();
             await this.disconnectInternal({ preserveThreadState: true });
-            await this.openTransport(codexCommand);
+            assertConnectActive?.();
+            await this.openTransport(codexCommand, assertConnectActive);
+            assertConnectActive?.();
             await this.initializeConnection(InitializeAttempt.Legacy);
+            assertConnectActive?.();
             this.mcpUiCapability = 'legacy';
         }
     }
 
-    private async openTransport(codexCommand?: string): Promise<void> {
+    private async openTransport(codexCommand?: string, assertConnectActive?: () => void): Promise<void> {
+        assertConnectActive?.();
         if (this.connection.type === 'unixSocket') {
             if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) throw new Error(CODEX_ACCOUNT_CONFIG_ERROR);
             await this.connectUnixSocket(this.connection);
             return;
         }
 
-        await this.openLocalProcessTransport(codexCommand ?? resolveCodexExecutablePath(this.processEnv));
+        await this.openLocalProcessTransport(codexCommand ?? resolveCodexExecutablePath(this.processEnv), assertConnectActive);
     }
 
-    private async openLocalProcessTransport(codexCommand: string): Promise<void> {
+    private async openLocalProcessTransport(codexCommand: string, assertConnectActive?: () => void): Promise<void> {
+        assertConnectActive?.();
         this.accountModelCatalog = null;
         if (this.applicationPolicy && !await verifyRestrictedCodex(codexCommand)) throw new Error('unsupported-runtime');
+        assertConnectActive?.();
         let command = codexCommand;
         let args = ['app-server', '--listen', 'stdio://', '-c', `service_tier=\"${this.serviceTier}\"`];
         if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) {
@@ -1147,6 +1262,7 @@ export class CodexAppServerClient {
                 this.sandboxCleanup = null;
             }
         }
+        assertConnectActive?.();
 
         // Build env — same filtering as the old MCP client, with Codex-specific proxy isolation.
         const env = this.applicationPolicy
@@ -1329,6 +1445,13 @@ export class CodexAppServerClient {
             proc?.kill('SIGTERM');
         } catch { /* ignore */ }
 
+        if (proc && proc.exitCode === null && proc.signalCode === null) {
+            this.exitingProcesses.add(proc);
+            proc.once('exit', () => {
+                this.exitingProcesses.delete(proc);
+            });
+        }
+
         // Force kill after 2s (unref so timer doesn't block process exit)
         if (pid) {
             const killTimer = setTimeout(() => {
@@ -1399,19 +1522,67 @@ export class CodexAppServerClient {
     }
 
     async disconnect(options?: { waitForExit?: boolean }): Promise<void> {
-        const proc = options?.waitForExit ? this.process : null;
-        // Probe credentials must not be read/deleted while their producer can still write.
-        const exited = proc && proc.exitCode === null && proc.signalCode === null
-            ? new Promise<void>((resolve, reject) => {
-                const onExit = () => { clearTimeout(timer); resolve(); };
-                const timer = setTimeout(() => {
-                    proc.removeListener('exit', onExit);
-                    reject(new Error('Codex process did not exit before credential recovery'));
-                }, 5_000);
-                proc.once('exit', onExit);
-            })
+        // Synchronously invalidate and abort any in-flight `connect()` (including `--version`
+        // pre-check) so a timed-out connect can NEVER resume and spawn app-server after disconnect.
+        ++this.connectEpoch;
+        this.activeConnectAbort?.abort();
+        const pendingConnect = this.activeConnectPromise;
+
+        const collectProcesses = (): Set<ChildProcess> => {
+            const set = new Set<ChildProcess>();
+            if (this.process) set.add(this.process);
+            for (const proc of this.exitingProcesses) {
+                set.add(proc);
+            }
+            return set;
+        };
+        const toAwait = options?.waitForExit ? collectProcesses() : new Set<ChildProcess>();
+        // Probe credentials must not be read/deleted while ANY spawned producer can still write
+        // (including processes signaled during an earlier failed `connect()` attempt).
+        const waitForProcessExit = (proc: ChildProcess): Promise<void> => (
+            proc.exitCode === null && proc.signalCode === null
+                ? new Promise<void>((resolve, reject) => {
+                    const onExit = () => {
+                        clearTimeout(timer);
+                        this.exitingProcesses.delete(proc);
+                        resolve();
+                    };
+                    const timer = setTimeout(() => {
+                        proc.removeListener('exit', onExit);
+                        reject(new Error('Codex process did not exit before credential recovery'));
+                    }, 5_000);
+                    proc.once('exit', onExit);
+                })
+                : Promise.resolve()
+        );
+        const exited = toAwait.size > 0
+            ? Promise.all([...toAwait].map(waitForProcessExit)).then(() => undefined)
             : Promise.resolve();
         await Promise.all([this.disconnectInternal(), exited]);
+
+        if (options?.waitForExit && pendingConnect) {
+            let connectTimer: ReturnType<typeof setTimeout> | null = null;
+            try {
+                await Promise.race([
+                    pendingConnect.catch(() => undefined),
+                    new Promise<never>((_resolve, reject) => {
+                        connectTimer = setTimeout(() => {
+                            reject(new Error('Codex connect did not settle before credential recovery'));
+                        }, 5_000);
+                        connectTimer.unref?.();
+                    }),
+                ]);
+            } finally {
+                if (connectTimer) clearTimeout(connectTimer);
+            }
+            const residual = collectProcesses();
+            if (residual.size > 0) {
+                await Promise.all([
+                    this.disconnectInternal(),
+                    Promise.all([...residual].map(waitForProcessExit)).then(() => undefined),
+                ]);
+            }
+        }
     }
 
     private buildThreadConfig(mcpServers?: Record<string, unknown>, effort?: ReasoningEffort): Record<string, unknown> | null {

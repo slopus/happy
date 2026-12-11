@@ -19,6 +19,10 @@ import { Typography } from '@/constants/Typography';
 import { useDrawerHaptics } from './useDrawerHaptics';
 import { SidebarAccountMenu } from './SidebarAccountMenu';
 import { SidebarHelpMenu } from './SidebarHelpMenu';
+import { SidebarUsageProvider, SidebarUsageStrip, type UsagePopoverCloseReason } from './usage/SidebarUsageStrip';
+import { UsageDialog } from './usage/UsageDialog';
+import type { UsagePanelTab } from './usage/UsagePanel';
+import type { AgentUsageProviderId } from './usage/agentUsageModel';
 import { useCommandPaletteLauncher } from './CommandPalette/CommandPaletteProvider';
 import { useDesktopSettingsModal } from './DesktopSettingsModal';
 import { DesktopSidebarHeader, DesktopSidebarSessionsNavigation } from './DesktopSidebarSessionsNavigation';
@@ -296,7 +300,7 @@ interface SidebarViewProps {
     desktopSecondaryWidth?: number;
 }
 
-type FooterMenu = 'account' | 'help' | null;
+type FooterMenu = 'account' | 'help' | 'usage' | null;
 
 function NewSessionGlyph() {
     return (
@@ -467,11 +471,32 @@ export const SidebarView = React.memo(({
     const [initialPluginId, setInitialPluginId] = React.useState<string | null>(null);
     const [footerMenu, setFooterMenu] = React.useState<FooterMenu>(null);
     const footerMenuRef = React.useRef<View>(null);
+    const usageTriggerRef = React.useRef<any>(null);
+    const usagePopoverRef = React.useRef<any>(null);
     const footerDismissedOutside = React.useRef(false);
+    const usageCloseReasonRef = React.useRef<UsagePopoverCloseReason>('trigger');
+    const prevPathnameRef = React.useRef(pathname);
+    const [usageDialogState, setUsageDialogState] = React.useState<{
+        open: boolean;
+        initialTab: UsagePanelTab;
+        initialProvider?: AgentUsageProviderId | null;
+    }>({ open: false, initialTab: 'overview', initialProvider: null });
     useWebPopoverDismiss({
         enabled: footerMenu !== null,
-        onDismiss: () => { footerDismissedOutside.current = true; setFooterMenu(null); },
-        isInside: target => !!(footerMenuRef.current as unknown as HTMLElement | null)?.contains(target),
+        onDismiss: () => {
+            footerDismissedOutside.current = true;
+            usageCloseReasonRef.current = 'outside';
+            setFooterMenu(null);
+        },
+        isInside: target => {
+            if (footerMenu === 'usage') {
+                return (
+                    !!(usageTriggerRef.current as unknown as HTMLElement | null)?.contains(target)
+                    || !!(usagePopoverRef.current as unknown as HTMLElement | null)?.contains(target)
+                );
+            }
+            return !!(footerMenuRef.current as unknown as HTMLElement | null)?.contains(target);
+        },
     });
     const commandPaletteLauncher = useCommandPaletteLauncher();
     const { isDesktop, openSettings, openRoute } = useDesktopSettingsModal();
@@ -479,9 +504,23 @@ export const SidebarView = React.memo(({
 
     React.useEffect(() => {
         if (!desktopDensity) {
-            setFooterMenu((current) => current === 'help' ? null : current);
+            usageCloseReasonRef.current = 'programmatic';
+            setFooterMenu((current) => current === 'help' || current === 'usage' ? null : current);
         }
     }, [desktopDensity]);
+
+    React.useEffect(() => {
+        if (prevPathnameRef.current !== pathname) {
+            prevPathnameRef.current = pathname;
+            setFooterMenu((current) => {
+                if (current === 'usage') {
+                    usageCloseReasonRef.current = 'programmatic';
+                    return null;
+                }
+                return current;
+            });
+        }
+    }, [pathname]);
 
     const closeDrawer = React.useCallback(() => {
         if (!closeDrawerOnNavigate) {
@@ -541,15 +580,62 @@ export const SidebarView = React.memo(({
         go('/session/search');
     }, [closeDrawer, commandPaletteLauncher, go]);
 
+    const openDeviceEnvironmentFromSidebar = React.useCallback(() => {
+        if (isDesktop) {
+            openRoute('/settings/device-environment');
+            return;
+        }
+        go('/settings/device-environment');
+    }, [go, isDesktop, openRoute]);
+
     const setAccountMenuOpen = React.useCallback((open: boolean) => {
         footerDismissedOutside.current = false;
+        if (open) {
+            usageCloseReasonRef.current = 'handoff';
+        }
         setFooterMenu(open ? 'account' : null);
     }, []);
 
     const setHelpMenuOpen = React.useCallback((open: boolean) => {
         footerDismissedOutside.current = false;
+        if (open) {
+            usageCloseReasonRef.current = 'handoff';
+        }
         setFooterMenu(open ? 'help' : null);
     }, []);
+
+    const setUsageMenuOpen = React.useCallback((open: boolean, reason?: UsagePopoverCloseReason) => {
+        if (open) {
+            footerDismissedOutside.current = false;
+            usageCloseReasonRef.current = 'trigger';
+            setFooterMenu('usage');
+            return;
+        }
+        const closeReason = reason ?? 'trigger';
+        usageCloseReasonRef.current = closeReason;
+        footerDismissedOutside.current = closeReason === 'outside';
+        setFooterMenu((current) => (current === 'usage' ? null : current));
+    }, []);
+
+    const openUsageDialogFromStrip = React.useCallback((options: {
+        initialTab: UsagePanelTab;
+        initialProvider?: AgentUsageProviderId | null;
+    }) => {
+        usageCloseReasonRef.current = 'handoff';
+        setFooterMenu(null);
+        setUsageDialogState({
+            open: true,
+            initialTab: options.initialTab,
+            initialProvider: options.initialProvider ?? null,
+        });
+    }, []);
+
+    const usageRestoreFocusOnClose = !footerDismissedOutside.current
+        && !usageDialogState.open
+        && !pluginMarketplaceOpen
+        && footerMenu !== 'account'
+        && footerMenu !== 'help'
+        && (usageCloseReasonRef.current === 'escape' || usageCloseReasonRef.current === 'trigger');
 
     const openPluginMarketplace = React.useCallback(() => {
         setInitialPluginId(null);
@@ -711,6 +797,18 @@ export const SidebarView = React.memo(({
                 ]}
                 testID={desktopDensity ? 'sidebar-footer-menus' : undefined}
             >
+                {desktopDensity && desktopPrimaryNavigation && !desktopSecondaryVisible ? (
+                    <SidebarUsageStrip
+                        railMode
+                        open={footerMenu === 'usage'}
+                        onOpenChange={setUsageMenuOpen}
+                        onOpenUsageDialog={openUsageDialogFromStrip}
+                        onManageAccounts={openDeviceEnvironmentFromSidebar}
+                        restoreFocusOnClose={usageRestoreFocusOnClose}
+                        triggerRef={usageTriggerRef}
+                        popoverRef={usagePopoverRef}
+                    />
+                ) : null}
                 {desktopDensity ? (
                     <View style={styles.accountMenuSlot} testID="sidebar-account-menu-slot">
                         <SidebarAccountMenu
@@ -719,11 +817,12 @@ export const SidebarView = React.memo(({
                             displayName={displayName}
                             onNavigate={go}
                             onOpenAccounts={openAccountManagement}
+                            onOpenDeviceEnvironment={openDeviceEnvironmentFromSidebar}
                             onOpenSettings={openSettingsFromSidebar}
                             onOpenChange={setAccountMenuOpen}
                             open={footerMenu === 'account'}
                             profile={profile}
-                            restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'help'}
+                            restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'help' && footerMenu !== 'usage'}
                         />
                     </View>
                 ) : (
@@ -734,6 +833,7 @@ export const SidebarView = React.memo(({
                         displayName={displayName}
                         onNavigate={go}
                         onOpenAccounts={openAccountManagement}
+                        onOpenDeviceEnvironment={openDeviceEnvironmentFromSidebar}
                         onOpenSettings={openSettingsFromSidebar}
                         onOpenChange={setAccountMenuOpen}
                         open={footerMenu === 'account'}
@@ -746,7 +846,7 @@ export const SidebarView = React.memo(({
                         railMode={desktopPrimaryNavigation}
                         onOpenChange={setHelpMenuOpen}
                         open={footerMenu === 'help'}
-                        restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'account'}
+                        restoreFocusOnClose={!footerDismissedOutside.current && footerMenu !== 'account' && footerMenu !== 'usage'}
                     />
                 ) : null}
         </View>
@@ -759,6 +859,16 @@ export const SidebarView = React.memo(({
                 onClose={closePluginMarketplace}
                 visible={pluginMarketplaceOpen}
             />
+            {usageDialogState.open ? (
+                <UsageDialog
+                    open
+                    initialTab={usageDialogState.initialTab}
+                    initialProvider={usageDialogState.initialProvider}
+                    onClose={() => setUsageDialogState((prev) => ({ ...prev, open: false }))}
+                    onNavigateManageAccounts={openDeviceEnvironmentFromSidebar}
+                    returnFocusRef={usageTriggerRef}
+                />
+            ) : null}
         </>
     );
 
@@ -775,6 +885,17 @@ export const SidebarView = React.memo(({
     );
 
     return (
+        <SidebarUsageProvider
+            enabled={desktopDensity}
+            popoverOpen={footerMenu === 'usage'}
+            railMode={desktopPrimaryNavigation && !desktopSecondaryVisible}
+            onOpenChange={setUsageMenuOpen}
+            onOpenUsageDialog={openUsageDialogFromStrip}
+            onManageAccounts={openDeviceEnvironmentFromSidebar}
+            restoreFocusOnClose={usageRestoreFocusOnClose}
+            triggerRef={usageTriggerRef}
+            popoverRef={usagePopoverRef}
+        >
         <View
             style={[
                 styles.container,
@@ -785,7 +906,7 @@ export const SidebarView = React.memo(({
             ]}
             testID={desktopDensity ? 'sidebar-desktop-density' : 'sidebar-mobile-rail-layout'}
         >
-            {footerMenu !== null ? (
+            {footerMenu !== null && !(Platform.OS === 'web' && footerMenu === 'usage') ? (
                 <Pressable
                     accessibilityElementsHidden
                     importantForAccessibility="no"
@@ -864,6 +985,17 @@ export const SidebarView = React.memo(({
                         ) : (
                             <DesktopSidebarSessionsNavigation transparentSidebar={dreamskin} desktopHeader={desktopPrimaryNavigation} onNewSession={() => go('/new')} onSearch={openSessionSearch} />
                         )}
+                        {desktopDensity && desktopPrimaryNavigation && desktopSecondaryVisible ? (
+                            <SidebarUsageStrip
+                                open={footerMenu === 'usage'}
+                                onOpenChange={setUsageMenuOpen}
+                                onOpenUsageDialog={openUsageDialogFromStrip}
+                                onManageAccounts={openDeviceEnvironmentFromSidebar}
+                                restoreFocusOnClose={usageRestoreFocusOnClose}
+                                triggerRef={usageTriggerRef}
+                                popoverRef={usagePopoverRef}
+                            />
+                        ) : null}
                     </View>
                 </>
             ) : (
@@ -873,10 +1005,22 @@ export const SidebarView = React.memo(({
                     {pluginNavigation}
                     {voiceStatus}
                     <DesktopSidebarSessionsNavigation />
+                    {desktopDensity ? (
+                        <SidebarUsageStrip
+                            open={footerMenu === 'usage'}
+                            onOpenChange={setUsageMenuOpen}
+                            onOpenUsageDialog={openUsageDialogFromStrip}
+                            onManageAccounts={openDeviceEnvironmentFromSidebar}
+                            restoreFocusOnClose={usageRestoreFocusOnClose}
+                            triggerRef={usageTriggerRef}
+                            popoverRef={usagePopoverRef}
+                        />
+                    ) : null}
                     {footerNavigation}
                 </>
             )}
             {overlays}
         </View>
+        </SidebarUsageProvider>
     );
 });

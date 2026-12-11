@@ -18,6 +18,7 @@ type SidebarAccountMenuProps = {
     displayName: string;
     onNavigate: (path: string) => void;
     onOpenAccounts?: (add?: boolean) => void;
+    onOpenDeviceEnvironment?: () => void;
     onOpenSettings?: () => void;
     onOpenChange: (open: boolean) => void;
     open: boolean;
@@ -70,6 +71,7 @@ export const SidebarAccountMenu = React.memo(function SidebarAccountMenu({
     displayName,
     onNavigate,
     onOpenAccounts,
+    onOpenDeviceEnvironment,
     onOpenSettings,
     onOpenChange,
     open,
@@ -286,6 +288,13 @@ export const SidebarAccountMenu = React.memo(function SidebarAccountMenu({
             <UsageDialog
                 open={usageDialogOpen}
                 onClose={() => setUsageDialogOpen(false)}
+                onNavigateManageAccounts={() => {
+                    if (onOpenDeviceEnvironment) {
+                        onOpenDeviceEnvironment();
+                        return;
+                    }
+                    navigate('/settings/device-environment');
+                }}
                 returnFocusRef={triggerRef}
             />
         </View>

@@ -98,16 +98,73 @@ export function createProcessRunner(): ProcessRunner {
   };
 }
 
+const DEFAULT_WINDOWS_PATHEXT = ['.exe', '.cmd', '.bat', '.com'];
+
+function expandWindowsExecutableCandidates(
+  rawPath: string,
+  extensions: readonly string[],
+): string[] {
+  const lower = rawPath.toLowerCase();
+  if (extensions.some((ext) => lower.endsWith(ext))) {
+    return [rawPath];
+  }
+  return [rawPath, ...extensions.map((ext) => `${rawPath}${ext}`)];
+}
+
+function parseWindowsPathExt(pathExt: string | undefined): string[] {
+  const seen = new Set<string>();
+  const parsed: string[] = [];
+  const raw = pathExt ?? process.env.PATHEXT ?? '';
+  for (const token of raw.split(';')) {
+    const trimmed = token.trim().toLowerCase();
+    if (!trimmed) continue;
+    const normalized = trimmed.startsWith('.') ? trimmed : `.${trimmed}`;
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      parsed.push(normalized);
+    }
+  }
+  for (const fallback of DEFAULT_WINDOWS_PATHEXT) {
+    if (!seen.has(fallback)) {
+      seen.add(fallback);
+      parsed.push(fallback);
+    }
+  }
+  return parsed;
+}
+
+export interface ResolveExecutableOptions {
+  platform?: NodeJS.Platform;
+  pathExt?: string;
+  pathDelimiter?: string;
+}
+
 export async function resolveExecutable(
   name: string,
   envPath: string | undefined,
   candidates: readonly string[],
+  options?: ResolveExecutableOptions,
 ): Promise<string | null> {
-  const pathCandidates = envPath === undefined ? [] : envPath.split(delimiter).map((entry) => join(entry, name));
+  const platform = options?.platform ?? process.platform;
+  const isWin = platform === 'win32';
+  const pathDelim = options?.pathDelimiter ?? (isWin ? ';' : delimiter);
+  const pathCandidates = envPath === undefined
+    ? []
+    : envPath
+      .split(pathDelim)
+      .map((entry) => (isWin ? entry.trim().replace(/^"(.*)"$/, '$1') : entry.trim()))
+      .filter(Boolean)
+      .map((entry) => join(entry, name));
 
-  for (const candidate of [...pathCandidates, ...candidates]) {
+  const winExts = isWin ? parseWindowsPathExt(options?.pathExt) : [];
+  const allCandidates = [...pathCandidates, ...candidates].flatMap((candidate) => (
+    isWin ? expandWindowsExecutableCandidates(candidate, winExts) : [candidate]
+  ));
+  const accessMode = isWin ? constants.F_OK : constants.X_OK;
+
+  for (const candidate of allCandidates) {
     try {
-      await access(candidate, constants.X_OK);
+      await access(candidate, accessMode);
       if ((await stat(candidate)).isFile()) return candidate;
     } catch {
       // Continue until an executable candidate is found.

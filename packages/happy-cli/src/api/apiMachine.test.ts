@@ -228,6 +228,15 @@ describe('ApiMachineClient socket reconnection', () => {
             off: vi.fn((event: string, handler: SocketHandler) => {socketHandlers[event]=(socketHandlers[event]||[]).filter(value=>value!==handler);}),
             emit: vi.fn(),
             emitWithAck: vi.fn(),
+            timeout: vi.fn((ms: number) => ({
+                emitWithAck: (...args: any[]) => new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(new Error(`operation has timed out after ${ms}ms`)), ms);
+                    Promise.resolve(mockSocket.emitWithAck(...args)).then(
+                        (value) => { clearTimeout(timer); resolve(value); },
+                        (err) => { clearTimeout(timer); reject(err); },
+                    );
+                }),
+            })),
             close: vi.fn(),
             io: {
                 on: vi.fn((event: string, handler: SocketHandler) => {
@@ -789,6 +798,51 @@ describe('ApiMachineClient socket reconnection', () => {
         managerHandlers.error?.forEach((handler) => handler(new Error('socket-secret-canary')));
 
         expect(JSON.stringify(mockLoggerDebug.mock.calls)).not.toContain('secret-canary');
+        client.shutdown();
+    });
+
+    it('terminates updateDaemonState cleanly on timeout without leaking background retries', async () => {
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.connect();
+        mockSocket.connected = true;
+        // Simulate a lost ACK that never settles.
+        mockSocket.emitWithAck.mockImplementation(() => new Promise(() => {}));
+
+        const updater = vi.fn((state) => ({
+            status: 'running' as const,
+            ...(state ?? {}),
+            startedAt: 1,
+        }));
+
+        await expect(client.updateDaemonState(updater, { timeoutMs: 60 })).rejects.toThrow(/timed out/i);
+        const callsAtTimeout = updater.mock.calls.length;
+        expect(callsAtTimeout).toBeGreaterThanOrEqual(1);
+
+        // Wait longer than the retry delay to prove no background backoff loop keeps firing.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        expect(updater.mock.calls.length).toBe(callsAtTimeout);
+        client.shutdown();
+    });
+
+    it('rejects updateDaemonState immediately on explicit server { result: "error" } instead of treating it as ACK', async () => {
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.connect();
+        mockSocket.connected = true;
+        mockSocket.emitWithAck.mockResolvedValueOnce({ result: 'error', error: 'quota write rejected' });
+
+        const updater = vi.fn((state) => ({
+            status: 'running' as const,
+            ...(state ?? {}),
+            startedAt: 1,
+        }));
+
+        await expect(client.updateDaemonState(updater, { timeoutMs: 2_000 })).rejects.toThrow(/rejected/i);
+        expect(updater).toHaveBeenCalledTimes(1);
+
+        // Unbounded default path (e.g. daemon shutdown) must NOT loop forever on `{ result: 'error' }`.
+        mockSocket.emitWithAck.mockResolvedValueOnce({ result: 'error', error: 'shutting down rejected' });
+        await expect(client.updateDaemonState(updater)).resolves.toBeUndefined();
+        expect(updater).toHaveBeenCalledTimes(2);
         client.shutdown();
     });
 });

@@ -147,20 +147,21 @@ export class CodexAccountLaunch {
     return env;
   }
 
-  /** Publish the account-level weekly window returned directly by Codex. */
-  async reportQuotaProbe(response: CodexAccountRateLimitsResponse): Promise<{ accepted: boolean }> {
+  /** Publish the account-level weekly window returned directly by Codex using the exact capture time. */
+  async reportQuotaProbe(response: CodexAccountRateLimitsResponse, observedAtMs?: number): Promise<{ accepted: boolean }> {
     const limits = response?.rateLimits;
     if (!limits || (limits.limitId != null && limits.limitId !== 'codex')) {
       throw new Error('Codex did not return account-level rate limits');
     }
     const weekly = [limits.secondary, limits.primary].find(window => window?.windowDurationMins === 10080);
-    const observed = new Date().toISOString();
+    const observedMs = typeof observedAtMs === 'number' && Number.isFinite(observedAtMs) ? observedAtMs : Date.now();
+    const observed = new Date(observedMs).toISOString();
     if (typeof weekly?.usedPercent !== 'number' || !Number.isFinite(weekly.usedPercent) || weekly.usedPercent < 0 || weekly.usedPercent > 100 ||
         typeof weekly.resetsAt !== 'number' || !Number.isFinite(weekly.resetsAt)) {
       throw new Error('Codex did not return a current weekly quota snapshot');
     }
     const reset = new Date(weekly.resetsAt * 1000);
-    if (!Number.isFinite(reset.getTime()) || reset.getTime() <= Date.parse(observed)) throw new Error('Codex returned an invalid weekly quota reset time');
+    if (!Number.isFinite(reset.getTime()) || reset.getTime() <= observedMs) throw new Error('Codex returned an invalid weekly quota reset time');
     if (!this.api.reportCodexAccountQuotaProbe) throw new Error('This Paws daemon does not support quota probes');
     return this.api.reportCodexAccountQuotaProbe(this.profileId, {
       machineId: this.machineId, launchId: this.launchId, credentialVersion: this.credentialVersion,

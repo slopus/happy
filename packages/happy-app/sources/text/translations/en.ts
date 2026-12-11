@@ -2337,6 +2337,7 @@ failedContinueTask: "Continue unfinished task",
     },
 
     usage: {
+        ...projectGoalsBase.usage,
         // Usage panel strings
         apiUsage: 'API usage',
         today: 'Today',

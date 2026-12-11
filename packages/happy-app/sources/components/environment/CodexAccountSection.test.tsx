@@ -103,6 +103,25 @@ describe('Codex account UI with real metadata API and controller', () => {
         await act(async () => { vi.advanceTimersByTime(60_000); });
         expect(requests).toHaveLength(count);
     });
+    it('broadcasts refreshed Codex weekly quota to other mounted controllers (e.g. sidebar)', async () => {
+        function QuotaObserver() {
+            const accounts = useCodexAccounts();
+            const remaining = accounts.profiles.find((p) => p.id === id)?.quota.remainingPercent ?? null;
+            return <div data-testid="quota-observer" data-remaining={remaining} />;
+        }
+        mocks.confirm.mockResolvedValue(true);
+        mocks.rpc.mockImplementation(async () => {
+            data.profiles[0] = {
+                ...data.profiles[0],
+                quota: { ...data.profiles[0].quota, remainingPercent: 42 },
+            };
+            return { type: 'success', accepted: true };
+        });
+        await act(async () => { renderer = TestRenderer.create(<><Harness /><QuotaObserver /></>); });
+        expect(renderer.root.findByProps({ 'data-testid': 'quota-observer' }).props['data-remaining']).toBe(68.4);
+        await press(`codex-account-refresh-${id}`);
+        expect(renderer.root.findByProps({ 'data-testid': 'quota-observer' }).props['data-remaining']).toBe(42);
+    });
     it('shows metadata and local reset time; copies the exact no-argument command with transient feedback', async () => {
         await render();
         expect(textOf(card())).toContain('Codex · A7F2'); expect(textOf(card())).toContain('68%');
@@ -240,5 +259,70 @@ describe('Codex account UI with real metadata API and controller', () => {
         await press('codex-binding-b'); await press(`codex-binding-option-b-${secondId}`);
         expect(renderer.root.findByProps({ testID: 'codex-binding-b' }).props.disabled).toBe(true);
         expect(textOf(renderer.toJSON())).toContain('Binding changed');
+    });
+    it('defers a cross-view reload arriving mid-rename so a stale GET cannot roll back the new label', async () => {
+        let resolveRename!: (res: Response) => void;
+        let resolveOtherReload!: (res: Response) => void;
+        let getCount = 0;
+        vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+            const method = init.method ?? 'GET';
+            if (method === 'GET' && url.endsWith('/v1/codex-accounts')) {
+                getCount += 1;
+                if (getCount <= 2) return Response.json(data);
+                if (getCount === 3) {
+                    return await new Promise<Response>((resolve) => { resolveOtherReload = resolve; });
+                }
+                return Response.json(data);
+            }
+            if (method === 'PATCH' && url.endsWith(`/v1/codex-accounts/${id}`)) {
+                const body = JSON.parse(String(init.body));
+                return await new Promise<Response>((resolve) => {
+                    resolveRename = (res) => {
+                        data.profiles[0] = { ...data.profiles[0], displayName: body.displayName, updatedAt: '2026-09-10T10:05:00Z' };
+                        resolve(res);
+                    };
+                });
+            }
+            return Response.json({ error: 'unexpected' }, { status: 500 });
+        });
+
+        let view2!: ReturnType<typeof useCodexAccounts>;
+        function DualHarness() {
+            view2 = useCodexAccounts();
+            return <Harness />;
+        }
+        await act(async () => {
+            renderer = TestRenderer.create(<DualHarness />);
+        });
+        await act(async () => { await Promise.resolve(); });
+
+        mocks.prompt.mockResolvedValue('Renamed Safely');
+        // Start rename in view1 (CodexAccountSection) — stays pending.
+        let renameTask!: Promise<void>;
+        await act(async () => {
+            renameTask = (async () => {
+                await renderer.root.findByProps({ testID: `codex-account-rename-${id}` }).findByType('Pressable').props.onPress();
+            })();
+            await Promise.resolve();
+        });
+        // Trigger reload on view2 -> calls notifyOthers() while view1 rename is still in flight!
+        let reloadTask!: Promise<boolean | void>;
+        act(() => {
+            reloadTask = view2.reload!();
+        });
+        await act(async () => {
+            resolveOtherReload(Response.json(data)); // Returns OLD label "Codex · A7F2"
+            await reloadTask;
+        });
+        // Now view1's rename commits "Renamed Safely" -> deferred reload runs AFTER commit and sees "Renamed Safely"!
+        await act(async () => {
+            resolveRename(Response.json({
+                profile: { ...data.profiles[0], displayName: 'Renamed Safely', updatedAt: '2026-09-10T10:05:00Z' },
+            }));
+            await renameTask;
+            await Promise.resolve();
+        });
+        expect(textOf(card())).toContain('Renamed Safely');
+        expect(textOf(card())).not.toContain('Codex · A7F2');
     });
 });

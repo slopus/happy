@@ -2588,6 +2588,7 @@ failedContinueTask: "Continuar tarea pendiente",
     },
 
     usage: {
+        ...projectGoalsBase.usage,
         // Usage panel strings
         apiUsage: 'Uso de API',
         today: 'Hoy',

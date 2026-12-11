@@ -12,12 +12,15 @@ import { HappyError } from '@/utils/errors';
 import { getCurrentLanguage, t } from '@/text';
 import { storage, useAllMachines } from '@/sync/storage';
 import { apiSocket } from '@/sync/apiSocket';
-import { useCodexAccounts } from '@/hooks/useCodexAccounts';
-import type { CodexAccountProfile } from '@/sync/apiCodexAccounts';
 import { CodexActivityHeatmap } from './CodexActivityHeatmap';
 import type { ActivitySnapshot } from './codexActivityCalendar';
+import { useAgentUsage } from '@/hooks/useAgentUsage';
+import { AgentUsageRosterView } from './AgentUsageRosterView';
+import type { AgentUsageProviderId } from './agentUsageModel';
+import { Typography } from '@/constants/Typography';
 
 type TimePeriod = 'today' | '7days' | '30days';
+export type UsagePanelTab = 'overview' | 'history';
 
 const CODEX_USAGE_REFRESH_RPC_TIMEOUT_MS = 60_000;
 
@@ -36,158 +39,129 @@ function getActivitySnapshot(daemonState: unknown): ActivitySnapshot | null {
     return candidate as ActivitySnapshot;
 }
 
-interface CodexRateLimitSummary {
-    period: string;
-    used: number;
-    remaining: number;
-    resetAt: string;
-}
-
-function getCodexAccountQuotaSummary(profile: CodexAccountProfile | undefined): CodexRateLimitSummary | null {
-    if (!profile || typeof profile.quota.remainingPercent !== 'number') return null;
-    const remaining = profile.quota.remainingPercent;
-    const resetAt = profile.quota.weeklyResetsAt;
-    if (resetAt && Date.parse(resetAt) <= Date.now()) return null;
-    return {
-        period: '7d',
-        used: 100 - remaining,
-        remaining,
-        resetAt: resetAt ? new Date(resetAt).toLocaleString() : t('common.unknown'),
-    };
-}
+const emptyTotals = {
+    totalTokens: 0,
+    totalCost: 0,
+    tokensByModel: {} as Record<string, number>,
+    costByModel: {} as Record<string, number>,
+};
 
 const styles = StyleSheet.create((theme) => ({
     container: {
         flex: 1,
+        backgroundColor: theme.colors.groupped.background,
+    },
+    contentContainer: {
+        paddingBottom: 24,
+    },
+    topTabsWrap: {
+        paddingHorizontal: 16,
+        paddingTop: 14,
+        paddingBottom: 4,
+    },
+    topTabsTrack: {
+        flexDirection: 'row',
+        backgroundColor: theme.colors.surfaceHigh,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderRadius: 10,
+        padding: 3,
+        gap: 4,
+    },
+    topTabButton: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 7,
+        paddingHorizontal: 12,
+        borderRadius: 7,
+    },
+    topTabButtonActive: {
+        backgroundColor: theme.colors.surfaceSelected,
+    },
+    topTabButtonPressed: {
+        backgroundColor: theme.colors.surfacePressed,
+    },
+    topTabText: {
+        fontSize: 13,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    topTabTextActive: {
+        color: theme.colors.text,
     },
     periodSelector: {
         flexDirection: 'row',
-        padding: 16,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
         gap: 8,
     },
     periodButton: {
         flex: 1,
         paddingVertical: 8,
         paddingHorizontal: 12,
-        borderRadius: 8,
+        borderRadius: 9,
         backgroundColor: theme.colors.surface,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
         alignItems: 'center',
     },
+    periodButtonPressed: {
+        backgroundColor: theme.colors.surfacePressed,
+    },
     periodButtonActive: {
-        backgroundColor: theme.colors.accent,
+        backgroundColor: theme.colors.button.primary.background,
+        borderColor: theme.colors.button.primary.background,
     },
     periodText: {
-        fontSize: 14,
+        fontSize: 13,
         color: theme.colors.text,
-        fontWeight: '500',
+        ...Typography.default('semiBold'),
     },
     periodTextActive: {
-        color: '#FFFFFF',
+        color: theme.colors.button.primary.tint,
     },
     statsContainer: {
         padding: 16,
         backgroundColor: theme.colors.surface,
-        margin: 16,
-        borderRadius: 12,
-        gap: 12,
-    },
-    codexCard: {
-        backgroundColor: theme.colors.surface,
-        borderRadius: 16,
-        gap: 12,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
         marginHorizontal: 16,
-        marginTop: 16,
-        padding: 20,
+        marginTop: 6,
+        borderRadius: 14,
+        gap: 12,
     },
-    codexHeader: {
-        alignItems: 'center',
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-    },
-    codexAccountSelector: {
-        flexDirection: 'row',
-        gap: 8,
-    },
-    codexAccountChip: {
+    sectionCard: {
         backgroundColor: theme.colors.surface,
-        borderRadius: 999,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-    },
-    codexAccountChipPressed: {
-        backgroundColor: theme.colors.surfacePressed,
-    },
-    codexAccountChipActive: {
-        backgroundColor: theme.colors.surfaceSelected,
-    },
-    codexAccountChipText: {
-        color: theme.colors.textSecondary,
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    codexAccountChipTextActive: {
-        color: theme.colors.text,
-    },
-    codexTitle: {
-        color: theme.colors.text,
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    planBadge: {
-        backgroundColor: theme.colors.surfaceHigh,
-        borderRadius: 999,
-        maxWidth: '55%',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-    },
-    planBadgeText: {
-        color: theme.colors.textSecondary,
-        fontSize: 12,
-        fontWeight: '700',
-        letterSpacing: 0.8,
-    },
-    quotaValue: {
-        color: theme.colors.text,
-        fontSize: 48,
-        fontWeight: '700',
-        lineHeight: 54,
-    },
-    quotaLabel: {
-        color: theme.colors.textSecondary,
-        fontSize: 15,
-    },
-    progressTrack: {
-        backgroundColor: theme.colors.divider,
-        borderRadius: 999,
-        height: 8,
-        overflow: 'hidden',
-    },
-    progressFill: {
-        backgroundColor: theme.colors.accent,
-        borderRadius: 999,
-        height: '100%',
-    },
-    quotaDetails: {
-        color: theme.colors.textSecondary,
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    quotaReset: {
-        color: theme.colors.text,
-        fontSize: 14,
-        fontWeight: '500',
-        lineHeight: 20,
-    },
-    quotaScannedAt: {
-        color: theme.colors.textSecondary,
-        fontSize: 13,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
+        marginHorizontal: 16,
+        marginTop: 14,
+        borderRadius: 14,
+        paddingTop: 14,
+        paddingBottom: 6,
     },
     sectionTitle: {
-        fontSize: 18,
-        fontWeight: '600',
+        fontSize: 16,
         color: theme.colors.text,
         marginHorizontal: 16,
-        marginBottom: 8,
+        marginTop: 14,
+        marginBottom: 4,
+        ...Typography.default('semiBold'),
+    },
+    sectionSubtitle: {
+        fontSize: 12,
+        color: theme.colors.textSecondary,
+        marginHorizontal: 16,
+        marginBottom: 4,
+        ...Typography.default(),
+    },
+    cardTitle: {
+        fontSize: 16,
+        color: theme.colors.text,
+        marginHorizontal: 16,
+        marginBottom: 4,
+        ...Typography.default('semiBold'),
     },
     statRow: {
         flexDirection: 'row',
@@ -195,95 +169,149 @@ const styles = StyleSheet.create((theme) => ({
         alignItems: 'center',
     },
     statLabel: {
-        fontSize: 16,
-        color: theme.colors.text,
+        fontSize: 14,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
     },
     statValue: {
-        fontSize: 20,
-        fontWeight: '700',
+        fontSize: 18,
         color: theme.colors.text,
-    },
-    chartSection: {
-        marginTop: 16,
+        fontVariant: ['tabular-nums'],
+        ...Typography.default('semiBold'),
     },
     loadingContainer: {
-        flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        padding: 32,
+        padding: 24,
     },
     errorContainer: {
-        padding: 32,
+        padding: 20,
+        marginHorizontal: 16,
+        marginTop: 10,
+        borderRadius: 14,
+        backgroundColor: theme.colors.surface,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
         alignItems: 'center',
+        gap: 8,
     },
     errorText: {
         fontSize: 14,
         color: theme.colors.status.error,
         textAlign: 'center',
     },
-    emptyContainer: {
-        alignItems: 'center',
-        backgroundColor: theme.colors.surface,
-        borderRadius: 12,
-        gap: 10,
-        marginHorizontal: 16,
-        paddingVertical: 36,
+    retryButton: {
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 8,
+        backgroundColor: theme.colors.surfaceHigh,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
     },
-    emptyText: {
-        fontSize: 15,
-        color: theme.colors.textSecondary,
-        textAlign: 'center',
+    retryButtonPressed: {
+        backgroundColor: theme.colors.surfacePressed,
+    },
+    retryButtonText: {
+        fontSize: 13,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
     },
     metricToggle: {
         flexDirection: 'row',
         justifyContent: 'center',
-        gap: 16,
-        padding: 16,
+        gap: 10,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
     },
     metricButton: {
         paddingVertical: 6,
         paddingHorizontal: 16,
-        borderRadius: 16,
-        backgroundColor: theme.colors.divider,
+        borderRadius: 999,
+        backgroundColor: theme.colors.surfaceHigh,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
+    },
+    metricButtonPressed: {
+        backgroundColor: theme.colors.surfacePressed,
     },
     metricButtonActive: {
-        backgroundColor: theme.colors.accent,
+        backgroundColor: theme.colors.button.primary.background,
+        borderColor: theme.colors.button.primary.background,
     },
     metricText: {
-        fontSize: 14,
+        fontSize: 13,
         color: theme.colors.textSecondary,
-        fontWeight: '500',
+        ...Typography.default('semiBold'),
     },
     metricTextActive: {
-        color: '#FFFFFF',
-    }
+        color: theme.colors.button.primary.tint,
+    },
+    emptyHistoryCard: {
+        marginHorizontal: 16,
+        marginTop: 8,
+        padding: 24,
+        borderRadius: 14,
+        backgroundColor: theme.colors.surface,
+        borderColor: theme.colors.divider,
+        borderWidth: StyleSheet.hairlineWidth,
+        alignItems: 'center',
+        gap: 8,
+    },
+    emptyHistoryText: {
+        fontSize: 14,
+        color: theme.colors.textSecondary,
+        textAlign: 'center',
+        ...Typography.default(),
+    },
 }));
 
-export const UsagePanel: React.FC<{ sessionId?: string }> = ({ sessionId }) => {
+export const UsagePanel: React.FC<{
+    sessionId?: string;
+    initialTab?: UsagePanelTab;
+    initialProvider?: AgentUsageProviderId | null;
+    onNavigateManageAccounts?: () => void;
+}> = ({
+    sessionId,
+    initialTab = 'overview',
+    initialProvider = null,
+    onNavigateManageAccounts,
+}) => {
     const { theme } = useUnistyles();
     const auth = useAuth();
     const machines = useAllMachines({ includeOffline: true });
-    const codexAccounts = useCodexAccounts();
-    const [selectedQuotaProfileId, setSelectedQuotaProfileId] = useState<string | null>(null);
+    const agentUsage = useAgentUsage({ sessionId });
+    const [activeTab, setActiveTab] = useState<UsagePanelTab>(initialTab);
+    const [selectedProvider, setSelectedProvider] = useState<AgentUsageProviderId | null>(initialProvider);
     const [period, setPeriod] = useState<TimePeriod>('7days');
     const [chartMetric, setChartMetric] = useState<'tokens' | 'cost'>('tokens');
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [usageData, setUsageData] = useState<UsageDataPoint[]>([]);
-    const [totals, setTotals] = useState({
-        totalTokens: 0,
-        totalCost: 0,
-        tokensByModel: {} as Record<string, number>,
-        costByModel: {} as Record<string, number>
-    });
+    const [reloadToken, setReloadToken] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [usageResult, setUsageResult] = useState<{
+        queryKey: string;
+        data: UsageDataPoint[];
+        totals: typeof emptyTotals;
+        error: string | null;
+    } | null>(null);
+
+    const currentQueryKey = `${period}::${sessionId ?? 'all'}`;
+    const isQueryCurrent = usageResult?.queryKey === currentQueryKey;
+    const usageData = isQueryCurrent ? usageResult.data : [];
+    const totals = isQueryCurrent ? usageResult.totals : emptyTotals;
+    const error = isQueryCurrent ? usageResult.error : null;
+    const isHistoryLoading = loading || (activeTab === 'history' && !isQueryCurrent);
+
+    useEffect(() => {
+        setActiveTab(initialTab);
+    }, [initialTab]);
+
+    useEffect(() => {
+        setSelectedProvider(initialProvider);
+    }, [initialProvider]);
+
     const currentLanguage = getCurrentLanguage();
     const currentMachineId = storage((state) => {
         const currentSessionId = sessionId || state.currentViewingSessionId;
         return currentSessionId ? state.sessions[currentSessionId]?.metadata?.machineId || null : null;
-    });
-    const currentCodexProfileId = storage((state) => {
-        const currentSessionId = sessionId || state.currentViewingSessionId;
-        return currentSessionId ? state.sessions[currentSessionId]?.metadata?.codexAccountProfileId || null : null;
     });
     // A machine's local log scan is independent of the account selected for quota.
     // Never substitute another machine when the current session's machine is missing.
@@ -298,71 +326,51 @@ export const UsagePanel: React.FC<{ sessionId?: string }> = ({ sessionId }) => {
         () => getActivitySnapshot(activityMachine?.daemonState),
         [activityMachine?.daemonState],
     );
-    const preferredCodexProfileId = currentCodexProfileId
-        || codexAccounts.bindings.find((binding) => binding.machineId === currentMachineId)?.profileId;
-    const suggestedCodexProfileId = codexAccounts.profiles.some((profile) => profile.id === preferredCodexProfileId)
-        ? preferredCodexProfileId
-        : codexAccounts.profiles[0]?.id;
-    const activeQuotaProfileId = selectedQuotaProfileId || suggestedCodexProfileId;
-    const selectedCodexProfile = codexAccounts.profiles.find((profile) => profile.id === activeQuotaProfileId);
-    const primaryCodexRateLimit = React.useMemo(
-        () => getCodexAccountQuotaSummary(selectedCodexProfile),
-        [selectedCodexProfile],
-    );
-    const codexQuotaObservedAt = selectedCodexProfile?.quota.observedAt
-        ? Date.parse(selectedCodexProfile.quota.observedAt)
-        : undefined;
     const hasApiUsage = usageData.length > 0;
 
+    // Lazy-trigger Codex activity log refresh only when viewing History & Stats.
     useEffect(() => {
-        if (selectedQuotaProfileId
-            && !codexAccounts.profiles.some((profile) => profile.id === selectedQuotaProfileId)) {
-            setSelectedQuotaProfileId(null);
-        }
-    }, [codexAccounts.profiles, selectedQuotaProfileId]);
+        if (activeTab !== 'history' || !activityMachineId) return;
+        void apiSocket.machineRPC(
+            activityMachineId,
+            'refresh-codex-usage',
+            {},
+            { timeoutMs: CODEX_USAGE_REFRESH_RPC_TIMEOUT_MS },
+        ).catch(() => {});
+    }, [activeTab, activityMachineId]);
 
+    // Lazy-load server API usage only when History & Stats is active; key results by query to prevent stale flashes.
     useEffect(() => {
-        if (activityMachineId) {
-            void apiSocket.machineRPC(
-                activityMachineId,
-                'refresh-codex-usage',
-                {},
-                { timeoutMs: CODEX_USAGE_REFRESH_RPC_TIMEOUT_MS },
-            ).catch(() => {});
-        }
-    }, [activityMachineId]);
-    
-    useEffect(() => {
+        if (activeTab !== 'history') return;
         let cancelled = false;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const queryKey = `${period}::${sessionId ?? 'all'}`;
 
         const loadUsageData = async () => {
             const credentials = auth.credentials;
             if (!credentials) {
-                setError('Not authenticated');
+                setUsageResult({ queryKey, data: [], totals: emptyTotals, error: 'Not authenticated' });
                 setLoading(false);
                 return;
             }
 
             setLoading(true);
-            setError(null);
 
             try {
-                const response = await getUsageForPeriod(credentials, period, sessionId);
-                if (cancelled) {
-                    return;
-                }
-                setUsageData(response.usage || []);
-                setTotals(calculateTotals(response.usage || []));
+                const response = await getUsageForPeriod(
+                    credentials,
+                    period,
+                    sessionId,
+                    controller ? { signal: controller.signal } : undefined,
+                );
+                if (cancelled || controller?.signal.aborted) return;
+                const nextUsage = response.usage || [];
+                setUsageResult({ queryKey, data: nextUsage, totals: calculateTotals(nextUsage), error: null });
             } catch (err) {
-                if (cancelled) {
-                    return;
-                }
+                if (cancelled || controller?.signal.aborted) return;
                 console.error('Failed to load usage data:', err);
-                if (err instanceof HappyError) {
-                    setError(err.message);
-                } else {
-                    setError('Failed to load usage data');
-                }
+                const message = err instanceof HappyError ? err.message : 'Failed to load usage data';
+                setUsageResult({ queryKey, data: [], totals: emptyTotals, error: message });
             } finally {
                 if (!cancelled) {
                     setLoading(false);
@@ -373,140 +381,109 @@ export const UsagePanel: React.FC<{ sessionId?: string }> = ({ sessionId }) => {
         void loadUsageData();
         return () => {
             cancelled = true;
+            controller?.abort();
         };
-    }, [auth.credentials, period, sessionId]);
-    
+    }, [activeTab, auth.credentials, period, sessionId, reloadToken]);
+
     const formatTokens = (tokens: number): string => {
         if (tokens >= 1000000) {
             return `${(tokens / 1000000).toFixed(2)}M`;
-        } else if (tokens >= 1000) {
+        }
+        if (tokens >= 1000) {
             return `${(tokens / 1000).toFixed(1)}K`;
         }
         return tokens.toLocaleString();
     };
-    
-    const formatCost = (cost: number): string => {
-        return `$${cost.toFixed(4)}`;
-    };
-    
+
+    const formatCost = (cost: number): string => `$${cost.toFixed(4)}`;
+
     const periodLabels: Record<TimePeriod, string> = {
-        'today': t('usage.today'),
+        today: t('usage.today'),
         '7days': t('usage.last7Days'),
-        '30days': t('usage.last30Days')
+        '30days': t('usage.last30Days'),
     };
-    
-    // Get top models by usage
+
     const topModels = Object.entries(totals.tokensByModel)
         .sort(([, a], [, b]) => b - a)
         .slice(0, 5);
-    
     const maxModelTokens = Math.max(...Object.values(totals.tokensByModel), 1);
-    
+
     return (
-        <ScrollView style={styles.container}>
-            <View style={styles.codexCard} accessibilityLiveRegion="polite">
-                <View style={styles.codexHeader}>
-                    <Text style={styles.codexTitle}>{t('machine.codexUsage')}</Text>
-                    {!!selectedCodexProfile && (
-                        <View style={styles.planBadge}>
-                            <Text style={styles.planBadgeText} numberOfLines={1}>
-                                {selectedCodexProfile.displayName}
-                            </Text>
-                        </View>
-                    )}
+        <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+            {/* Top view tabs: 实时额度 | 详情与历史 */}
+            <View style={styles.topTabsWrap}>
+                <View style={styles.topTabsTrack} accessibilityRole="tablist" accessibilityLabel={t('settings.usage')}>
+                    <Pressable
+                        accessibilityRole="tab"
+                        aria-selected={activeTab === 'overview'}
+                        onPress={() => setActiveTab('overview')}
+                        style={({ pressed }) => [
+                            styles.topTabButton,
+                            activeTab === 'overview' && styles.topTabButtonActive,
+                            pressed && styles.topTabButtonPressed,
+                        ]}
+                        testID="usage-panel-tab-overview"
+                    >
+                        <Text style={[styles.topTabText, activeTab === 'overview' && styles.topTabTextActive]}>
+                            {t('usage.liveQuotaTab')}
+                        </Text>
+                    </Pressable>
+                    <Pressable
+                        accessibilityRole="tab"
+                        aria-selected={activeTab === 'history'}
+                        onPress={() => setActiveTab('history')}
+                        style={({ pressed }) => [
+                            styles.topTabButton,
+                            activeTab === 'history' && styles.topTabButtonActive,
+                            pressed && styles.topTabButtonPressed,
+                        ]}
+                        testID="usage-panel-tab-history"
+                    >
+                        <Text style={[styles.topTabText, activeTab === 'history' && styles.topTabTextActive]}>
+                            {t('usage.historyTab')}
+                        </Text>
+                    </Pressable>
                 </View>
-                {codexAccounts.profiles.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={styles.codexAccountSelector} accessibilityRole="tablist">
-                        {codexAccounts.profiles.map((scope) => {
-                            const active = scope.id === activeQuotaProfileId;
-                            return (
-                                <Pressable
-                                    key={scope.id}
-                                    testID={`codex-usage-scope-${scope.id}`}
-                                    accessibilityRole="tab"
-                                    aria-selected={active}
-                                    onPress={() => setSelectedQuotaProfileId(scope.id)}
-                                    style={({ pressed }) => [
-                                        styles.codexAccountChip,
-                                        active && styles.codexAccountChipActive,
-                                        pressed && styles.codexAccountChipPressed,
-                                    ]}
-                                >
-                                    <Text style={[styles.codexAccountChipText, active && styles.codexAccountChipTextActive]}>{scope.displayName}</Text>
-                                </Pressable>
-                            );
-                        })}
-                    </View>
-                </ScrollView>}
-                {primaryCodexRateLimit ? (
-                    <>
-                        <View>
-                            <Text style={styles.quotaValue}>{`${primaryCodexRateLimit.remaining}%`}</Text>
-                            <Text style={styles.quotaLabel}>{t('machine.codexUsageRemaining')}</Text>
-                        </View>
-                        <View style={styles.progressTrack}>
-                            <View style={[styles.progressFill, { width: `${primaryCodexRateLimit.used}%` }]} />
-                        </View>
-                        <Text style={styles.quotaDetails}>
-                            {t('machine.codexUsageRateLimitWindow', primaryCodexRateLimit)}
-                        </Text>
-                        <Text style={styles.quotaReset}>
-                            {t('machine.codexUsageResetsAt', { time: primaryCodexRateLimit.resetAt })}
-                        </Text>
-                        {selectedCodexProfile?.quota.state === 'stale' && (
-                            <Text style={styles.quotaDetails}>{t('codexAccounts.quotaStale')}</Text>
-                        )}
-                        {typeof codexQuotaObservedAt === 'number' && (
-                            <Text style={styles.quotaScannedAt}>
-                                {`${t('machine.codexUsageScannedAt')}: ${new Date(codexQuotaObservedAt).toLocaleString()}`}
-                            </Text>
-                        )}
-                    </>
-                ) : (
-                    <Text style={styles.quotaDetails}>
-                        {selectedCodexProfile
-                            ? selectedCodexProfile.quota.state === 'reset'
-                                ? `${t('codexAccounts.quotaUnknown')} · ${t('codexAccounts.quotaWaiting')}`
-                                : t('codexAccounts.quotaUnknown')
-                            : t('codexAccounts.quotaUnknown')}
-                    </Text>
-                )}
             </View>
 
-            <CodexActivityHeatmap
-                key={activityMachineId || 'unknown-machine'}
-                snapshot={codexActivity}
-                language={currentLanguage}
-            />
-
-            {loading && !codexActivity && (
-                <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color={theme.colors.accent} />
-                </View>
-            )}
-
-            {!!error && (
-                <View style={styles.errorContainer}>
-                    <Ionicons name="alert-circle-outline" size={48} color={theme.colors.status.error} />
-                    <Text style={styles.errorText}>{error}</Text>
-                </View>
-            )}
-
-            {hasApiUsage && (
+            {activeTab === 'overview' ? (
+                <AgentUsageRosterView
+                    controller={agentUsage}
+                    variant="panel"
+                    selectedProvider={selectedProvider}
+                    onSelectProvider={setSelectedProvider}
+                    onOpenDetailsAndHistory={() => setActiveTab('history')}
+                    onManageAccounts={onNavigateManageAccounts}
+                />
+            ) : (
                 <>
+                    <CodexActivityHeatmap
+                        key={activityMachineId || 'unknown-machine'}
+                        snapshot={codexActivity}
+                        language={currentLanguage}
+                    />
+
+                    {/* Period selector always stays accessible on the History tab so users can switch from an empty 7d window to 30d. */}
                     <Text style={styles.sectionTitle}>{t('usage.apiUsage')}</Text>
+                    <Text style={styles.sectionSubtitle}>{t('usage.apiUsageScopeHint')}</Text>
                     <View
                         style={styles.periodSelector}
                         accessibilityRole="tablist"
-                        accessibilityLabel={t('settings.usage')}
+                        accessibilityLabel={t('usage.apiUsage')}
+                        testID="usage-period-selector"
                     >
                         {(['today', '7days', '30days'] as TimePeriod[]).map((p) => (
                             <Pressable
                                 key={p}
-                                style={[styles.periodButton, period === p && styles.periodButtonActive]}
+                                style={({ pressed }) => [
+                                    styles.periodButton,
+                                    period === p && styles.periodButtonActive,
+                                    pressed && period !== p && styles.periodButtonPressed,
+                                ]}
                                 onPress={() => setPeriod(p)}
                                 accessibilityRole="tab"
                                 aria-selected={period === p}
+                                testID={`usage-period-${p}`}
                             >
                                 <Text style={[styles.periodText, period === p && styles.periodTextActive]}>
                                     {periodLabels[p]}
@@ -514,75 +491,111 @@ export const UsagePanel: React.FC<{ sessionId?: string }> = ({ sessionId }) => {
                             </Pressable>
                         ))}
                     </View>
-                    <View style={styles.statsContainer}>
-                        <View style={styles.statRow}>
-                            <Text style={styles.statLabel}>{t('usage.totalTokens')}</Text>
-                            <Text style={styles.statValue}>{formatTokens(totals.totalTokens)}</Text>
+
+                    {isHistoryLoading ? (
+                        <View style={styles.loadingContainer}>
+                            <ActivityIndicator size="large" color={theme.colors.accent} />
                         </View>
-                        <View style={styles.statRow}>
-                            <Text style={styles.statLabel}>{t('usage.totalCost')}</Text>
-                            <Text style={styles.statValue}>{formatCost(totals.totalCost)}</Text>
+                    ) : null}
+
+                    {!!error ? (
+                        <View style={styles.errorContainer}>
+                            <Ionicons name="alert-circle-outline" size={32} color={theme.colors.status.error} />
+                            <Text style={styles.errorText}>{error}</Text>
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: isHistoryLoading }}
+                                disabled={isHistoryLoading}
+                                onPress={() => {
+                                    if (!isHistoryLoading) setReloadToken((value) => value + 1);
+                                }}
+                                style={({ pressed }) => [styles.retryButton, pressed && !isHistoryLoading && styles.retryButtonPressed]}
+                                testID="usage-history-retry"
+                            >
+                                <Text style={styles.retryButtonText}>{t('usage.retry')}</Text>
+                            </Pressable>
                         </View>
-                    </View>
+                    ) : null}
+
+                    {!isHistoryLoading && !error && hasApiUsage ? (
+                        <>
+                            <View style={styles.statsContainer}>
+                                <View style={styles.statRow}>
+                                    <Text style={styles.statLabel}>{t('usage.totalTokens')}</Text>
+                                    <Text style={styles.statValue}>{formatTokens(totals.totalTokens)}</Text>
+                                </View>
+                                <View style={styles.statRow}>
+                                    <Text style={styles.statLabel}>{t('usage.totalCost')}</Text>
+                                    <Text style={styles.statValue}>{formatCost(totals.totalCost)}</Text>
+                                </View>
+                            </View>
+
+                            <View style={styles.sectionCard}>
+                                <Text style={styles.cardTitle}>{t('usage.usageOverTime')}</Text>
+                                <View
+                                    style={styles.metricToggle}
+                                    accessibilityRole="tablist"
+                                    accessibilityLabel={t('usage.usageOverTime')}
+                                >
+                                    <Pressable
+                                        style={({ pressed }) => [
+                                            styles.metricButton,
+                                            chartMetric === 'tokens' && styles.metricButtonActive,
+                                            pressed && chartMetric !== 'tokens' && styles.metricButtonPressed,
+                                        ]}
+                                        onPress={() => setChartMetric('tokens')}
+                                        accessibilityRole="tab"
+                                        aria-selected={chartMetric === 'tokens'}
+                                    >
+                                        <Text style={[styles.metricText, chartMetric === 'tokens' && styles.metricTextActive]}>
+                                            {t('usage.tokens')}
+                                        </Text>
+                                    </Pressable>
+                                    <Pressable
+                                        style={({ pressed }) => [
+                                            styles.metricButton,
+                                            chartMetric === 'cost' && styles.metricButtonActive,
+                                            pressed && chartMetric !== 'cost' && styles.metricButtonPressed,
+                                        ]}
+                                        onPress={() => setChartMetric('cost')}
+                                        accessibilityRole="tab"
+                                        aria-selected={chartMetric === 'cost'}
+                                    >
+                                        <Text style={[styles.metricText, chartMetric === 'cost' && styles.metricTextActive]}>
+                                            {t('usage.cost')}
+                                        </Text>
+                                    </Pressable>
+                                </View>
+                                <UsageChart
+                                    data={usageData}
+                                    metric={chartMetric}
+                                    height={200}
+                                />
+                            </View>
+
+                            {topModels.length > 0 ? (
+                                <ItemGroup title={t('usage.byModel')}>
+                                    <View style={{ padding: 16 }}>
+                                        {topModels.map(([model, tokens]) => (
+                                            <UsageBar
+                                                key={model}
+                                                label={model}
+                                                value={tokens}
+                                                maxValue={maxModelTokens}
+                                                color={theme.colors.accent}
+                                            />
+                                        ))}
+                                    </View>
+                                </ItemGroup>
+                            ) : null}
+                        </>
+                    ) : !isHistoryLoading && !error ? (
+                        <View style={styles.emptyHistoryCard}>
+                            <Ionicons name="analytics-outline" size={26} color={theme.colors.textSecondary} />
+                            <Text style={styles.emptyHistoryText}>{t('usage.noData')}</Text>
+                        </View>
+                    ) : null}
                 </>
-            )}
-            
-            {/* Usage Chart */}
-            {hasApiUsage && (
-                <View style={styles.chartSection}>
-                    <Text style={styles.sectionTitle}>{t('usage.usageOverTime')}</Text>
-                    
-                    {/* Metric Toggle */}
-                    <View
-                        style={styles.metricToggle}
-                        accessibilityRole="tablist"
-                        accessibilityLabel={t('usage.usageOverTime')}
-                    >
-                        <Pressable
-                            style={[styles.metricButton, chartMetric === 'tokens' && styles.metricButtonActive]}
-                            onPress={() => setChartMetric('tokens')}
-                            accessibilityRole="tab"
-                            aria-selected={chartMetric === 'tokens'}
-                        >
-                            <Text style={[styles.metricText, chartMetric === 'tokens' && styles.metricTextActive]}>
-                                {t('usage.tokens')}
-                            </Text>
-                        </Pressable>
-                        <Pressable
-                            style={[styles.metricButton, chartMetric === 'cost' && styles.metricButtonActive]}
-                            onPress={() => setChartMetric('cost')}
-                            accessibilityRole="tab"
-                            aria-selected={chartMetric === 'cost'}
-                        >
-                            <Text style={[styles.metricText, chartMetric === 'cost' && styles.metricTextActive]}>
-                                {t('usage.cost')}
-                            </Text>
-                        </Pressable>
-                    </View>
-                    
-                    <UsageChart 
-                        data={usageData}
-                        metric={chartMetric}
-                        height={180}
-                    />
-                </View>
-            )}
-            
-            {/* Usage by Model */}
-            {hasApiUsage && topModels.length > 0 && (
-                <ItemGroup title={t('usage.byModel')}>
-                    <View style={{ padding: 16 }}>
-                        {topModels.map(([model, tokens]) => (
-                            <UsageBar
-                                key={model}
-                                label={model}
-                                value={tokens}
-                                maxValue={maxModelTokens}
-                                color={theme.colors.accent}
-                            />
-                        ))}
-                    </View>
-                </ItemGroup>
             )}
         </ScrollView>
     );

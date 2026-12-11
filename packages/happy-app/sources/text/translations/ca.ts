@@ -2587,6 +2587,7 @@ failedContinueTask: "Continua la tasca pendent",
     },
 
     usage: {
+        ...projectGoalsBase.usage,
         // Usage panel strings
         apiUsage: "Ús de l'API",
         today: 'Avui',

@@ -184,6 +184,14 @@ vi.mock('./SidebarHelpMenu', async () => {
         },
     };
 });
+vi.mock('./usage/SidebarUsageStrip', async () => {
+    const ReactModule = await import('react');
+    return {
+        SidebarUsageProvider: ({ children }: { children: React.ReactNode }) => ReactModule.createElement(ReactModule.Fragment, null, children),
+        SidebarUsageStrip: (props: any) => ReactModule.createElement('SidebarUsageStrip', props),
+    };
+});
+vi.mock('./usage/UsageDialog', () => ({ UsageDialog: () => null }));
 vi.mock('./plugins/PluginMarketplaceModal', () => ({ PluginMarketplaceModal: 'PluginMarketplaceModal' }));
 vi.mock('@/hooks/useAgentSpace', () => ({
     useAgentSpace: () => ({
@@ -914,5 +922,26 @@ describe('SidebarView Agent space exit', () => {
         }
     });
 
+    it('keeps the web usage popover non-modal without rendering a transparent dismiss backdrop', () => {
+        mocks.spaceAgent = null;
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <SidebarView desktopDensity desktopPrimaryNavigation desktopSecondaryVisible />,
+            );
+        });
 
+        const strip = renderer.root.findByType('SidebarUsageStrip');
+        act(() => strip.props.onOpenChange(true, 'trigger'));
+        expect(renderer.root.findByType('SidebarUsageStrip').props.open).toBe(true);
+        // Non-modal web usage popover MUST NOT mount the transparent dismiss layer that swallows outside clicks.
+        expect(renderer.root.findAllByProps({ testID: 'sidebar-footer-menu-dismiss-layer' })).toHaveLength(0);
+
+        // Handoff to UsageDialog closes popover and disables focus restore to trigger.
+        act(() => renderer.root.findByType('SidebarUsageStrip').props.onOpenUsageDialog({ initialTab: 'history' }));
+        expect(renderer.root.findByType('SidebarUsageStrip').props.open).toBe(false);
+        expect(renderer.root.findByType('SidebarUsageStrip').props.restoreFocusOnClose).toBe(false);
+
+        act(() => renderer.unmount());
+    });
 });

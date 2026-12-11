@@ -70,6 +70,9 @@ import { refreshCodexAccountQuota } from './codexQuotaProbe';
 import { EXPECT_MAGPIE_CONNECTION_ENV, readMagpieModelCatalog } from '@/codex/magpieModelCatalog';
 import { collectCodexUsageSnapshot, codexUsageSignature, mergeRecentCodexUsageSnapshot } from '@/codex/codexUsage';
 import { collectRetainedCodexAccountUsage, copyCodexSourceThread, getCodexSourceAccountProfileId } from '@/codex/codexAccountHistory';
+import { collectAgentUsagePatch, mergeAgentUsageBaselines, mergeAgentUsageSnapshots, mergeCodexProbeIntoAgentUsage, type AgentUsagePatch } from '@/usage/collectAgentUsage';
+import { buildCodexAccountWindowsFromUsage } from '@/usage/codexAgentUsage';
+import type { AgentUsageProviderId, AgentUsageSnapshot } from '@/usage/agentUsageTypes';
 import { retryPendingCodexProbeCredentials } from './codexQuotaProbeRecovery';
 import { retryPendingCodexSessionCredentials } from './codexSessionCredentialRecovery';
 import { AsyncLock } from '@/utils/lock';
@@ -1472,6 +1475,24 @@ export async function startDaemon(): Promise<void> {
     const codexUsageRefreshIntervalMs = parseInt(process.env.HAPPY_CODEX_USAGE_REFRESH_INTERVAL || '300000');
     const codexUsageSyncLock = new AsyncLock();
     const codexAccountHistoryRoot = join(configuration.happyHomeDir, 'codex-session-cache');
+    let lastAgentUsageScanAt = 0;
+    let lastImmediateAgentUsageScanAt = 0;
+    let lastAgentUsageSnapshot: AgentUsageSnapshot | null = null;
+    const agentUsageRefreshIntervalMs = parseInt(process.env.HAPPY_AGENT_USAGE_REFRESH_INTERVAL || '900000');
+    const AGENT_USAGE_STATE_ACK_TIMEOUT_MS = 10_000;
+    const inFlightByProviderMode = new Map<string, Promise<AgentUsagePatch>>();
+    let codexQuotaProbeQueue: Promise<unknown> = Promise.resolve();
+
+    const updateDaemonStateBounded = async (updater: (state: DaemonState | null) => DaemonState): Promise<boolean> => {
+      try {
+        await apiMachine.updateDaemonState(updater, { timeoutMs: AGENT_USAGE_STATE_ACK_TIMEOUT_MS });
+        return true;
+      } catch (error) {
+        logger.debug('[DAEMON RUN] Bounded daemonState update ended before ACK', error);
+        return false;
+      }
+    };
+
     const collectCodexAccountUsage = async (maxDays: number) => {
       await Promise.allSettled([...codexLaunches.values()].map((launch) => launch.retainUsageHistory()));
       return collectRetainedCodexAccountUsage(codexAccountHistoryRoot, { maxDays });
@@ -1498,16 +1519,37 @@ export async function startDaemon(): Promise<void> {
           if (!force && signature === lastCodexUsageSignature) {
             return;
           }
-          lastCodexUsageSignature = signature;
-          await apiMachine.updateDaemonState((state: DaemonState | null) => ({
-            ...(state || {}),
-            status: state?.status || 'running',
-            pid: process.pid,
-            httpPort: controlPort,
-            startedAt: state?.startedAt || Date.now(),
-            codexUsage,
-            codexAccountUsage,
-          }));
+          const acked = await updateDaemonStateBounded((state: DaemonState | null) => {
+            const codexAccountWindows = buildCodexAccountWindowsFromUsage(
+              codexAccountUsage,
+              undefined,
+              machineId,
+            );
+            const hasAccountWindows = Object.keys(codexAccountWindows).length > 0;
+            const baseline = mergeAgentUsageBaselines(state?.agentUsage, lastAgentUsageSnapshot);
+            const agentUsage = hasAccountWindows
+              ? mergeAgentUsageSnapshots(baseline, {
+                scannedAt: Math.max(now, ...Object.values(codexAccountWindows).map((entry) => entry.updatedAt)),
+                codexAccountWindows,
+              })
+              : baseline ?? undefined;
+            if (agentUsage) {
+              lastAgentUsageSnapshot = agentUsage;
+            }
+            return {
+              ...(state || {}),
+              status: state?.status || 'running',
+              pid: process.pid,
+              httpPort: controlPort,
+              startedAt: state?.startedAt || Date.now(),
+              codexUsage,
+              codexAccountUsage,
+              ...(agentUsage ? { agentUsage } : {}),
+            };
+          });
+          if (acked) {
+            lastCodexUsageSignature = signature;
+          }
         } catch (error) {
           logger.debug('[DAEMON RUN] Failed to sync Codex usage snapshot', error);
         }
@@ -1518,24 +1560,38 @@ export async function startDaemon(): Promise<void> {
         return;
       }
 
-      lastImmediateCodexUsageScanAt = now;
-      lastCodexUsageScanAt = now;
       const recentCodexAccountUsage = await collectCodexAccountUsage(1);
       const recentCodexUsage = await collectCodexUsageSnapshot({
         maxDays: 1,
         additionalCodexHomes: recentCodexAccountUsage.map((entry) => entry.usage.codexHome),
       });
-      await apiMachine.updateDaemonState((state: DaemonState | null) => {
+      let pendingSignature: string | null = null;
+      const acked = await updateDaemonStateBounded((state: DaemonState | null) => {
         const codexUsage = mergeRecentCodexUsageSnapshot(state?.codexUsage, recentCodexUsage);
         const previousByProfile = new Map((state?.codexAccountUsage || []).map((entry) => [entry.profileId, entry.usage]));
         const codexAccountUsage = recentCodexAccountUsage.map((entry) => ({
           profileId: entry.profileId,
           usage: mergeRecentCodexUsageSnapshot(previousByProfile.get(entry.profileId), entry.usage),
         }));
-        lastCodexUsageSignature = JSON.stringify([
+        pendingSignature = JSON.stringify([
           codexUsageSignature(codexUsage),
           codexAccountUsage.map((entry) => [entry.profileId, codexUsageSignature(entry.usage)]),
         ]);
+        const codexAccountWindows = buildCodexAccountWindowsFromUsage(
+          codexAccountUsage,
+          undefined,
+          machineId,
+        );
+        const baseline = mergeAgentUsageBaselines(state?.agentUsage, lastAgentUsageSnapshot);
+        const agentUsage = Object.keys(codexAccountWindows).length > 0
+          ? mergeAgentUsageSnapshots(baseline, {
+            scannedAt: Math.max(now, ...Object.values(codexAccountWindows).map((entry) => entry.updatedAt)),
+            codexAccountWindows,
+          })
+          : baseline ?? undefined;
+        if (agentUsage) {
+          lastAgentUsageSnapshot = agentUsage;
+        }
         return {
           ...(state || {}),
           status: state?.status || 'running',
@@ -1544,10 +1600,330 @@ export async function startDaemon(): Promise<void> {
           startedAt: state?.startedAt || Date.now(),
           codexUsage,
           codexAccountUsage,
+          ...(agentUsage ? { agentUsage } : {}),
         };
       });
+      if (!acked) {
+        throw new Error('Failed to persist Codex usage snapshot');
+      }
+      lastImmediateCodexUsageScanAt = now;
+      lastCodexUsageScanAt = now;
+      if (pendingSignature) {
+        lastCodexUsageSignature = pendingSignature;
+      }
     });
-    const refreshBoundCodexAccountQuota = async (grant: string) => refreshCodexAccountQuota(api, machineId, grant);
+
+    const syncAgentUsage = async (
+      options: {
+        force?: boolean;
+        providers?: AgentUsageProviderId[];
+        probeLocalCodex?: boolean;
+        allowClaudeKeychain?: boolean;
+        awaitPersist?: boolean;
+      } = {},
+    ): Promise<AgentUsageSnapshot | null> => {
+      const now = Date.now();
+      const isTargeted = Boolean(options.providers && options.providers.length > 0);
+      if (!options.force && !isTargeted && now - lastAgentUsageScanAt < agentUsageRefreshIntervalMs) {
+        return mergeAgentUsageBaselines(machine.daemonState?.agentUsage, lastAgentUsageSnapshot);
+      }
+      if (!apiMachine.isConnected()) {
+        return mergeAgentUsageBaselines(machine.daemonState?.agentUsage, lastAgentUsageSnapshot);
+      }
+      if (!isTargeted) {
+        lastAgentUsageScanAt = now;
+      }
+
+      const requestedProviders: AgentUsageProviderId[] = isTargeted
+        ? [...new Set(options.providers!)]
+        : ['codex', 'antigravity', 'claude'];
+
+      try {
+        // Coalesce concurrent requests per (provider, execution mode) so overlapping manual refreshes
+        // share one probe, while an interactive manual refresh NEVER coalesces onto a background scan
+        // that skips local Codex probing or Claude Keychain reads.
+        // Commit each provider's patch into `lastAgentUsageSnapshot` BEFORE deleting its dedup entry
+        // so a fast Claude 429 cooldown is immediately visible to concurrent callers even while
+        // another slow provider (e.g. cold-start Antigravity) is still running.
+        const INTERACTIVE_RPC_WAIT_BUDGET_MS = 24_000;
+        const providerPromises = requestedProviders.map((providerId) => {
+          const probeLocal = providerId === 'codex' && options.probeLocalCodex === true;
+          const allowKeychain = providerId === 'claude' && options.allowClaudeKeychain === true;
+          const dedupKey = `${providerId}:${probeLocal ? 'probe' : 'bg'}:${allowKeychain ? 'kc' : 'nokc'}`;
+          const existing = inFlightByProviderMode.get(dedupKey);
+          if (existing) {
+            return { providerId, promise: existing };
+          }
+          const currentState = machine.daemonState;
+          const p = collectAgentUsagePatch({
+            previous: mergeAgentUsageBaselines(currentState?.agentUsage, lastAgentUsageSnapshot),
+            providers: [providerId],
+            codexAccountUsage: providerId === 'codex' ? currentState?.codexAccountUsage : undefined,
+            probeLocalCodex: probeLocal,
+            allowClaudeKeychain: allowKeychain,
+            machineId,
+          }).then((patch) => {
+            lastAgentUsageSnapshot = mergeAgentUsageSnapshots(
+              mergeAgentUsageBaselines(machine.daemonState?.agentUsage, lastAgentUsageSnapshot),
+              patch,
+            );
+            return patch;
+          }).finally(() => {
+            inFlightByProviderMode.delete(dedupKey);
+          });
+          inFlightByProviderMode.set(dedupKey, p);
+          return { providerId, promise: p };
+        });
+
+        let providerPatches: AgentUsagePatch[];
+        if (options.awaitPersist === false) {
+          // Enforce a hard per-RPC wait budget below the server's 30s RPC relay timeout so one
+          // slow provider never blocks returning already-completed providers in Refresh All.
+          let budgetTimer: ReturnType<typeof setTimeout> | null = null;
+          const budgetExpired = new Promise<'timeout'>((resolve) => {
+            budgetTimer = setTimeout(() => resolve('timeout'), INTERACTIVE_RPC_WAIT_BUDGET_MS);
+            budgetTimer.unref?.();
+          });
+          const settledByProvider = new Map<AgentUsageProviderId, AgentUsagePatch>();
+          const tracked = providerPromises.map(({ providerId, promise }) => promise.then((patch) => {
+            settledByProvider.set(providerId, patch);
+          }));
+          const raceOutcome = await Promise.race([
+            Promise.all(tracked).then(() => 'done' as const),
+            budgetExpired,
+          ]);
+          if (budgetTimer) clearTimeout(budgetTimer);
+          const timedOutAt = Date.now();
+          providerPatches = requestedProviders.map((providerId) => {
+            const done = settledByProvider.get(providerId);
+            if (done) return done;
+            // Report timeout for still-pending provider in this RPC reply without clobbering
+            // `lastAgentUsageSnapshot` (when the slow probe finishes, it persists normally).
+            const existingSnap = mergeAgentUsageBaselines(
+              machine.daemonState?.agentUsage,
+              lastAgentUsageSnapshot,
+            )?.providers[providerId];
+            if (existingSnap && existingSnap.status === 'ok' && existingSnap.windows.length > 0) {
+              return {
+                scannedAt: timedOutAt,
+                providers: {
+                  [providerId]: {
+                    ...existingSnap,
+                    checkedAt: timedOutAt,
+                    stale: true,
+                    errorCode: 'timeout' as const,
+                  },
+                },
+              };
+            }
+            return {
+              scannedAt: timedOutAt,
+              providers: {
+                [providerId]: {
+                  provider: providerId,
+                  status: 'error' as const,
+                  updatedAt: timedOutAt,
+                  checkedAt: timedOutAt,
+                  windows: [],
+                  errorCode: 'timeout' as const,
+                },
+              },
+            };
+          });
+          if (raceOutcome === 'timeout') {
+            // Persist already-completed providers now, and persist again once slow probes settle.
+            const persistLatest = () => updateDaemonStateBounded((state: DaemonState | null) => {
+              const next = mergeAgentUsageBaselines(state?.agentUsage, lastAgentUsageSnapshot);
+              return {
+                ...(state || {}),
+                status: state?.status || 'running',
+                pid: process.pid,
+                httpPort: controlPort,
+                startedAt: state?.startedAt || Date.now(),
+                ...(next ? { agentUsage: next } : {}),
+              };
+            });
+            void persistLatest();
+            // Persist each slow provider independently as soon as it finishes so a wedged peer
+            // never blocks persisting another provider's late completion.
+            for (const { providerId, promise } of providerPromises) {
+              if (!settledByProvider.has(providerId)) {
+                void promise.then(() => persistLatest(), () => undefined);
+              }
+            }
+            let partialResult: AgentUsageSnapshot | null = mergeAgentUsageBaselines(
+              machine.daemonState?.agentUsage,
+              lastAgentUsageSnapshot,
+            );
+            for (const patch of providerPatches) {
+              partialResult = mergeAgentUsageSnapshots(partialResult, patch);
+            }
+            return partialResult;
+          }
+        } else {
+          providerPatches = await Promise.all(providerPromises.map((entry) => entry.promise));
+        }
+
+        let localMerged: AgentUsageSnapshot | null = mergeAgentUsageBaselines(
+          machine.daemonState?.agentUsage,
+          lastAgentUsageSnapshot,
+        );
+        for (const patch of providerPatches) {
+          localMerged = mergeAgentUsageSnapshots(localMerged, patch);
+        }
+        if (localMerged) {
+          lastAgentUsageSnapshot = localMerged;
+        }
+
+        let mergedResult: AgentUsageSnapshot | null = localMerged;
+        const persistPromise = updateDaemonStateBounded((state: DaemonState | null) => {
+          let next: AgentUsageSnapshot | null = mergeAgentUsageBaselines(state?.agentUsage, lastAgentUsageSnapshot);
+          for (const patch of providerPatches) {
+            next = mergeAgentUsageSnapshots(next, patch);
+          }
+          if (next) {
+            mergedResult = next;
+            lastAgentUsageSnapshot = next;
+          }
+          return {
+            ...(state || {}),
+            status: state?.status || 'running',
+            pid: process.pid,
+            httpPort: controlPort,
+            startedAt: state?.startedAt || Date.now(),
+            ...(next ? { agentUsage: next } : {}),
+          };
+        });
+        // Interactive RPC callers already receive `mergedResult` directly in the RPC payload;
+        // persist to `daemonState` asynchronously so a slow/lost ACK never pushes a valid probe
+        // past the server's 30s RPC relay timeout.
+        if (options.awaitPersist !== false) {
+          await persistPromise;
+        } else {
+          void persistPromise;
+        }
+        return mergedResult;
+      } catch (error) {
+        logger.debug('[DAEMON RUN] Failed to sync multi-agent usage snapshot', error);
+        throw error;
+      }
+    };
+
+    const refreshAgentUsage = async (
+      params?: { providers?: AgentUsageProviderId[]; force?: boolean },
+    ): Promise<{ type: 'success'; agentUsage: AgentUsageSnapshot } | { type: 'error'; error: string }> => {
+      const now = Date.now();
+      const targeted = Boolean(params?.providers && params.providers.length > 0);
+      if (!targeted && now - lastImmediateAgentUsageScanAt < 5000 && (machine.daemonState?.agentUsage || lastAgentUsageSnapshot)) {
+        const cached = mergeAgentUsageBaselines(machine.daemonState?.agentUsage, lastAgentUsageSnapshot);
+        if (cached) {
+          return { type: 'success', agentUsage: cached };
+        }
+      }
+      if (!targeted) {
+        lastImmediateAgentUsageScanAt = now;
+      }
+      try {
+        const snapshot = await syncAgentUsage({
+          force: true,
+          providers: params?.providers,
+          probeLocalCodex: !targeted || params?.providers?.includes('codex'),
+          allowClaudeKeychain: true,
+          awaitPersist: false,
+        });
+        if (!snapshot) {
+          return { type: 'error', error: 'Agent usage refresh returned no snapshot' };
+        }
+        return { type: 'success', agentUsage: snapshot };
+      } catch (error) {
+        return {
+          type: 'error',
+          error: error instanceof Error ? error.message : 'Agent usage refresh failed',
+        };
+      }
+    };
+
+    const CODEX_PROBE_QUEUE_WAIT_BUDGET_MS = 8_000;
+    const CODEX_PROBE_END_TO_END_BUDGET_MS = 50_000;
+    let codexQuotaProbeInFlight = false;
+    let codexQuotaProbeShuttingDown = false;
+    const refreshBoundCodexAccountQuota = async (grant: string) => {
+      if (codexQuotaProbeShuttingDown) {
+        return {
+          type: 'error' as const,
+          errorMessage: 'Daemon is shutting down; please retry after reconnect.',
+        };
+      }
+      // Serialize managed Codex quota probes on this daemon with a hard queue-wait deadline
+      // and a single end-to-end budget (50s) well inside the 55s server relay and 60s grant TTL.
+      const rpcDeadlineMs = Date.now() + CODEX_PROBE_END_TO_END_BUDGET_MS;
+      const waitDeadline = Date.now() + CODEX_PROBE_QUEUE_WAIT_BUDGET_MS;
+      while (codexQuotaProbeInFlight) {
+        if (codexQuotaProbeShuttingDown) {
+          return {
+            type: 'error' as const,
+            errorMessage: 'Daemon is shutting down; please retry after reconnect.',
+          };
+        }
+        const remaining = waitDeadline - Date.now();
+        if (remaining <= 0) {
+          return {
+            type: 'error' as const,
+            errorMessage: 'Another Codex quota refresh is already in progress on this device. Please try again in a moment.',
+          };
+        }
+        let queueTimer: ReturnType<typeof setTimeout> | null = null;
+        await Promise.race([
+          codexQuotaProbeQueue.catch(() => undefined),
+          new Promise<void>((resolve) => {
+            queueTimer = setTimeout(resolve, remaining);
+            queueTimer.unref?.();
+          }),
+        ]);
+        if (queueTimer) clearTimeout(queueTimer);
+      }
+      if (codexQuotaProbeShuttingDown) {
+        return {
+          type: 'error' as const,
+          errorMessage: 'Daemon is shutting down; please retry after reconnect.',
+        };
+      }
+      codexQuotaProbeInFlight = true;
+      const run = refreshCodexAccountQuota(
+        api,
+        machineId,
+        grant,
+        ({ profileId, limits, observedAt, accepted }) => {
+          // Decoupled from probe finalization: publish atomically with a hard ACK timeout.
+          lastAgentUsageSnapshot = mergeCodexProbeIntoAgentUsage(
+            mergeAgentUsageBaselines(machine.daemonState?.agentUsage, lastAgentUsageSnapshot),
+            { profileId, limits, observedAt, accepted, machineId },
+          );
+          void updateDaemonStateBounded((state: DaemonState | null) => {
+            const merged = mergeCodexProbeIntoAgentUsage(
+              mergeAgentUsageBaselines(state?.agentUsage, lastAgentUsageSnapshot),
+              { profileId, limits, observedAt, accepted, machineId },
+            );
+            lastAgentUsageSnapshot = merged;
+            return {
+              ...(state || {}),
+              status: state?.status || 'running',
+              pid: process.pid,
+              httpPort: controlPort,
+              startedAt: state?.startedAt || Date.now(),
+              agentUsage: merged,
+            };
+          }).catch((error) => {
+            logger.debug('[DAEMON RUN] Failed to publish Codex probe windows to daemonState', error);
+          });
+        },
+        { deadlineMs: rpcDeadlineMs },
+      ).finally(() => {
+        codexQuotaProbeInFlight = false;
+      });
+      codexQuotaProbeQueue = run.catch(() => undefined);
+      return run;
+    };
 
     const continueWithAgent = createCrossAgentContinuation({
       root: join(configuration.happyHomeDir, 'cross-agent-continuations', machineId),
@@ -1916,6 +2292,7 @@ export async function startDaemon(): Promise<void> {
       requestShutdown: () => requestShutdown('happy-app'),
       refreshCodexUsage,
       refreshCodexAccountQuota: refreshBoundCodexAccountQuota,
+      refreshAgentUsage,
       projectGoals: createProjectGoalRuntime({
         serverUrl: configuration.serverUrl, token: credentials.token, machineId,
         legacyKey: credentials.encryption.type === 'legacy' ? credentials.encryption.secret : undefined,
@@ -1947,9 +2324,15 @@ export async function startDaemon(): Promise<void> {
     const initialCodexUsageTimer = setTimeout(() => {
       void retryPendingCodexProbeCredentials(api, machineId);
       void retryPendingCodexSessionCredentials(api, machineId);
-      syncCodexUsage(true).catch((error) => {
-        logger.debug('[DAEMON RUN] Initial Codex usage sync failed', error);
-      });
+      syncCodexUsage(true)
+        .catch((error) => {
+          logger.debug('[DAEMON RUN] Initial Codex usage sync failed', error);
+        })
+        .finally(() => {
+          void syncAgentUsage({ force: true }).catch((error) => {
+            logger.debug('[DAEMON RUN] Initial multi-agent usage sync failed', error);
+          });
+        });
     }, 5000);
 
     // Every 60 seconds:
@@ -1964,6 +2347,7 @@ export async function startDaemon(): Promise<void> {
         return;
       }
       heartbeatRunning = true;
+      try {
       void retryPendingCodexProbeCredentials(api, machineId);
       void retryPendingCodexSessionCredentials(api, machineId);
 
@@ -2064,14 +2448,18 @@ export async function startDaemon(): Promise<void> {
       }
 
       await syncCodexUsage(false);
+      void syncAgentUsage({ force: false }).catch((error) => {
+        logger.debug('[DAEMON RUN] Background multi-agent usage heartbeat failed', error);
+      });
 
       // Stopped tmux sessions may already be absent from the regular tracking map.
       for (const pid of codexLaunches.keys()) {
         try { process.kill(pid, 0); }
         catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') onChildExited(pid); }
       }
-
-      heartbeatRunning = false;
+      } finally {
+        heartbeatRunning = false;
+      }
     }, heartbeatIntervalMs); // Every 60 seconds in production
 
     // Setup signal handlers
@@ -2086,16 +2474,36 @@ export async function startDaemon(): Promise<void> {
         logger.debug('[DAEMON RUN] Health check interval cleared');
       }
       clearTimeout(initialCodexUsageTimer);
+      codexQuotaProbeShuttingDown = true;
       await Promise.allSettled(Array.from(codexLaunches.values(), launch => launch.sync()));
+      const probeDrainDeadline = Date.now() + 5_000;
+      while (codexQuotaProbeInFlight) {
+        const remaining = probeDrainDeadline - Date.now();
+        if (remaining <= 0) break;
+        let drainTimer: ReturnType<typeof setTimeout> | null = null;
+        await Promise.race([
+          codexQuotaProbeQueue.catch(() => undefined),
+          new Promise<void>((resolve) => {
+            drainTimer = setTimeout(resolve, remaining);
+            drainTimer.unref?.();
+          }),
+        ]);
+        if (drainTimer) clearTimeout(drainTimer);
+      }
       await drainCodexFinalizers();
 
-      // Update daemon state before shutting down
-      await apiMachine.updateDaemonState((state: DaemonState | null) => ({
-        ...state,
-        status: 'shutting-down',
-        shutdownRequestedAt: Date.now(),
-        shutdownSource: source
-      }));
+      // Update daemon state before shutting down (bounded so lost/rejected ACK never blocks exit).
+      await apiMachine.updateDaemonState(
+        (state: DaemonState | null) => ({
+          ...state,
+          status: 'shutting-down',
+          shutdownRequestedAt: Date.now(),
+          shutdownSource: source,
+        }),
+        { timeoutMs: 3_000 },
+      ).catch((error) => {
+        logger.debug('[DAEMON RUN] Shutdown daemonState update did not complete before exit', error);
+      });
 
       // Give time for metadata update to send
       await new Promise(resolve => setTimeout(resolve, 100));

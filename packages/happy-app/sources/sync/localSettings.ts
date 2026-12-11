@@ -114,6 +114,8 @@ export const LocalSettingsSchema = z.object({
     healthSleepStructureView: z.enum(['bar', 'donut']).describe('健康打卡睡眠结构可视化：堆叠条/甜甜圈'),
     healthSleepTrendMetric: z.enum(['duration', 'score']).describe('健康打卡本周趋势指标：时长/评分'),
     healthActiveDomain: z.enum(['sleep', 'exercise', 'diet']).describe('健康打卡面板当前域：睡眠/运动/饮食'),
+    usagePercentageDisplay: z.enum(['used', 'remaining']).catch('used').describe('Agent quota display mode: used vs remaining percentage'),
+    usageRosterMode: z.enum(['detailed', 'compact']).catch('compact').describe('Agent usage roster layout: detailed vs compact'),
 });
 
 //
@@ -171,6 +173,8 @@ export const localSettingsDefaults: LocalSettings = {
     healthSleepStructureView: 'bar',
     healthSleepTrendMetric: 'duration',
     healthActiveDomain: 'sleep',
+    usagePercentageDisplay: 'used',
+    usageRosterMode: 'compact',
 };
 Object.freeze(localSettingsDefaults);
 

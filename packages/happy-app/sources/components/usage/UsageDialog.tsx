@@ -3,7 +3,8 @@ import { Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'rea
 import { StyleSheet } from 'react-native-unistyles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '@/text';
-import { UsagePanel } from './UsagePanel';
+import { UsagePanel, type UsagePanelTab } from './UsagePanel';
+import type { AgentUsageProviderId } from './agentUsageModel';
 
 const VIEWPORT_GUTTER = 12;
 const DESKTOP_WIDTH = 1100;
@@ -30,7 +31,10 @@ export function getUsageDialogLayout(viewport: { height: number; width: number }
 }
 
 export const UsageDialog = React.memo(function UsageDialog(props: {
+    initialProvider?: AgentUsageProviderId | null;
+    initialTab?: UsagePanelTab;
     onClose: () => void;
+    onNavigateManageAccounts?: () => void;
     open: boolean;
     returnFocusRef?: React.RefObject<{ focus?: () => void } | null>;
 }) {
@@ -144,7 +148,14 @@ export const UsageDialog = React.memo(function UsageDialog(props: {
                         </Pressable>
                     </View>
                     <View style={styles.body} testID="sidebar-account-usage-dialog-content">
-                        <UsagePanel />
+                        <UsagePanel
+                            initialTab={props.initialTab}
+                            initialProvider={props.initialProvider}
+                            onNavigateManageAccounts={props.onNavigateManageAccounts ? () => {
+                                props.onClose();
+                                props.onNavigateManageAccounts?.();
+                            } : undefined}
+                        />
                     </View>
                 </View>
             </View>

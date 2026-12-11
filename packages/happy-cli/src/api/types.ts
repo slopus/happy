@@ -4,6 +4,7 @@ import type { PortableContextDescriptor, PortableContextBoundary, PortableContex
 import { z } from 'zod'
 import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
 import { UsageSchema } from '@/claude/types'
+import { AgentUsageSnapshotSchema } from '@/usage/agentUsageTypes'
 import type { SandboxConfig } from '@/persistence'
 
 export {
@@ -251,6 +252,7 @@ export const DaemonStateSchema = z.object({
   goalProjectCanvasChange: z.object({ token: z.string().min(1), change: GoalProjectCanvasChangeNoticeSchema }).strict().optional(),
   codexUsage: CodexUsageSnapshotSchema.optional(),
   codexAccountUsage: z.array(CodexAccountUsageSnapshotSchema).optional(),
+  agentUsage: AgentUsageSnapshotSchema.optional(),
   tailscaleDirect: TailscaleDirectDaemonSnapshotSchema.optional(),
 })
 

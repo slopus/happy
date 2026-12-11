@@ -304,13 +304,21 @@ export class ApiClient {
     return this.pushClient;
   }
 
-  private async codexAccountRequest<T>(method: 'POST' | 'PUT', path: string, data: unknown): Promise<T> {
+  private async codexAccountRequest<T>(
+    method: 'POST' | 'PUT',
+    path: string,
+    data: unknown,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<T> {
     const serverUrl = codexAccountServerUrl(configuration.serverUrl);
+    const timeout = options?.timeoutMs !== undefined
+      ? Math.max(1, Math.min(10_000, options.timeoutMs))
+      : 10_000;
     try {
       const response = await axios.request<T>({
         method, url: `${serverUrl}/v1/${path}`, data,
         headers: { Authorization: `Bearer ${this.credential.token}`, 'Content-Type': 'application/json' },
-        timeout: 10_000, maxRedirects: 0, maxBodyLength: 70 * 1024, maxContentLength: 70 * 1024,
+        timeout, signal: options?.signal, maxRedirects: 0, maxBodyLength: 70 * 1024, maxContentLength: 70 * 1024,
       });
       return response.data;
     } catch (error) {
@@ -329,8 +337,11 @@ export class ApiClient {
   createCodexSessionGrant(request: { machineId: string; sourceSessionId?: string }): Promise<{ grant: string }> {
     return this.codexAccountRequest('POST', 'codex-session-grants', request);
   }
-  redeemCodexSessionGrant(request: { machineId: string; grant: string }): Promise<CodexGrantRedemption> {
-    return this.codexAccountRequest('POST', 'codex-session-grants/redeem', request);
+  redeemCodexSessionGrant(
+    request: { machineId: string; grant: string },
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<CodexGrantRedemption> {
+    return this.codexAccountRequest('POST', 'codex-session-grants/redeem', request, options);
   }
   attachCodexSession(launchId: string, request: { machineId: string; sourceSessionId: string }): Promise<{ success: true }> {
     return this.codexAccountRequest('POST', `codex-session-grants/${encodeURIComponent(launchId)}/session`, request);
@@ -338,17 +349,33 @@ export class ApiClient {
   readCodexSessionCredential(launchId: string, request: { machineId: string; sourceSessionId: string; knownVersion: number }): Promise<import('./codexAccountTypes').CodexSessionCredential> {
     return this.codexAccountRequest('POST', `codex-session-grants/${encodeURIComponent(launchId)}/credential`, request);
   }
-  updateCodexAccountCredential(profileId: string, request: CodexLaunchAttribution & { expectedVersion: number; auth: CodexAccountAuth }): Promise<{ profile: CodexAccountProfile }> {
-    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/credential`, request);
+  updateCodexAccountCredential(
+    profileId: string,
+    request: CodexLaunchAttribution & { expectedVersion: number; auth: CodexAccountAuth },
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ profile: CodexAccountProfile }> {
+    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/credential`, request, options);
   }
-  reportCodexAccountQuota(profileId: string, request: CodexQuotaReport): Promise<{ accepted: boolean }> {
-    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/quota-snapshot`, request);
+  reportCodexAccountQuota(
+    profileId: string,
+    request: CodexQuotaReport,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ accepted: boolean }> {
+    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/quota-snapshot`, request, options);
   }
-  reportCodexAccountQuotaProbe(profileId: string, request: CodexQuotaProbeReport): Promise<{ accepted: boolean }> {
-    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/quota-probe`, request);
+  reportCodexAccountQuotaProbe(
+    profileId: string,
+    request: CodexQuotaProbeReport,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ accepted: boolean }> {
+    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/quota-probe`, request, options);
   }
-  reportCodexAccountStatus(profileId: string, request: CodexLaunchAttribution & { credentialVersion: number; status: 'needs-refresh' | 'invalid' }): Promise<{ profile: CodexAccountProfile }> {
-    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/status`, request);
+  reportCodexAccountStatus(
+    profileId: string,
+    request: CodexLaunchAttribution & { credentialVersion: number; status: 'needs-refresh' | 'invalid' },
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ): Promise<{ profile: CodexAccountProfile }> {
+    return this.codexAccountRequest('PUT', `codex-accounts/${encodeURIComponent(profileId)}/status`, request, options);
   }
 
   /**

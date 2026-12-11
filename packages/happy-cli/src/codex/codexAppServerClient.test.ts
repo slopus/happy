@@ -32,6 +32,19 @@ const {
 }));
 
 vi.mock('node:child_process', () => ({
+    execFile: (command: string, args: string[], optionsOrCb: any, maybeCb?: any) => {
+        const cb = typeof optionsOrCb === 'function' ? optionsOrCb : maybeCb;
+        const opts = typeof optionsOrCb === 'function' ? undefined : optionsOrCb;
+        queueMicrotask(() => {
+            try {
+                const stdout = mockExecFileSync(command, args, opts);
+                cb?.(null, stdout ?? '', '');
+            } catch (error) {
+                cb?.(error, '', '');
+            }
+        });
+        return { kill: vi.fn() };
+    },
     execFileSync: mockExecFileSync,
     spawn: mockSpawn,
 }));
@@ -3993,6 +4006,88 @@ describe('CodexAppServerClient sandbox integration', () => {
         ]));
 
         await client.disconnect();
+    });
+
+    it('waits in disconnect({ waitForExit: true }) for a child signaled during a failed connect()', async () => {
+        const proc = createMockProcess({
+            pid: 9991,
+            onRequest: (msg, stdout) => {
+                if (msg.method === 'initialize' && msg.id != null) {
+                    setTimeout(() => pushJsonLine(stdout, { id: msg.id, error: { code: -32000, message: 'boom' } }), 0);
+                }
+            },
+        });
+        // Keep child alive after SIGTERM until we explicitly emit 'exit'.
+        (proc as any).exitCode = null;
+        (proc as any).signalCode = null;
+        proc.kill = vi.fn(() => true) as any;
+        mockSpawn.mockImplementation(() => proc);
+
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient();
+        await expect(client.connect()).rejects.toThrow(/boom/);
+
+        let disconnectSettled = false;
+        const waitPromise = client.disconnect({ waitForExit: true }).then(() => {
+            disconnectSettled = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        expect(disconnectSettled).toBe(false);
+
+        (proc as any).exitCode = 0;
+        proc.emit('exit', 0, null);
+        await waitPromise;
+        expect(disconnectSettled).toBe(true);
+    });
+
+    it('forwards custom processEnv PATH into the async codex --version pre-check', async () => {
+        const proc = createMockProcess();
+        mockSpawn.mockImplementation(() => proc);
+        mockExecFileSync.mockClear();
+
+        const customEnv = {
+            ...process.env,
+            PATH: `/Users/tester/.local/bin:${process.env.PATH ?? '/usr/bin'}`,
+        };
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, customEnv);
+        try {
+            await client.connect();
+            expect(mockExecFileSync).toHaveBeenCalledWith(
+                'codex',
+                ['--version'],
+                expect.objectContaining({
+                    env: expect.objectContaining({
+                        PATH: customEnv.PATH,
+                    }),
+                }),
+            );
+        } finally {
+            await client.disconnect();
+        }
+    });
+
+    it('never spawns codex app-server when connect() is aborted or disconnected while --version is still pending', async () => {
+        mockSpawn.mockClear();
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+
+        // Case 1: external AbortSignal fires (as on readRateLimits timeout) before --version settles.
+        const client1 = new CodexAppServerClient();
+        const controller = new AbortController();
+        const connect1 = client1.connect({ signal: controller.signal });
+        controller.abort();
+        await expect(client1.disconnect({ waitForExit: true })).resolves.toBeUndefined();
+        await expect(connect1).rejects.toThrow(/aborted/i);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(mockSpawn).not.toHaveBeenCalled();
+
+        // Case 2: disconnect({ waitForExit: true }) called directly while --version is pending.
+        const client2 = new CodexAppServerClient();
+        const connect2 = client2.connect();
+        await expect(client2.disconnect({ waitForExit: true })).resolves.toBeUndefined();
+        await expect(connect2).rejects.toThrow(/aborted/i);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(mockSpawn).not.toHaveBeenCalled();
     });
 });
 

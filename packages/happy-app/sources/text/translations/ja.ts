@@ -2589,6 +2589,7 @@ failedContinueTask: "未完了の作業を続ける",
     },
 
     usage: {
+        ...projectGoalsBase.usage,
         // Usage panel strings
         apiUsage: 'API 使用量',
         today: '今日',
