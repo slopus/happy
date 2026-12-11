@@ -2495,6 +2495,18 @@ pages across and is dragged away up or down. A recording plays in its page
 (`VideoPage`). The position reads "N of M" for TalkBack only, as iOS has it
 for VoiceOver (`message.mediaPosition` in happy-app's catalogs).
 
+A picture, recording or file can be had as a file (`MediaExporter`, iOS's
+`MediaExport`; `MediaExportAction.offered` decides what each type offers):
+the viewer's Share button is a menu, and a held tile in a conversation or a
+channel opens the same one, anchored on it. Share… is the share sheet; Save
+to Gallery and Save to Downloads copy into shared storage under a Happy
+folder through MediaStore (before Android 10 the storage permission, asked
+on the first save, `WRITE_EXTERNAL_STORAGE` up to SDK 28); Copy Image puts a
+content URI of the file provider on the clipboard. Every one reads the whole
+file first through the source's `shareable` (the computer's media and
+attachment routes, a channel's file, an artifact's or vault's file, a
+computer's file), never a preview.
+
 A picture opens out of its thumbnail and closes back into it, as
 Telegram's PhotoViewer does. A thumbnail that opens the viewer carries
 `Modifier.viewerOrigin(key, radius)`, keyed as the viewer keys the item

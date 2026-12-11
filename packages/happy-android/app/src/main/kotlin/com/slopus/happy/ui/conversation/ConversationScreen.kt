@@ -305,7 +305,9 @@ fun ConversationScreen(
     val videoLabel = stringResource(R.string.artifact_video)
     val folds = remember(listState) { FoldHold(listState) }
     val videos = rememberVideoOpening(store::video)
-    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos) {
+    val exporter = rememberMediaExporter()
+    val mediaDirectory = mediaDirectory(androidx.compose.ui.platform.LocalContext.current)
+    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos, exporter) {
         ConversationRowActions(
             legacy = legacy,
             onRetryFailure = actions.onRetryFailure,
@@ -336,6 +338,7 @@ fun ConversationScreen(
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
+            exports = MediaExports(exporter) { key -> ConversationViewerSource(ConversationViewing.entries(rows, pictureLabel, videoLabel), store).shareable(key, mediaDirectory) },
         )
     }
     val atNewest by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }

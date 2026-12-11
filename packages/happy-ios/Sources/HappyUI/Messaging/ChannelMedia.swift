@@ -143,6 +143,11 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         return await copy(file, to: target) ? target : nil
     }
 
+    func exportOffered(_ key: String) -> [MediaExportAction]? {
+        if let file = file(key) { return MediaExportAction.offered(mimeType: file.mime, video: file.kind == .video) }
+        return sentFile(key) == nil ? nil : MediaExportAction.offered(mimeType: isVideo(key) ? nil : "image/*", video: isVideo(key))
+    }
+
     // MARK: ChatFileSource
 
     func download(_ media: Media, to url: URL) async -> Bool {

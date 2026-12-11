@@ -447,6 +447,21 @@ final class ChatPlanView: UIView {
         return plan?.hits.first { $0.hold && $0.frame.contains(point) }
     }
 
+    /// The picture, recording or file under `point` (in this view), as a
+    /// long press finds it for its Share menu: its tap's hit, held.
+    func mediaHold(at point: CGPoint) -> ChatHit? {
+        if let scroller = scroller(at: point), var hit = scroller.content.mediaHold(at: scroller.content.convert(point, from: self)) {
+            hit.frame = scroller.content.convert(hit.frame, to: self)
+            return hit
+        }
+        guard var hit = plan?.hits.first(where: { hit in
+            guard !hit.hold, hit.frame.contains(point), case .openMedia = hit.action else { return false }
+            return true
+        }) else { return nil }
+        hit.hold = true
+        return hit
+    }
+
     /// The sideways strip under `point`; what it shows is in front.
     private func scroller(at point: CGPoint) -> ChatScrollerView? {
         // A chunk lies over the whole row: its points are the row's.

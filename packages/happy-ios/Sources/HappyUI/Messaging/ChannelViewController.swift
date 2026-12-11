@@ -835,6 +835,16 @@ extension ChannelViewController: AgentChatTranscriptHost {
     func transcriptHeld(_ action: ChatRowAction, in view: UIView, frame: CGRect, at point: CGPoint) {
         guard let plan = (view as? ChatPlanView)?.plan else { return }
         let actions = actions(plan.id)
+        // A held picture, recording or file: what it offers as a file, then the message's own.
+        if case .openMedia(let key) = action, let offered = channelMedia.exportOffered(key) {
+            let media = channelMedia
+            let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame) { await media.shareable(key) }
+            for item in actions {
+                sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
+            }
+            present(sheet, animated: true)
+            return
+        }
         if let selection = plan.selection, let window = view.window {
             let transcript = transcript
             let source = MessageLiftSource(

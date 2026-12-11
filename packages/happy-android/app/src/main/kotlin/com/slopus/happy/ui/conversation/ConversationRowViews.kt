@@ -202,7 +202,25 @@ class ConversationRowActions(
     val fileDetail: @Composable (MediaRef) -> String? = { null },
     /** The page has a wallpaper under its messages (a channel, a DM): bubbles between people stand on it with depth and no outline. */
     val wallpaper: Boolean = false,
+    /** What a held picture or recording offers as a file; null where a hold offers nothing. */
+    val exports: MediaExports? = null,
 )
+
+/** A held tile's menu ([MediaExportMenu]): what does the actions, and how the file behind a viewer key is staged. */
+class MediaExports(val exporter: MediaExporter, val stage: suspend (key: String) -> java.io.File?)
+
+/** Whether a tile's [TileExportMenu] is open. */
+@androidx.compose.runtime.Stable
+internal class TileMenu {
+    var open by mutableStateOf(false)
+}
+
+/** A held tile's menu, anchored in the tile's box; nothing where [exports] is null. */
+@Composable
+private fun TileExportMenu(menu: TileMenu, exports: MediaExports?, key: String, offered: List<com.slopus.happy.conversation.MediaExportAction>) {
+    if (exports == null) return
+    MediaExportMenu(menu.open, { menu.open = false }, offered, exports.exporter, key) { exports.stage(key) }
+}
 
 /** Plays the recording [ref] whose tile is [key]: in the viewer, once it can ([VideoOpening]). */
 internal fun ConversationRowActions.play(key: String, ref: MediaRef) {
@@ -567,6 +585,8 @@ private fun InlinePictures(
         val bytes = decoded[index].bytes
         val cacheKey = ConversationViewing.pictureKey(key, index)
         Box {
+            val menu = remember { TileMenu() }
+            val exports = actions.exports.takeIf { bytes != null }
             MediaTile(
                 bytes = bytes,
                 cacheKey = cacheKey,
@@ -575,7 +595,9 @@ private fun InlinePictures(
                 onClick = bytes?.let { { actions.onOpenPicture(cacheKey) } },
                 more = if (index == decoded.lastIndex) more else 0,
                 modifier = Modifier.fillMaxSize(),
+                onLongClick = exports?.let { { menu.open = true } },
             )
+            TileExportMenu(menu, exports, cacheKey, com.slopus.happy.conversation.MediaExportAction.offered(pictures[index].mimeType))
             // Seen going, it stays to fill and shrink away once the picture is there.
             val phase = upload(index)
             var going by remember { mutableStateOf(false) }
@@ -706,6 +728,7 @@ internal fun PresentedTile(
         // Its length as stated with the message, at once; else as read from the recording.
         val duration = (ref.item.seconds ?: poster?.seconds)?.let(::formatDuration)
         Box {
+            val menu = remember { TileMenu() }
             MediaTile(
                 bytes = null,
                 cacheKey = key,
@@ -721,7 +744,9 @@ internal fun PresentedTile(
                 crop = crop,
                 more = more,
                 modifier = Modifier.fillMaxSize(),
+                onLongClick = actions.exports?.let { { menu.open = true } },
             )
+            TileExportMenu(menu, actions.exports, key, com.slopus.happy.conversation.MediaExportAction.offered(ref.item.mimeType, video = true))
             if (kept != null) DownloadStatus(ref, kept, video = true, duration = duration, starting = actions.videos?.isStarting(key) == true, onPlay = { actions.play(key, ref) })
         }
     } else {
@@ -729,6 +754,7 @@ internal fun PresentedTile(
         // Waiting for a tap, the ring says so; the tile isn't a failure.
         val waiting = load?.exceptionOrNull() is NotKept || (kept != null && kept.phase(ref)?.let { !it.isComplete } == true)
         Box {
+            val menu = remember { TileMenu() }
             MediaTile(
                 bytes = bytes,
                 cacheKey = key,
@@ -739,7 +765,9 @@ internal fun PresentedTile(
                 crop = crop,
                 more = more,
                 modifier = Modifier.fillMaxSize(),
+                onLongClick = actions.exports?.let { { menu.open = true } },
             )
+            TileExportMenu(menu, actions.exports, key, com.slopus.happy.conversation.MediaExportAction.offered(ref.item.mimeType))
             if (kept != null) DownloadStatus(ref, kept, video = false)
         }
     }

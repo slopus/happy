@@ -51,6 +51,7 @@ import com.slopus.happy.ui.conversation.MediaPreview
 import com.slopus.happy.ui.conversation.PictureViewerHost
 import com.slopus.happy.ui.conversation.StickyDay
 import com.slopus.happy.ui.conversation.rememberConversationMediaStore
+import com.slopus.happy.ui.conversation.rememberMediaExporter
 import com.slopus.happy.ui.conversation.rememberMediaOpener
 import com.slopus.happy.ui.conversation.rememberPictureViewer
 import com.slopus.happy.ui.conversation.rememberStickyDays
@@ -211,6 +212,8 @@ internal fun ChannelTranscript(
     )
     val pictures = rememberPictureViewer()
     val opener = rememberMediaOpener()
+    val exporter = rememberMediaExporter()
+    val mediaDirectory = com.slopus.happy.ui.conversation.mediaDirectory(androidx.compose.ui.platform.LocalContext.current)
     val shown by rememberUpdatedState(rows)
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
@@ -227,6 +230,11 @@ internal fun ChannelTranscript(
         mediaOpening = { ref -> opener.state(ref.key) },
         fileDetail = { ref -> projected.files[ref]?.let { channelFileDetail(it) } },
         wallpaper = true,
+        exports = media?.let {
+            com.slopus.happy.ui.conversation.MediaExports(exporter) { key ->
+                com.slopus.happy.ui.conversation.ConversationViewerSource(ConversationViewing.entries(shown, pictureLabel, videoLabel), store).shareable(key, mediaDirectory)
+            }
+        },
         onToggleMessage = { key ->
             folded.toggleMessage(key, rows)
             opened = ArrayList(if (key in opened) opened - key else opened + key)

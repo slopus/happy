@@ -2785,6 +2785,12 @@ extension ChatViewController: AgentChatTranscriptHost {
                 break
             }
         }
+        if case .openMedia(let key) = action, let offered = media.exportOffered(key) {
+            let label = media.media(key)?.item.name
+            let media = media
+            present(MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame) { await media.shareable(key) }, animated: true)
+            return
+        }
         hold(action)
     }
 }

@@ -4,6 +4,7 @@ import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -150,6 +151,8 @@ fun MediaTile(
     /** A recording's play circle; off where a ring shows it instead. */
     playButton: Boolean = true,
     crop: Boolean = false,
+    /** A hold: what the picture offers as a file ([MediaExportMenu]); null where nothing is. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     // In a bubble of its own the bubble is its edge: no corners or hairline of the tile's inside it.
@@ -162,7 +165,13 @@ fun MediaTile(
             .then(if (onClick != null) Modifier.viewerOrigin(cacheKey, ConversationMediaSpec.radius) else Modifier)
             .clip(shape)
             .background(colors.surfacePressed)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(
+                when {
+                    onLongClick != null -> Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick ?: {})
+                    onClick != null -> Modifier.clickable(role = Role.Button, onClick = onClick)
+                    else -> Modifier
+                },
+            )
             .then(if (bare) Modifier else Modifier.border(ConversationMediaSpec.outline, colors.divider, shape))
             .then(if (video && contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
         contentAlignment = Alignment.Center,

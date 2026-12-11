@@ -37,3 +37,23 @@ extension Strings {
         public static let off = "Off"
     }
 }
+
+extension Strings {
+    /// A picture, recording or file as a file of its own: the viewer's
+    /// Share menu and a held tile's (`MediaExport`).
+    public enum MediaExport {
+        public static let share = "Share…"
+        public static let saveToPhotos = "Save to Photos"
+        public static let saveToFiles = "Save to Files"
+        public static let copyImage = "Copy Image"
+        public static let savedToPhotos = "Saved to Photos"
+        public static let copied = "Image copied"
+        public static let readFailed = "Couldn’t get the file. Try again."
+        public static let saveFailed = "Couldn’t save it to Photos."
+        public static let copyFailed = "Couldn’t copy the image."
+        public static let photosDenied = "Happy can’t save to Photos"
+        public static let photosDeniedBody = "Allow Happy to add photos in Settings."
+        public static let openSettings = "Open Settings"
+        public static let ok = "OK"
+    }
+}

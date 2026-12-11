@@ -11,11 +11,19 @@ protocol ChatMediaPlaying: ChatMediaSource {
     func player(_ key: String) -> AVPlayer?
 }
 
-/// A source that hands an item to the share sheet as a file, which offers
-/// Save Image and Save Video with the rest.
+/// A source that hands an item over as a whole file, for the viewer's
+/// Share menu (`MediaExport`: Share…, Save to Photos, Save to Files, Copy
+/// Image).
 @MainActor
 protocol ChatMediaSharing: ChatMediaSource {
     func shareable(_ key: String) async -> URL?
+    /// What the item behind `key` offers, by its type; nil for one the
+    /// source doesn't hold.
+    func exportOffered(_ key: String) -> [MediaExportAction]?
+}
+
+extension ChatMediaSharing {
+    func exportOffered(_ key: String) -> [MediaExportAction]? { nil }
 }
 
 /// One picture of a conversation's, as the viewer pages them.
@@ -125,7 +133,11 @@ final class PictureViewController: UIViewController, UIScrollViewDelegate, UIGes
             shareButton.tintColor = UIColor(Palette.viewerControl)
             shareButton.accessibilityLabel = Strings.ArtifactMedia.share
             shareButton.accessibilityIdentifier = "picture-share"
-            shareButton.addTarget(self, action: #selector(share), for: .touchUpInside)
+            // What the picture in view offers, worked out as the menu opens.
+            shareButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+                done(self?.exportActions() ?? [])
+            }])
+            shareButton.showsMenuAsPrimaryAction = true
             view.addSubview(shareButton)
             sharing.color = UIColor(Palette.viewerControl)
             sharing.hidesWhenStopped = true
@@ -294,22 +306,18 @@ final class PictureViewController: UIViewController, UIScrollViewDelegate, UIGes
 
     // MARK: Sharing
 
-    /// The item in view as a file, in the share sheet; the button waits
-    /// while its bytes come.
-    @objc private func share() {
-        guard let source = source as? ChatMediaSharing, pictures.indices.contains(index) else { return }
-        let key = pictures[index].key
-        shareButton.isHidden = true
-        sharing.startAnimating()
-        Task { [weak self] in
-            let url = await source.shareable(key)
+    /// The item in view's actions as a whole file; the button waits while
+    /// its bytes come.
+    private func exportActions() -> [UIMenuElement] {
+        guard let source = source as? ChatMediaSharing, pictures.indices.contains(index) else { return [] }
+        let picture = pictures[index]
+        let offered = source.exportOffered(picture.key) ?? MediaExportAction.offered(mimeType: picture.isVideo ? nil : "image/*", video: picture.isVideo)
+        return MediaExport.actions(offered, host: self, source: shareButton, busy: { [weak self] busy in
             guard let self else { return }
-            self.sharing.stopAnimating()
-            self.shareButton.isHidden = false
-            guard let url, self.presentedViewController == nil else { return }
-            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            sheet.popoverPresentationController?.sourceView = self.shareButton
-            self.present(sheet, animated: true)
+            shareButton.isHidden = busy
+            if busy { sharing.startAnimating() } else { sharing.stopAnimating() }
+        }) {
+            await source.shareable(picture.key)
         }
     }
 }

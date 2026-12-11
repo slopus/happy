@@ -1,9 +1,11 @@
 #if canImport(UIKit)
 import AVKit
 import HappyCore
+import HappyIcons
 import HappyLayout
 import HappyWire
 import UIKit
+import UniformTypeIdentifiers
 
 /// The file a file link (`happy://agents/<id>/files/Foo.tsx#L42`) names,
 /// read-only, over the conversation it was tapped in: its syntax-coloured
@@ -97,6 +99,18 @@ final class WorkspaceFileViewController: UIViewController {
         registerForTraitChanges([UITraitHorizontalSizeClass.self] + UIView.textSizeTraits) { (self: Self, _) in
             self.view.setNeedsLayout()
         }
+        // The file as a file of its own: shared, saved to Files, a picture to Photos too.
+        if media != nil || !content.isBinary {
+            let share = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+                guard let self else { return done([]) }
+                let type = UTType(filenameExtension: (fileName as NSString).pathExtension)?.preferredMIMEType
+                let offered = MediaExportAction.offered(mimeType: type, video: media?.kind == .video)
+                done(MediaExport.actions(offered, host: self, source: view) { [weak self] in await self?.exportFile() })
+            }]))
+            share.accessibilityLabel = Strings.ArtifactMedia.share
+            share.accessibilityIdentifier = "workspace-file-share"
+            navigationItem.rightBarButtonItem = share
+        }
         if let media {
             lines.isHidden = true
             switch media.kind {
@@ -129,7 +143,7 @@ final class WorkspaceFileViewController: UIViewController {
             let image = await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: 4096) }.value
             guard let self, !Task.isCancelled else { return }
             guard let image else { return showBinary() }
-            let source = FileImageSource(image: image)
+            let source = FileImageSource(image: image) { [weak self] in await self?.exportFile() }
             let page = PicturePage(source: source, picture: picture)
             page.isCurrent = true
             page.onTap = { [weak self] in
@@ -245,13 +259,36 @@ final class WorkspaceFileViewController: UIViewController {
     }
 }
 
-/// A file's picture, already decoded, as the viewer's pages read one.
-private final class FileImageSource: ChatMediaSource {
+/// A file's picture, already decoded, as the viewer's pages read one; its
+/// Share menu hands over the file itself.
+private final class FileImageSource: ChatMediaSharing {
     private let shown: UIImage
+    private let file: () async -> URL?
 
-    init(image: UIImage) { shown = image }
+    init(image: UIImage, file: @escaping () async -> URL?) {
+        shown = image
+        self.file = file
+    }
 
     func cachedImage(_ key: String, pixels: Int) -> UIImage? { shown }
     func image(_ key: String, pixels: Int) async -> UIImage? { shown }
+    func shareable(_ key: String) async -> URL? { await file() }
+}
+
+extension WorkspaceFileViewController {
+    /// The file's bytes as read, under its own name, in a folder of its own.
+    fileprivate func exportFile() async -> URL? {
+        let data = media?.bytes ?? Data(content.content.utf8)
+        let url = MediaExport.folder().appendingPathComponent(fileName.isEmpty ? "file" : fileName)
+        return await Task.detached(priority: .userInitiated) { () -> URL? in
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url)
+                return url
+            } catch {
+                return nil
+            }
+        }.value
+    }
 }
 #endif

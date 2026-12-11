@@ -727,7 +727,13 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        gestureRecognizer !== hold || canvas.hold(at: gestureRecognizer.location(in: canvas)) != nil
+        gestureRecognizer !== hold || heldHit(at: gestureRecognizer.location(in: canvas)) != nil
+    }
+
+    /// What a long press at `point` holds: a picture or file for its Share
+    /// menu first, else the row's own hold.
+    private func heldHit(at point: CGPoint) -> ChatHit? {
+        canvas.mediaHold(at: point) ?? canvas.hold(at: point)
     }
 
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
@@ -737,7 +743,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     }
 
     @objc private func held(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, let hit = canvas.hold(at: gesture.location(in: canvas)) else { return }
+        guard gesture.state == .began, let hit = heldHit(at: gesture.location(in: canvas)) else { return }
         row.transcript?.held(hit.action, in: canvas, frame: hit.frame, at: gesture.location(in: canvas))
     }
 }
