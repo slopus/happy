@@ -7,41 +7,96 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 
-/** AGY accepts these nullable role-patch fields as a draft-7 type array.
- * String-only constraints retain their meaning with type:[string,null]. Do not
- * flatten enum/const or future branch constraints, which could exclude null. */
-function nullableStringType(schema: unknown): unknown {
-  const node = record(schema);
-  if (!node || Object.keys(node).length !== 1 || !Array.isArray(node.anyOf) || node.anyOf.length !== 2) return schema;
-  const string = record(node.anyOf[0]);
-  const nil = record(node.anyOf[1]);
-  if (string?.type !== 'string' || nil?.type !== 'null' || Object.keys(nil).length !== 1
-    || !Object.keys(string).every(key => ['type', 'minLength', 'maxLength'].includes(key))) return schema;
-  for (const key of ['minLength', 'maxLength']) {
-    if (key in string && (!Number.isInteger(string[key]) || Number(string[key]) < 0)) return schema;
+/** AGY enforces an eager per-server MCP tool-definition budget and silently
+ * drops the largest tools once the catalog overflows. Under the antigravity
+ * STDIO profile we:
+ *  1) compact the three heaviest complex-schema tools into bounded JSON payload
+ *     wrappers (unwrapped before the unchanged canonical MCP SDK/Zod validators),
+ *  2) strip JSON Schema validation keywords that AGY counts toward its raw JSON
+ *     budget even though Gemini tool declarations ignore them, and
+ *  3) cap verbose top-level tool descriptions so all Happy tools (including
+ *     delegation and session mail) fit comfortably inside AGY's eager budget. */
+const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescription: string }> = {
+  delegate_task: {
+    description:
+      'Delegate work to a saved roleId, temporary route {agent,model?,effort?}, or taskId revision. Returns immediately; child wakes parent on completion.',
+    payloadDescription:
+      'JSON object with canonical delegate_task args (requestId, intent, prompt, and exactly one of roleId/taskId/route; title/context optional).',
+  },
+  agent_roles: {
+    description:
+      'List, create, update, or delete saved Paws agent roles on this machine (never executes tasks). Null model/effort in patch clears defaults.',
+    payloadDescription:
+      'JSON object with canonical agent_roles args (action:"list"|"create"|"update"|"save"|"delete", role?, roleId?, patch?).',
+  },
+  project_canvas_change: {
+    description:
+      'Apply one atomic batch of category or asset edits using the revision returned by project_canvas_list.',
+    payloadDescription:
+      'JSON object with canonical project_canvas_change args ({revision, changes}).',
+  },
+};
+
+const MAX_AGY_DESCRIPTION_CHARS = 240;
+const STRIPPED_SCHEMA_KEYS = new Set([
+  '$schema',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'minimum',
+  'maximum',
+  'minItems',
+  'maxItems',
+  'default',
+]);
+
+function compactDescription(description: unknown): unknown {
+  if (typeof description !== 'string' || description.length <= MAX_AGY_DESCRIPTION_CHARS) return description;
+  const slice = description.slice(0, MAX_AGY_DESCRIPTION_CHARS);
+  const lastPeriod = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('。'));
+  if (lastPeriod >= 80) return slice.slice(0, lastPeriod + 1).trimEnd();
+  return `${slice.slice(0, MAX_AGY_DESCRIPTION_CHARS - 1).trimEnd()}…`;
+}
+
+function compactSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(compactSchema);
+  const obj = record(node);
+  if (!obj) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (STRIPPED_SCHEMA_KEYS.has(key)) continue;
+    out[key] = compactSchema(value);
   }
-  return { ...string, type: ['string', 'null'] };
+  return out;
 }
 
 function normalizeProfileTool(tool: unknown): unknown {
   const entry = record(tool);
-  if (entry?.name === 'delegate_task') return { ...entry, inputSchema: {
-    type: 'object', properties: { payload: { type: 'string',
-      description: 'JSON object containing the canonical delegate_task arguments (requestId,intent,prompt and exactly one roleId/taskId/route); model/effort optional.',
-    } }, required: ['payload'], additionalProperties: false,
-  } };
-  if (entry?.name !== 'agent_roles') return tool;
-  const input = record(entry.inputSchema);
-  const properties = record(input?.properties);
-  const patch = record(properties?.patch);
-  const fields = record(patch?.properties);
-  if (!input || !properties || !patch || !fields) return tool;
-  const model = nullableStringType(fields.model);
-  const effort = nullableStringType(fields.effort);
-  if (model === fields.model && effort === fields.effort) return tool;
-  return { ...entry, inputSchema: { ...input, properties: { ...properties,
-    patch: { ...patch, properties: { ...fields, model, effort } },
-  } } };
+  if (!entry) return tool;
+  const name = typeof entry.name === 'string' ? entry.name : undefined;
+  if (name && Object.hasOwn(COMPACT_PAYLOAD_TOOLS, name)) {
+    const spec = COMPACT_PAYLOAD_TOOLS[name];
+    return {
+      ...entry,
+      description: spec.description,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          payload: {
+            type: 'string',
+            description: spec.payloadDescription,
+          },
+        },
+        required: ['payload'],
+        additionalProperties: false,
+      },
+    };
+  }
+  return {
+    ...entry,
+    ...(typeof entry.description === 'string' ? { description: compactDescription(entry.description) } : {}),
+    ...(entry.inputSchema !== undefined ? { inputSchema: compactSchema(entry.inputSchema) } : {}),
+  };
 }
 
 function normalizeToolList(message: JSONRPCMessage): JSONRPCMessage {
@@ -51,12 +106,13 @@ function normalizeToolList(message: JSONRPCMessage): JSONRPCMessage {
   return { ...message, result: { ...result, tools: result.tools.map(normalizeProfileTool) } };
 }
 
-function unwrapDelegatePayload(message: JSONRPCMessage): JSONRPCMessage {
+function unwrapProfilePayload(message: JSONRPCMessage): JSONRPCMessage {
   if (!('method' in message) || message.method !== 'tools/call' || !('id' in message)
     || (typeof message.id !== 'string' && typeof message.id !== 'number')) return message;
   const params = record(message.params);
+  const name = typeof params?.name === 'string' ? params.name : undefined;
   const args = record(params?.arguments);
-  if (params?.name !== 'delegate_task' || !args || Reflect.ownKeys(args).length !== 1
+  if (!name || !Object.hasOwn(COMPACT_PAYLOAD_TOOLS, name) || !args || Reflect.ownKeys(args).length !== 1
     || !Object.hasOwn(args, 'payload') || typeof args.payload !== 'string'
     || Buffer.byteLength(args.payload, 'utf8') > 2 * 1024 * 1024) return message;
   try {
@@ -99,7 +155,7 @@ export function withHappyMcpSchemaProfile(inner: Transport, profile?: HappyMcpSc
             if (typeof id === 'string' || typeof id === 'number') pending.delete(id);
           }
         }
-        wrapper.onmessage?.(unwrapDelegatePayload(message), extra);
+        wrapper.onmessage?.(unwrapProfilePayload(message), extra);
       };
       inner.onerror = error => wrapper.onerror?.(error);
       inner.onclose = () => { pending.clear(); wrapper.onclose?.(); };

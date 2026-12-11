@@ -33,4 +33,15 @@ AGY 收到具有字符串或数字 RPC ID 的 `tools/call` 请求时，仅对精
 
 冻结候选、准确源码 CI、正式激活和当前设备操作由本任务交付记录继续核验。E 的静态 native 成功及本地协议测试都不替代正式当前设备业务验收。
 
+## 2026-12-12 根因复盘与目录预算修复
+
+实测 Antigravity CLI `1.5.21` 时发现：在包含 26 个工具的 Happy MCP 服务中，`agent_roles`（2,140 B）、`project_canvas_change`（1,669 B）和 `delegate_task`（1,608 B）虽被写入本地 MCP schema 缓存，却未出现在原生模型工具声明中；将 `delegate_task` 或 `agent_roles` 单独放在 10 工具测试服务中则完全可被加载。对照 26 工具原样目录与精简目录后确认，Antigravity `1.5.21` 对单 MCP server 的 eager 工具定义存在约 15–16 KB 总量预算，超限时按体积优先丢弃最大的工具（加入 #1067 的 3 个邮箱工具后，未精简描述的 `send_session_message` 成为新的最大工具并被单独丢弃）。
+
+在 `--schema-profile antigravity` 下做三项限定适配（不影响默认 bridge、HTTP 目录或服务端严格 Zod 校验）：
+1. 将最重的 3 个复杂工具（`delegate_task`、`agent_roles`、`project_canvas_change`）统一收敛为精简描述 + 单个必填 JSON 字符串 `payload`，入口有界解包（2 MiB UTF-8 上限）后交由原 SDK 与 Zod 校验，同时保留直接传 canonical 参数的兼容路径；
+2. 剔除 Gemini 工具声明不会消费的冗余 JSON Schema 约束键（`$schema`、`minLength`、`maxLength`、`pattern`、`minimum`、`maximum`、`minItems`、`maxItems`、`default`）；
+3. 将其他工具的顶层描述按句截断在 240 字符内，使 29 工具总目录体积控制在 15 KB 内。
+
+编译后 `dist/codex/happyMcpStdioBridge.mjs --schema-profile antigravity` 接入真实 `agy 1.5.21` 实测，29/29 个工具全部进入 `Eager` 工具声明（含 `agent_roles`、`delegate_task`、`project_canvas_change`、`start_session`、`list_linked_sessions`、`report_task_done`、`send_session_message`）；相关 3 组 Vitest（63/63）通过。
+
 本次没有输入区域增量，沿用已有消息和角色工具流程；不改变 App 原生运行合同。

@@ -38,8 +38,12 @@ async function connect(profile?: HappyMcpSchemaProfile) {
 const delegateArgs = { requestId: 'payload-request', intent: 'explicit', route: { agent: 'antigravity' },
   title: 'Review', prompt: 'Review "quotes"\n第二行', context: 'Only this scope' };
 
+const roleUpdateArgs = { action: 'update', roleId: 'writer', patch: { model: null, effort: null } };
+const canvasChangeArgs = { revision: 3, changes: [{ type: 'delete-category', id: 'cat-1' }] };
+
 function catalog() {
-  return { tools: [{ name: 'agent_roles', inputSchema: { type: 'object', properties: {
+  return { tools: [{ name: 'agent_roles', description: 'Verbose canonical roles description', inputSchema: { type: 'object', properties: {
+    action: { type: 'string' },
     patch: { type: 'object', properties: {
       model: { anyOf: [{ type: 'string', minLength: 1, maxLength: 256 }, { type: 'null' }] },
       effort: { anyOf: [{ type: 'string', minLength: 1, maxLength: 100 }, { type: 'null' }] },
@@ -48,7 +52,7 @@ function catalog() {
 }
 const request = (id: string | number, method = 'tools/list'): JSONRPCMessage => ({ jsonrpc: '2.0', id, method });
 const response = (id: string | number): JSONRPCMessage => ({ jsonrpc: '2.0', id, result: catalog() });
-const modelSchema = (message: JSONRPCMessage) => (message as any).result.tools[0].inputSchema.properties.patch.properties.model;
+const firstToolSchema = (message: JSONRPCMessage) => (message as any).result.tools[0].inputSchema;
 
 class RecordingTransport implements Transport {
   onmessage?: Transport['onmessage'];
@@ -76,16 +80,49 @@ async function recording() {
 }
 
 describe('AGY MCP schema profile through the real SDK', () => {
-  it('exports only a strict payload wrapper for AGY delegation and retains the canonical default schema', async () => {
+  it('exports compact payload wrappers for the three heaviest AGY tools while keeping canonical default schemas and staying within AGY eager budget', async () => {
     const ordinary = await connect();
     const agy = await connect('antigravity');
-    const original = (await ordinary.client.listTools()).tools.find(tool => tool.name === 'delegate_task')!;
-    const compatible = (await agy.client.listTools()).tools.find(tool => tool.name === 'delegate_task')!;
-    expect(original.inputSchema.properties).toHaveProperty('requestId');
-    expect(original.inputSchema.properties).not.toHaveProperty('payload');
-    expect(compatible).toEqual({ ...original, inputSchema: { type: 'object', properties: { payload: { type: 'string',
-      description: 'JSON object containing the canonical delegate_task arguments (requestId,intent,prompt and exactly one roleId/taskId/route); model/effort optional.',
-    } }, required: ['payload'], additionalProperties: false } });
+    const ordinaryTools = (await ordinary.client.listTools()).tools;
+    const agyTools = (await agy.client.listTools()).tools;
+    expect(agyTools.map(t => t.name)).toEqual(ordinaryTools.map(t => t.name));
+
+    const originalDelegate = ordinaryTools.find(tool => tool.name === 'delegate_task')!;
+    const compatibleDelegate = agyTools.find(tool => tool.name === 'delegate_task')!;
+    expect(originalDelegate.inputSchema.properties).toHaveProperty('requestId');
+    expect(originalDelegate.inputSchema.properties).not.toHaveProperty('payload');
+    expect(compatibleDelegate).toEqual({
+      ...originalDelegate,
+      description: 'Delegate work to a saved roleId, temporary route {agent,model?,effort?}, or taskId revision. Returns immediately; child wakes parent on completion.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          payload: {
+            type: 'string',
+            description: 'JSON object with canonical delegate_task args (requestId, intent, prompt, and exactly one of roleId/taskId/route; title/context optional).',
+          },
+        },
+        required: ['payload'],
+        additionalProperties: false,
+      },
+    });
+
+    for (const name of ['agent_roles', 'project_canvas_change']) {
+      const orig = ordinaryTools.find(tool => tool.name === name)!;
+      const comp = agyTools.find(tool => tool.name === name)!;
+      expect(orig.inputSchema.properties).not.toHaveProperty('payload');
+      expect(comp.inputSchema).toMatchObject({
+        type: 'object',
+        properties: { payload: { type: 'string' } },
+        required: ['payload'],
+        additionalProperties: false,
+      });
+      expect(JSON.stringify(comp).length).toBeLessThan(600);
+    }
+
+    // Keep total AGY catalog compact so AGY's eager per-server budget does not drop tools.
+    const totalAgyBytes = agyTools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
+    expect(totalAgyBytes).toBeLessThan(15_500);
   });
 
   it('unwraps the exact payload and preserves request identity and metadata before the original validator', async () => {
@@ -149,9 +186,9 @@ describe('AGY MCP schema profile through the real SDK', () => {
     expect(forwarded).toEqual([]);
   });
 
-  it.each(['agent_roles', 'mcp_happy_delegate_task', 'delegate_task_extra'])('does not unwrap a different tool identity: %s', async name => {
+  it.each(['read_delegated_task', 'mcp_happy_delegate_task', 'delegate_task_extra', 'mcp_happy_agent_roles'])('does not unwrap a different tool identity: %s', async name => {
     const { client, forwarded, received } = await connect('antigravity');
-    const args = { payload: JSON.stringify(name === 'agent_roles' ? { action: 'list' } : delegateArgs) };
+    const args = { payload: JSON.stringify(name === 'read_delegated_task' ? { taskId: 'task-1' } : delegateArgs) };
     expect(await client.callTool({ name, arguments: args })).toMatchObject({ isError: true });
     expect(forwarded).toEqual([]);
     expect((received.find(message => 'method' in message && message.method === 'tools/call') as any).params.arguments).toEqual(args);
@@ -198,21 +235,26 @@ describe('AGY MCP schema profile through the real SDK', () => {
     expect(forwarded).toEqual([{ name: 'delegate_task', arguments: delegateArgs }]);
   });
 
-  it('normalizes only the listed nullable role fields over an in-memory protocol connection', async () => {
-    const { client } = await connect('antigravity');
-    const tools = await client.listTools();
-    const patch = (tools.tools.find(tool => tool.name === 'agent_roles')!.inputSchema.properties as any).patch.properties;
-    expect(patch.model).toEqual({ type: ['string', 'null'], minLength: 1, maxLength: 256 });
-    expect(patch.effort).toEqual({ type: ['string', 'null'], minLength: 1, maxLength: 100 });
+  it('unwraps agent_roles and project_canvas_change payload wrappers and still accepts canonical arguments', async () => {
+    const { client, forwarded } = await connect('antigravity');
+    expect(await client.callTool({ name: 'agent_roles', arguments: { payload: JSON.stringify({ action: 'list' }) } }))
+      .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
+    expect(await client.callTool({ name: 'agent_roles', arguments: { payload: JSON.stringify(roleUpdateArgs) } }))
+      .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
+    expect(await client.callTool({ name: 'project_canvas_change', arguments: { payload: JSON.stringify(canvasChangeArgs) } }))
+      .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
+    expect(forwarded).toEqual([
+      { name: 'agent_roles', arguments: { action: 'list' } },
+      { name: 'agent_roles', arguments: roleUpdateArgs },
+      { name: 'project_canvas_change', arguments: canvasChangeArgs },
+    ]);
   });
 
-  it('forwards null resets unchanged through the original runtime validators and handler', async () => {
+  it('forwards canonical null resets unchanged through the original runtime validators and handler', async () => {
     const { client, forwarded } = await connect('antigravity');
-    const result = await client.callTool({ name: 'agent_roles', arguments: {
-      action: 'update', roleId: 'writer', patch: { model: null, effort: null },
-    } });
+    const result = await client.callTool({ name: 'agent_roles', arguments: roleUpdateArgs });
     expect(result).toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
-    expect(forwarded).toEqual([{ name: 'agent_roles', arguments: { action: 'update', roleId: 'writer', patch: { model: null, effort: null } } }]);
+    expect(forwarded).toEqual([{ name: 'agent_roles', arguments: roleUpdateArgs }]);
   });
 
   it.each([
@@ -220,9 +262,10 @@ describe('AGY MCP schema profile through the real SDK', () => {
     { action: 'update', roleId: 'writer', patch: { effort: '' } },
     { action: 'update', roleId: 'writer', patch: { unexpected: 'field' } },
     { action: 'list', patch: { model: null } },
-  ])('keeps the runtime contract strict after schema normalization: %j', async args => {
+  ])('keeps the runtime contract strict after payload decoding for agent_roles: %j', async args => {
     const { client, forwarded } = await connect('antigravity');
     expect(await client.callTool({ name: 'agent_roles', arguments: args })).toMatchObject({ isError: true });
+    expect(await client.callTool({ name: 'agent_roles', arguments: { payload: JSON.stringify(args) } })).toMatchObject({ isError: true });
     expect(forwarded).toEqual([]);
   });
 
@@ -262,9 +305,9 @@ describe('schema profile JSON-RPC fences and lifecycle', () => {
     await transport.send(response('1'));
     await transport.send(response(1));
     await transport.send(response(1));
-    expect(modelSchema(inner.messages[0])).toHaveProperty('anyOf');
-    expect(modelSchema(inner.messages[1])).toEqual({ type: ['string', 'null'], minLength: 1, maxLength: 256 });
-    expect(modelSchema(inner.messages[2])).toHaveProperty('anyOf');
+    expect(firstToolSchema(inner.messages[0]).properties).toHaveProperty('patch');
+    expect(firstToolSchema(inner.messages[1]).properties).toHaveProperty('payload');
+    expect(firstToolSchema(inner.messages[2]).properties).toHaveProperty('patch');
   });
 
   it('does not transform another RPC result even when its payload looks like a tool catalog', async () => {
@@ -280,7 +323,7 @@ describe('schema profile JSON-RPC fences and lifecycle', () => {
     inner.onmessage?.(request('same'));
     inner.onmessage?.(request('same', 'tools/call'));
     await transport.send(response('same'));
-    expect(modelSchema(inner.messages[0])).toHaveProperty('anyOf');
+    expect(firstToolSchema(inner.messages[0]).properties).toHaveProperty('patch');
   });
 
   it.each(['error', 'cancel', 'close'])('clears a pending list after %s', async terminal => {
@@ -290,7 +333,7 @@ describe('schema profile JSON-RPC fences and lifecycle', () => {
     if (terminal === 'cancel') inner.onmessage?.({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'ended' } });
     if (terminal === 'close') await transport.close();
     await transport.send(response('ended'));
-    expect(modelSchema(inner.messages.at(-1)!)).toHaveProperty('anyOf');
+    expect(firstToolSchema(inner.messages.at(-1)!).properties).toHaveProperty('patch');
   });
 
   it('clears the response correlation before a failed transport send', async () => {
@@ -300,7 +343,7 @@ describe('schema profile JSON-RPC fences and lifecycle', () => {
     await expect(transport.send(response('failed-send'))).rejects.toThrow('send failed');
     inner.failSend = false;
     await transport.send(response('failed-send'));
-    expect(modelSchema(inner.messages[0])).toHaveProperty('anyOf');
+    expect(firstToolSchema(inner.messages[0]).properties).toHaveProperty('patch');
   });
 
   it('clears an early list request when transport startup fails', async () => {
@@ -309,16 +352,7 @@ describe('schema profile JSON-RPC fences and lifecycle', () => {
     const transport = withHappyMcpSchemaProfile(inner, 'antigravity');
     await expect(transport.start()).rejects.toThrow('start failed');
     await transport.send(response('early'));
-    expect(modelSchema(inner.messages[0])).toHaveProperty('anyOf');
-  });
-
-  it('leaves future branch constraints intact rather than changing the meaning of null', async () => {
-    const { inner, transport } = await recording();
-    inner.onmessage?.(request('future'));
-    const original = response('future');
-    (modelSchema(original).anyOf[0] as Record<string, unknown>).enum = ['neon'];
-    await transport.send(original);
-    expect(modelSchema(inner.messages[0])).toEqual({ anyOf: [{ type: 'string', minLength: 1, maxLength: 256, enum: ['neon'] }, { type: 'null' }] });
+    expect(firstToolSchema(inner.messages[0]).properties).toHaveProperty('patch');
   });
 
   it('bounds outstanding list correlations and admits another list after a response frees capacity', async () => {
@@ -331,6 +365,6 @@ describe('schema profile JSON-RPC fences and lifecycle', () => {
     await transport.send(response(0));
     inner.onmessage?.(request(64));
     await transport.send(response(64));
-    expect(modelSchema(inner.messages.at(-1)!)).toEqual({ type: ['string', 'null'], minLength: 1, maxLength: 256 });
+    expect(firstToolSchema(inner.messages.at(-1)!).properties).toHaveProperty('payload');
   });
 });

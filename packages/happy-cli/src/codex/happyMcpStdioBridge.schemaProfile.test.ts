@@ -22,32 +22,36 @@ function bridge(args: string[] = []) {
 }
 
 describe('Happy MCP schema profiles through real STDIO', () => {
-  it('exports AGY role fields and the delegation payload schema while leaving other tools and the default catalog unchanged', async () => {
+  it('exports compact AGY payload wrappers for the three heaviest tools while leaving other tools and the default catalog unchanged', async () => {
     const ordinary = bridge();
     await ordinary.client.connect(ordinary.transport);
     const original = await ordinary.client.listTools();
     const agy = bridge(['--schema-profile', 'antigravity']);
     await agy.client.connect(agy.transport);
     const compatible = await agy.client.listTools();
-    const role = (catalog: typeof original) => catalog.tools.find(tool => tool.name === 'agent_roles')!;
-    const patch = (catalog: typeof original) => (role(catalog).inputSchema.properties as any).patch.properties;
 
-    expect(patch(original).model).toEqual({ anyOf: [{ type: 'string', minLength: 1, maxLength: 256 }, { type: 'null' }] });
-    expect(patch(original).effort).toEqual({ anyOf: [{ type: 'string', minLength: 1, maxLength: 100 }, { type: 'null' }] });
-    expect(patch(compatible).model).toEqual({ type: ['string', 'null'], minLength: 1, maxLength: 256 });
-    expect(patch(compatible).effort).toEqual({ type: ['string', 'null'], minLength: 1, maxLength: 100 });
-    const unchangedRole = structuredClone(role(original));
-    (unchangedRole.inputSchema.properties as any).patch.properties.model = { type: ['string', 'null'], minLength: 1, maxLength: 256 };
-    (unchangedRole.inputSchema.properties as any).patch.properties.effort = { type: ['string', 'null'], minLength: 1, maxLength: 100 };
-    expect(role(compatible)).toEqual(unchangedRole);
-    const delegate = (catalog: typeof original) => catalog.tools.find(tool => tool.name === 'delegate_task')!;
-    expect(delegate(original).inputSchema.properties).toHaveProperty('requestId');
-    expect(delegate(original).inputSchema.properties).not.toHaveProperty('payload');
-    expect(delegate(compatible)).toEqual({ ...delegate(original), inputSchema: { type: 'object', properties: { payload: { type: 'string',
-      description: 'JSON object containing the canonical delegate_task arguments (requestId,intent,prompt and exactly one roleId/taskId/route); model/effort optional.',
-    } }, required: ['payload'], additionalProperties: false } });
-    const otherTools = (catalog: typeof original) => catalog.tools.filter(tool => !['agent_roles', 'delegate_task'].includes(tool.name));
-    expect(otherTools(compatible)).toEqual(otherTools(original));
+    for (const name of ['agent_roles', 'delegate_task', 'project_canvas_change']) {
+      const orig = original.tools.find(tool => tool.name === name)!;
+      const comp = compatible.tools.find(tool => tool.name === name)!;
+      expect(orig.inputSchema.properties).not.toHaveProperty('payload');
+      expect(comp.inputSchema).toMatchObject({
+        type: 'object',
+        properties: { payload: { type: 'string' } },
+        required: ['payload'],
+        additionalProperties: false,
+      });
+      expect(JSON.stringify(comp).length).toBeLessThan(600);
+    }
+
+    const otherTools = (catalog: typeof original) =>
+      catalog.tools.filter(tool => !['agent_roles', 'delegate_task', 'project_canvas_change'].includes(tool.name));
+    expect(otherTools(compatible).map(tool => tool.name)).toEqual(otherTools(original).map(tool => tool.name));
+    for (const tool of otherTools(compatible)) {
+      expect(tool.inputSchema).not.toHaveProperty('$schema');
+      expect((tool.description ?? '').length).toBeLessThanOrEqual(240);
+    }
+    const totalAgyBytes = compatible.tools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
+    expect(totalAgyBytes).toBeLessThan(15_000);
   });
 
   it.each([{ args: ['--schema-profile', 'unknown'] }, { args: ['--schema-profile'] }])('rejects an unsupported or missing profile before accepting a connection: %j', async ({ args }) => {
