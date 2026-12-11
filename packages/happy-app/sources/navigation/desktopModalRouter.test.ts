@@ -299,4 +299,22 @@ describe('ordinary role configuration workspace handoff',()=>{
         const app=setup();app.send(StackActions.push('settings/index',{desktopModal:'1'}));
         app.send(actionFromHref('/new'));expect(getDesktopModalStart(app.state)).toBeGreaterThanOrEqual(0);
     });
+    it('switches settings sections via modal-scoped RESET without touching the background conversation', () => {
+        const app = setup();
+        app.send(StackActions.push('session/[id]', { id: 'chat-keep' }));
+        const conversationKey = app.state.routes[app.state.index].key;
+        app.send(StackActions.push('settings/index', { desktopModal: '1' }));
+        app.send(StackActions.push('machine/[id]', { id: 'mac-1' }));
+        expect(app.state.routes.map(route => route.name)).toEqual(['index', 'session/[id]', 'settings/index', 'machine/[id]']);
+
+        app.send({
+            type: 'RESET',
+            payload: { index: 0, routes: [{ name: 'settings/appearance' }] },
+        } as any);
+
+        expect(app.state.routes.map(route => route.name)).toEqual(['index', 'session/[id]', 'settings/appearance']);
+        expect(app.state.routes[1].key).toBe(conversationKey);
+        expect(getDesktopModalStart(app.state)).toBe(2);
+        expect(getDesktopModalBackgroundPath(app.state)).toBe('/session/chat-keep');
+    });
 });

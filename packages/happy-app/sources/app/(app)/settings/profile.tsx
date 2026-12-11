@@ -22,6 +22,7 @@ import { useProfile } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { t } from '@/text';
 import { useSettingsRouter } from '@/components/DesktopSettingsNavigation';
+import { useIsDesktopModalScene } from '@/components/DesktopModalScene';
 
 const stylesheet = StyleSheet.create((theme) => ({
     root: {
@@ -89,6 +90,7 @@ export default function ProfileSettingsScreen() {
     const styles = stylesheet;
     const { theme } = useUnistyles();
     const router = useSettingsRouter();
+    const inDesktopModal = useIsDesktopModalScene();
     const auth = useAuth();
     const profile = useProfile();
     const currentName = getDisplayName(profile) ?? '';
@@ -116,7 +118,9 @@ export default function ProfileSettingsScreen() {
         try {
             await updateAccountProfile(auth.credentials, { name: trimmedName });
             await sync.refreshProfile();
-            router.back();
+            if (!inDesktopModal) {
+                router.back();
+            }
         } catch (error) {
             Modal.alert(
                 t('common.error'),
@@ -125,7 +129,7 @@ export default function ProfileSettingsScreen() {
         } finally {
             setSaving(false);
         }
-    }, [auth.credentials, router, saving, trimmedName]);
+    }, [auth.credentials, inDesktopModal, router, saving, trimmedName]);
 
     const HeaderRight = React.useCallback(() => (
         <Pressable

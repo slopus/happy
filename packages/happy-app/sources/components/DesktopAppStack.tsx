@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useNavigationBuilder, createNavigatorFactory, type ParamListBase, type StackActionHelpers, type StackNavigationState, type StackRouterOptions } from '@react-navigation/native';
 import { NativeStackView, type NativeStackNavigationOptions, type NativeStackNavigationEventMap, type NativeStackNavigatorProps } from '@react-navigation/native-stack';
 import { withLayoutContext } from 'expo-router';
@@ -15,6 +15,69 @@ import { t } from '@/text';
 import { BotsActivity } from './bots/BotsActivity';
 import { WEB_TABLET_MIN_WIDTH } from '@/utils/desktopNavigationLayout';
 import { ToolDetailContentSizeContext } from './tools/ToolDetailLayout';
+import {
+    getDesktopSettingsItemById,
+    isDesktopSettingsRoute,
+    isSettingsDetailChildRoute,
+    resolveActiveSettingsSection,
+    type DesktopSettingsNavItem,
+} from './desktopSettings/desktopSettingsNav.web';
+import { DesktopSettingsSidebar } from './desktopSettings/DesktopSettingsSidebar.web';
+import { DesktopSettingsBreadcrumb } from './desktopSettings/DesktopSettingsBreadcrumb.web';
+
+const SETTINGS_COMPACT_SIDEBAR_BREAKPOINT = 880;
+
+const HeaderIconButton = React.memo(function HeaderIconButton({
+    accessibilityLabel,
+    onPress,
+    icon,
+    iconSize,
+    tintColor,
+    testID,
+    transparent = false,
+}: {
+    accessibilityLabel: string;
+    onPress: () => void;
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+    iconSize: number;
+    tintColor: string;
+    testID: string;
+    transparent?: boolean;
+}) {
+    const { theme } = useUnistyles();
+    const [hovered, setHovered] = React.useState(false);
+    const [focused, setFocused] = React.useState(false);
+    const focusColor = theme.colors.textLink ?? theme.colors.header.tint;
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            onPress={onPress}
+            onHoverIn={Platform?.OS === 'web' ? () => setHovered(true) : undefined}
+            onHoverOut={Platform?.OS === 'web' ? () => setHovered(false) : undefined}
+            onFocus={(event: any) => {
+                const target = event?.target;
+                if (Platform?.OS === 'web' && typeof target?.matches === 'function') {
+                    setFocused(target.matches(':focus-visible'));
+                    return;
+                }
+                setFocused(true);
+            }}
+            onBlur={() => setFocused(false)}
+            style={({ pressed }) => [
+                styles.button,
+                transparent && styles.transparentButton,
+                (hovered || pressed) && styles.pressed,
+                focused && { borderColor: focusColor },
+                Platform?.OS === 'web' && ({ outlineStyle: 'none', outlineWidth: 0 } as any),
+            ]}
+            testID={testID}
+        >
+            <Ionicons name={icon} size={iconSize} color={tintColor} />
+        </Pressable>
+    );
+});
 
 export function focusDesktopModalInitialTarget(
     panel: HTMLElement | null,
@@ -39,6 +102,12 @@ export function DesktopStackNavigator({ children, initialRouteName, screenOption
     const current = descriptors[state.routes[state.index].key];
     const toolDetails = current.route.name === 'session/[id]/message/[messageId]';
     const roleSettings = current.route.name === 'settings/delegation-roles';
+    const modalRoutes = visible ? state.routes.slice(start) : [];
+    const settingsModal = visible && isDesktopSettingsRoute(current.route.name, modalRoutes);
+    const currentParams = (current.route.params ?? undefined) as Record<string, unknown> | undefined;
+    const activeSettingsSection = settingsModal
+        ? resolveActiveSettingsSection(current.route.name, currentParams)
+        : 'appearance';
     const [toolSize, setToolSize] = React.useState({ key: '', height: 0 });
     const currentKey = React.useRef(current.route.key);
     currentKey.current = current.route.key;
@@ -50,11 +119,60 @@ export function DesktopStackNavigator({ children, initialRouteName, screenOption
     const toolPanelHeight = toolSize.key === current.route.key ? Math.max(240, Math.min(640, toolSize.height + 58)) : 640;
     const panelRef = React.useRef<any>(null);
     const close = React.useCallback(() => { if (!runRoleFlowNavigationClose()) navigation.dispatch({ type: 'CLOSE_DESKTOP_MODAL', target: state.key }); }, [navigation, state.key]);
+    const selectSettingsSection = React.useCallback((item: DesktopSettingsNavItem) => {
+        if (state.index === start && activeSettingsSection === item.id) {
+            return;
+        }
+        // Respect any active unsaved-draft / busy guard in DelegationRoleManager before leaving the section.
+        if (runRoleFlowNavigationClose()) {
+            return;
+        }
+        navigation.dispatch({
+            type: 'RESET',
+            payload: {
+                index: 0,
+                routes: [{
+                    name: item.routeName,
+                    ...(item.routeParams ? { params: { ...item.routeParams } } : {}),
+                }],
+            },
+            target: state.key,
+        } as any);
+    }, [activeSettingsSection, navigation, start, state.index, state.key]);
+    const navigateToParentSettingsSection = React.useCallback(() => {
+        if (state.index > start) {
+            const previousRoute = state.routes[state.index - 1];
+            const previousSection = previousRoute
+                ? resolveActiveSettingsSection(previousRoute.name, previousRoute.params as Record<string, unknown> | undefined)
+                : null;
+            if (previousRoute && !isSettingsDetailChildRoute(previousRoute.name) && previousSection === activeSettingsSection) {
+                navigation.goBack();
+                return;
+            }
+        }
+        selectSettingsSection(getDesktopSettingsItemById(activeSettingsSection));
+    }, [activeSettingsSection, navigation, selectSettingsSection, start, state.index, state.routes]);
     React.useEffect(() => {
-        if (visible) return registerDesktopModalNavigation({ back: () => { if (!runRoleFlowNavigationBack()) navigation.goBack(); }, close });
-    }, [visible, navigation, close]);
+        if (visible) {
+            return registerDesktopModalNavigation({
+                back: () => {
+                    if (runRoleFlowNavigationBack()) return;
+                    if (settingsModal && state.index === start && roleSettings) {
+                        navigation.dispatch({
+                            type: 'RESET',
+                            payload: { index: 0, routes: [{ name: 'settings/index' }] },
+                            target: state.key,
+                        } as any);
+                        return;
+                    }
+                    navigation.goBack();
+                },
+                close,
+            });
+        }
+    }, [visible, navigation, close, roleSettings, settingsModal, start, state.index, state.key]);
     const backgroundState = visible ? { ...state, preloadedRoutes: [], routes: state.routes.slice(0, start), index: start - 1 } : state;
-    const modalState = visible ? { ...state, preloadedRoutes: [], routes: state.routes.slice(start), index: state.index - start } : state;
+    const modalState = visible ? { ...state, preloadedRoutes: [], routes: modalRoutes, index: state.index - start } : state;
     const modalDescriptors = React.useMemo(() => Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, {
         ...descriptor, options: { ...descriptor.options, headerShown: false },
         render: descriptor.route.name === 'session/[id]/message/[messageId]' ? () => (
@@ -74,6 +192,11 @@ export function DesktopStackNavigator({ children, initialRouteName, screenOption
     ])), [descriptors]);
     const fallbackTitle = t(toolDetails ? 'common.message' : 'settings.title');
     const title = current.options.headerTitle || current.options.title || fallbackTitle;
+    const settingsRootRoute = modalRoutes.find(route => route.name === 'settings/index');
+    const settingsRootHeaderTitle = settingsRootRoute ? descriptors[settingsRootRoute.key]?.options.headerTitle : undefined;
+    const settingsRootLabel = typeof settingsRootHeaderTitle === 'string' && settingsRootHeaderTitle.trim().length > 0
+        ? settingsRootHeaderTitle
+        : t('settings.title');
 
     React.useEffect(() => {
         if (!visible || typeof document === 'undefined') return;
@@ -94,16 +217,95 @@ export function DesktopStackNavigator({ children, initialRouteName, screenOption
                 }
             } } as any)}>
                 <View accessible={false} style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.modal.backdrop }]} onStartShouldSetResponder={() => true} onResponderRelease={close} testID="desktop-modal-backdrop" />
-                <View ref={panelRef} style={[styles.panel, toolDetails && styles.toolPanel, toolDetails && { maxHeight: toolPanelHeight }]} testID="desktop-modal-panel">
-                    {!roleSettings && <View style={styles.header}>
-                        {state.index > start ? <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => navigation.goBack()} style={({ pressed }) => [styles.button, pressed && styles.pressed]} testID="desktop-modal-back"><Ionicons name="chevron-back" size={22} color={theme.colors.header.tint} /></Pressable> : <View style={styles.spacer} />}
-                        <View style={styles.title}>{typeof title === 'function' ? title({ children: fallbackTitle, tintColor: theme.colors.header.tint }) : <Text style={styles.titleText} numberOfLines={1}>{title}</Text>}</View>
-                        {!toolDetails && current.options.headerRight?.({ canGoBack: state.index > start, tintColor: theme.colors.header.tint })}
-                        <Pressable accessibilityRole="button" accessibilityLabel={t('sidebarLists.close')} onPress={close} style={({ pressed }) => [styles.button, pressed && styles.pressed]} testID="desktop-modal-close"><Ionicons name="close" size={22} color={theme.colors.header.tint} /></Pressable>
-                    </View>}
-                    {visible && <DesktopModalSceneContext.Provider value={true}><DesktopWorkspaceLayoutIsolation>
-                        <NativeStackView {...rest} state={modalState} descriptors={modalDescriptors} navigation={navigation} describe={describe} />
-                    </DesktopWorkspaceLayoutIsolation></DesktopModalSceneContext.Provider>}
+                <View
+                    ref={panelRef}
+                    style={[
+                        styles.panel,
+                        toolDetails && styles.toolPanel,
+                        toolDetails && { maxHeight: toolPanelHeight },
+                        settingsModal && styles.settingsPanel,
+                    ]}
+                    testID="desktop-modal-panel"
+                >
+                    {settingsModal ? (
+                        <View style={styles.settingsSplit} testID="desktop-settings-split">
+                            <DesktopSettingsSidebar
+                                activeSection={activeSettingsSection}
+                                onSelectSection={selectSettingsSection}
+                                compact={width < SETTINGS_COMPACT_SIDEBAR_BREAKPOINT}
+                            />
+                            <View style={styles.settingsContentColumn}>
+                                {!roleSettings && (
+                                    <View style={styles.settingsHeader}>
+                                        {state.index > start ? (
+                                            <HeaderIconButton
+                                                accessibilityLabel={t('common.back')}
+                                                onPress={() => navigation.goBack()}
+                                                icon="chevron-back"
+                                                iconSize={19}
+                                                tintColor={theme.colors.header.tint}
+                                                testID="desktop-modal-back"
+                                                transparent
+                                            />
+                                        ) : null}
+                                        <DesktopSettingsBreadcrumb
+                                            rootLabel={settingsRootLabel}
+                                            activeSection={activeSettingsSection}
+                                            routeName={current.route.name}
+                                            routeTitle={current.options.headerTitle || current.options.title}
+                                            canGoBack={state.index > start}
+                                            onBackToSection={navigateToParentSettingsSection}
+                                        />
+                                        {current.options.headerRight?.({ canGoBack: state.index > start, tintColor: theme.colors.header.tint })}
+                                        <HeaderIconButton
+                                            accessibilityLabel={t('sidebarLists.close')}
+                                            onPress={close}
+                                            icon="close"
+                                            iconSize={20}
+                                            tintColor={theme.colors.header.tint}
+                                            testID="desktop-modal-close"
+                                            transparent
+                                        />
+                                    </View>
+                                )}
+                                <View style={styles.settingsBody}>
+                                    <DesktopModalSceneContext.Provider value={true}>
+                                        <DesktopWorkspaceLayoutIsolation>
+                                            <NativeStackView {...rest} state={modalState} descriptors={modalDescriptors} navigation={navigation} describe={describe} />
+                                        </DesktopWorkspaceLayoutIsolation>
+                                    </DesktopModalSceneContext.Provider>
+                                </View>
+                            </View>
+                        </View>
+                    ) : (
+                        <>
+                            {!roleSettings && <View style={styles.header}>
+                                {state.index > start ? (
+                                    <HeaderIconButton
+                                        accessibilityLabel={t('common.back')}
+                                        onPress={() => navigation.goBack()}
+                                        icon="chevron-back"
+                                        iconSize={22}
+                                        tintColor={theme.colors.header.tint}
+                                        testID="desktop-modal-back"
+                                    />
+                                ) : <View style={styles.spacer} />}
+                                <View style={styles.title}>{typeof title === 'function' ? title({ children: fallbackTitle, tintColor: theme.colors.header.tint }) : <Text style={styles.titleText} numberOfLines={1}>{title}</Text>}</View>
+                                {!toolDetails && current.options.headerRight?.({ canGoBack: state.index > start, tintColor: theme.colors.header.tint })}
+                                <HeaderIconButton
+                                    accessibilityLabel={t('sidebarLists.close')}
+                                    onPress={close}
+                                    icon="close"
+                                    iconSize={22}
+                                    tintColor={theme.colors.header.tint}
+                                    testID="desktop-modal-close"
+                                />
+                            </View>}
+                            {visible && <DesktopModalSceneContext.Provider value={true}><DesktopWorkspaceLayoutIsolation>
+                                <NativeStackView {...rest} state={modalState} descriptors={modalDescriptors} navigation={navigation} describe={describe} />
+                            </DesktopWorkspaceLayoutIsolation></DesktopModalSceneContext.Provider>}
+                        </>
+                    )}
                 </View>
             </View>
         </Modal>
@@ -116,11 +318,17 @@ export const DesktopAppStack = withLayoutContext<NativeStackNavigationOptions, t
 const styles = StyleSheet.create(theme => ({
     overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
     panel: { flex: 1, width: '100%', maxWidth: 1040, maxHeight: 900, borderRadius: 12, overflow: 'hidden', backgroundColor: theme.colors.surface, borderColor: theme.colors.divider, borderWidth: StyleSheet.hairlineWidth, boxShadow: `0 16px 44px ${theme.colors.shadow.color}` },
+    settingsPanel: { maxWidth: 1120, maxHeight: 860, borderRadius: 16 },
     toolPanel: { maxWidth: 800, maxHeight: 640 },
+    settingsSplit: { position: 'relative', flex: 1, minHeight: 0, flexDirection: 'row' },
+    settingsContentColumn: { flex: 1, minWidth: 0, minHeight: 0, flexDirection: 'column' },
+    settingsHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 18, paddingRight: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider, backgroundColor: theme.colors.header.background },
+    settingsBody: { flex: 1, minHeight: 0 },
     header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider, backgroundColor: theme.colors.header.background },
-    button: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 6, backgroundColor: theme.colors.surface },
+    button: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: 'transparent', backgroundColor: theme.colors.surface },
+    transparentButton: { backgroundColor: 'transparent' },
     pressed: { backgroundColor: theme.colors.surfacePressed },
-    spacer: { width: 36 },
+    spacer: { width: 34 },
     title: { flex: 1, minWidth: 0 },
     titleText: { color: theme.colors.header.tint, fontSize: 17, ...Typography.default('semiBold') },
 }));

@@ -1,4 +1,4 @@
-import { SettingsView } from "@/components/SettingsView";
+import { SettingsIndexScreen } from '@/components/desktopSettings/SettingsIndexScreen';
 
-// AI service navigation shares SettingsView with the desktop settings surface.
-export default SettingsView;
+// Desktop web modal renders section panes beside the settings sidebar; mobile and narrow web keep SettingsView.
+export default SettingsIndexScreen;

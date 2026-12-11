@@ -21,8 +21,8 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('react-native', () => ({
-    Modal: 'Modal', Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
-    Pressable: 'Pressable', Text: 'Text', View: 'View', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
+    Image: 'Image', Modal: 'Modal', Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
+    Pressable: 'Pressable', Text: 'Text', TextInput: 'TextInput', View: 'View', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
     useWindowDimensions: () => ({ width: 1440, height: 900, scale: 1, fontScale: 1 }),
 }));
 vi.mock('@react-navigation/native', () => ({
