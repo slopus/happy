@@ -22,6 +22,7 @@ import { useElapsedTime } from '@/hooks/useElapsedTime';
 import { t } from '@/text';
 import { Message, ToolCallMessage } from '@/sync/typesMessage';
 import { getToolSummaryCategory, getToolSummaryDetail, ToolSummaryCategory } from '@/utils/toolDisplay';
+import { isTodoChecklistTool } from '@/utils/todoChecklist';
 import { useRouter } from 'expo-router';
 import { formatMCPTitle } from './tools/views/MCPToolView';
 import {
@@ -344,7 +345,8 @@ function ToolGroupMessageRow(props: {
     }
 
     const shouldRenderFullTool = props.message.tool.permission?.status === 'pending'
-        || props.message.tool.name === 'AskUserQuestion';
+        || props.message.tool.name === 'AskUserQuestion'
+        || isTodoChecklistTool(props.message.tool);
     if (shouldRenderFullTool) {
         return (
             <MessageView

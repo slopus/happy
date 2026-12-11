@@ -4330,6 +4330,98 @@ describe('reducer', () => {
             }]);
         });
 
+        it('accepts skipped and failed statuses from Antigravity update_steps TodoWrite results', () => {
+            const state = createReducer();
+            const result = reducer(state, [
+                {
+                    id: 'agy-todo-call',
+                    localId: null,
+                    createdAt: 1000,
+                    role: 'agent',
+                    isSidechain: false,
+                    content: [{
+                        type: 'tool-call',
+                        id: 'tool-agy-steps',
+                        name: 'TodoWrite',
+                        input: {
+                            todos: [
+                                { content: 'Step 1', status: 'completed' },
+                                { content: 'Step 2', status: 'skipped' },
+                                { content: 'Step 3', status: 'failed' },
+                            ],
+                        },
+                        description: 'Update Tasks',
+                        uuid: 'tool-uuid-agy',
+                        parentUUID: null,
+                    }],
+                },
+                {
+                    id: 'agy-todo-result',
+                    localId: null,
+                    createdAt: 1010,
+                    role: 'agent',
+                    isSidechain: false,
+                    content: [{
+                        type: 'tool-result',
+                        tool_use_id: 'tool-agy-steps',
+                        content: {
+                            oldTodos: [],
+                            newTodos: [
+                                { content: 'Step 1', status: 'completed' },
+                                { content: 'Step 2', status: 'skipped' },
+                                { content: 'Step 3', status: 'failed' },
+                            ],
+                        },
+                        is_error: false,
+                        uuid: 'tool-uuid-agy',
+                        parentUUID: null,
+                    }],
+                },
+            ]);
+
+            expect(result.todos).toEqual([
+                { content: 'Step 1', status: 'completed' },
+                { content: 'Step 2', status: 'skipped' },
+                { content: 'Step 3', status: 'failed' },
+            ]);
+
+            const cleared = reducer(state, [
+                {
+                    id: 'agy-todo-clear-call',
+                    localId: null,
+                    createdAt: 1020,
+                    role: 'agent',
+                    isSidechain: false,
+                    content: [{
+                        type: 'tool-call',
+                        id: 'tool-agy-clear',
+                        name: 'TodoWrite',
+                        input: { todos: [] },
+                        description: 'Update Tasks',
+                        uuid: 'tool-uuid-agy-clear',
+                        parentUUID: null,
+                    }],
+                },
+                {
+                    id: 'agy-todo-clear-result',
+                    localId: null,
+                    createdAt: 1030,
+                    role: 'agent',
+                    isSidechain: false,
+                    content: [{
+                        type: 'tool-result',
+                        tool_use_id: 'tool-agy-clear',
+                        content: { oldTodos: result.todos, newTodos: [] },
+                        is_error: false,
+                        uuid: 'tool-uuid-agy-clear',
+                        parentUUID: null,
+                    }],
+                },
+            ]);
+
+            expect(cleared.todos).toEqual([]);
+        });
+
         it('ignores malformed TodoWrite input that later fails validation', () => {
             const state = createReducer();
             const result = reducer(state, [

@@ -192,9 +192,12 @@ export const AgentStateSchema = z.object({
 
 export type AgentState = z.infer<typeof AgentStateSchema>;
 
+export const TodoItemStatusSchema = z.enum(['pending', 'in_progress', 'completed', 'skipped', 'failed']);
+export type TodoItemStatus = z.infer<typeof TodoItemStatusSchema>;
+
 export const TodoItemSchema = z.object({
     content: z.string(),
-    status: z.enum(['pending', 'in_progress', 'completed']),
+    status: TodoItemStatusSchema,
     priority: z.enum(['high', 'medium', 'low']).optional(),
     id: z.string().optional(),
 });

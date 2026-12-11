@@ -2081,6 +2081,15 @@ failedContinueTask: "Продолжить незавершённую задач�
             modifyingMultipleFiles: ({ file, count }: { file: string; count: number }) => `${file} и ещё ${count}`,
             showingDiff: 'Показ изменений',
         },
+        todoChecklist: {
+            progress: ({ done, total }: { done: number; total: number }) => `Задачи ${done}/${total}`,
+            progressWithCurrent: ({ done, total, current }: { done: number; total: number; current: string }) => `Задачи ${done}/${total} · ${current}`,
+            statusCompleted: 'Завершено',
+            statusInProgress: 'Выполняется',
+            statusPending: 'Ожидает',
+            statusSkipped: 'Пропущено',
+            statusFailed: 'Ошибка',
+        },
         askUserQuestion: {
             submit: 'Отправить ответ',
             multipleQuestions: ({ count }: { count: number }) => `${count} ${plural({ count, one: 'вопрос', few: 'вопроса', many: 'вопросов' })}`,

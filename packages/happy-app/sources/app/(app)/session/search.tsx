@@ -92,7 +92,7 @@ export default React.memo(function SessionSearchScreen() {
     const managedSessions = React.useMemo(() => {
         return sessions.map((session): ManagedSession => {
             const hasPermission = !!(session.agentState?.requests && Object.keys(session.agentState.requests).length > 0);
-            const incompleteTodosCount = session.todos?.filter((todo) => todo.status !== 'completed').length ?? 0;
+            const incompleteTodosCount = session.todos?.filter((todo) => todo.status !== 'completed' && todo.status !== 'skipped').length ?? 0;
             const totalTodosCount = session.todos?.length ?? 0;
             const manualFocus = management.isFocused(session.id);
             const unread = (session.conversationSessionIds ?? [session.id]).some(id => unreadSessionIds.has(id));

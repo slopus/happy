@@ -154,6 +154,37 @@ describe('ToolView MCP App presentation', () => {
         expect(renderer.root.findAllByProps({ testID: 'tool-card-header' })).toHaveLength(0);
         act(() => renderer.unmount());
     });
+
+    it('omits the generic tool card header for inline TodoWrite checklists and retains it on errors', () => {
+        const checklistTool = {
+            ...baseTool,
+            name: 'TodoWrite',
+            state: 'completed' as const,
+            input: { todos: [{ content: 'Step 1', status: 'in_progress' }] },
+            result: { oldTodos: [], newTodos: [{ content: 'Step 1', status: 'in_progress' }] },
+        };
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(<ToolView metadata={null} tool={checklistTool} sessionId="session-1" />);
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tool-card-header' })).toHaveLength(0);
+        act(() => renderer.unmount());
+
+        const erroredTool = { ...checklistTool, state: 'error' as const, input: {}, result: 'Validation failed' };
+        act(() => {
+            renderer = TestRenderer.create(<ToolView metadata={null} tool={erroredTool} sessionId="session-1" />);
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tool-card-header' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ message: 'Validation failed' })).toHaveLength(1);
+        act(() => renderer.unmount());
+
+        const cancelledTool = { ...checklistTool, state: 'cancelled' as const, result: undefined };
+        act(() => {
+            renderer = TestRenderer.create(<ToolView metadata={null} tool={cancelledTool} sessionId="session-1" />);
+        });
+        expect(renderer.root.findAllByProps({ testID: 'tool-card-header' })).toHaveLength(1);
+        act(() => renderer.unmount());
+    });
 });
 
 vi.mock('@/hooks/useDesktopFileWorkspaceAvailable', () => ({ useDesktopFileWorkspaceAvailable: () => false }));

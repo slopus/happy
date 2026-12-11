@@ -16,7 +16,7 @@ const ICON_READ = (size: number = 24, color: string = '#000') => <Octicons name=
 const ICON_EDIT = (size: number = 24, color: string = '#000') => <Octicons name="file-diff" size={size} color={color} />;
 const ICON_WEB = (size: number = 24, color: string = '#000') => <Ionicons name="globe-outline" size={size} color={color} />;
 const ICON_EXIT = (size: number = 24, color: string = '#000') => <Ionicons name="exit-outline" size={size} color={color} />;
-const ICON_TODO = (size: number = 24, color: string = '#000') => <Ionicons name="bulb-outline" size={size} color={color} />;
+const ICON_TODO = (size: number = 24, color: string = '#000') => <Ionicons name="list-outline" size={size} color={color} />;
 const ICON_REASONING = (size: number = 24, color: string = '#000') => <Octicons name="light-bulb" size={size} color={color} />;
 const ICON_QUESTION = (size: number = 24, color: string = '#000') => <Ionicons name="help-circle-outline" size={size} color={color} />;
 const ICON_SKILL = (size: number = 24, color: string = '#000') => <Ionicons name="sparkles-outline" size={size} color={color} />;
@@ -405,6 +405,11 @@ export const knownTools = {
         icon: ICON_TODO,
         noStatus: true,
         minimal: (opts: { metadata: Metadata | null, tool: ToolCall, messages?: Message[] }) => {
+            // Preserve failure details on failed TodoWrite / update_steps calls
+            if (opts.tool.state === 'error' && opts.tool.result) {
+                return false;
+            }
+
             // Check if there are todos in the input
             if (opts.tool.input?.todos && Array.isArray(opts.tool.input.todos) && opts.tool.input.todos.length > 0) {
                 return false; // Has todos, show expanded

@@ -2,6 +2,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { createEnvelope, selectToolFailure, type CreateEnvelopeOptions, type SessionEnvelope } from '@slopus/happy-wire';
 import type { AgentMessage } from '@/agent/core';
 import { boundedRoleSaveInput, isHappyRoleTool, roleFromSaveReceipt, roleSaveReceipt, type RoleSaveInput } from '@/delegation/roleSaveReceipt';
+import { normalizeAcpPlanEntries, type AcpPlanTodo } from './acpPlan';
 
 function turnOptions(turnId: string | null, time: number): CreateEnvelopeOptions {
   return turnId ? { turn: turnId, time } : { time };
@@ -37,6 +38,8 @@ export class AcpSessionManager {
   private readonly savedRoleReceipts = new Set<string>();
   private roleSaveEpoch = 0;
   private roleReceiptsAllowed = true;
+  private lastPlanFingerprint: string | null = null;
+  private lastPlanTodos: AcpPlanTodo[] = [];
 
   /** Monotonic clock: max(lastTime + 1, Date.now()) */
   private lastTime = 0;
@@ -126,6 +129,7 @@ export class AcpSessionManager {
     this.acpCallToSessionCall.clear();
     this.roleCalls.clear();
     this.savedRoleReceipts.clear();
+    this.lastPlanFingerprint = null;
     return [
       createEnvelope('agent', { t: 'turn-start', ...(localIds?.length ? { localIds } : {}) }, { turn: this.currentTurnId, time: this.nextTime() }),
     ];
@@ -147,6 +151,7 @@ export class AcpSessionManager {
     this.acpCallToSessionCall.clear();
     this.roleCalls.clear();
     this.savedRoleReceipts.clear();
+    this.lastPlanFingerprint = null;
     return [
       ...flushed,
       createEnvelope('agent', { t: 'turn-end', status }, { turn: turnId, time: this.nextTime() }),
@@ -176,6 +181,42 @@ export class AcpSessionManager {
       return [
         ...this.flush(),
         createEnvelope('agent', { t: 'text', text: trimmed, thinking: true }, turnOptions(this.currentTurnId, this.nextTime())),
+      ];
+    }
+
+    if (msg.type === 'event' && msg.name === 'plan') {
+      const todos = normalizeAcpPlanEntries(msg.payload);
+      if (todos === null) {
+        return [];
+      }
+      if (todos.length === 0 && this.lastPlanTodos.length === 0) {
+        return [];
+      }
+      const fingerprint = JSON.stringify(todos);
+      if (fingerprint === this.lastPlanFingerprint) {
+        return [];
+      }
+      this.lastPlanFingerprint = fingerprint;
+      const oldTodos = this.lastPlanTodos;
+      this.lastPlanTodos = todos;
+      const flushed = this.flush();
+      const call = createId();
+      return [
+        ...flushed,
+        createEnvelope('agent', {
+          t: 'tool-call-start',
+          call,
+          name: 'TodoWrite',
+          title: 'TodoWrite',
+          description: 'Update Tasks',
+          args: { todos },
+        }, turnOptions(this.currentTurnId, this.nextTime())),
+        createEnvelope('agent', {
+          t: 'tool-call-end',
+          call,
+          status: 'completed',
+          output: { oldTodos, newTodos: todos },
+        }, turnOptions(this.currentTurnId, this.nextTime())),
       ];
     }
 

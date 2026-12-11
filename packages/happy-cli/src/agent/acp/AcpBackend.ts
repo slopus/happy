@@ -111,6 +111,12 @@ import {
   handlePlanUpdate,
   handleThinkingUpdate,
 } from './sessionUpdateHandlers';
+import {
+  ACP_UPDATE_CANCELLED_META,
+  ACP_UPDATE_TOOL_NAME_META,
+  createAntigravityUpdateStepsTracker,
+  getNormalizedAcpToolUpdateStatus,
+} from './acpPlan';
 
 /**
  * Extended RequestPermissionRequest with additional fields that may be present
@@ -165,6 +171,84 @@ function preservePermissionToolIdentity(params: unknown): unknown {
     meta[ACP_PERMISSION_TOOL_NAME_META] = typeof call.toolName === 'string' ? call.toolName : '';
   }
   return { ...params, toolCall: { ...call, _meta: meta } };
+}
+
+/**
+ * Normalize Antigravity nonstandard `session/update` tool-call variants before
+ * the ACP SDK runs strict Zod validation (`zToolCall` / `zToolCallUpdate`):
+ * - Preserve `name` (stripped by Zod) into local `_meta` and supply `title` when missing on `tool_call`.
+ * - Promote `args` into `rawInput` when `rawInput` is absent (since `args` is stripped by Zod).
+ * - Preserve `error` into `rawOutput` when `rawOutput` is absent.
+ * - Map `status: 'cancelled'` (rejected by `zToolCallStatus`) to `'failed'` with a local `_meta` marker.
+ */
+export function normalizeIncomingSessionUpdateParams(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || !('update' in params)) return params;
+  const rawUpdate = (params as { update?: unknown }).update;
+  if (!rawUpdate || typeof rawUpdate !== 'object' || Array.isArray(rawUpdate)) return params;
+  const update = rawUpdate as Record<string, unknown>;
+  if (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') {
+    return params;
+  }
+  // Leave malformed metadata for the SDK to reject rather than repairing it.
+  if (update._meta != null && (typeof update._meta !== 'object' || Array.isArray(update._meta))) {
+    return params;
+  }
+
+  const existingMeta = update._meta as Record<string, unknown> | undefined;
+  const meta: Record<string, unknown> = { ...existingMeta };
+  const hadSpoofedMarker = Object.hasOwn(meta, ACP_UPDATE_TOOL_NAME_META) || Object.hasOwn(meta, ACP_UPDATE_CANCELLED_META);
+  delete meta[ACP_UPDATE_TOOL_NAME_META];
+  delete meta[ACP_UPDATE_CANCELLED_META];
+
+  let changed = hadSpoofedMarker;
+  let wroteMeta = hadSpoofedMarker;
+  const normalized: Record<string, unknown> = { ...update };
+
+  if (typeof update.name === 'string' && update.name.length > 0) {
+    meta[ACP_UPDATE_TOOL_NAME_META] = update.name;
+    wroteMeta = true;
+    changed = true;
+    if (update.sessionUpdate === 'tool_call' && typeof update.title !== 'string') {
+      normalized.title = update.name;
+    }
+  }
+
+  if (update.rawInput == null && update.args !== undefined) {
+    normalized.rawInput = update.args;
+    changed = true;
+  }
+
+  if (update.rawOutput == null && update.error !== undefined) {
+    normalized.rawOutput = { error: update.error };
+    changed = true;
+  }
+
+  if (update.status === 'cancelled') {
+    normalized.status = 'failed';
+    meta[ACP_UPDATE_CANCELLED_META] = true;
+    wroteMeta = true;
+    changed = true;
+  }
+
+  if (!changed) return params;
+  if (wroteMeta || existingMeta !== undefined) {
+    normalized._meta = meta;
+  }
+  return { ...(params as Record<string, unknown>), update: normalized };
+}
+
+export function normalizeIncomingAcpMessage<T>(message: T): T {
+  if (message === null || typeof message !== 'object' || !('method' in message)) {
+    return message;
+  }
+  const rpc = message as Record<string, unknown>;
+  if (rpc.method === 'session/request_permission') {
+    return { ...rpc, params: preservePermissionToolIdentity(rpc.params) } as T;
+  }
+  if (rpc.method === 'session/update') {
+    return { ...rpc, params: normalizeIncomingSessionUpdateParams(rpc.params) } as T;
+  }
+  return message;
 }
 
 export function normalizeAcpPermissionRequest(
@@ -451,6 +535,12 @@ export class AcpBackend implements AgentBackend {
 
   /** Transport handler for agent-specific behavior */
   private readonly transport: TransportHandler;
+  /** Intercepts Antigravity `update_steps` tool calls into standard ACP plan events */
+  private readonly antigravityUpdateSteps = createAntigravityUpdateStepsTracker();
+  /** Tracks active intercepted `update_steps` call IDs so prompt teardown cleans them up */
+  private readonly activeUpdateStepsCalls = new Set<string>();
+  /** Tracks whether a standard ACP plan update arrived during the active prompt */
+  private emittedPlanThisPrompt = false;
 
   constructor(private options: AcpBackendOptions) {
     this.transport = options.transportHandler ?? new DefaultTransport(options.agentName);
@@ -665,13 +755,11 @@ export class AcpBackend implements AgentBackend {
 
       // Create ndJSON stream for ACP
       const stream = ndJsonStream(writable, filteredReadable);
-      // The SDK strips the compatible nonstandard toolName field. Preserve only
-      // that identity within its own RPC before validation, using supported _meta.
-      // Clear any provider-supplied marker first; no identity survives across calls.
+      // The SDK strips compatible nonstandard fields (toolName, update_steps name/args)
+      // and rejects status='cancelled'. Normalize them at the RPC boundary before validation.
       stream.readable = stream.readable.pipeThrough(new TransformStream({
         transform(message, controller) {
-          controller.enqueue(message !== null && typeof message === 'object' && 'method' in message && message.method === 'session/request_permission'
-            ? { ...message, params: preservePermissionToolIdentity(message.params) } : message);
+          controller.enqueue(normalizeIncomingAcpMessage(message));
         },
       }));
 
@@ -1001,6 +1089,77 @@ export class AcpBackend implements AgentBackend {
 
     const ctx = this.createHandlerContext();
 
+    const rawToolCallId = typeof (update as Record<string, unknown>).toolCallId === 'string'
+      ? ((update as Record<string, unknown>).toolCallId as string)
+      : undefined;
+    const isTrackedGenericToolCall = Boolean(
+      rawToolCallId && (
+        this.toolCallStates.has(rawToolCallId)
+        || (this.activeToolCalls.has(rawToolCallId) && !this.activeUpdateStepsCalls.has(rawToolCallId))
+      ),
+    );
+
+    if (
+      this.options.agentName === 'antigravity' &&
+      (sessionUpdateType === 'tool_call' || sessionUpdateType === 'tool_call_update') &&
+      !isTrackedGenericToolCall
+    ) {
+      const intercepted = this.antigravityUpdateSteps.intercept(
+        notification.sessionId,
+        update as Record<string, unknown>,
+      );
+      if (intercepted.action !== 'pass') {
+        if (intercepted.lifecycle === 'started') {
+          this.activeToolCalls.add(intercepted.toolCallId);
+          this.activeUpdateStepsCalls.add(intercepted.toolCallId);
+          this.waitingForResponse = true;
+          this.emittedPlanThisPrompt = true;
+          ctx.clearIdleTimeout();
+          ctx.emit({ type: 'status', status: 'running' });
+        } else if (intercepted.lifecycle === 'terminal') {
+          const wasActiveUpdateSteps = this.activeUpdateStepsCalls.has(intercepted.toolCallId);
+          this.activeToolCalls.delete(intercepted.toolCallId);
+          this.activeUpdateStepsCalls.delete(intercepted.toolCallId);
+          if (intercepted.action === 'plan') {
+            handlePlanUpdate({ sessionUpdate: 'plan', entries: intercepted.entries }, ctx);
+            this.emittedPlanThisPrompt = true;
+          } else if (intercepted.action === 'error') {
+            ctx.emit({
+              type: 'tool-call',
+              toolName: 'TodoWrite',
+              title: 'TodoWrite',
+              args: {},
+              callId: intercepted.toolCallId,
+            });
+            ctx.emit({
+              type: 'tool-result',
+              toolName: 'TodoWrite',
+              status: 'failed',
+              result: intercepted.errorDetail,
+              callId: intercepted.toolCallId,
+            });
+            this.emittedPlanThisPrompt = true;
+          } else {
+            this.emittedPlanThisPrompt = true;
+          }
+          // Keep the prompt busy while nativePrompt is still executing; prompt teardown
+          // emits idle once the turn actually completes. Outside an active prompt, balance
+          // any prior started->running transition when no other tools remain active.
+          if (!this.activePrompt && wasActiveUpdateSteps && ctx.activeToolCalls.size === 0) {
+            ctx.clearIdleTimeout();
+            ctx.emitIdleStatus();
+          }
+        }
+        return;
+      }
+    }
+
+    const effectiveUpdate = (sessionUpdateType === 'tool_call' || sessionUpdateType === 'tool_call_update')
+      && getNormalizedAcpToolUpdateStatus(update as Record<string, unknown>) === 'cancelled'
+      && (update as Record<string, unknown>).status !== 'cancelled'
+      ? { ...(update as Record<string, unknown>), status: 'cancelled' } as SessionUpdate
+      : update as SessionUpdate;
+
     // Dispatch to appropriate handler based on update type
     if (sessionUpdateType === 'agent_message_chunk') {
       handleAgentMessageChunk(update as SessionUpdate, ctx);
@@ -1008,7 +1167,7 @@ export class AcpBackend implements AgentBackend {
     }
 
     if (sessionUpdateType === 'tool_call_update') {
-      const result = handleToolCallUpdate(update as SessionUpdate, ctx);
+      const result = handleToolCallUpdate(effectiveUpdate, ctx);
       if (result.toolCallCountSincePrompt !== undefined) {
         this.toolCallCountSincePrompt = result.toolCallCountSincePrompt;
       }
@@ -1021,7 +1180,15 @@ export class AcpBackend implements AgentBackend {
     }
 
     if (sessionUpdateType === 'tool_call') {
-      handleToolCall(update as SessionUpdate, ctx);
+      handleToolCall(effectiveUpdate, ctx);
+      return;
+    }
+
+    if (sessionUpdateType === 'plan') {
+      const result = handlePlanUpdate(update as SessionUpdate, ctx);
+      if (result.handled) {
+        this.emittedPlanThisPrompt = true;
+      }
       return;
     }
 
@@ -1063,7 +1230,10 @@ export class AcpBackend implements AgentBackend {
 
     // Handle legacy and auxiliary update types
     handleLegacyMessageChunk(update as SessionUpdate, ctx);
-    handlePlanUpdate(update as SessionUpdate, ctx);
+    const legacyPlanResult = handlePlanUpdate(update as SessionUpdate, ctx);
+    if (legacyPlanResult.handled) {
+      this.emittedPlanThisPrompt = true;
+    }
     handleThinkingUpdate(update as SessionUpdate, ctx);
 
     // Log unhandled session update types for debugging
@@ -1073,6 +1243,7 @@ export class AcpBackend implements AgentBackend {
       'tool_call_update',
       'agent_thought_chunk',
       'tool_call',
+      'plan',
       'available_commands_update',
       'config_option_update',
       'config_options_update',
@@ -1127,6 +1298,7 @@ export class AcpBackend implements AgentBackend {
 
     this.emit({ type: 'status', status: 'running' });
     this.waitingForResponse = true;
+    this.emittedPlanThisPrompt = false;
 
     let nativePrompt: Promise<unknown> | null = null;
     try {
@@ -1151,8 +1323,20 @@ export class AcpBackend implements AgentBackend {
       nativePrompt = this.connection.prompt(promptRequest);
       this.activePrompt = nativePrompt;
       const response = await nativePrompt;
+      const hadUnfinishedUpdateSteps = this.activeUpdateStepsCalls.size > 0;
+      for (const callId of this.activeUpdateStepsCalls) {
+        this.activeToolCalls.delete(callId);
+      }
+      this.activeUpdateStepsCalls.clear();
+      this.antigravityUpdateSteps.abandonPending();
       if (response && typeof response === 'object' && 'stopReason' in response && response.stopReason === 'cancelled') {
         this.emit({ type: 'event', name: 'prompt_cancelled', payload: {} });
+        this.emitIdleStatus();
+      } else if (
+        ((this.waitingForResponse && this.emittedPlanThisPrompt) || hadUnfinishedUpdateSteps)
+        && this.activeToolCalls.size === 0
+        && !this.idleTimeout
+      ) {
         this.emitIdleStatus();
       }
       logger.debug('[AcpBackend] Prompt request sent to ACP connection');
@@ -1195,6 +1379,11 @@ export class AcpBackend implements AgentBackend {
       });
       throw error;
     } finally {
+      for (const callId of this.activeUpdateStepsCalls) {
+        this.activeToolCalls.delete(callId);
+      }
+      this.activeUpdateStepsCalls.clear();
+      this.antigravityUpdateSteps.abandonPending();
       if (this.activePrompt === nativePrompt) this.activePrompt = null;
     }
   }
@@ -1417,6 +1606,9 @@ export class AcpBackend implements AgentBackend {
     this.acpSessionId = null;
     this.activeToolCalls.clear();
     this.toolCallStates.clear();
+    this.activeUpdateStepsCalls.clear();
+    this.antigravityUpdateSteps.clear();
+    this.emittedPlanThisPrompt = false;
     // Clear all tool call timeouts
     for (const timeout of this.toolCallTimeouts.values()) {
       clearTimeout(timeout);

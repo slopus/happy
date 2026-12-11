@@ -21,6 +21,7 @@ import { t } from '@/text';
 import { getTerminalToolCommand, isInlineAudioFileTool, isInlineImageFileTool, isInlineVideoFileTool, shouldRenderToolCardHeader } from '@/utils/toolDisplay';
 import { McpAppHost } from './McpAppHost';
 import { getEffectiveToolName } from '@/utils/toolIdentity';
+import { isTodoChecklistTool } from '@/utils/todoChecklist';
 import { readAgentRoleResult } from './views/agentRoleResult';
 import { AgentRoleResultView } from './views/AgentRoleResultView';
 
@@ -193,11 +194,12 @@ export const ToolView = React.memo<ToolViewProps>((props) => {
         ], 'The tool reported a failure.')
         : null;
     const isInlineCodexPatch = Platform.OS === 'web' && tool.name === 'CodexPatch';
+    const isInlineTodoChecklist = isTodoChecklistTool(tool);
     const isInlineVideoFile = isInlineVideoFileTool(tool);
     const isInlineAudioFile = isInlineAudioFileTool(tool);
     const isInlineImageFile = isInlineImageFileTool(tool);
     const isInlineMediaFile = isInlineVideoFile || isInlineAudioFile || isInlineImageFile;
-    const renderCardHeader = !isInlineMediaFile && shouldRenderToolCardHeader(tool.name, Platform.OS);
+    const renderCardHeader = !isInlineMediaFile && !isInlineTodoChecklist && shouldRenderToolCardHeader(tool.name, Platform.OS);
     const renderPermissionFooter = () => (
         !readOnly && tool.permission && sessionId && tool.name !== 'AskUserQuestion'
             ? <PermissionFooter permission={tool.permission} sessionId={sessionId} toolName={tool.name} toolInput={tool.input} metadata={props.metadata} />
@@ -250,7 +252,7 @@ export const ToolView = React.memo<ToolViewProps>((props) => {
     };
 
     return (
-        <View style={isCompactTerminalTool ? styles.compactContainer : (isInlineCodexPatch || isInlineMediaFile) ? styles.inlineContainer : styles.container}>
+        <View style={isCompactTerminalTool ? styles.compactContainer : (isInlineCodexPatch || isInlineMediaFile || isInlineTodoChecklist) ? styles.inlineContainer : styles.container}>
             {renderCardHeader ? (
                 isPressable ? (
                     <TouchableOpacity testID="tool-card-header" style={isCompactTerminalTool ? styles.compactHeader : styles.header} onPress={handlePress} activeOpacity={0.8}>
@@ -291,7 +293,7 @@ export const ToolView = React.memo<ToolViewProps>((props) => {
                 const SpecificToolView = getToolViewComponent(tool.name);
                 if (SpecificToolView) {
                     return (
-                        <View style={isInlineMediaFile ? styles.inlineMediaContent : styles.content}>
+                        <View style={(isInlineMediaFile || isInlineTodoChecklist) ? styles.inlineMediaContent : styles.content}>
                             <SpecificToolView
                                 tool={tool}
                                 metadata={props.metadata}

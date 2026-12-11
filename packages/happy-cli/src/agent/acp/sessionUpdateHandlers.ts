@@ -11,6 +11,7 @@
 import type { AgentMessage } from '../core';
 import type { TransportHandler } from '../transport';
 import { logger } from '@/ui/logger';
+import { normalizeAcpPlanEntries } from './acpPlan';
 
 /**
  * Default timeout for idle detection after message chunks (ms)
@@ -40,6 +41,7 @@ export interface SessionUpdate {
   messageChunk?: {
     textDelta?: string;
   };
+  entries?: unknown[];
   plan?: unknown;
   thinking?: unknown;
   [key: string]: unknown;
@@ -550,20 +552,29 @@ export function handleLegacyMessageChunk(
 }
 
 /**
- * Handle plan update
+ * Handle plan update (standard ACP `sessionUpdate: "plan"` with `entries`, or legacy `update.plan`).
+ * Explicit empty arrays are preserved as plan clears; malformed inputs are ignored.
  */
 export function handlePlanUpdate(
   update: SessionUpdate,
   ctx: HandlerContext
 ): HandlerResult {
-  if (!update.plan) {
+  const rawPlan = update.sessionUpdate === 'plan'
+    ? (update.entries ?? update.plan)
+    : update.plan;
+  if (rawPlan === undefined || rawPlan === null) {
+    return { handled: false };
+  }
+
+  const entries = normalizeAcpPlanEntries(rawPlan);
+  if (entries === null) {
     return { handled: false };
   }
 
   ctx.emit({
     type: 'event',
     name: 'plan',
-    payload: update.plan,
+    payload: { entries },
   });
 
   return { handled: true };

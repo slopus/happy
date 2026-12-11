@@ -521,3 +521,138 @@ it('does not attach a late result from an ended permission-only call to a later 
   mapper.startTurn();
   expect(mapper.mapMessage({ type: 'tool-result', callId: 'pending-permission-call', toolName: 'write', status: 'cancelled', result: undefined })).toEqual([]);
 });
+
+describe('AcpSessionManager plan checklist mapping', () => {
+  it('maps ACP plan events into completed TodoWrite envelopes and deduplicates identical snapshots', () => {
+    const mapper = new AcpSessionManager();
+    const [turnStart] = mapper.startTurn();
+
+    const first = mapper.mapMessage({
+      type: 'event',
+      name: 'plan',
+      payload: {
+        entries: [
+          { content: 'Step 1', status: 'in_progress' },
+          { content: 'Step 2', status: 'pending' },
+        ],
+      },
+    });
+
+    expect(first).toHaveLength(2);
+    expect(first[0].turn).toBe(turnStart.turn);
+    expect(first[0].ev).toMatchObject({
+      t: 'tool-call-start',
+      name: 'TodoWrite',
+      title: 'TodoWrite',
+      description: 'Update Tasks',
+      args: {
+        todos: [
+          { content: 'Step 1', status: 'in_progress' },
+          { content: 'Step 2', status: 'pending' },
+        ],
+      },
+    });
+    if (first[0].ev.t !== 'tool-call-start') throw new Error('Expected tool-call-start');
+    expect(first[1].ev).toEqual({
+      t: 'tool-call-end',
+      call: first[0].ev.call,
+      status: 'completed',
+      output: {
+        oldTodos: [],
+        newTodos: [
+          { content: 'Step 1', status: 'in_progress' },
+          { content: 'Step 2', status: 'pending' },
+        ],
+      },
+    });
+
+    // Identical snapshot within the same turn is ignored
+    expect(
+      mapper.mapMessage({
+        type: 'event',
+        name: 'plan',
+        payload: {
+          entries: [
+            { content: 'Step 1', status: 'in_progress' },
+            { content: 'Step 2', status: 'pending' },
+          ],
+        },
+      }),
+    ).toEqual([]);
+
+    // Updated snapshot emits with previous oldTodos -> newTodos
+    const second = mapper.mapMessage({
+      type: 'event',
+      name: 'plan',
+      payload: {
+        entries: [
+          { content: 'Step 1', status: 'completed' },
+          { content: 'Step 2', status: 'skipped' },
+        ],
+      },
+    });
+    expect(second).toHaveLength(2);
+    expect(second[1].ev).toMatchObject({
+      t: 'tool-call-end',
+      status: 'completed',
+      output: {
+        oldTodos: [
+          { content: 'Step 1', status: 'in_progress' },
+          { content: 'Step 2', status: 'pending' },
+        ],
+        newTodos: [
+          { content: 'Step 1', status: 'completed' },
+          { content: 'Step 2', status: 'skipped' },
+        ],
+      },
+    });
+
+    // Next turn resets deduplication so the same checklist can be emitted again
+    mapper.endTurn('completed');
+    mapper.startTurn();
+    const nextTurn = mapper.mapMessage({
+      type: 'event',
+      name: 'plan',
+      payload: {
+        entries: [
+          { content: 'Step 1', status: 'completed' },
+          { content: 'Step 2', status: 'skipped' },
+        ],
+      },
+    });
+    expect(nextTurn).toHaveLength(2);
+  });
+
+  it('emits an explicit empty TodoWrite when clearing an active plan, and ignores initial empty or malformed payloads', () => {
+    const mapper = new AcpSessionManager();
+    mapper.startTurn();
+    expect(mapper.mapMessage({ type: 'event', name: 'plan', payload: { entries: [] } })).toEqual([]);
+    expect(mapper.mapMessage({ type: 'event', name: 'plan', payload: null })).toEqual([]);
+
+    const published = mapper.mapMessage({
+      type: 'event',
+      name: 'plan',
+      payload: { entries: [{ content: 'Open step', status: 'in_progress' }] },
+    });
+    expect(published).toHaveLength(2);
+
+    const cleared = mapper.mapMessage({
+      type: 'event',
+      name: 'plan',
+      payload: { entries: [] },
+    });
+    expect(cleared).toHaveLength(2);
+    expect(cleared[0].ev).toMatchObject({ t: 'tool-call-start', name: 'TodoWrite', args: { todos: [] } });
+    expect(cleared[1].ev).toMatchObject({
+      t: 'tool-call-end',
+      status: 'completed',
+      output: {
+        oldTodos: [{ content: 'Open step', status: 'in_progress' }],
+        newTodos: [],
+      },
+    });
+
+    // Repeated clear is a no-op once already cleared
+    expect(mapper.mapMessage({ type: 'event', name: 'plan', payload: { entries: [] } })).toEqual([]);
+  });
+});
