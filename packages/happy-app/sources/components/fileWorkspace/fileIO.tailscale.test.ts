@@ -1,20 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockTryResolveDirectFileGrant = vi.fn();
+const mockTryFetchDirectFileResult = vi.fn();
 const mockSessionWorkspaceReadFile = vi.fn();
 const mockSessionReadFile = vi.fn();
+const mockSessionWorkspaceListDirectory = vi.fn();
+const mockSessionListDirectory = vi.fn();
 const mockSessionRPC = vi.fn();
 
 vi.mock('@/sync/ops', () => ({
     sessionReadFile: (...args: unknown[]) => mockSessionReadFile(...args),
     sessionWorkspaceReadFile: (...args: unknown[]) => mockSessionWorkspaceReadFile(...args),
-    sessionListDirectory: vi.fn(),
-    sessionWorkspaceListDirectory: vi.fn(),
+    sessionListDirectory: (...args: unknown[]) => mockSessionListDirectory(...args),
+    sessionWorkspaceListDirectory: (...args: unknown[]) => mockSessionWorkspaceListDirectory(...args),
     sessionWorkspaceWriteFile: vi.fn(),
 }));
 
 vi.mock('@/sync/tailscaleDirect', () => ({
     tryResolveDirectFileGrant: (...args: unknown[]) => mockTryResolveDirectFileGrant(...args),
+    tryFetchDirectFileResult: (...args: unknown[]) => mockTryFetchDirectFileResult(...args),
 }));
 
 vi.mock('@/sync/apiSocket', () => ({
@@ -32,8 +36,11 @@ import { readWorkspaceText } from './fileIO';
 describe('fileIO Tailscale direct streaming with automatic cloud relay fallback', () => {
     beforeEach(() => {
         mockTryResolveDirectFileGrant.mockReset();
+        mockTryFetchDirectFileResult.mockReset().mockResolvedValue({ kind: 'fallback' });
         mockSessionWorkspaceReadFile.mockReset();
         mockSessionReadFile.mockReset();
+        mockSessionWorkspaceListDirectory.mockReset();
+        mockSessionListDirectory.mockReset();
         mockSessionRPC.mockReset();
     });
 
@@ -104,5 +111,84 @@ describe('fileIO Tailscale direct streaming with automatic cloud relay fallback'
         expect(result.media?.transport).toBe('relay');
         expect(result.media?.mime).toBe('image/png');
         expect(Buffer.from(result.media?.bytes ?? [])).toEqual(png);
+    });
+
+    it('reads text/code files directly over Tailscale without calling cloud relay RPCs', async () => {
+        const textBytes = new TextEncoder().encode('# 你好 Tailscale\n');
+        mockTryFetchDirectFileResult.mockResolvedValueOnce({
+            kind: 'bytes',
+            bytes: textBytes,
+            revision: 'rev-md',
+            size: textBytes.byteLength,
+            mime: 'text/markdown',
+        });
+
+        const result = await readWorkspaceText('s1', '/project/README.md', false, {
+            machineId: 'mac-mini',
+            root: '/project',
+        });
+
+        expect(mockTryFetchDirectFileResult).toHaveBeenCalledWith(expect.objectContaining({
+            machineId: 'mac-mini',
+            sessionId: 's1',
+            path: '/project/README.md',
+            workingDirectory: '/project',
+            scopeRoot: '/project',
+            maxBytes: 2 * 1024 * 1024,
+        }));
+        expect(result.content).toBe('# 你好 Tailscale\n');
+        expect(result.hash).toBe(Buffer.from(await crypto.subtle.digest('SHA-256', textBytes)).toString('hex'));
+        expect(mockSessionWorkspaceReadFile).not.toHaveBeenCalled();
+        expect(mockSessionReadFile).not.toHaveBeenCalled();
+    });
+
+    it('rejects oversized or binary files from Tailscale direct without falling back to relay', async () => {
+        mockTryFetchDirectFileResult.mockResolvedValueOnce({ kind: 'too-large', size: 3 * 1024 * 1024 });
+        await expect(readWorkspaceText('s1', '/project/huge.log', false, {
+            machineId: 'mac-mini',
+            root: '/project',
+        })).rejects.toThrow('fileWorkspace.tooLarge');
+        expect(mockSessionWorkspaceReadFile).not.toHaveBeenCalled();
+
+        mockTryFetchDirectFileResult.mockResolvedValueOnce({
+            kind: 'bytes',
+            bytes: Uint8Array.from([65, 0, 66]),
+            revision: 'rev-bin',
+            size: 3,
+            mime: 'application/octet-stream',
+        });
+        await expect(readWorkspaceText('s1', '/project/data.bin', false, {
+            machineId: 'mac-mini',
+            root: '/project',
+        })).rejects.toThrow('fileWorkspace.binary');
+        expect(mockSessionWorkspaceReadFile).not.toHaveBeenCalled();
+    });
+
+    it('routes not-file Tailscale responses straight to the scoped directory listing RPC', async () => {
+        const entries = [{ name: 'index.ts', type: 'file' }];
+        mockTryFetchDirectFileResult.mockResolvedValueOnce({ kind: 'not-file' });
+        mockSessionWorkspaceListDirectory.mockResolvedValueOnce({ success: true, entries });
+
+        expect(await readWorkspaceText('s1', '/project/src', false, {
+            machineId: 'mac-mini',
+            root: '/project',
+        })).toEqual({ content: '', hash: '', directory: entries });
+        expect(mockSessionWorkspaceListDirectory).toHaveBeenCalledWith('s1', '/project/src');
+        expect(mockSessionWorkspaceReadFile).not.toHaveBeenCalled();
+    });
+
+    it('falls back seamlessly to cloud relay for text files when Tailscale direct is unavailable', async () => {
+        mockTryFetchDirectFileResult.mockResolvedValueOnce({ kind: 'fallback' });
+        mockSessionWorkspaceReadFile.mockResolvedValueOnce({
+            success: true,
+            content: Buffer.from('relay fallback').toString('base64'),
+        });
+
+        const result = await readWorkspaceText('s1', '/project/notes.md', false, {
+            machineId: 'mac-mini',
+            root: '/project',
+        });
+        expect(result.content).toBe('relay fallback');
+        expect(mockSessionWorkspaceReadFile).toHaveBeenCalledWith('s1', '/project/notes.md');
     });
 });

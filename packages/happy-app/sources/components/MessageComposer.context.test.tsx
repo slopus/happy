@@ -5,6 +5,7 @@ vi.mock('./ComposerContextPicker', () => ({ ComposerContextPicker: 'ComposerCont
 vi.mock('./DiscussionModeButton', () => ({ DiscussionModeButton: 'DiscussionModeButton' }));
 vi.mock('./SessionComposerPermissionSelector', () => ({ SessionComposerPermissionSelector: 'SessionComposerPermissionSelector' }));
 vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path', Rect: 'Rect', Circle: 'Circle' }));
+vi.mock('@/voice/volcengineDictationClient', () => ({ volcengineDictationClient: { start: vi.fn() } }));
 import * as React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -24,5 +24,6 @@ export const initialMachineMetadata: MachineMetadata = {
   magpieModelCatalog: 1,
   antigravityModelCatalog: 1,
   tailscaleDirect: 1,
+  machineWorkspaceFiles: 1,
   resumeSupport: { ...detectResumeSupport(), rpcAvailable: true },
 };

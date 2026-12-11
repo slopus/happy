@@ -57,6 +57,8 @@ export interface RpcCallOptions {
     isCurrent?: () => boolean;
     timeoutMs?: number;
     overallTimeoutMs?: number;
+    /** Optional server-side room lookup wait cap in ms (0 = fail fast if target is absent). */
+    reconnectGraceMs?: number;
 }
 
 interface RawEncryption {
@@ -164,6 +166,14 @@ export class ApiSocket {
 
     offMessage(event: string, handler: (data: any) => void) {
         this.messageHandlers.delete(event);
+    }
+
+    hasSessionEncryption(sessionId: string): boolean {
+        return Boolean(this.encryption?.getSessionEncryption(sessionId));
+    }
+
+    hasMachineEncryption(machineId: string): boolean {
+        return Boolean(this.encryption?.getMachineEncryption(machineId));
     }
 
     /**
@@ -340,11 +350,16 @@ export class ApiSocket {
             if (remaining <= 0) throw timeoutError();
             remainingOverallMs = Math.min(timeoutMs, remaining);
         }
+        const reconnectGraceMs =
+            typeof options?.reconnectGraceMs === 'number' && Number.isFinite(options.reconnectGraceMs)
+                ? Math.max(0, Math.floor(options.reconnectGraceMs))
+                : undefined;
         const result: unknown = await withinOverallDeadline(
             rpcSocket.timeout(remainingOverallMs).emitWithAck('rpc-call', {
                 method,
                 params: encryptedParams,
                 ...(traceId ? { traceId } : {}),
+                ...(reconnectGraceMs !== undefined ? { reconnectGraceMs } : {}),
             }),
         );
 

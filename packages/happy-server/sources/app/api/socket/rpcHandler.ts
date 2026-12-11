@@ -48,6 +48,13 @@ function startupTraceId(value: unknown): string | undefined {
     return typeof value === 'string' && STARTUP_TRACE_ID_RE.test(value) ? value : undefined;
 }
 
+function resolveReconnectGraceMs(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return RPC_RECONNECT_GRACE_MS;
+    }
+    return Math.min(RPC_RECONNECT_GRACE_MS, Math.max(0, Math.floor(value)));
+}
+
 function machineIdFromMethod(method: string): string | undefined {
     const lastColon = method.lastIndexOf(':');
     return lastColon > 0 ? method.slice(0, lastColon) : undefined;
@@ -260,9 +267,10 @@ export function rpcHandler(userId: string, socket: Socket, io: Server) {
             // unresponsive — fetchRoomSockets logs and returns []) fall
             // through to the wait-for-reconnect grace window.
             const room = rpcRoom(userId, method);
+            const reconnectGraceMs = resolveReconnectGraceMs(data?.reconnectGraceMs);
             let targets = await fetchRoomSockets(io, room, RPC_LOOKUP_FETCH_TIMEOUTS_MS[0]);
-            if (targets.length === 0) {
-                targets = await waitForRoomMember(io, room, RPC_RECONNECT_GRACE_MS, baseMethodName(method));
+            if (targets.length === 0 && reconnectGraceMs > 0) {
+                targets = await waitForRoomMember(io, room, reconnectGraceMs, baseMethodName(method));
             }
 
             if (targets.length === 0) {

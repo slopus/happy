@@ -55,6 +55,7 @@ vi.mock('@/utils/sessionUtils', () => ({ getSessionName: () => '' }));
 vi.mock('@/utils/desktopNavigationLayout', () => ({ supportsDesktopComposerModeSelector: () => false }));
 vi.mock('@/modal', () => ({ Modal: { alert: vi.fn() } }));
 vi.mock('@/text', () => ({ getCurrentLanguage: () => 'zh-Hans', t: (key: string) => key }));
+vi.mock('@/voice/volcengineDictationClient', () => ({ volcengineDictationClient: { start: vi.fn() } }));
 
 import { MessageComposer } from './MessageComposer';
 import { AssociationMenuSection } from './associations/AssociationMenuSection.web';

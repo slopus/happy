@@ -45,6 +45,7 @@ import { withCodexAccountThread } from '@/codex/codexAccountThread';
 import { configuration } from '@/configuration';
 import { MachineMetadata, DaemonState, Machine, Update, UpdateMachineBody, type Metadata, type ClientToServerEvents } from './types';
 import { registerCommonHandlers, SpawnSessionOptions, SpawnSessionResult } from '../modules/common/registerCommonHandlers';
+import { registerMachineWorkspaceFileHandlers } from '../modules/common/workspaceFiles';
 import { encodeBase64, decodeBase64, encrypt, decrypt } from './encryption';
 import { backoff } from '@/utils/time';
 import { RpcHandlerManager } from './rpc/RpcHandlerManager';
@@ -232,7 +233,9 @@ export class ApiMachineClient {
         const artifacts = createArtifactRuntime(artifactIdentity, this.machine.id);
         this.getArtifactStore = artifacts.getStore;
         registerArtifactHandlers(this.rpcHandlerManager, artifacts.getStore, undefined, authorizeArtifactRoot);
-        registerCommonHandlers(this.rpcHandlerManager, process.cwd(), artifactIdentity && artifacts.supported ? artifacts.getStore : undefined);
+        const artifactStoreGetter = artifactIdentity && artifacts.supported ? artifacts.getStore : undefined;
+        registerCommonHandlers(this.rpcHandlerManager, process.cwd(), artifactStoreGetter);
+        registerMachineWorkspaceFileHandlers(this.rpcHandlerManager, process.cwd(), artifactStoreGetter);
         this.artifactWatcher = watchArtifactChanges(artifacts.getStore, async events => {
             await this.updateDaemonState(state => ({ ...state, status: state?.status ?? 'running', artifactChanges: events }));
         });

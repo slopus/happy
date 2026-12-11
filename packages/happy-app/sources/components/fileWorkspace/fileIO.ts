@@ -1,8 +1,10 @@
 import { sessionReadFile, sessionListDirectory, sessionWorkspaceListDirectory, sessionWorkspaceReadFile, sessionWorkspaceWriteFile } from '@/sync/ops';
-import { tryResolveDirectFileGrant } from '@/sync/tailscaleDirect';
+import { tryFetchDirectFileResult, tryResolveDirectFileGrant } from '@/sync/tailscaleDirect';
 import type { FileWorkspaceIO } from './controller';
 import { readChunkedBytes } from './readChunkedBytes';
 import { t } from '@/text';
+
+const TEXT_MAX_BYTES = 2 * 1024 * 1024;
 
 const imageMime = new Map([
     ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'],
@@ -82,10 +84,10 @@ export async function readWorkspaceText(
     }
 
     if (mediaInfo?.kind === 'streamable') {
-        const { apiSocket } = await import('@/sync/apiSocket');
+        const { sessionReadFileChunk } = await import('@/sync/sessionFileRpc');
         try {
             const bytes = await readChunkedBytes(
-                (offset, length, revision) => apiSocket.sessionRPC(sessionId, 'readFileChunk', {
+                (offset, length, revision) => sessionReadFileChunk(sessionId, {
                     path,
                     ...(!externalReadOnly && options?.root ? { scopeRoot: options.root } : {}),
                     offset,
@@ -113,10 +115,37 @@ export async function readWorkspaceText(
         }
     }
 
+    if (!mediaInfo && options?.machineId && (externalReadOnly || options.root)) {
+        const directResult = await tryFetchDirectFileResult({
+            machineId: options.machineId,
+            sessionId,
+            path,
+            workingDirectory: options.root,
+            scopeRoot: externalReadOnly ? undefined : options.root,
+            signal: options.signal,
+            maxBytes: TEXT_MAX_BYTES,
+        });
+        if (directResult.kind === 'too-large') {
+            throw new Error(t('fileWorkspace.tooLarge'));
+        }
+        if (directResult.kind === 'not-file') {
+            const listing = await (externalReadOnly ? sessionListDirectory : sessionWorkspaceListDirectory)(sessionId, path);
+            if (!listing.success || !Array.isArray(listing.entries)) throw new Error(listing.error || t('fileWorkspace.readError'));
+            return { content: '', hash: '', directory: listing.entries };
+        }
+        if (directResult.kind === 'bytes') {
+            const bytes = directResult.bytes;
+            if (bytes.includes(0)) throw new Error(t('fileWorkspace.binary'));
+            const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))).map(x => x.toString(16).padStart(2, '0')).join('');
+            return { content, hash };
+        }
+    }
+
     const mime = mediaInfo?.kind === 'image' ? mediaInfo.mime : undefined;
     let bytes: Uint8Array;
     try {
-        bytes = await readWorkspaceBytes(sessionId, path, (mime ? 10 : 2) * 1024 * 1024, externalReadOnly);
+        bytes = await readWorkspaceBytes(sessionId, path, mime ? 10 * 1024 * 1024 : TEXT_MAX_BYTES, externalReadOnly);
     } catch (error) {
         // Current and older CLI sessions report directories differently. Confirm
         // with the existing listing RPC, retaining the original read's scope.

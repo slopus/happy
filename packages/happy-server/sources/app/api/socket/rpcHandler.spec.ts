@@ -344,4 +344,75 @@ describe('rpcHandler', () => {
             vi.useRealTimers();
         }
     });
+
+    it('skips the 15-second reconnect grace wait when reconnectGraceMs is 0 and room is empty', async () => {
+        const caller = new FakeCallerSocket();
+        const fetchSockets = vi.fn(async () => []);
+        const io = {
+            in: vi.fn(() => ({
+                timeout: vi.fn(() => ({ fetchSockets })),
+            })),
+        };
+        rpcHandler('user-1', caller as any, io as any);
+        const acknowledge = vi.fn();
+
+        await caller.receive('rpc-call', {
+            method: 'session-1:readFile',
+            params: 'encrypted-params',
+            reconnectGraceMs: 0,
+        }, acknowledge);
+
+        expect(fetchSockets).toHaveBeenCalledTimes(1);
+        expect(acknowledge).toHaveBeenCalledWith({ ok: false, error: 'RPC method not available' });
+    });
+
+    it('still forwards immediately when reconnectGraceMs is 0 and the target socket is present', async () => {
+        const target = new FakeTargetSocket();
+        const caller = new FakeCallerSocket();
+        const io = createIo(target);
+        rpcHandler('user-1', caller as any, io as any);
+        const acknowledge = vi.fn();
+
+        await caller.receive('rpc-call', {
+            method: 'session-1:readFile',
+            params: 'encrypted-params',
+            reconnectGraceMs: 0,
+        }, acknowledge);
+
+        const emitWithAck = target.timeout.mock.results[0]?.value.emitWithAck;
+        expect(emitWithAck).toHaveBeenCalledWith('rpc-request', {
+            method: 'session-1:readFile',
+            params: 'encrypted-params',
+        });
+        expect(acknowledge).toHaveBeenCalledWith({ ok: true, result: 'encrypted-response' });
+    });
+
+    it('clamps oversized reconnectGraceMs to the default 15-second grace budget', async () => {
+        vi.useFakeTimers();
+        try {
+            const fetchTimeouts: number[] = [];
+            const caller = new FakeCallerSocket();
+            const io = createNoTargetIo(fetchTimeouts);
+            rpcHandler('user-1', caller as any, io as any);
+            const requestStart = Date.now();
+            let acknowledgedAt: number | undefined;
+            const acknowledge = vi.fn(() => {
+                acknowledgedAt = Date.now();
+            });
+
+            const request = caller.receive('rpc-call', {
+                method: 'session-1:readFile',
+                params: {},
+                reconnectGraceMs: 600_000,
+            }, acknowledge);
+            await vi.advanceTimersByTimeAsync(17_000);
+            await request;
+
+            expect(acknowledgedAt).toBeDefined();
+            expect(acknowledgedAt! - requestStart).toBeLessThanOrEqual(17_000);
+            expect(acknowledge).toHaveBeenCalledWith({ ok: false, error: 'RPC method not available' });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

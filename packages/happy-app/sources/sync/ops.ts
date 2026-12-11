@@ -9,6 +9,7 @@ import { CodexMagpieCatalogSchema, type CodexMagpieCatalog, ClaudeModelCatalogSc
  */
 
 import { apiSocket } from './apiSocket';
+import { callSessionFileRPC, resolveSessionRelativePath, sessionReadFileChunk, type SessionReadFileChunkRequest, type SessionReadFileChunkResponse } from './sessionFileRpc';
 import { ComposerPredictionResponseSchema, type ComposerPredictionRequest, type ComposerPredictionResponse } from '@slopus/happy-wire';
 import { sync } from './sync';
 import { isRetiredAgentFlavor } from './retiredSessions';
@@ -1047,17 +1048,21 @@ export async function sessionBash(sessionId: string, request: SessionBashRequest
 }
 
 /**
- * Read a file from the session
+ * Read a file from the session (falls back to resident machine daemon when session is offline)
  */
 export async function sessionReadFile(sessionId: string, path: string): Promise<SessionReadFileResponse> {
     try {
         const request: SessionReadFileRequest = { path };
-        const response = await apiSocket.sessionRPC<SessionReadFileResponse, SessionReadFileRequest>(
+        return await callSessionFileRPC<SessionReadFileResponse>({
             sessionId,
-            'readFile',
-            request
-        );
-        return response;
+            sessionMethod: 'readFile',
+            sessionParams: request,
+            idempotentRead: true,
+            buildMachineCall: ({ sessionRoot, homeDir }) => {
+                const resolvedPath = resolveSessionRelativePath(path, sessionRoot, homeDir);
+                return resolvedPath ? { method: 'readFile', params: { path: resolvedPath } } : null;
+            },
+        });
     } catch (error) {
         return {
             success: false,
@@ -1067,7 +1072,7 @@ export async function sessionReadFile(sessionId: string, path: string): Promise<
 }
 
 /**
- * Write a file to the session
+ * Write a file to the session (falls back to workspace-scoped daemon RPC when session is offline and expectedHash is present)
  */
 export async function sessionWriteFile(
     sessionId: string,
@@ -1077,12 +1082,22 @@ export async function sessionWriteFile(
 ): Promise<SessionWriteFileResponse> {
     try {
         const request: SessionWriteFileRequest = { path, content, expectedHash };
-        const response = await apiSocket.sessionRPC<SessionWriteFileResponse, SessionWriteFileRequest>(
+        return await callSessionFileRPC<SessionWriteFileResponse>({
             sessionId,
-            'writeFile',
-            request
-        );
-        return response;
+            sessionMethod: 'writeFile',
+            sessionParams: request,
+            idempotentRead: false,
+            requireWorkspaceCapability: true,
+            buildMachineCall: ({ sessionRoot }) => {
+                if (!sessionRoot || typeof expectedHash !== 'string' || !/^[a-f0-9]{64}$/.test(expectedHash)) {
+                    return null;
+                }
+                return {
+                    method: 'machineWorkspaceWriteFile',
+                    params: { workspaceRoot: sessionRoot, path, content, expectedHash },
+                };
+            },
+        });
     } catch (error) {
         return {
             success: false,
@@ -1092,17 +1107,21 @@ export async function sessionWriteFile(
 }
 
 /**
- * List directory contents in the session
+ * List directory contents in the session (falls back to resident machine daemon when session is offline)
  */
 export async function sessionListDirectory(sessionId: string, path: string): Promise<SessionListDirectoryResponse> {
     try {
         const request: SessionListDirectoryRequest = { path };
-        const response = await apiSocket.sessionRPC<SessionListDirectoryResponse, SessionListDirectoryRequest>(
+        return await callSessionFileRPC<SessionListDirectoryResponse>({
             sessionId,
-            'listDirectory',
-            request
-        );
-        return response;
+            sessionMethod: 'listDirectory',
+            sessionParams: request,
+            idempotentRead: true,
+            buildMachineCall: ({ sessionRoot, homeDir }) => {
+                const resolvedPath = resolveSessionRelativePath(path, sessionRoot, homeDir);
+                return resolvedPath ? { method: 'listDirectory', params: { path: resolvedPath } } : null;
+            },
+        });
     } catch (error) {
         return {
             success: false,
@@ -1139,7 +1158,7 @@ export async function machineBrowseDirectory(machineId: string, path: string): P
 }
 
 /**
- * Get directory tree from the session
+ * Get directory tree from the session (falls back to resident machine daemon when session is offline)
  */
 export async function sessionGetDirectoryTree(
     sessionId: string,
@@ -1148,12 +1167,16 @@ export async function sessionGetDirectoryTree(
 ): Promise<SessionGetDirectoryTreeResponse> {
     try {
         const request: SessionGetDirectoryTreeRequest = { path, maxDepth };
-        const response = await apiSocket.sessionRPC<SessionGetDirectoryTreeResponse, SessionGetDirectoryTreeRequest>(
+        return await callSessionFileRPC<SessionGetDirectoryTreeResponse>({
             sessionId,
-            'getDirectoryTree',
-            request
-        );
-        return response;
+            sessionMethod: 'getDirectoryTree',
+            sessionParams: request,
+            idempotentRead: true,
+            buildMachineCall: ({ sessionRoot, homeDir }) => {
+                const resolvedPath = resolveSessionRelativePath(path, sessionRoot, homeDir);
+                return resolvedPath ? { method: 'getDirectoryTree', params: { path: resolvedPath, maxDepth } } : null;
+            },
+        });
     } catch (error) {
         return {
             success: false,
@@ -1163,7 +1186,7 @@ export async function sessionGetDirectoryTree(
 }
 
 /**
- * Run ripgrep in the session
+ * Run ripgrep in the session (falls back to workspace-scoped daemon RPC when session is offline)
  */
 export async function sessionRipgrep(
     sessionId: string,
@@ -1172,12 +1195,16 @@ export async function sessionRipgrep(
 ): Promise<SessionRipgrepResponse> {
     try {
         const request: SessionRipgrepRequest = { args, cwd };
-        const response = await apiSocket.sessionRPC<SessionRipgrepResponse, SessionRipgrepRequest>(
+        return await callSessionFileRPC<SessionRipgrepResponse>({
             sessionId,
-            'ripgrep',
-            request
-        );
-        return response;
+            sessionMethod: 'ripgrep',
+            sessionParams: request,
+            idempotentRead: true,
+            requireWorkspaceCapability: true,
+            buildMachineCall: ({ sessionRoot }) => sessionRoot
+                ? { method: 'machineRipgrep', params: { workspaceRoot: sessionRoot, args, ...(cwd ? { cwd } : {}) } }
+                : null,
+        });
     } catch (error) {
         return {
             success: false,
@@ -1453,19 +1480,64 @@ export type {
 };
 
 
+export { sessionReadFileChunk };
+export type { SessionReadFileChunkRequest, SessionReadFileChunkResponse };
+
 /** Workspace methods require a CLI with canonical-path containment and bounded reads. */
 export async function sessionWorkspaceReadFile(sessionId: string, path: string): Promise<SessionReadFileResponse> {
-    return apiSocket.sessionRPC(sessionId, 'workspaceReadFile', { path }, {
+    const readOptions = {
         timeoutMs: WORKSPACE_READ_TIMEOUT_MS,
         overallTimeoutMs: WORKSPACE_READ_TIMEOUT_MS,
+    };
+    return callSessionFileRPC<SessionReadFileResponse>({
+        sessionId,
+        sessionMethod: 'workspaceReadFile',
+        sessionParams: { path },
+        sessionOptions: readOptions,
+        idempotentRead: true,
+        requireWorkspaceCapability: true,
+        buildMachineCall: ({ sessionRoot }) => sessionRoot
+            ? {
+                method: 'machineWorkspaceReadFile',
+                params: { workspaceRoot: sessionRoot, path },
+                options: readOptions,
+            }
+            : null,
     });
 }
 export async function sessionWorkspaceWriteFile(sessionId: string, path: string, content: string, expectedHash: string): Promise<SessionWriteFileResponse> {
-    return apiSocket.sessionRPC(sessionId, 'workspaceWriteFile', { path, content, expectedHash });
+    return callSessionFileRPC<SessionWriteFileResponse>({
+        sessionId,
+        sessionMethod: 'workspaceWriteFile',
+        sessionParams: { path, content, expectedHash },
+        idempotentRead: false,
+        requireWorkspaceCapability: true,
+        buildMachineCall: ({ sessionRoot }) => sessionRoot
+            ? {
+                method: 'machineWorkspaceWriteFile',
+                params: { workspaceRoot: sessionRoot, path, content, expectedHash },
+            }
+            : null,
+    });
 }
 export async function sessionWorkspaceListDirectory(sessionId: string, path: string): Promise<SessionListDirectoryResponse> {
-    try { return await apiSocket.sessionRPC(sessionId, 'workspaceListDirectory', { path }); }
-    catch (error) { return { success: false, error: error instanceof Error ? error.message : String(error) }; }
+    try {
+        return await callSessionFileRPC<SessionListDirectoryResponse>({
+            sessionId,
+            sessionMethod: 'workspaceListDirectory',
+            sessionParams: { path },
+            idempotentRead: true,
+            requireWorkspaceCapability: true,
+            buildMachineCall: ({ sessionRoot }) => sessionRoot
+                ? {
+                    method: 'machineWorkspaceListDirectory',
+                    params: { workspaceRoot: sessionRoot, path },
+                }
+                : null,
+        });
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
 }
 
 /** Answers use the execution authority so multiple devices share one receipt. */

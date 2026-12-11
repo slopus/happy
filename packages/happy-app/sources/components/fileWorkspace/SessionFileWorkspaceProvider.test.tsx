@@ -278,7 +278,7 @@ it('announces each explicit file open with its owning session, including the act
     await act(async () => { await value.openReference('/outside/private.md'); });
     expect(value.openRequestId).toBe(3);
     expect(value.snapshot.documents['/outside/private.md'].readOnly).toBe(true);
-    expect(mocks.reads).toHaveBeenCalledWith('session', '/outside/private.md', true);
+    expect(mocks.reads).toHaveBeenCalledWith('session', '/outside/private.md', true, expect.objectContaining({ machineId: 'machine', root: '/work' }));
     await act(async () => { renderer.unmount(); });
 });
 

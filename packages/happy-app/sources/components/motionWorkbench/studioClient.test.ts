@@ -121,7 +121,8 @@ describe('isolated motion resource client', () => {
         finally { fixture.release(); }
         const opened = await opening;
         expect(fixture.peak()).toBe(4);
-        expect(opened.assets.map(asset => Buffer.from(asset.bytes))).toEqual(images);
+        expect(opened.assets).toHaveLength(images.length);
+        expect(opened.assets.map((asset, index) => Buffer.from(asset.bytes).equals(images[index]))).toEqual(images.map(() => true));
         await client.close();
     });
     it('stops queued ranges after a corrupt parallel reply and never returns partial content', async () => {

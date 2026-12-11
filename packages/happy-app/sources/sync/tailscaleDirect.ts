@@ -221,31 +221,36 @@ export interface ResolveDirectFileGrantOptions {
     isWeb?: boolean;
 }
 
-/**
- * On-demand Tailscale file grant resolver.
- * Never probes unless a machine explicitly reports `tailscaleDirect.status === 'ready'`
- * AND the current browser requests a file/media read. Returns `null` on any unavailability
- * so callers fall back seamlessly to the cloud relay.
- */
-export async function tryResolveDirectFileGrant(
+export type DirectFileFetchResult =
+    | { kind: 'bytes'; bytes: Uint8Array; revision: string; size: number; mime: string }
+    | { kind: 'too-large'; size: number }
+    | { kind: 'not-file' }
+    | { kind: 'fallback' };
+
+type ResolvedGrantOutcome =
+    | { kind: 'grant'; grant: DirectFileGrantSuccess }
+    | { kind: 'not-file' }
+    | { kind: 'unavailable' };
+
+async function resolveDirectFileGrantOutcome(
     options: ResolveDirectFileGrantOptions,
-): Promise<DirectFileGrantSuccess | null> {
-    if (!(options.isWeb ?? isWebRuntime())) return null;
-    if (!options.machineId || !getTailscaleDevicePreference()) return null;
-    if (options.signal?.aborted) return null;
+): Promise<ResolvedGrantOutcome> {
+    if (!(options.isWeb ?? isWebRuntime())) return { kind: 'unavailable' };
+    if (!options.machineId || !getTailscaleDevicePreference()) return { kind: 'unavailable' };
+    if (options.signal?.aborted) return { kind: 'unavailable' };
 
     const { storage } = await import('./storage');
     const machine = storage.getState().machines[options.machineId];
     const snapshot = getMachineTailscaleSnapshot(machine);
     if (!snapshot || !snapshot.enabled || snapshot.status !== 'ready' || !snapshot.gatewayOrigin) {
-        return null;
+        return { kind: 'unavailable' };
     }
 
     const reachability = await probeMachineTailscaleDirect(options.machineId, snapshot.gatewayOrigin, {
         fetchImpl: options.fetchImpl,
     });
     if (reachability.state !== 'direct' || options.signal?.aborted) {
-        return null;
+        return { kind: 'unavailable' };
     }
 
     try {
@@ -257,21 +262,45 @@ export async function tryResolveDirectFileGrant(
             scopeRoot: options.scopeRoot,
         });
         if (!grant.success) {
-            return null;
+            return grant.reasonCode === 'not-file'
+                ? { kind: 'not-file' }
+                : { kind: 'unavailable' };
         }
-        return grant;
+        return { kind: 'grant', grant };
     } catch {
-        return null;
+        return { kind: 'unavailable' };
     }
 }
 
-export async function tryFetchDirectFileBytes(
+/**
+ * On-demand Tailscale file grant resolver.
+ * Never probes unless a machine explicitly reports `tailscaleDirect.status === 'ready'`
+ * AND the current browser requests a file/media read. Returns `null` on any unavailability
+ * so callers fall back seamlessly to the cloud relay.
+ */
+export async function tryResolveDirectFileGrant(
     options: ResolveDirectFileGrantOptions,
-): Promise<Uint8Array | null> {
-    const grant = await tryResolveDirectFileGrant(options);
-    if (!grant || options.signal?.aborted) return null;
+): Promise<DirectFileGrantSuccess | null> {
+    const outcome = await resolveDirectFileGrantOutcome(options);
+    return outcome.kind === 'grant' ? outcome.grant : null;
+}
+
+/**
+ * Fetch bounded file bytes directly over Tailscale HTTPS while preserving directory
+ * (`not-file`) and size-limit (`too-large`) distinction before transferring bytes.
+ */
+export async function tryFetchDirectFileResult(
+    options: ResolveDirectFileGrantOptions & { maxBytes?: number },
+): Promise<DirectFileFetchResult> {
+    const outcome = await resolveDirectFileGrantOutcome(options);
+    if (outcome.kind === 'not-file') return { kind: 'not-file' };
+    if (outcome.kind !== 'grant' || options.signal?.aborted) return { kind: 'fallback' };
+    const { grant } = outcome;
+    if (options.maxBytes !== undefined && grant.size > options.maxBytes) {
+        return { kind: 'too-large', size: grant.size };
+    }
     const doFetch = options.fetchImpl ?? globalThis.fetch;
-    if (typeof doFetch !== 'function') return null;
+    if (typeof doFetch !== 'function') return { kind: 'fallback' };
     try {
         const response = await doFetch(grant.url, {
             method: 'GET',
@@ -284,7 +313,17 @@ export async function tryFetchDirectFileBytes(
             throw new Error(`HTTP ${response.status}`);
         }
         const buffer = await response.arrayBuffer();
-        return new Uint8Array(buffer);
+        const bytes = new Uint8Array(buffer);
+        if (options.maxBytes !== undefined && bytes.byteLength > options.maxBytes) {
+            return { kind: 'too-large', size: bytes.byteLength };
+        }
+        return {
+            kind: 'bytes',
+            bytes,
+            revision: grant.revision,
+            size: bytes.byteLength,
+            mime: grant.mime,
+        };
     } catch (error) {
         if (options.signal?.aborted) throw error;
         if (options.machineId) {
@@ -294,9 +333,16 @@ export async function tryFetchDirectFileBytes(
             markMachineTailscaleFallback(
                 options.machineId,
                 snapshot?.gatewayOrigin,
-                error instanceof Error ? error.message : 'Direct media fetch failed',
+                error instanceof Error ? error.message : 'Direct file fetch failed',
             );
         }
-        return null;
+        return { kind: 'fallback' };
     }
+}
+
+export async function tryFetchDirectFileBytes(
+    options: ResolveDirectFileGrantOptions,
+): Promise<Uint8Array | null> {
+    const result = await tryFetchDirectFileResult(options);
+    return result.kind === 'bytes' ? result.bytes : null;
 }

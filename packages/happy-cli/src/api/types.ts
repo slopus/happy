@@ -154,6 +154,7 @@ export const MachineMetadataSchema = z.object({
     magpieModelCatalog: z.literal(1).optional(),
     antigravityModelCatalog: z.literal(1).optional(),
   tailscaleDirect: z.literal(1).optional(),
+  machineWorkspaceFiles: z.literal(1).optional(),
   cliAvailability: z.object({
     ask: z.boolean().optional(),
     claude: z.boolean(),

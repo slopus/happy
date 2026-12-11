@@ -320,4 +320,23 @@ describe('ApiSocket connection events', () => {
 
         expect(listener).not.toHaveBeenCalled();
     });
+
+    it('forwards reconnectGraceMs on rpc-call and exposes encryption availability checks', async () => {
+        mocks.socket.connected = true;
+        mocks.rpcEmitWithAck.mockResolvedValue({ ok: true, result: 'encrypted-result' });
+        const { encryption } = createEncryption();
+        const socket = createApiSocket(encryption);
+
+        expect(socket.hasSessionEncryption('session-1')).toBe(true);
+        expect(socket.hasMachineEncryption('machine-1')).toBe(true);
+        vi.mocked(encryption.getSessionEncryption).mockReturnValueOnce(null as any);
+        expect(socket.hasSessionEncryption('missing')).toBe(false);
+
+        await socket.sessionRPC('session-1', 'readFile', { path: '/a.md' }, { reconnectGraceMs: 0 });
+        expect(mocks.rpcEmitWithAck).toHaveBeenLastCalledWith('rpc-call', {
+            method: 'session-1:readFile',
+            params: 'encrypted-session-params',
+            reconnectGraceMs: 0,
+        });
+    });
 });

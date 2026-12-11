@@ -69,9 +69,9 @@ export const HtmlFilePreview = React.memo(function HtmlFilePreview({ sessionId, 
                 if (directBytes) {
                     bytes = directBytes;
                 } else if (/\.(mp4|webm|mp3|wav|ogg)$/i.test(file)) {
-                    const { apiSocket } = await import('@/sync/apiSocket');
+                    const { sessionReadFileChunk } = await import('@/sync/sessionFileRpc');
                     if (abort.signal.aborted) throw new Error('Read aborted');
-                    bytes = await readChunkedBytes((offset, length, revision) => apiSocket.sessionRPC(sessionId, 'readFileChunk', { path: file, scopeRoot: previewRoot, offset, length, ...(revision ? { revision } : {}) }), abort.signal);
+                    bytes = await readChunkedBytes((offset, length, revision) => sessionReadFileChunk(sessionId, { path: file, scopeRoot: previewRoot, offset, length, ...(revision ? { revision } : {}) }), abort.signal);
                 } else {
                     bytes = await readWorkspaceBytes(sessionId, file, undefined, external);
                 }

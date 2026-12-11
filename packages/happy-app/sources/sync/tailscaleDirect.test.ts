@@ -22,6 +22,7 @@ import {
     probeMachineTailscaleDirect,
     resetTailscaleReachabilityCache,
     setTailscaleDevicePreference,
+    tryFetchDirectFileResult,
     tryResolveDirectFileGrant,
 } from './tailscaleDirect';
 
@@ -170,5 +171,78 @@ describe('tailscaleDirect client engine', () => {
             fetchImpl: fetchMock as unknown as typeof fetch,
         })).toBeNull();
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('fetches bounded text bytes directly, rejects oversized files before download, and preserves not-file without cooldown', async () => {
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url.endsWith('/v1/health')) {
+                return new Response(
+                    JSON.stringify({ ok: true, version: 1, machineId: 'mac-mini' }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } },
+                );
+            }
+            return new Response('export const ok = true;\n', { status: 200 });
+        });
+
+        mockIssueGrant.mockResolvedValueOnce({
+            success: true,
+            url: 'https://jackymac-mini-1.tailfa00b4.ts.net:18443/v1/files/t1?token=k1',
+            downloadUrl: 'https://jackymac-mini-1.tailfa00b4.ts.net:18443/v1/files/t1?token=k1&download=1',
+            size: 24,
+            mime: 'text/plain',
+            revision: 'rev-text',
+            filename: 'index.ts',
+            expiresAt: Date.now() + 60_000,
+        });
+
+        const fetched = await tryFetchDirectFileResult({
+            machineId: 'mac-mini',
+            sessionId: 'sess-1',
+            path: '/project/index.ts',
+            workingDirectory: '/project',
+            scopeRoot: '/project',
+            maxBytes: 2 * 1024 * 1024,
+            isWeb: true,
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        });
+        expect(fetched.kind).toBe('bytes');
+        if (fetched.kind === 'bytes') {
+            expect(new TextDecoder().decode(fetched.bytes)).toBe('export const ok = true;\n');
+        }
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        // Oversized grant rejects immediately without fetching file body
+        mockIssueGrant.mockResolvedValueOnce({
+            success: true,
+            url: 'https://jackymac-mini-1.tailfa00b4.ts.net:18443/v1/files/big?token=k2',
+            downloadUrl: 'https://jackymac-mini-1.tailfa00b4.ts.net:18443/v1/files/big?token=k2&download=1',
+            size: 5 * 1024 * 1024,
+            mime: 'text/plain',
+            revision: 'rev-big',
+            filename: 'huge.log',
+            expiresAt: Date.now() + 60_000,
+        });
+        expect(await tryFetchDirectFileResult({
+            machineId: 'mac-mini',
+            path: '/project/huge.log',
+            maxBytes: 2 * 1024 * 1024,
+            isWeb: true,
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        })).toEqual({ kind: 'too-large', size: 5 * 1024 * 1024 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+
+        // Directory grant reports not-file and keeps Tailscale reachability direct (no cooldown)
+        mockIssueGrant.mockResolvedValueOnce({
+            success: false,
+            error: 'Requested path is not a regular file.',
+            reasonCode: 'not-file',
+        });
+        expect(await tryFetchDirectFileResult({
+            machineId: 'mac-mini',
+            path: '/project/src',
+            isWeb: true,
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        })).toEqual({ kind: 'not-file' });
+        expect(getMachineTailscaleReachability('mac-mini').state).toBe('direct');
     });
 });
