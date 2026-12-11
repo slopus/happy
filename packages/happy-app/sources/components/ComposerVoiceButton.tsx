@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Typography } from '@/constants/Typography';
@@ -36,30 +36,78 @@ function formatElapsed(seconds: number): string {
 }
 
 const BAR_WEIGHTS = [0.64, 1, 0.76] as const;
+const WAITING_BAR_PHASES = [0, 1.15, 2.3] as const;
 
 const VoiceLevelMeter = React.memo(function VoiceLevelMeter({
     fallbackLevel,
     subscribeAudioLevel,
     barColor,
+    phase = 'listening',
 }: {
     fallbackLevel: number;
     subscribeAudioLevel?: (listener: (level: number) => void) => () => void;
     barColor: string;
+    phase?: 'connecting' | 'listening' | 'finishing';
 }) {
     const styles = stylesheet;
     const [level, setLevel] = React.useState(fallbackLevel);
+    const [breatheTick, setBreatheTick] = React.useState(0);
 
     React.useEffect(() => {
+        if (phase !== 'listening') {
+            setLevel(0);
+            return;
+        }
         if (!subscribeAudioLevel) {
             setLevel(fallbackLevel);
             return;
         }
         return subscribeAudioLevel(setLevel);
-    }, [subscribeAudioLevel, fallbackLevel]);
+    }, [phase, subscribeAudioLevel, fallbackLevel]);
+
+    // Gentle wave animation while microphone/socket warms up so the pill feels
+    // alive immediately on click without flashing a loading spinner.
+    React.useEffect(() => {
+        if (phase !== 'connecting') {
+            return;
+        }
+        let cancelled = false;
+        let rafId: number | null = null;
+        let timerId: ReturnType<typeof setInterval> | null = null;
+        let lastFrameAt = 0;
+
+        if (typeof requestAnimationFrame === 'function') {
+            const step = (now: number) => {
+                if (cancelled) return;
+                if (now - lastFrameAt >= 48) {
+                    lastFrameAt = now;
+                    setBreatheTick(now * 0.006);
+                }
+                rafId = requestAnimationFrame(step);
+            };
+            rafId = requestAnimationFrame(step);
+        } else {
+            timerId = setInterval(() => {
+                if (!cancelled) {
+                    setBreatheTick((prev) => prev + 0.35);
+                }
+            }, 60);
+        }
+
+        return () => {
+            cancelled = true;
+            if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafId);
+            }
+            if (timerId !== null) {
+                clearInterval(timerId);
+            }
+        };
+    }, [phase]);
 
     const barWebTransition = Platform.OS === 'web'
         ? ({
-            transitionProperty: 'height',
+            transitionProperty: 'height, opacity',
             transitionDuration: '75ms',
             transitionTimingFunction: 'ease-out',
         } as any)
@@ -68,17 +116,28 @@ const VoiceLevelMeter = React.memo(function VoiceLevelMeter({
     return (
         <View style={styles.levelMeter} testID="message-composer-voice-meter">
             {BAR_WEIGHTS.map((weight, index) => {
-                const height = Math.max(
-                    4,
-                    Math.min(14, Math.round(4 + Math.max(0.14, level) * 10 * weight)),
-                );
+                let height: number;
+                let opacity = 1;
+                if (phase === 'connecting') {
+                    const wave = (Math.sin(breatheTick + WAITING_BAR_PHASES[index]!) + 1) * 0.5;
+                    height = Math.round(5 + wave * 5);
+                    opacity = 0.72;
+                } else if (phase === 'finishing') {
+                    height = 4;
+                    opacity = 0.5;
+                } else {
+                    height = Math.max(
+                        4,
+                        Math.min(14, Math.round(4 + Math.max(0.14, level) * 10 * weight)),
+                    );
+                }
                 return (
                     <View
                         key={index}
                         style={[
                             styles.levelBar,
                             barWebTransition,
-                            { height, backgroundColor: barColor },
+                            { height, opacity, backgroundColor: barColor },
                         ]}
                     />
                 );
@@ -90,10 +149,12 @@ const VoiceLevelMeter = React.memo(function VoiceLevelMeter({
 const VoiceElapsedTimer = React.memo(function VoiceElapsedTimer({
     startedAt,
     fallbackSeconds,
+    paused = false,
     style,
 }: {
     startedAt?: number | null;
     fallbackSeconds: number;
+    paused?: boolean;
     style: any;
 }) {
     const [elapsed, setElapsed] = React.useState(() =>
@@ -101,6 +162,9 @@ const VoiceElapsedTimer = React.memo(function VoiceElapsedTimer({
     );
 
     React.useEffect(() => {
+        if (paused) {
+            return;
+        }
         if (startedAt == null) {
             setElapsed(fallbackSeconds);
             return;
@@ -111,7 +175,7 @@ const VoiceElapsedTimer = React.memo(function VoiceElapsedTimer({
         update();
         const timer = setInterval(update, 500);
         return () => clearInterval(timer);
-    }, [startedAt, fallbackSeconds]);
+    }, [startedAt, fallbackSeconds, paused]);
 
     return (
         <Text style={style} testID="message-composer-voice-timer">
@@ -134,6 +198,9 @@ export const ComposerVoiceButton = React.memo(function ComposerVoiceButton({
     const isFinishing = dictation.status === 'finishing';
     const isBusy = isConnecting || isFinishing;
     const isListening = dictation.status === 'listening';
+    // Render the active waveform pill immediately across connecting / listening / finishing
+    // so clicking mic never flashes an intermediate spinner circle before expanding.
+    const isActivePill = isConnecting || isListening || isFinishing;
     // Keep button interactive during 'connecting' so hold-release and click-to-cancel work;
     // only disable while 'finishing' or when the composer itself is disabled.
     const isControlDisabled = disabled || isFinishing;
@@ -186,25 +253,25 @@ export const ComposerVoiceButton = React.memo(function ComposerVoiceButton({
                     : { top: 4, bottom: 4, left: 4, right: 4 }}
                 style={({ pressed }) => [
                     styles.buttonBase,
-                    isListening ? styles.buttonListening : styles.buttonIdle,
-                    isListening && (pressed || hovered) && styles.buttonListeningInteractive,
-                    !isListening && (pressed || hovered) && styles.buttonHovered,
+                    isActivePill ? styles.buttonListening : styles.buttonIdle,
+                    isActivePill && (pressed || hovered) && styles.buttonListeningInteractive,
+                    !isActivePill && (pressed || hovered) && styles.buttonHovered,
                     focused && styles.buttonFocused,
                     isControlDisabled && styles.buttonDisabled,
                 ]}
             >
-                {isBusy ? (
-                    <ActivityIndicator size="small" color={theme.colors.accent} />
-                ) : isListening ? (
+                {isActivePill ? (
                     <View style={styles.listeningContent}>
                         <VoiceLevelMeter
                             fallbackLevel={dictation.audioLevel}
                             subscribeAudioLevel={dictation.subscribeAudioLevel}
                             barColor={theme.colors.accent}
+                            phase={isConnecting ? 'connecting' : isFinishing ? 'finishing' : 'listening'}
                         />
                         <VoiceElapsedTimer
                             startedAt={dictation.startedAt}
                             fallbackSeconds={dictation.elapsedSeconds}
+                            paused={isFinishing}
                             style={styles.elapsedText}
                         />
                         <Ionicons name="stop" size={12} color={theme.colors.accent} />

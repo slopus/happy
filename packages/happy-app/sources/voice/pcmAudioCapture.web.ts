@@ -45,14 +45,38 @@ export async function startPcmAudioCapture(
         throw new Error('This browser does not support microphone capture (requires HTTPS or localhost).');
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-            channelCount: 1,
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-        },
-    });
+    const AudioContextCtor = (
+        typeof window !== 'undefined'
+            ? (window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
+            : undefined
+    );
+    if (!AudioContextCtor) {
+        throw new Error('Web Audio API is unavailable in this browser.');
+    }
+
+    // Create AudioContext synchronously inside the user gesture stack BEFORE awaiting
+    // getUserMedia so browsers start it directly in 'running' state without resume delay.
+    let audioContext: AudioContext | null = null;
+    try {
+        audioContext = new AudioContextCtor({ sampleRate: TARGET_ASR_SAMPLE_RATE });
+    } catch {
+        audioContext = new AudioContextCtor();
+    }
+
+    let stream: MediaStream;
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                channelCount: 1,
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+            },
+        });
+    } catch (error) {
+        void audioContext.close().catch(() => undefined);
+        throw error;
+    }
 
     const stopTracks = () => {
         stream.getTracks().forEach((track) => {
@@ -64,24 +88,7 @@ export async function startPcmAudioCapture(
         });
     };
 
-    const AudioContextCtor = (
-        typeof window !== 'undefined'
-            ? (window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
-            : undefined
-    );
-    if (!AudioContextCtor) {
-        stopTracks();
-        throw new Error('Web Audio API is unavailable in this browser.');
-    }
-
-    let audioContext: AudioContext | null = null;
     try {
-        try {
-            audioContext = new AudioContextCtor({ sampleRate: TARGET_ASR_SAMPLE_RATE });
-        } catch {
-            audioContext = new AudioContextCtor();
-        }
-
         await resumeAudioContextWithTimeout(audioContext);
 
         const source = audioContext.createMediaStreamSource(stream);

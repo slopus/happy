@@ -132,4 +132,28 @@ describe('ComposerVoiceButton', () => {
         expect(listeningStyle.borderColor).toBe(appThemes.ginghamDark.colors.accent);
         expect(listeningStyle.backgroundColor).not.toBe(appThemes.caramelDark.colors.surfaceSelected);
     });
+
+    it('renders the waveform pill immediately during connecting and finishing without flashing a spinner', () => {
+        let renderer!: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <ComposerVoiceButton dictation={makeController({ status: 'connecting' })} />,
+            );
+        });
+
+        expect(renderer.root.findAllByType('ActivityIndicator')).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'message-composer-voice-meter' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'message-composer-voice-timer' }).props.children).toBe('0:00');
+        expect(renderer.root.findByProps({ testID: 'message-composer-voice-button' }).props.disabled).toBe(false);
+
+        act(() => {
+            renderer.update(
+                <ComposerVoiceButton dictation={makeController({ status: 'finishing', elapsedSeconds: 4 })} />,
+            );
+        });
+
+        expect(renderer.root.findAllByType('ActivityIndicator')).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'message-composer-voice-meter' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'message-composer-voice-button' }).props.disabled).toBe(true);
+    });
 });
