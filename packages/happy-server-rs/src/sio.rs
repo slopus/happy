@@ -242,7 +242,16 @@ impl Session {
         app.hub.join(&s, &format!("user:{}", uid));
         match conn_type {
             ConnType::UserScoped => app.hub.join(&s, &format!("user:{}:user-scoped", uid)),
-            ConnType::SessionScoped => app.hub.join(&s, &format!("user:{}:session:{}", uid, s.session_id.as_deref().unwrap_or(""))),
+            ConnType::SessionScoped => {
+                app.hub.join(&s, &format!("user:{}:session:{}", uid, s.session_id.as_deref().unwrap_or("")));
+                // A session process only opens its socket when it starts. One
+                // resumed straight after a stop (a login switch, a quick resume)
+                // would otherwise have its heartbeats ignored until the stop
+                // window runs out.
+                if let Some(session_id) = s.session_id.as_deref() {
+                    app.activity.resume_session_updates(session_id);
+                }
+            }
             ConnType::MachineScoped => app.hub.join(&s, &format!("user:{}:machine:{}", uid, s.machine_id.as_deref().unwrap_or(""))),
         }
         app.metrics.websocket_connections.with_label_values(&[conn_type.as_str(), &labels.0, &labels.1]).inc();
