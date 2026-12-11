@@ -53,12 +53,15 @@ function resolveFlavor(metadata: Metadata): 'codex' | 'claude' | null {
 export function buildResumeLaunch(session: ResumableHappySession, options: ResumeLaunchOptions = {}): ResumeLaunch {
     const { metadata } = session;
     const flavor = resolveFlavor(metadata);
+    // The agent's transcripts live with its login, so resume runs under the
+    // account the session started with.
+    const accountArgs = metadata.agentAccountId ? ['--account', metadata.agentAccountId] : [];
 
     if (flavor === 'codex') {
         if (!metadata.codexThreadId) {
             throw new Error(`Happy session ${session.id} is missing its Codex thread ID.`);
         }
-        const args = ['codex', '--resume', metadata.codexThreadId];
+        const args = ['codex', '--resume', metadata.codexThreadId, ...accountArgs];
         if (options.startedBy) {
             args.push('--started-by', options.startedBy);
         }
@@ -79,7 +82,7 @@ export function buildResumeLaunch(session: ResumableHappySession, options: Resum
         if (options.startedBy) {
             args.push('--started-by', options.startedBy);
         }
-        args.push('--resume', metadata.claudeSessionId);
+        args.push('--resume', metadata.claudeSessionId, ...accountArgs);
         return {
             cwd: metadata.path,
             args,

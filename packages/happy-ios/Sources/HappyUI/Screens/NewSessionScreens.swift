@@ -691,6 +691,7 @@ final class NewSessionViewController: UIViewController {
             guard let self else { return }
             switch kind {
             case .permission: self.composer.selectPermission(key)
+            case .account: self.composer.selectAccount(key)
             case .model: self.composer.selectModel(key)
             case .effort: self.composer.selectEffort(key)
             }
@@ -702,6 +703,7 @@ final class NewSessionViewController: UIViewController {
     private func settingTitle(_ kind: NewSessionScreenModel.Setting.Kind) -> String {
         switch kind {
         case .permission: model.isCodex ? Strings.Composer.codexPermissionModeTitle : Strings.Composer.permissionModeTitle
+        case .account: Strings.Composer.accountTitle
         case .model: Strings.Composer.modelTitle
         case .effort: Strings.Composer.effortTitle
         }

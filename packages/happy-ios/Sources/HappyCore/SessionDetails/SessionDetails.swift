@@ -84,7 +84,15 @@ public enum SessionDetails {
         metadata?["os"]?.stringValue?.lowercased() == "win32"
     }
 
+    /// The command, under the login the session ran on (`happy account`):
+    /// account ids are `[a-z0-9_-]`, so the flag needs no quoting.
     private static func resumeInvocation(_ metadata: JSONValue?) -> String? {
+        guard let command = resumeHarnessInvocation(metadata) else { return nil }
+        guard let account = truthy(metadata?["agentAccountId"]) else { return command }
+        return "\(command) --account \(account)"
+    }
+
+    private static func resumeHarnessInvocation(_ metadata: JSONValue?) -> String? {
         if metadata?["client"]?["id"]?.stringValue == "rig" || metadata?["capabilities"]?["resume"]?.boolValue == false {
             return nil
         }
@@ -189,10 +197,10 @@ public enum SessionDetails {
         guard let machineId = nonBlank(metadata?["machineId"]), let directory = nonBlank(metadata?["path"]) else { return nil }
         if metadata?["flavor"]?.stringValue == "codex" {
             guard let thread = nonBlank(metadata?["codexThreadId"]) else { return nil }
-            return .codex(sessionId: session.id, options: CodexForkThreadOptions(machineId: machineId, directory: directory, codexThreadId: thread))
+            return .codex(sessionId: session.id, options: CodexForkThreadOptions(machineId: machineId, directory: directory, codexThreadId: thread, agentAccount: nonBlank(metadata?["agentAccountId"])))
         }
         guard let claude = nonBlank(metadata?["claudeSessionId"]) else { return nil }
-        return .claude(sessionId: session.id, options: ClaudeForkSessionOptions(machineId: machineId, directory: directory, claudeSessionId: claude))
+        return .claude(sessionId: session.id, options: ClaudeForkSessionOptions(machineId: machineId, directory: directory, claudeSessionId: claude, agentAccount: nonBlank(metadata?["agentAccountId"])))
     }
 
     /// Why Resume can or can't run, with the message happy-app shows.

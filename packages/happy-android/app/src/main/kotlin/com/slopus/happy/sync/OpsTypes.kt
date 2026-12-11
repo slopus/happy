@@ -129,7 +129,12 @@ data class SpawnSessionOptions(
     val forkedFromMessageId: String? = null,
     /** A hidden side chat of [parentSessionId]. */
     val isSideChat: Boolean? = null,
+    /** The harness login to start under (`happy account`); null is the computer's own. */
+    val agentAccount: String? = null,
 )
+
+/** The id of a computer's own login among `agentAccounts`. */
+const val DEFAULT_AGENT_ACCOUNT = "default"
 
 /** Claude fork / duplicate (`newClaudeSessionId`) and Codex fork / duplicate (`newCodexThreadId`). */
 sealed interface ForkResult {
@@ -151,11 +156,15 @@ sealed interface ForkSource {
     val machineId: String
     val directory: String
 
+    /** The source session's login: its transcript lives with it, and the fork runs under it. */
+    val agentAccount: String?
+
     data class Claude(
         override val sessionId: String,
         override val machineId: String,
         override val directory: String,
         val claudeSessionId: String,
+        override val agentAccount: String? = null,
     ) : ForkSource
 
     data class Codex(
@@ -163,6 +172,7 @@ sealed interface ForkSource {
         override val machineId: String,
         override val directory: String,
         val codexThreadId: String,
+        override val agentAccount: String? = null,
     ) : ForkSource
 }
 

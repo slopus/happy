@@ -25,6 +25,8 @@ import { runDoctorCommand, runDoctorDaemon } from './ui/doctor'
 import { listDaemonSessions, stopDaemonSession } from './daemon/controlClient'
 import { handleAuthCommand } from './commands/auth'
 import { handleConnectCommand } from './commands/connect'
+import { handleAccountCommand } from './commands/account'
+import { takeAccountFlag } from './agentAccounts/agentAccounts'
 import { handleSandboxCommand } from './commands/sandbox'
 import { handleServerCommand } from './commands/server'
 import { spawnHappyCLI } from './utils/spawnHappyCLI'
@@ -44,6 +46,16 @@ import { sanitizeSessionEnvironment } from './daemon/sessionEnvironment'
   // If --version is passed - do not log, its likely daemon inquiring about our version
   if (!args.includes('--version')) {
     logger.debug('Starting happy CLI with args: ', process.argv)
+  }
+
+  // `--account <id>` picks the agent login (`happy account`) for whichever
+  // agent this run starts; taken out here so no agent's own parser sees it.
+  if (args[0] !== 'account') {
+    const accountFlagError = takeAccountFlag(args)
+    if (accountFlagError) {
+      console.error(chalk.red(accountFlagError))
+      process.exit(1)
+    }
   }
 
   // Check if first argument is a subcommand
@@ -81,6 +93,17 @@ Conversation history is preserved on the server, but in-flight tool calls are in
     // Handle auth subcommands
     try {
       await handleAuthCommand(args.slice(1));
+    } catch (error) {
+      console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
+      if (process.env.DEBUG) {
+        console.error(error)
+      }
+      process.exit(1)
+    }
+    return;
+  } else if (subcommand === 'account' || subcommand === 'accounts') {
+    try {
+      await handleAccountCommand(args.slice(1));
     } catch (error) {
       console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
       if (process.env.DEBUG) {
@@ -745,6 +768,7 @@ ${chalk.bold('Usage:')}
   happy agy               Start agy (Antigravity CLI) mode
   happy acp               Start a generic ACP-compatible agent
   happy connect           Connect AI vendor API keys
+  happy account           Several Claude or Codex logins on this machine
   happy sandbox           Configure and manage OS-level sandboxing
   happy notify            Send push notification
   happy daemon            Manage background service that allows
@@ -760,6 +784,7 @@ ${chalk.bold('Examples:')}
   happy --no-chrome        Disable Chrome even if default is on
   happy --no-sandbox       Disable Happy sandbox for this session
   happy --js-runtime bun   Use bun instead of node to spawn Claude Code
+  happy --account work     Run under the "work" login (see happy account)
   happy --claude-env ANTHROPIC_BASE_URL=http://127.0.0.1:3456
                            Use a custom API endpoint (e.g., claude-code-router)
   happy acp gemini         Start Gemini via generic ACP runner

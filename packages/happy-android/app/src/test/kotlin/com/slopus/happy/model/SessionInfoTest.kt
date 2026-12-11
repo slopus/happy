@@ -30,6 +30,11 @@ class SessionInfoTest {
         )
     }
 
+    @Test fun aSessionOnAnotherLoginResumesUnderIt() {
+        val meta = metadata(path = "/tmp/project") { put("flavor", "claude"); put("claudeSessionId", claudeId); put("agentAccountId", "work") }
+        assertEquals("cd '/tmp/project' && happy claude --resume $claudeId --account work", meta.resumeCommand())
+    }
+
     @Test fun windowsCodexResumeUsesPowerShell() {
         val meta = metadata(path = "C:\\Users\\test\\project") { put("os", "win32"); put("flavor", "codex"); put("codexThreadId", "019ccca5") }
         assertEquals("Set-Location -LiteralPath 'C:\\Users\\test\\project'; happy codex --resume 019ccca5", meta.resumeCommand())

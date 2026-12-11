@@ -63,6 +63,8 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
 
     private var state: ChatComposerState?
     private var picks = ComposerPicks()
+    /// A login switch is on its way to the daemon.
+    private var isSwitchingAccount = false
     private var modes: ComposerModes
     /// The session's status: the header's capsule says it (`headerStatus`).
     private var status: ComposerStatus? {
@@ -162,7 +164,8 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         codexPermission: Strings.Composer.codexPermissionModeTitle,
         geminiPermission: Strings.Composer.geminiPermissionModeTitle,
         model: Strings.Composer.modelTitle,
-        effort: Strings.Composer.effortTitle
+        effort: Strings.Composer.effortTitle,
+        account: Strings.Composer.accountTitle
     ) }
 
     init(environment: ChatComposerEnvironment, restoreTimeout: Duration = ChatComposerRestore.timeout) {
@@ -541,6 +544,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
             guard !card.configuration.refusesControls else { return }
             switch chip {
             case .permission: creation.selectPermission(key)
+            case .account: creation.selectAccount(key)
             case .model: creation.selectModel(key)
             case .effort: creation.selectEffort(key)
             }
@@ -550,6 +554,9 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         guard let record = state?.session.record else { return }
         let patch: SessionAgentModesPatch
         switch chip {
+        case .account:
+            switchAccount(to: key, record: record)
+            return
         case .permission:
             guard let mode = modes.availableModes.first(where: { $0.key == key }) else { return }
             patch = ComposerModes.patch(selectingPermission: mode)
@@ -583,6 +590,30 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         }
     }
 
+    /// Moves the session onto another harness login between turns: the
+    /// daemon stops it, copies its conversation and resumes it there. The
+    /// chip follows the session's metadata once it is back; a refusal is
+    /// told.
+    private func switchAccount(to key: String, record: SessionRecord) {
+        let metadata = record.metadata
+        guard !isSwitchingAccount,
+              let machineId = metadata?["machineId"]?.stringValue,
+              key != (metadata?["agentAccountId"]?.stringValue ?? NewSessionChoices.defaultAccountId) else { return }
+        isSwitchingAccount = true
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let actions = environment.account.machineActions
+        let sessionId = environment.sessionId
+        Task { [weak self] in
+            let result = await actions.machineSwitchSessionAccount(machineId: machineId, sessionId: sessionId, agentAccount: key)
+            guard let self else { return }
+            self.isSwitchingAccount = false
+            if case .error(let message) = result {
+                logger.error("switch-session-account failed: \(message, privacy: .public)")
+                self.alert(Strings.Composer.accountTitle, message)
+            }
+        }
+    }
+
     /// A pick that never reached the store goes back to the stored one. One
     /// that did (only the network failed) comes back with the store's next
     /// read and stays.
@@ -608,7 +639,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
     private func applyConfiguration() {
         let record = state?.session.record
         let chips = state?.newSessionChoices.map { ComposerChipSet(choices: $0, titles: Self.titles) }
-            ?? ComposerChipSet(modes: modes, record: record, titles: Self.titles)
+            ?? ComposerChipSet(modes: modes, record: record, titles: Self.titles, accounts: state?.session.agentAccounts ?? [])
         let primary = AgentInputPrimaryAction.resolve(
             hasComposerContent: hasComposerContent,
             isSendBlocked: SessionComposerRules.isSendBlocked(record),
@@ -618,6 +649,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         )
         var configuration = card.configuration
         configuration.permission = chips.permission.map(Self.chip)
+        configuration.account = chips.account.map(Self.chip)
         configuration.model = Self.chip(chips.model)
         configuration.effort = chips.effort.map(Self.chip)
         configuration.placeholder = state?.newSessionPlaceholder ?? state?.newSessionChoices?.promptPlaceholder ?? Strings.Composer.inputPlaceholder
@@ -645,6 +677,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
     private static func settingsSection(_ section: ComposerChipSet.SettingsSection) -> AgentInputSettingsMenu.Section {
         let chip: AgentInputChip = switch section.kind {
         case .permission: .permission
+        case .account: .account
         case .model: .model
         case .effort: .effort
         }

@@ -157,6 +157,16 @@ export const MachineMetadataSchema = z.object({
     happyAgentAuthenticated: z.boolean(),
     detectedAt: z.number(),
   }).optional(),
+  /**
+   * Logins a session can be started under, per agent (claude, codex),
+   * `default` (the machine's own login) first. An agent is listed only when it
+   * has more than one, so a picker shows only when there is a choice. Ids and
+   * labels only; the variables behind them stay on the machine.
+   */
+  agentAccounts: z.record(z.string(), z.array(z.object({
+    id: z.string(),
+    label: z.string(),
+  }))).optional(),
 })
 
 export type MachineMetadata = z.infer<typeof MachineMetadataSchema>
@@ -344,6 +354,13 @@ export type Metadata = {
    * inside the parent session's sidebar panel.
    */
   isSideChat?: boolean
+  /**
+   * The agent login this session runs under (`happy account`), absent for the
+   * machine's own login. Resume and fork start the agent under it again: the
+   * agent's transcripts live with the login.
+   */
+  agentAccountId?: string
+  agentAccountLabel?: string
 };
 
 export type UsageLimitWindowStatus = 'allowed' | 'allowed_warning' | 'rejected'

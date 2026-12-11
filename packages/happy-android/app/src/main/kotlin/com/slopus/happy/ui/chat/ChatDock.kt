@@ -225,7 +225,7 @@ private fun ChatComposerFor(
                     onSend = { latestSend(latestDraft) },
                     onAttached = { focusAsks++ },
                 )
-                ComposerModeChips(modes, metadata, actions.onModeChange, Modifier.weight(1f))
+                ComposerModeChips(modes, metadata, actions.onModeChange, Modifier.weight(1f), onSelectAccount = actions.onAccountChange)
             }
         },
         top = { ComposerAttachmentStrip() },

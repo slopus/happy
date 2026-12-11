@@ -443,6 +443,7 @@
     <string name="agent_input_model_title">模型</string>
     <string name="agent_input_model_configure_in_cli">在 CLI 设置中配置模型</string>
     <string name="agent_input_effort_title">工作量</string>
+    <string name="agent_input_account_title">账户</string>
     <string name="agent_input_codex_permission_mode_title">CODEX 权限模式</string>
     <string name="agent_input_codex_permission_mode_default">CLI 设置</string>
     <string name="agent_input_codex_permission_mode_read_only">Read Only Mode</string>

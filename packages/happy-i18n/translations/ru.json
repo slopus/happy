@@ -467,6 +467,7 @@
     "agentInput.model.title": "МОДЕЛЬ",
     "agentInput.model.configureInCli": "Настройте модели в настройках CLI",
     "agentInput.effort.title": "УСИЛИЕ",
+    "agentInput.account.title": "АККАУНТ",
     "agentInput.codexPermissionMode.title": "РЕЖИМ РАЗРЕШЕНИЙ CODEX",
     "agentInput.codexPermissionMode.default": "Настройки CLI",
     "agentInput.codexPermissionMode.readOnly": "Read Only Mode",

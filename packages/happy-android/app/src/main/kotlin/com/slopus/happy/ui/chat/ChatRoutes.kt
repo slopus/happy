@@ -37,6 +37,7 @@ import com.slopus.happy.chat.ChatMessage
 import com.slopus.happy.chat.ChatSessionInfo
 import com.slopus.happy.chat.ChatState
 import com.slopus.happy.chat.ComposerModeResolver
+import com.slopus.happy.chat.withSessionAccounts
 import com.slopus.happy.chat.NoLivePresence
 import com.slopus.happy.chat.PendingAgentCommunication
 import com.slopus.happy.chat.StoreChatMessagesSource
@@ -56,6 +57,8 @@ import com.slopus.happy.resume.SessionResumer
 import com.slopus.happy.resume.rememberResumeTexts
 import com.slopus.happy.sync.AgentModeField
 import com.slopus.happy.sync.ComposerMirror
+import com.slopus.happy.sync.DEFAULT_AGENT_ACCOUNT
+import com.slopus.happy.sync.SpawnSessionResult
 import com.slopus.happy.ui.attachments.LocalComposerImages
 import com.slopus.happy.ui.attachments.LocalSessionAttachments
 import com.slopus.happy.ui.attachments.attachmentNoticeAlert
@@ -217,6 +220,9 @@ private fun ChatRoute(
     val machineId = metadata?.machineId
     val showCliWarning = isCliOutdated(cliVersion) && !(machineId != null && local.acknowledgedCliVersions[machineId] == cliVersion)
     val machine by rememberMachine(graph, machineId)
+    // The computer's logins for the session's harness, open between turns.
+    val shownModes = if (drafting) modes else modes.withSessionAccounts(metadata, machine?.metadata, state.sessionState)
+    var switchingAccount by remember { mutableStateOf(false) }
     var resuming by remember { mutableStateOf(false) }
     val resumer = remember(graph) { SessionResumer.of(graph) }
     val resumeTexts = rememberResumeTexts()
@@ -327,6 +333,24 @@ private fun ChatRoute(
                     }
                 }
             },
+            // Only a new session's login can be picked; a running one's chip doesn't open.
+            onAccountChange = onAccountChange@{ option ->
+                if (compose != null && compose.composing) return@onAccountChange compose.selectAccount(option)
+                val sessionMetadata = latestState.session?.metadata ?: return@onAccountChange
+                val machineId = sessionMetadata.machineId ?: return@onAccountChange
+                if (switchingAccount || option.key == (sessionMetadata.agentAccountId ?: DEFAULT_AGENT_ACCOUNT)) return@onAccountChange
+                switchingAccount = true
+                scope.launch {
+                    try {
+                        when (val result = actions.switchAccount(sessionId, machineId, option.key)) {
+                            is SpawnSessionResult.Error -> failure = result.errorMessage
+                            else -> actions.refreshSessions()
+                        }
+                    } finally {
+                        switchingAccount = false
+                    }
+                }
+            },
             onModeChange = onModeChange@{ field, option ->
                 if (compose != null && compose.composing) return@onModeChange compose.selectMode(field, option)
                 val patch = ComposerModeResolver.patch(field, option, latestState.session?.metadata, latestMirror)
@@ -381,7 +405,7 @@ private fun ChatRoute(
             groupToolCalls = settings.groupToolCalls,
             foreground = foreground,
             showLineNumbersInToolViews = settings.showLineNumbersInToolViews,
-            modes = modes,
+            modes = shownModes,
             gitStatus = gitStatus,
             showCliWarning = showCliWarning,
             slots = chatSlots,

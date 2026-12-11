@@ -5,8 +5,9 @@ import { buildSandboxRuntimeConfig } from './config';
 export async function initializeSandbox(
     sandboxConfig: SandboxConfig,
     sessionPath: string,
+    env: NodeJS.ProcessEnv = process.env,
 ): Promise<() => Promise<void>> {
-    const runtimeConfig = buildSandboxRuntimeConfig(sandboxConfig, sessionPath);
+    const runtimeConfig = buildSandboxRuntimeConfig(sandboxConfig, sessionPath, env);
     await SandboxManager.initialize(runtimeConfig);
 
     return async () => {

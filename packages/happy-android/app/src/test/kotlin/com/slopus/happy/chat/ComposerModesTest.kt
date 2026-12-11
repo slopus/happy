@@ -271,4 +271,39 @@ class ComposerModesTest {
             ComposerModeResolver.patch(AgentModeField.EFFORT_LEVEL, ModeOption("low", "Low"), rig(), ComposerMirror()),
         )
     }
+
+    // A session's login (`happy account`): the computer's list for its harness, open between turns.
+
+    private val twoLogins = requireNotNull(com.slopus.happy.model.MachineMetadata.parse(
+        """{"host":"h","platform":"linux","happyCliVersion":"1","homeDir":"/h","happyHomeDir":"/h/.happy",
+           "agentAccounts":{"claude":[{"id":"default","label":"Personal"},{"id":"work","label":"Work"}]}}""",
+    ))
+
+    @Test
+    fun aWaitingSessionCanMoveToAnotherLogin() {
+        val modes = ComposerModes().withSessionAccounts(plain("claude") { put("startedBy", "daemon") }, twoLogins, com.slopus.happy.model.SessionState.Waiting)
+        assertEquals("Personal", modes.account?.name)
+        assertEquals(listOf("default", "work"), modes.availableAccounts.map { it.key })
+        assertTrue(modes.canChangeAccount)
+    }
+
+    @Test
+    fun aWorkingSessionShowsItsLoginLocked() {
+        val metadata = plain("claude") { put("agentAccountId", "work"); put("agentAccountLabel", "Work") }
+        for (state in listOf(com.slopus.happy.model.SessionState.Thinking, com.slopus.happy.model.SessionState.PermissionRequired)) {
+            val modes = ComposerModes().withSessionAccounts(metadata, twoLogins, state)
+            assertEquals("Work", modes.account?.name)
+            assertFalse(modes.canChangeAccount)
+        }
+        assertTrue(ComposerModes().withSessionAccounts(metadata, twoLogins, com.slopus.happy.model.SessionState.Disconnected).canChangeAccount)
+    }
+
+    @Test
+    fun aTerminalsSessionOrAnotherHarnessIsLeftAlone() {
+        val terminal = ComposerModes().withSessionAccounts(plain("claude") { put("startedBy", "terminal") }, twoLogins, com.slopus.happy.model.SessionState.Waiting)
+        assertEquals("Personal", terminal.account?.name)
+        assertFalse(terminal.canChangeAccount)
+        assertEquals(ComposerModes(), ComposerModes().withSessionAccounts(plain("codex"), twoLogins, com.slopus.happy.model.SessionState.Waiting))
+        assertEquals(ComposerModes(), ComposerModes().withSessionAccounts(plain("claude"), null, com.slopus.happy.model.SessionState.Waiting))
+    }
 }

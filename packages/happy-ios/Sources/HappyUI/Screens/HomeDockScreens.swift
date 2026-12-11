@@ -669,6 +669,17 @@ final class HomeDockFocusViewController: UIViewController {
                 )
             )
         } : nil
+        // The computer's harness logins, when it lists more than one.
+        let account: AgentInputChipConfiguration? = hasHarness && choices.accountOptions.count > 1 ? choices.currentAccount.map { current in
+            AgentInputChipConfiguration(
+                content: .label(current.name),
+                accessibilityLabel: Strings.Composer.accountTitle,
+                menu: AgentInputMenu(
+                    sections: [.init(options: choices.accountOptions.map { .init(key: $0.key, label: $0.name, isDisabled: $0.isDisabled) })],
+                    selectedKey: current.key
+                )
+            )
+        } : nil
         let attachments = controller?.images.images.map { AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL) } ?? []
         return AgentInputCardConfiguration(
             placeholder: choices.promptPlaceholder,
@@ -676,6 +687,7 @@ final class HomeDockFocusViewController: UIViewController {
             addAccessibilityLabel: Strings.Home.addImage,
             attachments: attachments,
             permission: permission,
+            account: account,
             model: model,
             effort: effort,
             primaryAction: Self.action(primary),
@@ -1080,6 +1092,7 @@ extension HomeDockFocusViewController: AgentInputCardDelegate {
         guard let controller, !controller.starter.isStarting else { return }
         switch chip {
         case .permission: controller.composer.selectPermission(key)
+        case .account: controller.composer.selectAccount(key)
         case .model: controller.composer.selectModel(key)
         case .effort: controller.composer.selectEffort(key)
         }

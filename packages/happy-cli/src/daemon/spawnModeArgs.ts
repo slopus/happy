@@ -1,4 +1,5 @@
 import type { SpawnSessionOptions } from '@/modules/common/registerCommonHandlers';
+import { DEFAULT_ACCOUNT_ID } from '@/agentAccounts/agentAccounts';
 
 export function shouldForwardDaemonPermissionMode(
   agent: string,
@@ -26,5 +27,8 @@ export function appendDaemonSpawnModeArgs(
   }
   if (options.effortLevel) {
     args.push('--effort', options.effortLevel);
+  }
+  if (options.agentAccount && options.agentAccount !== DEFAULT_ACCOUNT_ID) {
+    args.push('--account', options.agentAccount);
   }
 }

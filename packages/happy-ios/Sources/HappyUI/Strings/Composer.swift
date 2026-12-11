@@ -35,6 +35,7 @@ extension Strings {
         public static var configureModelsInCli: String { localized("agentInput.model.configureInCli", "Configure models in CLI settings") }
         /// AgentInput.tsx `t('agentInput.effort.title')`.
         public static var effortTitle: String { localized("agentInput.effort.title", "EFFORT") }
+        public static var accountTitle: String { localized("agentInput.account.title", "ACCOUNT") }
 
         /// AgentInput.tsx `t('agentInput.context.detailContext', { used, total })`.
         public static func detailContext(used: String, total: String) -> String { localized("agentInput.context.detailContext", ["used": .text(used), "total": .text(total)], "\(used) / \(total) context") }

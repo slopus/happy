@@ -33,8 +33,10 @@ public final class SpawnRequests {
         public var effort: String?
         /// The name of the bot being made.
         public var botName: String?
+        /// The harness login on the computer; nil is its own.
+        public var agentAccount: String?
 
-        public init(machineId: String?, agent: String, place: String, worktree: String?, modelKey: String?, permissionMode: String?, effort: String?, botName: String? = nil) {
+        public init(machineId: String?, agent: String, place: String, worktree: String?, modelKey: String?, permissionMode: String?, effort: String?, botName: String? = nil, agentAccount: String? = nil) {
             self.machineId = machineId
             self.agent = agent
             self.place = place
@@ -43,6 +45,7 @@ public final class SpawnRequests {
             self.permissionMode = permissionMode
             self.effort = effort
             self.botName = botName
+            self.agentAccount = agentAccount
         }
 
         public static func == (lhs: Self, rhs: Self) -> Bool {
@@ -60,7 +63,7 @@ public final class SpawnRequests {
                 .string(permissionMode ?? ""),
                 .string(effort ?? ""),
                 botName.map { .array([.string($0)]) } ?? .string(""),
-            ])
+            ] + (agentAccount.map { [.string($0)] } ?? []))
             return (try? value.encodedString()) ?? ""
         }
     }

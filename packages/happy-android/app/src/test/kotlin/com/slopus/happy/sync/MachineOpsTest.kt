@@ -116,6 +116,28 @@ class MachineOpsTest {
     }
 
     @Test
+    fun aLoginSwitchAsksTheDaemonWithTheSessionsKey() = runBlocking {
+        h.startAndSync()
+        val calls = respond("switch-session-account") { success("s1") }
+        assertEquals(SpawnSessionResult.Success("s1"), ops.switchSessionAccount("m1", "s1", "work"))
+        val call = calls.single().jsonObject
+        assertEquals(JsonPrimitive("s1"), call["sessionId"])
+        assertEquals(JsonPrimitive("work"), call["agentAccount"])
+        assertEquals(JsonPrimitive("ok"), call["fallbackReason"])
+        assertEquals(JsonPrimitive("dataKey"), call["fallback"]?.jsonObject?.get("encryptionVariant"))
+    }
+
+    @Test
+    fun aLoginSwitchRefusalComesBackAsAnError() = runBlocking {
+        h.startAndSync()
+        respond("switch-session-account") { buildJsonObject { put("error", "The Claude conversation file was not found under the current login.") } }
+        assertEquals(
+            SpawnSessionResult.Error("The Claude conversation file was not found under the current login."),
+            ops.switchSessionAccount("m1", "s1", "work"),
+        )
+    }
+
+    @Test
     fun theDaemonsResumeRefusalComesBackAsAnError() = runBlocking {
         h.startAndSync()
         respond("resume-happy-session") { buildJsonObject { put("error", "Legacy sessions can only be resumed while tracked.") } }
@@ -316,6 +338,25 @@ class MachineOpsTest {
         }, cuts.single())
         assertEquals(JsonPrimitive("thread-cut"), spawns.single().jsonObject["resumeCodexThreadId"])
         assertEquals(JsonPrimitive("message-2"), spawns.single().jsonObject["forkedFromMessageId"])
+    }
+
+    @Test
+    fun aForkReadsAndRunsUnderTheSourcesLogin() = runBlocking {
+        h.startAndSync()
+        val forks = respond("claude-fork-session") { buildJsonObject { put("type", "success"); put("newClaudeSessionId", "claude-2") } }
+        val spawns = respond("spawn-happy-session") { success("forked") }
+        ops.forkAndSpawn(ForkSource.Claude("s1", "m1", "/project", "claude-1", agentAccount = "work"))
+        // Its transcript is in the login's folder, so the copy is asked for there.
+        assertEquals(JsonPrimitive("work"), forks.single().jsonObject["agentAccount"])
+        assertEquals(JsonPrimitive("work"), spawns.single().jsonObject["agentAccount"])
+    }
+
+    @Test
+    fun aSpawnOnTheComputersOwnLoginSendsNoAccount() {
+        val request = MachineOps.spawnRequest(SpawnSessionOptions(machineId = "m1", directory = "/p", agent = "claude"))
+        assertNull(request["agentAccount"])
+        val work = MachineOps.spawnRequest(SpawnSessionOptions(machineId = "m1", directory = "/p", agent = "claude", agentAccount = "work"))
+        assertEquals(JsonPrimitive("work"), work["agentAccount"])
     }
 
     @Test

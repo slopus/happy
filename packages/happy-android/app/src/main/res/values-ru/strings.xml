@@ -467,6 +467,7 @@
     <string name="agent_input_model_title">МОДЕЛЬ</string>
     <string name="agent_input_model_configure_in_cli">Настройте модели в настройках CLI</string>
     <string name="agent_input_effort_title">УСИЛИЕ</string>
+    <string name="agent_input_account_title">АККАУНТ</string>
     <string name="agent_input_codex_permission_mode_title">РЕЖИМ РАЗРЕШЕНИЙ CODEX</string>
     <string name="agent_input_codex_permission_mode_default">Настройки CLI</string>
     <string name="agent_input_codex_permission_mode_read_only">Read Only Mode</string>

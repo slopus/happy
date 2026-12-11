@@ -50,6 +50,7 @@ public struct NewSessionScreenModel: Equatable, Sendable {
     public struct Setting: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
             case permission
+            case account
             case model
             case effort
         }
@@ -222,6 +223,15 @@ public struct NewSessionScreenModel: Equatable, Sendable {
                 value: current.name,
                 icon: Self.permissionIcon(current.key) ?? "shield-outline",
                 items: permissions.map { Item(key: $0.key, label: $0.name, subtitle: $0.description) },
+                selectedKey: current.key
+            ))
+        }
+        if choices.accountOptions.count > 1, let current = choices.currentAccount {
+            settings.append(Setting(
+                kind: .account,
+                value: current.name,
+                icon: "person-circle-outline",
+                items: choices.accountOptions.map { Item(key: $0.key, label: $0.name) },
                 selectedKey: current.key
             ))
         }

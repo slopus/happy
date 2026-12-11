@@ -291,6 +291,9 @@ data class SessionMetadata(
     val parentSessionId: String? = null,
     val forkedFromMessageId: String? = null,
     val isSideChat: Boolean? = null,
+    /** The harness login it runs under (`happy account`); null for the computer's own. */
+    val agentAccountId: String? = null,
+    val agentAccountLabel: String? = null,
     val depth: Long? = null,
     val permissionMode: String? = null,
     val modelMode: String? = null,
@@ -404,6 +407,8 @@ data class SessionMetadata(
             parentSessionId = f.optional("parentSessionId", Read.string),
             forkedFromMessageId = f.optional("forkedFromMessageId", Read.string),
             isSideChat = f.optional("isSideChat", Read.boolean),
+            agentAccountId = f.caught("agentAccountId", Read.string),
+            agentAccountLabel = f.caught("agentAccountLabel", Read.string),
             depth = f.caught("depth", Read.nonNegativeInt),
             permissionMode = f.nullish("permissionMode", Read.string),
             modelMode = f.nullish("modelMode", Read.string),
