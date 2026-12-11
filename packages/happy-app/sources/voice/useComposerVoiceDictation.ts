@@ -6,8 +6,12 @@ import { hapticsError, hapticsLight } from '@/components/haptics';
 import { Modal } from '@/modal';
 import { useSetting } from '@/sync/storage';
 import * as textModule from '@/text';
-import type { PcmAudioCaptureSession } from './pcmAudioCapture';
-import type { VolcengineDictationSessionHandle } from './volcengineDictationClient';
+import { startPcmAudioCapture, type PcmAudioCaptureSession } from './pcmAudioCapture';
+import {
+    volcengineDictationClient,
+    type VolcengineAsrSocketEvent,
+    type VolcengineDictationSessionHandle,
+} from './volcengineDictationClient';
 import {
     applyDictationSpan,
     createDictationAnchor,
@@ -53,8 +57,10 @@ export interface ComposerVoiceDictationController {
     enabled: boolean;
     configured: boolean;
     status: ComposerVoiceStatus;
+    startedAt?: number | null;
     elapsedSeconds: number;
     audioLevel: number;
+    subscribeAudioLevel?: (listener: (level: number) => void) => () => void;
     mode: VoiceDictationMode;
     shortcutLabel: string;
     start: () => Promise<void>;
@@ -148,8 +154,7 @@ export function useComposerVoiceDictation({
     const settingsModal = useOptionalDesktopSettingsModal();
 
     const [status, setStatus] = React.useState<ComposerVoiceStatus>('idle');
-    const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
-    const [audioLevel, setAudioLevel] = React.useState(0);
+    const [startedAt, setStartedAt] = React.useState<number | null>(null);
 
     const statusRef = React.useRef<ComposerVoiceStatus>('idle');
     statusRef.current = status;
@@ -160,17 +165,39 @@ export function useComposerVoiceDictation({
     const socketSessionRef = React.useRef<VolcengineDictationSessionHandle | null>(null);
     const anchorRef = React.useRef<DictationAnchor | null>(null);
     const pendingChunksRef = React.useRef<Uint8Array[]>([]);
-    const startedAtRef = React.useRef<number>(0);
-    const elapsedTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+    const finishRequestedRef = React.useRef(false);
+    const captureStopPromiseRef = React.useRef<Promise<void> | null>(null);
     const finishFallbackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const mountedRef = React.useRef(true);
     const runTokenRef = React.useRef(0);
+
+    // Cached mic permission state on Web so repeat dictations overlap mic startup with socket handshake.
+    const micPermissionGrantedRef = React.useRef(false);
+
+    // Ref-based audio level pub/sub so 30fps meter updates never re-render MessageComposer.
+    const audioLevelRef = React.useRef(0);
+    const audioLevelListenersRef = React.useRef<Set<(level: number) => void>>(new Set());
 
     // Track press-and-hold timing for auto / hold modes
     const buttonPressDownAtRef = React.useRef<number | null>(null);
     const buttonStartedOnPressInRef = React.useRef(false);
     const shortcutPressDownAtRef = React.useRef<number | null>(null);
     const shortcutStartedOnKeyDownRef = React.useRef(false);
+
+    const emitAudioLevel = React.useCallback((level: number) => {
+        audioLevelRef.current = level;
+        for (const listener of audioLevelListenersRef.current) {
+            listener(level);
+        }
+    }, []);
+
+    const subscribeAudioLevel = React.useCallback((listener: (level: number) => void) => {
+        audioLevelListenersRef.current.add(listener);
+        listener(audioLevelRef.current);
+        return () => {
+            audioLevelListenersRef.current.delete(listener);
+        };
+    }, []);
 
     const setStatusSafe = React.useCallback((next: ComposerVoiceStatus) => {
         statusRef.current = next;
@@ -179,11 +206,13 @@ export function useComposerVoiceDictation({
         }
     }, []);
 
-    const clearTimers = React.useCallback(() => {
-        if (elapsedTimerRef.current) {
-            clearInterval(elapsedTimerRef.current);
-            elapsedTimerRef.current = null;
+    const setStartedAtSafe = React.useCallback((next: number | null) => {
+        if (mountedRef.current) {
+            setStartedAt(next);
         }
+    }, []);
+
+    const clearTimers = React.useCallback(() => {
         if (finishFallbackTimerRef.current) {
             clearTimeout(finishFallbackTimerRef.current);
             finishFallbackTimerRef.current = null;
@@ -207,19 +236,47 @@ export function useComposerVoiceDictation({
         socketSessionRef.current = null;
         anchorRef.current = null;
         pendingChunksRef.current = [];
+        finishRequestedRef.current = false;
+        captureStopPromiseRef.current = null;
         buttonPressDownAtRef.current = null;
         buttonStartedOnPressInRef.current = false;
         shortcutPressDownAtRef.current = null;
         shortcutStartedOnKeyDownRef.current = false;
+        emitAudioLevel(0);
+        setStartedAtSafe(null);
         setStatusSafe('idle');
-        if (mountedRef.current) {
-            setElapsedSeconds(0);
-            setAudioLevel(0);
-        }
         if (focusInput) {
             inputRef.current?.focus();
         }
-    }, [clearTimers, inputRef, setStatusSafe]);
+    }, [clearTimers, emitAudioLevel, inputRef, setStartedAtSafe, setStatusSafe]);
+
+    // Track Web microphone permission state when enabled so repeat dictations
+    // can overlap socket/Volcengine handshake with microphone startup.
+    React.useEffect(() => {
+        if (!enabled || Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.permissions?.query) {
+            return;
+        }
+        let cancelled = false;
+        let permissionStatus: PermissionStatus | null = null;
+        const handlePermissionChange = () => {
+            if (!cancelled && permissionStatus) {
+                micPermissionGrantedRef.current = permissionStatus.state === 'granted';
+            }
+        };
+        void navigator.permissions
+            .query({ name: 'microphone' as PermissionName })
+            .then((result) => {
+                if (cancelled) return;
+                permissionStatus = result;
+                micPermissionGrantedRef.current = result.state === 'granted';
+                result.addEventListener?.('change', handlePermissionChange);
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+            permissionStatus?.removeEventListener?.('change', handlePermissionChange);
+        };
+    }, [enabled]);
 
     const applyTranscript = React.useCallback((transcript: string) => {
         const anchor = anchorRef.current;
@@ -260,11 +317,10 @@ export function useComposerVoiceDictation({
         const liveText = inputRef.current?.getText() ?? '';
         anchorRef.current = createDictationAnchor(liveText, selectionRef.current);
         pendingChunksRef.current = [];
+        finishRequestedRef.current = false;
+        emitAudioLevel(0);
+        setStartedAtSafe(null);
         setStatusSafe('connecting');
-        if (mountedRef.current) {
-            setElapsedSeconds(0);
-            setAudioLevel(0);
-        }
 
         const asrConfig = resolveVolcengineAsrRequestConfig({
             voiceAssistantLanguage: language,
@@ -276,14 +332,71 @@ export function useComposerVoiceDictation({
             voiceVolcengineCustomEndpoint: customEndpoint,
         });
 
+        const handleAsrEvent = (event: VolcengineAsrSocketEvent) => {
+            if (runTokenRef.current !== runToken) return;
+            if (event.type === 'ready') {
+                if (statusRef.current === 'connecting' && captureRef.current) {
+                    setStartedAtSafe(Date.now());
+                    setStatusSafe('listening');
+                }
+                return;
+            }
+            if (event.type === 'transcript') {
+                applyTranscript(event.text);
+                return;
+            }
+            if (event.type === 'done') {
+                runTokenRef.current += 1;
+                if (event.text) {
+                    applyTranscript(event.text);
+                }
+                void stopCaptureOnly();
+                resetToIdle(true);
+                return;
+            }
+            if (event.type === 'error') {
+                runTokenRef.current += 1;
+                hapticsError();
+                void stopCaptureOnly();
+                resetToIdle(false);
+                const isZh = isZhLanguage();
+                Modal.alert(
+                    isZh ? '火山引擎语音识别失败' : 'Volcengine dictation failed',
+                    event.error,
+                );
+            }
+        };
+
+        let socketStartPromise: Promise<VolcengineDictationSessionHandle> | null = null;
+        const startSocketSession = () => {
+            if (socketStartPromise) return socketStartPromise;
+            socketStartPromise = volcengineDictationClient.start(asrConfig, handleAsrEvent);
+            return socketStartPromise;
+        };
+        const cancelPendingSocket = () => {
+            const pending = socketStartPromise;
+            if (pending) {
+                void pending.then((session) => session.cancel()).catch(() => undefined);
+            }
+        };
+
         try {
-            // Request microphone immediately inside the user gesture to satisfy browser policies.
-            const { startPcmAudioCapture } = await import('./pcmAudioCapture');
+            // When mic permission is already granted, overlap socket + upstream Volcengine
+            // handshake with microphone hardware startup so connecting latency drops sharply.
+            if (micPermissionGrantedRef.current) {
+                void startSocketSession().catch(() => undefined);
+            }
+
+            // Request microphone immediately inside the synchronous user gesture stack.
             const capture = await startPcmAudioCapture({
+                onLevel: (level) => {
+                    if (runTokenRef.current !== runToken) return;
+                    emitAudioLevel(level);
+                },
                 onChunk: (pcm, level) => {
                     if (runTokenRef.current !== runToken) return;
-                    if (mountedRef.current) {
-                        setAudioLevel(level);
+                    if (Platform.OS !== 'web') {
+                        emitAudioLevel(level);
                     }
                     if (pcm.byteLength === 0) return;
                     const session = socketSessionRef.current;
@@ -310,46 +423,20 @@ export function useComposerVoiceDictation({
 
             if (runTokenRef.current !== runToken || !mountedRef.current) {
                 await capture.stop();
+                cancelPendingSocket();
                 return;
             }
             captureRef.current = capture;
+            micPermissionGrantedRef.current = true;
 
-            const { volcengineDictationClient } = await import('./volcengineDictationClient');
-            const session = await volcengineDictationClient.start(asrConfig, (event) => {
-                if (runTokenRef.current !== runToken) return;
-                if (event.type === 'ready') {
-                    if (statusRef.current === 'connecting') {
-                        setStatusSafe('listening');
-                    }
-                    return;
-                }
-                if (event.type === 'transcript') {
-                    applyTranscript(event.text);
-                    return;
-                }
-                if (event.type === 'done') {
-                    runTokenRef.current += 1;
-                    if (event.text) {
-                        applyTranscript(event.text);
-                    }
-                    void stopCaptureOnly();
-                    resetToIdle(true);
-                    return;
-                }
-                if (event.type === 'error') {
-                    runTokenRef.current += 1;
-                    hapticsError();
-                    void stopCaptureOnly();
-                    resetToIdle(false);
-                    const isZh = isZhLanguage();
-                    Modal.alert(
-                        isZh ? '火山引擎语音识别失败' : 'Volcengine dictation failed',
-                        event.error,
-                    );
-                }
-            });
+            // Enter listening immediately once the microphone is capturing; early PCM chunks
+            // buffer in pendingChunksRef until the socket ack resolves.
+            setStartedAtSafe(Date.now());
+            setStatusSafe('listening');
 
-            // Re-check runToken AFTER awaiting start() in case stop()/cancel()/error/done
+            const session = await startSocketSession();
+
+            // Re-check runToken AFTER awaiting start() in case cancel()/error/done
             // already fired synchronously or while connecting.
             if (runTokenRef.current !== runToken || !mountedRef.current) {
                 session.cancel();
@@ -363,18 +450,34 @@ export function useComposerVoiceDictation({
             }
             pendingChunksRef.current = [];
 
-            startedAtRef.current = Date.now();
-            setStatusSafe('listening');
-            elapsedTimerRef.current = setInterval(() => {
-                if (!mountedRef.current || runTokenRef.current !== runToken) return;
-                setElapsedSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000));
-            }, 250);
+            // If the user clicked Stop while the socket ACK was still in flight, wait for
+            // capture teardown/flush to finish, send any tail PCM, and finalize exactly once.
+            if (finishRequestedRef.current) {
+                if (captureStopPromiseRef.current) {
+                    await captureStopPromiseRef.current;
+                }
+                if (runTokenRef.current !== runToken || !mountedRef.current) {
+                    return;
+                }
+                for (const tail of pendingChunksRef.current) {
+                    session.sendAudio(tail);
+                }
+                pendingChunksRef.current = [];
+                if (finishRequestedRef.current) {
+                    finishRequestedRef.current = false;
+                    session.finish();
+                }
+            }
         } catch (error) {
-            if (runTokenRef.current !== runToken) return;
+            if (runTokenRef.current !== runToken) {
+                cancelPendingSocket();
+                return;
+            }
             runTokenRef.current += 1;
             hapticsError();
             await stopCaptureOnly();
             socketSessionRef.current?.cancel();
+            cancelPendingSocket();
             resetToIdle(false);
             const message = error instanceof Error ? error.message : String(error);
             if (!/permission denied/i.test(message)) {
@@ -392,6 +495,8 @@ export function useComposerVoiceDictation({
         openVoiceSettings,
         onBeforeStart,
         inputRef,
+        emitAudioLevel,
+        setStartedAtSafe,
         setStatusSafe,
         language,
         version,
@@ -420,9 +525,9 @@ export function useComposerVoiceDictation({
         }
         hapticsLight();
 
-        // If still connecting before socketSessionRef exists, invalidate runToken so
+        // If still connecting before capture has started, invalidate runToken so
         // the in-flight capture/socket start cannot resurrect a stopped session.
-        if (!socketSessionRef.current) {
+        if (statusRef.current === 'connecting' && !captureRef.current) {
             runTokenRef.current += 1;
             clearTimers();
             void stopCaptureOnly();
@@ -431,23 +536,30 @@ export function useComposerVoiceDictation({
         }
 
         const runToken = runTokenRef.current;
+        finishRequestedRef.current = true;
         setStatusSafe('finishing');
         clearTimers();
 
-        void stopCaptureOnly().then(() => {
+        finishFallbackTimerRef.current = setTimeout(() => {
+            if (runTokenRef.current !== runToken) return;
+            runTokenRef.current += 1;
+            socketSessionRef.current?.cancel();
+            resetToIdle(true);
+        }, FINISH_FALLBACK_TIMEOUT_MS);
+
+        const stopPromise = stopCaptureOnly();
+        captureStopPromiseRef.current = stopPromise;
+        void stopPromise.then(() => {
             if (runTokenRef.current !== runToken) return;
             const session = socketSessionRef.current;
             if (!session) {
-                resetToIdle(true);
+                // Socket ack is still in flight; start() will flush pendingChunksRef and call finish().
                 return;
             }
-            session.finish();
-            finishFallbackTimerRef.current = setTimeout(() => {
-                if (runTokenRef.current !== runToken) return;
-                runTokenRef.current += 1;
-                socketSessionRef.current?.cancel();
-                resetToIdle(true);
-            }, FINISH_FALLBACK_TIMEOUT_MS);
+            if (finishRequestedRef.current) {
+                finishRequestedRef.current = false;
+                session.finish();
+            }
         });
     }, [clearTimers, resetToIdle, setStatusSafe, stopCaptureOnly]);
 
@@ -626,12 +738,14 @@ export function useComposerVoiceDictation({
         };
     }, [clearTimers, stopCaptureOnly]);
 
-    return {
+    return React.useMemo(() => ({
         enabled,
         configured,
         status,
-        elapsedSeconds,
-        audioLevel,
+        startedAt,
+        elapsedSeconds: 0,
+        audioLevel: 0,
+        subscribeAudioLevel,
         mode,
         shortcutLabel,
         start,
@@ -640,5 +754,19 @@ export function useComposerVoiceDictation({
         handleButtonPressIn,
         handleButtonPressOut,
         handleButtonPress,
-    };
+    }), [
+        enabled,
+        configured,
+        status,
+        startedAt,
+        subscribeAudioLevel,
+        mode,
+        shortcutLabel,
+        start,
+        stop,
+        cancel,
+        handleButtonPressIn,
+        handleButtonPressOut,
+        handleButtonPress,
+    ]);
 }

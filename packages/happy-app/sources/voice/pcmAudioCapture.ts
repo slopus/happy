@@ -7,6 +7,7 @@ import {
 
 export interface PcmAudioCaptureCallbacks {
     onChunk: (pcm: Uint8Array, level: number) => void;
+    onLevel?: (level: number) => void;
     onError?: (error: Error) => void;
 }
 

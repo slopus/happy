@@ -35,6 +35,91 @@ function formatElapsed(seconds: number): string {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
+const BAR_WEIGHTS = [0.64, 1, 0.76] as const;
+
+const VoiceLevelMeter = React.memo(function VoiceLevelMeter({
+    fallbackLevel,
+    subscribeAudioLevel,
+    barColor,
+}: {
+    fallbackLevel: number;
+    subscribeAudioLevel?: (listener: (level: number) => void) => () => void;
+    barColor: string;
+}) {
+    const styles = stylesheet;
+    const [level, setLevel] = React.useState(fallbackLevel);
+
+    React.useEffect(() => {
+        if (!subscribeAudioLevel) {
+            setLevel(fallbackLevel);
+            return;
+        }
+        return subscribeAudioLevel(setLevel);
+    }, [subscribeAudioLevel, fallbackLevel]);
+
+    const barWebTransition = Platform.OS === 'web'
+        ? ({
+            transitionProperty: 'height',
+            transitionDuration: '75ms',
+            transitionTimingFunction: 'ease-out',
+        } as any)
+        : null;
+
+    return (
+        <View style={styles.levelMeter} testID="message-composer-voice-meter">
+            {BAR_WEIGHTS.map((weight, index) => {
+                const height = Math.max(
+                    4,
+                    Math.min(14, Math.round(4 + Math.max(0.14, level) * 10 * weight)),
+                );
+                return (
+                    <View
+                        key={index}
+                        style={[
+                            styles.levelBar,
+                            barWebTransition,
+                            { height, backgroundColor: barColor },
+                        ]}
+                    />
+                );
+            })}
+        </View>
+    );
+});
+
+const VoiceElapsedTimer = React.memo(function VoiceElapsedTimer({
+    startedAt,
+    fallbackSeconds,
+    style,
+}: {
+    startedAt?: number | null;
+    fallbackSeconds: number;
+    style: any;
+}) {
+    const [elapsed, setElapsed] = React.useState(() =>
+        startedAt != null ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : fallbackSeconds,
+    );
+
+    React.useEffect(() => {
+        if (startedAt == null) {
+            setElapsed(fallbackSeconds);
+            return;
+        }
+        const update = () => {
+            setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+        };
+        update();
+        const timer = setInterval(update, 500);
+        return () => clearInterval(timer);
+    }, [startedAt, fallbackSeconds]);
+
+    return (
+        <Text style={style} testID="message-composer-voice-timer">
+            {formatElapsed(elapsed)}
+        </Text>
+    );
+});
+
 export const ComposerVoiceButton = React.memo(function ComposerVoiceButton({
     dictation,
     disabled = false,
@@ -112,23 +197,16 @@ export const ComposerVoiceButton = React.memo(function ComposerVoiceButton({
                     <ActivityIndicator size="small" color={theme.colors.accent} />
                 ) : isListening ? (
                     <View style={styles.listeningContent}>
-                        <View style={styles.levelMeter} testID="message-composer-voice-meter">
-                            {[0.68, 1, 0.78].map((weight, index) => {
-                                const height = Math.max(
-                                    4,
-                                    Math.min(14, Math.round(4 + Math.max(0.15, dictation.audioLevel) * 10 * weight)),
-                                );
-                                return (
-                                    <View
-                                        key={index}
-                                        style={[styles.levelBar, { height, backgroundColor: theme.colors.accent }]}
-                                    />
-                                );
-                            })}
-                        </View>
-                        <Text style={styles.elapsedText} testID="message-composer-voice-timer">
-                            {formatElapsed(dictation.elapsedSeconds)}
-                        </Text>
+                        <VoiceLevelMeter
+                            fallbackLevel={dictation.audioLevel}
+                            subscribeAudioLevel={dictation.subscribeAudioLevel}
+                            barColor={theme.colors.accent}
+                        />
+                        <VoiceElapsedTimer
+                            startedAt={dictation.startedAt}
+                            fallbackSeconds={dictation.elapsedSeconds}
+                            style={styles.elapsedText}
+                        />
                         <Ionicons name="stop" size={12} color={theme.colors.accent} />
                     </View>
                 ) : (

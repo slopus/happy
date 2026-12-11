@@ -68,6 +68,10 @@ export class VolcengineDictationClient {
         }
     }
 
+    private isTransportUnavailable(): boolean {
+        return this.latestStatus === 'disconnected' || this.latestStatus === 'error';
+    }
+
     private safeSend(event: string, data: unknown): void {
         try {
             this.transport.send(event, data);
@@ -113,6 +117,11 @@ export class VolcengineDictationClient {
 
         this.ensureSharedSubscriptions();
 
+        if (this.isTransportUnavailable()) {
+            cleanup();
+            throw new Error('Server connection unavailable');
+        }
+
         let timeout: ReturnType<typeof setTimeout> | undefined;
         let ackResponse: { ok: true } | { ok: false; error: string };
         try {
@@ -141,7 +150,7 @@ export class VolcengineDictationClient {
         }
 
         acknowledged = true;
-        if (!ended && (this.latestStatus === 'disconnected' || this.latestStatus === 'error')) {
+        if (!ended && this.isTransportUnavailable()) {
             cleanup();
             throw new Error('Server connection unavailable');
         }

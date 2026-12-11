@@ -123,4 +123,23 @@ describe('VolcengineDictationClient', () => {
         expect(() => handle2.finish()).not.toThrow();
         expect(() => handle2.cancel()).not.toThrow();
     });
+
+    it('fails fast when socket is already disconnected instead of waiting for ack timeout', async () => {
+        const fake = createFakeTransport();
+        fake.transport.onStatusChange = (listener) => {
+            listener('disconnected');
+            return () => undefined;
+        };
+        const neverResolvingAck = vi.fn(() => new Promise(() => undefined));
+        fake.transport.emitWithAck = neverResolvingAck;
+
+        const client = new VolcengineDictationClient(fake.transport, 10_000);
+        await expect(
+            client.start(
+                { accessVersion: 'v3-key', apiKey: 'k', resourceId: 'volc.seedasr.sauc.duration', sampleRate: 16000 },
+                vi.fn(),
+            ),
+        ).rejects.toThrow(/unavailable/i);
+        expect(neverResolvingAck).not.toHaveBeenCalled();
+    });
 });

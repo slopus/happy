@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     dictationStart: vi.fn(),
     liveText: '',
     onSetText: vi.fn(),
+    multiTextInputRenders: 0,
 }));
 
 vi.mock('react-native', async () => {
@@ -105,6 +106,7 @@ vi.mock('./MultiTextInput', () => ({
     MULTI_TEXT_INPUT_FONT_SIZE: 16,
     MULTI_TEXT_INPUT_LINE_HEIGHT: 22,
     MultiTextInput: React.forwardRef<any, any>((props, ref) => {
+        mocks.multiTextInputRenders += 1;
         React.useImperativeHandle(ref, () => ({
             getText: () => mocks.liveText,
             setTextAndSelection: (text: string, selection: { start: number; end: number }) => {
@@ -141,6 +143,7 @@ describe('MessageComposer voice dictation integration', () => {
         mocks.dictationStart.mockReset();
         mocks.liveText = '';
         mocks.onSetText.mockReset();
+        mocks.multiTextInputRenders = 0;
     });
 
     it('hides the voice button when voiceDictationEnabled is false', () => {
@@ -277,5 +280,72 @@ describe('MessageComposer voice dictation integration', () => {
             onAsrEvent?.({ requestId: 'req-send-race', type: 'transcript', text: '不应该写回', isFinal: false });
         });
         expect(mocks.liveText).toBe('');
+    });
+
+    it('does not re-render MessageComposer during audio level bursts and flushes buffered audio when stopped before socket ack', async () => {
+        mocks.settings.voiceDictationEnabled = true;
+        mocks.settings.voiceVolcengineApiKey = 'configured-key';
+
+        let captureCallbacks: any = null;
+        let resolveSocket!: (handle: any) => void;
+        const sendAudio = vi.fn();
+        const finishSocket = vi.fn();
+        mocks.startPcmAudioCapture.mockImplementation(async (cbs: any) => {
+            captureCallbacks = cbs;
+            return {
+                stop: vi.fn(async () => {
+                    cbs.onChunk(Uint8Array.from([9, 8, 7]), 0);
+                }),
+            };
+        });
+        mocks.dictationStart.mockImplementation(() => new Promise((resolve) => {
+            resolveSocket = resolve;
+        }));
+
+        const onSend = vi.fn();
+        let renderer!: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer mode="session" sessionId="s1" initialValue="" placeholder="Ask" onSend={onSend} />,
+            );
+        });
+
+        await act(async () => {
+            renderer.root.findByProps({ testID: 'message-composer-voice-button' }).props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        // Enters listening as soon as microphone capture resolves, even while socket ack is still pending
+        expect(renderer.root.findByProps({ testID: 'message-composer-voice-meter' })).toBeDefined();
+
+        const rendersBeforeLevelBurst = mocks.multiTextInputRenders;
+        act(() => {
+            for (let i = 1; i <= 20; i += 1) {
+                captureCallbacks.onLevel(i / 20);
+            }
+            captureCallbacks.onChunk(Uint8Array.from([1, 2, 3, 4]), 0.5);
+        });
+        expect(mocks.multiTextInputRenders).toBe(rendersBeforeLevelBurst);
+
+        // User stops before socket ack returns -> transitions to finishing, then flushes buffered + tail audio and calls finish once
+        await act(async () => {
+            renderer.root.findByProps({ testID: 'message-composer-voice-button' }).props.onPress();
+            await Promise.resolve();
+        });
+
+        await act(async () => {
+            resolveSocket({
+                requestId: 'req-buffered-stop',
+                sendAudio,
+                finish: finishSocket,
+                cancel: vi.fn(),
+            });
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(sendAudio).toHaveBeenCalledTimes(2);
+        expect(finishSocket).toHaveBeenCalledTimes(1);
     });
 });
