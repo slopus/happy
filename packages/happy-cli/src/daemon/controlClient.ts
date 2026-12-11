@@ -8,10 +8,30 @@ import { clearDaemonState, readCredentials, readDaemonState } from '@/persistenc
 import { Metadata } from '@/api/types';
 import { configuration } from '@/configuration';
 import type { CodexEffort } from '@/modules/common/registerCommonHandlers';
-import { DelegationRequestSchema, DelegationResponseSchema, type DelegationAction, type DelegationResponse } from '@slopus/happy-wire';
+import {
+  DelegationRequestSchema,
+  DelegationResponseSchema,
+  ListLinkedSessionsResponseSchema,
+  SessionMailActivityRequestSchema,
+  SessionMailKeepOpenRequestSchema,
+  SessionMailKeepOpenResponseSchema,
+  SessionMailListRequestSchema,
+  SessionMailReportDoneRequestSchema,
+  SessionMailSendRequestSchema,
+  SessionMailSendResponseSchema,
+  type DelegationAction,
+  type DelegationResponse,
+  type ListLinkedSessionsResponse,
+  type SessionMailActivityRequest,
+  type SessionMailKeepOpenResponse,
+  type SessionMailReportDoneRequest,
+  type SessionMailSendRequest,
+  type SessionMailSendResponse,
+} from '@slopus/happy-wire';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { motionContextControlProof, motionContextToolError, type MotionProjectLocalRequest, type MotionProjectActivity } from '@/modules/motionWorkbench/contextTools';
 import { projectCanvasControlProof } from './projectCanvasLocal';
+import { sessionMailControlProof } from './sessionMailbox/auth';
 import { canvasToolError, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 
 export type SpawnDaemonSessionOptions = {
@@ -347,4 +367,87 @@ export async function launchDelegationDaemonSession(
     error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid delegation response from daemon',
     ...('taskId' in request ? { taskId: request.taskId } : {}),
   };
+}
+
+async function sessionMailAuthorization(): Promise<string | null> {
+  const credentials = await readCredentials();
+  return credentials ? 'PawsMail ' + sessionMailControlProof(credentials.token) : null;
+}
+
+export async function listLinkedDaemonSessions(sessionId: string): Promise<ListLinkedSessionsResponse> {
+  const request = SessionMailListRequestSchema.parse({ sessionId });
+  const authorization = await sessionMailAuthorization();
+  if (!authorization) {
+    return { success: false, sessionId, error: 'Sign in to the local Paws account first' };
+  }
+  const response = await daemonPost('/session-mail/list', request, 15_000, authorization);
+  const parsed = ListLinkedSessionsResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    sessionId,
+    error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid linked sessions response from daemon',
+  };
+}
+
+export async function sendDaemonSessionMessage(raw: SessionMailSendRequest): Promise<SessionMailSendResponse> {
+  const request = SessionMailSendRequestSchema.parse(raw);
+  const authorization = await sessionMailAuthorization();
+  if (!authorization) {
+    return { success: false, delivered: false, toSessionId: request.toSessionId, reason: 'delivery_failed', error: 'Sign in to the local Paws account first' };
+  }
+  const response = await daemonPost('/session-mail/send', request, 30_000, authorization);
+  const parsed = SessionMailSendResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    delivered: false,
+    toSessionId: request.toSessionId,
+    reason: 'delivery_failed',
+    error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid session mail response from daemon',
+  };
+}
+
+export async function reportDaemonTaskDone(raw: SessionMailReportDoneRequest): Promise<SessionMailSendResponse> {
+  const request = SessionMailReportDoneRequestSchema.parse(raw);
+  const authorization = await sessionMailAuthorization();
+  if (!authorization) {
+    return { success: false, delivered: false, reason: 'delivery_failed', error: 'Sign in to the local Paws account first' };
+  }
+  const response = await daemonPost('/session-mail/report-done', request, 30_000, authorization);
+  const parsed = SessionMailSendResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    delivered: false,
+    reason: 'delivery_failed',
+    error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid task completion response from daemon',
+  };
+}
+
+export async function setDaemonSessionKeepOpen(sessionId: string, keepOpen: boolean): Promise<SessionMailKeepOpenResponse> {
+  const request = SessionMailKeepOpenRequestSchema.parse({ sessionId, keepOpen });
+  const authorization = await sessionMailAuthorization();
+  if (!authorization) {
+    return { success: false, sessionId, error: 'Sign in to the local Paws account first' };
+  }
+  const response = await daemonPost('/session-mail/keep-open', request, 10_000, authorization);
+  const parsed = SessionMailKeepOpenResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    sessionId,
+    error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid keepOpen response from daemon',
+  };
+}
+
+export async function notifyDaemonSessionMailActivity(raw: SessionMailActivityRequest): Promise<void> {
+  try {
+    const request = SessionMailActivityRequestSchema.parse(raw);
+    const authorization = await sessionMailAuthorization();
+    if (!authorization) return;
+    await daemonPost('/session-mail/activity', request, 3_000, authorization);
+  } catch {
+    // Best-effort local activity signal; never interrupt user input delivery.
+  }
 }

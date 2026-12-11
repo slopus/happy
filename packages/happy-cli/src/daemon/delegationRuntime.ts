@@ -7,7 +7,8 @@ import type { AgentState, Metadata } from '@/api/types';
 import { encodeBase64, encrypt } from '@/api/encryption';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
 import type { TrackedSession } from './types';
-import { createDelegationService, DelegationDeliveryError } from './delegation/service';
+import { createDelegationService, DelegationDeliveryError, type DelegationLifecycleHooks } from './delegation/service';
+import type { IdleSleepManager } from './sessionMailbox/idleSleep';
 import { DelegationMessageBindingSchema, delegationLocalId, waitForDelegationReady } from './delegation/journal';
 import { delegationPermissionMode } from './delegationPermissions';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
@@ -31,6 +32,10 @@ export async function createDaemonDelegationRuntime(input: {
     fetchSnapshot(id: string, tracked: TrackedSession): Promise<{ metadata: Metadata; agentState: AgentState | null; metadataVersion?: number } | null>;
     spawn(options: SpawnSessionOptions): Promise<SpawnSessionResult>;
     retainRecoveredSession(tracked: TrackedSession): void;
+    idleSleep?: IdleSleepManager;
+    idleSleepTimeoutMs?: number;
+    hooks?: DelegationLifecycleHooks;
+    isLinkedChild?(sessionId: string): boolean;
 }) {
     function sessionRecord(id: string) {
         const tracked = input.findSession(id);
@@ -91,7 +96,12 @@ export async function createDaemonDelegationRuntime(input: {
             throw new Error('The delegated worker changed during preparation');
         }
     }
-    return createDelegationService({ directory: input.directory, deps: {
+    return createDelegationService({
+        directory: input.directory,
+        ...(input.idleSleep ? { idleSleep: input.idleSleep } : {}),
+        ...(input.idleSleepTimeoutMs !== undefined ? { idleSleepTimeoutMs: input.idleSleepTimeoutMs } : {}),
+        ...(input.hooks ? { hooks: input.hooks } : {}),
+        deps: {
         async resolveParent(id, options) {
             const tracked = options?.inspection ? sessionRecord(id) : ownedSession(id);
             const snapshot = await input.fetchSnapshot(id, tracked);
@@ -99,7 +109,8 @@ export async function createDaemonDelegationRuntime(input: {
             const runtime = options?.inspection ? null : await nativeContext(id, tracked, snapshot);
             return { id, agent: metadata.flavor as 'codex' | 'antigravity', directory: metadata.path, permissionMode: runtime?.permissionMode ?? 'read-only',
                 appendSystemPrompt: runtime?.appendSystemPrompt, accountProfileId: metadata.codexAccountProfileId,
-                application: metadata.application, sandbox: Boolean(metadata.sandbox?.enabled), delegated: Boolean(metadata.delegatedTask),
+                application: metadata.application, sandbox: Boolean(metadata.sandbox?.enabled),
+                delegated: Boolean(metadata.delegatedTask) || Boolean(input.isLinkedChild?.(id)),
                 delegationRoutes: metadata.capabilities?.delegationRoutes === 1,
                 ...(options?.inspection ? { inspectionOnly: true } : {}) };
         },

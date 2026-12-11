@@ -293,7 +293,13 @@ export async function runGemini(opts: {
       model: messageModel,
       originalUserMessage, // Store original message separately
     };
-    messageQueue.push(fullPrompt, mode);
+    messageQueue.push(
+      fullPrompt,
+      mode,
+      undefined,
+      message.localId,
+      Boolean(message.meta?.sessionMail || message.meta?.delegation || message.meta?.scheduledRun),
+    );
     
     // Record user message in conversation history for context preservation
     conversationHistory.addUserMessage(originalUserMessage);

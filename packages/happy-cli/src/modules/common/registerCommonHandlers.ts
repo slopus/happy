@@ -177,6 +177,8 @@ export interface SpawnSessionOptions {
     parentSessionId?: string;
     /** Happy message id used as the rewind point (only set for "duplicate"). */
     forkedFromMessageId?: string;
+    /** Daemon-internal marker for linked child sessions spawned via start_session (depth=1). */
+    linkedChildSession?: boolean;
 }
 
 export type SpawnSessionResult =

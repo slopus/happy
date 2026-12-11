@@ -145,8 +145,8 @@ export const DelegateTaskToolInputSchema = DelegateTaskInputSchema.safeExtend({ 
 export const DelegatedTaskTargetInputSchema = z.object({ taskId: id }).strict();
 export type DelegatedTaskTargetInput = z.infer<typeof DelegatedTaskTargetInputSchema>;
 
-/** Client response version is independent from a live worker's execution capabilities. Omission remains V1. */
-const delegationRequestScope = { parentSessionId: id, protocolVersion: z.literal(2).optional() };
+/** Client response version is independent from a live worker's execution capabilities. Omission remains V1; V3 uses async mailbox dispatch by default. */
+const delegationRequestScope = { parentSessionId: id, protocolVersion: z.union([z.literal(2), z.literal(3)]).optional() };
 export const DelegationRequestSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('roles-list'), ...delegationRequestScope }).strict(),
     z.object({ action: z.literal('roles-create'), ...delegationRequestScope, role: DelegationRoleCreateInputSchema }).strict(),

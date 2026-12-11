@@ -26,13 +26,39 @@ import { PreviewWorkspaceRegistry } from "@/previews/previewWorkspace";
 import { startCloudflarePreview } from '@/previews/cloudflarePreview';
 import { SessionPreviewSlots, type SessionPreviewStatus } from '@/previews/sessionPreviewSlots';
 
-import { callDaemonMotionProjectContext, callDaemonProjectCanvas, launchDelegationDaemonSession, launchIndependentDaemonSession } from '@/daemon/controlClient';
+import {
+    callDaemonMotionProjectContext,
+    callDaemonProjectCanvas,
+    launchDelegationDaemonSession,
+    launchIndependentDaemonSession,
+    listLinkedDaemonSessions,
+    reportDaemonTaskDone,
+    sendDaemonSessionMessage,
+} from '@/daemon/controlClient';
 import { PROJECT_CANVAS_MCP_TOOLS, registerProjectCanvasTools, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { registerMotionProjectContextTool, motionContextToolError, type MotionProjectContextInput } from '@/modules/motionWorkbench/contextTools';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { independentTaskSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from '@/daemon/independentSessions';
-import { AgentRolesInputSchema, DelegateTaskInputSchema, DelegatedTaskTargetInputSchema, type DelegationAction, type DelegationResponse } from '@slopus/happy-wire';
+import {
+    AgentRolesInputSchema,
+    DelegateTaskInputSchema,
+    DelegatedTaskTargetInputSchema,
+    ReportTaskDoneInputSchema,
+    SendSessionMessageInputSchema,
+    type DelegationAction,
+    type DelegationResponse,
+    type ListLinkedSessionsResponse,
+    type ReportTaskDoneInput,
+    type SendSessionMessageInput,
+    type SessionMailSendResponse,
+} from '@slopus/happy-wire';
 import { DELEGATION_MCP_TOOL_NAMES, delegationToolResponse, registerDelegationMcpTools } from '@/delegation/mcpTools';
+import {
+    SESSION_MAIL_MCP_TOOL_NAMES,
+    registerSessionMailMcpTools,
+    sessionMailListToolResponse,
+    sessionMailSendToolResponse,
+} from '@/delegation/sessionMailMcpTools';
 import { boundedRoleSaveInput, roleFromSaveReceipt, roleSaveReceipt, type RoleSaveObserver } from '@/delegation/roleSaveReceipt';
 import { PORTABLE_CONTEXT_TOOL_NAMES, registerPortableContextTools, type PortableContextToolName } from '@/continuation/portableContextTools';
 import { PortableThreadReadSchema, PortableThreadAttachmentSchema } from '@slopus/happy-wire';
@@ -41,6 +67,9 @@ type HappyMcpHandlers = {
     portableContext: (name: PortableContextToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     startSession: (task: IndependentTask) => Promise<IndependentTaskResult>;
     delegation: (action: DelegationAction) => Promise<DelegationResponse>;
+    listLinkedSessions: () => Promise<ListLinkedSessionsResponse>;
+    reportTaskDone: (input: ReportTaskDoneInput) => Promise<SessionMailSendResponse>;
+    sendSessionMessage: (input: SendSessionMessageInput) => Promise<SessionMailSendResponse>;
     motionProjectContext?: (input: MotionProjectContextInput) => Promise<CallToolResult>;
     projectCanvas: (command: ProjectCanvasLocalRequest['command']) => Promise<CallToolResult>;
     browserSessionId: string;
@@ -172,11 +201,21 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
                 : input.action === 'save' ? { action: 'roles-save', role: input.role }
                     : { action: 'roles-delete', roleId: input.roleId };
         } else if (name === 'delegate_task') {
-            action = { ...DelegateTaskInputSchema.parse(args), action: 'start', wait: true };
+            action = { ...DelegateTaskInputSchema.parse(args), action: 'start', wait: false };
         } else {
             action = { ...DelegatedTaskTargetInputSchema.parse(args), action: name === 'read_delegated_task' ? 'read' : 'cancel' };
         }
-        return delegationToolResponse(await handlers.delegation({ ...action, protocolVersion: 2 }));
+        return delegationToolResponse(await handlers.delegation({ ...action, protocolVersion: 3 }));
+    });
+
+    registerSessionMailMcpTools(mcp, async (name, args) => {
+        if (name === 'list_linked_sessions') {
+            return sessionMailListToolResponse(await handlers.listLinkedSessions());
+        }
+        if (name === 'report_task_done') {
+            return sessionMailSendToolResponse(await handlers.reportTaskDone(ReportTaskDoneInputSchema.parse(args)));
+        }
+        return sessionMailSendToolResponse(await handlers.sendSessionMessage(SendSessionMessageInputSchema.parse(args)));
     });
 
     registerProjectCanvasTools(mcp, handlers.projectCanvas, true);
@@ -426,6 +465,9 @@ export async function startHappyServer(
         motionProjectContext: input => callDaemonMotionProjectContext({ sessionId: client.sessionId, ...input }),
         projectCanvas: command => callDaemonProjectCanvas({ sessionId: client.sessionId, command }),
         startSession: task => launchIndependentDaemonSession(options?.currentDelegationSessionId?.() ?? client.sessionId, task, options?.delegationContext?.()),
+        listLinkedSessions: () => listLinkedDaemonSessions(options?.currentDelegationSessionId?.() ?? client.sessionId),
+        reportTaskDone: input => reportDaemonTaskDone({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId }),
+        sendSessionMessage: input => sendDaemonSessionMessage({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId }),
         delegation: async action => {
             const parentSessionId = options?.currentDelegationSessionId?.() ?? client.sessionId;
             const release = action.action === 'start' && action.wait === true ? options?.onDelegationWait?.() : undefined;
@@ -617,6 +659,7 @@ export async function startHappyServer(
         toolNames: [
             'start_session',
             ...DELEGATION_MCP_TOOL_NAMES,
+            ...SESSION_MAIL_MCP_TOOL_NAMES,
             ...PROJECT_CANVAS_MCP_TOOLS,
             'motion_project_context',
             ...PORTABLE_CONTEXT_TOOL_NAMES,

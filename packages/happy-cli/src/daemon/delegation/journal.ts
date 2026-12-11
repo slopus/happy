@@ -201,12 +201,14 @@ export function createDelegationReporter({ descriptor, sessionId }: { descriptor
                 const binding = journalBindingSchema.parse(readDelegationJson(descriptor.directory, bindingName(descriptor.taskId, Number(parts[2]))));
                 if (!matchesDescriptor(binding) || binding.childSessionId !== sessionId || binding.localId !== input.localId
                     || delegationLocalId(binding) !== input.localId) return false;
+                const otherNonTerminal = [...reports.entries()].some(([localId, report]) => localId !== input.localId && !terminal(report.status));
+                if (otherNonTerminal) return false;
                 if (!input.expectedTurnId) {
                     const prior = readDelegationJson(descriptor.directory, reportName(binding.taskId, binding.version), 4 * 1024 * 1024);
-                    if (reports.size === 0) return prior === null;
                     const accepted = reports.get(input.localId);
+                    if (!accepted) return prior === null;
                     const saved = journalReportSchema.safeParse(prior);
-                    return reports.size === 1 && queuedCancellations.has(input.localId) && !!accepted && !accepted.turnId
+                    return queuedCancellations.has(input.localId) && !accepted.turnId
                         && saved.success && !saved.data.turnId && matchesDescriptor(saved.data)
                         && saved.data.childSessionId === sessionId && saved.data.localId === input.localId;
                 }

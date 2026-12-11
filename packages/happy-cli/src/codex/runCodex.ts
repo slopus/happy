@@ -817,7 +817,7 @@ export async function runCodex(opts: {
             const enqueueResult = enqueueCodexUserText({
                 text: message.content.text,
                 localId: message.localId,
-                isolate: !!(message.meta?.scheduledRun || message.meta?.delegation),
+                isolate: !!(message.meta?.scheduledRun || message.meta?.delegation || message.meta?.sessionMail),
                 mode: enhancedMode,
                 attachments: attachmentsForThisMessage,
                 queue: messageQueue,
@@ -1498,7 +1498,9 @@ export async function runCodex(opts: {
             tools: { start_session: { approval_mode: 'approve' }, change_title: { approval_mode: 'approve' },
                 thread_read: { approval_mode: 'approve' }, thread_attachment: { approval_mode: 'approve' },
                 agent_roles: { approval_mode: 'approve' }, delegate_task: { approval_mode: 'approve' },
-                read_delegated_task: { approval_mode: 'approve' }, cancel_delegated_task: { approval_mode: 'approve' } },
+                read_delegated_task: { approval_mode: 'approve' }, cancel_delegated_task: { approval_mode: 'approve' },
+                list_linked_sessions: { approval_mode: 'approve' }, report_task_done: { approval_mode: 'approve' },
+                send_session_message: { approval_mode: 'approve' } },
             tool_timeout_sec: 720
         }
     } as const;
@@ -1511,7 +1513,9 @@ export async function runCodex(opts: {
     let appendSystemPromptInjected = false;
     let browserStepPromptInjected = false;
     const skillPathResolutionInstruction = createCodexSkillPathResolutionPromptLifecycle();
-    const delegationInstruction = createDelegationPromptLifecycle({ delegatedChild: Boolean(delegatedLaunch || session.getMetadata()?.delegatedTask) });
+    const delegationInstruction = createDelegationPromptLifecycle({
+        delegatedChild: Boolean(delegatedLaunch || session.getMetadata()?.delegatedTask || process.env.HAPPY_LINKED_CHILD_SESSION === '1'),
+    });
 
     let processorStartupComplete = false;
     let processorStartupError: unknown;

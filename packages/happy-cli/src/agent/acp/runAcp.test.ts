@@ -1487,8 +1487,8 @@ describe('runAcp', () => {
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it.each(['agent_roles', 'delegate_task', 'read_delegated_task', 'cancel_delegated_task'].flatMap(name =>
-    [name, `happy__${name}`, `mcp__happy__${name}`, `mcp_happy_${name}`]))('auto-approves the exact Happy delegation tool %s', async name => {
+  it.each(['agent_roles', 'delegate_task', 'read_delegated_task', 'cancel_delegated_task', 'list_linked_sessions', 'report_task_done', 'send_session_message'].flatMap(name =>
+    [name, `happy__${name}`, `mcp__happy__${name}`, `mcp_happy_${name}`]))('auto-approves the exact Happy delegation/mailbox tool %s', async name => {
     const run = runDelegationWorker();
     try {
       await vi.waitFor(() => expect(mocks.backendState.constructorArgs).not.toBeNull());

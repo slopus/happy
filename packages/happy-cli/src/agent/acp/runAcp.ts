@@ -463,6 +463,9 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
     'change_title',
     'archive_session',
     'start_session',
+    'list_linked_sessions',
+    'report_task_done',
+    'send_session_message',
   ];
 
   constructor(session: ApiSessionClient, agentName: string, private readonly sessionCallId: (id: string) => string) {
@@ -654,7 +657,9 @@ export async function runAcp(opts: {
 
   const sessionManager = new AcpSessionManager();
   invalidateRoleReceipts = () => sessionManager.invalidateRoleSaveObservations();
-  const delegationPrompt = createDelegationPromptLifecycle({ delegatedChild: Boolean(delegatedLaunch) || opts.agentName !== 'antigravity' });
+  const delegationPrompt = createDelegationPromptLifecycle({
+    delegatedChild: Boolean(delegatedLaunch || process.env.HAPPY_LINKED_CHILD_SESSION === '1') || opts.agentName !== 'antigravity',
+  });
   permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName, id => sessionManager.getSessionCallId(id));
   // Drop any permission requests left in agent state from a previous CLI
   // process that died while a tool prompt was open — see the matching
@@ -1192,7 +1197,7 @@ export async function runAcp(opts: {
         const failed = results.find((result): result is { error: string } => 'error' in result);
         messageQueue.push(message.content.text || 'Please describe the attached image.',
           failed ? { ...mode, attachmentError: failed.error } : mode,
-          failed ? [] : results.flatMap(result => 'image' in result ? [result.image] : []), message.localId, Boolean(message.meta?.delegation));
+          failed ? [] : results.flatMap(result => 'image' in result ? [result.image] : []), message.localId, Boolean(message.meta?.delegation || message.meta?.sessionMail));
       } finally {
         pendingInputCount -= 1;
       }

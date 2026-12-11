@@ -15,7 +15,7 @@ const directories: string[] = [];
 const disposers: Array<() => void> = [];
 afterEach(() => { for (const dispose of disposers.splice(0)) dispose(); for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
-async function fixture(waitTimeoutMs = 1000) {
+async function fixture(waitTimeoutMs = 1000, idleSleepTimeoutMs?: number) {
     const directory = mkdtempSync(join(tmpdir(), 'paws-delegation-service-')); directories.push(directory);
     const parent: DelegationParent = { id: 'parent-one', agent: 'codex', directory: '/project', permissionMode: 'read-only', accountProfileId: 'private-account-reference', delegationRoutes: true };
     const alive = new Set<string>(); const reporters = new Map<string, Reporter>(); const sent: Sent[] = []; const events = new EventEmitter();
@@ -42,7 +42,10 @@ async function fixture(waitTimeoutMs = 1000) {
         }),
         cancel: vi.fn(async () => {}), retire: vi.fn(async () => {}), isChildAlive: child => alive.has(child), publish: vi.fn(async () => {}),
     };
-    const service = await createDelegationService({ directory, deps, waitTimeoutMs }); disposers.push(service.dispose);
+    const service = await createDelegationService({
+        directory, deps, waitTimeoutMs,
+        ...(idleSleepTimeoutMs !== undefined ? { idleSleepTimeoutMs } : {}),
+    }); disposers.push(service.dispose);
     await service.handle({ action: 'roles-save', parentSessionId: parent.id, role });
     return { directory, parent, alive, deps, service, reporters, sent,
         setSendError(error: Error | undefined) { sendError = error; },
@@ -159,10 +162,10 @@ describe('persistent delegation coordinator', () => {
         expect((await f.service.handleRoles({ action: 'list' })).roles?.map(item => item.id)).toEqual([role.id]);
         expect((await f.service.handle({ action: 'start', parentSessionId: f.parent.id, requestId: 'v1-revision', taskId: started.taskId!, prompt: 'Old client revision' })).error).toContain('protocolVersion 2');
         expect(f.deps.send).toHaveBeenCalledTimes(1);
-        const revised = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, protocolVersion: 2, requestId: 'one-off-v2',
+        const revised = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, protocolVersion: 3, requestId: 'one-off-v2',
             taskId: started.taskId!, intent: 'explicit', prompt: 'Make that shorter' });
         const second = await f.nextSent(1);
-        expect(second.child).not.toBe(first.child); expect(second.options).toMatchObject({ model: 'gemini-neon-actual', effort: 'high' });
+        expect(second.child).toBe(first.child); expect(second.options).toMatchObject({ model: 'gemini-neon-actual', effort: 'high' });
         expect(revised.taskId).toBe(started.taskId); finish(second);
     });
 
@@ -209,24 +212,29 @@ describe('persistent delegation coordinator', () => {
         expect(f.deps.spawn).toHaveBeenCalledTimes(1); expect(f.deps.send).toHaveBeenCalledTimes(1);
     });
 
-    it('rebuilds revisions in a fresh child with saved context and the frozen role snapshot', async () => {
+    it('reuses a live child for revisions and falls back to a fresh child with saved context once exited', async () => {
         const f = await fixture();
         const first = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, roleId: role.id, requestId: 'request-one', prompt: 'First draft' });
         finish(await f.nextSent(), 'Version one'); await f.service.handle({ action: 'read', parentSessionId: f.parent.id, taskId: first.taskId! });
         await f.service.handle({ action: 'roles-delete', parentSessionId: f.parent.id, roleId: role.id });
+        // Live child is reused while still online.
         const second = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, taskId: first.taskId!, requestId: 'request-two', prompt: 'Make it shorter' });
-        const next = await f.nextSent(1); expect(next.child).not.toBe((await f.nextSent()).child);
-        expect(next.prompt).toContain('First draft'); expect(next.prompt).toContain('Version one'); finish(next, 'Version two');
+        const next = await f.nextSent(1); expect(next.child).toBe((await f.nextSent()).child);
+        finish(next, 'Version two');
         const result = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, taskId: second.taskId! });
         expect(result.task?.history.map(item => item.result?.text)).toEqual(['Version one', 'Version two']);
-        expect(f.deps.spawn).toHaveBeenCalledTimes(2);
+        expect(f.deps.spawn).toHaveBeenCalledTimes(1);
+        // Once the child sleeps/exits, revisions fall back to a fresh worker with saved context & frozen role snapshot.
         f.alive.clear();
         expect((await f.service.handle({ action: 'start', parentSessionId: f.parent.id, taskId: first.taskId!, requestId: 'request-three', prompt: 'Another revision' })).success).toBe(true);
-        await f.nextSent(2); expect(f.deps.spawn).toHaveBeenCalledTimes(3);
+        const rebuilt = await f.nextSent(2);
+        expect(rebuilt.child).not.toBe(next.child);
+        expect(rebuilt.prompt).toContain('First draft'); expect(rebuilt.prompt).toContain('Version two');
+        expect(f.deps.spawn).toHaveBeenCalledTimes(2);
     });
 
-    it.each(['completed', 'failed', 'cancelled'] as const)('retires a %s child only after persisting its terminal result', async status => {
-        const f = await fixture();
+    it.each(['completed', 'failed', 'cancelled'] as const)('retires a %s child after idle expiry only after persisting its terminal result', async status => {
+        const f = await fixture(1000, 0);
         vi.mocked(f.deps.retire).mockImplementation(async (child, binding, turnId) => {
             const stored = JSON.parse(readFileSync(join(f.directory, 'tasks', `task-${binding.taskId}.json`), 'utf8'));
             expect(stored.versions[0]).toMatchObject({ status, result: { text: 'Durable result' } });
@@ -237,7 +245,7 @@ describe('persistent delegation coordinator', () => {
         await vi.waitFor(() => expect(f.deps.retire).toHaveBeenCalledTimes(1));
     });
 
-    it('does not retire waiting or uncertain delivery, and ignores an old child exit after a revision starts', async () => {
+    it('does not retire waiting or uncertain delivery, and ignores an old child exit after a fresh revision starts', async () => {
         const f = await fixture();
         const first = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, roleId: role.id, requestId: 'original', prompt: 'Do task' });
         const sent = await f.nextSent(); const turn = startTurn(sent); sent.reporter.waitingForInput(true, turn);
@@ -245,6 +253,8 @@ describe('persistent delegation coordinator', () => {
         expect(f.deps.retire).not.toHaveBeenCalled();
         sent.reporter.waitingForInput(false, turn); finish(sent, 'Original');
         await f.service.handle({ action: 'read', parentSessionId: f.parent.id, taskId: first.taskId! });
+        // Mark old child unavailable before starting revision so a fresh child is spawned.
+        f.alive.delete(sent.child);
         const next = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, taskId: first.taskId!, requestId: 'revision', prompt: 'Revise' });
         const revised = await f.nextSent(1);
         await f.service.workerExited(sent.child);
@@ -255,13 +265,13 @@ describe('persistent delegation coordinator', () => {
     });
 
     it('preserves completed results when retirement fails and retries on restart without dispatching work', async () => {
-        const f = await fixture(); vi.mocked(f.deps.retire).mockRejectedValue(new Error('Relay offline'));
+        const f = await fixture(1000, 0); vi.mocked(f.deps.retire).mockRejectedValue(new Error('Relay offline'));
         const response = f.service.handle({ action: 'start', parentSessionId: f.parent.id, roleId: role.id, requestId: 'retirement-failure', prompt: 'Do task', wait: true });
         finish(await f.nextSent(), 'Saved'); const result = await response;
         expect(result.task).toMatchObject({ status: 'completed', result: { text: 'Saved' } });
         await vi.waitFor(() => expect(f.deps.retire).toHaveBeenCalledTimes(1));
         f.service.dispose(); vi.mocked(f.deps.retire).mockResolvedValue(undefined);
-        const restarted = await createDelegationService({ directory: f.directory, deps: f.deps }); disposers.push(restarted.dispose);
+        const restarted = await createDelegationService({ directory: f.directory, deps: f.deps, idleSleepTimeoutMs: 0 }); disposers.push(restarted.dispose);
         await vi.waitFor(() => expect(f.deps.retire).toHaveBeenCalledTimes(2));
         expect(f.deps.spawn).toHaveBeenCalledTimes(1); expect(f.deps.send).toHaveBeenCalledTimes(1);
         expect((await restarted.handle({ action: 'read', parentSessionId: f.parent.id, taskId: result.taskId! })).task?.result?.text).toBe('Saved');
@@ -277,6 +287,7 @@ describe('persistent delegation coordinator', () => {
         const stored = JSON.parse(readFileSync(file, 'utf8'));
         delete stored.versions[0].childSessionId; delete stored.versions[0].retirementRequested;
         writeDelegationJson(join(f.directory, 'tasks'), `task-${first.taskId}.json`, stored);
+        f.alive.delete('child-1');
         const reloaded = await createDelegationService({ directory: f.directory, deps: f.deps }); disposers.push(reloaded.dispose);
         expect((await reloaded.handle(input)).task).toMatchObject({ version: 1, childSessionId: 'child-1', result: { text: 'Legacy result' } });
         await reloaded.handle({ action: 'start', parentSessionId: f.parent.id, taskId: first.taskId!, requestId: 'after-migration', prompt: 'Revise' });
@@ -285,7 +296,7 @@ describe('persistent delegation coordinator', () => {
     });
 
     it('rechecks an accepted retirement after worker exit, reconnect and restart to recover an unpersisted archive', async () => {
-        const f = await fixture();
+        const f = await fixture(1000, 0);
         const waiting = f.service.handle({ action: 'start', parentSessionId: f.parent.id, roleId: role.id, requestId: 'archive-ack', prompt: 'Do task', wait: true });
         finish(await f.nextSent(), 'Saved result'); const first = await waiting;
         await vi.waitFor(() => {
@@ -299,14 +310,14 @@ describe('persistent delegation coordinator', () => {
         f.service.republish();
         await vi.waitFor(() => expect(f.deps.retire).toHaveBeenCalledTimes(2));
         f.service.dispose();
-        const restarted = await createDelegationService({ directory: f.directory, deps: f.deps }); disposers.push(restarted.dispose);
+        const restarted = await createDelegationService({ directory: f.directory, deps: f.deps, idleSleepTimeoutMs: 0 }); disposers.push(restarted.dispose);
         await vi.waitFor(() => expect(f.deps.retire).toHaveBeenCalledTimes(3));
         expect((await restarted.handle({ action: 'read', parentSessionId: f.parent.id, taskId: first.taskId! })).task?.result?.text).toBe('Saved result');
         expect(f.deps.send).toHaveBeenCalledTimes(1);
     });
 
     it('does not repeat a positively confirmed archive on every reconnect', async () => {
-        const f = await fixture(); vi.mocked(f.deps.retire).mockResolvedValue({ archived: true });
+        const f = await fixture(1000, 0); vi.mocked(f.deps.retire).mockResolvedValue({ archived: true });
         const waiting = f.service.handle({ action: 'start', parentSessionId: f.parent.id, roleId: role.id, requestId: 'confirmed-archive', prompt: 'Do task', wait: true });
         finish(await f.nextSent(), 'Saved'); const result = await waiting;
         await vi.waitFor(() => {
@@ -319,11 +330,11 @@ describe('persistent delegation coordinator', () => {
     });
 
     it('consumes one worker-exit event that raced an in-flight retirement acknowledgement', async () => {
-        const f = await fixture(); const ack = deferred<void>();
+        const f = await fixture(1000, 0); const ack = deferred<void>();
         vi.mocked(f.deps.retire).mockImplementationOnce(() => ack.promise).mockResolvedValue({ archived: true });
         const waiting = f.service.handle({ action: 'start', parentSessionId: f.parent.id, roleId: role.id, requestId: 'exit-before-ack', prompt: 'Do task', wait: true });
         finish(await f.nextSent(), 'Saved'); const result = await waiting;
-        expect(f.deps.retire).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(f.deps.retire).toHaveBeenCalledTimes(1));
         await f.service.workerExited('child-1');
         expect(f.deps.retire).toHaveBeenCalledTimes(1);
         ack.resolve();

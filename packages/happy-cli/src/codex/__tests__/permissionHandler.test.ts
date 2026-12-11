@@ -158,6 +158,21 @@ describe('CodexPermissionHandler', () => {
         await expect(handler.handleToolCall(`call-${toolName}`, toolName, {})).resolves.toEqual({ decision: 'approved' });
     });
 
+    it.each([
+        'list_linked_sessions',
+        'mcp__happy__list_linked_sessions',
+        'report_task_done',
+        'mcp__happy__report_task_done',
+        'send_session_message',
+        'mcp__happy__send_session_message',
+    ])('auto-approves exact session mail tool %s in read-only mode', async (toolName) => {
+        const { session, getState } = createSessionMock();
+        const handler = new CodexPermissionHandler(session as any);
+        handler.setPermissionMode('read-only');
+        await expect(handler.handleToolCall(`call-${toolName}`, toolName, {})).resolves.toEqual({ decision: 'approved' });
+        expect(getState().requests).toBeUndefined();
+    });
+
     it('keeps non-safe tools pending for user approval', async () => {
         const { session, getState } = createSessionMock();
         const handler = new CodexPermissionHandler(session as any);

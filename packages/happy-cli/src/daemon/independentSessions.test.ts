@@ -7,10 +7,12 @@ import {
     type IndependentTaskDeliveryOptions,
 } from './independentSessions';
 import { resolveRemoteClaudePermissionMode } from '@/claude/utils/permissionMode';
+import { buildChildSessionMailPrompt } from '@/delegation/delegationPrompt';
 import type { TrackedSession } from './types';
 
 const task = { requestId: 'task-1', title: 'Audit', prompt: 'Read only' };
-function setup(overrides: Record<string, unknown> = {}) {
+const mailboxPrompt = buildChildSessionMailPrompt({ parentSessionId: 'parent' });
+function setup(overrides: Record<string, unknown> = {}, extraDeps?: { isLinkedChild?: (id: string) => boolean }) {
     const metadata: Record<string, any> = {
         path: '/project',
         flavor: 'codex',
@@ -25,16 +27,19 @@ function setup(overrides: Record<string, unknown> = {}) {
     const deps = { findSession: vi.fn((id: string) => id === 'parent' ? parent : child),
         readMetadata: vi.fn(async () => metadata as any),
         grant: vi.fn(async () => 'grant'), spawn: vi.fn(async () => ({ type: 'success' as const, sessionId: 'child' })),
+        onChildLinked: vi.fn(),
+        isLinkedChild: extraDeps?.isLinkedChild ?? vi.fn(() => false),
         send: vi.fn(async (_session: TrackedSession, _prompt: string, _localId: string, _permissionMode?: string, _appendSystemPrompt?: string, _options?: IndependentTaskDeliveryOptions) => {}) };
     return { deps, launch: createIndependentSessionLauncher(deps), metadata };
 }
 describe('independent sessions', () => {
-    it('creates independent history with same account/model and preserves read-only mode', async () => {
+    it('creates independent history with same account/model, links child to mailbox, and preserves read-only mode', async () => {
         const { deps, launch } = setup();
         expect(await launch('parent', task)).toMatchObject({ success: true, sessionId: 'child' });
         expect(deps.grant).toHaveBeenCalledWith('parent');
-        expect(deps.spawn).toHaveBeenCalledWith({ directory: '/project', agent: 'codex', parentSessionId: 'parent', codexSessionGrant: 'grant', expectedCodexAccountProfileId: 'account', model: 'gpt-test', effort: 'high', approvedNewDirectoryCreation: false });
-        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'read-only', undefined);
+        expect(deps.spawn).toHaveBeenCalledWith({ directory: '/project', agent: 'codex', parentSessionId: 'parent', linkedChildSession: true, codexSessionGrant: 'grant', expectedCodexAccountProfileId: 'account', model: 'gpt-test', effort: 'high', approvedNewDirectoryCreation: false });
+        expect(deps.onChildLinked).toHaveBeenCalledWith({ parentSessionId: 'parent', childSessionId: 'child', title: 'Audit', agent: 'codex' });
+        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'read-only', mailboxPrompt);
     });
     it('deduplicates concurrent/repeated requests and rejects changed payload', async () => {
         const { deps, launch } = setup();
@@ -68,10 +73,10 @@ describe('independent sessions', () => {
         expect(independentTaskSchema.safeParse({ ...task, directory: '../bad' }).success).toBe(false);
         expect(independentTaskSchema.safeParse({ ...task, prompt: ' ' }).success).toBe(false);
     });
-    it('passes effective runtime permissions and custom instructions to the child', async () => {
+    it('passes effective runtime permissions and custom instructions to the child along with mailbox guidance', async () => {
         const { deps, launch } = setup();
         await launch('parent', task, { permissionMode: 'plan', appendSystemPrompt: 'Never edit files' });
-        expect(deps.send).toHaveBeenCalledWith(expect.anything(), expect.any(String), 'independent:task-1', 'plan', 'Never edit files');
+        expect(deps.send).toHaveBeenCalledWith(expect.anything(), expect.any(String), 'independent:task-1', 'plan', `Never edit files\n\n${mailboxPrompt}`);
     });
     it('starts two tasks concurrently as distinct requests', async () => {
         const { deps, launch } = setup();
@@ -124,6 +129,7 @@ describe('independent sessions', () => {
             directory: '/project',
             agent: 'antigravity',
             parentSessionId: 'parent',
+            linkedChildSession: true,
             approvedNewDirectoryCreation: false,
         });
         expect(deps.send).toHaveBeenCalledWith(
@@ -131,7 +137,7 @@ describe('independent sessions', () => {
             'Audit\n\nRead only',
             'independent:task-1',
             'bypassPermissions',
-            'Stay focused',
+            `Stay focused\n\n${mailboxPrompt}`,
             { model: 'gemini-4-neon', effort: 'high' },
         );
     });
@@ -146,7 +152,7 @@ describe('independent sessions', () => {
             codexAccountProfileId: undefined,
         });
         expect(await launch('parent', task)).toMatchObject({ success: true, sessionId: 'child' });
-        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'default', undefined);
+        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'default', mailboxPrompt);
     });
 
     it.each([
@@ -167,6 +173,7 @@ describe('independent sessions', () => {
             directory: '/project',
             agent: flavor,
             parentSessionId: 'parent',
+            linkedChildSession: true,
             approvedNewDirectoryCreation: false,
         });
         if (expectedModel) {
@@ -175,11 +182,11 @@ describe('independent sessions', () => {
                 'Audit\n\nRead only',
                 'independent:task-1',
                 expectedPermission,
-                undefined,
+                mailboxPrompt,
                 { model: expectedModel },
             );
         } else {
-            expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', expectedPermission, undefined);
+            expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', expectedPermission, mailboxPrompt);
         }
     });
 
@@ -206,9 +213,10 @@ describe('independent sessions', () => {
             directory: '/project',
             agent: 'antigravity',
             parentSessionId: 'parent',
+            linkedChildSession: true,
             approvedNewDirectoryCreation: false,
         });
-        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'default', undefined);
+        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'default', mailboxPrompt);
     });
 
     it('maps full-access permissions equivalently across agents and requests machine grant when targeting Codex', async () => {
@@ -225,11 +233,12 @@ describe('independent sessions', () => {
             directory: '/project',
             agent: 'codex',
             parentSessionId: 'parent',
+            linkedChildSession: true,
             codexSessionGrant: 'grant',
             expectedCodexAccountProfileId: undefined,
             approvedNewDirectoryCreation: false,
         });
-        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'yolo', undefined);
+        expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'yolo', mailboxPrompt);
     });
 
     it('allows unbound local Codex fallback when targeting Codex from a non-Codex parent, but fails closed on other grant errors', async () => {
@@ -240,16 +249,38 @@ describe('independent sessions', () => {
             directory: '/project',
             agent: 'codex',
             parentSessionId: 'parent',
+            linkedChildSession: true,
             codexSessionGrant: undefined,
             expectedCodexAccountProfileId: undefined,
             approvedNewDirectoryCreation: false,
         });
-        expect(unbound.deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'read-only', undefined);
+        expect(unbound.deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'read-only', mailboxPrompt);
 
         const networkFailure = setup({ flavor: 'antigravity', acpPermissionMode: 'default', codexAccountProfileId: undefined });
         networkFailure.deps.grant.mockRejectedValueOnce(new Error('relay offline'));
         expect(await networkFailure.launch('parent', { ...task, agent: 'codex' })).toMatchObject({ success: false, error: 'relay offline' });
         expect(networkFailure.deps.spawn).not.toHaveBeenCalled();
+    });
+
+    it('enforces max depth 1 by rejecting delegated children and mailbox-linked children while still allowing plain user-forked sessions', async () => {
+        const delegatedChild = setup({ delegatedTask: { taskId: 'task-1', parentSessionId: 'root' } });
+        expect(await delegatedChild.launch('parent', { ...task, directory: '/etc' })).toMatchObject({
+            success: false,
+            error: expect.stringContaining('max depth 1'),
+        });
+        expect(delegatedChild.deps.spawn).not.toHaveBeenCalled();
+
+        const independentChild = setup({}, { isLinkedChild: id => id === 'parent' });
+        expect(await independentChild.launch('parent', task)).toMatchObject({
+            success: false,
+            error: expect.stringContaining('max depth 1'),
+        });
+        expect(independentChild.deps.spawn).not.toHaveBeenCalled();
+
+        // Plain user-forked standalone session only has metadata.parentSessionId (no delegatedTask, not linked in mailbox)
+        const plainForked = setup({ parentSessionId: 'older-session' });
+        expect(await plainForked.launch('parent', task)).toMatchObject({ success: true, sessionId: 'child' });
+        expect(plainForked.deps.spawn).toHaveBeenCalledTimes(1);
     });
 
 });

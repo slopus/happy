@@ -516,14 +516,22 @@ describe('native preparation durability before relay delivery', () => {
         expect((await service.handle(input)).task).toMatchObject({ status: 'completed', model: 'native-first', effort: 'high' });
         expect(f.delivered).toHaveLength(1);
         f.nativeDefault.model = 'native-later'; f.nativeDefault.effort = 'low';
-        await service.handle({ protocolVersion: 2, action: 'start', parentSessionId: 'parent', requestId: 'revision',
+        // Revision while child-1 is still online reuses the live child with the retained native ACK.
+        await service.handle({ protocolVersion: 3, action: 'start', parentSessionId: 'parent', requestId: 'revision',
             intent: 'explicit', taskId: first.taskId!, prompt: 'Shorten the draft' });
         await new Promise<void>(resolve => setImmediate(resolve));
         expect(f.delivered.map(({ model, effort, version }) => ({ model, effort, version }))).toEqual([
             { model: 'native-first', effort: 'high', version: 1 }, { model: 'native-first', effort: 'high', version: 2 },
         ]);
+        expect(f.spawn).toHaveBeenCalledTimes(1);
+        // Once child-1 exits, a subsequent revision spawns a fresh child still keeping the saved native ACK.
+        await service.workerExited('child-1');
+        await service.handle({ protocolVersion: 3, action: 'start', parentSessionId: 'parent', requestId: 'revision-fresh',
+            intent: 'explicit', taskId: first.taskId!, prompt: 'Expand conclusions' });
+        await new Promise<void>(resolve => setImmediate(resolve));
         expect(f.spawn).toHaveBeenCalledTimes(2);
         expect(new Set(f.delivered.map(value => value.child)).size).toBe(2);
+        expect(f.delivered[2]).toMatchObject({ model: 'native-first', effort: 'high', version: 3 });
     });
 
     it('does not dispatch or expose an unpersisted native ACK when its task snapshot save fails', async () => {
@@ -713,5 +721,43 @@ describe('persisted delegation session recovery', () => {
         await expect(f.deps.send('child', 'Revise', localId, f.options)).rejects.toMatchObject({ notDispatched: true });
         expect(f.rpc.mock.calls.filter(call => call[2] === 'delegation-prepare')).toHaveLength(0);
         expect(axios.post).not.toHaveBeenCalled(); expect(f.sessions.get('child')!.pid).toBe(0);
+    });
+
+    it('marks mailbox-linked start_session children as delegated so recursive delegate_task and role mutations are blocked', async () => {
+        vi.spyOn(process, 'kill').mockReturnValue(true);
+        const actualService = await vi.importActual<typeof import('./delegation/service')>('./delegation/service');
+        mocks.createService.mockImplementation(actualService.createDelegationService);
+        const directory = mkdtempSync(join(tmpdir(), 'paws-delegation-depth1-')); directories.push(directory);
+        const encryption = { encryptionKey: new Uint8Array(32).fill(5), encryptionVariant: 'legacy' as const,
+            seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+        const childMeta = { path: '/project', flavor: 'antigravity', machineId: 'machine', hostPid: process.pid,
+            parentSessionId: 'root-parent', capabilities: { delegationRoutes: 1 } } as Metadata;
+        const tracked: TrackedSession = { happySessionId: 'indep-child', pid: process.pid, startedBy: 'daemon',
+            encryption, happySessionMetadataFromLocalWebhook: childMeta };
+        const runtime = await createDaemonDelegationRuntime({
+            directory, machineId: 'machine', serverUrl: 'https://relay.test', token: 'token',
+            api: { createCodexSessionGrant: vi.fn() },
+            machineClient: {
+                isConnected: () => true,
+                callSessionRpc: vi.fn(async () => ({ agent: 'antigravity', permissionMode: 'default', hostPid: process.pid })) as any,
+            },
+            findSession: id => id === 'indep-child' ? tracked : undefined,
+            fetchSnapshot: async () => ({ metadata: childMeta, agentState: null }),
+            spawn: vi.fn(),
+            retainRecoveredSession: vi.fn(),
+            isLinkedChild: id => id === 'indep-child',
+        });
+        const response = await runtime.handle({
+            action: 'start',
+            parentSessionId: 'indep-child',
+            protocolVersion: 3,
+            requestId: 'depth-2-attempt',
+            intent: 'explicit',
+            route: { agent: 'codex' },
+            prompt: 'Should be blocked at depth 1',
+            wait: false,
+        });
+        expect(response).toMatchObject({ success: false, error: expect.stringContaining('Recursive delegation is disabled') });
+        runtime.dispose();
     });
 });

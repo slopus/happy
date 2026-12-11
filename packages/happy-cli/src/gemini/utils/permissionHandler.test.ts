@@ -25,6 +25,21 @@ describe('GeminiPermissionHandler start_session auto-approval', () => {
         ['mcp__happy__start_session', 'call-3'],
         ['mcp_happy_start_session', 'call-4'],
         ['other', 'start_session-1765385846663'],
+        ['list_linked_sessions', 'call-5'],
+        ['happy__list_linked_sessions', 'call-6'],
+        ['mcp__happy__list_linked_sessions', 'call-7'],
+        ['mcp_happy_list_linked_sessions', 'call-8'],
+        ['other', 'list_linked_sessions-1765385846664'],
+        ['report_task_done', 'call-9'],
+        ['happy__report_task_done', 'call-10'],
+        ['mcp__happy__report_task_done', 'call-11'],
+        ['mcp_happy_report_task_done', 'call-12'],
+        ['other', 'report_task_done-1765385846665'],
+        ['send_session_message', 'call-13'],
+        ['happy__send_session_message', 'call-14'],
+        ['mcp__happy__send_session_message', 'call-15'],
+        ['mcp_happy_send_session_message', 'call-16'],
+        ['other', 'send_session_message-1765385846666'],
     ])('auto-approves %s (%s) in default permission mode', async (toolName, toolCallId) => {
         const { handler } = createHandler();
         handler.setPermissionMode('default');

@@ -63,6 +63,12 @@ export class CodexPermissionHandler extends BasePermissionHandler {
         'mcp__happy__list_previews',
         'close_preview',
         'mcp__happy__close_preview',
+        'list_linked_sessions',
+        'mcp__happy__list_linked_sessions',
+        'report_task_done',
+        'mcp__happy__report_task_done',
+        'send_session_message',
+        'mcp__happy__send_session_message',
     ]);
 
     // Tool-call IDs that should auto-approve when they exactly match one of
@@ -79,6 +85,9 @@ export class CodexPermissionHandler extends BasePermissionHandler {
         'publish_preview',
         'list_previews',
         'close_preview',
+        'list_linked_sessions',
+        'report_task_done',
+        'send_session_message',
     ];
 
     constructor(

@@ -240,6 +240,19 @@ describe('AGY MCP schema profile through the real SDK', () => {
     expect(await client.callTool({ name: 'start_session', arguments: args })).toMatchObject({ content: [{ text: 'forwarded' }] });
     expect(forwarded).toEqual([{ name: 'start_session', arguments: args }]);
   });
+
+  it('exposes the three session mail tools cleanly without anyOf under the AGY schema profile', async () => {
+    const { client, forwarded } = await connect('antigravity');
+    const tools = (await client.listTools()).tools;
+    for (const name of ['list_linked_sessions', 'report_task_done', 'send_session_message']) {
+      const tool = tools.find(entry => entry.name === name);
+      expect(tool).toBeDefined();
+      expect(JSON.stringify(tool!.inputSchema)).not.toContain('anyOf');
+    }
+    const sendArgs = { requestId: 'm1', toSessionId: 'parent', kind: 'message', subject: 'Hello', body: 'Ready' };
+    expect(await client.callTool({ name: 'send_session_message', arguments: sendArgs })).toMatchObject({ content: [{ text: 'forwarded' }] });
+    expect(forwarded).toEqual([{ name: 'send_session_message', arguments: sendArgs }]);
+  });
 });
 
 describe('schema profile JSON-RPC fences and lifecycle', () => {

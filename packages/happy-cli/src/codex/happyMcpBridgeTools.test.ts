@@ -68,6 +68,28 @@ describe('registerHappyBridgeTools', () => {
         expect(callTool).toHaveBeenCalledWith({ name: 'start_session', arguments: args });
     });
 
+    it('exposes and forwards all three session mail MCP tools through the Codex bridge', async () => {
+        const { server, registrations } = createServerMock();
+        const callTool = vi.fn(async () => ({ content: [{ type: 'text' as const, text: '{"success":true}' }] }));
+        registerHappyBridgeTools(server, async () => ({ callTool }) as unknown as Client);
+
+        expect(HAPPY_MCP_BRIDGE_TOOL_NAMES).toEqual(expect.arrayContaining([
+            'list_linked_sessions',
+            'report_task_done',
+            'send_session_message',
+        ]));
+
+        await registrations.find(item => item.name === 'list_linked_sessions')!.handler({});
+        const reportArgs = { requestId: 'done-1', status: 'succeeded', summary: 'Finished' };
+        await registrations.find(item => item.name === 'report_task_done')!.handler(reportArgs);
+        const msgArgs = { requestId: 'msg-1', toSessionId: 'parent', kind: 'reply', subject: 'Re', body: 'Ack', replyToMailId: 'mail_1' };
+        await registrations.find(item => item.name === 'send_session_message')!.handler(msgArgs);
+
+        expect(callTool).toHaveBeenNthCalledWith(1, { name: 'list_linked_sessions', arguments: {} });
+        expect(callTool).toHaveBeenNthCalledWith(2, { name: 'report_task_done', arguments: reportArgs });
+        expect(callTool).toHaveBeenNthCalledWith(3, { name: 'send_session_message', arguments: msgArgs });
+    });
+
     it('preserves an explicit Cloudflare channel across the Codex bridge', async () => {
         const { server, registrations } = createServerMock();
         const callTool = vi.fn(async () => ({ content: [{ type: 'text' as const, text: 'published' }] }));

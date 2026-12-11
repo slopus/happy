@@ -56,6 +56,9 @@ import { initialMachineMetadata } from './machineMetadata';
 import { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createDaemonScheduledTaskRunner } from './scheduledTasks/integration';
 import { createDaemonDelegationRuntime } from './delegationRuntime';
+import { createIdleSleepManager, parseIdleSleepTimeoutMs } from './sessionMailbox/idleSleep';
+import { createSessionMailboxControlHandler } from './sessionMailbox/auth';
+import { createDaemonSessionMailboxRuntime, type SessionMailboxService } from './sessionMailbox/service';
 import { artifactAccountScope } from '@/modules/artifacts/runtime';
 import { buildResumeLaunch } from '@/resume/handleResumeCommand';
 import { retiredAgentMessage } from '@/utils/retiredAgent';
@@ -486,6 +489,8 @@ export async function startDaemon(): Promise<void> {
         if (options.crossAgentRequestId) extraEnv.HAPPY_CROSS_AGENT_REQUEST_ID = options.crossAgentRequestId;
         delete extraEnv.HAPPY_CONVERSATION_NATIVE_RESUME;
         if (options.conversationNative) extraEnv.HAPPY_CONVERSATION_NATIVE_RESUME = '1';
+        delete extraEnv.HAPPY_LINKED_CHILD_SESSION;
+        if (options.linkedChildSession) extraEnv.HAPPY_LINKED_CHILD_SESSION = '1';
         const inheritedSourceAgent = options.conversationNative?.source.metadata.crossAgentSourceAgent
           ?? (!options.beforeConversationSpawn && options.parentSessionId ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.crossAgentSourceAgent : undefined);
         if (options.crossAgentHistory || inheritedSourceAgent) extraEnv.HAPPY_CROSS_AGENT_SOURCE_AGENT = options.crossAgentHistory
@@ -1205,6 +1210,10 @@ export async function startDaemon(): Promise<void> {
       return false;
     };
 
+    const childIdleSleep = createIdleSleepManager({
+      defaultTimeoutMs: parseIdleSleepTimeoutMs(process.env.HAPPY_CHILD_IDLE_SLEEP_MS),
+    });
+    let sessionMailboxRuntime: SessionMailboxService | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
 
@@ -1230,6 +1239,7 @@ export async function startDaemon(): Promise<void> {
         void forwardMotionProjectActivity({ sessionId: session.happySessionId, busy: false, workerPid: pid }).catch(() => {});
       }
       if (session?.happySessionId) {
+        sessionMailboxRuntime?.sessionExited(session.happySessionId);
         void delegationRuntime?.workerExited(session.happySessionId)
           .catch(() => logger.debug('[DELEGATION] Worker exit receipt could not be reconciled'));
       }
@@ -1248,25 +1258,54 @@ export async function startDaemon(): Promise<void> {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
         return delegationRuntime.handle(request, context);
       },
-      launchIndependentSession: createIndependentSessionLauncher({
-        findSession: findTrackedSessionById,
-        readMetadata: async parent => {
-          const encryption = parent.encryption;
-          if (!encryption || !parent.happySessionId) return null;
-          return (await fetchServerSessionSnapshot(parent.happySessionId, encryption.encryptionKey, encryption.encryptionVariant))?.metadata ?? null;
-        },
-        // Source-session grants are resume-only: the relay pins their launch to
-        // that same session ID. A fresh child needs a new machine grant;
-        // withCodexAccountLaunch checks the parent's account audit before spawn.
-        grant: async () => (await api.createCodexSessionGrant({ machineId })).grant,
-        spawn: spawnSession,
-        send: async (child, prompt, localId, permissionMode, appendSystemPrompt, options) => {
-          const encryption = child.encryption!;
-          const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, independentTaskMessage(prompt, permissionMode, appendSystemPrompt, options)));
-          await axios.post(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(child.happySessionId!)}/messages`,
-            { messages: [{ localId, content }] }, { headers: { Authorization: `Bearer ${credentials.token}` }, timeout: 15000 });
-        },
+      sessionMailbox: createSessionMailboxControlHandler(credentials.token, {
+        listLinkedSessions: async request => sessionMailboxRuntime
+          ? sessionMailboxRuntime.listLinkedSessions(request)
+          : { success: false, sessionId: request.sessionId, error: 'The session mailbox is still starting' },
+        sendMessage: async request => sessionMailboxRuntime
+          ? sessionMailboxRuntime.sendMessage(request)
+          : { success: false, delivered: false, toSessionId: request.toSessionId, reason: 'delivery_failed', error: 'The session mailbox is still starting' },
+        reportTaskDone: async request => sessionMailboxRuntime
+          ? sessionMailboxRuntime.reportTaskDone(request)
+          : { success: false, delivered: false, reason: 'delivery_failed', error: 'The session mailbox is still starting' },
+        setKeepOpen: async request => sessionMailboxRuntime
+          ? sessionMailboxRuntime.setKeepOpen(request)
+          : { success: false, sessionId: request.sessionId, error: 'The session mailbox is still starting' },
+        recordActivity: async request => sessionMailboxRuntime
+          ? sessionMailboxRuntime.recordActivity(request)
+          : { success: false },
       }),
+      launchIndependentSession: (() => {
+        const launcher = createIndependentSessionLauncher({
+          findSession: findTrackedSessionById,
+          readMetadata: async parent => {
+            const encryption = parent.encryption;
+            if (!encryption || !parent.happySessionId) return null;
+            return (await fetchServerSessionSnapshot(parent.happySessionId, encryption.encryptionKey, encryption.encryptionVariant))?.metadata ?? null;
+          },
+          // Source-session grants are resume-only: the relay pins their launch to
+          // that same session ID. A fresh child needs a new machine grant;
+          // withCodexAccountLaunch checks the parent's account audit before spawn.
+          grant: async () => (await api.createCodexSessionGrant({ machineId })).grant,
+          spawn: spawnSession,
+          isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
+          onChildLinked: link => {
+            sessionMailboxRuntime?.registerLink({ ...link, source: 'independent' });
+          },
+          send: async (child, prompt, localId, permissionMode, appendSystemPrompt, options) => {
+            const encryption = child.encryption!;
+            const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, independentTaskMessage(prompt, permissionMode, appendSystemPrompt, options)));
+            await axios.post(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(child.happySessionId!)}/messages`,
+              { messages: [{ localId, content }] }, { headers: { Authorization: `Bearer ${credentials.token}` }, timeout: 15000 });
+          },
+        });
+        return async (parentSessionId, task, context) => {
+          if (!sessionMailboxRuntime) {
+            return { success: false, title: task.title, error: 'The daemon session mailbox is still starting' };
+          }
+          return launcher(parentSessionId, task, context);
+        };
+      })(),
       getChildren: getCurrentChildren,
       stopSession,
       spawnSession,
@@ -1328,9 +1367,49 @@ export async function startDaemon(): Promise<void> {
       const metadata = 'sessionId' in request ? findTrackedSessionById(request.sessionId)?.happySessionMetadataFromLocalWebhook : undefined;
       return apiMachine.invokeProjectCanvas(request, metadata);
     }
+    const daemonAccountScope = artifactAccountScope(machine.encryptionKey, configuration.serverUrl, machineId);
+    sessionMailboxRuntime = createDaemonSessionMailboxRuntime({
+      directory: join(configuration.happyHomeDir, 'session-mailbox', daemonAccountScope),
+      machineId,
+      serverUrl: configuration.serverUrl,
+      token: credentials.token,
+      idleSleep: childIdleSleep,
+      findSession: findTrackedSessionById,
+      fetchSnapshot: (id, tracked) => tracked.encryption
+        ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)
+        : Promise.resolve(null),
+      resolveChildTask: childSessionId => delegationRuntime?.findLatestTaskByChildSessionId(childSessionId),
+      listDelegationLinks: () => delegationRuntime?.listTaskLinks() ?? [],
+    });
     delegationRuntime = await createDaemonDelegationRuntime({
-      directory: join(configuration.happyHomeDir, 'delegation', artifactAccountScope(machine.encryptionKey, configuration.serverUrl, machineId)),
+      directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
       machineId, serverUrl: configuration.serverUrl, token: credentials.token, api, machineClient: apiMachine,
+      idleSleep: childIdleSleep,
+      isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
+      hooks: {
+        onChildBound: info => {
+          sessionMailboxRuntime?.registerLink({
+            childSessionId: info.childSessionId,
+            parentSessionId: info.parentSessionId,
+            source: 'delegation',
+            taskId: info.taskId,
+            title: info.title,
+            agent: info.agent,
+          });
+        },
+        onTaskSettled: info => {
+          void sessionMailboxRuntime?.handleTaskSettled(info).catch(error => {
+            logger.warn('[SESSION MAILBOX] Auto-fallback task completion delivery failed', {
+              taskId: info.task.id,
+              version: info.version,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+        },
+        onChildBusy: childSessionId => {
+          childIdleSleep.cancel(childSessionId);
+        },
+      },
       findSession: findTrackedSessionById,
       retainRecoveredSession: recovered => {
         const id = recovered.happySessionId;
@@ -1936,6 +2015,8 @@ export async function startDaemon(): Promise<void> {
         await nativeHooks.dispose();
         await conversationSubmissions?.dispose();
         delegationRuntime?.dispose();
+        sessionMailboxRuntime?.dispose();
+        childIdleSleep.dispose();
         await tailscaleDirect.dispose();
         apiMachine.shutdown();
         await stopControlServer();
@@ -2022,6 +2103,8 @@ export async function startDaemon(): Promise<void> {
       await nativeHooks.dispose();
       await conversationSubmissions?.dispose();
       delegationRuntime?.dispose();
+      sessionMailboxRuntime?.dispose();
+      childIdleSleep.dispose();
       await tailscaleDirect.dispose();
       apiMachine.shutdown();
       await stopControlServer();

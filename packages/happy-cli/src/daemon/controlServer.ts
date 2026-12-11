@@ -13,9 +13,14 @@ import { TrackedSession, SessionEncryptionData } from './types';
 import type { CodexEffort, SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
 
 import { independentTaskSchema, delegationContextSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from './independentSessions';
-import { DelegationRequestSchema, type DelegationRequest, type DelegationResponse } from '@slopus/happy-wire';
+import {
+  DelegationRequestSchema,
+  type DelegationRequest,
+  type DelegationResponse,
+} from '@slopus/happy-wire';
 import type { createMotionContextControlHandler, createMotionActivityControlHandler } from '@/modules/motionWorkbench/contextTools';
 import type { createProjectCanvasControlHandler } from './projectCanvasLocal';
+import type { createSessionMailboxControlHandler } from './sessionMailbox/auth';
 
 const codexEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
@@ -23,6 +28,7 @@ export function startDaemonControlServer({
   getChildren,
   launchIndependentSession,
   delegation,
+  sessionMailbox,
   projectCanvas,
   motionProjectContext,
   motionProjectActivity,
@@ -34,6 +40,7 @@ export function startDaemonControlServer({
   getChildren: () => TrackedSession[];
   launchIndependentSession?: (parentSessionId: string, task: IndependentTask, context?: DelegationContext) => Promise<IndependentTaskResult>;
   delegation?: (request: DelegationRequest, context?: DelegationContext) => Promise<DelegationResponse>;
+  sessionMailbox?: ReturnType<typeof createSessionMailboxControlHandler>;
   projectCanvas?: ReturnType<typeof createProjectCanvasControlHandler>;
   motionProjectContext?: ReturnType<typeof createMotionContextControlHandler>;
   motionProjectActivity?: ReturnType<typeof createMotionActivityControlHandler>;
@@ -184,6 +191,36 @@ export function startDaemonControlServer({
       const context = delegationContextSchema.safeParse(delegationContext);
       if (!parsed.success || (delegationContext !== undefined && !context.success)) return reply.code(400).send({ success: false, error: 'Invalid delegation request' });
       return delegation(parsed.data, context.success ? context.data : undefined);
+    });
+
+    app.post('/session-mail/list', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+      if (!sessionMailbox) return reply.code(503).send({ success: false, error: 'Session mailbox is unavailable in this daemon' });
+      const { status, result } = await sessionMailbox.listLinkedSessions(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
+    app.post('/session-mail/send', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+      if (!sessionMailbox) return reply.code(503).send({ success: false, delivered: false, reason: 'delivery_failed', error: 'Session mailbox is unavailable in this daemon' });
+      const { status, result } = await sessionMailbox.sendMessage(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
+    app.post('/session-mail/report-done', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+      if (!sessionMailbox) return reply.code(503).send({ success: false, delivered: false, reason: 'delivery_failed', error: 'Session mailbox is unavailable in this daemon' });
+      const { status, result } = await sessionMailbox.reportTaskDone(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
+    app.post('/session-mail/keep-open', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+      if (!sessionMailbox) return reply.code(503).send({ success: false, error: 'Session mailbox is unavailable in this daemon' });
+      const { status, result } = await sessionMailbox.setKeepOpen(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
+    app.post('/session-mail/activity', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+      if (!sessionMailbox) return reply.code(503).send({ success: false });
+      const { status, result } = await sessionMailbox.recordActivity(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
     });
 
     typed.post('/spawn-session', {

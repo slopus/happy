@@ -7,7 +7,13 @@ import { launchDelegationDaemonSession } from '@/daemon/controlClient';
 import { AcpSessionManager } from '@/agent/acp/AcpSessionManager';
 import { startHappyServer } from './startHappyServer';
 
-vi.mock('@/daemon/controlClient', () => ({ launchIndependentDaemonSession: vi.fn(), launchDelegationDaemonSession: vi.fn() }));
+vi.mock('@/daemon/controlClient', () => ({
+    launchIndependentDaemonSession: vi.fn(),
+    launchDelegationDaemonSession: vi.fn(),
+    listLinkedDaemonSessions: vi.fn(),
+    reportDaemonTaskDone: vi.fn(),
+    sendDaemonSessionMessage: vi.fn(),
+}));
 const role = { id: 'writer', name: 'Writer', description: 'Write verified documentation', agent: 'codex' as const, autoDelegate: false, createdAt: 1, updatedAt: 2 };
 const { createdAt: _created, updatedAt: _updated, ...draft } = role;
 const request = { action: 'create', role: draft };
@@ -32,7 +38,7 @@ describe('real first-party MCP save observer', () => {
             const response = await connection.client.callTool({ name: 'agent_roles', arguments: request });
             expect(response.isError).toBe(false);
             expect(observer).toHaveBeenCalledWith('parent', request);
-            expect(launchDelegationDaemonSession).toHaveBeenCalledExactlyOnceWith('parent', { action: 'roles-create', role: draft, protocolVersion: 2 }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenCalledExactlyOnceWith('parent', { action: 'roles-create', role: draft, protocolVersion: 3 }, undefined);
             events.push(...mapper.mapMessage({ type: 'tool-result', toolName: 'other', callId: 'native', result: undefined }));
             const receipts = events.filter(event => event.ev.t === 'tool-call-end' && event.ev.mcpAppResult);
             expect(receipts).toHaveLength(1);

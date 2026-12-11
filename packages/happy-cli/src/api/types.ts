@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, SessionMailMetaSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
 import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -272,7 +272,9 @@ export type Machine = {
 export const MessageMetaSchema = z.object({
   delegation: z.object({ taskId: z.string().min(1), parentSessionId: z.string().min(1), requestId: z.string().min(1), version: z.number().int().positive(), nonce: z.string().min(1) }).strict().optional(),
   scheduledRun: z.object({ taskId: z.string().uuid(), runId: z.string().uuid(), claimId: z.string().uuid(), notificationPolicy: z.enum(['all', 'important', 'none']) }).strict().optional(),
+  sessionMail: SessionMailMetaSchema.optional(),
   sentFrom: z.string().optional(), // Source identifier
+  displayText: z.string().optional(), // Human-friendly display text shown in clients instead of raw model envelope
   permissionMode: z.enum(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'read-only', 'safe-yolo', 'yolo']).optional(), // Permission mode for this message
   permissionModeExplicit: z.boolean().optional(), // True when the user selected a per-session mode
   model: z.string().nullable().optional(), // Model name for this message (null = reset)

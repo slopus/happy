@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import type { Metadata } from '@/api/types';
 import type { TrackedSession } from './types';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
+import { buildChildSessionMailPrompt } from '@/delegation/delegationPrompt';
 
 export const INDEPENDENT_SESSION_AGENTS = ['claude', 'codex', 'gemini', 'opencode', 'antigravity'] as const;
 export type IndependentSessionAgent = typeof INDEPENDENT_SESSION_AGENTS[number];
@@ -99,6 +100,13 @@ export function createIndependentSessionLauncher(deps: {
         appendSystemPrompt?: string,
         options?: IndependentTaskDeliveryOptions,
     ) => Promise<void>;
+    onChildLinked?: (link: {
+        parentSessionId: string;
+        childSessionId: string;
+        title: string;
+        agent: IndependentSessionAgent;
+    }) => void | Promise<void>;
+    isLinkedChild?: (sessionId: string) => boolean;
 }) {
     const requests = new Map<string, { input: string; sessionId?: string; promise?: Promise<IndependentTaskResult>; result?: IndependentTaskResult }>();
     return (parentSessionId: string, task: IndependentTask, context?: DelegationContext): Promise<IndependentTaskResult> => {
@@ -118,6 +126,9 @@ export function createIndependentSessionLauncher(deps: {
                 const metadata = parent ? await deps.readMetadata(parent) : null;
                 if (!metadata || !parent?.encryption) throw new Error('Parent session is not tracked by this daemon');
                 if (metadata.application || metadata.sandbox?.enabled) throw new Error('Independent sessions are unavailable for application-bound or sandboxed sessions');
+                if (metadata.delegatedTask || deps.isLinkedChild?.(parentSessionId)) {
+                    throw new Error('Recursive child sessions are disabled for linked child sessions (max depth 1)');
+                }
                 if (!isOneOf(INDEPENDENT_SESSION_AGENTS, metadata.flavor)) {
                     throw new Error(`Independent sessions are not supported for agent '${metadata.flavor ?? 'unknown'}'`);
                 }
@@ -148,6 +159,7 @@ export function createIndependentSessionLauncher(deps: {
                                 : undefined,
                         } : {}),
                         parentSessionId,
+                        linkedChildSession: true,
                         ...(targetAgent === 'codex' ? {
                             codexSessionGrant,
                             expectedCodexAccountProfileId: sameAgent ? metadata.codexAccountProfileId : undefined,
@@ -159,6 +171,12 @@ export function createIndependentSessionLauncher(deps: {
                     sessionId = result.sessionId;
                     record.sessionId = sessionId;
                 }
+                await deps.onChildLinked?.({
+                    parentSessionId,
+                    childSessionId: sessionId,
+                    title: task.title,
+                    agent: targetAgent,
+                });
                 const child = deps.findSession(sessionId);
                 if (!child?.encryption) throw new Error('Child session encryption is unavailable');
                 const permissionMode = resolveIndependentPermissionMode(parentAgent, targetAgent, metadata, context);
@@ -168,11 +186,15 @@ export function createIndependentSessionLauncher(deps: {
                     ? { ...(inheritedModel ? { model: inheritedModel } : {}), ...(inheritedEffort ? { effort: inheritedEffort } : {}) }
                     : undefined;
                 const initialPrompt = `${task.title}\n\n${task.prompt}`;
+                const childAppendSystemPrompt = [
+                    context?.appendSystemPrompt?.trim(),
+                    buildChildSessionMailPrompt({ parentSessionId }),
+                ].filter(Boolean).join('\n\n');
                 const localId = `independent:${task.requestId}`;
                 if (deliveryOptions) {
-                    await deps.send(child, initialPrompt, localId, permissionMode, context?.appendSystemPrompt, deliveryOptions);
+                    await deps.send(child, initialPrompt, localId, permissionMode, childAppendSystemPrompt, deliveryOptions);
                 } else {
-                    await deps.send(child, initialPrompt, localId, permissionMode, context?.appendSystemPrompt);
+                    await deps.send(child, initialPrompt, localId, permissionMode, childAppendSystemPrompt);
                 }
                 return { success: true, sessionId, title: task.title };
             } catch (error) {

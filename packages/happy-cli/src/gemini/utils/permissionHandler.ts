@@ -70,6 +70,18 @@ export class GeminiPermissionHandler extends BasePermissionHandler {
             'happy__start_session',
             'mcp__happy__start_session',
             'mcp_happy_start_session',
+            'list_linked_sessions',
+            'happy__list_linked_sessions',
+            'mcp__happy__list_linked_sessions',
+            'mcp_happy_list_linked_sessions',
+            'report_task_done',
+            'happy__report_task_done',
+            'mcp__happy__report_task_done',
+            'mcp_happy_report_task_done',
+            'send_session_message',
+            'happy__send_session_message',
+            'mcp__happy__send_session_message',
+            'mcp_happy_send_session_message',
             'GeminiReasoning',
             'CodexReasoning',
             'think',
@@ -78,7 +90,15 @@ export class GeminiPermissionHandler extends BasePermissionHandler {
         // Tool-call IDs auto-approve when they exactly match one of these
         // values or start with `<name>-` (Gemini CLI format, e.g.
         // `change_title-1765385846663`). Substring was a bypass vector.
-        const alwaysAutoApproveIdPrefixes: readonly string[] = ['change_title', 'archive_session', 'start_session', 'save_memory'];
+        const alwaysAutoApproveIdPrefixes: readonly string[] = [
+            'change_title',
+            'archive_session',
+            'start_session',
+            'list_linked_sessions',
+            'report_task_done',
+            'send_session_message',
+            'save_memory',
+        ];
 
         // Check by tool name
         if (alwaysAutoApproveNames.has(toolName)) {

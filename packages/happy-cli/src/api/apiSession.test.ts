@@ -25,6 +25,8 @@ const {
     mockShouldReconnect,
     mockLoggerDebug,
     mockDelegationLaunchContext,
+    mockNotifyDaemonSessionMailActivity,
+    mockNotifyDaemonMotionActivity,
 } = vi.hoisted(() => ({
     mockIo: vi.fn(),
     mockAxiosGet: vi.fn(),
@@ -45,9 +47,15 @@ const {
     mockShouldReconnect: vi.fn(() => true),
     mockLoggerDebug: vi.fn(),
     mockDelegationLaunchContext: vi.fn(() => null as null | { directory: string; parentSessionId: string; taskId: string; nonce: string }),
+    mockNotifyDaemonSessionMailActivity: vi.fn(async () => undefined),
+    mockNotifyDaemonMotionActivity: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/daemon/delegationLaunchContext', () => ({ delegationLaunchContext: mockDelegationLaunchContext }));
+vi.mock('@/daemon/controlClient', () => ({
+    notifyDaemonSessionMailActivity: mockNotifyDaemonSessionMailActivity,
+    notifyDaemonMotionActivity: mockNotifyDaemonMotionActivity,
+}));
 
 vi.mock('socket.io-client', () => ({
     io: mockIo
@@ -2165,5 +2173,73 @@ describe('ApiSessionClient v3 messages API migration', () => {
         expect(mockSocket.close).toHaveBeenCalledTimes(1);
         expect(mockAxiosGet).not.toHaveBeenCalled();
         expect(mockAxiosPost).not.toHaveBeenCalled();
+    });
+
+    it('suppresses session-mail human activity during historical replay and reports live human messages on reconnected parents', async () => {
+        mockNotifyDaemonSessionMailActivity.mockClear();
+        const reconnectedSession: Session = {
+            ...session,
+            seq: 5,
+            metadata: {
+                ...session.metadata,
+                delegatedTasks: [{
+                    id: 'task-1',
+                    parentSessionId: session.id,
+                    title: 'Audit',
+                    roleId: 'role-1',
+                    roleName: 'Codex',
+                    agent: 'codex',
+                    model: 'gpt-5.4',
+                    version: 1,
+                    status: 'completed',
+                    startedAt: 1,
+                    updatedAt: 2,
+                    resultAvailable: true,
+                }],
+            },
+        };
+        const client = new ApiSessionClient('fake-token', reconnectedSession);
+        const received: string[] = [];
+        client.onUserMessage(msg => received.push(msg.content.text));
+
+        // Historical catch-up fetch returns seq <= initialMessageSeq (5): MUST NOT fire human activity reset
+        mockAxiosGet.mockResolvedValueOnce({
+            data: {
+                messages: [
+                    {
+                        id: 'm1',
+                        seq: 4,
+                        localId: 'old-human-1',
+                        content: { t: 'encrypted', c: encryptContent(reconnectedSession, { role: 'user', content: { type: 'text', text: 'old prompt' } }) },
+                    },
+                    {
+                        id: 'm2',
+                        seq: 5,
+                        localId: 'old-human-2',
+                        content: { t: 'encrypted', c: encryptContent(reconnectedSession, { role: 'user', content: { type: 'text', text: 'old prompt 2' } }) },
+                    },
+                ],
+                hasMore: false,
+            },
+        });
+
+        emitSocketEvent('connect');
+        await waitForCheck(() => expect(received).toEqual(['old prompt', 'old prompt 2']));
+        expect(mockNotifyDaemonSessionMailActivity).not.toHaveBeenCalled();
+
+        // Live human message with seq 6 > initialMessageSeq (5): MUST fire human activity reset with occurredAt
+        emitSocketEvent('update', createNewMessageUpdate(6, encryptContent(reconnectedSession, {
+            role: 'user',
+            content: { type: 'text', text: 'fresh human follow-up' },
+        })));
+        expect(received).toEqual(['old prompt', 'old prompt 2', 'fresh human follow-up']);
+        expect(mockNotifyDaemonSessionMailActivity).toHaveBeenCalledTimes(1);
+        expect(mockNotifyDaemonSessionMailActivity).toHaveBeenCalledWith({
+            sessionId: reconnectedSession.id,
+            source: 'human',
+            occurredAt: expect.any(Number),
+        });
+
+        await client.close();
     });
 });

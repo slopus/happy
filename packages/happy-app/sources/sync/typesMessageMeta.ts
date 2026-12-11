@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { SessionMailMetaSchema } from '@slopus/happy-wire';
 import { AnnotationReviewSchema } from '@/components/annotations/annotationMessage';
 
 // Shared message metadata schema
 export const MessageMetaSchema = z.object({
     continuationContextSourceId: z.string().optional(),
     sentFrom: z.string().optional(), // Source identifier
+    sessionMail: SessionMailMetaSchema.optional(), // Structured inter-session async mail metadata (Milestone 2 UI card)
     userSentAt: z.number().finite().positive().optional(), // Explicit user submission, inside ciphertext.
     permissionMode: z.string().optional(), // Permission mode key for this message
     permissionModeExplicit: z.boolean().optional(), // True when the user selected a per-session mode

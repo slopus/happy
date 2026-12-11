@@ -25,9 +25,13 @@ describe('delegation contracts', () => {
         expect(DelegateTaskInputSchema.safeParse({ ...start, roleId: 'writer', parentSessionId: 'other' }).success).toBe(false);
         expect(DelegateTaskInputSchema.safeParse({ ...start, roleId: '../escape' }).success).toBe(false);
         expect(DelegationRequestSchema.safeParse({ action: 'start', parentSessionId: 'parent', ...start, roleId: 'writer', wait: true }).success).toBe(true);
+        expect(DelegationRequestSchema.safeParse({ action: 'start', parentSessionId: 'parent', ...start, roleId: 'writer', protocolVersion: 3, wait: false }).success).toBe(true);
+        expect(DelegationRequestSchema.safeParse({ action: 'start', parentSessionId: 'parent', ...start, roleId: 'writer', protocolVersion: 3, wait: true }).success).toBe(true);
         expect(DelegationRequestSchema.safeParse({ action: 'roles-list', parentSessionId: 'parent', protocolVersion: 2 }).success).toBe(true);
-        expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 3 }).success).toBe(false);
+        expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 3 }).success).toBe(true);
+        expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 4 }).success).toBe(false);
         expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', protocolVersion: 2 }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', protocolVersion: 3 }).success).toBe(false);
         expect(DelegationRequestSchema.safeParse({ action: 'start', parentSessionId: 'parent', ...start, wait: true }).success).toBe(false);
         expect(DelegateTaskInputSchema.safeParse({ ...start, route: { agent: 'antigravity' }, intent: 'explicit' }).success).toBe(true);
         expect(DelegateTaskInputSchema.safeParse({ ...start, route: { agent: 'antigravity' }, roleId: 'writer' }).success).toBe(false);

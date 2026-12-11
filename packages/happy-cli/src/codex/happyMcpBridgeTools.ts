@@ -13,11 +13,12 @@ import { z } from 'zod';
 import { independentTaskSchema } from '@/daemon/independentSessions';
 import { BROWSER_STEP_TOOL_DESCRIPTION } from '@/browser/browserStepReportingPrompt';
 import { DELEGATION_MCP_TOOL_NAMES, DELEGATION_MCP_TIMEOUT_MS, registerDelegationMcpTools } from '@/delegation/mcpTools';
+import { SESSION_MAIL_MCP_TOOL_NAMES, registerSessionMailMcpTools } from '@/delegation/sessionMailMcpTools';
 import { PROJECT_CANVAS_MCP_TOOLS, projectCanvasMcpCall, registerProjectCanvasTools } from '@/modules/goalBoard/projectCanvasTools';
 import { registerMotionProjectContextTool } from '@/modules/motionWorkbench/contextTools';
 import { PORTABLE_CONTEXT_TOOL_NAMES, registerPortableContextTools } from '@/continuation/portableContextTools';
 
-export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview'] as const;
+export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview'] as const;
 
 type HappyMcpBridgeToolName = typeof HAPPY_MCP_BRIDGE_TOOL_NAMES[number];
 
@@ -56,6 +57,9 @@ export function registerHappyBridgeTools(
 
   registerDelegationMcpTools(server, (name, args) => forwardHappyToolCall(name, args, ensureHttpClient,
     'Delegation request failed; keep the same taskId/requestId to recover instead of creating replacement work'));
+
+  registerSessionMailMcpTools(server, (name, args) => forwardHappyToolCall(name, args, ensureHttpClient,
+    'Session mail request failed; keep the same requestId to retry safely'));
 
   registerProjectCanvasTools(server, input => {
     const { name, args } = projectCanvasMcpCall(input);

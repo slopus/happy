@@ -19,4 +19,32 @@ describe('MessageMetaSchema', () => {
 
         expect(parsed.editedFromMessageId).toBe('message-1');
     });
+
+    it('preserves sessionMail metadata for cross-session async mailbox messages', () => {
+        const parsed = MessageMetaSchema.parse({
+            sentFrom: 'paws-session-mail',
+            displayText: '[来自 codex · Audit] Done\n\nAll green',
+            sessionMail: {
+                mailId: 'mail_abc',
+                kind: 'task_done',
+                fromSessionId: 'child-1',
+                fromTitle: 'Audit',
+                fromAgent: 'codex',
+                toSessionId: 'parent-1',
+                taskId: 'task-1',
+                subject: 'Done',
+                autoFallback: false,
+                hopCount: 1,
+            },
+        });
+
+        expect(parsed.sessionMail).toMatchObject({
+            mailId: 'mail_abc',
+            kind: 'task_done',
+            fromSessionId: 'child-1',
+            toSessionId: 'parent-1',
+            hopCount: 1,
+        });
+        expect(parsed.displayText).toContain('All green');
+    });
 });

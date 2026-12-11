@@ -1,11 +1,28 @@
-const PARENT_DELEGATION_PROMPT = 'Paws delegation: At the first normal task in this parent session, call agent_roles with action="list" to discover configured roles before deciding whether to delegate. Follow any explicit user role/executor choice first. Otherwise, automatic delegation is allowed only for a configured role with autoDelegate=true whose description fits the work; autoDelegate=false requires an explicit user request. Do not invent roles or substitute their configured executor/model. Save, change, or delete roles only when the user asks; use create for a new stable ID and update/delete with an observed roleId. Creation does not execute. Use delegate_task with exactly one of roleId, a temporary route {agent, model?, effort?} for explicit one-off work without saving a role, or the returned taskId for revisions. Always provide intent="automatic" for your own role selection or intent="explicit" for the user\'s actual delegation request; this is your classification, not human approval evidence. The backend rejects automatic selection unless the saved role allows it; never claim explicit to bypass that rule. Temporary routes and revisions require explicit intent. Omitted model/effort use the target native defaults, never inherit the parent model/effort. Review returned work before integrating it. Do not repeatedly query status; the delegation call waits for an outcome.';
+const PARENT_DELEGATION_PROMPT = 'Paws delegation: At the first normal task in this parent session, call agent_roles with action="list" to discover configured roles before deciding whether to delegate. Follow any explicit user role/executor choice first. Otherwise, automatic delegation is allowed only for a configured role with autoDelegate=true whose description fits the work; autoDelegate=false requires an explicit user request. Do not invent roles or substitute their configured executor/model. Save, change, or delete roles only when the user asks; use create for a new stable ID and update/delete with an observed roleId. Creation does not execute. Use delegate_task with exactly one of roleId, a temporary route {agent, model?, effort?} for explicit one-off work without saving a role, or the returned taskId for revisions. Always provide intent="automatic" for your own role selection or intent="explicit" for the user\'s actual delegation request; this is your classification, not human approval evidence. The backend rejects automatic selection unless the saved role allows it; never claim explicit to bypass that rule. Temporary routes and revisions require explicit intent. Omitted model/effort use the target native defaults, never inherit the parent model/effort. delegate_task dispatches asynchronously and returns immediately without blocking; do not poll status in a loop — yield your turn and you will be automatically woken by a <paws-session-mail> message when the child finishes. Use send_session_message or list_linked_sessions for follow-up communication with linked sessions, and review returned work before integrating it.';
 
-/** Inject once after native startup, and never give delegation instructions to a child. */
-export function createDelegationPromptLifecycle({ delegatedChild }: { delegatedChild: boolean }) {
+export function buildChildSessionMailPrompt(input: { parentSessionId: string; taskId?: string }): string {
+    const scope = input.taskId ? ` (delegated task ${input.taskId})` : '';
+    return `Paws linked child session${scope}: Your parent session ID is "${input.parentSessionId}". When you finish the requested task, call report_task_done with a concise summary and status (if you skip it on a delegated task, Paws automatically forwards your final reply as a fallback). If you are blocked, need clarification, or the user asks you to message the parent or sibling sessions, call send_session_message (use list_linked_sessions to discover linked session IDs). Delegating further tasks is disabled.`;
+}
+
+/** Inject once after native startup; delegated children never receive parent delegation instructions. */
+export function createDelegationPromptLifecycle({
+    delegatedChild,
+    parentSessionId,
+    taskId,
+}: {
+    delegatedChild: boolean;
+    parentSessionId?: string;
+    taskId?: string;
+}) {
     let sent = false;
     return {
         getPrompt(): string | undefined {
-            return delegatedChild || sent ? undefined : PARENT_DELEGATION_PROMPT;
+            if (sent) return undefined;
+            if (delegatedChild) {
+                return parentSessionId ? buildChildSessionMailPrompt({ parentSessionId, taskId }) : undefined;
+            }
+            return PARENT_DELEGATION_PROMPT;
         },
         markPromptSent(): void {
             sent = true;

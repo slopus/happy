@@ -729,7 +729,7 @@ export async function runClaude(
             }
 
             // Check for special commands before processing
-            const specialCommand = parseSpecialCommand(applicationPolicy ? '' : message.content.text);
+            const specialCommand = parseSpecialCommand(applicationPolicy || message.meta?.sessionMail ? '' : message.content.text);
 
             if (specialCommand.type === 'compact') {
                 logger.debug('[start] Detected /compact command');
@@ -818,7 +818,7 @@ export async function runClaude(
                 disallowedTools: messageDisallowedTools,
                 effort: messageEffort,
             };
-            messageQueue.push(message.content.text, enhancedMode, attachmentsForThisMessage, message.localId, !!message.meta?.scheduledRun);
+            messageQueue.push(message.content.text, enhancedMode, attachmentsForThisMessage, message.localId, !!(message.meta?.scheduledRun || message.meta?.sessionMail));
             logger.debugLargeJson('User message pushed to queue:', message)
         });
 

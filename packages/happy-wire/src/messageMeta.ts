@@ -1,8 +1,10 @@
 import * as z from 'zod';
 import { ScheduledPromptSchema } from './scheduledTasks';
+import { SessionMailMetaSchema } from './sessionMail';
 
 export const MessageMetaSchema = z.object({
   scheduledRun: ScheduledPromptSchema.optional(),
+  sessionMail: SessionMailMetaSchema.optional(),
   sentFrom: z.string().optional(),
   permissionMode: z.enum(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'read-only', 'safe-yolo', 'yolo']).optional(),
   model: z.string().nullable().optional(),
