@@ -297,6 +297,9 @@ async function readCodexSessionMetadataWithRipgrep(
     files: string[],
     commands = defaultRipgrepCommands(),
 ): Promise<Map<string, CodexSessionMetadata> | null> {
+    if (files.length === 0) {
+        return new Map();
+    }
     const args = [
         '--null',
         '--with-filename',
@@ -304,7 +307,9 @@ async function readCodexSessionMetadataWithRipgrep(
         '--max-count',
         '1',
         '--pcre2',
+        '-e',
         sessionMetaRecordPattern,
+        '--',
         ...files,
     ];
     for (const command of commands) {
@@ -365,6 +370,9 @@ async function expandCodexFilesWithReplayParents(
         }
     }
     const allFiles = [...allFilesByName.values()];
+    if (allFiles.length === 0) {
+        return [...new Set(recentFiles)];
+    }
     const metadataByFile = await readCodexSessionMetadataWithRipgrep(allFiles, ripgrepCommands)
         || new Map<string, CodexSessionMetadata>();
     if (metadataByFile.size === 0 && allFiles.length > 0) {
@@ -638,6 +646,9 @@ async function parseCodexUsageFilesWithRipgrep(
     commands = defaultRipgrepCommands(),
     boundaries = new Map<string, ImportedUsageRange[]>(),
 ): Promise<ParsedCodexUsageFile[] | null> {
+    if (files.length === 0) {
+        return [];
+    }
     const args = [
         '--null',
         '--with-filename',
@@ -646,6 +657,7 @@ async function parseCodexUsageFilesWithRipgrep(
         // Searching a bare word streams compacted histories and bodies into Node.
         '-e',
         usageRecordPattern,
+        '--',
         ...files,
     ];
     const failures: string[] = [];
@@ -972,6 +984,9 @@ async function parseCodexUsageFiles(
     warnings: string[],
     ripgrepCommands?: string[],
 ): Promise<ParsedCodexUsageFile[]> {
+    if (files.length === 0) {
+        return [];
+    }
     const boundaries = new Map<string, ImportedUsageRange[]>();
     for (const file of files) {
         try { boundaries.set(file, await readImportedUsageRanges(file)); }

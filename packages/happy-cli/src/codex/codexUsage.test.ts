@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -926,6 +926,36 @@ describe('collectCodexUsageSnapshot', () => {
         writeFileSync(file, (await raw(file, 'utf8')).replaceAll('\":', '\": '));
         const snapshot = await collectCodexUsageSnapshot({ codexHome, now: new Date('2026-08-30T12:00:00Z'), timeZone: 'UTC', ripgrepCommands: ['rg'] });
         expect(snapshot.today).toMatchObject({ totalTokens: 110, tokenCountEvents: 1, sessions: 1 });
+        expect(snapshot.warnings).toEqual([]);
+    });
+
+    it('never spawns ripgrep when codex homes contain no jsonl files', async () => {
+        const root = mkdtempSync(join(tmpdir(), 'codex-empty-home-no-rg-'));
+        created.push(root);
+        const codexHome = join(root, 'empty-codex-home');
+        const archivedDir = join(codexHome, 'archived_sessions');
+        mkdirSync(archivedDir, { recursive: true });
+        writeFileSync(join(archivedDir, 'compressed.jsonl.zst'), 'compressed', 'utf8');
+
+        const markerPath = join(root, 'rg-invoked.marker');
+        const sentinelPath = join(root, process.platform === 'win32' ? 'fake-rg.cmd' : 'fake-rg.sh');
+        if (process.platform === 'win32') {
+            writeFileSync(sentinelPath, `@echo off\r\necho invoked>"${markerPath}"\r\nexit /b 1\r\n`, 'utf8');
+        } else {
+            writeFileSync(sentinelPath, `#!/bin/sh\necho invoked > "${markerPath}"\nexit 1\n`, 'utf8');
+            chmodSync(sentinelPath, 0o755);
+        }
+
+        const snapshot = await collectCodexUsageSnapshot({
+            codexHome,
+            now: new Date('2026-08-30T12:00:00Z'),
+            timeZone: 'UTC',
+            ripgrepCommands: [sentinelPath],
+        });
+
+        expect(existsSync(markerPath)).toBe(false);
+        expect(snapshot.today).toBeNull();
+        expect(snapshot.days).toEqual([]);
         expect(snapshot.warnings).toEqual([]);
     });
 });
