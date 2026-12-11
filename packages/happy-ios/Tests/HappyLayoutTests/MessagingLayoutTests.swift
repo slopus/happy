@@ -78,10 +78,11 @@ final class MessagingLayoutTests: XCTestCase {
         let own = MessageLayout.user(width: 390, text: fixed(40, 24), showsStatus: false, bubbles: .messaging(faces: true), top: 0, bottom: 0)
         XCTAssertEqual(own.bubble, CGRect(x: 315, y: 0, width: 63, height: 35))
         XCTAssertEqual(own.bubble?.maxX, 390 - 12)
-        // At most 76% of the column, and 480.
+        // Another's at most 76% of the column, the reader's own as far as
+        // 36 from its start, and either at most 480.
         let wide = Measurable { width in CGSize(width: width, height: 48) }
-        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: true), top: 0).bubble?.width, 296)
-        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: false), top: 0).bubble?.width, 296)
+        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: true), top: 0).bubble?.width, 342)
+        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: false), top: 0).bubble?.width, 342)
         XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, author: .init(name: nil), bubbles: .messaging(faces: true), top: 0).bubble?.width, 296)
         XCTAssertEqual(MessageLayout.user(width: 1024, text: wide, showsStatus: false, bubbles: .messaging(faces: true), top: 0).bubble?.width, 480)
     }
@@ -91,10 +92,10 @@ final class MessagingLayoutTests: XCTestCase {
     /// its own line, a photo, a file; each only as wide as what it holds.
     func testTheReadersOwnBubblesShareOneTrailingEdge() {
         let status = MessageStatusLayout(time: CGSize(width: 50, height: 13))
-        let wrapped = Measurable { width in CGSize(width: min(width, 250), height: 72) }
+        let wrapped = Measurable { width in CGSize(width: min(width, 300), height: 72) }
         let bubbles = MessageLayout.Bubbles.messaging(faces: true)
         let word = MessageLayout.user(width: 390, text: fixed(20, 24), showsStatus: false, delivery: status, trailing: fixed(20, 24), bubbles: bubbles)
-        let long = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(240, 24), bubbles: bubbles)
+        let long = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(290, 24), bubbles: bubbles)
         let photo = MessageLayout.user(width: 390, text: nil, pictures: [MediaFlow.Image(width: 1600, height: 1000, scale: nil)], showsStatus: false, delivery: status, bubbles: bubbles)
         let file = MessageLayout.user(width: 390, text: nil, cards: 1, showsStatus: false, bubbles: bubbles)
         for edge in [word.bubble?.maxX, long.bubble?.maxX, photo.pictures.last?.maxX, file.cards.last?.maxX] { XCTAssertEqual(edge, 378) }
@@ -106,11 +107,11 @@ final class MessagingLayoutTests: XCTestCase {
         // The time didn't fit after the last line, so it has its own under
         // it; the bubble hugs the widest line, a point over.
         XCTAssertEqual(long.bubble?.height ?? 0, 11.0 / 3 + 72 + 13 + 32.0 / 3, accuracy: 0.001)
-        XCTAssertEqual(long.bubble?.width, 250 + 1 + 22)
-        XCTAssertEqual(long.text?.width, 251)
+        XCTAssertEqual(long.bubble?.width, 300 + 1 + 22)
+        XCTAssertEqual(long.text?.width, 301)
         XCTAssertEqual(long.delivery.map { long.bubble!.maxY - $0.maxY } ?? 0, 32.0 / 3, accuracy: 0.001)
         // A last line the time just doesn't fit after keeps its words where they were.
-        let near = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(274 - 7 - status.size.width + 1, 24), bubbles: bubbles)
+        let near = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(320 - 7 - status.size.width + 1, 24), bubbles: bubbles)
         XCTAssertEqual(near.text?.height, 72)
         XCTAssertEqual(near.bubble?.height ?? 0, 11.0 / 3 + 72 + 13 + 32.0 / 3, accuracy: 0.001)
         let dm = MessageLayout.user(width: 390, text: fixed(20, 24), showsStatus: false, bubbles: .messaging(faces: false))

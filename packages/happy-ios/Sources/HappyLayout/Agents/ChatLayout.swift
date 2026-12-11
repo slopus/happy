@@ -342,8 +342,10 @@ public struct MessageLayout: Equatable, Sendable {
         /// How far in from the column's end the reader's own bubbles end,
         /// every one on that line; nil: the agent chat's `marginH`.
         public var ownEdge: CGFloat?
-        /// The widest a bubble gets: this share of the column, never past
-        /// `maxWidth`; nil: as far as `bubbleLeading` from the far side.
+        /// The widest another person's bubble gets: this share of the
+        /// column, never past `maxWidth` (the reader's own: as far as
+        /// `bubbleLeading` from the far side, never past `maxWidth`); nil:
+        /// every bubble as far as `bubbleLeading` from the far side.
         public var maxShare: CGFloat?
         public var maxWidth: CGFloat
         /// Between the bubble, the pictures and the files of one message.
@@ -376,8 +378,9 @@ public struct MessageLayout: Equatable, Sendable {
                                          maxWidth: .greatestFiniteMagnitude, blockGap: Metrics.blockGap)
 
         /// Desktop's: 11/3 over the words and 22/3 under (its 6 and 5, by
-        /// the ink: `messagingLift`) and 11 beside them, a
-        /// bubble at most 76% of the column and 480 wide. Others' start 48
+        /// the ink: `messagingLift`) and 11 beside them, another's
+        /// bubble at most 76% of the column, the reader's own as far as 36
+        /// from its start, and either at most 480 wide. Others' start 48
         /// in where faces show (12, the face's 28 and 8), 20 in a DM with
         /// one other person; the reader's own all end on one line 12 from
         /// the column's end, as the faces are 12 from its start.
@@ -613,7 +616,12 @@ public struct MessageLayout: Equatable, Sendable {
         let left = column.x + (bubbles.edge ?? M.marginH + lane)
         // The room the message's own side leaves: from its edge to the far side's.
         let room = author == nil ? right - column.x - (bubbles.edge ?? M.marginH) : column.x + column.width - (bubbles.ownEdge ?? M.marginH) - left
-        let maxBubble = bubbles.maxShare.map { min(column.width * $0, bubbles.maxWidth, max(0, room)).rounded(.down) }
+        // The reader's own reaches `bubbleLeading` from the far side, as in
+        // the agent chat: a share of a phone's column wasted a third of it.
+        let maxBubble = bubbles.maxShare.map { share in
+            let reach = author == nil ? right - column.x - M.bubbleLeading : min(column.width * share, room)
+            return max(0, min(reach, bubbles.maxWidth)).rounded(.down)
+        }
             ?? max(0, column.width - M.marginH - M.bubbleLeading - lane)
         let (padH, padV) = (bubbles.paddingH, bubbles.paddingV)
         let (padTop, padBottom) = (padV - bubbles.lift, padV + bubbles.lift)
