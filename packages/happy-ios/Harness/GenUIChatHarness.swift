@@ -120,18 +120,40 @@ private struct GenUIChatComputer: AgentTransport {
         MessageSchema.withUserFields(.object(["id": .string(id), "role": .string(role), "createdAt": .number(1), "metadata": .object([:]), "content": .array(content)]))
     }
 
+    /// An artifact the harness serves: `genui-<n>`, the `n`th example, or
+    /// `genui-<fixture>`, that compiled example by name (what a Happy link opens).
     private func example(_ id: String) -> String? {
-        guard id.hasPrefix("genui-"), let index = Int(id.dropFirst(6)) else { return nil }
+        guard id.hasPrefix("genui-") else { return nil }
+        guard let index = Int(id.dropFirst(6)) else {
+            let name = String(id.dropFirst(6))
+            return FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(name).render.json").path) ? name : nil
+        }
         return examples[index % examples.count]
     }
+
+    /// The inline cards (`inline-secret`, `inline-picture`, `inline-links`)
+    /// are always a call's own `gen_ui`; `inline-secret` is `request_secret`'s,
+    /// which the server records, and `inline-picture` shows its call's media 0.
+    private static func tool(_ name: String, direct: Bool) -> String {
+        if name == "inline-secret" { return GenUIMessage.requestSecret }
+        return direct || name.hasPrefix("inline-") ? "gen_ui" : "create_artifact"
+    }
+
+    private static let picture: JSONValue = .array([.object([
+        "file": .string("media/0"), "digest": .string("d"), "mimeType": .string("image/jpeg"), "size": .number(17_925),
+        "width": .number(1200), "height": .number(900), "thumbhash": .string("1QcSHQRnh493V4dIh4eXh1h4kJUI"),
+    ])])
 
     private var runs: [JSONValue] {
         (0..<count).map { index in
             let name = examples[index % examples.count]
-            let shown = direct ? document(name).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } : nil
+            let shown = direct || name.hasPrefix("inline-") ? document(name).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } : nil
+            var presentation: [String: JSONValue] = ["type": .string("gen_ui")]
+            presentation["document"] = shown
+            if name == "inline-picture" { presentation["images"] = Self.picture }
             let call: JSONValue = .object([
-                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(direct ? "gen_ui" : "create_artifact"), "status": .string("completed"),
-                "presentation": shown.map { .object(["type": .string("gen_ui"), "document": $0]) } ?? .object([
+                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(Self.tool(name, direct: direct)), "status": .string("completed"),
+                "presentation": shown.map { _ in .object(presentation) } ?? .object([
                     "type": .string("artifact"), "artifactId": .string("genui-\(index)"), "artifactType": .string("gen_ui"),
                     "title": .string(name), "version": .number(1), "shows": .string("latest"),
                 ]),
@@ -156,6 +178,9 @@ private struct GenUIChatComputer: AgentTransport {
     /// a stored secret.
     private func document(_ name: String) -> Data? {
         if name == "cluster-secrets" { return Data(Self.clusterSecrets.utf8) }
+        if name == "inline-secret" { return try? Data(contentsOf: folder.appendingPathComponent("14-cluster-secret.render.json")) }
+        if name == "inline-picture" { return Data(Self.inlinePicture.utf8) }
+        if name == "inline-links" { return Data(Self.inlineLinks.utf8) }
         guard name == "actions" else { return try? Data(contentsOf: folder.appendingPathComponent("\(name).render.json")) }
         let file = (try? Data(contentsOf: folder.appendingPathComponent("conformance/actions.json"))).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         return file?["document"].flatMap { try? JSONEncoder().encode($0) }
@@ -180,6 +205,25 @@ private struct GenUIChatComputer: AgentTransport {
     }}
     """#
 
+    private static let inlinePicture = #"""
+    {"genuiRender":1,"compiler":"harness","fallback":"Site mock-up.","root":"card","elements":{
+     "card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","pic","note"]},
+     "title":{"type":"text","props":{"role":"title","spans":[{"text":"Site mock-up"}]}},
+     "pic":{"type":"image","props":{"file":"media/0","width":1200,"height":900,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","alt":"A meadow under a morning sky"}},
+     "note":{"type":"text","props":{"spans":[{"text":"The hero picture the agent made, served from the tool call."}]}}
+    }}
+    """#
+
+    private static let inlineLinks = #"""
+    {"genuiRender":1,"compiler":"harness","fallback":"Release notes are ready.","root":"card","elements":{
+     "card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","words","open","file"]},
+     "title":{"type":"text","props":{"role":"title","spans":[{"text":"Release notes are ready"}]}},
+     "words":{"type":"text","props":{"spans":[{"text":"See "},{"text":"the report","link":"happy://artifacts/genui-01-stats?version=1"},{"text":" or the change in main.rs."}]}},
+     "open":{"type":"button","props":{"label":"Open report","variant":"primary","action":{"type":"open","url":"happy://artifacts/genui-01-stats?version=1"}}},
+     "file":{"type":"button","props":{"label":"Open main.rs, lines 4–9","action":{"type":"open","url":"happy://agents/harness/files/src/main.rs#L4-L9"}}}
+    }}
+    """#
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         if path.hasPrefix("/v0/cluster/secrets/") {
             let id = String(path.dropFirst("/v0/cluster/secrets/".count))
@@ -200,7 +244,14 @@ private struct GenUIChatComputer: AgentTransport {
             return HTTP1Response(status: status, body: try JSONEncoder().encode(answer))
         }
         if path == "/v0/health" {
-            return try Self.json(.object(["ready": .bool(true), "capabilities": .object(["plugins": .bool(true), "artifactSecretActions": .bool(true)])]))
+            return try Self.json(.object(["ready": .bool(true), "capabilities": .object([
+                "plugins": .bool(true), "artifactSecretActions": .bool(true), "inlineSecretActions": .bool(true),
+            ])]))
+        }
+        // A call's media: every inline picture is the meadow.
+        if path.hasPrefix("/v0/agents/harness/tool-calls/"), path.hasSuffix("/media/0") {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("assets/meadow.jpg")) else { return HTTP1Response(status: 404, body: Data()) }
+            return Self.serve(data, range: headers["Range"])
         }
         if path.contains("/agents/harness/messages?") {
             return try Self.json(.object(["hasMore": .bool(false), "runs": .array(runs)]))
@@ -264,7 +315,9 @@ private struct GenUIChatComputer: AgentTransport {
 /// default, `-genuiExamples a,b` to show only those, `actions` among them
 /// the action conformance document; `-genuiCloud` on a Happy Cloud server,
 /// whose `cluster_secret` forms it serves; `-genuiUnlisted` each artifact at a
-/// second version whose files don't list its render document; `-genuiDirect` each call's
+/// second version whose files don't list its render document; `inline-secret`, `inline-picture`
+/// and `inline-links` among the examples, a call's own card: `request_secret`'s recorded
+/// one, one showing its call's picture, one of Happy links; `-genuiDirect` each call's
 /// document shown directly, a `gen_ui` presentation and no artifact; `-genuiLanguage` its screens' language): every turn a call that shows a `gen_ui` artifact, drawn under
 /// its card. With `HAPPY_GYM_METER=1` it runs the gym's scroll script
 /// (`HAPPY_GYM_SCRIPT`) once the rows are in and prints the meter's reading
