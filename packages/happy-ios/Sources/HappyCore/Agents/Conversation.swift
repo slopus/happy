@@ -90,8 +90,12 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         case file(Media)
         /// An artifact a tool made or changed, as a card that opens it.
         case artifact(Artifact)
-        /// A compiled document carried by the tool call itself; no artifact or files.
-        case genUI(toolCallId: String, document: GenUIRenderDocument)
+        /// A compiled document carried by the tool call itself; no artifact.
+        /// `pictures` are what the call showed, by the document's
+        /// `media/<n>`; `recorded`, a card the server recorded with the call
+        /// (`request_secret`'s), whose secret and plugin elements submit
+        /// through the call.
+        case genUI(toolCallId: String, document: GenUIRenderDocument, pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil)
         /// A sidebar Prioritizing proposed (a `sidebar_proposal` artifact),
         /// drawn by the sidebar's own rows and answered where it stands.
         case sidebarProposal(artifactId: String)
@@ -2703,7 +2707,7 @@ public actor Conversation {
                 var call = kept ?? MadeBlock(revision: revision, streaming: false, context: itemContext, agentRole: agentRole, callId: id, pieces: [])
                 if kept == nil {
                     var added: [String: Media] = [:]
-                    if let shows = presentation.flatMap({ Self.shows($0, toolCallId: id, shown: &added) }) {
+                    if let shows = presentation.flatMap({ Self.shows($0, toolCallId: id, name: name, arguments: arguments, shown: &added) }) {
                         call.pieces = shows
                         call.shows = added
                     }
@@ -2774,9 +2778,12 @@ public actor Conversation {
     /// What a call showed the person, as pieces of the message: pictures
     /// and files, an artifact's card, a sidebar proposal. Nil for
     /// a call that showed nothing, which is a tool row.
-    private static func shows(_ presentation: AgentWire.Presentation, toolCallId id: String, shown: inout [String: Media]) -> [ChatItem.Piece]? {
+    private static func shows(_ presentation: AgentWire.Presentation, toolCallId id: String, name: String, arguments: JSONValue?,
+                              shown: inout [String: Media]) -> [ChatItem.Piece]? {
         if presentation.type == "gen_ui" {
-            return [.genUI(toolCallId: id, document: GenUIMessage.document(presentation.document))]
+            let pictures = GenUIPicture.list(presentation.images)
+            let recorded = name == GenUIMessage.requestSecret ? GenUIRecordedCard(ownerOnly: arguments?["changeOwner"]?.boolValue == true) : nil
+            return [.genUI(toolCallId: id, document: GenUIMessage.document(presentation.document, pictures: Set(pictures.keys)), pictures: pictures, recorded: recorded)]
         }
         if presentation.type == "artifact", let artifactId = presentation.artifactId, presentation.artifactType == "sidebar_proposal" {
             return [.sidebarProposal(artifactId: artifactId)]

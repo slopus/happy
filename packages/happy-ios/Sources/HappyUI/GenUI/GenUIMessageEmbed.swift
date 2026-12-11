@@ -4,31 +4,70 @@ import HappyLayout
 import UIKit
 
 /// A tool result measured with the same native planner as artifact Gen UI,
-/// but without an artifact card, file loader or privileged action host:
-/// the whole document in one card frame, drawn as the reply itself.
+/// but without an artifact card: the whole document in one card frame,
+/// drawn as the reply itself. Its pictures are the ones the call showed,
+/// read as the chat's own media. A card the server recorded with its call
+/// (`request_secret`'s) saves its secret form, and reports a plugin's
+/// setup, through the call (API.md "Inline cards"); every other card has no
+/// privileged action.
 struct GenUIMessageEmbed: Equatable, Sendable {
     var agentId: String?
     var toolCallId: String
     var document: GenUIRenderDocument
     var width: CGFloat
     var planner: GenUIPlanner
-    /// The server's `capabilities.plugins`: a `plugin` element opens its page.
-    var plugins: Bool
+    /// What the server runs (`capabilities`): `plugins` opens a plugin's
+    /// page; a recorded card's secret form saves where it reports
+    /// `inlineSecretActions`.
+    var served: GenUIServed
+    /// What the call showed, by the document's `media/<n>`.
+    var pictures: [String: GenUIPicture]
+    var recorded: GenUIRecordedCard?
 
-    init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?, plugins: Bool = false) {
+    init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?,
+         served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil) {
         self.agentId = agentId
         self.toolCallId = toolCallId
         self.document = document
         self.width = width
-        self.plugins = plugins
+        self.served = served
+        self.pictures = pictures
+        self.recorded = recorded
         planner = GenUIMessagePlanners.planner(agentId: agentId, toolCallId: toolCallId, document: document, traits: GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2))
+    }
+
+    init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?, plugins: Bool) {
+        self.init(agentId: agentId, toolCallId: toolCallId, document: document, width: width, environment: environment, served: GenUIServed(plugins: plugins))
     }
 
     var height: CGFloat { planner.height(width: width) }
     var identity: String { "message/\(agentId ?? "")/\(toolCallId)" }
+    var plugins: Bool { served.plugins }
+
+    /// The recorded card, named by its call: where its elements submit.
+    var card: GenUICard? {
+        guard recorded != nil, let agentId else { return nil }
+        return .toolCall(agentId: agentId, callId: toolCallId)
+    }
+
+    /// What its elements may run: a recorded card's host is the cluster's,
+    /// with its secret action where the server saves inline cards; any
+    /// other only what direct Gen UI runs.
+    var runs: GenUIRuns {
+        if card != nil {
+            let host = GenUIHost(server: .cluster, origin: true, secretActions: served.inlineSecretActions, plugins: served.plugins,
+                                 actionResults: served.actionResults)
+            return GenUIRuns(host: host, sends: true, forms: true)
+        }
+        let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins)
+        var runs = GenUIRuns(host: host, sends: agentId != nil, forms: false)
+        runs.messageOnly = true
+        return runs
+    }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.agentId == b.agentId && a.toolCallId == b.toolCallId && a.document == b.document && a.width == b.width && a.plugins == b.plugins && a.planner === b.planner
+        a.agentId == b.agentId && a.toolCallId == b.toolCallId && a.document == b.document && a.width == b.width && a.served == b.served
+            && a.pictures == b.pictures && a.recorded == b.recorded && a.planner === b.planner
     }
 }
 
@@ -56,6 +95,37 @@ private enum GenUIMessagePlanners {
 protocol GenUIMessageActing: AnyObject {
     var genUIClient: AgentClient { get }
     func genUIMessage(run action: GenUIAction, agentId: String)
+    /// A recorded card's secret action: its form, saved through `card`.
+    func genUIMessage(form action: GenUIAction, key: String, card: GenUICard, ownerOnly: Bool, in block: GenUIBlockView)
+    /// A recorded card's `plugin`: its page, which reports the setup through `card`.
+    func genUIMessage(plugin pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView)
+}
+
+/// A card's pictures, the call's media (`media/<n>` is its item `n`), read
+/// through the conversation's media source once the block is in it.
+@MainActor
+final class GenUIMessageFiles: GenUIFiles {
+    private weak var block: GenUIBlockView?
+    private let keys: [String: String]
+
+    init(block: GenUIBlockView, toolCallId: String, pictures: [String: GenUIPicture]) {
+        self.block = block
+        keys = pictures.mapValues { Self.media(toolCallId: toolCallId, $0).key }
+    }
+
+    /// The call's media item a picture is, as the conversation registers it.
+    nonisolated static func media(toolCallId: String, _ picture: GenUIPicture) -> Media {
+        Media(toolCallId: toolCallId, index: picture.index, item: AgentWire.MediaItem(
+            kind: "image", name: picture.file, mimeType: picture.mimeType, size: picture.size, width: picture.width, height: picture.height,
+            thumbhash: picture.thumbhash
+        ))
+    }
+
+    func image(_ path: String, pixels: Int) async -> UIImage? {
+        guard let key = keys[path], let source = block?.chatMediaSource else { return nil }
+        if let cached = source.cachedImage(key, pixels: pixels) { return cached }
+        return await source.image(key, pixels: pixels)
+    }
 }
 
 extension GenUIBlockView {
@@ -63,16 +133,23 @@ extension GenUIBlockView {
         accessibilityIdentifier = "chat-gen-ui-message"
         conversationMessage = embed.identity
         interaction.onViewer = nil
-        // No artifact authority: no secret forms, and a plugin's page reports no setup.
-        let host = GenUIHost(server: .happyAgent, origin: embed.agentId != nil, secretActions: false, plugins: embed.plugins)
-        var runs = GenUIRuns(host: host, sends: embed.agentId != nil, forms: false)
-        runs.messageOnly = true
-        interaction.onAction = { [weak self] _, action in
+        let runs = embed.runs
+        let card = embed.card
+        let ownerOnly = embed.recorded?.ownerOnly ?? false
+        interaction.onAction = { [weak self] key, action in
             guard let self, let agentId = embed.agentId, runs(action),
                   let host = self.messageHost else { return }
+            if let card {
+                switch action {
+                case .clusterSecret: return host.genUIMessage(form: action, key: key, card: card, ownerOnly: ownerOnly, in: self)
+                case .plugin(let pluginId) where runs.host.submitsPlugins: return host.genUIMessage(plugin: pluginId, key: key, card: card, in: self)
+                default: break
+                }
+            }
             host.genUIMessage(run: action, agentId: agentId)
         }
-        show(embed.planner, width: embed.width, identity: embed.identity, files: nil, runs: runs)
+        let files = embed.pictures.isEmpty ? nil : GenUIMessageFiles(block: self, toolCallId: embed.toolCallId, pictures: embed.pictures)
+        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs)
         sharesAnswers()
     }
 
@@ -81,6 +158,16 @@ extension GenUIBlockView {
     func sharesAnswers() {
         guard let identity = conversationMessage, let client = messageHost?.genUIClient else { return }
         interaction.use(.message(client, identity: identity))
+    }
+
+    /// The conversation's media, which a card's pictures are read through.
+    var chatMediaSource: ChatMediaSource? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let provider = current as? ChatMediaProviding { return provider.chatMedia }
+            responder = current.next
+        }
+        return nil
     }
 
     private var messageHost: GenUIMessageActing? {

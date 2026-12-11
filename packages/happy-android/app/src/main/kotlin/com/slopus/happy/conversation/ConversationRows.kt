@@ -171,7 +171,21 @@ sealed interface ConversationRow {
     data class Media(override val key: String, val items: List<MediaRef>, val columns: Int = 0, val tool: ToolUse? = null) : ConversationRow
 
     /** Direct message content, measured by the native renderer without a catalog lookup. */
-    data class GenUi(override val key: String, val document: com.slopus.happy.genui.RenderDocument, val tool: ToolUse) : ConversationRow
+    /**
+     * A `gen_ui` presentation drawn as the reply: [pictures] are what the call
+     * showed, by the document's `media/<n>`. [recorded] is a card the server
+     * recorded with the call (`request_secret`'s), whose `cluster_secret`
+     * and `plugin` elements submit through the call; [ownerOnly] is such a
+     * card's call asking only to move a stored secret (`changeOwner`).
+     */
+    data class GenUi(
+        override val key: String,
+        val document: com.slopus.happy.genui.RenderDocument,
+        val tool: ToolUse,
+        val pictures: Map<String, com.slopus.happy.genui.GenUiPicture> = emptyMap(),
+        val recorded: Boolean = false,
+        val ownerOnly: Boolean = false,
+    ) : ConversationRow
 
     /**
      * An artifact a call made or changed, only ever as its card and alone (the call is its own [Tool] row, a step of the
@@ -528,7 +542,13 @@ class ConversationRowBuilder(
             val skill = if (call.name == Conversation.READ_SKILL) (call.arguments as? JsonObject)?.get("name").str else null
             val tool = ToolUse(call.name, call.status, call.presentation, skill, call.id, ToolHint.of(call), ToolSummary.of(call.name, call.arguments))
             return when (val p = call.presentation) {
-                is Presentation.GenUi -> listOf(ConversationRow.GenUi(key, com.slopus.happy.genui.GenUiMessage.document(p.document), tool))
+                is Presentation.GenUi -> listOf(
+                    ConversationRow.GenUi(
+                        key, com.slopus.happy.genui.GenUiMessage.document(p.document, p.pictures.keys), tool, p.pictures,
+                        recorded = call.name == com.slopus.happy.genui.GenUiMessage.REQUEST_SECRET && call.id != null,
+                        ownerOnly = ((call.arguments as? JsonObject)?.get("changeOwner") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { !it.isString }?.content == "true",
+                    ),
+                )
                 is Presentation.Media -> if (call.id == null || p.items.isEmpty()) {
                     listOf(ConversationRow.Tool(key, call.id, tool))
                 } else {

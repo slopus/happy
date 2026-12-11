@@ -21,14 +21,31 @@ sealed interface ActionOutcome {
 enum class GenUiMark { Done, Failed }
 
 /**
+ * The card an action sits in (happy-cluster API.md "Gen UI action
+ * results"): a stored artifact version, or the inline card a tool call
+ * showed and the server recorded (`request_secret`'s). Results, local
+ * marks and submissions are keyed by it.
+ */
+@Immutable
+sealed interface GenUiCard {
+    data class Version(val artifactId: String, val version: Int) : GenUiCard
+    data class ToolCall(val agentId: String, val callId: String) : GenUiCard
+
+    /** Where the card's elements are submitted. */
+    fun actionsPath(escape: (String) -> String): String = when (this) {
+        is Version -> "/v0/artifacts/${escape(artifactId)}/versions/$version/actions"
+        is ToolCall -> "/v0/agents/${escape(agentId)}/tool-calls/${escape(callId)}/actions"
+    }
+}
+
+/**
  * One element's action result, the same object in the actions route's
  * answer (`action`) and the message the origin agent is told with
  * (`metadata.genUiAction`). IDs and a display name only, never a value.
  */
 @Immutable
 data class GenUiActionResult(
-    val artifactId: String,
-    val version: Int,
+    val card: GenUiCard,
     val element: String,
     /** The action's type: `plugin` or `cluster_secret`. */
     val kind: String,
@@ -40,9 +57,8 @@ data class GenUiActionResult(
     val messageId: String?,
     val outcome: ActionOutcome,
 ) {
-    /** Whether it is about [element] of [artifactId]'s [version]. */
-    fun names(artifactId: String, version: Int, element: String): Boolean =
-        this.artifactId == artifactId && this.version == version && this.element == element
+    /** Whether it is about [element] of [card]. */
+    fun names(card: GenUiCard, element: String): Boolean = this.card == card && this.element == element
 
     val mark: GenUiMark?
         get() = when (outcome) {
@@ -55,13 +71,23 @@ data class GenUiActionResult(
         const val PLUGIN = "plugin"
         const val CLUSTER_SECRET = "cluster_secret"
 
-        /** The one decoder: null where it isn't one (no artifact, version or element); an outcome of an unknown type is [ActionOutcome.Unknown]. */
+        /**
+         * The one decoder: null where it isn't one (no card or element); an
+         * outcome of an unknown type is [ActionOutcome.Unknown]. A card is an
+         * artifact's `artifactId` and `version`, or an inline card's
+         * `toolCall: {agentId, callId}`.
+         */
         fun parse(json: JsonElement?): GenUiActionResult? {
             val o = json.obj ?: return null
             val outcome = o["outcome"].obj
+            val call = o["toolCall"].obj
+            val card = if (call != null) {
+                GenUiCard.ToolCall(call["agentId"].str?.takeIf { it.isNotEmpty() } ?: return null, call["callId"].str?.takeIf { it.isNotEmpty() } ?: return null)
+            } else {
+                GenUiCard.Version(o["artifactId"].str?.takeIf { it.isNotEmpty() } ?: return null, o["version"].num?.toInt() ?: return null)
+            }
             return GenUiActionResult(
-                artifactId = o["artifactId"].str?.takeIf { it.isNotEmpty() } ?: return null,
-                version = o["version"].num?.toInt() ?: return null,
+                card = card,
                 element = o["element"].str?.takeIf { it.isNotEmpty() } ?: return null,
                 kind = o["kind"].str.orEmpty(),
                 title = o["title"].str.orEmpty(),
@@ -76,25 +102,24 @@ data class GenUiActionResult(
         }
 
         /**
-         * What [element] of [artifactId]'s [version] shows: the newest by
+         * What [element] of [card] shows: the newest by
          * [at] of the origin chat's loaded [messages], including its pending
          * message, and [local] (a refusal, or an in-flight result without a chat).
          * An unknown outcome participates in the join and can clear an older mark.
          */
         fun current(
-            artifactId: String,
-            version: Int,
+            card: GenUiCard,
             element: String,
             local: GenUiActionResult?,
             messages: List<GenUiActionResult>,
         ): GenUiActionResult? {
             var best: GenUiActionResult? = null
             for (r in messages) {
-                if (!r.names(artifactId, version, element)) continue
+                if (!r.names(card, element)) continue
                 if (best == null || r.at >= best.at) best = r
             }
             val fromMessages = best
-            return local?.takeIf { it.names(artifactId, version, element) && (fromMessages == null || it.at > fromMessages.at) } ?: fromMessages
+            return local?.takeIf { it.names(card, element) && (fromMessages == null || it.at > fromMessages.at) } ?: fromMessages
         }
     }
 }
@@ -122,7 +147,7 @@ sealed interface SubmitAnswer {
  * sees an active installation; a `cluster_secret` one when its form saves.
  */
 object GenUiActionSubmit {
-    fun path(artifactId: String, version: Int, escape: (String) -> String): String = "/v0/artifacts/${escape(artifactId)}/versions/$version/actions"
+    fun path(card: GenUiCard, escape: (String) -> String): String = card.actionsPath(escape)
 
     /** A plugin's submission: its [id] and [messageId], the same on every retry, and the element's render key. No `secret`. */
     fun pluginBody(id: String, element: String, messageId: String): JsonObject = buildJsonObject {
@@ -146,7 +171,7 @@ object GenUiActionSubmit {
  * every attempt, at most one attempt runs at a time, and once taken or
  * refused nothing is sent again.
  */
-class PluginSubmission(val artifactId: String, val version: Int, val element: String, val pluginId: String, val submission: String, val messageId: String) {
+class PluginSubmission(val card: GenUiCard, val element: String, val pluginId: String, val submission: String, val messageId: String) {
     private var sending = false
 
     /** Counts attempts, so a retry timed for one that another attempt has since followed does nothing. */

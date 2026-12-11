@@ -84,7 +84,10 @@ final class MediaLoader: NSObject, ChatMediaSource {
                 case .sentFile(let file): local[Self.sentKey(file.id)] = file
                 case .gallery(let media, _), .tree(let media, _): for one in media { tools[one.key] = one }
                 case .file(let one): tools[one.key] = one
-                case .text, .artifact, .sidebarProposal, .genUI: break
+                case .genUI(let toolCallId, _, let pictures, _):
+                    // A card's pictures are its call's media, read as the chat's own are.
+                    for one in pictures.values.map({ GenUIMessageFiles.media(toolCallId: toolCallId, $0) }) { tools[one.key] = one }
+                case .text, .artifact, .sidebarProposal: break
                 }
             }
         }

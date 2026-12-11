@@ -188,6 +188,9 @@ public struct GenUIHost: Equatable, Sendable {
     /// Health's `capabilities.artifactActionResults`.
     public var actionResults: Bool
 
+    /// Health's `secretActions` for this card: `artifactSecretActions` for an
+    /// artifact version, `inlineSecretActions` for an inline card a tool call
+    /// showed and the server recorded.
     public init(server: Server, origin: Bool, secretActions: Bool, plugins: Bool, actionResults: Bool = false) {
         self.server = server
         self.origin = origin
@@ -208,8 +211,8 @@ public struct GenUIHost: Equatable, Sendable {
     public func enables(_ action: GenUIAction) -> Bool {
         switch action {
         case .message: origin
-        // The model wrote the address: only https opens.
-        case .open(let url): URL(string: url)?.scheme?.lowercased() == "https"
+        // The model wrote the address: only https or a Happy link opens.
+        case .open(let url): GenUIMessage.opens(url)
         case .copy: true
         case .plugin: plugins
         // Only navigates; where Billing isn't offered it opens Settings.
@@ -228,16 +231,19 @@ public struct GenUIServed: Equatable, Sendable {
     public var plugins: Bool
     /// Keeps Gen UI action results (`GenUIActionResult`).
     public var actionResults: Bool
+    /// Saves a recorded inline card's secret action through its tool call.
+    public var inlineSecretActions: Bool
 
-    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false) {
+    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false, inlineSecretActions: Bool = false) {
         self.secretActions = secretActions
         self.plugins = plugins
         self.actionResults = actionResults
+        self.inlineSecretActions = inlineSecretActions
     }
 
     public init(_ capabilities: AgentWire.Health.Capabilities?) {
         self.init(secretActions: capabilities?.artifactSecretActions == true, plugins: capabilities?.plugins == true,
-                  actionResults: capabilities?.artifactActionResults == true)
+                  actionResults: capabilities?.artifactActionResults == true, inlineSecretActions: capabilities?.inlineSecretActions == true)
     }
 }
 

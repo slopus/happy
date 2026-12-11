@@ -2978,6 +2978,20 @@ may update the pending row under that ID, but isn't mirrored elsewhere.
 Without that ID the row goes. A refusal removes the row and marks the
 element failed; `409 not_set_up` removes the row and leaves the plugin tap
 armed. An unreachable server or a 5xx is retried under the same IDs.
+
+A recorded inline card, a `request_secret` call's `gen_ui` presentation
+(`ConversationRow.GenUi.recorded`), is named by its call
+(`GenUiCard.ToolCall`): where health reports `inlineSecretActions`, its
+`cluster_secret` opens the same sheet and saves, as its `plugin` reports,
+through `POST /v0/agents/:agentId/tool-calls/:callId/actions`, and its
+results join on `toolCall` and element (`changeOwner: true` opens it
+owner-only). Any other inline card keeps that button disabled. A card's
+pictures are the presentation's `images` (`GenUiPicture`): `media/<n>` is
+read from `GET /v0/agents/:agentId/tool-calls/:callId/media/<n>`, its
+thumbhash and size the placeholder; a document naming a file the call
+didn't show falls back to its text. `open` and Markdown links open `https`
+outside and a Happy link (`GenUiMessage.happyLink`, `HappyUrls.parse`) in
+the app; anything else is no action.
 Successful buttons show a check (the plugin's default glyph is a link),
 failures an x; a done button still opens its action. Known outcomes in
 chat are rendered as a compact result line.

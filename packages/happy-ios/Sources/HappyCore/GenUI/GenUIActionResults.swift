@@ -1,7 +1,34 @@
 import Foundation
 import HappyWire
 
-/// What came of one element of a Gen UI artifact version (the cluster's
+/// The card a Gen UI action sits in (the cluster's API.md, "Gen UI action
+/// results"): a stored artifact version, or the inline card a tool call
+/// showed and the server recorded with its result (`request_secret`'s).
+/// Results, answers and submissions are keyed by it.
+public enum GenUICard: Hashable, Sendable {
+    case version(artifactId: String, version: Int)
+    case toolCall(agentId: String, callId: String)
+
+    /// Where the card's elements are submitted.
+    public var actionsPath: String {
+        switch self {
+        case .version(let artifactId, let version): "/v0/artifacts/\(AgentClient.escape(artifactId))/versions/\(version)/actions"
+        case .toolCall(let agentId, let callId): "/v0/agents/\(AgentClient.escape(agentId))/tool-calls/\(AgentClient.escape(callId))/actions"
+        }
+    }
+
+    /// The name its answers are kept under on a client: a version's
+    /// `<artifact>/<version>`, a tool call's the same identity its chat
+    /// block draws under (`message/<agent>/<call>`).
+    public var answersKey: String {
+        switch self {
+        case .version(let artifactId, let version): "\(artifactId)/\(version)"
+        case .toolCall(let agentId, let callId): "message/\(agentId)/\(callId)"
+        }
+    }
+}
+
+/// What came of one element of a Gen UI card (the cluster's
 /// API.md, "Gen UI action results"): the same object in a submission's
 /// answer (`action`) and the message the origin agent was told with
 /// (`metadata.genUiAction`), from which cards are joined. It holds IDs and
@@ -30,8 +57,7 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
         case unknown(String)
     }
 
-    public var artifactId: String
-    public var version: Int
+    public var card: GenUICard
     public var element: String
     /// The action's type: `plugin` or `cluster_secret`.
     public var kind: String
@@ -44,10 +70,9 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
     public var messageId: String?
     public var outcome: Outcome
 
-    public init(artifactId: String, version: Int, element: String, kind: String, title: String? = nil, userId: String? = nil, at: Double,
+    public init(card: GenUICard, element: String, kind: String, title: String? = nil, userId: String? = nil, at: Double,
                 messageId: String? = nil, outcome: Outcome) {
-        self.artifactId = artifactId
-        self.version = version
+        self.card = card
         self.element = element
         self.kind = kind
         self.title = title
@@ -67,13 +92,21 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
         return nil
     }
 
-    private enum CodingKeys: String, CodingKey { case artifactId, version, element, kind, title, userId, at, messageId, outcome }
+    private enum CodingKeys: String, CodingKey { case artifactId, version, toolCall, element, kind, title, userId, at, messageId, outcome }
+    private enum ToolCallKeys: String, CodingKey { case agentId, callId }
     private enum OutcomeKeys: String, CodingKey { case type, plugin, secret, code, message }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        artifactId = try c.decode(String.self, forKey: .artifactId)
-        version = try c.decode(Int.self, forKey: .version)
+        // An inline card is named by its tool call, an artifact's by its version; a result has one or the other.
+        if c.contains(.toolCall) {
+            let call = try c.nestedContainer(keyedBy: ToolCallKeys.self, forKey: .toolCall)
+            let agentId = try call.decode(String.self, forKey: .agentId), callId = try call.decode(String.self, forKey: .callId)
+            guard !agentId.isEmpty, !callId.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .toolCall, in: c, debugDescription: "empty tool call") }
+            card = .toolCall(agentId: agentId, callId: callId)
+        } else {
+            card = .version(artifactId: try c.decode(String.self, forKey: .artifactId), version: try c.decode(Int.self, forKey: .version))
+        }
         element = try c.decode(String.self, forKey: .element)
         kind = try c.decode(String.self, forKey: .kind)
         title = try? c.decodeIfPresent(String.self, forKey: .title)
@@ -94,8 +127,15 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(artifactId, forKey: .artifactId)
-        try c.encode(version, forKey: .version)
+        switch card {
+        case .version(let artifactId, let version):
+            try c.encode(artifactId, forKey: .artifactId)
+            try c.encode(version, forKey: .version)
+        case .toolCall(let agentId, let callId):
+            var call = c.nestedContainer(keyedBy: ToolCallKeys.self, forKey: .toolCall)
+            try call.encode(agentId, forKey: .agentId)
+            try call.encode(callId, forKey: .callId)
+        }
         try c.encode(element, forKey: .element)
         try c.encode(kind, forKey: .kind)
         try c.encodeIfPresent(title, forKey: .title)
@@ -152,19 +192,18 @@ public struct GenUIActionBoard: Equatable, Sendable {
     public var elements: Set<String> { Set(local.keys).union(messages.keys) }
 }
 
-/// One submission of an element (`POST /v0/artifacts/:id/versions/:n/actions`):
+/// One submission of an element (`POST /v0/artifacts/:id/versions/:n/actions`,
+/// or an inline card's `POST /v0/agents/:agent/tool-calls/:call/actions`):
 /// its retry key and the ID of the message the origin agent will be told
 /// with, both the same on every try.
 public struct GenUIActionSubmission: Equatable, Sendable {
-    public var artifactId: String
-    public var version: Int
+    public var card: GenUICard
     public var element: String
     public var id: String
     public var messageId: String
 
-    public init(artifactId: String, version: Int, element: String, id: String = ClientID.make(), messageId: String = ClientID.make()) {
-        self.artifactId = artifactId
-        self.version = version
+    public init(card: GenUICard, element: String, id: String = ClientID.make(), messageId: String = ClientID.make()) {
+        self.card = card
         self.element = element
         self.id = id
         self.messageId = messageId
@@ -173,7 +212,7 @@ public struct GenUIActionSubmission: Equatable, Sendable {
     /// The result drawn before the server answers: done, now, by `userId`.
     public func optimistic(kind: String, title: String?, userId: String?, at: Double = Date().timeIntervalSince1970 * 1000,
                            plugin: String? = nil, secret: String? = nil) -> GenUIActionResult {
-        GenUIActionResult(artifactId: artifactId, version: version, element: element, kind: kind, title: title, userId: userId, at: at,
+        GenUIActionResult(card: card, element: element, kind: kind, title: title, userId: userId, at: at,
                           messageId: messageId, outcome: .success(plugin: plugin.map { .init(id: $0) }, secret: secret.map { .init(id: $0) }))
     }
 }
@@ -208,7 +247,7 @@ extension AgentClient {
     public func submitPluginAction(_ submission: GenUIActionSubmission) async throws -> GenUIActionResult? {
         struct Answer: Decodable { var action: Lossy<GenUIActionResult>? }
         let body: JSONValue = .object(["id": .string(submission.id), "element": .string(submission.element), "messageId": .string(submission.messageId)])
-        let answer = try await decode(Answer.self, "POST", "/v0/artifacts/\(Self.escape(submission.artifactId))/versions/\(submission.version)/actions", json: body)
+        let answer = try await decode(Answer.self, "POST", submission.card.actionsPath, json: body)
         return answer.action?.value
     }
 }
@@ -218,7 +257,7 @@ extension AgentClient {
 /// failed try is tried again after each of `delays`; past them, the next
 /// call tries again under the same IDs.
 public actor GenUIPluginSubmissions {
-    private struct Key: Hashable { var artifactId: String; var version: Int; var element: String }
+    private struct Key: Hashable { var card: GenUICard; var element: String }
 
     private let delays: [Duration]
     private var made: [Key: GenUIActionSubmission] = [:]
@@ -230,17 +269,17 @@ public actor GenUIPluginSubmissions {
     }
 
     /// `element`'s submission: the same IDs every time it is asked.
-    public func submission(artifactId: String, version: Int, element: String) -> GenUIActionSubmission {
-        let key = Key(artifactId: artifactId, version: version, element: element)
+    public func submission(card: GenUICard, element: String) -> GenUIActionSubmission {
+        let key = Key(card: card, element: element)
         if let held = made[key] { return held }
-        let submission = GenUIActionSubmission(artifactId: artifactId, version: version, element: element)
+        let submission = GenUIActionSubmission(card: card, element: element)
         made[key] = submission
         return submission
     }
 
     /// Sends `submission`, unless it was stored; a call while one runs waits for that one.
     public func submit(_ submission: GenUIActionSubmission, via client: AgentClient) async -> GenUIActionAnswer {
-        let key = Key(artifactId: submission.artifactId, version: submission.version, element: submission.element)
+        let key = Key(card: submission.card, element: submission.element)
         if let stored = stored[key] { return stored }
         if let running = running[key] { return await running.value }
         let delays = delays

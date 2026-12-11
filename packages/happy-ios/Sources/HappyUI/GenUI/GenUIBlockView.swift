@@ -96,12 +96,12 @@ final class GenUIAnswers {
             told.setObject(held, forKey: client)
             return held
         }()
-        let now = Dictionary(grouping: results) { "\($0.artifactId)/\($0.version)" }
+        let now = Dictionary(grouping: results) { $0.card.answersKey }
         let before = held.by[agentId] ?? [:]
         held.by[agentId] = now.isEmpty ? nil : now
         for key in Set(before.keys).union(now.keys) {
-            guard let named = (now[key] ?? before[key])?.first else { continue }
-            of(client, artifactId: named.artifactId, version: named.version).join(toldResults(held, key))
+            guard (now[key] ?? before[key])?.first != nil else { continue }
+            of(client, key: key).join(toldResults(held, key))
         }
     }
 
@@ -150,7 +150,7 @@ final class GenUIAnswers {
     /// shows. A version never changes, so they are kept while it is among
     /// the client's latest `limit`.
     static func of(_ client: AnyObject, artifactId: String, version: Int) -> GenUIAnswers {
-        of(client, key: "\(artifactId)/\(version)")
+        of(client, key: GenUICard.version(artifactId: artifactId, version: version).answersKey)
     }
 
     static func message(_ client: AnyObject, identity: String) -> GenUIAnswers {
@@ -316,6 +316,8 @@ final class GenUIBlockView: UIView {
     private var snapping: [GenUICarouselSnap] = []
     private var loading: Task<Void, Never>?
     private var pictures: [Task<Void, Never>] = []
+    /// Where the built document's pictures are read from.
+    private var pictureFiles: (any GenUIFiles)?
     /// The planner and width shown, or on their way, whose document it is,
     /// and what its elements may run.
     private var shown: (planner: GenUIPlanner, width: CGFloat, identity: String?, runs: GenUIRuns)?
@@ -337,7 +339,10 @@ final class GenUIBlockView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         // A conversation's tool call, put in the conversation after it was given its document.
-        if window != nil { sharesAnswers() }
+        if window != nil {
+            sharesAnswers()
+            loadPictures()
+        }
     }
 
     deinit {
@@ -390,6 +395,18 @@ final class GenUIBlockView: UIView {
         interaction.adopt(built.choices, secrets: built.secrets)
         // Built for the appearance of its time; catch up with this one.
         if built.dark != dark { redraw() }
+        pictureFiles = files
+        pictures = []
+        // A conversation's card reads its pictures through the conversation, once it is in it.
+        if window != nil { loadPictures() }
+        setNeedsLayout()
+        onHeight?(built.plan.size.height)
+    }
+
+    /// Reads the built document's pictures, once per build.
+    private func loadPictures() {
+        guard let built, pictures.isEmpty, !built.images.isEmpty else { return }
+        let files = pictureFiles
         let scale = traitCollection.displayScale
         pictures = built.images.map { node, file, side in
             let pixels = Int((side * scale).rounded(.up))
@@ -398,8 +415,6 @@ final class GenUIBlockView: UIView {
                 node.drawing = GenUIPictureDrawing(image: image)
             }
         }
-        setNeedsLayout()
-        onHeight?(built.plan.size.height)
     }
 
     /// Redraws what follows light and dark; Ultraview draws it off the main thread.

@@ -20,6 +20,7 @@ import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.genui.ActionOutcome
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.genui.GenUiActionSubmit
+import com.slopus.happy.genui.GenUiCard
 import com.slopus.happy.genui.GenUiMark
 import com.slopus.happy.genui.PluginSubmission
 import com.slopus.happy.genui.SubmitAnswer
@@ -44,19 +45,19 @@ import java.util.WeakHashMap
  * An in-flight mark is read here only when no loaded chat can show it.
  */
 internal class GenUiLocalActions private constructor() {
-    private data class Key(val origin: String, val artifactId: String, val version: Int, val element: String)
+    private data class Key(val origin: String, val card: GenUiCard, val element: String)
     private val local = mutableStateMapOf<Key, GenUiActionResult>()
 
-    fun result(origin: String, artifactId: String, version: Int, element: String, held: Boolean): GenUiActionResult? =
-        local[Key(origin, artifactId, version, element)]?.takeIf { !held || it.outcome == ActionOutcome.Failure }
+    fun result(origin: String, card: GenUiCard, element: String, held: Boolean): GenUiActionResult? =
+        local[Key(origin, card, element)]?.takeIf { !held || it.outcome == ActionOutcome.Failure }
 
     fun show(origin: String, pending: GenUiActionResult) {
-        local[Key(origin, pending.artifactId, pending.version, pending.element)] = pending
+        local[Key(origin, pending.card, pending.element)] = pending
     }
 
     /** A late answer cannot displace another attempt on the same element. */
     fun settle(origin: String, pending: GenUiActionResult, failure: GenUiActionResult?) {
-        val key = Key(origin, pending.artifactId, pending.version, pending.element)
+        val key = Key(origin, pending.card, pending.element)
         if (local[key] != pending) return
         if (failure == null) local.remove(key) else local[key] = failure
     }
@@ -115,7 +116,7 @@ class GenUiActionApi(
 
     /** Sends [run] once. */
     internal suspend fun submit(run: PluginSubmission): SubmitAnswer = try {
-        val answer = client.send("POST", GenUiActionSubmit.path(run.artifactId, run.version, AgentClient::escape), GenUiActionSubmit.pluginBody(run.submission, run.element, run.messageId))
+        val answer = client.send("POST", GenUiActionSubmit.path(run.card, AgentClient::escape), GenUiActionSubmit.pluginBody(run.submission, run.element, run.messageId))
         GenUiActionSubmit.answer(answer.status, null, runCatching { AgentClient.json.parseToJsonElement(answer.text) }.getOrNull())
     } catch (e: CancellationException) {
         throw e
@@ -150,7 +151,7 @@ class GenUiActionApi(
         local.settle(origin, optimistic, failure)
         val id = optimistic.messageId ?: return
         val pending = (answer as? SubmitAnswer.Taken)?.result?.takeIf {
-            it.messageId == id && it.names(optimistic.artifactId, optimistic.version, optimistic.element)
+            it.messageId == id && it.names(optimistic.card, optimistic.element)
         }
         val shown = shownIn.remove(id)
         val current = conversation(origin)
@@ -185,14 +186,14 @@ object GenUiPluginSubmissions {
     private const val KEPT = 256
     private const val MAX_DELAY = 60_000L
 
-    /** [element] of [artifactId]'s [version], made by [origin], opened [pluginId]'s page: the token its page tells [seen] with. */
-    internal fun begin(api: GenUiActionApi, artifactId: String, version: Int, element: String, pluginId: String, origin: String): String {
+    /** [element] of [card], made by [origin], opened [pluginId]'s page: the token its page tells [seen] with. */
+    internal fun begin(api: GenUiActionApi, card: GenUiCard, element: String, pluginId: String, origin: String): String {
         synchronized(runs) {
             val waiting = runs.entries.firstOrNull { (_, e) ->
-                e.api.computer === api.computer && e.run.artifactId == artifactId && e.run.version == version && e.run.element == element && !e.run.finished
+                e.api.computer === api.computer && e.run.card == card && e.run.element == element && !e.run.finished
             }
             if (waiting != null) return waiting.key
-            val run = PluginSubmission(artifactId, version, element, pluginId, AgentClient.newId(), com.slopus.happy.conversation.ConversationApi.clientId())
+            val run = PluginSubmission(card, element, pluginId, AgentClient.newId(), com.slopus.happy.conversation.ConversationApi.clientId())
             runs[run.submission] = Entry(api, run, origin)
             return run.submission
         }
@@ -206,7 +207,7 @@ object GenUiPluginSubmissions {
         if (!entry.run.seen()) return
         val title = snapshot.plugin(pluginId)?.name ?: installation.name
         val optimistic = GenUiActionResult(
-            entry.run.artifactId, entry.run.version, entry.run.element, GenUiActionResult.PLUGIN,
+            entry.run.card, entry.run.element, GenUiActionResult.PLUGIN,
             title, System.currentTimeMillis(), entry.run.messageId, ActionOutcome.Success(),
         )
         send(entry, optimistic, 1)
@@ -239,15 +240,14 @@ object GenUiPluginSubmissions {
 }
 
 /**
- * One shown version's results: joined from the origin chat's loaded messages,
- * including pending ones, and transient local state. Never read from the version.
+ * One shown card's results: joined from the origin chat's loaded messages,
+ * including pending ones, and transient local state. Never read from the card.
  */
 @Stable
 class GenUiResults internal constructor(
     val api: GenUiActionApi,
-    private val artifactId: String,
-    private val version: Int,
-    /** The version's origin agent; null where it names none, and nothing is submitted. */
+    val card: GenUiCard,
+    /** The card's origin agent; null where it names none, and nothing is submitted. */
     private val origin: String?,
     private val held: State<Boolean>,
     private val messages: State<List<GenUiActionResult>>,
@@ -257,7 +257,7 @@ class GenUiResults internal constructor(
     /** [element]'s result, read in composition. */
     fun current(element: String): GenUiActionResult? {
         if (!api.served || origin == null) return null
-        return GenUiActionResult.current(artifactId, version, element, api.local.result(origin, artifactId, version, element, held.value), messages.value)
+        return GenUiActionResult.current(card, element, api.local.result(origin, card, element, held.value), messages.value)
     }
 
     fun mark(element: String): GenUiMark? = current(element)?.mark
@@ -266,7 +266,7 @@ class GenUiResults internal constructor(
     fun beginPlugin(element: String, pluginId: String): String? {
         val origin = origin ?: return null
         if (api.refused || mark(element) == GenUiMark.Done) return null
-        return GenUiPluginSubmissions.begin(api, artifactId, version, element, pluginId, origin)
+        return GenUiPluginSubmissions.begin(api, card, element, pluginId, origin)
     }
 
     /** A cluster secret saved from [element]: shown at once ([GenUiActionApi.show]); answer it with [settle]. Null where nothing is shown. */
@@ -274,7 +274,7 @@ class GenUiResults internal constructor(
         val origin = origin ?: return null
         if (!api.served) return null
         val optimistic = GenUiActionResult(
-            artifactId, version, element, GenUiActionResult.CLUSTER_SECRET, name,
+            card, element, GenUiActionResult.CLUSTER_SECRET, name,
             System.currentTimeMillis(), messageId, ActionOutcome.Success(secretId),
         )
         api.show(origin, optimistic)
@@ -289,14 +289,19 @@ class GenUiResults internal constructor(
 
 /** [artifactId]'s [version]'s results, or null where there is no computer to read them from. */
 @Composable
-fun rememberGenUiResults(api: GenUiActionApi?, artifactId: String, version: Int, origin: String?): GenUiResults? {
+fun rememberGenUiResults(api: GenUiActionApi?, artifactId: String, version: Int, origin: String?): GenUiResults? =
+    rememberGenUiResults(api, GenUiCard.Version(artifactId, version), origin)
+
+/** [card]'s results, or null where there is no computer to read them from. */
+@Composable
+fun rememberGenUiResults(api: GenUiActionApi?, card: GenUiCard, origin: String?): GenUiResults? {
     LaunchedEffect(api) { api?.check() }
     val watching = remember(api, origin) { origin?.let { api?.observeConversation(it) } }
     val conversation = watching?.collectAsState(initial = origin?.let { api?.conversation(it) })?.value
     val fromMessages = key(conversation) { conversation?.state?.collectAsState()?.value?.actionResults.orEmpty() }
     val held = rememberUpdatedState(conversation != null)
     val messages = rememberUpdatedState(fromMessages)
-    return remember(api, artifactId, version, origin) { api?.let { GenUiResults(it, artifactId, version, origin, held, messages) } }
+    return remember(api, card, origin) { api?.let { GenUiResults(it, card, origin, held, messages) } }
 }
 
 /** Authentication failures are refusals; a connection that didn't answer can retry. */

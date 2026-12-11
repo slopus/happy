@@ -294,6 +294,7 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
             // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
             is ConversationRow.GenUi -> com.slopus.happy.ui.genui.GenUiMessageBlock(
                 row.key, row.document, actions.genUi, content.padding(vertical = ConversationRowSpec.marginVertical),
+                callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia,
             )
             // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
             is ConversationRow.Artifact -> ArtifactCard(row, actions, content)

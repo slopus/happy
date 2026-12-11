@@ -583,6 +583,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         onOpenPlugin = { id, submit -> nav.openPlugin(route.connectionId, id, submit) },
                         onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                         conversations = session.conversations,
+                        onOpenLink = references::open,
+                        opensLink = references::opens,
                     ),
                     artifactCovers = session.feedCovers,
                     artifactThumbnails = thumbnails,

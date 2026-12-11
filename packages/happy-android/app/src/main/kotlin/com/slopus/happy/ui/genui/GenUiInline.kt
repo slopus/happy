@@ -67,10 +67,17 @@ class GenUiInline(
     val onOpenBilling: (() -> Unit)? = null,
     /** The connection's loaded conversations: an action's result shows at once in its origin agent's. */
     conversations: HeldConversations? = null,
+    /** Opens a Happy link a block opened, as the chat's own links open; false where it opens nothing here. */
+    val onOpenLink: (String) -> Boolean = { false },
+    /** Whether [onOpenLink] opens [url] at all; a block draws a Happy link it doesn't open disabled. */
+    val opensLink: (String) -> Boolean = { false },
 ) {
     /** Choice state scoped to this connection, conversation and tool result; no artifact is read. */
     fun messageState(identity: String): GenUiState = GenUiState.message(client, agentId, identity)
 
     /** Where action results are read. */
     val actions = GenUiActionApi(client, conversations)
+
+    /** Where a recorded inline card's secret form saves (`request_secret`'s). */
+    val secrets = GenUiSecretApi(client)
 }

@@ -1,0 +1,291 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "The cluster's disk is 82% full; at the current rate it fills in about 9 days.",
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "box",
+      "props": {
+        "role": "card",
+        "gap": "blocks"
+      },
+      "children": [
+        "card.header",
+        "stat",
+        "raw",
+        "usage-plot"
+      ]
+    },
+    "card.header": {
+      "type": "box",
+      "props": {
+        "role": "header",
+        "direction": "row",
+        "gap": "inline",
+        "align": "start",
+        "justify": "between"
+      },
+      "children": [
+        "card.icon",
+        "card.heading",
+        "card.badge"
+      ]
+    },
+    "card.icon": {
+      "type": "icon",
+      "props": {
+        "name": "alert",
+        "role": "leading"
+      }
+    },
+    "card.heading": {
+      "type": "box",
+      "props": {
+        "gap": "tight",
+        "grow": true
+      },
+      "children": [
+        "card.title"
+      ]
+    },
+    "card.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Disk on core"
+          }
+        ],
+        "role": "title"
+      }
+    },
+    "card.badge": {
+      "type": "pill",
+      "props": {
+        "text": "Warning",
+        "tone": "warning"
+      }
+    },
+    "stat": {
+      "type": "box",
+      "props": {
+        "gap": "related"
+      },
+      "children": [
+        "stat.label",
+        "stat.line"
+      ]
+    },
+    "stat.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Free"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "stat.line": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "wrap": true
+      },
+      "children": [
+        "stat.value",
+        "stat.change",
+        "stat.deltaLabel"
+      ]
+    },
+    "stat.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "370 GB"
+          }
+        ],
+        "role": "value",
+        "fixed": true
+      }
+    },
+    "stat.change": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "wrap": false
+      },
+      "children": [
+        "stat.trend",
+        "stat.delta"
+      ]
+    },
+    "stat.trend": {
+      "type": "icon",
+      "props": {
+        "name": "arrow-down",
+        "tone": "warning",
+        "role": "inline"
+      }
+    },
+    "stat.delta": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "-41 GB"
+          }
+        ],
+        "role": "delta",
+        "tone": "warning",
+        "fixed": true
+      }
+    },
+    "stat.deltaLabel": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "this week"
+          }
+        ],
+        "role": "note"
+      }
+    },
+    "raw": {
+      "type": "box",
+      "props": {
+        "gap": "labeled"
+      },
+      "children": [
+        "raw.1",
+        "raw.4"
+      ]
+    },
+    "raw.1": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "justify": "between",
+        "gap": "inline",
+        "align": "baseline"
+      },
+      "children": [
+        "raw.2",
+        "raw.3"
+      ]
+    },
+    "raw.2": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Used"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "raw.3": {
+      "type": "pill",
+      "props": {
+        "text": "82%",
+        "tone": "warning"
+      }
+    },
+    "raw.4": {
+      "type": "bar",
+      "props": {
+        "value": 0.82,
+        "tone": "warning"
+      }
+    },
+    "usage-plot": {
+      "type": "plot",
+      "props": {
+        "kind": "line",
+        "x": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri"
+        ],
+        "y": {
+          "min": 1000,
+          "max": 2000,
+          "ticks": [
+            {
+              "value": 1000,
+              "label": "1.0 TB"
+            },
+            {
+              "value": 1500,
+              "label": "1.5 TB"
+            },
+            {
+              "value": 2000,
+              "label": "2.0 TB"
+            }
+          ]
+        },
+        "series": [
+          {
+            "name": "Used",
+            "values": [
+              1420,
+              1480,
+              1530,
+              1590,
+              1640
+            ],
+            "labels": [
+              "1.42 TB",
+              "1.48 TB",
+              "1.53 TB",
+              "1.59 TB",
+              "1.64 TB"
+            ],
+            "color": 1
+          },
+          {
+            "name": "Alert at 90%",
+            "values": [
+              1800,
+              1800,
+              1800,
+              1800,
+              1800
+            ],
+            "labels": [
+              "1.8 TB",
+              "1.8 TB",
+              "1.8 TB",
+              "1.8 TB",
+              "1.8 TB"
+            ],
+            "color": "muted"
+          }
+        ],
+        "legend": [
+          {
+            "label": "Used",
+            "color": 1
+          },
+          {
+            "label": "Alert at 90%",
+            "color": "muted"
+          }
+        ],
+        "summary": "Disk used, Monday to Friday: 1.42, 1.48, 1.53, 1.59 and 1.64 TB, against an alert line at 1.8 TB."
+      }
+    }
+  }
+}

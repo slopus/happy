@@ -26,6 +26,7 @@ import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.GenUiActions
 import com.slopus.happy.genui.GenUiCapabilities
 import com.slopus.happy.genui.GenUiHostKind
+import com.slopus.happy.genui.GenUiMessage
 import com.slopus.happy.ui.artifacts.ArtifactUi
 import com.slopus.happy.ui.home.copyToClipboard
 import com.slopus.happy.ui.layout.LocalWindowLayout
@@ -37,7 +38,7 @@ object GenUiArtifactTags {
 
 /**
  * Runs what a Gen UI version's controls ask for, as if the person had done
- * it (desktop's `genUiInlineHostCreate`): `open` opens an https address,
+ * it (desktop's `genUiInlineHostCreate`): `open` opens an https address or a Happy link,
  * `copy` copies, `message` goes to [onMessage] where there is a
  * conversation to send it to, `secret` (a Happy Agent computer) and
  * `cluster_secret` (a Happy Cloud one) open [secrets]' form, `plugin`
@@ -83,7 +84,8 @@ fun rememberGenUiArtifactHost(
         GenUiHost(
             onAction = { key, action ->
                 when (action) {
-                    is Action.Open -> if (isHttps(action.url)) open(action.url)
+                    // A Happy link goes where the screen's links go ([onOpenWeb] tries the app's own first).
+                    is Action.Open -> if (isHttps(action.url) || GenUiMessage.happyLink(action.url)) open(action.url)
                     is Action.Copy -> copyToClipboard(context, action.text)
                     is Action.Message -> message?.invoke(action.text)
                     is Action.Secret -> secrets?.open(key, action)
@@ -103,7 +105,7 @@ fun rememberGenUiArtifactHost(
                 // Read in composition, so the button enables once the computer's health has said.
                 val capabilities = GenUiCapabilities(secretActions = secrets?.served == true, plugins = plugins)
                 GenUiActions.enabled(action, secrets?.host ?: GenUiHostKind.HappyAgent, origin = ui.origin != null, capabilities) && when (action) {
-                    is Action.Open -> isHttps(action.url)
+                    is Action.Open -> isHttps(action.url) || GenUiMessage.happyLink(action.url)
                     is Action.Message -> sends
                     is Action.Secret, is Action.ClusterSecret -> secrets != null
                     is Action.Billing -> bills

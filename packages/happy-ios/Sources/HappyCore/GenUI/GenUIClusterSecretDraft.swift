@@ -454,17 +454,18 @@ extension AgentClient {
         }
     }
 
-    /// Saves a Gen UI cluster secret form for `element` of a version, under
-    /// the retry key `id`: the cluster stores it, grants it to the version's
-    /// agent and tells it, in one change.
+    /// Saves a Gen UI cluster secret form for `element` of a card, under
+    /// the retry key `id`: the cluster stores it, grants it to the card's
+    /// origin agent and tells it, in one change, through the artifact
+    /// version's route or, for an inline card, its tool call's.
     /// `messageId`, on a server that keeps results: the ID the origin
     /// agent's message is delivered under, the optimistic one's.
-    public func saveClusterSecretAction(artifactId: String, version: Int, element: String, id: String, secret: JSONValue,
+    public func saveClusterSecretAction(card: GenUICard, element: String, id: String, secret: JSONValue,
                                         messageId: String? = nil) async throws -> GenUIClusterSecretSaved {
         struct Answer: Decodable { let secret: ClusterSecret?; let secretId: String; let granted: Bool?; let action: Lossy<GenUIActionResult>? }
         var body: [String: JSONValue] = ["id": .string(id), "element": .string(element), "secret": secret, "grant": .bool(true)]
         if let messageId { body["messageId"] = .string(messageId) }
-        let answer = try await decode(Answer.self, "POST", "/v0/artifacts/\(Self.escape(artifactId))/versions/\(version)/actions", json: .object(body))
+        let answer = try await decode(Answer.self, "POST", card.actionsPath, json: .object(body))
         return GenUIClusterSecretSaved(secret: answer.secret, secretId: answer.secretId, granted: answer.granted ?? false, action: answer.action?.value)
     }
 }

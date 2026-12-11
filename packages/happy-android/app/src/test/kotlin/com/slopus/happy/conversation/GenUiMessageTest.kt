@@ -63,4 +63,47 @@ class GenUiMessageTest {
         assertFalse(fallback.drawable)
         assertEquals("Summary", fallback.fallback)
     }
+
+    @Test fun happyLinksFollowTheGrammarAndNothingElseUnsafeOpens() {
+        for (url in listOf(
+            "happy://artifacts/a1", "happy://artifacts/a1?version=3", "happy://agents/x_y-z", "happy://workspaces/w1", "happy://projects/p1",
+            "happy://surfaces/s1", "happy://users/u1", "happy://workspaces/w1/services/svc", "happy://agents/a1/files/src/main.rs#L4-L9",
+            "happy://workspaces/w1/files/My%20Notes.md#L2", "happy://settings/secrets",
+        )) assertTrue(url, GenUiMessage.enables(Action.Open(url)))
+        for (url in listOf(
+            "happy://agents/a1?version=2", "happy://agents/a1/files/../etc", "happy://agents/a1/files/", "happy://abcdefghijklmnopqrstuvwx/agents/a1",
+            "happy-file://agents/a1/x.md", "happy://direct?code=1", "happy://agents/" + "a".repeat(129), "HAPPY://agents/a1", "happy://settings/nope",
+        )) assertFalse(url, GenUiMessage.enables(Action.Open(url)))
+    }
+
+    @Test fun anInlineCardsResultNamesItsCall() {
+        val inline = com.slopus.happy.genui.GenUiActionResult.parse(Json.parseToJsonElement(
+            """{"toolCall":{"agentId":"a1","callId":"c1"},"element":"secret","kind":"cluster_secret","title":"Stripe","at":5,"messageId":"m1","outcome":{"type":"success","secret":{"id":"s1"}}}""",
+        ))!!
+        val card = com.slopus.happy.genui.GenUiCard.ToolCall("a1", "c1")
+        assertEquals(card, inline.card)
+        assertTrue(inline.names(card, "secret"))
+        assertFalse(inline.names(com.slopus.happy.genui.GenUiCard.ToolCall("a1", "c2"), "secret"))
+        assertEquals("/v0/agents/a1/tool-calls/c1/actions", card.actionsPath { it })
+        val artifact = com.slopus.happy.genui.GenUiActionResult.parse(Json.parseToJsonElement(
+            """{"artifactId":"x","version":2,"element":"secret","kind":"cluster_secret","at":9,"outcome":{"type":"failure"}}""",
+        ))!!
+        assertEquals(com.slopus.happy.genui.GenUiCard.Version("x", 2), artifact.card)
+        // Joined by card: the artifact's newer result never marks the inline card's element.
+        assertEquals(inline, com.slopus.happy.genui.GenUiActionResult.current(card, "secret", null, listOf(inline, artifact)))
+        assertNull(com.slopus.happy.genui.GenUiActionResult.parse(Json.parseToJsonElement("""{"toolCall":{"agentId":"a1"},"element":"e","outcome":{"type":"success"}}""")))
+    }
+
+    @Test fun requestSecretsCardIsRecordedAndSaysWhenItOnlyMoves() {
+        val document = Json.parseToJsonElement(File("src/debug/assets/genui/fixtures/14-cluster-secret.json").readText())
+        val wire = buildJsonObject { put("type", "gen_ui"); put("document", document) }
+        fun row(name: String, arguments: JsonObject) = ConversationRowBuilder()
+            .rows(Message("m", "agent", 0, listOf(Block.ToolCall("call", name, "completed", Presentation.parse(wire), arguments))), "origin", null, false)
+            .single() as ConversationRow.GenUi
+        val moving = row("request_secret", Json.parseToJsonElement("""{"changeOwner":true}""").let { it as JsonObject })
+        assertTrue(moving.recorded)
+        assertTrue(moving.ownerOnly)
+        assertFalse(row("request_secret", JsonObject(emptyMap())).ownerOnly)
+        assertFalse(row("gen_ui", JsonObject(emptyMap())).recorded)
+    }
 }

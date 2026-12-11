@@ -1,0 +1,114 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Two changes to the retry settings: retries go from 3 to 5 in src/config.ts, and the README says so.",
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "box",
+      "props": {
+        "role": "card",
+        "gap": "blocks"
+      },
+      "children": [
+        "card.header",
+        "diff",
+        "diff-2",
+        "card.actions"
+      ]
+    },
+    "card.header": {
+      "type": "box",
+      "props": {
+        "role": "header",
+        "direction": "row",
+        "gap": "inline",
+        "align": "start",
+        "justify": "between"
+      },
+      "children": [
+        "card.icon",
+        "card.heading"
+      ]
+    },
+    "card.icon": {
+      "type": "icon",
+      "props": {
+        "name": "code",
+        "role": "leading"
+      }
+    },
+    "card.heading": {
+      "type": "box",
+      "props": {
+        "gap": "tight",
+        "grow": true
+      },
+      "children": [
+        "card.title",
+        "card.subtitle"
+      ]
+    },
+    "card.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Retry settings"
+          }
+        ],
+        "role": "title"
+      }
+    },
+    "card.subtitle": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "2 files changed"
+          }
+        ],
+        "role": "subtitle"
+      }
+    },
+    "diff": {
+      "type": "code",
+      "props": {
+        "text": "@@ -1,3 +1,3 @@\n-export const retries = 3;\n+export const retries = 5;\n export const timeout = 30;\n-export const backoff = \"linear\";\n+export const backoff = \"exponential\";",
+        "language": "diff",
+        "title": "src/config.ts"
+      }
+    },
+    "diff-2": {
+      "type": "code",
+      "props": {
+        "text": "@@ -12,3 +12,3 @@\n ## Retries\n-Requests are retried 3 times.\n+Requests are retried 5 times, backing off exponentially.\n",
+        "language": "diff",
+        "title": "README.md"
+      }
+    },
+    "card.actions": {
+      "type": "box",
+      "props": {
+        "role": "actions",
+        "direction": "row",
+        "gap": "inline",
+        "wrap": true
+      },
+      "children": [
+        "button"
+      ]
+    },
+    "button": {
+      "type": "button",
+      "props": {
+        "label": "Open the pull request",
+        "action": {
+          "type": "open",
+          "url": "happy://artifacts/a1b2c3d4e5f6?version=2"
+        },
+        "variant": "primary"
+      }
+    }
+  }
+}

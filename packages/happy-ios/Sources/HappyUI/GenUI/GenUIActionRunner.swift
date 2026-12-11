@@ -3,7 +3,7 @@ import HappyCore
 import UIKit
 
 /// What every screen showing a Gen UI runs the same way: `open` an https
-/// address in the browser, `copy`, `plugin`, the plugin's page, and
+/// address in the browser (a Happy link is the screen's own to open), `copy`, `plugin`, the plugin's page, and
 /// `billing`, the connection's Billing (or Settings, where it isn't). Only
 /// what `GenUIRuns` enabled reaches here; the model wrote these, so each is
 /// checked again before it runs.
@@ -14,6 +14,8 @@ enum GenUIActionRunner {
     static func run(_ action: GenUIAction, session: Session, from controller: UIViewController, agentId: String? = nil) -> Bool {
         switch action {
         case .open(let address):
+            // A Happy link is the screen's to open, as its own links are.
+            if GenUIMessage.happyLink(address) != nil { return false }
             guard let url = URL(string: address), url.scheme?.lowercased() == "https" else { return true }
             controller.openBrowser(url, session: session, agentID: agentId)
         case .copy(let text):
@@ -44,12 +46,14 @@ enum GenUIActionRunner {
 
     /// Opens a `cluster_secret` element's form, on the secret it names, or
     /// else the one it saved before; saved, the element is marked wherever
-    /// its version shows. `tracker`, on a server that keeps results, draws
-    /// the save at once and settles it by the answer.
-    static func openClusterSecret(_ prefill: GenUIClusterSecretPrefill, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
+    /// its card shows. `tracker`, on a server that keeps results, draws
+    /// the save at once and settles it by the answer. An inline card says
+    /// itself whether it only moves a secret (`ownerOnly`); an artifact
+    /// version's terms say it (nil).
+    static func openClusterSecret(_ prefill: GenUIClusterSecretPrefill, key: String, card: GenUICard, ownerOnly: Bool? = nil, in block: GenUIBlockView,
                                   client: AgentClient, tracker: GenUIActionTracker? = nil, from controller: UIViewController) {
         let answers = block.interaction.answers
-        let form = GenUIClusterSecretFormViewController(client: client, artifactId: artifactId, version: version, element: key, prefill: prefill,
+        let form = GenUIClusterSecretFormViewController(client: client, card: card, ownerOnly: ownerOnly, element: key, prefill: prefill,
                                                         savedId: answers.secretId(key), tracker: tracker) { saved in
             answers.save(key, secret: saved.secretId)
         }
@@ -61,7 +65,7 @@ enum GenUIActionRunner {
     /// for an active installation of the plugin, already there or made while
     /// it shows, and then submits the element once, drawn at once
     /// (`GenUIActionTracker`) and settled by the answer.
-    static func openPlugin(_ pluginId: String, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
+    static func openPlugin(_ pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView,
                            session: Session, origin: String?, from controller: UIViewController) {
         let page = PluginScreens.open(pluginId: pluginId, session: session, from: controller)
         guard block.runs?.host.submitsPlugins == true,
@@ -76,7 +80,7 @@ enum GenUIActionRunner {
             tracker.isSubmitting = true
             let title = catalog.name(of: pluginId)
             Task { @MainActor in
-                let submission = await client.pluginSubmissions.submission(artifactId: artifactId, version: version, element: key)
+                let submission = await client.pluginSubmissions.submission(card: card, element: key)
                 await tracker.begin(submission.optimistic(kind: "plugin", title: title, userId: tracker.me, plugin: pluginId))
                 tracker.end(await client.pluginSubmissions.submit(submission, via: client))
                 tracker.isSubmitting = false
@@ -84,13 +88,16 @@ enum GenUIActionRunner {
         }
     }
 
-    /// Opens a secret action's form, if it is one.
-    static func openForm(_ action: GenUIAction, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
+    /// Opens a secret action's form, if it is one. Happy Agent's `secret`
+    /// sits only in an artifact version.
+    static func openForm(_ action: GenUIAction, key: String, card: GenUICard, ownerOnly: Bool? = nil, in block: GenUIBlockView,
                          client: AgentClient, tracker: GenUIActionTracker? = nil, from controller: UIViewController) {
         switch action {
-        case .secret(let prefill): openSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, from: controller)
+        case .secret(let prefill):
+            guard case .version(let artifactId, let version) = card else { return }
+            openSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, from: controller)
         case .clusterSecret(let prefill):
-            openClusterSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, tracker: tracker, from: controller)
+            openClusterSecret(prefill, key: key, card: card, ownerOnly: ownerOnly, in: block, client: client, tracker: tracker, from: controller)
         default: break
         }
     }
@@ -131,7 +138,7 @@ final class GenUIActionTracker {
     }
 
     /// For `block`'s element `key`, when its server keeps results and its
-    /// version has an origin agent.
+    /// card has an origin agent.
     static func make(session: Session, block: GenUIBlockView, key: String, origin: String?) -> GenUIActionTracker? {
         guard block.runs?.host.actionResults == true, let origin else { return nil }
         return GenUIActionTracker(answers: block.interaction.answers, key: key, me: session.snapshot.references.me) { [weak session] in session?.warm.loaded(origin) }

@@ -2506,11 +2506,24 @@ extension ChatViewController: ChatMediaProviding, ChatFaceProviding {
 extension ChatViewController: GenUIMessageActing {
     var genUIClient: AgentClient { session.client }
 
+    func genUIMessage(form action: GenUIAction, key: String, card: GenUICard, ownerOnly: Bool, in block: GenUIBlockView) {
+        guard !previewing, case .toolCall(let agentId, _) = card, agentId == media.agentId else { return }
+        let tracker = GenUIActionTracker.make(session: session, block: block, key: key, origin: agentId)
+        GenUIActionRunner.openForm(action, key: key, card: card, ownerOnly: ownerOnly, in: block, client: session.client, tracker: tracker, from: self)
+    }
+
+    func genUIMessage(plugin pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView) {
+        guard !previewing, case .toolCall(let agentId, _) = card, agentId == media.agentId else { return }
+        GenUIActionRunner.openPlugin(pluginId, key: key, card: card, in: block, session: session, origin: agentId, from: self)
+    }
+
     func genUIMessage(run action: GenUIAction, agentId: String) {
         guard agentId == media.agentId, !previewing, GenUIMessage.enables(action) else { return }
         // Direct Gen UI opens a plugin's page where the server serves plugins; it reports nothing.
         if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
         if GenUIActionRunner.run(action, session: session, from: self, agentId: agentId) { return }
+        // A Happy link opens what it names, as one in a message does.
+        if case .open(let link) = action { return open(link: link) }
         guard case .message(let text) = action else { return }
         Haptics.play(.send)
         followsNewest = true

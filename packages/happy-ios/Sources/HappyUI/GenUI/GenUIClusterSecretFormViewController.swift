@@ -18,8 +18,11 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     typealias Text = Strings.GenUIClusterSecret
 
     private let client: AgentClient
-    private let artifactId: String
-    private let version: Int
+    /// The card the element sits in: an artifact version, or an inline card a tool call showed.
+    private let card: GenUICard
+    /// Whether the card asks only to move the secret, where it says so itself
+    /// (an inline card's call); nil reads an artifact version's terms.
+    private let ownerOnly: Bool?
     private let element: String
     private let prefill: GenUIClusterSecretPrefill
     /// The secret this element saved before, which it opens on.
@@ -39,12 +42,12 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     /// Why the form couldn't open, in the server's words where it gave some.
     private var unopened: String?
 
-    init(client: AgentClient, artifactId: String, version: Int, element: String, prefill: GenUIClusterSecretPrefill, savedId: String?,
+    init(client: AgentClient, card: GenUICard, ownerOnly: Bool? = nil, element: String, prefill: GenUIClusterSecretPrefill, savedId: String?,
          tracker: GenUIActionTracker? = nil, onSaved: @escaping (GenUIClusterSecretSaved) -> Void) {
         self.tracker = tracker
         self.client = client
-        self.artifactId = artifactId
-        self.version = version
+        self.card = card
+        self.ownerOnly = ownerOnly
         self.element = element
         self.prefill = prefill
         self.savedId = savedId
@@ -61,7 +64,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         navigationItem.leftBarButtonItem?.accessibilityIdentifier = "genui-secret-cancel"
         showSave()
         isLoading = true
-        loading = Task { [weak self, client, prefill, savedId, artifactId, version] in
+        loading = Task { [weak self, client, prefill, savedId, card, ownerOnly] in
             // A new one needs whose it may be; the stored secret the action
             // names, or the one this element made, is read to change it.
             guard let id = prefill.id ?? savedId else {
@@ -73,10 +76,14 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
             }
             do {
                 let stored = try await client.clusterSecret(id)
-                // A card that asks only for a new owner says so in its version's terms; unread, it is the ordinary change.
+                // A card that asks only for a new owner says so in its call, or its version's terms; unread, it is the ordinary change.
                 var moving = false
                 if prefill.id != nil, prefill.owner != nil {
-                    moving = (try? await client.clusterSecretOwnerOnly(artifactId: artifactId, version: version)) ?? false
+                    if let ownerOnly {
+                        moving = ownerOnly
+                    } else if case .version(let artifactId, let version) = card {
+                        moving = (try? await client.clusterSecretOwnerOnly(artifactId: artifactId, version: version)) ?? false
+                    }
                 }
                 guard !Task.isCancelled, let self else { return }
                 if let stored, stored.type == prefill.kind.rawValue {
@@ -534,14 +541,14 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         let body = draft.body()
         let tracker = tracker
         let optimistic = messageId.map {
-            GenUIActionResult(artifactId: artifactId, version: version, element: element, kind: "cluster_secret", title: draft.name, userId: tracker?.me,
+            GenUIActionResult(card: card, element: element, kind: "cluster_secret", title: draft.name, userId: tracker?.me,
                               at: Date().timeIntervalSince1970 * 1000, messageId: $0,
                               outcome: .success(plugin: nil, secret: (prefill.id ?? savedId).map(GenUIActionResult.Outcome.Secret.init)))
         }
-        Task { @MainActor [weak self, client, artifactId, version, element] in
+        Task { @MainActor [weak self, client, card, element] in
             if let optimistic { await tracker?.begin(optimistic) }
             do {
-                let done = try await client.saveClusterSecretAction(artifactId: artifactId, version: version, element: element, id: id, secret: body, messageId: messageId)
+                let done = try await client.saveClusterSecretAction(card: card, element: element, id: id, secret: body, messageId: messageId)
                 tracker?.end(.stored(done.action))
                 self?.finish(done)
             } catch {
