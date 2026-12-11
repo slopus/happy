@@ -34,6 +34,7 @@ import { getProjectCatalogWidth, projectPanelGap } from './projectWorkspaceLayou
 import { ProjectWorkspaceWidthProvider, useProjectWorkspaceWidth } from './ProjectWorkspaceWidth';
 import { ProjectCatalogResizeHandle } from './ProjectCatalogResizeHandle';
 import { ProjectOverviewWorkspace } from './ProjectOverviewWorkspace';
+import { ProjectTreeWorkspace } from './ProjectTreeWorkspace';
 import { getProjectCanvasFramePath } from './ProjectCanvas';
 import { ProjectConversationNavigationProvider } from './ProjectConversationNavigation';
 import { ProjectDetailsPanel } from './ProjectDetailsPanel';
@@ -183,12 +184,14 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     const scrollPosition = React.useRef(catalogStates.get(scope)?.scroll ?? 0);
     const [scopeRefresh, setScopeRefresh] = React.useState(0);
     const [machineMenuOpen, setMachineMenuOpen] = React.useState(false);
+    const [libraryModalOpen, setLibraryModalOpen] = React.useState(false);
     const [busy, setBusy] = React.useState(false);
     const [actionError, setActionError] = React.useState<string | null>(null);
     const [reviewOpen, setReviewOpen] = React.useState(false);
     React.useEffect(() => { setReviewOpen(false); }, [scope]);
-    const [deliveryTasks, setDeliveryTasks] = React.useState<GoalTask[] | null>(null);
-    React.useEffect(() => { setDeliveryTasks(null); }, [scope]);
+    const [deliveryTarget, setDeliveryTarget] = React.useState<{ featurePath: string; tasks: GoalTask[] } | null>(null);
+    React.useEffect(() => { setDeliveryTarget(null); }, [scope]);
+    const setDeliveryTasks = (tasks: GoalTask[] | null) => setDeliveryTarget(tasks && feature ? { featurePath: feature.featurePath, tasks } : null);
     const [agent, setAgent] = React.useState<'codex' | 'claude'>(() => useNewSessionDraft.getState().agentType === 'claude' ? 'claude' : 'codex');
     const alive = React.useRef(true);
     const focused = React.useRef(true);
@@ -227,6 +230,9 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     const canvasSupported = Platform.OS === 'web' && !!project && !params.task && !readOnly && !!getProjectCanvasFramePath();
     const canvasAvailable = canvasSupported && supportsProjectCanvas(selectedMachine);
     const canvasOpen = canvasSupported && canvasScope === scope;
+    React.useEffect(() => {
+        if (canvasOpen || mobile) setLibraryModalOpen(false);
+    }, [canvasOpen, mobile]);
     const closeCanvas = () => setCanvasScope(undefined);
     const openCanvas = () => setCanvasScope(scope);
     const photo = desktop && skin !== 'default';
@@ -266,19 +272,20 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     const selectTaskCard = (id: string) => { if (mobile) go({ task: id }); else void selectDesktopTask(id); };
     const chooseProject = (project: GoalProject) => go({ project: project.projectPath, feature: project.features.length ? undefined : project.direct?.featurePath, task: undefined });
     const chooseFeature = (feature: GoalBoardCatalogEntry) => go({ feature: feature.featurePath, task: undefined });
-    const organize = async () => {
+    const organize = async (createNewProject = false) => {
         if (busy || !machineId || readOnly) return;
         const owner = accountKey();
         const requestedScope = scope;
+        const targetScopePath = createNewProject ? undefined : (params.feature ?? params.project);
         setBusy(true); setActionError(null);
         try {
-            const result = await machineStartGoalAuthor(machineId, { scopePath: params.feature ?? params.project, requestId: requestId(), agent });
+            const result = await machineStartGoalAuthor(machineId, { scopePath: targetScopePath, requestId: requestId(), agent });
             if (!alive.current || !focused.current || accountKey() !== owner || scopeRef.current !== requestedScope) return;
             if (result.type !== 'success') throw new Error(result.type === 'error' ? result.errorMessage : 'Archive is unavailable');
             await ensureSessionHydratedWithRetry(result.sessionId);
             if (!alive.current || !focused.current || accountKey() !== owner || scopeRef.current !== requestedScope) return;
             storage.getState().updateSessionDraft(result.sessionId,
-                `请使用 goal-first-ops 和 goal-first，帮我整理${params.feature ? '当前子项目的任务' : params.project ? '当前项目及子项目' : '一个新的项目'}。先通过对话对齐目标、最终交付与验收标准，给出只读草案让我确认，再更新档案。任务相互独立，不添加自动依赖执行。\n\n${params.feature ?? params.project ?? '从已安装的 Goal First 项目资料库开始。'}\n\n我的想法：`);
+                `请使用 goal-first-ops 和 goal-first，帮我整理${!createNewProject && params.feature ? '当前子项目的任务' : !createNewProject && params.project ? '当前项目及子项目' : '一个新的项目'}。先通过对话对齐目标、最终交付与验收标准，给出只读草案让我确认，再更新档案。任务相互独立，不添加自动依赖执行。\n\n${targetScopePath ?? '从已安装的 Goal First 项目资料库开始。'}\n\n我的想法：`);
             navigate({ author: result.sessionId, conversation: undefined, task: undefined });
         } catch (error) { if (alive.current) setActionError(error instanceof Error ? error.message : String(error)); }
         finally { if (alive.current) setBusy(false); }
@@ -389,7 +396,10 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             </View> : <View style={styles.line}>
                 <Button variant="toolbar" label={`${t('projectGoals.allProjects')} · ${t('common.back')}`} tooltip={`${t('projectGoals.allProjects')} · ${t('common.back')}`} disabled={!navigation.canBack} onPress={() => { navigationEpoch.current++; navigation.back(); }} testID="project-navigation-back"><Ionicons name="arrow-back" size={18} color={theme.colors.textSecondary} /></Button>
                 <Button variant="toolbar" label={`${t('projectGoals.allProjects')} · ${t('desktopWorkspace.forward')}`} tooltip={`${t('projectGoals.allProjects')} · ${t('desktopWorkspace.forward')}`} disabled={!navigation.canForward} onPress={() => { navigationEpoch.current++; navigation.forward(); }} testID="project-navigation-forward"><Ionicons name="arrow-forward" size={18} color={theme.colors.textSecondary} /></Button>
-                <Button variant="toolbar" label={t('projectGoals.backProjects')} onPress={() => go({ project: undefined, feature: undefined, task: undefined })}>
+                <Button variant="toolbar" label={t('projectGoals.backProjects')} testID="project-header-all-projects" onPress={() => {
+                    if (scopeDesktop && !canvasOpen) setLibraryModalOpen(true);
+                    else go({ project: undefined, feature: undefined, task: undefined });
+                }}>
                     <Ionicons name="folder-open-outline" size={17} color={theme.colors.textSecondary} /><Text style={styles.body}>{t('projectGoals.allProjects')}</Text>
                 </Button>
                 {project && <><Ionicons name="chevron-forward" size={13} color={theme.colors.textSecondary} /><Button variant="toolbar" label={project.title} onPress={() => chooseProject(project)}><Text numberOfLines={1} style={styles.body}>{project.title}</Text></Button></>}
@@ -436,7 +446,28 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         </RNModal>}
         {mobile && (data.stale || data.offline) && <Text accessibilityLiveRegion="polite" style={[styles.meta, { paddingHorizontal: 16 }]}>{t(data.offline ? 'projectGoals.offlineArchive' : 'projectGoals.refreshing')}</Text>}
         {(data.error || actionError || cardAction.error) && <View style={styles.errorBar} accessibilityRole="alert"><Text style={styles.error}>{data.error || actionError || cardAction.error}</Text></View>}
-        {!machineId && data.status === 'offline' ? <Empty text={t('projectGoals.noMachine')} /> : !scopeDesktop && !canvasOpen && params.author ? <View style={[styles.author, { backgroundColor: photo && !reduced ? 'transparent' : surface }]}><Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.authoringHint')}</Text><SessionView key={params.author} id={params.author} embedded fullWidth /></View>
+        {!machineId && data.status === 'offline' ? <Empty text={t('projectGoals.noMachine')} /> : scopeDesktop && !canvasOpen ? <ProjectTreeWorkspace
+            machineId={machineId}
+            projects={data.projects}
+            selectedProjectPath={project?.projectPath ?? params.project}
+            selectedFeaturePath={params.feature ?? project?.direct?.featurePath}
+            selectedTaskId={params.task}
+            selectedConversationId={params.conversation}
+            authorSessionId={params.author}
+            selectedBoard={data.board}
+            agent={agent}
+            offline={data.offline}
+            loading={!data.contentLoaded && (data.status === 'loading' || data.status === 'connecting')}
+            readOnly={readOnly}
+            surface={surface}
+            revision={JSON.stringify([feature?.revision, (selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
+            libraryOpen={libraryModalOpen}
+            onLibraryOpenChange={setLibraryModalOpen}
+            onNavigate={go}
+            onRefresh={data.refresh}
+            onEditDelivery={(featurePath, tasks) => setDeliveryTarget({ featurePath, tasks })}
+            onCreateNewProject={() => { void organize(true); }}
+        /> : !scopeDesktop && !canvasOpen && params.author ? <View style={[styles.author, { backgroundColor: photo && !reduced ? 'transparent' : surface }]}><Text style={[styles.meta, { padding: 12 }]}>{t('projectGoals.authoringHint')}</Text><SessionView key={params.author} id={params.author} embedded fullWidth /></View>
             : task && feature ? <TaskWorkspace key={JSON.stringify([machineId, feature.featurePath, task.id])} machineId={machineId} featurePath={feature.featurePath} task={task}
                 mobileMenuOpen={taskMenuOpen} closeMobileMenu={() => setTaskMenuOpen(false)} openProjectMenu={() => setMoreOpen(true)} editDelivery={setDeliveryTasks} openCardConversation={openCardConversation} featureTitle={feature.title} githubUrl={project?.githubUrl} catalogScrollPosition={scrollPosition} onCatalogScroll={offset => { scrollPosition.current = offset; catalogStates.set(scope, { query, status: statusFilter, scroll: offset }); }} query={query} setQuery={setQuery} statusFilter={statusFilter} setStatusFilter={setStatusFilter}
                 deselectTask={() => go({ task: undefined, view: 'files' })} openGlobalConversation={() => { void openGlobalConversation(); }} globalBusy={busy} allTasks={tasks} conversationId={params.conversation} agent={agent} offline={data.offline}
@@ -456,7 +487,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             </ScrollView></ScopeCatalog>}
         {savedFile && <ProjectSavedFile key={savedFile.projectPath} machineId={machineId} item={savedFile} onClose={() => setSavedFile(null)} />}
         {reviewOpen && <ProjectRetrospective key={scope} machineId={machineId} featurePaths={feature ? [feature.featurePath] : [...new Set([...(project?.features.map(item => item.featurePath) ?? []), ...(project?.direct ? [project.direct.featurePath] : [])])]} disabled={readOnly || data.offline || busy} onClose={() => setReviewOpen(false)} onStart={startRetrospective} onSaved={data.refresh} onOpenTask={item => { setReviewOpen(false); go({ feature: item.featurePath, task: item.task.id }); }} />}
-        {feature && !!deliveryTasks?.length && <ProjectDeliveryEditor key={JSON.stringify([accountKey(), machineId, feature.featurePath])} machineId={machineId} featurePath={feature.featurePath} tasks={deliveryTasks} onClose={() => setDeliveryTasks(null)} onSaved={data.refresh} onDiscuss={target => { setDeliveryTasks(null); if (mobile) void cardAction.continueTask(target); else void openCardConversation(target); }} />}
+        {deliveryTarget && !!deliveryTarget.tasks.length && <ProjectDeliveryEditor key={JSON.stringify([accountKey(), machineId, deliveryTarget.featurePath])} machineId={machineId} featurePath={deliveryTarget.featurePath} tasks={deliveryTarget.tasks} onClose={() => setDeliveryTarget(null)} onSaved={data.refresh} onDiscuss={target => { setDeliveryTarget(null); if (mobile) void cardAction.continueTask(target); else void openCardConversation(target); }} />}
     </View></ProjectSurfaces.Provider></ProjectWorkspaceWidthProvider></ProjectSessionMonitor></ProjectConversationNavigationProvider>;
 }
 
