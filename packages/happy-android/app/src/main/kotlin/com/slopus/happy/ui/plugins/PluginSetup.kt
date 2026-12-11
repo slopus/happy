@@ -133,13 +133,12 @@ fun PluginSetupScreen(
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
     val store = plugin?.store
     val methods = plugin?.authMethods.orEmpty()
-    var picked by rememberSaveable(installationId) {
-        mutableStateOf(
-            installation?.authMethod?.takeIf { id -> methods.any { it.id == id } }
-                ?: store?.methods?.firstOrNull { it.recommended }?.id?.takeIf { id -> methods.any { it.id == id } }
-                ?: methods.firstOrNull()?.id,
-        )
-    }
+    // Only the person's own pick is kept: the default is read again each time, since the page opens before its plugins are read.
+    var chosen by rememberSaveable(installationId) { mutableStateOf<String?>(null) }
+    val picked = chosen?.takeIf { id -> methods.any { it.id == id } }
+        ?: installation?.authMethod?.takeIf { id -> methods.any { it.id == id } }
+        ?: store?.methods?.firstOrNull { it.recommended }?.id?.takeIf { id -> methods.any { it.id == id } }
+        ?: methods.firstOrNull()?.id
     val method = methods.firstOrNull { it.id == picked }
     val values = remember(installationId) { mutableStateMapOf<String, String>() }
     val switches = remember(installationId) { mutableStateMapOf<String, Boolean>() }
@@ -202,7 +201,7 @@ fun PluginSetupScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         methods.forEach { each ->
                             val about = store?.method(each.id)
-                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == picked) { picked = each.id }
+                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == picked) { chosen = each.id }
                         }
                     }
                 }
