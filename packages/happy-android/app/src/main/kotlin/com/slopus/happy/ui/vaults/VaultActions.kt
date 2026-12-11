@@ -199,24 +199,41 @@ class VaultActions internal constructor(
         else -> resources.problemText(Conversation.describe(e))
     }
 
+    /**
+     * [entry] (a file's [version]) read whole to the phone, under the media
+     * directory the file provider shares, its progress in the transfer
+     * alert: a folder or an artifact as a zip. For the bar's actions
+     * ([com.slopus.happy.ui.conversation.MediaExportButton]) and Share.
+     */
+    suspend fun stage(entry: VaultItem, version: Int? = null): File {
+        val name = VaultDownloads.name(entry)
+        // Its alert's Cancel stops the read it is part of.
+        transfer = Transfer(name, 0, sizeOf(entry, version), kotlinx.coroutines.currentCoroutineContext()[Job])
+        try {
+            return withContext(Dispatchers.IO) {
+                val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), "vault-${entry.id}-${version ?: entry.latestVersion ?: 0}")
+                directory.mkdirs()
+                val target = File(directory, MediaFiles.safeName(name, VaultDownloads.mediaType(entry)))
+                val partial = File(directory, target.name + ".part")
+                partial.outputStream().use { out ->
+                    VaultDownloads.write(routes, entry, version ?: entry.latestVersion, sizeOf(entry, version), out) { sent, total ->
+                        transfer = Transfer(name, sent, total, transfer?.job)
+                    }
+                }
+                if (!partial.renameTo(target)) throw java.io.IOException("Couldn't keep the file")
+                target
+            }
+        } finally {
+            transfer = null
+        }
+    }
+
     /** Shares [entry] (a file's [version]) through the share sheet: read to the phone first, a folder or an artifact as a zip. */
     fun share(entry: VaultItem, version: Int? = null) {
         val name = VaultDownloads.name(entry)
         val job = scope.launch {
             try {
-                val file = withContext(Dispatchers.IO) {
-                    val directory = File(File(context.cacheDir, MediaFiles.DIRECTORY), "vault-${entry.id}-${version ?: entry.latestVersion ?: 0}")
-                    directory.mkdirs()
-                    val target = File(directory, MediaFiles.safeName(name, VaultDownloads.mediaType(entry)))
-                    val partial = File(directory, target.name + ".part")
-                    partial.outputStream().use { out ->
-                        VaultDownloads.write(routes, entry, version ?: entry.latestVersion, sizeOf(entry, version), out) { sent, total ->
-                            transfer = Transfer(name, sent, total, transfer?.job)
-                        }
-                    }
-                    if (!partial.renameTo(target)) throw java.io.IOException("Couldn't keep the file")
-                    target
-                }
+                val file = stage(entry, version)
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.conversation.media", file)
                 transfer = null
                 context.startActivity(Intent.createChooser(vaultShare(uri, entry), entry.shownName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

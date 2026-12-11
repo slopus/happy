@@ -39,7 +39,10 @@ public enum LinkedFiles {
         if let kind = FileViewer.mediaKind(path), let bytes = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) {
             return .media(kind, bytes)
         }
-        return .file(FileViewer.decode(base64: base64))
+        var content = FileViewer.decode(base64: base64)
+        // A binary file keeps its bytes, so it can still be shared and saved.
+        if content.isBinary { content.bytes = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) }
+        return .file(content)
     }
 }
 

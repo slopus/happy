@@ -9,4 +9,7 @@
     <string name="media_export_copied">圖片已拷貝</string>
     <string name="media_export_failed">無法儲存，請再試一次。</string>
     <string name="media_export_denied">請允許存取儲存空間以儲存檔案。</string>
+    <string name="media_export_copy_text">拷貝文字</string>
+    <string name="media_export_copied_text">文字已拷貝</string>
+    <string name="media_export_actions">分享和儲存</string>
 </resources>

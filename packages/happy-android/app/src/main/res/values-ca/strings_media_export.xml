@@ -9,4 +9,7 @@
     <string name="media_export_copied">Imatge copiada</string>
     <string name="media_export_failed">No s’ha pogut desar. Torna-ho a provar.</string>
     <string name="media_export_denied">Permet l’accés a l’emmagatzematge per desar fitxers.</string>
+    <string name="media_export_copy_text">Copia el text</string>
+    <string name="media_export_copied_text">Text copiat</string>
+    <string name="media_export_actions">Comparteix i desa</string>
 </resources>

@@ -308,6 +308,8 @@ fun FileScreen(
     column: Int? = null,
     /** desktop d122790d: the file saved to the phone, from the bar; null where there is nothing to save yet. */
     save: FileSave? = null,
+    /** The file's actions from the bar ([MediaExportButton]: Share, Save, Copy), in place of [save]; null where there is nothing to offer yet. */
+    export: com.slopus.happy.ui.conversation.FileExport? = null,
     /** A failed read offers Retry, and says why without an alert. */
     onRetry: (() -> Unit)? = null,
     /** The bar's title; "File viewer" when not given. */
@@ -318,7 +320,7 @@ fun FileScreen(
     val colors = HappyTheme.colors
     val fileName = filePath.substringAfterLast('/').ifEmpty { filePath }
     var alertShown by remember(load) { mutableStateOf(load is FileLoad.Failed && onRetry == null) }
-    Screen(header = { StackHeader(title ?: stringResource(R.string.common_file_viewer), onBack) { save?.let { FileSaveButton(it) }; actions() } }) {
+    Screen(header = { StackHeader(title ?: stringResource(R.string.common_file_viewer), onBack) { if (export != null) com.slopus.happy.ui.conversation.MediaExportButton(export) else save?.let { FileSaveButton(it) }; actions() } }) {
         when (load) {
             FileLoad.Loading -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(Modifier.size(20.dp).testTag(FileTags.SPINNER), color = colors.textSecondary, strokeWidth = 2.dp)

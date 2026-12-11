@@ -9,4 +9,7 @@
     <string name="media_export_copied">Изображение скопировано</string>
     <string name="media_export_failed">Не удалось сохранить. Попробуйте ещё раз.</string>
     <string name="media_export_denied">Разрешите доступ к хранилищу, чтобы сохранять файлы.</string>
+    <string name="media_export_copy_text">Копировать текст</string>
+    <string name="media_export_copied_text">Текст скопирован</string>
+    <string name="media_export_actions">Поделиться и сохранить</string>
 </resources>

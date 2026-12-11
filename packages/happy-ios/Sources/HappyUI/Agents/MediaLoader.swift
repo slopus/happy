@@ -316,8 +316,8 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     }
 
     func exportOffered(_ key: String) -> [MediaExportAction]? {
-        if let file = local[key] { return MediaExportAction.offered(mimeType: file.mimeType) }
-        if let media = tools[key] { return MediaExportAction.offered(mimeType: media.item.mimeType, video: media.isVideo) }
+        if let file = local[key] { return MediaExportAction.offered(mimeType: file.mimeType, name: file.name) }
+        if let media = tools[key] { return MediaExportAction.offered(mimeType: media.item.mimeType, video: media.isVideo, name: media.item.name) }
         return sent[key] == nil ? nil : MediaExportAction.offered(mimeType: "image/*")
     }
 

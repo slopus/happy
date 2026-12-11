@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,6 +114,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object ConversationRowTags {
+    const val MEDIA_FILE_ACTIONS = "conversationRow.mediaFileActions"
     /** Every row's outermost box, as tall as it is drawn. */
     const val ROW = "conversation.row"
     const val REASONING = "conversation.reasoning"
@@ -207,7 +209,12 @@ class ConversationRowActions(
 )
 
 /** A held tile's menu ([MediaExportMenu]): what does the actions, and how the file behind a viewer key is staged. */
-class MediaExports(val exporter: MediaExporter, val stage: suspend (key: String) -> java.io.File?)
+class MediaExports(
+    val exporter: MediaExporter,
+    val stage: suspend (key: String) -> java.io.File?,
+    /** A file card's whole file, which the viewer doesn't page through. */
+    val stageFile: suspend (MediaRef) -> java.io.File? = { null },
+)
 
 /** Whether a tile's [TileExportMenu] is open. */
 @androidx.compose.runtime.Stable
@@ -683,6 +690,9 @@ private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions, bare: 
     if (kept != null) LaunchedEffect(ref.key) { kept.shown(ref) }
     val phase = kept?.phase(ref)
     val suppliedDetail = actions.fileDetail(ref)
+    val exports = actions.exports
+    val menu = remember { TileMenu() }
+    val colors = HappyTheme.colors
     InfoCard(
         icon = Ionicon.DocumentTextOutline,
         title = ref.item.name,
@@ -699,6 +709,20 @@ private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions, bare: 
         vertical = 0.dp,
         chip = kept?.let { { FileStatusChip(ref.key, phase, Ionicon.DocumentTextOutline, onTap = { it.toggle(ref) }) } },
         bare = bare,
+        onLongClick = exports?.let { { menu.open = true } },
+        trailing = exports?.let { found ->
+            {
+                // The card's own actions button, as a file's bar has it; a hold opens the same menu.
+                Box {
+                    androidx.compose.material3.IconButton(onClick = { menu.open = true }, modifier = Modifier.size(36.dp).testTag(ConversationRowTags.MEDIA_FILE_ACTIONS)) {
+                        Icon(Ionicon.ShareOutline, ConversationRowSpec.icon, colors.textSecondary, contentDescription = stringResource(R.string.media_export_actions))
+                    }
+                    MediaExportMenu(menu.open, { menu.open = false }, com.slopus.happy.conversation.MediaExportAction.offered(ref.item.mimeType, name = ref.item.name), found.exporter, ref.key) {
+                        found.stageFile(ref)
+                    }
+                }
+            }
+        },
     )
 }
 
@@ -869,14 +893,23 @@ private fun InfoCard(
     chip: (@Composable () -> Unit)? = null,
     /** A row inside a person's bubble ([PeerSpec]): no card of its own, [PeerSpec.cardWidth] at most, 8 above and below. */
     bare: Boolean = false,
+    /** A hold: the file's actions ([MediaExportMenu]). */
+    onLongClick: (() -> Unit)? = null,
+    /** At the end in the chevron's place: the file's actions button. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
+    val press = when {
+        onLongClick != null -> Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick ?: {})
+        onClick != null -> Modifier.clickable(role = Role.Button, onClick = onClick)
+        else -> Modifier
+    }
     Row(
         modifier = if (bare) {
             modifier
                 .widthIn(max = PeerSpec.cardWidth)
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .then(press)
                 .padding(vertical = PeerSpec.cardVertical)
         } else {
             modifier
@@ -884,7 +917,7 @@ private fun InfoCard(
                 .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = vertical)
                 .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
                 .background(colors.surfaceHigh)
-                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .then(press)
                 .padding(ConversationRowSpec.cardPadding)
         },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -895,7 +928,7 @@ private fun InfoCard(
             Text(title, style = ConversationRowSpec.label, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, style = ConversationRowSpec.notice, color = colors.textSecondary)
         }
-        if (onClick != null) Icon(Ionicon.ChevronForward, ConversationRowSpec.icon, colors.textSecondary)
+        if (trailing != null) trailing() else if (onClick != null) Icon(Ionicon.ChevronForward, ConversationRowSpec.icon, colors.textSecondary)
     }
 }
 

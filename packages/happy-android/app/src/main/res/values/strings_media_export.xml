@@ -10,4 +10,7 @@
     <string name="media_export_copied">Image copied</string>
     <string name="media_export_failed">Couldn’t save it. Try again.</string>
     <string name="media_export_denied">Allow storage access to save files.</string>
+    <string name="media_export_copy_text">Copy Text</string>
+    <string name="media_export_copied_text">Text copied</string>
+    <string name="media_export_actions">Share and save</string>
 </resources>

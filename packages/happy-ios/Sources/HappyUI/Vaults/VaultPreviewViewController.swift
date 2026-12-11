@@ -119,13 +119,14 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
 
     private func setUpBar() {
         guard !gone else { return }
-        let share = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), primaryAction: nil)
-        share.primaryAction = UIAction { [weak self, weak share] _ in
-            guard let self else { return }
-            actions.share(entry, version: pinnedVersion, from: share)
+        // Share, Save and Copy, as every file's bar has them; an app goes as its `.artifact` bundle.
+        let share = MediaExport.barItem(host: self, identifier: "vault-preview-share", offered: { [weak self] in
+            guard let self else { return nil }
+            return MediaExportAction.offered(mimeType: entry.kind == .file ? entry.mediaType : "application/zip", name: entry.name)
+        }) { [weak self] in
+            guard let self else { return nil }
+            return await actions.file(entry, version: pinnedVersion)
         }
-        share.accessibilityLabel = Strings.Vaults.share
-        share.accessibilityIdentifier = "vault-preview-share"
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: menuItems()))
         more.accessibilityLabel = Strings.Vaults.more
         more.accessibilityIdentifier = "vault-preview-more"

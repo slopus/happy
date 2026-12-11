@@ -2495,15 +2495,20 @@ pages across and is dragged away up or down. A recording plays in its page
 (`VideoPage`). The position reads "N of M" for TalkBack only, as iOS has it
 for VoiceOver (`message.mediaPosition` in happy-app's catalogs).
 
-A picture, recording or file can be had as a file (`MediaExporter`, iOS's
-`MediaExport`; `MediaExportAction.offered` decides what each type offers):
-the viewer's Share button is a menu, and a held tile in a conversation or a
-channel opens the same one, anchored on it. Share… is the share sheet; Save
-to Gallery and Save to Downloads copy into shared storage under a Happy
-folder through MediaStore (before Android 10 the storage permission, asked
-on the first save, `WRITE_EXTERNAL_STORAGE` up to SDK 28); Copy Image puts a
-content URI of the file provider on the clipboard. Every one reads the whole
-file first through the source's `shareable` (the computer's media and
+Every file can be had as a file, from one action set on both platforms
+(`MediaExportAction.offered`, iOS's the same, in the same order: Share…,
+Save to Gallery, Save to Downloads, Copy Image for a picture, Copy Text for
+a text file by type or name). It is reached from one control,
+`MediaExportButton` (the share glyph, "Share and save"): the viewer's top
+left, `FileScreen`'s bar (a computer's file, a presented file shown in the
+app), a vault file's bar, and an artifact's bar for a document or a file
+the phone can't show; a file card in a chat or a channel has it at its end,
+and a hold on a card or a tile opens the same menu. Save to Gallery and Save
+to Downloads copy into shared storage under a Happy folder through
+MediaStore (before Android 10 the storage permission, asked on the first
+save, `WRITE_EXTERNAL_STORAGE` up to SDK 28); Copy Image puts a content URI
+of the file provider on the clipboard, Copy Text the words. Every one reads
+the whole file first (`FileExport.stage`: the computer's media and
 attachment routes, a channel's file, an artifact's or vault's file, a
 computer's file), never a preview.
 

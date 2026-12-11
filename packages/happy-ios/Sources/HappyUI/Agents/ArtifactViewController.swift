@@ -304,6 +304,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
             return (text, ArtifactMarkdown.pictures(text))
         }.value
         documentPath = file.path
+        offerExport(file, media: media)
         let files = Dictionary(version.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         for raw in prepared.1 where pictures[raw] == nil {
             let label = Strings.picture
@@ -331,6 +332,16 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         await firstOf(sizes, within: Self.sizeWait)
         try Task.checkCancellation()
         await plan()
+    }
+
+    /// The shown file's Share, Save and Copy in the bar, beside its link,
+    /// as every file's bar has them.
+    private func offerExport(_ file: AgentWire.ArtifactVersion.File, media: ArtifactMedia) {
+        let key = ArtifactMedia.key(file.path)
+        let export = MediaExport.barItem(host: self, identifier: "artifact-export", offered: {
+            MediaExportAction.offered(mimeType: file.mimeType, name: file.path)
+        }) { await media.shareable(key) }
+        navigationItem.rightBarButtonItems = [export] + (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "artifact-export" }
     }
 
     /// Waits for `task`, no longer than `limit`.

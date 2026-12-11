@@ -9,4 +9,7 @@
     <string name="media_export_copied">Skopiowano obraz</string>
     <string name="media_export_failed">Nie udało się zapisać. Spróbuj ponownie.</string>
     <string name="media_export_denied">Zezwól na dostęp do pamięci, aby zapisywać pliki.</string>
+    <string name="media_export_copy_text">Kopiuj tekst</string>
+    <string name="media_export_copied_text">Skopiowano tekst</string>
+    <string name="media_export_actions">Udostępnij i zapisz</string>
 </resources>

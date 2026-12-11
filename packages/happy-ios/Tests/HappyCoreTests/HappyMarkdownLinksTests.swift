@@ -250,6 +250,7 @@ final class HappyMarkdownLinksTests: XCTestCase {
         XCTAssertEqual(LinkedFiles.read(bytes.base64EncodedString(), path: "shots/one.png"), .media(.image, bytes))
         XCTAssertEqual(LinkedFiles.read(bytes.base64EncodedString(), path: "clip.mov"), .media(.video, bytes))
         XCTAssertEqual(LinkedFiles.read(Data("hi\n".utf8).base64EncodedString(), path: "notes.txt"), .file(FileViewer.Content(content: "hi\n", isBinary: false)))
-        XCTAssertEqual(LinkedFiles.read(bytes.base64EncodedString(), path: "blob.bin"), .file(FileViewer.Content(content: "", isBinary: true)))
+        // A binary file keeps its bytes, for its Share and Save.
+        XCTAssertEqual(LinkedFiles.read(bytes.base64EncodedString(), path: "blob.bin"), .file(FileViewer.Content(content: "", isBinary: true, bytes: bytes)))
     }
 }

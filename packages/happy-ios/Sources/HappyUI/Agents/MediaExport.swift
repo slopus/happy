@@ -21,6 +21,7 @@ enum MediaExport {
         case .saveToPhotos: Strings.MediaExport.saveToPhotos
         case .saveToFiles: Strings.MediaExport.saveToFiles
         case .copyImage: Strings.MediaExport.copyImage
+        case .copyText: Strings.MediaExport.copyText
         }
     }
 
@@ -29,8 +30,32 @@ enum MediaExport {
         case .share: .icon(.ionicons("share-outline"), size: 22)
         case .saveToPhotos: .icon(.ionicons("image-outline"), size: 22)
         case .saveToFiles: .icon(.ionicons("folder-outline"), size: 22)
-        case .copyImage: .icon(.ionicons("copy-outline"), size: 22)
+        case .copyImage, .copyText: .icon(.ionicons("copy-outline"), size: 22)
         }
+    }
+
+    /// The share glyph a header or top bar carries, the one place a file's
+    /// actions are reached from on every screen: its menu is worked out as
+    /// it opens (`offered` may change while the screen shows), and each
+    /// item reads the file with `file` first.
+    static func barItem(
+        host: UIViewController,
+        identifier: String,
+        offered: @escaping @MainActor () -> [MediaExportAction]?,
+        file: @escaping @MainActor () async -> URL?
+    ) -> UIBarButtonItem {
+        let item = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: nil)
+        item.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak host] done in
+            guard let host, let offered = offered() else { return done([]) }
+            // An iPad's sheets point at the bar's trailing end, where the glyph is.
+            let bar: UIView
+            if let navigationBar = host.navigationController?.navigationBar { bar = navigationBar } else { bar = host.view }
+            let rect = CGRect(x: bar.bounds.maxX - 44, y: 0, width: 44, height: bar.bounds.height)
+            done(actions(offered, host: host, source: bar, rect: rect, file: file))
+        }])
+        item.accessibilityLabel = Strings.MediaExport.actions
+        item.accessibilityIdentifier = identifier
+        return item
     }
 
     /// A menu's items for `offered`: each reads the file with `file`, then
@@ -99,6 +124,9 @@ enum MediaExport {
             await saveToPhotos(url, host: host)
         case .copyImage:
             if await copyImage(url) { done(Strings.MediaExport.copied) } else { failed(Strings.MediaExport.copyFailed, from: host) }
+        case .copyText:
+            let words = await Task.detached(priority: .userInitiated) { try? String(contentsOf: url, encoding: .utf8) }.value
+            if let words { UIPasteboard.general.string = words; done(Strings.MediaExport.copiedText) } else { failed(Strings.MediaExport.copyFailed, from: host) }
         }
     }
 

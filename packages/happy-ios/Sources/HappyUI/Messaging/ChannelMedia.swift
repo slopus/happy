@@ -144,7 +144,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     }
 
     func exportOffered(_ key: String) -> [MediaExportAction]? {
-        if let file = file(key) { return MediaExportAction.offered(mimeType: file.mime, video: file.kind == .video) }
+        if let file = file(key) { return MediaExportAction.offered(mimeType: file.mime, video: file.kind == .video, name: file.name) }
         return sentFile(key) == nil ? nil : MediaExportAction.offered(mimeType: isVideo(key) ? nil : "image/*", video: isVideo(key))
     }
 

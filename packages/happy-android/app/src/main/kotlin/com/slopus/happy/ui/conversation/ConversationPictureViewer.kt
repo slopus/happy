@@ -95,7 +95,6 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.ui.components.PageDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.slopus.happy.conversation.MediaExportAction
 import androidx.core.view.WindowCompat
 import com.slopus.happy.R
 import com.slopus.happy.conversation.ConversationViewing
@@ -716,39 +715,25 @@ private fun PicturePage(
 }
 
 /**
- * Share, top left: a menu of what the item in view offers as a whole file
- * ([MediaExportMenu]: Share…, Save to Gallery, Save to Downloads, Copy
- * Image for a picture); a spinner while its bytes come.
+ * Share, top left: the item in view's actions as a whole file
+ * ([MediaExportButton], every header's), white over the black.
  */
 @Composable
 private fun ShareButton(source: ViewerSource, item: ViewerItem, modifier: Modifier) {
     val context = LocalContext.current
-    val exporter = rememberMediaExporter()
-    var open by remember { mutableStateOf(false) }
-    Box(
+    val export = remember(source, item) {
+        FileExport(item.key, item.label.orEmpty(), if (item.isVideo) "video/*" else "image/*", video = item.isVideo) {
+            source.shareable(item.key, mediaDirectory(context))
+        }
+    }
+    MediaExportButton(
+        export,
         modifier
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(PictureViewing.CLOSE_INSET.dp),
-    ) {
-        IconButton(
-            onClick = { if (exporter.working == null) open = true },
-            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-            modifier = Modifier
-                .size(PictureViewing.CLOSE_SIZE.dp)
-                .testTag(PictureViewerTags.SHARE),
-        ) {
-            if (exporter.working != null) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-            else Icon(MaterialSymbols.Share, stringResource(R.string.artifact_share))
-        }
-        MediaExportMenu(
-            expanded = open,
-            onDismiss = { open = false },
-            offered = MediaExportAction.offered(if (item.isVideo) "video/*" else "image/*"),
-            exporter = exporter,
-            key = item.key,
-            stage = { source.shareable(item.key, mediaDirectory(context)) },
-        )
-    }
+            .padding(PictureViewing.CLOSE_INSET.dp - 2.dp),
+        tint = Color.White,
+        tag = PictureViewerTags.SHARE,
+    )
 }
 
 /** What a conversation's viewer shows, if anything: every page, and the one it opened on. */

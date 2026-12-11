@@ -9,4 +9,7 @@
     <string name="media_export_copied">Imagem copiada</string>
     <string name="media_export_failed">Não foi possível salvar. Tente novamente.</string>
     <string name="media_export_denied">Permita o acesso ao armazenamento para salvar arquivos.</string>
+    <string name="media_export_copy_text">Copiar texto</string>
+    <string name="media_export_copied_text">Texto copiado</string>
+    <string name="media_export_actions">Compartilhar e salvar</string>
 </resources>

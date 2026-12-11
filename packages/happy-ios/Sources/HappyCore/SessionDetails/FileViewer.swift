@@ -7,10 +7,14 @@ public enum FileViewer {
     public struct Content: Equatable, Sendable {
         public var content: String
         public var isBinary: Bool
+        /// A binary file's bytes as read, where the reader kept them (a
+        /// linked file, for its Share and Save); nil otherwise.
+        public var bytes: Data?
 
-        public init(content: String, isBinary: Bool) {
+        public init(content: String, isBinary: Bool, bytes: Data? = nil) {
             self.content = content
             self.isBinary = isBinary
+            self.bytes = bytes
         }
     }
 

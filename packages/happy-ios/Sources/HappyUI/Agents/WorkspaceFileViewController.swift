@@ -99,17 +99,13 @@ final class WorkspaceFileViewController: UIViewController {
         registerForTraitChanges([UITraitHorizontalSizeClass.self] + UIView.textSizeTraits) { (self: Self, _) in
             self.view.setNeedsLayout()
         }
-        // The file as a file of its own: shared, saved to Files, a picture to Photos too.
-        if media != nil || !content.isBinary {
-            let share = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
-                guard let self else { return done([]) }
+        // The file as a file of its own, as every file's bar has it: Share, Save, Copy.
+        if media != nil || !content.isBinary || content.bytes != nil {
+            navigationItem.rightBarButtonItem = MediaExport.barItem(host: self, identifier: "workspace-file-share", offered: { [weak self] in
+                guard let self else { return nil }
                 let type = UTType(filenameExtension: (fileName as NSString).pathExtension)?.preferredMIMEType
-                let offered = MediaExportAction.offered(mimeType: type, video: media?.kind == .video)
-                done(MediaExport.actions(offered, host: self, source: view) { [weak self] in await self?.exportFile() })
-            }]))
-            share.accessibilityLabel = Strings.ArtifactMedia.share
-            share.accessibilityIdentifier = "workspace-file-share"
-            navigationItem.rightBarButtonItem = share
+                return MediaExportAction.offered(mimeType: type, video: media?.kind == .video, name: fileName)
+            }) { [weak self] in await self?.exportFile() }
         }
         if let media {
             lines.isHidden = true
@@ -278,7 +274,7 @@ private final class FileImageSource: ChatMediaSharing {
 extension WorkspaceFileViewController {
     /// The file's bytes as read, under its own name, in a folder of its own.
     fileprivate func exportFile() async -> URL? {
-        let data = media?.bytes ?? Data(content.content.utf8)
+        let data = media?.bytes ?? content.bytes ?? Data(content.content.utf8)
         let url = MediaExport.folder().appendingPathComponent(fileName.isEmpty ? "file" : fileName)
         return await Task.detached(priority: .userInitiated) { () -> URL? in
             do {

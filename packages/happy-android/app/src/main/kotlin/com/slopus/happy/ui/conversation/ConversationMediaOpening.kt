@@ -159,14 +159,15 @@ class PresentedFile(val name: String, val bytes: ByteArray, val load: com.slopus
 @Composable
 internal fun MediaPreview(opener: MediaOpener) {
     val shown = opener.preview ?: return
-    val save = com.slopus.happy.ui.files.rememberFileSave(shown.name) { shown.bytes }
+    val context = LocalContext.current
+    val export = remember(shown) { FileExport.ofBytes(context, "preview-${shown.name.hashCode()}", shown.name) { shown.bytes } }
     TrackOverlay(true) { opener.preview = null }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { opener.preview = null },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.testTag(MediaPreviewTags.PREVIEW)) {
-            com.slopus.happy.ui.files.FileScreen(shown.load, shown.name, onBack = { opener.preview = null }, save = save)
+            com.slopus.happy.ui.files.FileScreen(shown.load, shown.name, onBack = { opener.preview = null }, export = export)
         }
     }
 }

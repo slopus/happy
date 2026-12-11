@@ -104,6 +104,7 @@ object ArtifactTags {
     const val DOCUMENT = "artifact.document"
     const val PICTURE = "artifact.picture"
     const val OPEN = "artifact.open"
+    const val EXPORT = "artifact.export"
     const val OPEN_RING = "artifact.open.ring"
     const val OPEN_STATUS = "artifact.open.status"
     const val DIFF_BAR = "artifact.diff.bar"
@@ -202,6 +203,19 @@ fun ArtifactScreen(
             val link = actions.shareLink?.takeIf { ui !is ArtifactUi.Page && ui !is ArtifactUi.Message }?.invoke()
             val context = LocalContext.current
             val haptics = LocalHapticFeedback.current
+            // The artifact's file, as every file's bar offers it: a document's Markdown, a file the phone can't show.
+            val export = remember(ui, actions.artifactKey) {
+                when (ui) {
+                    is ArtifactUi.Document -> com.slopus.happy.ui.conversation.FileExport.ofBytes(
+                        context, "${actions.artifactKey}-doc", ui.path.substringAfterLast('/').ifEmpty { "$named.md" }, "text/markdown",
+                    ) { ui.text.toByteArray() }
+                    is ArtifactUi.Openable -> com.slopus.happy.ui.conversation.FileExport.ofBytes(
+                        context, "${actions.artifactKey}-${ui.file.path.hashCode()}", ui.file.name, ui.file.mimeType,
+                    ) { actions.fileReader(ui.file) { _, _ -> } }
+                    else -> null
+                }
+            }
+            if (export != null) com.slopus.happy.ui.conversation.MediaExportButton(export, tag = ArtifactTags.EXPORT)
             if (link != null) {
                 BarIconButton(
                     Ionicon.LinkOutline,

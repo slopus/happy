@@ -280,6 +280,24 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
     /// The entry's bytes in the share sheet: a file as itself, a folder or
     /// an app as its `.artifact` zip. `version` picks one of a file's or an app's.
     func share(_ entry: VaultEntry?, version: Int? = nil, from item: UIBarButtonItem? = nil, view: UIView? = nil) {
+        let (path, name) = source(entry, version: version)
+        // An app's file keeps `.artifact`, so it uploads back as one; people see its name without.
+        let shown = VaultEntry.shownName(name)
+        download(path, name: name, shown: shown) { [weak self] url in self?.present(share: url, title: shown, from: item, view: view) }
+    }
+
+    /// The entry read whole into a file of its own under its name, with the
+    /// progress alert, for the bar's Share, Save and Copy (`MediaExport`);
+    /// nil once it failed (said already) or was cancelled.
+    func file(_ entry: VaultEntry, version: Int? = nil) async -> URL? {
+        let (path, name) = source(entry, version: version)
+        return await withCheckedContinuation { going in
+            download(path, name: name, shown: VaultEntry.shownName(name), failed: { going.resume(returning: nil) }) { going.resume(returning: $0) }
+        }
+    }
+
+    /// Where an entry's bytes are read from, and the name they keep.
+    private func source(_ entry: VaultEntry?, version: Int?) -> (path: String, name: String) {
         let path: String
         let name: String
         switch entry?.kind {
@@ -297,15 +315,13 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
             path = AgentClient.vaultContentPath(surfaceId, entry!.id, version: version) + "?download=true"
             name = entry!.name
         }
-        // An app's file keeps `.artifact`, so it uploads back as one; people see its name without.
-        let shown = VaultEntry.shownName(name)
-        download(path, name: name, shown: shown) { [weak self] url in self?.present(share: url, title: shown, from: item, view: view) }
+        return (path, name)
     }
 
     /// Reads `path` into a file of its own with a progress alert, which
     /// cancels it.
-    func download(_ path: String, name: String, shown: String? = nil, done: @escaping (URL) -> Void) {
-        guard let host else { return }
+    func download(_ path: String, name: String, shown: String? = nil, failed: (() -> Void)? = nil, done: @escaping (URL) -> Void) {
+        guard let host else { failed?(); return }
         let shown = shown ?? name
         let alert = UIAlertController(title: Strings.Vaults.downloading, message: shown, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Vaults.cancel, style: .cancel) { [weak self] _ in self?.downloading?.cancel() })
@@ -326,11 +342,13 @@ final class VaultActions: NSObject, UIDocumentPickerDelegate, PHPickerViewContro
                 try? FileManager.default.removeItem(at: target.deletingLastPathComponent())
                 result = .failure(error)
             }
-            guard let self else { return }
+            guard let self else { failed?(); return }
             let finish = {
                 switch result {
                 case .success: done(target)
-                case .failure(let error): if !(error is CancellationError) { self.show(error) }
+                case .failure(let error):
+                    if !(error is CancellationError) { self.show(error) }
+                    failed?()
                 }
             }
             if let alert, alert.presentingViewController != nil { alert.dismiss(animated: true, completion: finish) } else { finish() }

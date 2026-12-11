@@ -231,9 +231,13 @@ internal fun ChannelTranscript(
         fileDetail = { ref -> projected.files[ref]?.let { channelFileDetail(it) } },
         wallpaper = true,
         exports = media?.let {
-            com.slopus.happy.ui.conversation.MediaExports(exporter) { key ->
-                com.slopus.happy.ui.conversation.ConversationViewerSource(ConversationViewing.entries(shown, pictureLabel, videoLabel), store).shareable(key, mediaDirectory)
-            }
+            com.slopus.happy.ui.conversation.MediaExports(
+                exporter,
+                stage = { key ->
+                    com.slopus.happy.ui.conversation.ConversationViewerSource(ConversationViewing.entries(shown, pictureLabel, videoLabel), store).shareable(key, mediaDirectory)
+                },
+                stageFile = { ref -> store.stage(ref, mediaDirectory.parentFile!!) },
+            )
         },
         onToggleMessage = { key ->
             folded.toggleMessage(key, rows)

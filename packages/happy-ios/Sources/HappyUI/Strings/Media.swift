@@ -46,6 +46,10 @@ extension Strings {
         public static let saveToPhotos = "Save to Photos"
         public static let saveToFiles = "Save to Files"
         public static let copyImage = "Copy Image"
+        public static let copyText = "Copy Text"
+        public static let copiedText = "Text copied"
+        /// The bar's share glyph, for VoiceOver.
+        public static let actions = "Share and save"
         public static let savedToPhotos = "Saved to Photos"
         public static let copied = "Image copied"
         public static let readFailed = "Couldn’t get the file. Try again."

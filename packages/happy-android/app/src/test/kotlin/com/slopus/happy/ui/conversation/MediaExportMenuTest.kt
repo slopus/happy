@@ -39,7 +39,8 @@ class MediaExportMenuTest {
         rule.waitForIdle()
         rule.node(PictureViewerTags.SHARE).performClick()
         rule.waitForIdle()
-        for (action in MediaExportAction.entries) rule.node(MediaExportTags.item(action)).assertExists()
+        for (action in MediaExportAction.offered("image/png")) rule.node(MediaExportTags.item(action)).assertExists()
+        rule.node(MediaExportTags.item(MediaExportAction.CopyText)).assertDoesNotExist()
     }
 
     @Test fun `Copy Image puts the whole file on the clipboard`() {
@@ -65,6 +66,25 @@ class MediaExportMenuTest {
         rule.waitForIdle()
         assertEquals(1, held)
         assertEquals(listOf(MediaExportAction.Share, MediaExportAction.SaveToGallery, MediaExportAction.SaveToDownloads), MediaExportAction.offered("video/mp4"))
+    }
+
+    @Test fun `a text file's bar offers Share, Save to Downloads and Copy Text, and copies its words`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val words = "# Notes\n\nHello."
+        rule.setHappyContent {
+            com.slopus.happy.ui.files.FileScreen(
+                com.slopus.happy.ui.files.FileLoad.Loaded(words, null), "docs/notes.md", onBack = {},
+                export = FileExport.ofBytes(context, "notes", "notes.md") { words.toByteArray() },
+            )
+        }
+        rule.node(MediaExportTags.BUTTON).performClick()
+        rule.waitForIdle()
+        for (action in listOf(MediaExportAction.Share, MediaExportAction.SaveToDownloads, MediaExportAction.CopyText)) rule.node(MediaExportTags.item(action)).assertExists()
+        rule.node(MediaExportTags.item(MediaExportAction.SaveToGallery)).assertDoesNotExist()
+        rule.node(MediaExportTags.item(MediaExportAction.CopyText)).performClick()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        rule.waitUntil(5_000) { clipboard.primaryClip?.getItemAt(0)?.text != null }
+        assertEquals(words, clipboard.primaryClip!!.getItemAt(0).text.toString())
     }
 
     private fun clip(): android.net.Uri? {
