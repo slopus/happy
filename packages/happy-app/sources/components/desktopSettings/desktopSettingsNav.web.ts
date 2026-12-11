@@ -123,7 +123,10 @@ export const ALL_DESKTOP_SETTINGS_ITEMS: readonly DesktopSettingsNavItem[] = [
         routeName: 'settings/voice',
         icon: 'mic-outline',
         getLabel: () => t('settings.voiceAssistant'),
-        keywords: ['voice', 'speech', 'microphone', 'tts', 'elevenlabs', '语音', '语音助手', '麦克风'],
+        keywords: [
+            'voice', 'speech', 'microphone', 'dictation', 'asr', 'volcengine', 'doubao', 'seedasr',
+            '语音', '语音助手', '语音输入', '听写', '麦克风', '火山引擎', '豆包', '快捷键',
+        ],
     },
     {
         id: 'coding-agents',

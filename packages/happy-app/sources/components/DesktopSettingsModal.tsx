@@ -2,14 +2,14 @@ import { useRouter } from 'expo-router';
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { useIsTablet } from '@/utils/responsive';
+import {
+    DesktopSettingsModalContext,
+    useOptionalDesktopSettingsModal,
+    type DesktopSettingsModalController,
+} from './DesktopSettingsModalContext';
 
-type DesktopSettingsModalController = {
-    isDesktop: boolean;
-    openSettings: () => void;
-    openRoute: (pathname: string, params?: Record<string, string>) => void;
-};
-
-const DesktopSettingsModalContext = React.createContext<DesktopSettingsModalController | null>(null);
+export { useOptionalDesktopSettingsModal };
+export type { DesktopSettingsModalController };
 
 export function useDesktopSettingsModal(): DesktopSettingsModalController {
     const controller = React.useContext(DesktopSettingsModalContext);

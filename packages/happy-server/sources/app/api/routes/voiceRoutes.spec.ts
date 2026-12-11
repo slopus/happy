@@ -5,9 +5,9 @@ import { type Fastify } from "../types";
 
 vi.mock("@/utils/log", () => ({ log: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 
-import { voiceRoutes } from "./voiceRoutes";
+import { voiceRoutes, type VoiceRoutesDependencies } from "./voiceRoutes";
 
-async function createApp() {
+async function createApp(dependencies?: VoiceRoutesDependencies) {
     const app = fastify();
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
@@ -15,7 +15,7 @@ async function createApp() {
     typed.decorate("authenticate", async (request: any) => {
         request.userId = "voice-settings-test-user";
     });
-    voiceRoutes(typed);
+    voiceRoutes(typed, dependencies);
     await typed.ready();
     return typed;
 }
@@ -81,5 +81,45 @@ describe("voiceRoutes — GET /v1/voice/usage", () => {
 
         expect(response.statusCode).toBe(500);
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs Volcengine speed test through POST /v1/voice/volcengine/test", async () => {
+        const testVolcengineConnection = vi.fn().mockResolvedValue({
+            ok: true,
+            connectMs: 120,
+            firstResponseMs: 85,
+            totalMs: 205,
+            endpoint: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
+            resourceId: "volc.seedasr.sauc.duration",
+        });
+        app = await createApp({ testVolcengineConnection });
+
+        const response = await app.inject({
+            method: "POST",
+            url: "/v1/voice/volcengine/test",
+            payload: {
+                accessVersion: "v3-key",
+                apiKey: "test-volc-key",
+                resourceId: "volc.seedasr.sauc.duration",
+            },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            ok: true,
+            connectMs: 120,
+            firstResponseMs: 85,
+            totalMs: 205,
+            endpoint: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
+            resourceId: "volc.seedasr.sauc.duration",
+        });
+        expect(testVolcengineConnection).toHaveBeenCalledWith(
+            expect.objectContaining({
+                accessVersion: "v3-key",
+                apiKey: "test-volc-key",
+                resourceId: "volc.seedasr.sauc.duration",
+            }),
+            { uid: "paws_voice-settings-test-user" },
+        );
     });
 });

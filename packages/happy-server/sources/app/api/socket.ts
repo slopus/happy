@@ -17,6 +17,7 @@ import { machineUpdateHandler } from "./socket/machineUpdateHandler";
 import { artifactUpdateHandler } from "./socket/artifactUpdateHandler";
 import { accessKeyHandler } from "./socket/accessKeyHandler";
 import { relationshipAdvisorHandler } from "./socket/relationshipAdvisorHandler";
+import { voiceAsrHandler } from "./socket/voiceAsrHandler";
 
 export function startSocket(app: Fastify) {
     const io = new Server(app.server, {
@@ -219,6 +220,7 @@ export function startSocket(app: Fastify) {
         accessKeyHandler(userId, socket);
         if (connection.connectionType === 'user-scoped') {
             relationshipAdvisorHandler(userId, socket);
+            voiceAsrHandler(userId, socket);
         }
 
         // Ready

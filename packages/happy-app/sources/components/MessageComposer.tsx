@@ -50,6 +50,8 @@ import {
 import { resolveComposerPrimaryAction } from './composerPrimaryAction';
 import { useComposerAbortConfirmation } from '@/hooks/useComposerAbortConfirmation';
 import { DiscussionModeButton, type DiscussionModeButtonProps } from './DiscussionModeButton';
+import { ComposerVoiceButton } from './ComposerVoiceButton';
+import { useComposerVoiceDictation } from '@/voice/useComposerVoiceDictation';
 import { useComposerSurface } from '@/hooks/useComposerSurface';
 import { useFileWorkspace } from './fileWorkspace/context';
 import type { AssociationMenuSectionProps } from './associations/types';
@@ -753,6 +755,14 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
         });
     }, []);
 
+    const voiceDictation = useComposerVoiceDictation({
+        inputRef,
+        composerContentRef,
+        selection: inputState.selection,
+        disabled: Boolean(props.isSending),
+        onBeforeStart: props.onDismissPrediction,
+    });
+
     const [contextFromButton, setContextFromButton] = React.useState(false);
     const [dismissedContext, setDismissedContext] = React.useState<string | null>(null);
     const contextPickerRef = React.useRef<ComposerContextPickerHandle>(null);
@@ -970,6 +980,11 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
             }
         }
 
+        if (event.key === 'Escape' && (voiceDictation.status === 'listening' || voiceDictation.status === 'connecting')) {
+            voiceDictation.stop();
+            return true;
+        }
+
         // On PC, Escape uses a recoverable two-step confirmation. Native keeps
         // the existing one-press hardware-keyboard behavior.
         if (event.key === 'Escape' && props.showAbortButton && props.onAbort && !isAborting) {
@@ -1010,7 +1025,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
             }
         }
         return false; // Key was not handled
-    }, [contextOpen, closeContext, contextIdentity, suggestions, moveUp, moveDown, selected, handleSuggestionSelect, props.showAbortButton, props.onAbort, isAborting, handleAbortEscape, handleAbortPress, agentInputEnterToSend, props.onSend, props.onQueue, props.isSending, hasImages, props.hasContext, isSendBlocked, handleBlockedSendAttempt, props.isSendDisabled, predictionText, acceptPrediction, props.onDismissPrediction, props.newSessionAgent]);
+    }, [contextOpen, closeContext, contextIdentity, suggestions, moveUp, moveDown, selected, handleSuggestionSelect, voiceDictation, props.showAbortButton, props.onAbort, isAborting, handleAbortEscape, handleAbortPress, agentInputEnterToSend, props.onSend, props.onQueue, props.isSending, hasImages, props.hasContext, isSendBlocked, handleBlockedSendAttempt, props.isSendDisabled, predictionText, acceptPrediction, props.onDismissPrediction, props.newSessionAgent]);
 
 
 
@@ -1187,6 +1202,11 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                         </Pressable>
                                     </Shaker>
                                 ) : null}
+
+                                <ComposerVoiceButton
+                                    dictation={voiceDictation}
+                                    disabled={Boolean(props.isSending)}
+                                />
 
                                 {/* Primary action: stop while running and empty, send when there is a payload. */}
                                 <Shaker

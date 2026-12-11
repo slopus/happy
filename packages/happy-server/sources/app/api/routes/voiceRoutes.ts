@@ -3,6 +3,11 @@ import * as crypto from "crypto";
 import { VoiceConversationResponseSchema, VoiceUsageResponseSchema } from "@slopus/happy-wire";
 import { type Fastify } from "../types";
 import { log } from "@/utils/log";
+import { VolcengineAsrConfigSchema } from "@/app/voice/volcengineAsrProtocol";
+import {
+    testVolcengineAsrConnection,
+    type VolcengineSpeedTestResult,
+} from "@/app/voice/volcengineAsrClient";
 
 const VOICE_FREE_LIMIT_SECONDS = 1200;  // 20 minutes free tier per 30 days (~$0.76 cost)
 const VOICE_HARD_LIMIT_SECONDS = 18000; // 5 hours absolute cap per 30 days (even with subscription)
@@ -93,7 +98,94 @@ async function hasActiveSubscription(userId: string): Promise<boolean> {
     }
 }
 
-export function voiceRoutes(app: Fastify) {
+const VolcengineSpeedTestResponseSchema = z.discriminatedUnion("ok", [
+    z.object({
+        ok: z.literal(true),
+        connectMs: z.number(),
+        firstResponseMs: z.number(),
+        totalMs: z.number(),
+        endpoint: z.string(),
+        resourceId: z.string(),
+    }),
+    z.object({
+        ok: z.literal(false),
+        error: z.string(),
+        code: z.number().optional(),
+        totalMs: z.number(),
+    }),
+]);
+
+export interface VoiceRoutesDependencies {
+    testVolcengineConnection?: (
+        config: z.infer<typeof VolcengineAsrConfigSchema>,
+        options: { uid: string },
+    ) => Promise<VolcengineSpeedTestResult>;
+}
+
+const SPEED_TEST_WINDOW_MS = 60_000;
+const SPEED_TEST_MAX_PER_WINDOW = 15;
+const SPEED_TEST_MAX_CONCURRENT = 2;
+
+export function voiceRoutes(app: Fastify, dependencies: VoiceRoutesDependencies = {}) {
+    const runVolcengineSpeedTest = dependencies.testVolcengineConnection ?? testVolcengineAsrConnection;
+    const speedTestRateState = new Map<string, { startedAt: number; count: number }>();
+    const activeSpeedTests = new Map<string, number>();
+
+    app.post('/v1/voice/volcengine/test', {
+        preHandler: app.authenticate,
+        schema: {
+            body: VolcengineAsrConfigSchema,
+            response: {
+                200: VolcengineSpeedTestResponseSchema,
+            },
+        },
+    }, async (request, reply) => {
+        const userId = request.userId;
+        const now = Date.now();
+        if (speedTestRateState.size > 10_000) {
+            for (const [key, entry] of speedTestRateState) {
+                if (now - entry.startedAt >= SPEED_TEST_WINDOW_MS) {
+                    speedTestRateState.delete(key);
+                }
+            }
+        }
+        const rate = speedTestRateState.get(userId);
+        if (!rate || now - rate.startedAt >= SPEED_TEST_WINDOW_MS) {
+            speedTestRateState.set(userId, { startedAt: now, count: 1 });
+        } else if (rate.count >= SPEED_TEST_MAX_PER_WINDOW) {
+            return reply.send({
+                ok: false as const,
+                error: 'Too many speed test requests. Please wait a minute and try again.',
+                totalMs: 0,
+            });
+        } else {
+            rate.count += 1;
+        }
+
+        const inFlight = activeSpeedTests.get(userId) ?? 0;
+        if (inFlight >= SPEED_TEST_MAX_CONCURRENT) {
+            return reply.send({
+                ok: false as const,
+                error: 'Another speed test is already in progress.',
+                totalMs: 0,
+            });
+        }
+
+        activeSpeedTests.set(userId, inFlight + 1);
+        const config = request.body;
+        log(
+            { module: 'voice-asr' },
+            `Volcengine speed test requested by ${userId} (version=${config.accessVersion}, resource=${config.resourceId})`,
+        );
+        try {
+            const result = await runVolcengineSpeedTest(config, { uid: `paws_${userId}` });
+            return reply.send(result);
+        } finally {
+            const next = (activeSpeedTests.get(userId) ?? 1) - 1;
+            if (next <= 0) activeSpeedTests.delete(userId);
+            else activeSpeedTests.set(userId, next);
+        }
+    });
     app.post('/v1/voice/conversations', {
         preHandler: app.authenticate,
         schema: {
