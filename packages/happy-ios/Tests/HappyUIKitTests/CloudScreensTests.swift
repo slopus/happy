@@ -395,7 +395,7 @@ final class CloudScreensTests: XCTestCase {
 
     // MARK: The welcome and sign-in
 
-    /// Desktop's five Cloud slides and the sign-in under them: Apple's
+    /// Desktop's six Cloud slides and the sign-in under them: Apple's
     /// where Start is, Google's under it, GitHub's and email's under that,
     /// one set of pills, 12 apart, all as wide; ⋯ in the bar.
     func testTheWelcomeShowsTheCloudSlidesOverTheSignIn() {
@@ -403,8 +403,8 @@ final class CloudScreensTests: XCTestCase {
         show(UINavigationController(rootViewController: welcome))
         XCTAssertEqual(CloudWelcomeViewController.slides.map(\.title), Strings.CloudConnect.slides.map(\.title))
         XCTAssertEqual(CloudWelcomeViewController.slides.map(\.body), Strings.CloudConnect.slides.map(\.body))
-        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.art), [.cloud, .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)])
-        XCTAssertEqual(welcome.gallery.dots.numberOfPages, 5)
+        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.art), [.cloud, .scene(.alienMonster), .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)])
+        XCTAssertEqual(welcome.gallery.dots.numberOfPages, 6)
         XCTAssertEqual(welcome.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "cloud-welcome-more")
         let buttons = [welcome.appleButton, welcome.google, welcome.github, welcome.email]
         XCTAssertEqual(buttons.map(\.provider), [.apple, .google, .github, .email])
@@ -766,7 +766,10 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.titleLabel.frame, title)
         XCTAssertTrue(screen.primary.isHidden, "no Try Again while the list loaded")
         XCTAssertEqual(screen.scan.frame.maxY, view.bounds.height - max(view.safeAreaInsets.bottom, 16) - 16, "where every step's action rests")
-        XCTAssertEqual(screen.scan.frame.width, screen.titleLabel.frame.width, accuracy: 0.5, "the content's width")
+        // A filled pill as wide as the first screen's, centred in the content's column.
+        XCTAssertEqual(screen.scan.frame.width, CloudStageViewController.pill(screen.titleLabel.frame, screen.scan).width, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(screen.scan.frame.width, StartLayout.Metrics.buttonMinWidth)
+        XCTAssertEqual(screen.scan.frame.midX, screen.titleLabel.frame.midX, accuracy: 0.5)
         let first = try XCTUnwrap(Self.find("cloud-server-server-1", in: screen.view))
         XCTAssertLessThan(first.convert(first.bounds, to: view).minY, view.bounds.height / 3, "the list starts right under the title's line")
         XCTAssertGreaterThan(screen.scroll.contentSize.height, view.bounds.height, "it scrolls")
