@@ -192,6 +192,8 @@ class MessagingLayoutTest {
 
     private var details = 0
 
+    private val openedPeople = mutableListOf<String>()
+
     private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general, media: Boolean = false, rtl: Boolean = false) = rule.setHappyContent {
         // "Today" is the fixtures' own day.
         androidx.compose.runtime.CompositionLocalProvider(
@@ -199,7 +201,7 @@ class MessagingLayoutTest {
             androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {
             ChannelScreen(
-                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }),
+                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }, onOpenPerson = { openedPeople += it }),
                 onAddAttachments = {}, media = if (media) MessagingFixtures.media(view) else null,
             )
         }
@@ -770,7 +772,7 @@ class MessagingLayoutTest {
         val rows = channelRows(MessagingFixtures.humans, MessagingFixtures.ME, { people[it]?.name.orEmpty() }, knownName = { people[it]?.name }).rows.asReversed()
         // Joining and leaving are said with the person's name now; the rest keep the server's words.
         assertEquals(
-            listOf(ServiceSaid.Joined("Margaret Hamilton"), ServiceSaid.Left("Linus Torvalds"), null, null, null),
+            listOf(ServiceSaid.Joined("u-margaret", "Margaret Hamilton"), ServiceSaid.Left("u-linus", "Linus Torvalds"), null, null, null),
             rows.filterIsInstance<ConversationRow.Service>().map { it.said },
         )
         // Never part of a run: the person after one starts theirs, the person before ends theirs.
@@ -809,5 +811,57 @@ class MessagingLayoutTest {
         inMessage("s4", ConversationRowTags.SERVICE).performTouchInput { longClick() }
         rule.node(com.slopus.happy.ui.chat.CopyMenuTags.COPY).assertExists()
         rule.onAllNodesWithTag(ChannelTags.MENU_DELETE, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** The box of characters [range] in the text node [node], in the node's own pixels. */
+    private fun glyphs(node: androidx.compose.ui.test.SemanticsNodeInteraction, range: IntRange): androidx.compose.ui.geometry.Rect {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return range.map { layouts.single().getBoundingBox(it) }.reduce { a, b -> androidx.compose.ui.geometry.Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+    }
+
+    @Test
+    fun aJoiningOrLeavingsNameOpensThePersonAndNothingElseOfTheLineDoes() {
+        showChannel(MessagingFixtures.humans)
+        for ((words, name, id) in listOf(
+            Triple("Linus Torvalds left the server.", "Linus Torvalds", "u-linus"),
+            Triple("Margaret Hamilton joined the server.", "Margaret Hamilton", "u-margaret"),
+        )) {
+            val line = rule.onNodeWithText(words, useUnmergedTree = true)
+            val text = line.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+            // Only the name is a link, and it is the person's.
+            val links = text.getLinkAnnotations(0, text.length)
+            assertEquals(1, links.size)
+            val at = words.indexOf(name)
+            assertEquals(at, links.single().start)
+            assertEquals(at + name.length, links.single().end)
+            assertEquals(com.slopus.happy.ui.conversation.ServiceSpans.person(id), (links.single().item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag)
+            // The tap target is the name's glyphs: a tap at their middle opens them.
+            val target = glyphs(line, at until at + name.length)
+            assertTrue("the name's tap target has room", target.width > 0f && target.height > 0f)
+            openedPeople.clear()
+            line.performTouchInput { click(target.center) }
+            assertEquals(listOf(id), openedPeople)
+            // The rest of the line is plain words.
+            val rest = glyphs(line, words.indexOf("server") until words.indexOf("server") + 6)
+            line.performTouchInput { click(rest.center) }
+            assertEquals(listOf(id), openedPeople)
+        }
+        // Said in the server's own words, nothing on the line is a link.
+        for (words in listOf("Ann Lee joined the server.", "The server moved to a new region.")) {
+            val text = rule.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+            assertEquals(0, text.getLinkAnnotations(0, text.length).size)
+        }
+    }
+
+    @Test
+    fun withNobodyToOpenTheNameIsPlain() {
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+                ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions())
+            }
+        }
+        val text = rule.onNodeWithText("Linus Torvalds left the server.", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+        assertEquals(0, text.getLinkAnnotations(0, text.length).size)
     }
 }

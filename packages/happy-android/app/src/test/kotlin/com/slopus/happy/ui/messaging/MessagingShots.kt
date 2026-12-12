@@ -92,12 +92,12 @@ class MessagingShots {
     @Test fun channelDark() { show(dark = true, content = channel); save("channel-dark") }
 
     @Test fun channelService() {
-        show { ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        show { ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onOpenPerson = {})) }
         save("channel-service")
     }
 
     @Test fun channelServiceDark() {
-        show(dark = true) { ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        show(dark = true) { ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onOpenPerson = {})) }
         save("channel-service-dark")
     }
 

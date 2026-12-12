@@ -266,6 +266,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onAtEnd = feed::atEnd,
             onRetryOpen = feed::retryOpen,
             onNoticeClosed = { work.notice = null },
+            // Home's people open the same way, and only on Happy Cloud, where there is a profile.
+            onOpenPerson = { userId: String -> nav.navigate(com.slopus.happy.ui.connection.MemberProfileRoute(route.connectionId, userId)) }.takeIf { session.client.cloud },
         )
     }
     ChannelScreen(

@@ -312,13 +312,14 @@ sealed interface ConversationRow {
 
 enum class NoticeKind { Compacting, Compacted, CompactionFailed }
 
-/** A service message the phone says its own way, about [name]. */
+/** A service message the phone says its own way, about the person [userId], by their [name] now. */
 @Immutable
 sealed interface ServiceSaid {
+    val userId: String
     val name: String
 
-    data class Joined(override val name: String) : ServiceSaid
-    data class Left(override val name: String) : ServiceSaid
+    data class Joined(override val userId: String, override val name: String) : ServiceSaid
+    data class Left(override val userId: String, override val name: String) : ServiceSaid
 }
 
 /** Each message that couldn't be shown, logged once a process: the agent, the message and why, never what it held. */

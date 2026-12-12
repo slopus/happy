@@ -3896,7 +3896,11 @@ way.
   (someone joined, someone left), never posted by a client. A known type
   with a known person (`member.joined`, `member.left`) is said the phone's
   way with their name now; an unknown type, a generic one (author
-  `system`) or an unknown person is the message's `text`. One centred
+  `system`) or an unknown person is the message's `text`. The name in a
+  joining or leaving is semibold and a link that opens the person
+  (`ChannelScreenActions.onOpenPerson`, the member profile home's people
+  open, Happy Cloud only; plain where there is none); the rest of the line
+  is plain. One centred
   13/18 italic line in textSecondary, 8 over it: no bubble, name or face,
   and it ends the run before it. A hold offers Copy, and Delete to a
   channel's admin; never Edit or Mark unread. It is never unread
