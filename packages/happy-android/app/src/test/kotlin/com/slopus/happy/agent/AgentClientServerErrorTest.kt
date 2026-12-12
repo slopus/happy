@@ -20,6 +20,26 @@ class AgentClientServerErrorTest {
         }
     }, "token")
 
+    @Test fun imageReferencesAreRequestedForMessagesAndResumedStreams() = runBlocking {
+        val recording = AgentClient(object : Transport by agent {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                assertEquals(path, "1", headers["X-Happy-Image-Refs"])
+                return TransportResponse(200)
+            }
+
+            override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): com.slopus.happy.connection.TransportStream {
+                assertEquals("1", headers["X-Happy-Image-Refs"])
+                assertEquals("cursor", headers["Last-Event-ID"])
+                return agent.stream(path, credential, headers, silenceMillis)
+            }
+        }, "token")
+        for (path in listOf("/v0/bootstrap/desktop", "/v0/agents/a/bootstrap", "/v0/agents/a/messages?limit=10", "/v0/events?after=c")) {
+            recording.send("GET", path)
+        }
+        recording.send("POST", "/v0/agents/a/send")
+        recording.events("cursor").close()
+    }
+
     private suspend fun attempt(method: String, path: String) {
         try { client.send(method, path) } catch (_: AgentApiException) {}
     }

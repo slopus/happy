@@ -30,6 +30,16 @@ private actor UploadComputer: AgentTransport {
         try answer(method: method, path: path, body: body)
     }
 
+    func send(method: String, path: String, credential: String, body: Data, headers: [String: String], category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
+        guard path.hasSuffix("/send") else {
+            let response = try request(method: method, path: path, credential: credential, body: body, headers: headers)
+            sent(body.count)
+            return response
+        }
+        XCTAssertEqual(headers["X-Happy-Image-Refs"], "1")
+        return try await send(method: method, path: path, credential: credential, body: body, upload: false, sent: sent)
+    }
+
     func send(method: String, path: String, credential: String, body: Data, upload: Bool, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
         if upload { uploadBodies.append(body) }
         var offset = 0

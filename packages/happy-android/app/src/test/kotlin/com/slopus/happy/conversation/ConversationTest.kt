@@ -1645,16 +1645,21 @@ class ConversationTest {
     }
 
     @Test fun `message images keep only a digest and fetch bytes through the message route`() = runTest {
+        for (type in listOf("image/png", "image/jpeg", "image/webp", "image/gif")) checkMessageImage(type)
+    }
+
+    private suspend fun checkMessageImage(mimeType: String) {
         val digest = "ab01".repeat(16)
-        fun image(blob: String) = """{"type":"image","mimeType":"image/png","blob":"$blob"}"""
+        fun image(blob: String) = """{"type":"image","mimeType":"$mimeType","blob":"$blob"}"""
         val value = Json.parseToJsonElement("""{"id":"m/1","role":"user","status":"pending","createdAt":1,"content":[${image(digest)}],"metadata":{},"delivery":"queue","mode":${FakeAgent.MODE},"runId":null}""")
         val message = Message.decode(value, "fallback")
-        assertEquals(listOf(Block.ImageBlob("image/png", digest)), message.content)
+        assertEquals(listOf(Block.ImageBlob(mimeType, digest)), message.content)
         val kept = KeptConversation.messageJson(message)
         assertEquals(value.jsonObject["content"], kept["content"])
         assertEquals(message, Message.parse(kept))
         val row = ConversationRowBuilder.build(message, "a1", null, false).single() as ConversationRow.User
         val ref = row.files.single()
+        assertEquals(mimeType, ref.item.mimeType)
         assertEquals(Delivery.Pending, row.delivery)
         assertEquals(ref, ConversationViewing.entries(listOf(row), "Picture", "Video").single().presented)
         val reply = ConversationRowBuilder.build(message.copy(role = "agent"), "a1", null, false).single() as ConversationRow.Media

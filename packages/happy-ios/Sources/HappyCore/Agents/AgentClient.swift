@@ -70,6 +70,17 @@ public final class AgentClient: Sendable {
     private static let slowWrites = ProcessInfo.processInfo.environment["HAPPY_SLOW_WRITES"].flatMap(Double.init)
     #endif
 
+    /// Opt in only where Cluster may return messages. Older servers keep sending inline data.
+    private static func messageHeaders(_ path: String, _ headers: [String: String]) -> [String: String] {
+        let route = path.prefix { $0 != "?" }
+        let agent = route.hasPrefix("/v0/agents/") && (route.hasSuffix("/bootstrap") || route.hasSuffix("/send") ||
+            route.hasSuffix("/messages") || route.contains("/messages/"))
+        guard agent || route.hasPrefix("/v0/bootstrap/") || route == "/v0/events" || route.hasPrefix("/v0/events/") else { return headers }
+        var result = headers
+        result["X-Happy-Image-Refs"] = "1"
+        return result
+    }
+
     /// `raw` is sent as is, in place of `json` (an upload's bytes).
     /// `sent` hears the body's bytes as they are written.
     func send(_ method: String, _ path: String, json: JSONValue? = nil, raw: Data? = nil, headers: [String: String] = [:], category: RequestCategory = .query,
@@ -80,6 +91,7 @@ public final class AgentClient: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         let body = try raw ?? json.map { try encoder.encode($0) }
+        let headers = Self.messageHeaders(path, headers)
         let response: HTTP1Response
         if let sent, let body, headers.isEmpty {
             // An upload whose progress is heard.
@@ -767,9 +779,10 @@ public final class AgentClient: Sendable {
     /// `hello`; the stream ends when the connection does, or when nothing,
     /// not even a heartbeat, has come for `silence`.
     public func events(after cursor: String?, resetOnSilence: Bool = true) async throws -> AsyncThrowingStream<ServerSentEvent, Error> {
-        var headers: [String: String] = [:]
+        let path = "/v0/events/stream"
+        var headers = Self.messageHeaders(path, [:])
         if let cursor { headers["Last-Event-ID"] = cursor }
-        let response = try await transport.stream(path: "/v0/events/stream", credential: token, headers: headers)
+        let response = try await transport.stream(path: path, credential: token, headers: headers)
         if response.status == 401 { throw AgentClientError.revoked }
         guard response.status == 200 else { throw AgentClientError.status(response.status, code: nil, message: nil) }
         let body = response.body

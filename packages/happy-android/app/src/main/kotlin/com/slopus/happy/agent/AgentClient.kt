@@ -97,6 +97,15 @@ class AgentClient private constructor(
         fun escape(component: String): String = URLEncoder.encode(component, "UTF-8").replace("+", "%20")
     }
 
+    /** Opt in only where Cluster may return messages. Older servers keep sending inline data. */
+    private fun messageHeaders(path: String, headers: Map<String, String>): Map<String, String> {
+        val route = path.substringBefore('?')
+        val agent = route.startsWith("/v0/agents/") && (route.endsWith("/bootstrap") || route.endsWith("/send") ||
+            route.endsWith("/messages") || "/messages/" in route)
+        if (!agent && !route.startsWith("/v0/bootstrap/") && route != "/v0/events" && !route.startsWith("/v0/events/")) return headers
+        return headers + ("X-Happy-Image-Refs" to "1")
+    }
+
     /**
      * Sends a request as [category]. A 401 is [AgentConnectionException.Reason.Revoked];
      * an unreachable agent [AgentConnectionException.Reason.Unavailable];
@@ -116,14 +125,14 @@ class AgentClient private constructor(
         return check(link, authorized(link) { token ->
             observeAsk?.invoke(method, path)
             onAsked()
-            link.transport.request(method, path, token, bytes, headers, category)
+            link.transport.request(method, path, token, bytes, messageHeaders(path, headers), category)
         }, method)
     }
 
     /** Sends [bytes] as they are (an image), with their Content-Type in [headers]: a [RequestCategory.File]. */
     suspend fun sendBytes(method: String, path: String, bytes: ByteArray, headers: Map<String, String>): TransportResponse {
         val link = link()
-        return check(link, authorized(link) { token -> link.transport.request(method, path, token, bytes, headers, RequestCategory.File) }, method)
+        return check(link, authorized(link) { token -> link.transport.request(method, path, token, bytes, messageHeaders(path, headers), RequestCategory.File) }, method)
     }
 
     /**
@@ -203,10 +212,11 @@ class AgentClient private constructor(
     /** `GET /v0/events/stream` from [after]; the stream's status is checked. */
     suspend fun events(after: String?, onAsked: () -> Unit = {}): TransportStream {
         val link = link()
-        val headers = after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap()
-        observeAsk?.invoke("STREAM", "/v0/events/stream")
+        val path = "/v0/events/stream"
+        val headers = messageHeaders(path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
+        observeAsk?.invoke("STREAM", path)
         onAsked()
-        var stream = link.transport.stream("/v0/events/stream", link.token, headers)
+        var stream = link.transport.stream(path, link.token, headers)
         if (stream.status == 401 && link.renew != null) {
             val refused = try {
                 TransportResponse(stream.status, stream.headers, stream.readAll())
@@ -216,7 +226,7 @@ class AgentClient private constructor(
                 stream.close()
             }
             val retry = recover(link, refused) ?: signInRequired(link)
-            stream = link.transport.stream("/v0/events/stream", retry, headers)
+            stream = link.transport.stream(path, retry, headers)
         }
         if (stream.status != 200) {
             val body = try {
