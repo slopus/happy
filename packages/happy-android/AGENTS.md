@@ -1925,8 +1925,8 @@ change its wire behaviour on Android alone.
   (`ServerSignInState.Done.photoFailed`).
   Then the server's onboarding (`ui/gates/CloudOnboardingFlow.kt`,
   `OnboardingPlan`). **It is one state machine**
-  (`onboarding/OnboardingFlow.kt`, its screens and rules in a table at its
-  top, `OnboardingFlowTest` replaying random walks): `step(flow, event) ->
+  (`onboarding/OnboardingFlow.kt`, shared rules and vectors in
+  `docs/onboarding-flow.md`, `OnboardingFlowTest` replaying random walks): `step(flow, event) ->
   (flow, effects)`, with nothing of Android in it, run by the session's
   `OnboardingDriver`, which feeds it every read, tap and answer (each
   complete answered once, within 10 s). The cover over home, opening and
