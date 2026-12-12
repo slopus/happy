@@ -422,9 +422,13 @@ public actor ComposerFileIndex {
         if now().timeIntervalSince(cache.lastRefresh) <= Self.lifetime, !cache.items.isEmpty {
             return
         }
-        // The lock: wait out a refresh in flight, then look again.
-        while let refreshing = caches[sessionId]?.refreshing {
+        // The lock: wait out a refresh in flight and use what it left. No loop:
+        // awaiting a finished task returns without leaving the actor, so the
+        // caller that clears `refreshing` never got back in and this spun one
+        // core at 100% until the app was suspended.
+        if let refreshing = caches[sessionId]?.refreshing {
             await refreshing.value
+            return
         }
         if now().timeIntervalSince(caches[sessionId]?.lastRefresh ?? .distantPast) < 1 {
             return
