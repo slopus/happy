@@ -28,7 +28,7 @@
     <string name="start_close">Chiudi</string>
     <string name="start_or">oppure</string>
     <string name="desktop_sign_in">Accedere sul computer?</string>
-    <string name="desktop_caution">Approva solo se hai richiesto tu questo accesso.</string>
+    <string name="desktop_caution">Approva solo un codice mostrato sul tuo computer. Non approvare mai un codice che ti ha inviato qualcun altro.</string>
     <string name="desktop_computer">Computer</string>
     <string name="desktop_account">Account</string>
     <string name="desktop_server">Server</string>

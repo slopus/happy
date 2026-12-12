@@ -28,7 +28,7 @@
     <string name="start_close">关闭</string>
     <string name="start_or">或</string>
     <string name="desktop_sign_in">在电脑上登录？</string>
-    <string name="desktop_caution">仅当你本人发起此次登录时才批准。</string>
+    <string name="desktop_caution">只批准你自己电脑上显示的代码。切勿批准别人发给你的代码。</string>
     <string name="desktop_computer">电脑</string>
     <string name="desktop_account">账号</string>
     <string name="desktop_server">服务器</string>

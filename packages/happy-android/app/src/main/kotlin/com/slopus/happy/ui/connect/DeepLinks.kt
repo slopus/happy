@@ -306,7 +306,11 @@ object DeepLinks {
         }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
-        if (link is DeepLink.DesktopSignIn || link is DeepLink.AgentPairing) intent.data = null
+        if (link is DeepLink.DesktopSignIn || link is DeepLink.AgentPairing) {
+            // A one-time code the system kept with the task: opening the app from Recents is not that link again.
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+            intent.data = null
+        }
         offer(link)
         return true
     }

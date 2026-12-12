@@ -123,8 +123,9 @@ object StartSpec {
 
 /**
  * The first screen, shown while there is no Happy account and no agent
- * connection. The intro goes straight to the desktop instructions and
- * scanner, with Use Happy Cloud as an alternative. The same frame holds
+ * connection. The intro ([intro]: a phone with nothing on it) goes straight
+ * to the desktop instructions and scanner, with Use Happy Cloud as an
+ * alternative. The same frame holds
  * Connect (the account menu's and Settings',
  * [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the top left
  * ([onClose]): one screen asks where agents run, however the person comes
@@ -172,6 +173,13 @@ fun StartScreen(
     onServer: (() -> Unit)? = null,
     /** A Happy Cloud server keeps this phone on its waitlist: its toggle's tag says so. */
     waitlist: Boolean = false,
+    /**
+     * The first run's introduction, Continue and Use Happy Cloud. Not a
+     * phone that has something on it and nothing it can open (its only
+     * server keeps it waiting): that one chooses, as Connect does, and
+     * reads the toggle's Waitlist tag.
+     */
+    intro: Boolean = onClose == null,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -212,7 +220,7 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                if (onClose == null) {
+                if (intro) {
                     // Keep the adjacent desktop step's art and primary button on the same lines.
                     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
                         Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))

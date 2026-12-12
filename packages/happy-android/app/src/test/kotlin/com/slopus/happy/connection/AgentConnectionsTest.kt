@@ -68,7 +68,7 @@ class AgentConnectionsTest {
         val connections = accounts()
         val http = okhttp3.OkHttpClient()
         val account = CloudAccount(scope, HappyCloud.accounts!!, HappyCloud.api!!, ServerAuthClient(http), http)
-        val tenants = DesktopTenants(account, connections)
+        val tenants = DesktopTenants(account, connections, ServerAuthClient(http))
         val access = tenantSession().token
         val cloud = OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${account.api.value}/token", "rotation", "${tenantOrigin.value}/", "sam")
         connections.add(credentials(), "Paired agent")
@@ -78,9 +78,26 @@ class AgentConnectionsTest {
         val grant = tenants.saved().single().open()
         assertTrue(grant.current())
         assertEquals(access.value, grant.token.value)
+        // The phone's own connection: Approve is sent under the same one, read again, and nothing lets it go.
+        assertEquals(saved.id, grant.connection)
+        val approving = grant.keep!!()
+        assertEquals(saved.id, approving.connection)
+        assertEquals(access.value, approving.token.value)
+        assertFalse(approving.added)
+        approving.discard()
+        grant.discard()
+        assertTrue(approving.current())
         connections.signedOut(saved.id)
         assertFalse(grant.current())
+        assertFalse(approving.current())
         assertTrue(tenants.saved().isEmpty())
+        // Signed out between the offer and Approve: nothing is sent.
+        try {
+            grant.keep!!()
+            org.junit.Assert.fail("kept a signed-out connection")
+        } catch (e: DesktopFailure) {
+            assertEquals(DesktopIssue.SignIn, e.issue)
+        }
     }
 
     @Test

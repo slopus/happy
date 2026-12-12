@@ -91,13 +91,19 @@ internal class DesktopRequest : ViewModel() {
     var step by mutableStateOf<DesktopStep>(DesktopStep.Loading)
         private set
     private var session: DesktopSession? = null
+    /** Whether the phone had nothing on it when the code came, read once: Approve may add its first connection. */
+    var first: Boolean? = null
+    /** The connection Approve added to the phone: the server the person is now signed in to here too. */
+    var joined: String? = null
+        private set
     private var expiry: Job? = null
     private var work: Job? = null
     val started: Boolean get() = work != null
 
+    /** Lets go of the grant held. One Approve was sent under is the phone's own connection by then, and stays. */
     private fun release() {
         expiry?.cancel()
-        session?.close?.invoke()
+        session?.discard?.invoke()
         session = null
     }
 
@@ -124,6 +130,8 @@ internal class DesktopRequest : ViewModel() {
                 failure(DesktopIssue.Invalid)
             } catch (e: ServerAuthException) {
                 failure(if (e.reason == ServerAuthException.Reason.SignInRequired) DesktopIssue.SignIn else DesktopIssue.Unavailable)
+            } catch (_: java.io.IOException) {
+                failure(DesktopIssue.Unavailable)
             }
         }
     }
@@ -168,7 +176,12 @@ internal class DesktopRequest : ViewModel() {
         expiry?.cancel()
         step = DesktopStep.Confirm(ready.preview, busy = true)
         runStep {
-            api.approve(it, grant, ready.preview)
+            // The phone's own connection to the server first: the server checks this grant again when the computer
+            // collects its sign-in, so from here on it is kept, whatever comes back.
+            val durable = grant.keep?.invoke() ?: grant
+            session = durable
+            if (durable.added) joined = durable.connection
+            api.approve(it, durable, ready.preview)
             release()
             code = null
             step = DesktopStep.Approved
@@ -189,7 +202,7 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
     val close: () -> Unit = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
     val load = { saved: Boolean ->
         request.load(api) {
-            val tenants = DesktopTenants(account, graph.agentConnections)
+            val tenants = DesktopTenants(account, graph.agentConnections, graph.serverAuth)
             val kept = if (saved) tenants.saved() else emptyList()
             when {
                 kept.isNotEmpty() -> kept
@@ -213,10 +226,14 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
             nav.navigate(CloudRoute)
         }
     }
-    // A phone with nothing on it yet has just signed in to Happy Cloud for this: its servers are next, not the first screen again.
-    val onward: (() -> Unit)? = if (step == DesktopStep.Approved && graph.signInSurface() == OnboardingSurface.FirstLaunch && account.signedIn()) {
-        { if (nav.currentBackStackEntry == entry) nav.openCloudServers(account) }
-    } else null
+    // A phone with nothing on it when the code came is signed in to that server now: it opens, not the first screen again.
+    if (request.first == null) request.first = graph.signInSurface() == OnboardingSurface.FirstLaunch
+    val onward: (() -> Unit)? = request.joined?.takeIf { step == DesktopStep.Approved && request.first == true }?.let { id ->
+        {
+            graph.open(id)
+            close()
+        }
+    }
     DesktopSignInScreen(
         step = step,
         close = close,
@@ -245,6 +262,12 @@ object DesktopSignInSpec {
      * together without a scroll.
      */
     val artMinHeight = 708.dp
+    /**
+     * How long Approve takes no tap after it comes: it comes where Try again
+     * and Sign in again were, and a second tap meant for those must not
+     * approve. Nobody has read the three rows by then.
+     */
+    const val ARM_MILLIS = 700L
     val rowMinHeight = 48.dp
     val rowPaddingHorizontal = 16.dp
     val rowPaddingVertical = 12.dp
@@ -279,9 +302,11 @@ object DesktopSignInSpec {
  *   confirm        the question, "Only approve if you requested this
  *                  sign-in.", and what the server said of the request in a
  *                  card ([DesktopDetails]); Approve, a spinner in it while
- *                  it is sent, and Cancel, which only then is off
+ *                  it is sent, and Cancel, which only then is off; Approve
+ *                  takes no tap for its first [DesktopSignInSpec.ARM_MILLIS]
  *   approved       "Sign-in approved", where to go on; Done, or Continue
- *                  ([onward]) on a phone with no account yet
+ *                  ([onward]) on a phone with no account yet, which opens
+ *                  the server it is now signed in to
  *   failed         "Couldn't sign in" and why; OK for a code that is over
  *                  or an account that may not, else Try again or Sign in
  *                  again with Cancel
@@ -304,8 +329,16 @@ internal fun DesktopSignInScreen(
     val failed = (step as? DesktopStep.Failed)?.issue
     val confirm = step as? DesktopStep.Confirm
     val over = failed == DesktopIssue.Expired || failed == DesktopIssue.Invalid || failed == DesktopIssue.Denied
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(confirm?.preview) {
+        armed = false
+        if (confirm != null) {
+            delay(DesktopSignInSpec.ARM_MILLIS)
+            armed = true
+        }
+    }
     val primary = when {
-        confirm != null -> CloudAction(stringResource(R.string.compute_approve), approve, loading = confirm.busy)
+        confirm != null -> CloudAction(stringResource(R.string.compute_approve), { if (armed) approve() }, loading = confirm.busy)
         step == DesktopStep.Approved && onward != null -> CloudAction(stringResource(R.string.common_continue), onward)
         step == DesktopStep.Approved -> CloudAction(stringResource(R.string.pairing_done), close)
         over -> CloudAction(stringResource(R.string.common_ok), close)

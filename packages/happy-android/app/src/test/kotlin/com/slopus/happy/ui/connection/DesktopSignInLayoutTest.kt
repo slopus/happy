@@ -61,7 +61,7 @@ class DesktopSignInLayoutTest {
     fun theOfferIsThreeRowsOverApproveAndCancel() {
         show(DesktopStep.Confirm(offer))
         rule.onNodeWithText("Sign in on your computer?").assertExists()
-        rule.onNodeWithText("Only approve if you requested this sign-in.").assertExists()
+        rule.onNodeWithText("Only approve a code shown on your own computer, never one someone sent you.").assertExists()
         assertDp("title under the scene", titleTop, rule.node(CloudTags.TITLE).bounds.top)
 
         val details = rule.node(DesktopSignInTags.DETAILS).bounds
@@ -89,9 +89,37 @@ class DesktopSignInLayoutTest {
         assertDp("cancel 8 under approve", approve.bottom + 8.dp, cancel.top)
         assertDp("cancel 48 above the bottom", (PHONE_HEIGHT - 48).dp, cancel.bottom)
 
+        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
         rule.onNodeWithText("Approve").performClick()
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("approve", "close"), taps)
+    }
+
+    /** Try again, pressed twice, with the offer back in between: the second press is no approval. */
+    @Test
+    fun aSecondTapOnTryAgainNeverApproves() {
+        // The clock moves only as told: the scene's animation would otherwise run it on.
+        rule.mainClock.autoAdvance = false
+        show(DesktopStep.Failed(DesktopIssue.Unavailable))
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Try again").performClick()
+        step = DesktopStep.Confirm(offer)
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Approve").assertExists()
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS / 2)
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        assertEquals(listOf("retry"), taps)
+        // Another offer, a new wait.
+        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
+        step = DesktopStep.Confirm(DesktopPreview("Other Mac", "Sam Rivera", "acme", 0))
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Other Mac").assertExists()
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        assertEquals(listOf("retry"), taps)
+        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        assertEquals(listOf("retry", "approve"), taps)
     }
 
     @Test

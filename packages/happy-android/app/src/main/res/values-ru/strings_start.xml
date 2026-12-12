@@ -28,7 +28,7 @@
     <string name="start_close">Закрыть</string>
     <string name="start_or">или</string>
     <string name="desktop_sign_in">Войти на компьютере?</string>
-    <string name="desktop_caution">Подтвердите вход, только если вы сами его запросили.</string>
+    <string name="desktop_caution">Подтверждайте только код, показанный на вашем компьютере. Никогда не подтверждайте код, который вам прислали.</string>
     <string name="desktop_computer">Компьютер</string>
     <string name="desktop_account">Аккаунт</string>
     <string name="desktop_server">Сервер</string>

@@ -28,7 +28,7 @@
     <string name="start_close">關閉</string>
     <string name="start_or">或</string>
     <string name="desktop_sign_in">要在電腦上登入嗎？</string>
-    <string name="desktop_caution">只有在你本人要求登入時才核准。</string>
+    <string name="desktop_caution">只核准你自己電腦上顯示的代碼。切勿核准別人傳給你的代碼。</string>
     <string name="desktop_computer">電腦</string>
     <string name="desktop_account">帳號</string>
     <string name="desktop_server">伺服器</string>

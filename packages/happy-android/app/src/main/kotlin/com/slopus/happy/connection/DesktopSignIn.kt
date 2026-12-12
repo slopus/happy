@@ -21,12 +21,27 @@ import java.util.UUID
  */
 internal class DesktopTenant(val server: CloudServer, val open: suspend () -> DesktopSession)
 
+/**
+ * The grant a request is asked about and approved under. [keep] runs when
+ * Approve is pressed, before anything is sent: it answers with the grant to
+ * approve under, one the phone keeps as its own connection to the server
+ * ([connection]), since the server checks that grant's family again when
+ * the computer collects its sign-in, seconds later. So a grant something
+ * was sent to approve under is never revoked here. [discard] lets go of one
+ * nothing was approved under (Cancel, a newer code, a failure before
+ * Approve): a kept connection's does nothing.
+ */
 internal class DesktopSession(
     val origin: AgentOrigin,
     val token: AccessToken,
     val serverId: String? = null,
     val current: () -> Boolean,
-    val close: () -> Unit = {},
+    /** The phone's connection this grant is, once it is one. */
+    val connection: String? = null,
+    /** Whether [keep] added [connection] to the phone, rather than finding it there. */
+    val added: Boolean = false,
+    val keep: (suspend () -> DesktopSession)? = null,
+    val discard: () -> Unit = {},
 )
 
 internal class DesktopPreview(val computerName: String, val accountLabel: String, val serverName: String, val expiresAt: Long)
@@ -34,29 +49,47 @@ internal class DesktopPreview(val computerName: String, val accountLabel: String
 internal enum class DesktopIssue { Invalid, Expired, SignIn, Denied, Unavailable }
 internal class DesktopFailure(val issue: DesktopIssue) : Exception(issue.name)
 
-/** A saved Cloud grant survives process death. A fresh account sign-in can mint a temporary
- * grant without adding an unrelated account to the phone or switching the open one. */
-internal class DesktopTenants(private val account: CloudAccount, private val connections: AgentConnections) {
-    suspend fun saved(): List<DesktopTenant> = connections.accounts.value.mapNotNull { member ->
-        if (member.revoked || member.signInRequired || member.access != ServerAccess.Active || member.userId == null) return@mapNotNull null
-        val server = member.server ?: return@mapNotNull null
-        val handle = HappyCloud.handle(server) ?: return@mapNotNull null
+/**
+ * The servers a request may be approved for. A member's connection already
+ * on the phone ([saved]) survives process death and is approved under its
+ * own grant, read again (and refreshed) as Approve is pressed. A fresh
+ * account sign-in ([signedIn]) asks about the code under a grant of its
+ * own, which Approve first makes the phone's connection to that server, as
+ * opening it from Your servers would: the person is then signed in there on
+ * the phone too, and the computer's sign-in has a live grant behind it.
+ */
+internal class DesktopTenants(private val account: CloudAccount, private val connections: AgentConnections, private val auth: ServerAuthClient) {
+    private fun matches(credential: OAuthCredential?, origin: AgentOrigin, userId: String?) = credential != null && account.issued(credential) &&
+        credential.methodId == "happy-accounts" && credential.clientId == CloudAccount.CLIENT_ID &&
+        credential.resource == "${origin.value}/" && userId != null && credential.userId == userId
+
+    /** The session of the member's connection [id], as it stands now: null when it is no longer theirs to approve with. */
+    private suspend fun kept(id: String, added: Boolean = false): DesktopSession? {
+        val member = connections.accounts.value.firstOrNull { it.id == id } ?: return null
+        if (member.revoked || member.signInRequired || member.access != ServerAccess.Active || member.userId == null) return null
+        val server = member.server ?: return null
+        if (HappyCloud.handle(server) == null) return null
         val origin = AgentOrigin.parse(server)
-        val id = member.id
         val generation = connections.grant(id)
-        fun matches(credential: OAuthCredential?) = credential != null && account.issued(credential) &&
-            credential.methodId == "happy-accounts" && credential.clientId == CloudAccount.CLIENT_ID &&
-            credential.resource == "${origin.value}/" && credential.userId == member.userId
-        if (!matches(connections.credentials(id)?.oauth)) return@mapNotNull null
+        if (!matches(connections.credentials(id)?.oauth, origin, member.userId)) return null
         fun current() = connections.grant(id) == generation && connections.accounts.value.any {
             it.id == id && it.server == member.server && it.userId == member.userId &&
                 !it.revoked && !it.signInRequired && it.access == ServerAccess.Active
         }
-        DesktopTenant(CloudServer(id = "", name = handle.removePrefix("@"), url = origin.value, displayName = member.name)) {
-            if (!current()) throw DesktopFailure(DesktopIssue.SignIn)
-            val (grant, credential) = connections.serverGrant(id) ?: throw DesktopFailure(DesktopIssue.SignIn)
-            if (!matches(credential)) throw DesktopFailure(DesktopIssue.SignIn)
-            DesktopSession(origin, grant.access, current = ::current)
+        val (grant, credential) = connections.serverGrant(id) ?: return null
+        if (!current() || !matches(credential, origin, member.userId)) return null
+        return DesktopSession(origin, grant.access, current = ::current, connection = id, added = added, keep = { kept(id, added) ?: throw DesktopFailure(DesktopIssue.SignIn) })
+    }
+
+    suspend fun saved(): List<DesktopTenant> = connections.accounts.value.mapNotNull { member ->
+        val id = member.id
+        val server = member.server ?: return@mapNotNull null
+        val handle = HappyCloud.handle(server) ?: return@mapNotNull null
+        // Read without refreshing anything: only what could approve is offered.
+        if (member.revoked || member.signInRequired || member.access != ServerAccess.Active || member.userId == null) return@mapNotNull null
+        if (!matches(connections.credentials(id)?.oauth, AgentOrigin.parse(server), member.userId)) return@mapNotNull null
+        DesktopTenant(CloudServer(id = "", name = handle.removePrefix("@"), url = server, displayName = member.name)) {
+            kept(id) ?: throw DesktopFailure(DesktopIssue.SignIn)
         }
     }
 
@@ -69,7 +102,23 @@ internal class DesktopTenants(private val account: CloudAccount, private val con
             val origin = AgentOrigin.parse(address)
             DesktopTenant(server) {
                 val (grant, credential) = account.serverToken(origin, server.id, signIn)
-                DesktopSession(origin, grant.access, server.id, current = { account.signIn.value == signIn }, close = { account.revoke(credential) })
+                fun current() = account.signIn.value == signIn
+                // Once the phone keeps the grant, it is its connection's: nothing here may revoke it.
+                var keptHere = false
+                DesktopSession(
+                    origin, grant.access, server.id, current = ::current,
+                    keep = {
+                        if (!current()) throw DesktopFailure(DesktopIssue.SignIn)
+                        // Who the server says this is: the connection is kept as that member's, as any sign-in's is.
+                        val (authenticated, userId) = auth.check(origin, grant.access.value)
+                        if (!authenticated) throw DesktopFailure(DesktopIssue.SignIn)
+                        if (userId == null) throw DesktopFailure(DesktopIssue.Denied)
+                        keptHere = true
+                        val kept = connections.keepServer(origin, credential.copy(userId = userId), grant.access, fallbackName = server.title)
+                        kept(kept.account.id, kept.added) ?: throw DesktopFailure(DesktopIssue.SignIn)
+                    },
+                    discard = { if (!keptHere) account.revoke(credential) },
+                )
             }
         }
     }
@@ -118,8 +167,9 @@ internal class DesktopSignInApi(http: OkHttpClient, private val now: () -> Long 
                     404 -> DesktopIssue.Expired
                     else -> DesktopIssue.Unavailable
                 })
-                runCatching { Json.parseToJsonElement(response.peekBody(16_384).string()) as? JsonObject }.getOrNull()
-                    ?: throw DesktopFailure(DesktopIssue.Invalid)
+                // A body that stops coming is the network's (IOException, below): only one that came and can't be read is the server's.
+                val text = response.peekBody(16_384).string()
+                runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: throw DesktopFailure(DesktopIssue.Invalid)
             }
         } catch (_: IOException) {
             throw DesktopFailure(DesktopIssue.Unavailable)
