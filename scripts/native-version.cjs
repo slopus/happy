@@ -7,7 +7,7 @@
 // rollout). The release flow records that with a tag
 // native-<platform>-<version>-build<N> on the released build, made at
 // release time, never at upload. So the next version is the highest counter
-// this month's release tags carry, plus one, else 1. Each platform counts on
+// this month's public versions carry, plus one, else 1. Each platform counts on
 // its own; tags of other schemes (2.0.0) don't count. Build numbers are not
 // versions and aren't touched.
 //
@@ -28,6 +28,16 @@ const { execFileSync } = require('node:child_process');
 const PLATFORMS = ['ios', 'android'];
 const CALVER = /^([1-9]\d{3})\.([1-9]|1[0-2])\.([1-9]\d*)$/;
 const ROOT = path.resolve(__dirname, '..');
+
+// App Store Connect and Apple's public listing confirm this release, but
+// its source commit is unknown. Keep the evidence here even when offline.
+const UNTAGGED_RELEASES = [
+  {
+    platform: 'ios', version: '2026.12.4', build: 177,
+    releasedAt: '2026-12-12T10:50:55Z',
+    storeUrl: 'https://apps.apple.com/us/app/happy-codex-claude-code-app/id6748571505',
+  },
+];
 
 function platformOf(value) {
   if (!PLATFORMS.includes(value)) throw new Error(`Platform must be ios or android, got '${value}'`);
@@ -54,13 +64,19 @@ function taggedVersions(platform, tags) {
 function nextVersion(platform, tags, now = new Date()) {
   const year = now.getUTCFullYear();
   const month = now.getUTCMonth() + 1;
+  const versions = taggedVersions(platformOf(platform), tags);
+  for (const release of UNTAGGED_RELEASES) {
+    if (release.platform === platform && Date.parse(release.releasedAt) <= now.getTime()) {
+      versions.push(checkVersion(release.version));
+    }
+  }
   let counter = 0;
-  for (const version of taggedVersions(platformOf(platform), tags)) {
-    const tagged = parseVersion(version);
-    if (tagged.year * 12 + tagged.month > year * 12 + month) {
+  for (const version of versions) {
+    const released = parseVersion(version);
+    if (released.year * 12 + released.month > year * 12 + month) {
       throw new Error(`Tag version ${version} is later than ${year}.${month}: check the clock`);
     }
-    if (tagged.year === year && tagged.month === month) counter = Math.max(counter, tagged.counter);
+    if (released.year === year && released.month === month) counter = Math.max(counter, released.counter);
   }
   return `${year}.${month}.${counter + 1}`;
 }

@@ -41,6 +41,17 @@ test('the counter follows the highest release tag this month and resets the next
   assert.equal(nextVersion('ios', tags, new Date('2026-12-01T00:00:00Z')), '2026.12.1');
 });
 
+test('the untagged App Store release counts from publication until the UTC month ends', () => {
+  const tags = ['native-ios-2026.12.3-build176', 'native-android-2026.12.3-build180'];
+  const published = new Date('2026-12-12T10:50:55Z');
+  assert.equal(nextVersion('ios', tags, new Date('2026-12-12T10:50:54Z')), '2026.12.4');
+  assert.equal(nextVersion('ios', tags, published), '2026.12.5');
+  assert.equal(nextVersion('ios', [], published), '2026.12.5');
+  assert.equal(nextVersion('android', tags, published), '2026.12.4');
+  assert.equal(nextVersion('ios', [...tags, 'native-ios-2026.12.5-build180'], new Date('2026-12-31T23:59:59Z')), '2026.12.6');
+  assert.equal(nextVersion('ios', tags, new Date('2027-01-01T00:00:00Z')), '2027.1.1');
+});
+
 test('the month is UTC', () => {
   const tags = ['native-android-2026.11.3-build171'];
   // 23:30 on 30 November in UTC-5 is already December in UTC.
