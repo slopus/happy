@@ -101,32 +101,16 @@ final class ProviderChooser {
         }
     }
 
-    /// ChatGPT's and Claude's own marks on a tile; Grok and Custom a glyph.
+    /// ChatGPT's, Claude's and Grok's own marks on a tile
+    /// (`ProviderAccountMark`); Custom a glyph.
     private static func mark(_ kind: ProviderFamily.Kind, on row: inout SettingsRow) {
         switch kind {
-        case .chatGPT: row.icon = ("sparkles-outline", .green); row.image = chatGPTTile
-        case .claude: row.icon = ("sparkles-outline", .orange); row.image = claudeTile
-        case .grok: row.icon = ("flash-outline", .gray)
+        case .chatGPT: row.icon = ("sparkles-outline", .green); row.image = ProviderAccountMark.codex
+        case .claude: row.icon = ("sparkles-outline", .orange); row.image = ProviderAccountMark.claude
+        case .grok: row.icon = ("sparkles-outline", .gray); row.image = ProviderAccountMark.grok
         case .custom: row.icon = ("code-slash-outline", .blue)
         }
         row.squareImage = row.image != nil
-    }
-
-    // Drawn once: a new picture on every reload would dissolve in again.
-    private static let chatGPTTile = tile("icon-gpt", Palette.settingsTileGreen)
-    private static let claudeTile = tile("icon-claude", Palette.settingsTileOrange)
-
-    private static func tile(_ name: String, _ fill: ColorToken) -> UIImage? {
-        guard let mark = UIImage.happy(name) else { return nil }
-        let side = SettingsLayout.Metrics.tile, size = SettingsLayout.Metrics.glyph * 0.9
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
-            UIColor(fill).setFill()
-            UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerRadius: SettingsLayout.Metrics.tileRadius).fill()
-            let fit = min(size / mark.size.width, size / mark.size.height)
-            let drawn = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
-            mark.withTintColor(.white, renderingMode: .alwaysOriginal)
-                .draw(in: CGRect(x: (side - drawn.width) / 2, y: (side - drawn.height) / 2, width: drawn.width, height: drawn.height))
-        }
     }
 
     /// The team's own provider: owners with `providers.manage` only.

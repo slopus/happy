@@ -292,6 +292,10 @@ final class HostedProvidersTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        // For review: also written where `HAPPY_SHOTS_DIR` is set.
+        if let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] {
+            try? image.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/ios-\(name).png"))
+        }
     }
 }
 #endif
