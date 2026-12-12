@@ -3,7 +3,7 @@ import HappyWire
 
 /// Onboarding's AI step's rows (happy-desktop appCloudProviderConnect.ts):
 /// one per provider in desktop's order, plans first, each with the ways
-/// this server offers and the role allows to connect it, and how many of
+/// this server offers to connect it, and how many of
 /// its accounts are connected, the person's own and the team's, as the
 /// server lists them. A provider with no way to connect it isn't shown.
 public struct ProviderRow: Equatable, Sendable {
@@ -52,10 +52,9 @@ public struct ProviderRow: Equatable, Sendable {
         }
     }
 
-    /// The ways `offer` and the role (`destinations`) leave for `provider`.
+    /// The gate grants access. Permissions only affect team-only rows.
     /// Bedrock's keys and a custom endpoint are the team's alone.
     public static func ways(_ provider: Provider, offer: CloudAddOffer, destinations: [CloudProvider.Destination]) -> [Way] {
-        guard !destinations.isEmpty else { return [] }
         let team = destinations.contains(.team)
         let keys = offer.apiKeys
         return switch provider {

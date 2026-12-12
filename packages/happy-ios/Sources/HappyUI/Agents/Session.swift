@@ -24,11 +24,7 @@ final class Session {
     /// What it set up for, kept so a screen inside a conversation can
     /// open Settings.
     private(set) weak var context: AppContext?
-    /// What the server still wants of the person (`GET /v0/onboarding`),
-    /// read on a cloud server only, and again on the events it names; until
-    /// read, what it last answered on this phone (`OnboardingCache`), else nil.
-    private(set) var onboarding: Onboarding?
-    private var onboardingWatchers: [UUID: (Onboarding?) -> Void] = [:]
+    lazy var onboarding = OnboardingDriver(client: client, id: accountID, server: server)
     private var cloudFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
     /// read, and kept nil if the read fails, so `gate` shows nothing it
@@ -188,7 +184,6 @@ final class Session {
         placeholderSeed = account.agentConnections.placeholderSeed(for: accountID) ?? accountID
         server = account.agentConnections.server(for: accountID)
         isCloud = HappyCloud.isCloud(server)
-        if isCloud, let server { onboarding = OnboardingCache.read(server) }
         self.engine = engine
         self.localSettings = account.localSettings
         let client = engine.client
@@ -314,7 +309,7 @@ final class Session {
         let cloud = isCloud
         Task { [weak self] in
             guard (try? await push.register(connection: connection, client: client, ask: false, cloud: cloud)) == .registered,
-                  let self, onboarding?.gate("mobileApp")?.isPending == true else { return }
+                  let self, onboarding.flow.onboarding?.gate("mobileApp")?.isPending == true else { return }
             read([.onboarding])
         }
     }
@@ -327,7 +322,7 @@ final class Session {
             Task { [weak self] in
                 switch part {
                 case .onboarding:
-                    if let read = try? await client.onboardingAnswer() { self?.took(read) }
+                    try? await self?.onboarding.read()
                 case .permissions:
                     // A failed read keeps what was read: a dropped link
                     // isn't a permission taken away, and nothing is shown it
@@ -357,32 +352,6 @@ final class Session {
         return TeamStanding(member, teams: teams)
     }
 
-    private func adopt(_ onboarding: Onboarding) {
-        self.onboarding = onboarding
-        for watcher in onboardingWatchers.values { watcher(onboarding) }
-    }
-
-    /// Reads onboarding now, as a step does once it is seen to; a failed
-    /// read keeps what was read and throws.
-    @discardableResult
-    func readOnboarding() async throws -> Onboarding {
-        let read = try await client.onboardingAnswer()
-        took(read)
-        return read.onboarding
-    }
-
-    /// Onboarding as a route answered it (a skip): read again for the
-    /// cache, which keeps only what `GET` answers.
-    func took(_ onboarding: Onboarding) {
-        if onboarding != self.onboarding { adopt(onboarding) }
-        read([.onboarding])
-    }
-
-    private func took(_ read: (onboarding: Onboarding, body: Data)) {
-        if let server { OnboardingCache.keep(read.body, for: server) }
-        if read.onboarding != onboarding { adopt(read.onboarding) }
-    }
-
     private func adopt(_ permissions: Permissions) {
         self.permissions = permissions
         Analytics.shared.permissionsRead(connection: accountID, owner: permissions.owner)
@@ -409,14 +378,6 @@ final class Session {
         let id = UUID()
         accessWatchers[id] = watch
         return Watch { [weak self] in self?.accessWatchers.removeValue(forKey: id) }
-    }
-
-    /// Calls `watch` with onboarding as it is and as it changes.
-    func watchOnboarding(_ watch: @escaping (Onboarding?) -> Void) -> Watch {
-        let id = UUID()
-        onboardingWatchers[id] = watch
-        watch(onboarding)
-        return Watch { [weak self] in self?.onboardingWatchers.removeValue(forKey: id) }
     }
 
     /// Calls `watch` with every snapshot from now on, starting with the current one.

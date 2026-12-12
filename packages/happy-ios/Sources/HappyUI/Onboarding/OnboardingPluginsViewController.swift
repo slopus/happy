@@ -37,8 +37,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// Plugins connected while the step was on screen: it stays for more
     /// (`holds`) until Continue.
     private var connectedHere = false
-    /// Lets the flow go on to the next step (Continue).
-    var released: (() -> Void)?
     /// The sign-in page open for an installation, until it is active.
     private var browser: (page: SFSafariViewController, installationId: String)?
     /// A plugin whose sign-in is being started.
@@ -64,7 +62,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// Never the flow's: Continue is always this step's own.
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
-        if released == nil { released = leave }
         update()
     }
 
@@ -77,7 +74,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         primary.action = { [weak self] in
             guard let self else { return }
             switch action(for: session.plugins.state) {
-            case .more: released?()
+            case .more: session.onboarding.send(.leave("plugins"))
             // Skip for now, as the flow set it on the quieter action.
             case .skip: await secondary?.action?()
             case .retry, .none: session.plugins.load()
@@ -112,7 +109,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             if let before = connected, !now.subtracting(before).isEmpty { connectedHere = true }
             if now != connected {
                 connected = now
-                Task { [session] in _ = try? await session.readOnboarding() }
+                Task { [session] in try? await session.onboarding.read() }
             }
         }
         update()

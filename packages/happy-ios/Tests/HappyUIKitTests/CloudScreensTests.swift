@@ -183,9 +183,9 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(created?.headers["Authorization"], "Bearer account")
         XCTAssertEqual(try created.flatMap { try JSONSerialization.jsonObject(with: $0.body ?? Data()) as? [String: String] }, ["name": "happy"])
         // Made: marked as created here, then asked and signed in to as any server.
-        XCTAssertTrue(OnboardingFlow.created.contains("https://happy.happy-clusters.com"))
-        OnboardingFlow.created = []
-        OnboardingFlow.serverPictures = [:]
+        XCTAssertTrue(OnboardingPresenter.created.contains("https://happy.happy-clusters.com"))
+        OnboardingPresenter.created = []
+        OnboardingPresenter.serverPictures = [:]
     }
 
     /// Happy Cloud's waitlist after all: a server made on Create your
@@ -233,8 +233,8 @@ final class CloudScreensTests: XCTestCase {
         let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
         let asks = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
         XCTAssertEqual(tokens, asks, "kept with the token it had, not another")
-        OnboardingFlow.created = []
-        OnboardingFlow.serverPictures = [:]
+        OnboardingPresenter.created = []
+        OnboardingPresenter.serverPictures = [:]
 
         // Let in: Connecting, by itself, as the app comes back.
         try await Task.sleep(for: .milliseconds(300))

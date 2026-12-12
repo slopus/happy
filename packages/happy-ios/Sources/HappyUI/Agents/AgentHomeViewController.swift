@@ -102,7 +102,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var headerWatch: Watch?
     private var accessWatch: Watch?
     /// A cloud server's onboarding, over home while it isn't complete.
-    private var onboardingFlow: OnboardingFlow?
+    private var onboardingFlow: OnboardingPresenter?
     /// What home announces at its top (`HomeAnnouncements`).
     private var announcement: HomeAnnouncementSlot?
     private var accountsWatch: AccountsObservation?
@@ -176,7 +176,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             applyChrome()
         }
         if let session = Session.session(for: id, context: context), session.isCloud {
-            onboardingFlow = OnboardingFlow(session: session, context: context, id: id, home: self)
+            onboardingFlow = OnboardingPresenter(session: session, context: context, id: id, home: self)
         }
         updateTitle()
         applyChrome()
@@ -444,6 +444,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         standing = false
+        onboardingFlow?.homeDisappearing()
         HomeToolbar.leave(self, animated: animated)
     }
 
