@@ -10,7 +10,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
+import com.slopus.happy.genui.GenUiMessage
 import com.slopus.happy.plugins.GroupState
+import com.slopus.happy.plugins.InstallationStatus
+import com.slopus.happy.plugins.PluginConfiguration
+import kotlinx.serialization.json.Json
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.connection.LocalAgentPictures
@@ -126,6 +130,55 @@ class StoreShots {
         show(dark = true) { Setup() }
         rule.node(PluginSetupTags.method("token")).performClick()
         save("6-github-token-guide-dark")
+    }
+
+    /** GitHub waiting on its account pick ([StoreFixtures.GITHUB_PICK_SCREEN]) in [status], with the server's [error]. */
+    private fun picking(status: InstallationStatus, error: String? = null): PluginsState {
+        val snapshot = StoreFixtures.snapshot()
+        return PluginsState.Loaded(
+            snapshot.copy(
+                installations = snapshot.installations.map { if (it.id == "i-github") it.copy(status = status, authMethod = "install") else it },
+                configurations = mapOf("i-github" to PluginConfiguration(GenUiMessage.document(Json.parseToJsonElement(StoreFixtures.GITHUB_PICK_SCREEN)), error, null)),
+            ),
+        )
+    }
+
+    @Composable
+    private fun Picking(state: PluginsState) = PluginInstallationScreen(state, "i-github", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {})
+
+    @Test fun githubPick() {
+        show { Picking(picking(InstallationStatus.ConfigurationNeeded)) }
+        save("7-github-pick")
+    }
+
+    @Test fun githubPickDark() {
+        show(dark = true) { Picking(picking(InstallationStatus.ConfigurationNeeded)) }
+        save("7-github-pick-dark")
+    }
+
+    @Test fun githubPickSubmitting() {
+        show { Picking(picking(InstallationStatus.Submitting)) }
+        save("8-github-pick-submitting")
+    }
+
+    @Test fun githubPickRefused() {
+        show { Picking(picking(InstallationStatus.ConfigurationNeeded, "GitHub says Happy's app is no longer installed on globex. Install it there again, or pick another.")) }
+        save("9-github-pick-refused")
+    }
+
+    @Test fun githubPickFailed() {
+        show { Picking(picking(InstallationStatus.ConfigurationFailed, "GitHub couldn't be reached. Try again.")) }
+        save("10-github-pick-failed")
+    }
+
+    @Test @Config(qualifiers = TALL) fun githubSetupPick() {
+        show { PluginSetupScreen(picking(InstallationStatus.ConfigurationNeeded), "github", "i-github", groups, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {}) }
+        save("11-github-setup-pick-whole")
+    }
+
+    @Test fun githubListedPicking() {
+        show { PluginScreen(picking(InstallationStatus.ConfigurationNeeded), "github", {}, {}) }
+        save("12-github-page-picking")
     }
 
     private companion object {
