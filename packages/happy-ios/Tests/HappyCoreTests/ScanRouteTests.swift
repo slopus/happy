@@ -81,10 +81,15 @@ final class ScanRouteTests: XCTestCase {
     }
 
     func testAnAgentPairingCodePairsFromAnywhere() throws {
-        let text = try direct()
-        for intent in [ScanIntent.connect, .addAccount] {
-            for account in [true, false] {
-                guard case .connectAgent = route(text, intent, account: account) else { return XCTFail("\(intent) \(account)") }
+        let code = try direct()
+        // Happy Desktop's app link carries the same code.
+        let link = "https://link.happy.page/#1/direct?" + code.dropFirst(PairingLink.prefix.count)
+        for text in [code, link] {
+            for intent in [ScanIntent.connect, .addAccount, .migrate] {
+                for account in [true, false] {
+                    XCTAssertEqual(route(text, intent, account: account), route(code, intent, account: account))
+                    guard case .connectAgent = route(text, intent, account: account) else { return XCTFail("\(intent) \(account)") }
+                }
             }
         }
     }
