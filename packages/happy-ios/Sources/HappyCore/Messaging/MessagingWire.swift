@@ -164,12 +164,41 @@ public enum MessagingWire {
 
     public struct Message: Codable, Equatable, Sendable, Identifiable {
         public enum Status: String, Codable, Sendable { case active, deleted }
+        /// A person's message, or one the server posted (someone joined):
+        /// a normal message drawn as a faded line, which clients never post.
+        public enum Kind: String, Codable, Sendable { case user, service }
+
+        /// What a service message tells, typed, so a client that knows the
+        /// type says it its own way; any other reads its `text`.
+        public struct Service: Codable, Equatable, Sendable {
+            /// `member.joined`, `member.left`, or one this client doesn't know.
+            public var type: String
+            /// The person it is about; nil for a generic one.
+            public var userId: String?
+
+            public init(type: String, userId: String? = nil) {
+                self.type = type
+                self.userId = userId
+            }
+
+            enum CodingKeys: String, CodingKey { case type, userId }
+
+            public init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? ""
+                userId = try? c.decodeIfPresent(String.self, forKey: .userId)
+            }
+        }
 
         public var id: String
         public var channelId: String
         public var seq: Int
+        /// A service message's: the person it is about, or "system".
         public var authorUserId: String
-        /// "" once deleted.
+        public var kind: Kind
+        /// A service message's type; nil for a person's.
+        public var service: Service?
+        /// "" once deleted. A service message's always reads on its own.
         public var text: String
         /// Explicit user IDs, deduped and sorted, at most 50; never read
         /// out of the text.
@@ -181,12 +210,14 @@ public enum MessagingWire {
         public var deletedAt: Double?
         public var version: String
 
-        public init(id: String, channelId: String, seq: Int, authorUserId: String, text: String, mentions: [String] = [], attachments: [File] = [], status: Status = .active,
-                    createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "") {
+        public init(id: String, channelId: String, seq: Int, authorUserId: String, kind: Kind = .user, service: Service? = nil, text: String, mentions: [String] = [],
+                    attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "") {
             self.id = id
             self.channelId = channelId
             self.seq = seq
             self.authorUserId = authorUserId
+            self.kind = kind
+            self.service = service
             self.text = text
             self.mentions = mentions
             self.attachments = attachments
@@ -197,7 +228,7 @@ public enum MessagingWire {
             self.version = version
         }
 
-        enum CodingKeys: String, CodingKey { case id, channelId, seq, authorUserId, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version }
+        enum CodingKeys: String, CodingKey { case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -205,6 +236,9 @@ public enum MessagingWire {
             channelId = try c.decode(String.self, forKey: .channelId)
             seq = try c.decode(Int.self, forKey: .seq)
             authorUserId = (try? c.decodeIfPresent(String.self, forKey: .authorUserId)) ?? ""
+            // Missing, or a kind this client doesn't know: a person's.
+            kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)) ?? .user
+            service = kind == .service ? (try? c.decodeIfPresent(Service.self, forKey: .service)) ?? Service(type: "") : nil
             text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
             mentions = (try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? []
             attachments = ((try? c.decodeIfPresent([Lossy<File>].self, forKey: .attachments)) ?? []).compactMap(\.value)
@@ -214,6 +248,8 @@ public enum MessagingWire {
             deletedAt = try? c.decodeIfPresent(Double.self, forKey: .deletedAt)
             version = MessagingWire.version(c, .version)
         }
+
+        public var isService: Bool { kind == .service }
     }
 
     /// A page of `GET /channels/:id/messages`, oldest first.

@@ -5,8 +5,8 @@ import CoreGraphics
 
 // Happy Messaging's own frames. A channel's transcript is the chat's
 // (`MessageLayout.user`, another person's with an `Author`); these are
-// what it has besides: its day and unread pills, and an unread count on
-// home's rows.
+// what it has besides: its day and unread pills, its service lines, and
+// an unread count on home's rows.
 
 /// A pill across a channel's transcript: a day ("Today", "December 3")
 /// over its first message, or "Unread messages" over the first the reader
@@ -34,6 +34,29 @@ public struct SeparatorPillLayout: Equatable, Sendable {
         typealias M = MessagingMetrics
         guard let next else { return rest }
         return min(rest, next - M.stickyGap - M.pillHeight)
+    }
+}
+
+/// A message the server posted ("Ann Lee joined the server."): its words
+/// centred in the column, `serviceInset` in from its sides, with
+/// `serviceVertical` over and under them and no bubble.
+public struct ServiceLineLayout: Equatable, Sendable {
+    public var size: CGSize
+    public var label: CGRect
+
+    /// The width the words wrap at.
+    public static func textWidth(width: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
+        max(0, min(max(0, width), max(0, maxWidth)) - 2 * MessagingMetrics.serviceInset)
+    }
+
+    /// `label`: the words measured at `textWidth`.
+    public init(width: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude, label: CGSize) {
+        typealias M = MessagingMetrics
+        let columnWidth = min(max(0, width), max(0, maxWidth))
+        let left = ((max(0, width) - columnWidth) / 2).rounded(.down)
+        let labelWidth = min(Self.textWidth(width: width, maxWidth: maxWidth), label.width.rounded(.up))
+        size = CGSize(width: max(0, width), height: label.height + 2 * M.serviceVertical)
+        self.label = CGRect(x: left + ((columnWidth - labelWidth) / 2).rounded(.down), y: M.serviceVertical, width: labelWidth, height: label.height)
     }
 }
 

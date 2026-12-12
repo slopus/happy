@@ -275,6 +275,21 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertEqual(Palette.unreadText, ColorToken("#006ee6", "#6cb4ff"))
     }
 
+    /// A service line's words centred in the column, 24 in from its sides
+    /// at most, 8 over and under them.
+    func testAServiceLineIsCentredWordsWithoutABubble() {
+        XCTAssertEqual(ServiceLineLayout.textWidth(width: 390), 342)
+        XCTAssertEqual(ServiceLineLayout.textWidth(width: 1000, maxWidth: 700), 652)
+        let short = ServiceLineLayout(width: 390, label: CGSize(width: 150.4, height: 18))
+        XCTAssertEqual(short.size, CGSize(width: 390, height: 34))
+        XCTAssertEqual(short.label, CGRect(x: 119, y: 8, width: 151, height: 18))
+        let wrapped = ServiceLineLayout(width: 390, label: CGSize(width: 342, height: 36))
+        XCTAssertEqual(wrapped.size, CGSize(width: 390, height: 52))
+        XCTAssertEqual(wrapped.label, CGRect(x: 24, y: 8, width: 342, height: 36))
+        let wide = ServiceLineLayout(width: 1000, maxWidth: 700, label: CGSize(width: 100, height: 18))
+        XCTAssertEqual(wide.label, CGRect(x: 450, y: 8, width: 100, height: 18))
+    }
+
     func testABadgeIsACapsuleAtTheLanesEnd() {
         XCTAssertEqual(MessagingBadgeLayout.width(text: CGSize(width: 7, height: 14)), 20)
         XCTAssertEqual(MessagingBadgeLayout.width(text: CGSize(width: 24, height: 14)), 36)

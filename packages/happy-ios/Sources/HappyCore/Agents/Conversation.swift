@@ -50,6 +50,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// message): desktop's muted notice line, standalone where it was
         /// written.
         case configuration(ConfigurationChange)
+        /// A message the server posted in a channel (someone joined): a
+        /// centered, italic, faded line, its words the message's
+        /// (`MessagingRules.serviceText`), with no bubble, name or face.
+        case service(MessagingWire.Message)
     }
 
     /// The message that failed and why, for its bug report.

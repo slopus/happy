@@ -251,6 +251,7 @@ actor ChatPlanner {
         case .thinking: return Self.thinking(item, key: key, syntax: syntax)
         case .divider(let label): return Self.divider(label, id: item.id, key: key)
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
+        case .service(let message): return Self.service(message, id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -450,7 +451,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider, .configuration:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider, .configuration, .service:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -470,6 +471,18 @@ actor ChatPlanner {
             .text(words.layout(for: layout.label), layout.label),
         ]
         return ChatRowPlan(id: id, size: layout.size, items: items, accessibilityLabel: label)
+    }
+
+    /// A channel's service message: its words (a known type in this app's
+    /// own, with the person's name as it is now) centred, italic and
+    /// faded, with no bubble, name or face.
+    static func service(_ message: MessagingWire.Message, id: String, key: Key) -> ChatRowPlan {
+        let line = message.status == .deleted ? Strings.Messaging.deleted : MessagingRules.serviceText(message, names: key.people?.names ?? [:])
+        let style = ChatTextStyle(.figtreeOblique(.regular), size: MessagingMetrics.serviceTextSize, lineHeight: 18)
+        let words = MeasuredText(style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        let measured = words.layout(width: ServiceLineLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth))
+        let layout = ServiceLineLayout(width: key.width, maxWidth: key.maxContentWidth, label: measured.size)
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(words.layout(for: layout.label), layout.label)], accessibilityLabel: line)
     }
 
     /// A setting of the run changed: desktop's muted notice line, a gear
