@@ -27,6 +27,14 @@ public struct TaskAccess: Equatable, Sendable {
     public var state: State
     /// Its owner or a team owner reads it (`canArchive`): theirs to bring back.
     public var mayRestore: Bool
+    /// A join or restore already queued, including from another screen.
+    public internal(set) var pendingID: String?
+
+    /// Decide once per opening, including for a member. A later leave isn't
+    /// a new opening. An archive in progress gets one more decision when it ends.
+    public func opens(after previous: TaskAccess?) -> Bool {
+        previous?.taskId != taskId || (previous?.state == .archiving && state != .archiving && pendingID == nil)
+    }
 
     public init(taskId: String, state: State, mayRestore: Bool = false) {
         self.taskId = taskId

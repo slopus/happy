@@ -725,6 +725,29 @@ class ConversationTest {
         assertNull(MessageDelta("other", 0, 3, "d").applyTo(message))
     }
 
+    @Test fun `a join holds delivery in order and leaves the next draft alone`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        val joining = CompletableDeferred<Unit>()
+        chat.waitForTask(joining)
+        chat.send("one")
+        runCurrent()
+        val first = chat.state.value.rows.single().key
+        chat.send("two")
+        chat.setDraft("three")
+        runCurrent()
+        val rows = chat.state.value.rows.map { it.key }
+        assertEquals(2, rows.size)
+        assertFalse(agent.requests.any { it.second.endsWith("/send") })
+        joining.complete(Unit)
+        advanceUntilIdle()
+        val sends = agent.requests.filter { it.second.endsWith("/send") }
+        val second = rows.single { it != first }
+        assertEquals(listOf(first, second), sends.map { it.third!!["id"]!!.jsonPrimitive.content + ":user" })
+        assertEquals("three", chat.state.value.draft)
+    }
+
     @Test fun `a send shows at once, is delivered under its id and leaves when echoed`() = runTest {
         val agent = FakeAgent()
         agent.sendStatus = 202

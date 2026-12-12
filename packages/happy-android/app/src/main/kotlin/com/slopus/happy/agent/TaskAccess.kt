@@ -21,6 +21,8 @@ data class TaskAccess(
     val mayRestore: Boolean = false,
     /** The task's own agent: its archive is the task's, which this brings back; a subtask's own is not. */
     val agentId: String? = null,
+    /** A join or restore already queued, including from another screen. */
+    val pendingId: String? = null,
 ) {
     enum class State {
         /** They are in it and it is live: nothing to do. */
@@ -41,6 +43,11 @@ data class TaskAccess(
 
     /** Whether the person may write to it now. */
     val writable: Boolean get() = state != State.Archiving && state != State.Locked
+
+    /** One decision per opening, even for a member. A later leave isn't a new opening.
+     * Only an archive in progress gets a second decision, once its real result arrives. */
+    fun opensAfter(previous: TaskAccess?): Boolean = previous?.taskId != taskId ||
+        (previous.state == State.Archiving && state != State.Archiving && pendingId == null)
 
     companion object {
         /**

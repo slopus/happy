@@ -974,7 +974,10 @@ class AgentSession internal constructor(
 
     /** What opening [agentId]'s conversation means for its task, live ([TaskAccess]); null for no task's. */
     fun taskAccess(agentId: String): Flow<TaskAccess?> = combine(catalogState, intents.pending) { catalog, pending ->
-        TaskAccess.of(catalog, agentId, TaskAccess.brought(pending).keys)
+        TaskAccess.of(catalog, agentId, TaskAccess.brought(pending).keys)?.let { access ->
+            val existing = pending.lastOrNull { it.target == access.taskId && (it.kind == TASK_JOIN || it.kind == Intent.UNARCHIVE && it.of == "task") }
+            access.copy(pendingId = existing?.id)
+        }
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -988,13 +991,18 @@ class AgentSession internal constructor(
      * there is nothing to do; otherwise whether the server took it.
      */
     fun bringIn(access: TaskAccess): Deferred<Boolean>? {
+        access.pendingId?.let { id -> return scope.async { intents.verdict(id) is IntentOutbox.Verdict.Taken } }
         val kind = when (access.state) {
             TaskAccess.State.Join -> TASK_JOIN
             TaskAccess.State.Restore -> Intent.UNARCHIVE
             TaskAccess.State.Archiving -> Intent.UNARCHIVE.takeIf { access.mayRestore }
             TaskAccess.State.Member, TaskAccess.State.Locked -> null
         } ?: return null
-        return scope.async { intents.enqueueAndAttempt(kind, access.taskId, of("task")).verdict is IntentOutbox.Verdict.Taken }
+        return scope.async {
+            val result = intents.enqueueAndAttempt(kind, access.taskId, of("task"))
+            val verdict = if (result.verdict == IntentOutbox.Verdict.Waiting) intents.verdict(result.intent.id) else result.verdict
+            verdict is IntentOutbox.Verdict.Taken
+        }
     }
 
     /**

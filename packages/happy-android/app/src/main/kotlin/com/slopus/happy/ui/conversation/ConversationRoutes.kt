@@ -47,6 +47,7 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.TaskAccess
 import com.slopus.happy.agent.string
 import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.chat.obj
@@ -85,7 +86,6 @@ import com.slopus.happy.ui.browser.LinkOpener
 import com.slopus.happy.ui.browser.ProvideLinks
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -364,6 +364,13 @@ internal class ConversationHolder(
     val hold: HeldConversations.Hold
     val conversation: Conversation get() = hold.conversation
     private val task: NewTask?
+    private var opened: TaskAccess? = null
+
+    fun followTask(access: TaskAccess) {
+        if (task != null || !access.opensAfter(opened)) return
+        opened = access
+        session.bringIn(access)?.let(conversation::waitForTask)
+    }
 
     init {
         // A new chat that is not this entry's own yet takes the work left unsent, if any.
@@ -545,20 +552,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // archived one theirs to restore comes back and joins them, one being archived is asked again once that ends.
     // Each is asked for once, so one the server refuses isn't asked again whenever the catalog moves.
     val task by remember(session, conversation) { session.taskAccess(conversation.agentId) }.collectAsStateWithLifecycle(null)
-    val bringing = remember(conversation) { mutableStateOf<kotlinx.coroutines.Deferred<Boolean>?>(null) }
-    val broughtIn = remember(conversation) { mutableStateOf<com.slopus.happy.agent.TaskAccess?>(null) }
-    LaunchedEffect(task) {
-        val access = task ?: return@LaunchedEffect
-        if (access.state == com.slopus.happy.agent.TaskAccess.State.Member || access == broughtIn.value) return@LaunchedEffect
-        broughtIn.value = access
-        session.bringIn(access)?.let { bringing.value = it }
-    }
-    // A send waits for its task to be back and joined: an archived one takes nothing.
-    fun afterBringing(send: () -> Boolean): Boolean {
-        val waiting = bringing.value?.takeIf { !it.isCompleted } ?: return send()
-        scope.launch { waiting.await(); send() }
-        return true
-    }
+    LaunchedEffect(holder, task) { task?.let(holder::followTask) }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -582,8 +576,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onCompose = { nav.composeConversation(route.connectionId) },
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
                     onDraftChange = conversation::setDraft,
-                    onSend = { words, attachments -> afterBringing { conversation.send(words, attachments) } },
-                    onSendPending = { words, attachments, pending -> afterBringing { conversation.send(words, attachments, pending) } },
+                    onSend = { words, attachments -> conversation.send(words, attachments) },
+                    onSendPending = { words, attachments, pending -> conversation.send(words, attachments, pending) },
                     onModeChange = conversation::setMode,
                     onStop = conversation::stop,
                     onRetrySend = conversation::retrySend,

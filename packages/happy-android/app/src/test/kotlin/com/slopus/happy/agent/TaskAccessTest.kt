@@ -54,6 +54,19 @@ class TaskAccessTest {
         assertEquals("a_mine", TaskAccess.of(sample, "a_mine")!!.agentId)
     }
 
+    @Test fun onlyAnArchiveInProgressGetsAnotherOpeningDecision() {
+        val member = TaskAccess("t", TaskAccess.State.Member)
+        val left = member.copy(state = TaskAccess.State.Join)
+        val archiving = member.copy(state = TaskAccess.State.Archiving)
+        assertTrue(member.opensAfter(null))
+        assertFalse(left.opensAfter(member))
+        assertFalse(left.opensAfter(left))
+        assertFalse(archiving.opensAfter(member))
+        assertFalse(member.copy(pendingId = "pending").opensAfter(archiving))
+        assertTrue(left.opensAfter(archiving))
+        assertTrue(member.copy(state = TaskAccess.State.Restore).opensAfter(archiving))
+    }
+
     @Test
     fun aSubtaskSpeaksForItsTask() {
         assertEquals(TaskAccess("t_left", TaskAccess.State.Join, mayRestore = false, agentId = "a_left"), TaskAccess.of(sample, "a_sub"))

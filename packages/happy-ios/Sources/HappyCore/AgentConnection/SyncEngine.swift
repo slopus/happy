@@ -1653,7 +1653,13 @@ public actor SyncEngine {
     /// holds it now with what this phone is bringing in (`TaskAccess`);
     /// nil for no task's, or before home is read.
     public func taskAccess(agentId: String) -> TaskAccess? {
-        desktop.flatMap { TaskAccess.of(agentId: agentId, in: $0, bringing: Set(overlay.brought.keys)) }
+        guard let desktop, var access = TaskAccess.of(agentId: agentId, in: desktop, bringing: Set(overlay.brought.keys)) else { return nil }
+        if overlay.brought[access.taskId] != nil {
+            let taskID = access.taskId
+            access.pendingID = waiting.last { $0.target == taskID && ($0.kind == .join || $0.kind == .unarchive) }?.id
+                ?? settling.last { $0.intent.target == taskID && ($0.intent.kind == .join || $0.intent.kind == .unarchive) }?.intent.id
+        }
+        return access
     }
 
     /// Brings the person into a task they opened: joins one they left, and

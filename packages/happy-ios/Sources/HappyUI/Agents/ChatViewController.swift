@@ -204,9 +204,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// What this conversation's task is to the person, as home last said;
     /// nil for no task's.
     private var taskAccess: TaskAccess?
-    /// The last one acted on, so each is asked for once: one the server
-    /// refuses isn't asked again every time home changes.
-    private var broughtIn: TaskAccess?
+    /// Remember the opening even when already a member. Leaving this
+    /// conversation or a refusal must not trigger another join.
+    private var openedTask: TaskAccess?
+    private var readingTask: Task<Void, Never>?
     /// The join or restore on its way: a send waits for it.
     private var bringing: Task<Bool, Never>?
     private var headerState: Strings.HeaderStatus.State = .connecting
@@ -1779,17 +1780,25 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard !previewing, newTask == nil, !media.agentId.isEmpty else { return }
         let engine = session.engine
         let agentId = media.agentId
-        Task { [weak self] in
+        readingTask?.cancel()
+        readingTask = Task { [weak self] in
             let access = await engine.taskAccess(agentId: agentId)
-            guard let self, agentId == media.agentId else { return }
+            guard !Task.isCancelled, let self, agentId == media.agentId else { return }
             if access != taskAccess {
                 taskAccess = access
                 applyGate()
             }
-            guard let access, access.state != .member, access != broughtIn else { return }
-            broughtIn = access
-            guard let intent = await engine.bringIn(access) else { return }
-            bringing = Task { await engine.settled(intent.id, within: .seconds(15)) }
+            guard let access, access.opens(after: openedTask) else { return }
+            openedTask = access
+            // Install the wait before suspending to write the intent. A
+            // second home update can't cancel an enqueue already started.
+            bringing = Task {
+                let id: String
+                if let pending = access.pendingID { id = pending }
+                else if let intent = await engine.bringIn(access) { id = intent.id }
+                else { return false }
+                return await engine.settled(id, within: .seconds(15))
+            }
         }
     }
 
@@ -2043,10 +2052,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         #endif
         if newWorkPanel?.name.isFirstResponder == true { card.focus() }
         newWorkPanel?.isLocked = true
-        let bringing = bringing
         Task {
             await store.attentionInput()
-            // Its task restored and joined first: an archived one takes nothing.
+            // Include the first home read if the person sent immediately.
+            await readingTask?.value
             _ = await bringing?.value
             // New work's first message is drawn at once; the task is made
             // behind it, and a refusal leaves it failed, to retry.

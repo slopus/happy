@@ -43,6 +43,21 @@ final class TaskAccessTests: XCTestCase {
         XCTAssertTrue(TaskAccess.of(agentId: "a_mine", in: desktop)?.writable ?? false)
     }
 
+    func testOnlyAnArchiveInProgressGetsAnotherOpeningDecision() {
+        let member = TaskAccess(taskId: "t", state: .member)
+        let left = TaskAccess(taskId: "t", state: .join)
+        let archiving = TaskAccess(taskId: "t", state: .archiving)
+        XCTAssertTrue(member.opens(after: nil))
+        XCTAssertFalse(left.opens(after: member))
+        XCTAssertFalse(left.opens(after: left))
+        XCTAssertFalse(archiving.opens(after: member))
+        var pending = member
+        pending.pendingID = "pending"
+        XCTAssertFalse(pending.opens(after: archiving))
+        XCTAssertTrue(left.opens(after: archiving))
+        XCTAssertTrue(TaskAccess(taskId: "t", state: .restore).opens(after: archiving))
+    }
+
     /// A subtask's chat brings in its task.
     func testASubtaskSpeaksForItsTask() throws {
         let access = TaskAccess.of(agentId: "a_left_sub", in: try decoded())
