@@ -108,10 +108,18 @@ final class OnboardingPresenter {
             shown = next
         } else {
             let screen = dressed(screen(for: gate, plan: plan, onboarding: onboarding), plan: plan)
+            let order = plan.gates.map(\.id)
+            let back = shown.flatMap { order.firstIndex(of: $0.gate) }.map { (order.firstIndex(of: gate.id) ?? .max) < $0 } ?? false
             shown = next
             if let navigation {
                 navigation.view.endEditing(true)
-                navigation.setViewControllers([screen], animated: true)
+                // Back to an earlier step pops, so it slides in from the left; anything else pushes.
+                if back, let top = navigation.viewControllers.last {
+                    navigation.setViewControllers([screen, top], animated: false)
+                    navigation.popViewController(animated: true)
+                } else {
+                    navigation.setViewControllers([screen], animated: true)
+                }
             } else {
                 let navigation = OnboardingNavigationController(rootViewController: screen)
                 navigation.modalPresentationStyle = .fullScreen
