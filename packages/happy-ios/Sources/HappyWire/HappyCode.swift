@@ -12,7 +12,9 @@ import Foundation
 ///   (src/api/webAuth.ts:11), when pasted.
 /// - `happy:///account?<key>`: happy-app's restore screen
 ///   (app/(app)/restore/index.tsx:141) and happy-agent (src/auth.ts:38).
-/// - `happy://direct?<bundle>`: a computer's direct pairing code.
+/// - `happy://direct?<bundle>`: a computer's direct pairing code, and
+///   `https://link.happy.page/#1/direct?<bundle>`, the same code as Happy
+///   Desktop's app link (`PairingLink.appLinkPrefix`).
 public enum HappyCode: Equatable, Sendable {
     /// A computer asking to be connected to a Happy account.
     case terminal(publicKey: Data)
