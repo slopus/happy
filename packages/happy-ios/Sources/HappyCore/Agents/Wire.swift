@@ -156,6 +156,8 @@ extension AgentWire {
             public var pushRegistrations: Bool?
             /// Draft tasks (`POST /v0/tasks` with `draft: true`); missing is none.
             public var taskDrafts: Bool?
+            /// The personal browser (`/v0/browser`, API.md "Browser"); missing is none.
+            public var browser: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

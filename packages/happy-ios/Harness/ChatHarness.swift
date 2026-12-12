@@ -82,6 +82,8 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var people: PeopleHarness?
     private var members: MembersHarness?
     private var viewers: ViewersHarness?
+    private var personalBrowser: PersonalBrowserHarness?
+    private var localBrowser: LocalBrowserHarness?
     private var mentions: MentionsHarness?
     private var providerSignIn: ProviderSignInHarness?
     private var customProvider: CustomProviderHarness?
@@ -226,6 +228,16 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "viewers" {
             viewers = ViewersHarness(window: window, arguments: arguments)
+            return
+        }
+        // The personal browser over a made-up daemon (`-browserScenario`, `PersonalBrowserHarness`).
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "personalBrowser" {
+            personalBrowser = PersonalBrowserHarness(window: window, arguments: arguments)
+            return
+        }
+        // The personal browser over a daemon's Unix socket on this Mac (`LocalBrowserHarness`).
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "localBrowser" {
+            localBrowser = LocalBrowserHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "mentions" {
