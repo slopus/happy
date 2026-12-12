@@ -1,6 +1,5 @@
 extension Analytics {
-    /// Owned by one Settings controller. Scrolling, presenting a child page and
-    /// returning from the store all keep the same visit. Opting out invalidates
+    /// One boba presentation. Only Yes counts as a click. Opting out invalidates
     /// both events through the same generation that clears the analytics queue.
     @MainActor
     public final class RatingLinkVisit {
@@ -18,7 +17,7 @@ extension Analytics {
         }
 
         public func tapped() {
-            // A real tap also proves visibility if a scroll callback was missed.
+            // A real tap also proves visibility if the appearance callback was missed.
             shown()
             guard let shownGeneration, analytics.isCurrent(shownGeneration), !clicked else { return }
             clicked = true
