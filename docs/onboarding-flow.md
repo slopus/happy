@@ -20,7 +20,7 @@ stateDiagram-v2
 
 ## Events and rules
 
-- `opened(joined, profiled)` records a join on this connection and counts a profile saved during sign-in as passed. Reopening ends Leaving. Cover home on opening for a pending join or a known step to show.
+- `opened(joined, profiled)` records a join on this connection and counts a profile saved during sign-in as passed. Reopening ends Leaving and drops the old pin so a blocker resolved elsewhere stays resolved. Cover home on opening for a pending join or a known step to show.
 - `shown(home | walk | other)` reports the top of the stack. Report `other` on detach. Open walks over home, adopt restored walks and remove obsolete ones. Leave other screens undisturbed. Keep Landing until the walk or home is on top, then replace the walk or push the conversation and send `landed`.
 - `read(answer)` replaces the gates. Serialize reads and skip responses. Keep the last answer on read failure. Reconcile on open, read and stack changes. Use server order after platform filtering. Phones pass over computer and payment steps. Ignore retired steps. A blocking gate always counts, including unknown gates. Otherwise offer known open gates with `canComplete`. Provider permissions only choose storage and team-only rows.
 - Keep the current gate pinned through reads, even once done. `leave(id)` advances only the current walking gate. Mark it passed and choose the first unpassed available gate, falling back to any blocker. A finished response offers no new steps. `back` pins the previous eligible step (including completed steps) or acts as `exit` on the first. Ignore taps outside Walking.

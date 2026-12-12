@@ -122,6 +122,17 @@ class OnboardingFlowTest {
     }
 
     @Test
+    fun aBlockerResolvedWhileAwayDoesNotReopenAsAPinnedStep() {
+        val blocking = walk.copy(gates = listOf(profile.copy(blocking = true)))
+        val left = run(OnboardingFlow(onboarding = blocking), Event.Shown(Top.Home), Event.Exit).flow
+        assertEquals(Screen.Leaving, left.screen)
+        val reopened = run(left, Event.Shown(Top.Other), Event.Read(finished), Event.Opened(), Event.Shown(Top.Home)).flow
+        assertEquals(Screen.Away, reopened.screen)
+        assertFalse(reopened.walking)
+        assertFalse(reopened.covered)
+    }
+
+    @Test
     fun backGoesToTheStepBefore() {
         val second = run(OnboardingFlow(onboarding = walk), Event.Opened(), Event.Shown(Top.Home), Event.Leave("profile")).flow
         val first = step(second, Event.Back).flow

@@ -50,7 +50,7 @@
       {"event":"shown:walk","screen":"walking","gate":"profile","covered":false},
       {"event":"back","screen":"leaving","gate":"profile","covered":false},
       {"event":"shown:other","screen":"leaving","gate":"profile","covered":false},
-      {"event":"opened","screen":"away","gate":"profile","covered":true},
+      {"event":"opened","screen":"away","covered":true},
       {"event":"shown:home","screen":"walking","gate":"profile","covered":true}
     ],
     "quiet":[
