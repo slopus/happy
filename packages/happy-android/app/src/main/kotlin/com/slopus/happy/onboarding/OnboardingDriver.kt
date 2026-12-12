@@ -1,104 +1,66 @@
 package com.slopus.happy.onboarding
 
 import com.slopus.happy.agent.AgentEvent
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 
-/**
- * Runs one Happy Cloud server's [OnboardingFlow]: gives [step] every event
- * and runs its effects. Onboarding is read on every connect, on each event
- * that may move a gate ([CloudOnboarding.REFRESH_EVENTS]) and each time the
- * connection is [active] again (a sign-in on another phone sends nothing);
- * a read that fails keeps what was read before, and reads run one at a
- * time, asks made meanwhile one more read.
- */
 class OnboardingDriver(
     private val read: suspend () -> CloudOnboarding,
-    /** `POST /v0/onboarding/complete`: the agent the server lands the person in, null for home ([OnboardingApi.complete]). */
     private val complete: suspend () -> String?,
     events: SharedFlow<AgentEvent>,
     active: Flow<Boolean>,
     private val scope: CoroutineScope,
-    /** What the server last answered on this phone, shown until it is read. */
     initial: CloudOnboarding? = null,
-    private val completeLimit: Long = COMPLETE_LIMIT,
+    private val completeLimit: Long = 10_000L,
 ) {
     private val state = MutableStateFlow(OnboardingFlow(onboarding = initial))
-    val flow: StateFlow<OnboardingFlow> = state.asStateFlow()
-
+    val flow = state.asStateFlow()
     private val asks = Channel<Unit>(Channel.CONFLATED)
+    private val reads = Mutex()
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            events.collect { if (it.type == AgentEvent.HELLO || it.type in CloudOnboarding.REFRESH_EVENTS) refresh() }
+            events.collect { if (it.type == AgentEvent.HELLO || it.type in CloudOnboarding.REFRESH_EVENTS) asks.trySend(Unit) }
         }
-        scope.launch { active.distinctUntilChanged().filter { it }.collect { refresh() } }
+        scope.launch { active.distinctUntilChanged().collect { if (it) asks.trySend(Unit) } }
         scope.launch {
-            for (ask in asks) {
-                try {
-                    send(Event.Read(read()))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Offline or refused: the flow keeps what it showed.
-                }
-            }
+            for (ask in asks) runCatching { check() } // Offline keeps the last answer.
         }
     }
 
+    @Synchronized
     fun send(event: Event) {
-        val effects = synchronized(state) {
-            val next = step(state.value, event)
-            state.value = next.flow
-            next.effects
-        }
-        effects.forEach(::run)
-    }
-
-    private fun run(effect: Effect) = when (effect) {
-        is Effect.Complete -> scope.launch {
-            val agent = withTimeoutOrNull(completeLimit) {
-                try {
-                    complete()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            send(Event.Completed(effect.ticket, agent))
-            refresh()
+        val next = step(state.value, event)
+        state.value = next.flow
+        val request = next.complete ?: return
+        scope.launch {
+            // A cancelled call, refusal or timeout answers home too.
+            val agent = runCatching { withTimeout(completeLimit) { complete() } }.getOrNull()
+            send(Event.Completed(request.ticket, agent))
+            asks.trySend(Unit)
         }
     }
 
-    fun refresh() {
-        asks.trySend(Unit)
-    }
+    // Serialize background reads, Check again and skips so an older answer cannot undo a newer one.
+    suspend fun check() = reads.withLock { send(Event.Read(read())) }
 
-    /** Reads it now, for a screen that waits on the answer ("Check again"); throws when it can't. */
-    suspend fun check() {
-        send(Event.Read(read()))
-    }
-
-    /** A route's answer that already says what onboarding is now (a skip); read again, for what is kept. */
-    fun took(onboarding: CloudOnboarding) {
-        send(Event.Read(onboarding))
-        refresh()
-    }
-
-    companion object {
-        /** How long a finish waits for where the server lands the person before it goes home instead. */
-        const val COMPLETE_LIMIT = 10_000L
+    suspend fun skip(gate: String, skip: suspend () -> CloudOnboarding) = reads.withLock {
+        val flow = state.value
+        if (flow.pinned != gate || flow.screen != Screen.Walking) return@withLock
+        if (flow.plan?.currentDone == false) {
+            send(Event.Read(skip()))
+            asks.trySend(Unit)
+        }
+        send(Event.Leave(gate))
     }
 }

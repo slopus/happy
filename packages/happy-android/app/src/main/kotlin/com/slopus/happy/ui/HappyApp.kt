@@ -270,14 +270,13 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                 } else {
                     null
                 }
-                val onboardingAgent = agent.takeUnless { needsProfile }
-                val onboarding = com.slopus.happy.ui.gates.rememberCloudOnboarding(graph, onboardingAgent)
+                val onboarding = com.slopus.happy.ui.gates.rememberCloudOnboarding(graph, agent.takeUnless { needsProfile })
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
                     // An account picked that can't be unlocked: its page, not a switch.
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }
-                    com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, onboardingAgent, onboarding)
+                    com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, onboarding)
                     // Happy Cloud asks for notifications in that onboarding; a paired agent or a server of one's own, here.
                     com.slopus.happy.push.PushPermissionPromptEffect(graph, nav, agent)
                     SessionEndedEffect(graph, nav, agent)
@@ -319,7 +318,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     }
                 }
                 // Over the shell, drawer and all: home never shows before its onboarding.
-                com.slopus.happy.ui.gates.CloudOnboardingCoverView(graph, onboardingAgent, onboarding)
+                com.slopus.happy.ui.gates.CloudOnboardingCoverView(onboarding)
                 }
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,

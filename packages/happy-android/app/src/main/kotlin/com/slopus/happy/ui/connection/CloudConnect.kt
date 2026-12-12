@@ -81,6 +81,7 @@ import com.slopus.happy.cloudflow.Effect
 import com.slopus.happy.cloudflow.Flow
 import com.slopus.happy.cloudflow.Home
 import com.slopus.happy.cloudflow.Result
+import com.slopus.happy.onboarding.Event as OnboardingEvent
 import com.slopus.happy.cloudflow.Ticket
 import com.slopus.happy.cloudflow.step
 import com.slopus.happy.connection.OAuthCredential
@@ -692,9 +693,8 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val server = if (form == Form.Create) AnalyticsReasons.creatingCloudServer { account.create(name) } else account.create(name)
         server.origin?.let { origin ->
             made += origin
-            // Its picture, for once its creator's profile is saved, and its walk, which ends in a landing as a join's does.
+            // Its picture, for once its creator's profile is saved.
             graph.cloudOnboardingMarks.create(origin, picture?.invoke())
-            graph.cloudOnboardingMarks.joined(origin)
         }
         CloudAnswer(Result.Created(server))
     } catch (e: CloudException) {
@@ -745,7 +745,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val (flow, joined) = entered ?: return false
         val done = flow.state.value as? ServerSignInState.Done ?: return false
         entered = null
-        if (joined) done.account.server?.let(graph.cloudOnboardingMarks::joined)
+        if (joined || done.profiled) graph.agentSessions.session(done.account.id)?.onboarding?.send(OnboardingEvent.Opened(joined, done.profiled))
         // The server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         if (graph.openAgentId.value == done.account.id) return false
@@ -895,11 +895,7 @@ internal fun CloudProfile(graph: AppGraph, steps: SignInSteps?, state: ServerSig
         saving = state.saving,
         failed = state.failed,
         onChoosePhoto = choosePhoto,
-        onSubmit = {
-            // Create your profile made here: the server's onboarding starts past its profile step.
-            graph.cloudOnboardingMarks.profiled(state.server)
-            steps?.submitName(it)
-        },
+        onSubmit = { steps?.submitName(it) },
         onBack = onBack,
     )
 }
