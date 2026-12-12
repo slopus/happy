@@ -22,7 +22,7 @@ class OnboardingFlowTest {
     private val nothingLeft = CloudOnboarding(false, gates = listOf(profile.copy(status = Status.Done)))
     private val finished = CloudOnboarding(true, gates = listOf(profile.copy(status = Status.Done), inference.copy(status = Status.Done)))
 
-    private fun run(flow: OnboardingFlow, vararg events: Event): Next = events.fold(Next(flow)) { next, event -> step(next.flow, event).let { Next(it.flow, next.effects + it.effects) } }
+    private fun run(flow: OnboardingFlow, vararg events: Event): Next = events.fold(Next(flow)) { next, event -> step(next.flow, event).let { Next(it.flow, it.complete ?: next.complete) } }
 
     @Test
     fun aStepKeptOnThePhoneCoversHomeThenOpensOverItAndTheCoverGoesOnceItIsInPlace() {
@@ -53,8 +53,8 @@ class OnboardingFlowTest {
         assertEquals("inference", second.plan?.current?.id)
         val finishing = step(second, Event.Leave("inference"))
         val screen = finishing.flow.screen as Screen.Finishing
-        assertEquals(listOf(Effect.Complete(screen.ticket, lands = true)), finishing.effects)
-        assertTrue(screen.walked)
+        assertEquals(Complete(screen.ticket), finishing.complete)
+        assertTrue(finishing.flow.walking)
         // The last step stays on screen while the server answers.
         assertEquals("inference", finishing.flow.plan?.current?.id)
         // Nothing moves it meanwhile.
@@ -81,10 +81,9 @@ class OnboardingFlowTest {
     @Test
     fun aWalkThatLeftAStepLandsButAQuietCompletionNeverDoes() {
         val walked = run(OnboardingFlow(onboarding = CloudOnboarding(false, gates = listOf(profile))), Event.Opened(), Event.Shown(Top.Home), Event.Leave("profile"))
-        assertTrue((walked.flow.screen as Screen.Finishing).lands)
+        assertTrue(walked.flow.screen is Screen.Finishing)
         val quiet = run(OnboardingFlow(onboarding = nothingLeft), Event.Opened(), Event.Shown(Top.Home))
-        val ticket = (quiet.effects.single() as Effect.Complete).ticket
-        assertFalse(quiet.effects.single().let { (it as Effect.Complete).lands })
+        val ticket = quiet.complete!!.ticket
         assertEquals(Screen.Away, step(quiet.flow, Event.Completed(ticket, "chief")).flow.screen)
     }
 
@@ -105,6 +104,24 @@ class OnboardingFlowTest {
     }
 
     @Test
+    fun aLateContinueCannotPassAnotherStepOrOneLeftWithBack() {
+        val first = run(OnboardingFlow(onboarding = walk), Event.Shown(Top.Home)).flow
+        assertEquals(first, step(first, Event.Leave("inference")).flow)
+        val back = run(first, Event.Leave("profile"), Event.Back).flow
+        assertEquals(back, step(back, Event.Leave("inference")).flow)
+    }
+
+    @Test
+    fun saveAndExitDoesNotLandLaterOrPinTheOldStepInFrontOfANewBlocker() {
+        val saved = run(OnboardingFlow(onboarding = walk), Event.Opened(joined = true), Event.Shown(Top.Home), Event.Exit).flow
+        assertFalse(saved.covered)
+        assertEquals(Screen.Away, step(saved, Event.Read(finished)).flow.screen)
+        val blocker = inference.copy(blocking = true)
+        val blocked = walk.copy(gates = listOf(profile.copy(status = Status.Done), blocker))
+        assertEquals("inference", step(saved, Event.Read(blocked)).flow.pinned)
+    }
+
+    @Test
     fun backGoesToTheStepBefore() {
         val second = run(OnboardingFlow(onboarding = walk), Event.Opened(), Event.Shown(Top.Home), Event.Leave("profile")).flow
         val first = step(second, Event.Back).flow
@@ -116,7 +133,7 @@ class OnboardingFlowTest {
     fun aJoinWithNothingToWalkLandsUnderTheCover() {
         val landing = run(OnboardingFlow(onboarding = nothingLeft), Event.Opened(joined = true), Event.Shown(Top.Home))
         val screen = landing.flow.screen as Screen.Finishing
-        assertFalse(screen.walked)
+        assertFalse(landing.flow.walking)
         assertTrue(landing.flow.covered)
         // The cover waits for the landing, which always answers.
         assertTrue(step(landing.flow, Event.Settled).flow.covered)
@@ -134,12 +151,12 @@ class OnboardingFlowTest {
     fun withNothingAPhoneShowsLeftItIsCompletedOnceQuietly() {
         val quiet = run(OnboardingFlow(onboarding = nothingLeft), Event.Opened(), Event.Shown(Top.Home))
         assertEquals(Screen.Away, quiet.flow.screen)
-        assertEquals(1, quiet.effects.size)
+        assertEquals(Complete(1), quiet.complete)
         val again = run(quiet.flow, Event.Read(nothingLeft), Event.Shown(Top.Other), Event.Shown(Top.Home), Event.Opened())
-        assertTrue(again.effects.isEmpty())
+        assertTrue(again.complete == null)
         // Finished, or a server without gates: nothing to complete.
-        assertTrue(run(OnboardingFlow(onboarding = finished), Event.Opened(), Event.Shown(Top.Home)).effects.isEmpty())
-        assertTrue(run(OnboardingFlow(onboarding = CloudOnboarding(true, legacy = true)), Event.Opened(joined = true), Event.Shown(Top.Home)).effects.isEmpty())
+        assertTrue(run(OnboardingFlow(onboarding = finished), Event.Opened(), Event.Shown(Top.Home)).complete == null)
+        assertTrue(run(OnboardingFlow(onboarding = CloudOnboarding(true, legacy = true)), Event.Opened(joined = true), Event.Shown(Top.Home)).complete == null)
     }
 
     @Test
@@ -182,8 +199,7 @@ class OnboardingFlowTest {
                     if (event.ticket == waiting) assertTrue(next.flow.screen !is Screen.Finishing)
                     else assertEquals(flow, next.flow)
                 }
-                next.effects.forEach { effect ->
-                    effect as Effect.Complete
+                next.complete?.let { effect ->
                     assertTrue(effect.ticket !in pending)
                     pending += effect.ticket
                 }

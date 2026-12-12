@@ -398,7 +398,7 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
     var attempt by remember { mutableIntStateOf(0) }
     var way by remember(attempt) { mutableStateOf(ways.firstOrNull() ?: AiWay.Key) }
     val teamOnly = provider == AiProvider.Bedrock || provider == AiProvider.Custom
-    var to by remember { mutableStateOf(if (teamOnly || host.team) CloudDestination.Team else CloudDestination.Private) }
+    var to by remember(host.allowed) { mutableStateOf(if (teamOnly || host.team) CloudDestination.Team else CloudDestination.Private) }
     var done by remember(attempt) { mutableStateOf(false) }
     var busy by remember(attempt) { mutableStateOf(false) }
     LaunchedEffect(busy) { onBusy(busy) }

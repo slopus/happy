@@ -65,7 +65,7 @@ class OnboardingDriverTest {
         events.tryEmit(event("onboarding.updated"))
         scope.runCurrent()
         assertFalse(source.flow.value.onboarding!!.finished)
-        source.took(CloudOnboarding(true))
+        source.send(Event.Read(CloudOnboarding(true)))
         assertTrue(source.flow.value.onboarding!!.finished)
     }
 
@@ -92,6 +92,12 @@ class OnboardingDriverTest {
         failing.send(Event.Shown(Top.Home))
         scope.runCurrent()
         assertEquals(Screen.Away, failing.flow.value.screen)
+        val cancelled = OnboardingDriver({ joined }, { throw kotlinx.coroutines.CancellationException() }, events, MutableStateFlow(true), scope, initial = joined)
+        cancelled.send(Event.Opened(joined = true))
+        cancelled.send(Event.Shown(Top.Home))
+        scope.runCurrent()
+        assertEquals(Screen.Away, cancelled.flow.value.screen)
+        assertFalse(cancelled.flow.value.covered)
         val landing = OnboardingDriver({ joined }, { "chief" }, events, MutableStateFlow(true), scope, initial = joined)
         landing.send(Event.Opened(joined = true))
         landing.send(Event.Shown(Top.Home))

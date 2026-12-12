@@ -49,7 +49,7 @@ sealed interface ServerSignInState {
     ) : ServerSignInState
 
     /** Kept; [photoFailed]: the name was saved and the picture chosen with it wasn't. */
-    data class Done(val account: AgentConnection, val photoFailed: Boolean = false) : ServerSignInState
+    data class Done(val account: AgentConnection, val photoFailed: Boolean = false, val profiled: Boolean = false) : ServerSignInState
 
     data class Failed(val server: String?, val reason: ServerAuthException.Reason) : ServerSignInState
 
@@ -416,7 +416,7 @@ class ServerSignInFlow(
                 }
             } ?: false
             try {
-                finish(photoFailed)
+                finish(photoFailed, profiled = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ServerAuthException) {
@@ -475,13 +475,13 @@ class ServerSignInFlow(
         events.forEach { record(it, account) }
     }
 
-    private suspend fun finish(photoFailed: Boolean = false) {
+    private suspend fun finish(photoFailed: Boolean = false, profiled: Boolean = false) {
         val origin = origin ?: return
         val onboarded = replacing.takeIf { grant == null }
         if (onboarded != null) {
             // Onboarded with the token it had: the connection goes on as it was.
             connections.update(onboarded) { it.copy(signInRequired = false, profileRequired = false) }
-            connections.accounts.value.firstOrNull { it.id == onboarded }?.let { mutableState.value = ServerSignInState.Done(it, photoFailed) }
+            connections.accounts.value.firstOrNull { it.id == onboarded }?.let { mutableState.value = ServerSignInState.Done(it, photoFailed, profiled) }
             return
         }
         val (granted, credential) = grant ?: return
@@ -496,7 +496,7 @@ class ServerSignInFlow(
         // Kept while waitlisted, it was added then.
         added = kept.added || added
         grant = null
-        mutableState.value = ServerSignInState.Done(account, photoFailed)
+        mutableState.value = ServerSignInState.Done(account, photoFailed, profiled)
         if (replacing != null && account.id != replacing) onReplaced(account.id)
     }
 

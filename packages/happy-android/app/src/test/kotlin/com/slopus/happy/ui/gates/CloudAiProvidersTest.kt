@@ -128,6 +128,15 @@ class CloudAiProvidersTest {
     }
 
     @Test
+    fun anOpenSheetFollowsTheSaveDestinationWhenPermissionsArrive() {
+        val provider = androidx.compose.runtime.mutableStateOf(host(allowed = emptyList()))
+        rule.setHappyContent { AiProviderPanel(AiProvider.Xai, provider.value, "@acme", onBusy = {}, onClose = {}) }
+        rule.onNodeWithText("Private. Only you can use it.").assertIsDisplayed()
+        rule.runOnIdle { provider.value = host(allowed = listOf(CloudDestination.Team)) }
+        rule.onNodeWithText("Saved in @acme for everyone to use.").assertIsDisplayed()
+    }
+
+    @Test
     fun theRowsAreDesktopsInItsOrderAndWords() {
         rule.setHappyContent { step(inference)() }
         val rows = AiProvider.entries.map { rule.node(AiProviderTags.row(it)).bounds }

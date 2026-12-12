@@ -5,11 +5,6 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.HappyCloud
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.update
 
 /**
  * What the phone keeps of a Happy Cloud server's onboarding, by the
@@ -36,29 +31,6 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         data class Account(val id: String) : CameFrom
         /** The first screen. */
         data object Nothing : CameFrom
-    }
-
-    private val joins = MutableStateFlow<Set<String>>(emptySet())
-    private val profiles = ConcurrentHashMap.newKeySet<String>()
-
-    /** Servers [joined] and not yet taken: one already open takes its join as it comes. */
-    val joining: StateFlow<Set<String>> = joins.asStateFlow()
-
-    /** [server] joined (or created) on this phone, new to it: its walk ends where the server lands the person. */
-    fun joined(server: String) {
-        joins.update { it + server }
-    }
-
-    /** [server]'s profile made as it was joined (Create your profile at sign-in): its walk starts past it. */
-    fun profiled(server: String) {
-        profiles += server
-    }
-
-    /** Whether [server] was [joined] and [profiled] since it last opened; taken once, as it opens. */
-    fun takeJoin(server: String?): Pair<Boolean, Boolean> {
-        if (server == null) return false to false
-        val joined = joins.getAndUpdate { it - server }.contains(server)
-        return joined to profiles.remove(server)
     }
 
     /** [server] just created here, with the [picture] it was given (a JPEG). */

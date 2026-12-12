@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
+import com.slopus.happy.onboarding.Event
 import com.slopus.happy.AppGraph
 import com.slopus.happy.analytics.AnalyticsAccounts
 import com.slopus.happy.analytics.OnboardingStep
@@ -128,7 +129,7 @@ internal fun NavHostController.continueCloudWaitlist(graph: AppGraph, connection
         graph.startServerSignIn(server, replacing = connection.id)
         navigate(ServerSignInRoute) { launchSingleTop = true }
     } else {
-        graph.cloudOnboardingMarks.joined(server)
+        graph.agentSessions.session(connection.id)?.onboarding?.send(Event.Opened(joined = true))
         if (graph.openAccount.value.id == connection.id) {
             popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
             if (connection.needsKeptCloudProfile) {
@@ -219,7 +220,10 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         val done = state as? ServerSignInState.Done ?: return@LaunchedEffect
         val server = done.account.server
         // A Happy Cloud server new to the phone is a join: it ends where the server lands it.
-        if (server != null && (flow?.replacing == null || flow?.keptWaitlistId != null) && HappyCloud.isServer(server)) graph.cloudOnboardingMarks.joined(server)
+        val joined = flow?.replacing == null || flow?.keptWaitlistId != null
+        if (HappyCloud.isServer(server) && (joined || done.profiled)) {
+            graph.agentSessions.session(done.account.id)?.onboarding?.send(Event.Opened(joined, done.profiled))
+        }
         // The name is in and the server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         // Signed in again: back where the person was. A new server opens, as a new agent does, and so
