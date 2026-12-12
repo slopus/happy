@@ -581,7 +581,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         super.viewWillDisappear(animated)
         cancelOpeningPreview()
         if !previewing, ReviewRequests.isComplete(chat) {
-            ReviewRequests.shared.leaving(self, session: "agent:\(session.accountID):\(shownAgentId)")
+            ReviewRequests.shared.leaving(self)
         }
         MessageLiftOverlay.putBack(from: self)
         #if DEBUG
