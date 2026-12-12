@@ -231,6 +231,60 @@ describe('ConversationTranscript older history pagination', () => {
         act(() => renderer.unmount());
     });
 
+    it('protects the first visible Web row at the live edge, ignoring overscan and releasing on unmount', async () => {
+        const node = document.createElement('div');
+        Object.defineProperties(node, { clientHeight: { value: 800 }, scrollHeight: { value: 6000 } });
+        node.scrollTop = 5200;
+        node.getBoundingClientRect = () => ({ top: 100, bottom: 900 } as DOMRect);
+        const release = vi.fn();
+        const register = vi.fn((_id: string, _read: () => number | undefined) => release);
+        const reading = { key: 'live', read: async () => null, save: vi.fn(), wireId: (id: string) => id, wireSeq: Number };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<ConversationTranscript metadata={null}
+            sessionId="live" reading={reading} registerLiveHistoryStart={register} isAtLatest
+            messages={['600', '35', '2'].map(userMessage)} />, {
+            createNodeMock: (element: any) => element.type === 'FlatList' ? { getScrollableNode: () => node } : null,
+        }); });
+        const items = byId(renderer, 'conversation-transcript-list').props.data;
+        for (const [index, [top, bottom]] of [[-5000, -4500], [-4500, 520], [520, 750]].entries()) {
+            const row = document.createElement('div');
+            row.dataset.transcriptKey = items[index].renderKey;
+            row.getBoundingClientRect = () => ({ top, bottom } as DOMRect);
+            node.appendChild(row);
+        }
+        const [id, read] = register.mock.calls.at(-1)!;
+        expect(id).toBe('live');
+        expect(read()).toBe(35);
+        node.scrollTop = 4300;
+        expect(read()).toBeUndefined();
+        release.mockClear();
+        act(() => renderer.unmount());
+        expect(release).toHaveBeenCalledOnce();
+    });
+
+    it('fills a sparse latest page again after jumping back from history', async () => {
+        const node = document.createElement('div');
+        const content = document.createElement('div');
+        node.appendChild(content);
+        Object.defineProperty(node, 'clientHeight', { value: 800 });
+        content.getBoundingClientRect = () => ({ height: 450 } as DOMRect);
+        const load = vi.fn();
+        const jump = vi.fn(async () => {});
+        const render = (latest: boolean) => <ConversationTranscript metadata={null} sessionId="jump-sparse"
+            messages={[userMessage(latest ? '600' : '120')]} hasMoreOlder hasMoreNewer={!latest}
+            isAtLatest={latest} onJumpToLatest={jump} onLoadOlder={load} />;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render(false), {
+            createNodeMock: (element: any) => element.type === 'FlatList' ? { getScrollableNode: () => node, scrollToEnd: vi.fn() } : null,
+        }); });
+        act(() => byId(renderer, 'conversation-transcript-list').props.onScrollBeginDrag());
+        await act(async () => byId(renderer, 'conversation-scroll-to-bottom').props.onPress());
+        await act(async () => renderer.update(render(true)));
+        await flushFrame(); await flushFrame();
+        expect(load).toHaveBeenCalledOnce();
+        act(() => renderer.unmount());
+    });
+
     it.each(['gesture', 'error', 'history', 'exhausted'])('does not bootstrap Web history after %s', async reason => {
         const flush = installFrameQueue();
         const load = vi.fn();

@@ -1713,6 +1713,38 @@ describe('message visibility synchronization', () => {
             .toEqual(expect.arrayContaining([601, 602]));
     }, 20000);
 
+    it.each(['live', 'forward'] as const)('keeps visible Web rows above a folded tail during %s updates', async source => {
+        Platform.OS = 'web';
+        const id = 'web-folded-tail-' + source;
+        const encryption = installSession(id);
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        // Paging just brought a tall prompt back above hundreds of tool events.
+        await syncForTest.applyHistoryWindow(id, {
+            messages: Array.from({ length: 600 }, (_, i) => apiMessage(i + 1)),
+            oldestSeq: 1, newestSeq: 600, hasMoreOlder: false, hasMoreNewer: false, isAtLatest: true,
+        }, syncForTest.sessionMessageLoadGate.begin(lease), {
+            direction: 'older', anchorSeq: 101, protectedRange: { firstSeq: 101, lastSeq: 600 },
+        });
+        const release = sync.registerLiveHistoryStart(id, () => 35);
+        try {
+            if (source === 'live') await syncForTest.handleUpdate(newMessageUpdate(id, 601));
+            else {
+                mocks.apiRequest.mockResolvedValueOnce(response({ messages: [apiMessage(601)], hasMore: false }));
+                await syncForTest.fetchForwardSince(id, encryption, 600, syncForTest.sessionMessageLoadGate.begin(lease));
+            }
+            expect(syncForTest.historyWindows.get(id)).toMatchObject({
+                oldestSeq: 35, newestSeq: 601, isAtLatest: true, hasMoreOlder: true,
+            });
+            expect(sync.resolveRenderedMessageId(id, 'message-35')).not.toBeNull();
+            const replay = vi.spyOn(syncForTest, 'applyHistoryWindow');
+            for (let seq = 602; seq <= 610; seq++) await syncForTest.handleUpdate(newMessageUpdate(id, seq));
+            expect(replay).not.toHaveBeenCalled();
+            expect(syncForTest.historyWindows.get(id)).toMatchObject({ oldestSeq: 35, newestSeq: 610 });
+        } finally { release(); }
+        await syncForTest.handleUpdate(newMessageUpdate(id, 611));
+        expect(syncForTest.historyWindows.get(id).messages).toHaveLength(400);
+    });
+
     it('allows live Web compaction during a latest verification rather than treating it as history navigation', async () => {
         Platform.OS = 'web';
         const id = 'web-latest-verification-compaction';

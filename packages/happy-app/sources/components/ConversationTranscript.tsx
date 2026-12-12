@@ -77,6 +77,7 @@ export type ConversationTranscriptProps = {
     scopedItems?: DisplayItem[];
     scopedViewport?: (items: DisplayItem[], direction: 'older' | 'newer') => ReturnType<HistoryViewportReader>;
     reading?: TranscriptReadingAdapter;
+    registerLiveHistoryStart?: (sessionId: string, read: () => number | undefined) => () => void;
     groupToolCalls?: boolean;
     currentTurnActive?: boolean;
     followLatestRequest?: number;
@@ -249,15 +250,36 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
     // viewport until the virtualizer expands its initial render window.
     const initialScrollIndex = React.useRef(Platform.OS === 'web' && !inverted && isAtLatest
         && (props.followLatestRequest ?? 0) > 0 && listItems.length ? Math.max(0, listItems.length - 10) : undefined);
-    viewportRange.current = () => {
-        if (Platform.OS !== 'web' || (!props.reading && !props.scopedViewport)) return undefined;
-        const node = (flatListRef.current as any)?.getScrollableNode?.() as HTMLElement | undefined;
-        if (!node?.querySelectorAll) return undefined;
+    const visibleRows = React.useCallback((node: HTMLElement) => {
         const rect = node.getBoundingClientRect();
         const keys = new Set([...node.querySelectorAll<HTMLElement>('[data-transcript-key]')].filter(row => {
             return visibleTranscriptBounds(row, rect) !== null;
         }).map(row => row.dataset.transcriptKey));
-        const visibleItems = listItems.filter(item => keys.has(item.renderKey));
+        return listItems.filter(item => keys.has(item.renderKey));
+    }, [listItems]);
+    React.useLayoutEffect(() => {
+        if (Platform.OS !== 'web' || inverted || !isAtLatest || !props.sessionId || !props.registerLiveHistoryStart) return;
+        const sessionId = props.sessionId;
+        return props.registerLiveHistoryStart(sessionId, () => {
+            const node = (flatListRef.current as any)?.getScrollableNode?.() as HTMLElement | undefined;
+            if (!node?.querySelectorAll || node.clientHeight <= 0 || node.scrollHeight - node.clientHeight - node.scrollTop > 50) return;
+            // Protect only the visible tail. Paging protects whole turns, which
+            // may include thousands of offscreen events in an active session.
+            for (const row of visibleRows(node)) {
+                if (row.source && row.source.sessionId !== sessionId) continue;
+                const members = itemMessages(row);
+                const oldest = row.type === 'agent-work-group' ? members.at(-1) : members[0];
+                const seq = oldest && (row.source?.reading ?? props.reading)?.wireSeq(oldest.id);
+                if (seq != null) return seq;
+            }
+            return undefined;
+        });
+    }, [inverted, isAtLatest, props.sessionId, props.registerLiveHistoryStart, props.reading, visibleRows]);
+    viewportRange.current = () => {
+        if (Platform.OS !== 'web' || (!props.reading && !props.scopedViewport)) return undefined;
+        const node = (flatListRef.current as any)?.getScrollableNode?.() as HTMLElement | undefined;
+        if (!node?.querySelectorAll) return undefined;
+        const visibleItems = visibleRows(node);
         if (props.scopedViewport) return props.scopedViewport(visibleItems, userScrollDirection.current ?? 'older');
         if (!props.reading) return undefined;
         const visibleMessages = visibleItems.flatMap(itemMessages);
@@ -767,6 +789,12 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         boundaryFill.current = null;
         if (coordinator) {
             coordinator.jump();
+            // An explicit return to latest installs a fresh, possibly sparse
+            // page. Give it the same bounded fill as first entry.
+            initialWebFill.current = true;
+            attempted.current.clear();
+            userScrollDirection.current = undefined;
+            userScrollOffset.current = null;
             userScrollStarted.current = false;
             reading.jumpLatest();
         }

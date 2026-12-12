@@ -157,7 +157,7 @@ import { applyLatestRange, applyOlderRange, type MessageRange, type MessageRange
 import { SessionRouteOwnership, SessionRouteAbandonedError, SessionRouteCoordinationError, type SessionRouteOwner } from './sessionRouteOwnership';
 import { sessionStartupTraceRuntime } from './sessionStartupTraceRuntime';
 import { openLocalHistory, clearLocalHistoryCaches, subscribeLocalHistoryInvalidation, invalidateLocalHistorySession, type LocalHistory, type HistoryWindow, type HistoryPage, type ReadingState } from './localHistoryStore';
-import { boundHistoryWindow, historyWindowBytes, WEB_HISTORY_MAX_MESSAGES, WEB_HISTORY_MAX_BYTES } from './historyWindowPolicy';
+import { boundHistoryWindow, historyWindowBytes, WEB_HISTORY_HARD_MAX_MESSAGES, WEB_HISTORY_MAX_MESSAGES, WEB_HISTORY_MAX_BYTES } from './historyWindowPolicy';
 import { sessionHistoryPageCache } from './sessionHistoryPageCache';
 import { SessionHistoryPrefetch } from './sessionHistoryPrefetch';
 import { fetchSessionChanges } from './apiSessionChanges';
@@ -527,6 +527,21 @@ class Sync {
     private localHistory: LocalHistory | null = null;
     private historyPrefetch = new SessionHistoryPrefetch();
     private historyWindows = new Map<string, HistoryWindow>();
+    private liveHistoryStarts = new Map<string, () => number | undefined>();
+    public registerLiveHistoryStart = (id: string, read: () => number | undefined) => {
+        this.liveHistoryStarts.set(id, read);
+        return () => {
+            if (this.liveHistoryStarts.get(id) === read) this.liveHistoryStarts.delete(id);
+        };
+    };
+    private needsWebCompaction = (id: string, window: HistoryWindow) => {
+        if (window.messages.length > WEB_HISTORY_HARD_MAX_MESSAGES || historyWindowBytes(window) > WEB_HISTORY_MAX_BYTES) return true;
+        if (window.messages.length <= WEB_HISTORY_MAX_MESSAGES) return false;
+        // If the entire suffix is visible, keep appending incrementally. A
+        // full replay per tool event would produce a second source of jank.
+        return !window.isAtLatest || this.historyBoundaryLoadingTokens.has(id)
+            || this.liveHistoryStarts.get(id)?.() !== window.oldestSeq;
+    };
     // Only the committed history window is retained. A replay cannot seed
     // a different key/account owner or leave rejected/stale plaintext cached.
     private historyReplayCache = new Map<string, {
@@ -981,6 +996,7 @@ class Sync {
                 // Keep the raw candidate intact: input during an async decrypt
                 // may move the viewport outside this first selected interval.
                 let bounded = Platform.OS === 'web' ? boundHistoryWindow(window, { ...options,
+                    readLiveStart: options.compact || retainCurrentRows ? this.liveHistoryStarts.get(id) : undefined,
                     protectedRange: options.viewport?.() ?? options.protectedRange }) : window;
                 if (Platform.OS !== 'web' && options.retainCurrentRows === true && bounded.messages.length > historyNavigationWindowLimit()) {
                     const messages = bounded.messages.slice(-historyNavigationWindowLimit());
@@ -5244,8 +5260,7 @@ class Sync {
                     ? (memoryWindow?.messages.length ?? 0) + messages.length
                     : 300;
                 memoryWindow = memoryHistoryPage(memoryWindow, { messages, hasMore: data.hasMore }, 'newer', memoryLimit);
-                if (Platform.OS === 'web' && (memoryWindow.messages.length > WEB_HISTORY_MAX_MESSAGES
-                    || historyWindowBytes(memoryWindow) > WEB_HISTORY_MAX_BYTES)) {
+                if (Platform.OS === 'web' && this.needsWebCompaction(sessionId, memoryWindow)) {
                     const reading = await this.readSessionReadingState(sessionId);
                     if (!owner.isCurrent()) return;
                     await this.applyHistoryWindow(sessionId, memoryWindow, operation, {
@@ -5688,8 +5703,7 @@ class Sync {
                             const messages = [...historyWindow.messages, updateData.body.message];
                             const appended = { ...historyWindow, messages,
                                 oldestSeq: historyWindow.oldestSeq ?? incomingSeq, newestSeq: incomingSeq };
-                            if (Platform.OS === 'web' && (messages.length > WEB_HISTORY_MAX_MESSAGES
-                                || historyWindowBytes(appended) > WEB_HISTORY_MAX_BYTES)) {
+                            if (Platform.OS === 'web' && this.needsWebCompaction(updateData.body.sid, appended)) {
                                 const sid = updateData.body.sid;
                                 const durableMessage = lastMessage;
                                 const deferToNavigation = (): boolean => {

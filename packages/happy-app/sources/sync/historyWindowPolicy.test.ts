@@ -38,6 +38,31 @@ describe('Web history window policy', () => {
         expect(bounded).toMatchObject({ oldestSeq: 102, newestSeq: 501, isAtLatest: true });
     });
 
+    it('keeps the visible live suffix across compaction and the final forward projection', () => {
+        const readLiveStart = () => 35;
+        const compacted = boundHistoryWindow(fixture(601), { compact: true, readLiveStart });
+        expect(compacted).toMatchObject({ oldestSeq: 35, newestSeq: 601, hasMoreOlder: true, isAtLatest: true });
+        expect(boundHistoryWindow(compacted, { readLiveStart })).toBe(compacted);
+        expect(boundHistoryWindow(compacted, { compact: true, readLiveStart: () => 580 }).messages).toHaveLength(400);
+    });
+
+    it('keeps manual reading and explicit paging authoritative over live retention', () => {
+        const readLiveStart = () => 1;
+        const reading = boundHistoryWindow(fixture(700), { compact: true, anchorSeq: 20, readLiveStart });
+        expect(reading).toMatchObject({ oldestSeq: 1, newestSeq: 400, isAtLatest: false, hasMoreNewer: true });
+        const paging = boundHistoryWindow(fixture(700), { direction: 'older', anchorSeq: 150, readLiveStart });
+        expect(paging).toMatchObject({ oldestSeq: 1, newestSeq: 500, isAtLatest: false });
+    });
+
+    it('respects the hard count and passive byte budgets even with a pinned live row', () => {
+        const readLiveStart = () => 1;
+        const long = boundHistoryWindow(fixture(5001), { compact: true, readLiveStart });
+        expect(long).toMatchObject({ oldestSeq: 4602, newestSeq: 5001, isAtLatest: true });
+        const heavy = boundHistoryWindow(fixture(600, 8192), { compact: true, readLiveStart });
+        expect(historyWindowBytes(heavy)).toBeLessThanOrEqual(6 * 1024 * 1024);
+        expect(heavy).toMatchObject({ newestSeq: 600, hasMoreOlder: true, isAtLatest: true });
+    });
+
     it.each(['older', 'newer'] as const)('makes an oversized adjacent %s row reachable during explicit navigation', direction => {
         const window = fixture(3);
         const oversizedIndex = direction === 'older' ? 0 : 2;

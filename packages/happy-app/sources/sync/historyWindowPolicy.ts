@@ -18,12 +18,24 @@ export function historyWindowBytes(window: HistoryWindow): number {
 }
 
 export function boundHistoryWindow(window: HistoryWindow, options: {
+    readLiveStart?: () => number | undefined;
     anchorSeq?: number; direction?: 'older' | 'newer'; compact?: boolean; protectedRange?: HistoryViewportRange;
 } = {}): HistoryWindow {
     let maxCount = options.compact ? 400 : WEB_HISTORY_MAX_MESSAGES;
     const maxBytes = options.compact ? 6 * 1024 * 1024 : WEB_HISTORY_MAX_BYTES;
     const rows = window.messages;
     if (!rows.length) return window;
+    // Live Web output can fold hundreds of events into a single short
+    // summary. Trim offscreen rows first, retaining a contiguous suffix from
+    // the first visible row. Never use the explicit paging byte allowance.
+    const liveStart = rows.length > maxCount && !options.direction && options.anchorSeq == null
+        && (window.isAtLatest || options.compact) ? options.readLiveStart?.() : undefined;
+    if (liveStart !== undefined) {
+        const start = rows.findIndex(row => row.seq === liveStart);
+        if (start >= 0 && rows.length - start <= WEB_HISTORY_HARD_MAX_MESSAGES) {
+            maxCount = Math.max(maxCount, rows.length - start);
+        }
+    }
     const sizes = rows.map(wireBytes);
     if (rows.length <= maxCount && sizes.reduce((a, b) => a + b, 0) <= maxBytes) return window;
     const anchor = options.anchorSeq === undefined ? -1 : rows.findIndex(row => row.seq === options.anchorSeq);

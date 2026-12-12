@@ -92,6 +92,7 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
         groupToolCalls, isSessionTurnActive(session)), [sections, props.session.id, groupToolCalls, session]);
     return <ConversationTranscript replyAgentRelay={history.isAtLatest ? props.replyAgentRelay : undefined} sessionId={props.session.id} metadata={session.metadata}
         turnAvatar={props.turnAvatar}
+        registerLiveHistoryStart={sync.registerLiveHistoryStart}
         messages={messages} scopedItems={items} groupToolCalls={groupToolCalls}
         scopedViewport={(visible, direction) => {
             const section = direction === 'older' ? sections.at(-1) : sections[0];
@@ -197,6 +198,7 @@ const SingleSessionChatList = React.memo((props: ChatListProps) => {
             messages={messages}
             replyAgentRelay={isAtLatest ? props.replyAgentRelay : undefined}
             reading={reading}
+            registerLiveHistoryStart={sync.registerLiveHistoryStart}
             groupToolCalls={groupToolCalls}
             currentTurnActive={isAtLatest && isSessionTurnActive(session)}
             followLatestRequest={props.followLatestRequest}
