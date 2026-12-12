@@ -81,5 +81,14 @@ final class RatingCardView: UIView {
         let visible = scroll.bounds.inset(by: scroll.adjustedContentInset)
         boba.isHidden = isHidden || !visible.intersects(convert(boba.frame, to: scroll))
     }
+
+    /// The artwork and text can be visible well before the button clears the bottom inset.
+    func buttonIsVisible(in scroll: UIScrollView) -> Bool {
+        guard !isHidden, !button.isHidden, !button.bounds.isEmpty, let window else { return false }
+        let frame = button.convert(button.bounds, to: window)
+        let viewport = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: window)
+        let visible = frame.intersection(viewport).intersection(window.bounds)
+        return !visible.isEmpty && visible.width * visible.height >= frame.width * frame.height / 2
+    }
 }
 #endif

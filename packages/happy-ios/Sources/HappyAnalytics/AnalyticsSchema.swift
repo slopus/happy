@@ -137,6 +137,8 @@ public enum AnalyticsSchema {
             "invite_created": [
                 "method": .words(E.InviteMethod.self), "role": .words(E.InviteRole.self), "surface": .words(E.InviteSurface.self),
             ],
+            "rating_link_shown": [:],
+            "rating_link_clicked": [:],
             "screen_viewed": [
                 "screen": .words(E.Screen.self), "conversation_kind": .words(E.ConversationKind.self, optional: true),
                 "artifact_type": .words(E.ArtifactType.self, optional: true),

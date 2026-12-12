@@ -168,6 +168,7 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .onboardingGateViewed(gate: .mobileApp, part: .person, requirement: .optional),
             .onboardingGateCompleted(gate: .inference, part: .organization, outcome: .done, duration: .from30sTo2m, providerKind: .anthropic),
             .inviteCreated(method: .email, role: .owner, surface: .settings),
+            .ratingLinkShown, .ratingLinkClicked,
             .screenViewed(.conversation, conversationKind: .chiefOfStaff),
             .accountSwitched(from: .happyRelay, to: .happyCloud),
         ]

@@ -60,6 +60,29 @@ final class RatingCardTests: XCTestCase {
         XCTAssertFalse(ReviewRequests.isComplete(facts, session: session, settings: AccountSettings()))
     }
 
+    func testImpressionRequiresHalfTheButtonAboveTheInset() {
+        let card = RatingCardView { _ in XCTFail("A visibility check cannot open the store") }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 360))
+        let scroll = UIScrollView(frame: window.bounds)
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.contentInset.bottom = 34
+        window.addSubview(scroll)
+        scroll.addSubview(card)
+        scroll.contentSize = CGSize(width: 393, height: 900)
+        card.frame = CGRect(origin: CGPoint(x: 16, y: 400), size: card.sizeThatFits(CGSize(width: 361, height: 0)))
+        card.layoutIfNeeded()
+        let half = card.frame.minY + card.button.frame.midY - scroll.bounds.height + scroll.contentInset.bottom
+        scroll.contentOffset.y = half - 1
+        XCTAssertFalse(card.buttonIsVisible(in: scroll))
+        scroll.contentOffset.y = half
+        XCTAssertTrue(card.buttonIsVisible(in: scroll))
+        card.isHidden = true
+        XCTAssertFalse(card.buttonIsVisible(in: scroll))
+        card.isHidden = false
+        scroll.contentOffset.y = card.frame.minY + card.button.frame.midY + 1
+        XCTAssertFalse(card.buttonIsVisible(in: scroll))
+    }
+
     func testScrollableCardLinkAndReplay() async throws {
         var opened: URL?
         let card = RatingCardView { opened = $0 }
