@@ -24,6 +24,32 @@ function isPublishedModel(published: string | undefined, model: string): boolean
     return published !== undefined && published.replace(/\[1m\]$/i, '') === model;
 }
 
+// A launch that fails before Claude starts (a spawn error, a signal kill) fails the same way on
+// every attempt; retrying with no wait and no limit turned one such failure into tens of thousands
+// of spawns, session events and log lines a minute.
+const MAX_CONSECUTIVE_LAUNCH_FAILURES = 3;
+const LAUNCH_RETRY_DELAY_MS = 1000;
+// onSessionFound cannot mark a real start: offline mode calls it before the spawn.
+const LAUNCH_STARTED_AFTER_MS = 10_000;
+
+function waitBeforeRetry(ms: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+        if (signal.aborted) {
+            resolve();
+            return;
+        }
+        const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
 export type LauncherResult = { type: 'switch' } | { type: 'exit', code: number };
 
 export async function claudeLocalLauncher(session: Session): Promise<LauncherResult> {
@@ -132,6 +158,7 @@ export async function claudeLocalLauncher(session: Session): Promise<LauncherRes
         }
 
         // Run local mode
+        let consecutiveLaunchFailures = 0;
         while (true) {
             // If we already have an exit reason, return it
             if (exitReason) {
@@ -140,6 +167,7 @@ export async function claudeLocalLauncher(session: Session): Promise<LauncherRes
 
             // Launch
             logger.debug('[local]: launch');
+            const attemptStartedAt = Date.now();
             try {
                 await claudeLocal({
                     path: session.path,
@@ -184,12 +212,32 @@ export async function claudeLocalLauncher(session: Session): Promise<LauncherRes
                     exitReason = { type: 'exit', code: e.exitCode };
                     break;
                 }
-                if (!exitReason) {
-                    session.client.sendSessionEvent({ type: 'message', message: launchFailureMessage(e) });
-                    continue;
-                } else {
+                if (exitReason) {
                     break;
                 }
+                if (switchRequested || session.queue.size() > 0) {
+                    session.client.closeClaudeSessionTurn('failed');
+                    exitReason = { type: 'switch' };
+                    break;
+                }
+                // A crash after Claude ran for a while is not a failed start; only back-to-back start failures count.
+                consecutiveLaunchFailures = Date.now() - attemptStartedAt >= LAUNCH_STARTED_AFTER_MS ? 1 : consecutiveLaunchFailures + 1;
+                session.client.sendSessionEvent({ type: 'message', message: launchFailureMessage(e) });
+                if (consecutiveLaunchFailures >= MAX_CONSECUTIVE_LAUNCH_FAILURES) {
+                    session.client.sendSessionEvent({
+                        type: 'message',
+                        message: `Claude Code failed to start ${consecutiveLaunchFailures} times in a row; giving up.`,
+                    });
+                    session.client.closeClaudeSessionTurn('failed');
+                    exitReason = { type: 'exit', code: 1 };
+                    break;
+                }
+                await waitBeforeRetry(consecutiveLaunchFailures * LAUNCH_RETRY_DELAY_MS, processAbortController.signal);
+                if (!exitReason && (switchRequested || session.queue.size() > 0)) {
+                    session.client.closeClaudeSessionTurn('failed');
+                    exitReason = { type: 'switch' };
+                }
+                continue;
             }
             logger.debug('[local]: launch done');
         }
