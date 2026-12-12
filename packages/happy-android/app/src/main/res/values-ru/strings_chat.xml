@@ -35,4 +35,10 @@
     <string name="link_status_waiting_for_network">ожидание сети…</string>
     <string name="link_status_restarting">агент перезапускается…</string>
     <string name="message_select">Выбрать</string>
+    <plurals name="chat_tool_run_count">
+        <item quantity="one">%1$d вызов инструмента</item>
+        <item quantity="few">%1$d вызова инструментов</item>
+        <item quantity="many">%1$d вызовов инструментов</item>
+        <item quantity="other">%1$d вызова инструментов</item>
+    </plurals>
 </resources>

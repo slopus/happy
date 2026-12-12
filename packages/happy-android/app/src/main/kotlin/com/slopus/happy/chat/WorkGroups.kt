@@ -58,6 +58,11 @@ sealed interface ChatListItem {
     data class WorkHeader(val group: AgentWorkGroup, val placement: WorkHeaderPlacement) : ChatListItem {
         override val key: String get() = if (placement == WorkHeaderPlacement.Leading) group.id else "${group.id}:collapse"
     }
+
+    /** A run of consecutive tool calls folded into one row ([collapseToolRuns]); open, it also has a trailing "Hide". */
+    data class ToolRunHeader(val run: ToolRun, val placement: WorkHeaderPlacement) : ChatListItem {
+        override val key: String get() = if (placement == WorkHeaderPlacement.Leading) run.id else "${run.id}:collapse"
+    }
 }
 
 private val ChatMessage.turnId: String?
