@@ -101,11 +101,13 @@ internal fun channelRows(
         if (service != null) {
             if (message.deleted) continue
             dayOf(message.createdAt, false)
-            val said = service.userId?.let(knownName)?.let { name ->
-                when (service.type) {
-                    ServiceMessage.JOINED -> ServiceSaid.Joined(name)
-                    ServiceMessage.LEFT -> ServiceSaid.Left(name)
-                    else -> null
+            val said = service.userId?.let { id ->
+                knownName(id)?.let { name ->
+                    when (service.type) {
+                        ServiceMessage.JOINED -> ServiceSaid.Joined(id, name)
+                        ServiceMessage.LEFT -> ServiceSaid.Left(id, name)
+                        else -> null
+                    }
                 }
             }
             rows += ConversationRow.Service("message:${message.id}", message.id, message.text, said, message.createdAt)
@@ -256,6 +258,7 @@ internal fun ChannelTranscript(
         mediaOpening = { ref -> opener.state(ref.key) },
         fileDetail = { ref -> projected.files[ref]?.let { channelFileDetail(it) } },
         wallpaper = true,
+        onOpenPerson = actions.onOpenPerson,
         exports = media?.let {
             com.slopus.happy.ui.conversation.MediaExports(
                 exporter,

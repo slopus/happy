@@ -111,6 +111,8 @@ class ChannelScreenActions(
     val onAtEnd: (Boolean) -> Unit = {},
     val onRetryOpen: () -> Unit = {},
     val onNoticeClosed: () -> Unit = {},
+    /** Opens a person, as the app does everywhere else (their member profile); null where there is none to open. */
+    val onOpenPerson: ((userId: String) -> Unit)? = null,
 )
 
 /** What the page under the bar shows. */

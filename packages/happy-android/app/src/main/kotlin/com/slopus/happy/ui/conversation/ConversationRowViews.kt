@@ -50,6 +50,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -207,6 +209,8 @@ class ConversationRowActions(
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
+    /** Opens a person by user ID (a joining or leaving's name); null where nothing opens one, and the name is plain. */
+    val onOpenPerson: ((String) -> Unit)? = null,
     /** What a held service message offers under Copy (an admin's Delete). */
     val serviceMenu: @Composable (ConversationRow.Service) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     val fileDetail: @Composable (MediaRef) -> String? = { null },
@@ -366,20 +370,36 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
  * bubble, name or face, never part of a run. One centred line, 13/18
  * italic in textSecondary, 16 in at the sides and 8 under whatever is
  * above it, as a run is. What the phone knows how to say ([ServiceSaid])
- * it says with the person's name now, else the message's own words. A
+ * it says with the person's name now, else the message's own words. The
+ * name, semibold, is a link that opens the person
+ * ([ConversationRowActions.onOpenPerson]); the rest of the line is plain. A
  * hold offers Copy and whatever [ConversationRowActions.serviceMenu] adds;
  * never Edit or Reply.
  */
 @Composable
 private fun ServiceRow(row: ConversationRow.Service, actions: ConversationRowActions, modifier: Modifier) {
-    val text = when (val said = row.said) {
-        is ServiceSaid.Joined -> stringResource(R.string.messaging_service_joined, said.name)
-        is ServiceSaid.Left -> stringResource(R.string.messaging_service_left, said.name)
-        null -> row.text
+    val said = row.said
+    // The sentence around a marker, so the name is found wherever the language puts it.
+    val sentence = when (said) {
+        is ServiceSaid.Joined -> stringResource(R.string.messaging_service_joined, SERVICE_NAME_MARK)
+        is ServiceSaid.Left -> stringResource(R.string.messaging_service_left, SERVICE_NAME_MARK)
+        null -> null
+    }
+    val open = actions.onOpenPerson
+    val text = remember(row.text, said, sentence, open) {
+        if (said == null || sentence == null) return@remember androidx.compose.ui.text.AnnotatedString(row.text)
+        val at = sentence.indexOf(SERVICE_NAME_MARK)
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(sentence.substring(0, at))
+            val name = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)
+            if (open == null) withStyle(name) { append(said.name) }
+            else withLink(androidx.compose.ui.text.LinkAnnotation.Clickable(ServiceSpans.person(said.userId), androidx.compose.ui.text.TextLinkStyles(name)) { open(said.userId) }) { append(said.name) }
+            append(sentence.substring(at + SERVICE_NAME_MARK.length))
+        }
     }
     Box(modifier.fillMaxWidth().testTag("channel.message.${row.messageId}")) {
         com.slopus.happy.ui.chat.LongPressCopyable(
-            text,
+            text.text,
             Modifier
                 .fillMaxWidth()
                 .padding(start = ConversationRowSpec.marginHorizontal, end = ConversationRowSpec.marginHorizontal, top = ConversationRowSpec.serviceTop)
@@ -390,6 +410,13 @@ private fun ServiceRow(row: ConversationRow.Service, actions: ConversationRowAct
             Text(text, style = ConversationRowSpec.service, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center)
         }
     }
+}
+
+private const val SERVICE_NAME_MARK = "\uE000"
+
+/** A service line's person link, by its annotation's tag. */
+object ServiceSpans {
+    fun person(userId: String) = "service.person.$userId"
 }
 
 /**
