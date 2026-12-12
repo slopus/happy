@@ -1,6 +1,6 @@
 #if canImport(UIKit)
 import AVFoundation
-import HappyCore
+@testable import HappyCore
 import HappyStore
 @testable import HappyUI
 import HappyWire
@@ -42,6 +42,41 @@ private final class PairingServer: HTTPTransport, @unchecked Sendable {
     }
 }
 
+/// Everything the three kinds of code ask of a network, with every request
+/// kept: the relay's auth routes (a new account, a computer's approval,
+/// another device's), and a Happy Cloud server's desktop sign-in. Nothing
+/// else answers.
+private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [HTTPRequest] = []
+    var requests: [HTTPRequest] { lock.withLock { _requests } }
+    func asked(_ request: String) -> [HTTPRequest] { requests.filter { "\($0.method) \($0.url.path)" == request } }
+    func forget() { lock.withLock { _requests = [] } }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        lock.withLock { _requests.append(request) }
+        func ok(_ body: String) -> HTTPResponse { HTTPResponse(status: 200, body: Data(body.utf8)) }
+        switch "\(request.method) \(request.url.path)" {
+        case "POST /v1/auth": return ok(#"{"success":true,"token":"token-\#(UUID().uuidString)"}"#)
+        case "GET /v1/auth/request/status": return ok(#"{"status":"pending","supportsV2":true}"#)
+        case "POST /v1/auth/response", "POST /v1/auth/account/response": return ok(#"{"success":true}"#)
+        case "POST /v0/desktop-signin/preview":
+            return ok(#"{"computerName":"Alex’s laptop","accountLabel":"Alex Chen","serverName":"acme","serverId":"416287e3-c53f-4610-8172-861c7bd5f865","expiresAt":4102444800000}"#)
+        case "POST /v0/desktop-signin/approve": return ok(#"{"approved":true}"#)
+        default: throw URLError(.notConnectedToInternet)
+        }
+    }
+}
+
+/// A Happy Cloud server's daemon, ready and saying nothing more.
+private struct ReadyDaemon: AgentTransport {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        HTTP1Response(status: 200, body: Data((path == "/v0/health" ? #"{"ready":true}"# : "{}").utf8))
+    }
+    func browserConnection() async throws -> any BrowserStream { throw BrowserError.unavailable }
+    func close() async {}
+}
+
 private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection {
         throw URLError(.notConnectedToInternet)
@@ -62,6 +97,10 @@ final class HostedQRScannerTests: XCTestCase {
         window?.isHidden = true
         window = nil
         try await super.tearDown()
+    }
+
+    private func wait(_ seconds: Double = 5, _ condition: @autoclosure () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await wait(seconds, condition, file: file, line: line)
     }
 
     private func wait(_ seconds: Double = 5, _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
@@ -163,6 +202,196 @@ final class HostedQRScannerTests: XCTestCase {
         let texts = scanner.view.subviews.compactMap { ($0 as? StyledLabel).flatMap { $0.isHidden ? nil : $0.string } }
         XCTAssertEqual(texts, [Strings.Scanner.unavailable])
         scanner.camera.onCodes?(["done"])
+    }
+
+    // MARK: Every kind of code, from the camera on
+
+    private let keyText = CanonicalBase64URL.encode(Data(repeating: 9, count: 32))
+    private var terminalCode: String { "happy://terminal?" + keyText }
+    /// happy-cli's web sign-in, as pasted or read.
+    private var webTerminalCode: String { "https://app.happy.engineering/terminal/connect#key=" + keyText }
+    private var accountCode: String { "happy:///account?" + keyText }
+    private var cloudCode: String {
+        DesktopSignInLink.prefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32)) + "." + CanonicalBase64URL.encode(Data(repeating: 5, count: 32))
+    }
+
+    /// A computer's direct pairing bundle, as `happy://direct?` and as
+    /// Happy Desktop's `https://link.happy.page/#1/direct?` link.
+    private func directCodes() throws -> (raw: String, wrapped: String) {
+        let bundle: [String: Any] = ["v": 1, "a": "tcAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)), "n": "Mac", "e": 2_000_000_000_000.0]
+        let text = CanonicalBase64URL.encode(try JSONSerialization.data(withJSONObject: bundle))
+        return (PairingLink.prefix + text, PairingLink.appLinkPrefix + text)
+    }
+
+    private func everything(_ network: EveryNetwork) -> AppContext {
+        let controller = AccountController(
+            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            agentTransport: { _ in ReadyDaemon() },
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: network, connector: NoSockets())
+        controller.agentConnections.tokens = OAuthTokenClient(http: network)
+        let context = AppContext(account: controller, variant: .development, version: "test")
+        addTeardownBlock { @MainActor in
+            CloudScreens.account = nil
+            let connections = controller.agentConnections
+            for connection in connections.accounts {
+                Session.forget(connection.id)
+                try? await connections.remove(connection.id)
+            }
+            for _ in controller.accounts { await controller.signOut() }
+        }
+        return context
+    }
+
+    /// `code` from the camera's metadata delegate through the scanner to
+    /// wherever `HappyScan` sends it: what the scan answered, and the
+    /// stack it started from, as it is once the scanner has gone.
+    private func camera(_ code: String, _ intent: ScanIntent, _ context: AppContext, file: StaticString = #filePath, line: UInt = #line) async throws -> (HappyScan.Result, UINavigationController) {
+        window?.rootViewController?.presentedViewController?.dismiss(animated: false)
+        window?.isHidden = true
+        var result: HappyScan.Result?
+        let (navigation, scanner) = try await openScanner { host in
+            Task { result = await HappyScan.scan(intent: intent, context: context, on: host) }
+        }
+        deliver([ScannedQR.make(code)], to: scanner)
+        try await wait(8, { result != nil }, file: file, line: line)
+        XCTAssertNil(scanner.presentingViewController, "the scanner closes once it has read a code", file: file, line: line)
+        return (try XCTUnwrap(result, file: file, line: line), navigation)
+    }
+
+    private func alert(over navigation: UINavigationController) async throws -> String {
+        try await wait { navigation.presentedViewController is UIAlertController }
+        let alert = try XCTUnwrap(navigation.presentedViewController as? UIAlertController)
+        return "\(alert.title ?? "") | \(alert.message ?? "")"
+    }
+
+    /// The direct code, raw or in Happy Desktop's link, opens the pairing
+    /// screen; nothing is asked of any HTTP server for it, the link's host
+    /// least of all.
+    private func pairs(_ intent: ScanIntent, _ context: AppContext, _ network: EveryNetwork) async throws {
+        let direct = try directCodes()
+        XCTAssertEqual(HappyCode(direct.raw), HappyCode(direct.wrapped), "the link is the same code")
+        for code in [direct.raw, direct.wrapped] {
+            network.forget()
+            let (result, navigation) = try await camera(code, intent, context)
+            XCTAssertEqual(result, .pairing, "\(code.prefix(34))")
+            try await wait { navigation.topViewController is AgentPairingViewController }
+            XCTAssertEqual(network.requests.map(\.url.absoluteString), [], "\(code.prefix(34))")
+            navigation.popToRootViewController(animated: false)
+        }
+    }
+
+    /// Happy Desktop's Cloud sign-in code on a phone with no Happy Cloud
+    /// server: Happy Cloud's sign-in opens with the request kept for after
+    /// it, and nothing has been sent anywhere.
+    private func asksToSignIn(_ intent: ScanIntent, _ context: AppContext, _ network: EveryNetwork) async throws {
+        network.forget()
+        CloudScreens.account = nil
+        let (result, navigation) = try await camera(cloudCode, intent, context)
+        XCTAssertEqual(result, .signingIn)
+        try await wait { (navigation.presentedViewController as? CloudNavigationController)?.topViewController is CloudWelcomeViewController }
+        let cloud = try XCTUnwrap(navigation.presentedViewController as? CloudNavigationController)
+        XCTAssertNotNil(cloud.desktopSignIn, "the request is kept for after the sign-in")
+        XCTAssertEqual(cloud.topViewController?.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+        XCTAssertEqual(network.requests.map(\.url.absoluteString), [])
+    }
+
+    /// The first screen's scanner (Add, with nothing here yet): the
+    /// direct code in both spellings pairs, the Cloud code asks to sign
+    /// in, another device's code says there is no account to give it, and
+    /// a computer's relay code makes it a Happy account.
+    func testSignedOutTheCameraRoutesEveryKindOfCode() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        XCTAssertNil(context.account.session)
+
+        try await pairs(.addAccount, context, network)
+        try await asksToSignIn(.addAccount, context, network)
+
+        network.forget()
+        let (device, deviceStack) = try await camera(accountCode, .addAccount, context)
+        XCTAssertEqual(device, .ended)
+        let said = try await alert(over: deviceStack)
+        XCTAssertEqual(said, "\(Strings.Scan.deviceNeedsAccountTitle) | \(Strings.Scan.deviceNeedsAccount)")
+        XCTAssertEqual(network.requests.count, 0)
+
+        // Last: it signs this phone in.
+        let (computer, _) = try await camera(terminalCode, .addAccount, context)
+        XCTAssertEqual(computer, .accountAdded)
+        XCTAssertEqual(context.account.accounts.count, 1)
+        XCTAssertNotNil(context.account.session)
+        XCTAssertEqual(network.asked("POST /v1/auth").count, 1, "a new Happy account")
+        XCTAssertEqual(network.asked("POST /v1/auth/response").count, 1, "handed to the computer")
+    }
+
+    /// Settings' scans beside a Happy account (Link New Device, Pair
+    /// computer): a computer's relay code, as `happy://terminal?` and as
+    /// happy-cli's web link, gets the account here; another device's gets
+    /// it too; the direct code pairs; the Cloud code asks to sign in.
+    func testSignedInTheCameraRoutesEveryKindOfCode() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        try await context.account.signIn(Credentials(token: "t", secret: Data(repeating: 1, count: 32)))
+
+        for code in [terminalCode, webTerminalCode] {
+            network.forget()
+            let (result, navigation) = try await camera(code, .connect, context)
+            XCTAssertEqual(result, .computerConnected, "\(code.prefix(24))")
+            let approval = try XCTUnwrap(network.asked("POST /v1/auth/response").first, "\(code.prefix(24))")
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(approval.body)) as? [String: Any])
+            XCTAssertEqual(body["publicKey"] as? String, Data(repeating: 9, count: 32).base64EncodedString())
+            let said = try await alert(over: navigation)
+            XCTAssertEqual(said, "\(Strings.Common.success) | \(Strings.Modals.terminalConnectedSuccessfully)")
+        }
+
+        network.forget()
+        let (device, deviceStack) = try await camera(accountCode, .connect, context)
+        XCTAssertEqual(device, .deviceLinked)
+        XCTAssertEqual(network.asked("POST /v1/auth/account/response").count, 1)
+        let said = try await alert(over: deviceStack)
+        XCTAssertEqual(said, "\(Strings.Common.success) | \(Strings.Modals.deviceLinkedSuccessfully)")
+
+        try await pairs(.connect, context, network)
+        try await asksToSignIn(.connect, context, network)
+        XCTAssertEqual(context.account.accounts.count, 1, "no code added an account")
+    }
+
+    /// Happy Desktop's Cloud sign-in code on a phone already signed in to
+    /// a Happy Cloud server: no sign-in, the request is read from that
+    /// server and shown, and nothing is approved until Approve. Both
+    /// requests go to the server's own address with only the code's two
+    /// values; nothing goes to the link's host.
+    func testACloudCodeTheCameraReadsAsksBeforeApproving() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        let server = HappyCloud.server(named: "acme")
+        let method = HappyCloud.method(server: server)
+        func encode(_ object: [String: Any]) -> String {
+            CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys))
+        }
+        let token = encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": server + "/", "sub": "alex"]) + ".c2ln"
+        let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
+        _ = try await context.account.agentConnections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: "u1"),
+                                                                 access: .init(token: token, expiresAt: .distantFuture), name: "Acme")
+        network.forget()
+
+        let (result, navigation) = try await camera(cloudCode, .connect, context)
+        XCTAssertEqual(result, .signingIn)
+        try await wait { ((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? DesktopSignInViewController)?.stage == .confirm }
+        let step = try XCTUnwrap((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? DesktopSignInViewController)
+        XCTAssertEqual(step.details, .init(computer: "Alex’s laptop", account: "Alex Chen", server: "@acme"))
+        XCTAssertEqual(network.requests.map { "\($0.method) \($0.url.absoluteString)" }, ["POST \(server)/v0/desktop-signin/preview"])
+
+        step.primary.tapped()
+        try await wait { step.stage == .approved }
+        XCTAssertEqual(network.requests.map { "\($0.method) \($0.url.absoluteString)" },
+                       ["POST \(server)/v0/desktop-signin/preview", "POST \(server)/v0/desktop-signin/approve"])
+        for request in network.requests {
+            XCTAssertEqual(request.headers["Authorization"], "Bearer \(token)")
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.body)) as? [String: String])
+            XCTAssertEqual(body, ["requestId": CanonicalBase64URL.encode(Data(repeating: 4, count: 32)), "qrSecret": CanonicalBase64URL.encode(Data(repeating: 5, count: 32))])
+        }
     }
 
     /// A scan started over a sheet still opens, over the sheet: UIKit would

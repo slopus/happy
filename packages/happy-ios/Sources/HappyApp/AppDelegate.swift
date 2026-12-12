@@ -109,7 +109,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func open(_ activity: NSUserActivity) {
         guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
               GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil
-                || PairingLink.isAgentConnection(url.absoluteString) else { return }
+                || PairingLink.isAgentConnection(url.absoluteString) || DesktopSignInLink(url.absoluteString) != nil else { return }
         open(url)
     }
 

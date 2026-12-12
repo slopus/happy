@@ -21,6 +21,7 @@ public enum ScanIntent: Equatable, Sendable {
 public enum ScanRoute: Equatable, Sendable {
     /// Pair with the computer directly; it joins the accounts and opens.
     case connectAgent(PairingLink)
+    case desktopSignIn(DesktopSignInLink)
     /// Hand the computer the Happy account in use.
     case connectComputer(publicKey: Data)
     /// Ask first, since a direct code was wanted, then hand the computer
@@ -46,6 +47,8 @@ public enum ScanRoute: Equatable, Sendable {
     /// Happy account signed in here that was used last, if any.
     public static func route(_ code: HappyCode, intent: ScanIntent, hasAccount: Bool, canShareAccount: Bool = true, lastAccount: String? = nil) -> ScanRoute {
         switch code {
+        case .desktopSignIn(let link):
+            return .desktopSignIn(link)
         case .agentConnection(let link):
             return .connectAgent(link)
         case .server(let link):

@@ -22,6 +22,8 @@ public enum HappyCode: Equatable, Sendable {
     case account(publicKey: Data)
     /// A computer to pair with directly.
     case agentConnection(PairingLink)
+    /// A desktop requesting a separate Happy Cloud session.
+    case desktopSignIn(DesktopSignInLink)
     /// A team server to sign in to, from Happy Desktop's code.
     case server(ServerLink)
     /// A Happy link whose content is broken, expired or from a newer app.
@@ -39,6 +41,10 @@ public enum HappyCode: Equatable, Sendable {
 
     public init(_ text: String, now: Date = Date()) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix(DesktopSignInLink.prefix) {
+            self = DesktopSignInLink(text).map(Self.desktopSignIn) ?? .notHappy
+            return
+        }
         if PairingLink.isAgentConnection(text) {
             do {
                 self = .agentConnection(try PairingLink(text, now: now))
