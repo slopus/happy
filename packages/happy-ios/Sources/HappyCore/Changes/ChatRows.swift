@@ -228,6 +228,8 @@ public struct ChatSnapshotFacts: Equatable, Sendable {
     public var delivery: [String: OutboxDelivery]
     /// The agent waits on a question the person can answer by typing.
     public var hasPendingQuestion: Bool
+    /// A settled reply, excluding thinking and the optimistic outbox.
+    public var endsWithReply: Bool
     /// Local ids of the user messages the server has stored.
     public var storedLocalIds: Set<String>
 
@@ -254,6 +256,13 @@ public struct ChatSnapshotFacts: Equatable, Sendable {
             }
         }
         hasPendingQuestion = pendingQuestion
+        if case .agentText(let reply) = snapshot.messages.last {
+            endsWithReply = !reply.isThinking && !reply.text.isEmpty
+        } else if case .agentEvent(let event) = snapshot.messages.last, event.event == .ready {
+            endsWithReply = snapshot.messages.contains { if case .userText = $0 { true } else { false } }
+        } else {
+            endsWithReply = false
+        }
         storedLocalIds = stored
     }
 }
