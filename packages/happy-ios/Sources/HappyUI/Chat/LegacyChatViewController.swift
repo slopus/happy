@@ -783,7 +783,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         super.viewWillDisappear(animated)
         if isMovingFromParent, let facts, let home = account.homeFeed.latest,
            ReviewRequests.isComplete(facts, session: session, settings: AccountSettings(home.settings)) {
-            ReviewRequests.shared.leaving(self, session: "cli:\(chatId)")
+            ReviewRequests.shared.leaving(self)
         }
         MessageLiftOverlay.putBack(from: self)
         if contentInstalled { keepStripOffset() }

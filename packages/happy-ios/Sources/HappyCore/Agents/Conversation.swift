@@ -459,6 +459,7 @@ public struct PreviewAttachment: Equatable, Sendable {
 /// confirmed by their own `message.created` echo, by ID.
 public actor Conversation {
     private let client: AgentClient
+    private let reviewProgress: ReviewProgress?
     private let store: Store
     private let persistence: SyncEngine?
     private var keeping: Task<Void, Never>?
@@ -679,8 +680,9 @@ public actor Conversation {
 
     /// `newTask` opens the conversation of a task its first message makes,
     /// under the ID named for it here.
-    public init(client: AgentClient, store: Store, agentId: String, newTask: NewTask? = nil, mode: AgentWire.Mode? = nil, persistence: SyncEngine? = nil) {
+    public init(client: AgentClient, store: Store, agentId: String, newTask: NewTask? = nil, mode: AgentWire.Mode? = nil, persistence: SyncEngine? = nil, reviewProgress: ReviewProgress? = ReviewProgress.device) {
         self.client = client
+        self.reviewProgress = reviewProgress
         self.store = store
         self.persistence = persistence
         self.agentId = newTask?.agentId ?? agentId
@@ -1425,19 +1427,18 @@ public actor Conversation {
             admitting.remove(id)
             publish()
             deliver(id)
-            return true
-        }
-        if let persistence {
+        } else if let persistence {
             do {
                 try await checkpointClaim(for: "conversation:\(agentId)").value
                 try await persistence.enqueueMessage(queuedMessage(id: id, text: text, pictures: inline))
             }
             catch { failed(id, "Could not save this message on this device."); return false }
             publish()
-            return true
+        } else {
+            publish()
+            deliver(id)
         }
-        publish()
-        deliver(id)
+        reviewProgress?.acceptedSend()
         return true
     }
 
