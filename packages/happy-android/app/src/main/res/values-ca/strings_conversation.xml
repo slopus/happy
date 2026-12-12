@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">Codi d’error</string>
     <string name="conversation_failure_copy_details">Copia els detalls</string>
     <string name="conversation_failure_copied">Copiat</string>
+    <string name="conversation_preview_open">Obre la previsualització · %1$s</string>
+    <string name="conversation_preview_offline">L’ordinador està fora de línia.</string>
+    <string name="conversation_preview_upgrade">Actualitza el Happy a l’ordinador per obrir aquesta previsualització.</string>
+    <string name="conversation_preview_no_computer">No hi ha cap ordinador connectat a aquest xat.</string>
+    <string name="conversation_preview_unavailable">No s’ha pogut obrir la previsualització. Torna-ho a provar.</string>
 </resources>

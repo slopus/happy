@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">錯誤代碼</string>
     <string name="conversation_failure_copy_details">複製詳細資訊</string>
     <string name="conversation_failure_copied">已複製</string>
+    <string name="conversation_preview_open">開啟預覽 · %1$s</string>
+    <string name="conversation_preview_offline">電腦已離線。</string>
+    <string name="conversation_preview_upgrade">請更新電腦上的 Happy 以開啟此預覽。</string>
+    <string name="conversation_preview_no_computer">此對話未連接電腦。</string>
+    <string name="conversation_preview_unavailable">無法開啟預覽。請再試一次。</string>
 </resources>

@@ -325,7 +325,13 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
                 modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
             )
             is ConversationRow.Text -> TextRow(row, actions, content)
-            is ConversationRow.Tool -> ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
+            is ConversationRow.Tool -> {
+                val preview = row.tool.preview
+                val opener = if (preview != null) LocalPreviews.current else null
+                if (preview != null && opener != null) {
+                    ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
+                } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
+            }
             is ConversationRow.Section -> ToolSectionRow(row, actions, content)
             is ConversationRow.Reasoning -> ReasoningProse(row, content)
             is ConversationRow.Picture -> Box(content.fillMaxWidth().padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)) {

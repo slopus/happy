@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">Codice di errore</string>
     <string name="conversation_failure_copy_details">Copia dettagli</string>
     <string name="conversation_failure_copied">Copiato</string>
+    <string name="conversation_preview_open">Apri anteprima · %1$s</string>
+    <string name="conversation_preview_offline">Il computer è offline.</string>
+    <string name="conversation_preview_upgrade">Aggiorna Happy sul computer per aprire questa anteprima.</string>
+    <string name="conversation_preview_no_computer">Nessun computer è collegato a questa chat.</string>
+    <string name="conversation_preview_unavailable">Impossibile aprire l’anteprima. Riprova.</string>
 </resources>

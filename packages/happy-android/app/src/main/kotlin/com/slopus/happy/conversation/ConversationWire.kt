@@ -416,7 +416,7 @@ sealed interface Block {
                 "tool_call" -> {
                     val name = o["name"].str.orEmpty()
                     val arguments = o["arguments"]?.takeIf { it is JsonObject }?.let(ToolData::bound)
-                    val result = o["result"]?.takeIf { it !is JsonNull }?.let(ToolData::bound)
+                    val result = DevPreview.safeResult(name, o["result"])?.takeIf { it !is JsonNull }?.let(ToolData::bound)
                     ToolCall(
                         id = o["id"].str,
                         name = name,
