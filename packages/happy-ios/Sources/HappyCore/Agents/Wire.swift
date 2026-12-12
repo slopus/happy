@@ -641,7 +641,7 @@ extension AgentWire {
                     presentation: presentation,
                     arguments: asks ? rawArguments : rawArguments.map { ToolRaw.bounded($0) },
                     output: (try? result?.decodeIfPresent(String.self, forKey: .output)) ?? nil,
-                    result: rawResult.map { ToolRaw.bounded($0) },
+                    result: name == ServerPreview.toolName ? ServerPreview.keptResult(rawResult) : rawResult.map { ToolRaw.bounded($0) },
                     review: review ?? nil
                 )
             case "compaction": self = .compaction(try Compaction(from: decoder))
