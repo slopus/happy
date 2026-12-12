@@ -57,6 +57,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         button.onRecording = { [weak self] recording in self?.morphToolbar(recording: recording) }
         button.multilingual = { [weak self] in self?.context.account.localSettings.multilingualDictation ?? true }
+        // Settings › Agents › Dictation: a service, when chosen there. The
+        // button's spinner is the wait; a tap on it cancels.
+        button.service = { DictationSettings.shared.active }
+        button.serviceSends = { DictationSettings.shared.sendsRightAway }
         // A cancel's bin stands in for search's magnifier, as Telegram's
         // stands in for the attach button: the dot is right over it.
         button.binSpot = { [weak self] in
@@ -443,6 +447,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        record.hostWillDisappear()
         standing = false
         HomeToolbar.leave(self, animated: animated)
     }

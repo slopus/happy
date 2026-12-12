@@ -35,13 +35,15 @@ public enum SignInRequired {
 public final class NoRedirectURLSessionTransport: NSObject, HTTPTransport, URLSessionTaskDelegate, @unchecked Sendable {
     private var session: URLSession!
 
-    public override init() {
+    /// `requestTimeout` is URLSession's idle limit between bytes: a
+    /// transcription service may think longer than a sign-in endpoint.
+    public init(requestTimeout: TimeInterval = 35) {
         super.init()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 35
+        configuration.timeoutIntervalForRequest = requestTimeout
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 

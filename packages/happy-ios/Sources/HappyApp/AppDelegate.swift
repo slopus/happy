@@ -18,6 +18,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // The open computer's tunnel first, beside everything else; not for a launch into the background (a push).
         if application.applicationState != .background { CompositionRoot.startLink() }
         LegacyFonts.registerBundledFonts()
+        // Recordings for a transcription service a kill left behind.
+        DictationCleanup.sweep()
         HappyCloud.keepStandIns()
         PushNotifications.shared.install()
         MessageSound.shared.start()

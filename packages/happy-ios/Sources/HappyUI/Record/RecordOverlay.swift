@@ -721,4 +721,12 @@ final class RecordLockView: UIView {
         return try? LottieAnimation.from(data: data)
     }
 }
+extension RecordOverlay {
+    /// The locked button's look: send's arrow, or a check when the words
+    /// will come as a draft (a service's, with Send Right Away off).
+    func sendsAsDraft(_ draft: Bool) {
+        sendGlyph.icon = .ionicons(draft ? "checkmark" : "arrow-up")
+        inner.accessibilityLabel = draft ? Strings.DictationService.finishToDraft : Strings.Record.send
+    }
+}
 #endif

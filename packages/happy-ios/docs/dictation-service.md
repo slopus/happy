@@ -1,0 +1,94 @@
+# Dictation through a transcription service
+
+The chat's microphone and home's turn speech into text on the iPhone by
+default: Apple's on-device recognition (`Dictation`, `DictationRecognition`),
+nothing leaves the phone. Settings › Agents › Dictation can send recordings
+to a transcription service instead: one the person hosts or uses, speaking
+OpenAI's audio transcription API.
+
+## Setting it up
+
+Settings › Agents › Dictation (this device's, for every account here):
+
+- **Transcribe**: *On this iPhone* (default) or *Transcription service*.
+  The service can be chosen only once it has an address. Nothing is
+  uploaded unless it is chosen.
+- **Server URL**: the service's base, e.g. `https://transcribe.example.com`.
+  Recordings go to `<base>/v1/audio/transcriptions` (a base ending in `/v1`
+  is not doubled). `https` only, or `http` to this device or the local
+  network (`localhost`, `*.local`, private, loopback and CGNAT addresses).
+- **Model**: the `model` field, `whisper-1` unless changed.
+- **API key**: optional, sent as `Authorization: Bearer …`. Kept in the
+  Keychain as the app's own item (service `happy-ios:transcription`,
+  `AfterFirstUnlockThisDeviceOnly`), never shown again, never logged, not
+  in a backup to another device. It is stored together with the server it
+  was entered for (so it can only be entered once an address is set):
+  changing the URL to another scheme, host or port removes it, and
+  a key the Keychain failed to delete is still sent only to that server.
+- **Test Connection** sends half a second of silence, with the key, and
+  says whether the service answered as one should; the row keeps the
+  answer (*Works*, *Failed*) while those settings stay unchanged. It runs only on that
+  tap, also while *On this iPhone* is chosen; it carries no recording.
+
+Requests never follow a redirect (`NoRedirectURLSessionTransport`): a 3xx
+is a refusal, so a recording or key never goes to another address.
+
+Services known to speak the API: OpenAI, Groq, whisper.cpp's server,
+Speaches (faster-whisper-server), LocalAI, and other self-hosted
+gateways.
+
+## What happens
+
+- The gestures don't change: let go sends, stop while locked leaves a
+  draft, slide left cancels. With a service, *Send Right Away* (off by
+  default) decides what letting go, and the locked button while talking
+  hands-free, do: off, the words come as a draft to check before sending,
+  since nobody heard them while speaking (the locked button shows a check,
+  "Done, as Draft"); on, they are sent as soon as they are back, unless
+  the composer's text or pictures differ, when the words come back, from
+  what was there when the wait began; then everything stays a draft (an
+  edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
+- With a service, nothing is recognized while speaking. The recording is
+  written to a temporary AAC file (`happy-dictation-*.m4a`); after the
+  stop it is uploaded once as multipart (`file`, `model`,
+  `response_format=json`, and `language` only when Multilingual dictation
+  is off). The empty composer's placeholder says "Transcribing…" and the
+  microphone shows a spinner; a tap on it cancels the upload.
+- The words go only to the chat (or subtask) where the recording started,
+  and only while it is still on screen and no newer recording began
+  (`DictationDelivery`), and only while that chat is what the person
+  sees: not covered by another screen or the full-screen editor, not in a
+  transition, the app in the foreground. Leaving the chat, opening the
+  editor or sending the app to the background while recording or waiting
+  cancels: nothing goes into the chat,
+  a draft stays as it was. Audio already uploaded can't be taken back;
+  a cancel before the stop uploads nothing. Text typed while waiting
+  stays; the words go after it.
+- A failure (unreachable, timeout, refused key, too large, a server error,
+  an unreadable answer, a recording that couldn't be written whole) is
+  said plainly and nothing goes into the chat. The service may have
+  received the audio by then; only a recording that failed on the phone
+  is never uploaded. *Try on This
+  iPhone* recognizes the same recording on the device, and its words come
+  as a draft; the app never switches on its own. *Discard* deletes it.
+
+## Privacy
+
+- No audio history: the temporary file is deleted once the words are in,
+  on cancel, on discard, and at the next launch if the app was killed
+  meanwhile (`DictationCleanup.sweep`, from the app delegate).
+- The app logs only the outcome, duration and size of an upload, never the
+  words, the key or the address.
+- What the service keeps is the service's. Check its retention before
+  choosing it.
+
+## Tests
+
+- `Tests/HappyCoreTests/TranscriptionServiceTests.swift`: backend choice,
+  addresses, the key's Keychain item, the request, status and network
+  failures, timeout, cancel, the delivery tickets.
+- `Tests/HappyUIKitHostedTests/HostedDictationSettingsTests.swift`: the
+  settings page.
+- On a device: both backends in one chat and in a nested subtask, German
+  with English terms, the phone in airplane mode, the service reachable and
+  not, cancel and switching chats while transcribing, a draft kept.
