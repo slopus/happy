@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -71,25 +70,28 @@ internal fun ReviewDialog(
     // A dialog is itself a tracked overlay, so the page's onSeen would always consider it hidden.
     // A rotation keeps this presentation. A new consent generation cannot inherit its impression.
     var seen by rememberSaveable { mutableStateOf<Long?>(null) }
-    var clicked by rememberSaveable { mutableStateOf(false) }
+    var answered by remember { mutableStateOf(false) }
     fun impression(active: Long) {
         if (seen == active) return
         seen = active
-        clicked = false
         record(AnalyticsEvent.RatingLinkShown)
     }
+    fun dismiss() {
+        if (answered) return
+        answered = true
+        onDismiss()
+    }
     fun rate() {
+        if (answered) return
+        answered = true
         generation()?.let { active ->
             // A quick tap or an accessibility action can precede the visibility callback.
             impression(active)
-            if (!clicked) {
-                clicked = true
-                record(AnalyticsEvent.RatingLinkClicked)
-            }
+            record(AnalyticsEvent.RatingLinkClicked)
         }
         onRate()
     }
-    PageDialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+    PageDialog(::dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         DialogWindowMotion()
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         var buttonVisible by remember { mutableStateOf(false) }
@@ -108,13 +110,10 @@ internal fun ReviewDialog(
                 contentAlignment = Alignment.Center,
             ) {
                 ReviewSparkles()
-                SceneAnimation(R.raw.state_boba, plays, { plays = it + 1 }, Modifier.offset(y = 4.dp), size = 146.dp)
+                SceneAnimation(R.raw.state_boba, plays, { plays = it + 1 }, Modifier.offset(y = 4.dp), size = 146.dp, immediate = true)
             }
-            Text(stringResource(R.string.agent_voice_support_title), Modifier.padding(horizontal = 16.dp), color = ink,
+            Text(stringResource(R.string.review_enjoying_happy), Modifier.padding(horizontal = 16.dp), color = ink,
                 style = happyTextStyle(25, 32, weight = FontWeight.Bold), textAlign = TextAlign.Center)
-            Spacer(Modifier.height(9.dp))
-            Text(stringResource(R.string.review_help_others), Modifier.padding(horizontal = 22.dp), color = muted,
-                style = happyTextStyle(17, 23).copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.padding(horizontal = 22.dp).fillMaxWidth().heightIn(min = 54.dp).testTag("review.rate")
@@ -123,15 +122,15 @@ internal fun ReviewDialog(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.review_rate_play), color = if (dark) Color(0xFF291853) else Color.White,
+                Text(stringResource(R.string.review_yeah), color = if (dark) Color(0xFF291853) else Color.White,
                     style = happyTextStyle(17, 23, weight = FontWeight.SemiBold), textAlign = TextAlign.Center)
             }
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 63.dp).clickable(role = Role.Button, onClick = onDismiss)
+                Modifier.fillMaxWidth().heightIn(min = 63.dp).clickable(role = Role.Button, onClick = ::dismiss)
                     .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.cloud_invite_not_now), color = muted,
+                Text(stringResource(R.string.review_not_really), color = muted,
                     style = happyTextStyle(16, 22, weight = FontWeight.Medium), textAlign = TextAlign.Center)
             }
         }

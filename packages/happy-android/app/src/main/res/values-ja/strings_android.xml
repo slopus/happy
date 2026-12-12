@@ -33,6 +33,6 @@
     <string name="scan_no_camera">このデバイスにはカメラがありません。リンクを貼り付けてください。</string>
     <string name="scan_camera_failed">カメラを起動できませんでした。もう一度試すか、リンクを貼り付けてください。</string>
     <string name="scan_explanation">パソコンで Local Happy を設定するときに、またはあとで Settings › Mobile access から、この電話をペアリングします。</string>
-    <string name="review_help_others">あなたの評価は、他の人が Happy を選ぶときの参考になります。</string>
-    <string name="review_rate_play">Google Play で評価する</string>
+    <string name="review_enjoying_happy">Happy の使い心地はいかがですか？</string>
+    <string name="review_yeah">いい感じ！</string>
 </resources>

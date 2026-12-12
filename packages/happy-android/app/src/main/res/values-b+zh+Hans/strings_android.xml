@@ -33,6 +33,6 @@
     <string name="scan_no_camera">此设备没有摄像头。请粘贴链接。</string>
     <string name="scan_camera_failed">无法启动摄像头。请重试或粘贴链接。</string>
     <string name="scan_explanation">在电脑上设置 Local Happy 时配对此手机，或稍后在 Settings › Mobile access 中配对。</string>
-    <string name="review_help_others">你的评分能帮助其他人判断 Happy 是否适合自己。</string>
-    <string name="review_rate_play">在 Google Play 上评分</string>
+    <string name="review_enjoying_happy">到目前为止，喜欢 Happy 吗？</string>
+    <string name="review_yeah">喜欢！</string>
 </resources>

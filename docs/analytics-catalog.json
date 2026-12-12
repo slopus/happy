@@ -1394,7 +1394,7 @@
         "ios",
         "android"
       ],
-      "fires": "The boba rating button becomes visible to the person, once per iOS Settings visit or Android dialog presentation. A tap also proves visibility. Excludes automatic StoreKit requests.",
+      "fires": "At least half the positive response button is visible on the boba rating dialog, once per presentation on iOS or Android. A tap also proves visibility.",
       "properties": {}
     },
     "rating_link_clicked": {
@@ -1403,7 +1403,7 @@
         "ios",
         "android"
       ],
-      "fires": "The first tap of the visible boba rating button during that visit or presentation, before the store handoff. Requires the same analytics consent generation as rating_link_shown. No rating outcome is known.",
+      "fires": "The first positive response on the boba rating dialog, before the native in-app review request. Requires the same analytics consent generation as rating_link_shown. Sheet visibility and rating outcomes are unknown.",
       "properties": {}
     },
     "screen_viewed": {

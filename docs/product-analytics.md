@@ -198,13 +198,13 @@ Usage:
   where the response lands the person and how long it took. On desktop it
   also still marks the end of local setup.
 - `invite_created`: an invite link was made or an email invite sent.
-- `rating_link_shown` and `rating_link_clicked` measure the boba rating
-  button. Count the first time at least half the button is visible during
-  an iOS Settings visit or an Android dialog presentation. The first tap
-  also establishes visibility and counts before handing off to the store.
-  Both events require analytics consent. They have no extra properties.
-  StoreKit decides whether to display its automatic prompt, so it is
-  excluded. Neither store reports individual submissions to these buttons.
+- `rating_link_shown` and `rating_link_clicked` measure the boba dialog's
+  “Yeah!” button on iOS and Android. Count the first time at least half
+  the button is visible in each presentation. A tap also proves visibility.
+  Count the first “Yeah!” before requesting an in-app review. “Not really”
+  and dismissal only close the card. Both events require the same analytics
+  consent generation and carry no extra properties. Neither event establishes
+  that the store showed a sheet or that the person submitted a rating.
 - `screen_viewed`: a listed screen became the top visible screen; the
   account switcher counts each time its menu or sheet opens.
 - `account_switched`: the person's own selection changed the open account,
@@ -859,9 +859,9 @@ can stay or go:
 
 ## Mobile rating click-through rate
 
-Run this query in PostHog. Read each platform separately because the
-Android dialog and iOS Settings card have different audiences. A missing
-row or a null rate means there were no measurable impressions. The
+Run this query in PostHog. Filter by `app_version` when comparing builds
+that used store links with builds that ask “Enjoying Happy so far?”. A
+missing row or null rate means there were no measurable impressions. The
 standard flavor includes Android internal builds of the release app.
 Use store reports separately for aggregate rating volume.
 

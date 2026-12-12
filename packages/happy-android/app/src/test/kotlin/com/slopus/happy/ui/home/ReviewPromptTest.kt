@@ -1,11 +1,15 @@
 package com.slopus.happy.ui.home
 
-import android.content.ActivityNotFoundException
+import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
+import com.google.android.play.core.review.ReviewInfo
+import com.google.android.play.core.review.ReviewManager
+import com.google.android.play.core.review.testing.FakeReviewManager
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.model.HomeModelFixtures.session
@@ -14,6 +18,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -49,8 +55,6 @@ class ReviewPromptTest {
         stamps.messageSent()
         assertFalse(PrefsReviewStamps(prefs).eligible(next - 1))
         assertTrue(stamps.eligible(next))
-        stamps.opened()
-        assertFalse(stamps.eligible(next + TimeUnit.DAYS.toMillis(200)))
     }
 
     @Test fun existingChatHistoryCannotQualifyAndIsRemoved() {
@@ -84,19 +88,28 @@ class ReviewPromptTest {
         assertFalse(cli.copy(lastMessageSentAt = null).finishedForReview())
     }
 
-    @Test fun listingAlwaysTargetsHappyAndFallsBackIfPlayDisappears() {
-        val attempts = mutableListOf<Intent>()
-        val fake = object : ContextWrapper(context) {
-            override fun startActivity(intent: Intent) {
-                attempts += intent
-                if (intent.`package` != null) throw ActivityNotFoundException()
+    @Test fun playLaunchesOnlyForSuccessfulRequestsOnTheSameHomeAndNeverRedirects() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val fake = FakeReviewManager(activity)
+            var launches = 0
+            val manager = object : ReviewManager by fake {
+                override fun launchReviewFlow(activity: Activity, info: ReviewInfo): Task<Void> {
+                    launches++
+                    return fake.launchReviewFlow(activity, info)
+                }
             }
+            val unavailable = object : ReviewManager by manager {
+                override fun requestReviewFlow(): Task<ReviewInfo> = Tasks.forException(IllegalStateException())
+            }
+            requestPlayReview(activity, unavailable) { true }
+            requestPlayReview(activity, manager) { false }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, launches)
+            requestPlayReview(activity, manager) { true }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, launches)
+            assertEquals(null, shadowOf(activity).nextStartedActivity)
         }
-        assertTrue(openPlayListing(fake))
-        assertEquals(listOf("com.android.vending", null), attempts.map { it.`package` })
-        for (intent in attempts) assertEquals("https://play.google.com/store/apps/details?id=com.ex3ndr.happy", intent.dataString)
-        assertFalse(openPlayListing(object : ContextWrapper(context) {
-            override fun startActivity(intent: Intent) = throw SecurityException()
-        }))
     }
 }

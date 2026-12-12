@@ -1,28 +1,27 @@
 package com.slopus.happy.ui.home
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
+import android.app.Activity
 import android.content.SharedPreferences
-import android.widget.Toast
+import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
+import com.google.android.play.core.review.ReviewManager
+import com.google.android.play.core.review.ReviewManagerFactory
 import com.slopus.happy.AppGraph
 import com.slopus.happy.OpenAccount
-import com.slopus.happy.R
 import com.slopus.happy.call.CallState
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationState
@@ -33,7 +32,6 @@ import com.slopus.happy.ui.chat.SHOWN_CHAT
 import com.slopus.happy.ui.chat.SessionRoute
 import com.slopus.happy.ui.components.LocalOverlays
 import com.slopus.happy.ui.conversation.shownConversation
-import com.slopus.happy.ui.gates.PLAY_STORE
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -53,13 +51,13 @@ class PrefsReviewStamps(private val prefs: SharedPreferences, private val clock:
     /** A new user send, once when queued. Chat retries and incoming history never get here. */
     @Synchronized
     internal fun messageSent() {
-        if (prefs.contains(OPENED) || coolingDown(clock())) return
+        if (prefs.contains(LEGACY_OPENED) || coolingDown(clock())) return
         val count = prefs.getInt(SENDS, 0)
         if (count < THRESHOLD) prefs.edit { putInt(SENDS, count + 1) }
     }
 
     internal fun eligible(now: Long): Boolean {
-        return !prefs.contains(OPENED) && prefs.getInt(SENDS, 0) >= THRESHOLD && !coolingDown(now)
+        return !prefs.contains(LEGACY_OPENED) && prefs.getInt(SENDS, 0) >= THRESHOLD && !coolingDown(now)
     }
 
     private fun coolingDown(now: Long): Boolean {
@@ -73,13 +71,11 @@ class PrefsReviewStamps(private val prefs: SharedPreferences, private val clock:
         remove(SENDS)
     }
 
-    internal fun opened() = prefs.edit { putLong(OPENED, clock()) }
-
     companion object {
         const val PREFS_NAME = "review"
         private const val SENDS = "review_user_sends"
         private const val THRESHOLD = 5
-        private const val OPENED = "review_store_last_shown"
+        private const val LEGACY_OPENED = "review_store_last_shown"
         private const val DECLINED = "review_declined_at"
         private const val SHOWN = "review_boba_shown"
     }
@@ -107,21 +103,23 @@ private fun NavBackStackEntry.visit(graph: AppGraph, account: OpenAccount): (() 
     return null
 }
 
-private fun listing() = Intent(Intent.ACTION_VIEW, PLAY_STORE.toUri()).setPackage("com.android.vending")
+private fun Activity.playEnabled(): Boolean = try {
+    packageManager.getApplicationInfo("com.android.vending", 0).enabled
+} catch (_: PackageManager.NameNotFoundException) {
+    false
+}
 
-/** A button always opens the listing. Play's quota-limited in-app sheet cannot guarantee a visible response. */
-internal fun openPlayListing(context: Context): Boolean {
-    for (intent in listOf(listing(), listing().setPackage(null))) {
-        try {
-            context.startActivity(intent)
-            return true
-        } catch (_: ActivityNotFoundException) {
-            // Play was disabled after the dialog appeared. Try the browser.
-        } catch (_: SecurityException) {
-            // Managed profiles may block the Play activity.
+/** Play may suppress a review. Neither completion nor failure tells us whether anyone rated. */
+internal fun requestPlayReview(
+    activity: Activity,
+    manager: ReviewManager,
+    stillOnHome: () -> Boolean,
+) {
+    manager.requestReviewFlow().addOnSuccessListener(activity) { info ->
+        if (!activity.isFinishing && !activity.isDestroyed && stillOnHome()) {
+            manager.launchReviewFlow(activity, info)
         }
     }
-    return false
 }
 
 /** A page must finish entering before we take its holder, and Home must settle before a prompt. */
@@ -150,34 +148,40 @@ internal suspend fun NavHostController.onReviewReturn(
 @Composable
 internal fun ReviewOnReturn(graph: AppGraph, nav: NavHostController, account: OpenAccount) {
     if (account == OpenAccount.None) return
-    val context = LocalContext.current
+    val activity = LocalActivity.current ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val overlays = LocalOverlays.current
     var visible by rememberSaveable(account.key) { mutableStateOf(false) }
     val stamps = graph.reviewStamps
+    fun ready() = graph.openAccount.value == account && lifecycle.currentState == Lifecycle.State.RESUMED &&
+        overlays?.isEmpty != false && graph.calls.state.value == CallState.Idle &&
+        (account !is OpenAccount.Happy || !graph.settings.settings.value.reviewPromptAnswered) &&
+        (account !is OpenAccount.Agent || graph.agentSessions.running(account.id)?.onboarding?.flow?.value?.covered != true)
     LaunchedEffect(nav, account) {
         nav.onReviewReturn(onLeaveHome = { visible = false }, visit = { it.visit(graph, account) }) {
-            if (graph.openAccount.value != account || lifecycle.currentState != Lifecycle.State.RESUMED ||
-                overlays?.isEmpty == false || graph.calls.state.value != CallState.Idle ||
-                (account is OpenAccount.Happy && graph.settings.settings.value.reviewPromptAnswered) ||
-                (account is OpenAccount.Agent && graph.agentSessions.running(account.id)?.onboarding?.flow?.value?.covered == true)
-            ) return@onReviewReturn
-            if (stamps.eligible(System.currentTimeMillis()) &&
-                listing().resolveActivity(context.packageManager) != null
-            ) {
+            if (ready() && stamps.eligible(System.currentTimeMillis()) && activity.playEnabled()) {
                 stamps.shown()
                 visible = true
             }
         }
     }
+    // Start only after the dialog has left composition. Never restore a pending Yes across rotation.
+    var acceptedHome by remember(account.key) { mutableStateOf<NavBackStackEntry?>(null) }
     if (visible) ReviewDialog(
         onDismiss = { visible = false },
         onRate = {
-            visible = false
-            if (openPlayListing(context)) {
-                stamps.opened()
-                if (account is OpenAccount.Happy) graph.settings.change { it.copy(reviewPromptAnswered = true) }
-            } else Toast.makeText(context, R.string.browser_problem_unsupported_title, Toast.LENGTH_SHORT).show()
+            if (visible) {
+                visible = false
+                acceptedHome = nav.currentBackStackEntry
+            }
         },
     )
+    acceptedHome?.let { home ->
+        LaunchedEffect(home) {
+            acceptedHome = null
+            fun stillOnHome() = nav.currentBackStackEntry === home && home.destination.hasRoute<HomeRoute>() &&
+                home.lifecycle.currentState == Lifecycle.State.RESUMED && ready()
+            if (stillOnHome()) requestPlayReview(activity, ReviewManagerFactory.create(activity), ::stillOnHome)
+        }
+    }
 }
