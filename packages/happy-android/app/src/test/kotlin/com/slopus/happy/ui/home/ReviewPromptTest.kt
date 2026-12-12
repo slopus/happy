@@ -20,8 +20,8 @@ import java.util.concurrent.TimeUnit
 class ReviewPromptTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val prefs = context.getSharedPreferences("test-ratings", Context.MODE_PRIVATE)
-    private val stamps = PrefsReviewStamps(prefs)
-    private val now = TimeUnit.DAYS.toMillis(100)
+    private var now = TimeUnit.DAYS.toMillis(100)
+    private val stamps = PrefsReviewStamps(prefs) { now }
 
     @Test fun theFifthSendIsEnoughOnDayOneAndSurvivesARestart() {
         repeat(4) {
@@ -40,6 +40,10 @@ class ReviewPromptTest {
         stamps.shown()
         val shown = prefs.getLong("review_boba_shown", 0)
         val next = shown + TimeUnit.DAYS.toMillis(90)
+        now = next - 1
+        repeat(5) { stamps.messageSent() }
+        assertFalse(stamps.eligible(next))
+        now = next
         repeat(4) { stamps.messageSent() }
         assertFalse(stamps.eligible(next))
         stamps.messageSent()
@@ -47,6 +51,13 @@ class ReviewPromptTest {
         assertTrue(stamps.eligible(next))
         stamps.opened()
         assertFalse(stamps.eligible(next + TimeUnit.DAYS.toMillis(200)))
+    }
+
+    @Test fun existingChatHistoryCannotQualifyAndIsRemoved() {
+        prefs.edit().putStringSet("sessions:agent:a", setOf("1", "2", "3")).putLong("day:agent:a", 123).apply()
+        val upgraded = PrefsReviewStamps(prefs)
+        assertFalse(upgraded.eligible(now))
+        assertTrue(prefs.all.isEmpty())
     }
 
     @Test fun preservesExistingStamps() {
