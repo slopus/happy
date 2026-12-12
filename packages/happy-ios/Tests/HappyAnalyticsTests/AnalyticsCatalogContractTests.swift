@@ -170,6 +170,7 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .inviteCreated(method: .email, role: .owner, surface: .settings),
             .screenViewed(.conversation, conversationKind: .chiefOfStaff),
             .accountSwitched(from: .happyRelay, to: .happyCloud),
+            .featureFlagCalled(flag: .mobileCloudDesktopFirst, response: .test),
         ]
         XCTAssertEqual(Set(samples.map(\.name)), Set(AnalyticsSchema.events.keys), "one sample per event")
         let common: [String: JSONValue] = [

@@ -66,11 +66,13 @@ public final class Analytics {
     public var now: () -> Date = Date.init
 
     private(set) var engine: AnalyticsEngine?
-    /// PostHog's flags (the migration card's), which only
+    /// PostHog's flags (the migration card's and the experiments'), which only
     /// this module asks for.
     var flags: [FeatureFlag] = FeatureFlag.all
     private(set) var flagAsk: FeatureFlagAsk?
     var flagAsking: Task<Void, Never>?
+    /// Flags whose exposure went this launch (`featureFlagCalled`).
+    var flagsCalled: Set<String> = []
     private var fixed: [String: JSONValue] = [:]
     private var opened = false
     private var backgroundedAt: Date?
@@ -293,6 +295,7 @@ public final class Analytics {
         flagAsking?.cancel()
         flagAsking = nil
         for flag in flags { flag.store(nil) }
+        flagsCalled = []
         Happenings.observe(nil)
         ConnectionWatch.shared.reset()
         generation += 1

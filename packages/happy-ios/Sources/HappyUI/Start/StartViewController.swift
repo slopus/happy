@@ -246,9 +246,21 @@ final class StartViewController: UIViewController {
     /// for the computer, then its code. Never a waitlisted server's page,
     /// even with one on this phone: the sign-in leads to every server the
     /// account may join, and the waitlist opens only from its own server.
-    private func next() {
+    /// In the mobile-cloud-desktop-first experiment's test variant, Happy
+    /// Cloud opens how to start it on a computer first
+    /// (`CloudDesktopFirstViewController`); its answer, acted on here, is
+    /// the exposure PostHog counts. Harnesses tap Start through this.
+    func next() {
         Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
-        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
+        let next: UIViewController
+        switch way {
+        case .computer:
+            next = InstallDesktopViewController(context: context)
+        case .cloud:
+            let flag = FeatureFlag.cloudDesktopFirst
+            Analytics.shared.featureFlagCalled(flag)
+            next = flag.variant(optedOut: false) == "test" ? CloudDesktopFirstViewController(context: context) : CloudScreens.first(context: context)
+        }
         navigationController?.pushViewController(next, animated: true)
     }
 

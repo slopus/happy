@@ -10,6 +10,8 @@ import UIKit
 /// the accounts service and the API alike (scripts/cloud-email-mock); on `email`,
 /// `-cloudSend` then taps Send code and `-cloudCode <code>` types the code;
 /// on `code`, `-cloudCode` types it straight in (a wrong one shows the toast).
+/// `-cloudDesktopFirst test|control` fixes the mobile-cloud-desktop-first
+/// experiment's answer; `startCloudTap` then taps Start on Happy Cloud.
 @MainActor
 final class CloudHarness {
     init(window: UIWindow, arguments: [String]) {
@@ -19,6 +21,7 @@ final class CloudHarness {
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         let context = AppContext(account: account, variant: .development, version: "cloud-harness")
+        if let variant = value("-cloudDesktopFirst") { FeatureFlag.cloudDesktopFirst.fixedAnswer = .variant(variant) }
         let http: any HTTPTransport = value("-cloudAccounts").map { MockAccountsTransport(origin: $0) } ?? NoRedirectURLSessionTransport()
         window.rootViewController = CloudScreensPreview.make(context: context, token: value("-cloudToken") ?? "", screen: value("-cloudScreen") ?? "welcome",
                                                              name: value("-cloudName"), http: http, send: arguments.contains("-cloudSend"), code: value("-cloudCode"))

@@ -3,7 +3,8 @@ import HappyCore
 import HappyWire
 
 /// PostHog's `/flags` for the app's flags (`FeatureFlag.all`: the
-/// migration card's), all in one request, asked as
+/// migration card's and the mobile-cloud-desktop-first experiment's), all
+/// in one request, asked as
 /// happy-app's `getFeatureFlag` would but for this install: the same random
 /// id analytics sends as `distinct_id`, never an account's. No SDK and
 /// nothing captured. Only a build that may send asks, and only while every
@@ -19,7 +20,7 @@ struct FeatureFlagAsk: Sendable {
     /// `POST /flags?v=2`, only these flags evaluated. Each key answered is
     /// in the result; one left out keeps its last answer, and nil keeps
     /// every one.
-    func fetch(distinctID: String) async -> [String: Bool]? {
+    func fetch(distinctID: String) async -> [String: FeatureFlag.Answer]? {
         do {
             let response = try await transport.send(Self.request(apiKey: apiKey, keys: keys, distinctID: distinctID))
             return Self.answer(keys: keys, status: response.status, body: response.body)
@@ -44,30 +45,34 @@ struct FeatureFlagAsk: Sendable {
         )
     }
 
-    /// v2's `flags[key].enabled`, or v1's `featureFlags[key]` (a variant
-    /// name is on). A flag missing from a whole answer is off; one missing
-    /// because PostHog couldn't compute it is left out, and a refusal is
-    /// nil: those keep the last answer.
-    static func answer(keys: [String], status: Int, body: Data) -> [String: Bool]? {
+    /// v2's `flags[key].enabled` and `.variant`, or v1's `featureFlags[key]`
+    /// (a variant name is on, with that variant). A flag missing from a
+    /// whole answer is off; one missing because PostHog couldn't compute it
+    /// is left out, and a refusal is nil: those keep the last answer.
+    static func answer(keys: [String], status: Int, body: Data) -> [String: FeatureFlag.Answer]? {
         guard (200..<300).contains(status), let data = try? JSONDecoder().decode(JSONValue.self, from: body) else { return nil }
         let incomplete = data["errorsWhileComputingFlags"] == .bool(true)
-        var answers: [String: Bool] = [:]
+        var answers: [String: FeatureFlag.Answer] = [:]
         for key in keys {
             if case .object(let flags)? = data["flags"] {
-                if let flag = flags[key] { answers[key] = flag["enabled"] == .bool(true); continue }
+                if let flag = flags[key] {
+                    let enabled = flag["enabled"] == .bool(true)
+                    answers[key] = FeatureFlag.Answer(enabled: enabled, variant: enabled ? flag["variant"]?.stringValue : nil)
+                    continue
+                }
             } else if case .object(let flags)? = data["featureFlags"] {
                 if let flag = flags[key] {
                     switch flag {
-                    case .bool(let on): answers[key] = on
-                    case .string(let variant): answers[key] = !variant.isEmpty
-                    default: answers[key] = false
+                    case .bool(let on): answers[key] = FeatureFlag.Answer(enabled: on)
+                    case .string(let variant) where !variant.isEmpty: answers[key] = .variant(variant)
+                    default: answers[key] = .off
                     }
                     continue
                 }
             } else {
                 return nil
             }
-            if !incomplete { answers[key] = false }
+            if !incomplete { answers[key] = .off }
         }
         return answers
     }

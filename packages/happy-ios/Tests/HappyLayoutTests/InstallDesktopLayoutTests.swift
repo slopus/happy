@@ -93,4 +93,31 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.button.minY, layout.art.minY + start.gallery.height + 16, accuracy: 0.001)
         XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
     }
+
+    /// The mobile-cloud-desktop-first page's longer words (two title lines,
+    /// five body lines) on an iPhone SE: Continue on this phone stays where
+    /// Sign up was, and the words are centred again between the bar's row
+    /// and it.
+    func testTheDesktopFirstPageFitsAnSE() {
+        let se = CGSize(width: 375, height: 667)
+        let safe = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
+        let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
+            StartLayout.Slide(
+                title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
+                body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
+            )
+        }
+        // Happy Cloud's side of the first screen: the toggle, and Scan QR code under Sign up.
+        let start = StartLayout(size: se, safeArea: safe, button: CGSize(width: 220, height: 56), cloud: CGSize(width: 200, height: 56),
+                                slides: slides, dots: CGSize(width: 120, height: 26), toggle: 44)
+        let layout = InstallDesktopLayout(size: se, safeArea: safe, start: start, title: .fixed(width: 300, height: 68),
+                                          link: .fixed(width: 210, height: 20), description: .fixed(width: 320, height: 120),
+                                          button: CGSize(width: 220, height: 56))
+        XCTAssertEqual(layout.button, CGRect(x: 47.5, y: start.button.minY, width: 280, height: 56))
+        XCTAssertEqual(layout.button.minY, 667 - start.bottomPadding - 56)
+        XCTAssertEqual(layout.contentHeight, 667)
+        XCTAssertEqual(layout.art.minY - (20 + 52), layout.button.minY - layout.link.maxY, accuracy: 0.001)
+        XCTAssertEqual(layout.description.minY, layout.title.maxY + 8)
+        XCTAssertEqual(layout.link.minY, layout.description.maxY + 4)
+    }
 }

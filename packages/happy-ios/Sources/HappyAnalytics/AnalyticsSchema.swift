@@ -142,6 +142,8 @@ public enum AnalyticsSchema {
                 "artifact_type": .words(E.ArtifactType.self, optional: true),
             ],
             "account_switched": ["from_kind": .words(E.AccountKind.self), "to_kind": .words(E.AccountKind.self)],
+            // Experiments
+            "$feature_flag_called": ["$feature_flag": .words(E.ExperimentFlag.self), "$feature_flag_response": .words(E.ExperimentVariant.self)],
         ]
     }()
 

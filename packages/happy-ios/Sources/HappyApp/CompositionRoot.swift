@@ -38,6 +38,13 @@ enum CompositionRoot {
             }
         }
         startAnalytics(bundle: bundle, variant: variant, version: version)
+        #if DEBUG
+        // QA: HAPPY_CLOUD_DESKTOP_FIRST=test or control fixes the
+        // mobile-cloud-desktop-first experiment's answer; nothing is exposed.
+        if let variant = ProcessInfo.processInfo.environment["HAPPY_CLOUD_DESKTOP_FIRST"] {
+            FeatureFlag.cloudDesktopFirst.fixedAnswer = .variant(variant)
+        }
+        #endif
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         return AppContext(account: account, variant: variant, version: version, build: build)
     }

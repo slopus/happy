@@ -22,6 +22,13 @@ extension Strings {
         public static let installSettings = "Or go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}access."
         public static let installDownloadPrefix = "Download from "
 
+        /// The mobile-cloud-desktop-first experiment's page, after Start's
+        /// Happy Cloud (Kirill: short and plain). Temporary: delete with
+        /// its experiment.
+        public static let desktopFirstTitle = "Start Happy\u{00A0}Cloud on\u{00A0}your\u{00A0}computer"
+        public static let desktopFirstBody = "Agents need your Claude or Codex sign-in, and that's easiest on a computer. Get Happy\u{00A0}Desktop, sign in to Happy\u{00A0}Cloud there, then come back and sign in here with the same account."
+        public static let desktopFirstContinue = "Continue on this phone"
+
         /// The toggle over Start: where the agents run, and Start's words
         /// for each (the next step it opens).
         public static let toggleSelfHosted = "Self Hosted"

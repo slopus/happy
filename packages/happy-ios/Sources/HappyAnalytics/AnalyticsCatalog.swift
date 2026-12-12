@@ -48,6 +48,11 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case screenViewed(Screen, conversationKind: ConversationKind? = nil, artifactType: ArtifactType? = nil)
     case accountSwitched(from: AccountKind, to: AccountKind)
 
+    // MARK: Experiments
+    /// PostHog's exposure, under its reserved name. Temporary: delete with
+    /// its experiment.
+    case featureFlagCalled(flag: ExperimentFlag, response: ExperimentVariant)
+
     public var name: String {
         switch self {
         case .chatFailureShown: "chat_failure_shown"
@@ -75,6 +80,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .paywallCancelled: "paywall_cancelled"
         case .onboardingCompleted: "onboarding_completed"
         case .onboardingWayChosen: "onboarding_way_chosen"
+        case .featureFlagCalled: "$feature_flag_called"
         case .onboardingStepViewed: "onboarding_step_viewed"
         case .signInCompleted: "sign_in_completed"
         case .cloudServerCreated: "cloud_server_created"
@@ -136,6 +142,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["part": .word(part), "lands_on": .word(landsOn)].merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
         case .onboardingWayChosen(let way, let surface):
             ["way": .word(way), "surface": .word(surface)]
+        case .featureFlagCalled(let flag, let response):
+            ["$feature_flag": .word(flag), "$feature_flag_response": .word(response)]
         case .onboardingStepViewed(let step, let surface):
             ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }
         case .signInCompleted(let method, let isNewAccount, let surface, let provider):
@@ -484,12 +492,12 @@ extension AnalyticsEvent {
     }
     /// An onboarding step, as the catalog lists them for every client. A
     /// phone sends only getting in's: welcome (Start), install_desktop,
-    /// pair, server_sign_in, and Happy Cloud's sign_in, email, email_code,
+    /// cloud_desktop_first (the mobile-cloud-desktop-first experiment's), pair, server_sign_in, and Happy Cloud's sign_in, email, email_code,
     /// servers, create_server and waitlist; desktop's local setup (setup,
     /// sandbox, subscriptions, get_app) and connect_phone, notifications
     /// and done never.
     public enum OnboardingStep: String, AnalyticsWord {
-        case welcome, installDesktop = "install_desktop", pair, serverSignIn = "server_sign_in"
+        case welcome, installDesktop = "install_desktop", cloudDesktopFirst = "cloud_desktop_first", pair, serverSignIn = "server_sign_in"
         case signIn = "sign_in", email, emailCode = "email_code", servers, createServer = "create_server", waitlist
         case setup, sandbox, subscriptions, getApp = "get_app", connectPhone = "connect_phone", notifications, done
     }
@@ -506,6 +514,10 @@ extension AnalyticsEvent {
             }
         }
     }
+    /// A multivariate flag an experiment runs on, by its PostHog key.
+    public enum ExperimentFlag: String, AnalyticsWord { case mobileCloudDesktopFirst = "mobile-cloud-desktop-first" }
+    /// The variant of it PostHog answered.
+    public enum ExperimentVariant: String, AnalyticsWord { case control, test }
     /// Start with no account on the phone yet, or adding another.
     public enum WaySurface: String, AnalyticsWord { case firstLaunch = "first_launch", addAccount = "add_account" }
     public enum OnboardingSurface: String, AnalyticsWord { case firstLaunch = "first_launch", addAccount = "add_account", signInAgain = "sign_in_again" }

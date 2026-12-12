@@ -2454,6 +2454,19 @@ public enum CloudScreensPreview {
             let start = StartViewController(context: context, way: screen == "startComputer" ? .computer : .cloud)
             if screen == "connect" { start.onClose = {} }
             navigation.setViewControllers([start], animated: false)
+        // Start on Happy Cloud, tapped: the sign-in, or in the
+        // mobile-cloud-desktop-first experiment's test variant its page.
+        // Continue: then Continue on this phone, on the experiment's page.
+        case "startCloudTap", "startCloudContinue":
+            let start = StartViewController(context: context, way: .cloud)
+            navigation.setViewControllers([start], animated: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                start.next()
+                guard screen == "startCloudContinue" else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    (navigation.topViewController as? CloudDesktopFirstViewController)?.continueOnPhone()
+                }
+            }
         case "startWelcome":
             navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
         // An account with no server: the waitlist, to reserve a handle.

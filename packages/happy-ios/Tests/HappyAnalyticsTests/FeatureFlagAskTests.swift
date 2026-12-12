@@ -89,7 +89,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(http.requests(route).count, 1)
         let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
         XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("other-flag")]))
-        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note"])
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "mobile-cloud-desktop-first"])
     }
 
     /// Coming back to the app asks again; an ask on its way is the one
@@ -108,14 +108,32 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertTrue(flag.isOn(optedOut: false))
     }
 
+    /// A multivariate flag's v2 answer keeps its variant: both variants are
+    /// enabled, so the variant is what tells them apart. Off (a draft
+    /// experiment) has none.
+    func testAVariantIsKept() async {
+        let flag = FeatureFlag(key: FeatureFlag.cloudDesktopFirstKey)
+        let body = { (enabled: Bool, variant: String) in
+            #"{"flags":{"mobile-cloud-desktop-first":{"key":"mobile-cloud-desktop-first","enabled":\#(enabled),"variant":\#(variant)}},"errorsWhileComputingFlags":false}"#
+        }
+        await ask(answering(body(true, #""test""#)), flag: flag)
+        XCTAssertEqual(flag.answer, .variant("test"))
+        XCTAssertEqual(flag.variant(optedOut: false), "test")
+        await ask(answering(body(true, #""control""#)), flag: flag)
+        XCTAssertEqual(flag.variant(optedOut: false), "control")
+        await ask(answering(body(false, "null")), flag: flag)
+        XCTAssertEqual(flag.answer, .off)
+        XCTAssertNil(flag.variant(optedOut: false))
+    }
+
     /// Off, or missing from a whole answer, hides the card, a yes before
     /// included.
     func testFlagOffHidesTheCard() async {
         let flag = migration()
-        flag.store(true)
+        flag.store(.on)
         await ask(answering(on(false)), flag: flag)
         XCTAssertFalse(flag.isOn(optedOut: false))
-        flag.store(true)
+        flag.store(.on)
         await ask(answering(#"{"flags":{},"errorsWhileComputingFlags":false}"#), flag: flag)
         XCTAssertFalse(flag.isOn(optedOut: false))
     }
@@ -130,13 +148,13 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(failing.requests(route).count, 1)
         XCTAssertNil(flag.answer)
 
-        flag.store(true)
+        flag.store(.on)
         for transport in [failing, answering("{}", status: 500), answering("not json"), answering(#"{"flags":{},"errorsWhileComputingFlags":true}"#),
                           answering("", status: 302)] {
             let before = transport.requests(route).count
             await ask(transport, flag: flag)
             XCTAssertEqual(transport.requests(route).count, before + 1)
-            XCTAssertEqual(flag.answer, true)
+            XCTAssertEqual(flag.answer, .on)
         }
     }
 
@@ -153,7 +171,7 @@ final class FeatureFlagAskTests: XCTestCase {
         let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
         consent.setDeviceOptOut(true)
         let analytics = started(http, flag: flag, consent: consent)
-        flag.store(true)
+        flag.store(.on)
         XCTAssertNil(analytics.refreshFlags())
         XCTAssertFalse(flag.isOn(optedOut: false))
         XCTAssertTrue(http.requests.isEmpty)
@@ -189,7 +207,7 @@ final class FeatureFlagAskTests: XCTestCase {
         await analytics.settle()
         await analytics.refreshFlags()?.value
         XCTAssertEqual(http.requests(route).count, 1, "the dropped ask let go")
-        XCTAssertEqual(flag.answer, true)
+        XCTAssertEqual(flag.answer, .on)
     }
 
     /// An answer that comes back after an opt-out is dropped.
@@ -219,25 +237,25 @@ final class FeatureFlagAskTests: XCTestCase {
         nothing.start(nil, consent: AnalyticsConsent(storage: InMemoryKeyValueStore()))
         XCTAssertNil(nothing.refreshFlags())
         XCTAssertTrue(http.requests.isEmpty)
-        flag.store(true)
+        flag.store(.on)
         XCTAssertFalse(flag.isOn(optedOut: false))
         XCTAssertFalse(migration().isOn(optedOut: false), "nothing asks: a build without analytics")
     }
 
-    /// PostHog's v1 answer, a variant name counting as on; and a key xtool
-    /// left unexpanded is no key.
+    /// PostHog's v1 answer, a variant name counting as on with that
+    /// variant; and a key xtool left unexpanded is no key.
     func testTheOlderAnswerAndTheKey() {
         let keys = [FeatureFlag.migrationNoteKey, "other-flag"]
-        func answer(_ body: String) -> [String: Bool]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
+        func answer(_ body: String) -> [String: FeatureFlag.Answer]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
         XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":true}}"#),
-                       ["direct-connection-migration-note": true, "other-flag": false])
+                       ["direct-connection-migration-note": .on, "other-flag": .off])
         XCTAssertEqual(answer(#"{"featureFlags":{"other-flag":"test"}}"#),
-                       ["direct-connection-migration-note": false, "other-flag": true])
-        XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":false}}"#),
-                       ["direct-connection-migration-note": false, "other-flag": false])
-        XCTAssertEqual(answer(#"{"featureFlags":{}}"#), ["direct-connection-migration-note": false, "other-flag": false])
+                       ["direct-connection-migration-note": .off, "other-flag": .variant("test")])
+        XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":false,"other-flag":""}}"#),
+                       ["direct-connection-migration-note": .off, "other-flag": .off])
+        XCTAssertEqual(answer(#"{"featureFlags":{}}"#), ["direct-connection-migration-note": .off, "other-flag": .off])
         XCTAssertEqual(answer(#"{"flags":{"other-flag":{"enabled":true}},"errorsWhileComputingFlags":true}"#),
-                       ["other-flag": true], "the one PostHog couldn't compute keeps its last answer")
+                       ["other-flag": .on], "the one PostHog couldn't compute keeps its last answer")
         XCTAssertNil(answer(#"{}"#))
         XCTAssertNil(Analytics.validKey("$(HAPPY_POSTHOG_API_KEY)"))
         XCTAssertNil(Analytics.validKey(" "))

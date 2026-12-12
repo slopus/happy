@@ -41,7 +41,7 @@ final class DesktopMigrationTests: XCTestCase {
         let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.isAnswering = true
         XCTAssertFalse(flag.isOn(optedOut: false))
-        flag.store(true)
+        flag.store(.on)
         XCTAssertTrue(flag.isOn(optedOut: false))
     }
 

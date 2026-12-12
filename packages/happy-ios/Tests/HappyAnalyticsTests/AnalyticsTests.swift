@@ -583,4 +583,32 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(admitted["session_client"], .string("happy_agent"))
         XCTAssertEqual(admitted["has_attachment"], .bool(false))
     }
+
+    /// The mobile-cloud-desktop-first experiment's exposure: PostHog's own
+    /// `$feature_flag_called`, once per launch, only for an answer PostHog
+    /// gave; no answer (or a harness's) is control, unexposed.
+    func testAnExperimentsExposureGoesOncePerLaunchForPostHogsAnswer() async throws {
+        let http = http()
+        let analytics = started(http)
+        let flag = FeatureFlag(key: FeatureFlag.cloudDesktopFirstKey)
+        analytics.featureFlagCalled(flag)
+        flag.fixedAnswer = .variant("test")
+        analytics.featureFlagCalled(flag)
+        flag.fixedAnswer = nil
+        flag.isAnswering = true
+        flag.store(.off)
+        analytics.featureFlagCalled(flag)
+        flag.store(.variant("other"))
+        analytics.featureFlagCalled(flag)
+        flag.store(.variant("test"))
+        analytics.featureFlagCalled(flag)
+        analytics.featureFlagCalled(flag)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.compactMap { $0["event"]?.stringValue }, ["$feature_flag_called"])
+        let properties = try XCTUnwrap(events.first?["properties"])
+        XCTAssertEqual(properties["$feature_flag"], .string("mobile-cloud-desktop-first"))
+        XCTAssertEqual(properties["$feature_flag_response"], .string("test"))
+        XCTAssertEqual(properties["account_kind"], .string("none"))
+        XCTAssertEqual(properties["$process_person_profile"], .bool(false))
+    }
 }

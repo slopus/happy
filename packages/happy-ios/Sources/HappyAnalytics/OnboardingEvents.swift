@@ -14,6 +14,19 @@ extension Analytics {
         log(.onboardingWayChosen(way: way, surface: hasOtherAccounts(.none) ? .addAccount : .firstLaunch), in: .none)
     }
 
+    /// PostHog's exposure to `flag`'s experiment, as the app acts on its
+    /// answer (Start's Happy Cloud, for mobile-cloud-desktop-first): once
+    /// per launch per flag. Nothing without an answer from PostHog (none
+    /// asked, opted out, not answered yet, or a harness's fixed one), nor
+    /// for a flag or variant the catalog doesn't name.
+    public func featureFlagCalled(_ flag: FeatureFlag) {
+        guard isRecording, flag.fixedAnswer == nil, !flagsCalled.contains(flag.key),
+              let key = AnalyticsEvent.ExperimentFlag(rawValue: flag.key),
+              let response = flag.variant(optedOut: false).flatMap(AnalyticsEvent.ExperimentVariant.init(rawValue:)) else { return }
+        flagsCalled.insert(flag.key)
+        log(.featureFlagCalled(flag: key, response: response), in: .none)
+    }
+
     // MARK: Getting in's steps
 
     /// `step` came on top in `screen`: `onboarding_step_viewed` once per
@@ -29,7 +42,7 @@ extension Analytics {
     /// `serverSignInViewed`'s.
     public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil, connection: String? = nil) {
         switch step {
-        case .welcome, .installDesktop, .pair:
+        case .welcome, .installDesktop, .cloudDesktopFirst, .pair:
             stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen)
         case .signIn, .email, .emailCode, .servers, .createServer, .waitlist:
             let account = connection.map(EventAccount.connection) ?? .cloudAccount

@@ -247,17 +247,29 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- PostHog's flags, today the migration card's alone
-  (`direct-connection-migration-note`; Happy Cloud's
-  `happy-cloud-onboarding` is no longer asked, as Happy Cloud is always
-  offered), are asked for by HappyAnalytics alone, in one `/flags` request
+- PostHog's flags, today the migration card's
+  (`direct-connection-migration-note`) and the mobile-cloud-desktop-first
+  experiment's (`mobile-cloud-desktop-first`, multivariate: `control` or
+  `test`; Happy Cloud's `happy-cloud-onboarding` is no longer asked, as
+  Happy Cloud is always offered), are asked for by HappyAnalytics alone,
+  in one `/flags` request
   naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
   first screen, too) and each time the app comes back. Flag targeting is
-  per install, not per account. The answers are kept in memory for the
+  per install, not per account. The answers (v2's `enabled` and `variant`,
+  or v1's value) are kept in memory for the
   launch and dropped on an opt-out; HappyCore's `FeatureFlag` only holds
-  them, and without HappyAnalytics every flag reads as off.
+  them, and without HappyAnalytics every flag reads as off and has no
+  variant.
+- The experiment: Start's Happy Cloud opens `CloudDesktopFirstViewController`
+  (step `cloud_desktop_first`: start Happy Cloud on a computer, then
+  Continue on this phone to the sign-in) for `test`, and the sign-in for
+  `control` or no answer. As Start acts on a PostHog answer it sends
+  `$feature_flag_called` (`Analytics.featureFlagCalled`), once per launch;
+  nothing without an answer. Debug runs force a variant with
+  `HAPPY_CLOUD_DESKTOP_FIRST=test|control` (the harness:
+  `-cloudDesktopFirst`), which is never exposed.
 - Crashes and hangs come from MetricKit at the next launch. Of each, the
   exception type and signal (mapped to `reason`) and the build that
   crashed are read. Of a crash, also its signature (`CrashSignature`):
@@ -327,7 +339,8 @@ Definitions:
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a
   new arrival. `welcome` is Start (Connect's too), `install_desktop`
-  Pair my computer's page, `server_sign_in` `ServerSignInScreen`,
+  Pair my computer's page, `cloud_desktop_first` the experiment's page
+  after Start's Happy Cloud, `server_sign_in` `ServerSignInScreen`,
   `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
   `waitlist` the waitlist (the switcher's too). `pair` has no screen of
@@ -415,7 +428,7 @@ app's own types. Paths are under `packages/happy-ios`.
      `Analytics.shared.cloudServerCreated` with the `asked` line.
    - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
    - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
-     in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
+     and `Analytics.shared.featureFlagCalled` in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
    - `HappyUI/Onboarding/OnboardingFlow.swift`: `Analytics.shared.onboardingRead`,
      two `Analytics.shared.gateShown`, `Analytics.shared.gateSkipped` and
      `Analytics.shared.onboardingCompleted` in `complete`.
