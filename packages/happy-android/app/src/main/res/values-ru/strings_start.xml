@@ -27,4 +27,14 @@
     <string name="start_computer_action">Подключить компьютер</string>
     <string name="start_close">Закрыть</string>
     <string name="start_or">или</string>
+    <string name="desktop_sign_in">Войти на компьютере?</string>
+    <string name="desktop_caution">Подтвердите вход, только если вы сами его запросили.</string>
+    <string name="desktop_computer">Компьютер</string>
+    <string name="desktop_account">Аккаунт</string>
+    <string name="desktop_server">Сервер</string>
+    <string name="desktop_choose_server">Выберите сервер для входа на компьютере.</string>
+    <string name="desktop_approved">Вход подтверждён</string>
+    <string name="desktop_approved_body">Компьютер завершит вход сам.</string>
+    <string name="desktop_code_gone">Срок действия кода истёк или код уже использован. Получите новый код на компьютере.</string>
+    <string name="desktop_denied">Подтвердить вход могут только действующие участники сервера Happy Cloud.</string>
 </resources>

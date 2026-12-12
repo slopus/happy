@@ -1,0 +1,423 @@
+package com.slopus.happy.ui.connection
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
+import com.slopus.happy.AppGraph
+import com.slopus.happy.R
+import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.connection.CloudAccount
+import com.slopus.happy.connection.CloudException
+import com.slopus.happy.connection.DesktopCode
+import com.slopus.happy.connection.DesktopFailure
+import com.slopus.happy.connection.DesktopIssue
+import com.slopus.happy.connection.DesktopPreview
+import com.slopus.happy.connection.DesktopSession
+import com.slopus.happy.connection.DesktopSignInApi
+import com.slopus.happy.connection.DesktopTenant
+import com.slopus.happy.connection.DesktopTenants
+import com.slopus.happy.connection.ServerAuthException
+import com.slopus.happy.analytics.OnboardingSurface
+import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.onboarding.GetHelpAlert
+import com.slopus.happy.ui.start.StartSpec
+import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+/** The route is empty. Only this entry's ViewModel holds the request, even during browser sign-in. */
+@Serializable internal data object DesktopSignInRoute
+
+internal fun NavHostController.openDesktopSignIn(code: DesktopCode?) {
+    popBackStack<DesktopSignInRoute>(inclusive = true)
+    popBackStack<CloudInviteRoute>(inclusive = true)
+    navigate(DesktopSignInRoute)
+    ViewModelProvider(currentBackStackEntry!!)[DesktopRequest::class.java].code = code
+}
+
+internal sealed interface DesktopStep {
+    data object Loading : DesktopStep
+    data object SignIn : DesktopStep
+    data object SigningIn : DesktopStep
+    class Choose(val tenants: List<DesktopTenant>) : DesktopStep
+    class Confirm(val preview: DesktopPreview, val busy: Boolean = false) : DesktopStep
+    class Failed(val issue: DesktopIssue) : DesktopStep
+    data object Approved : DesktopStep
+}
+
+internal class DesktopRequest : ViewModel() {
+    var code: DesktopCode? = null
+    var step by mutableStateOf<DesktopStep>(DesktopStep.Loading)
+        private set
+    private var session: DesktopSession? = null
+    private var expiry: Job? = null
+    private var work: Job? = null
+    val started: Boolean get() = work != null
+
+    private fun release() {
+        expiry?.cancel()
+        session?.close?.invoke()
+        session = null
+    }
+
+    private fun failure(issue: DesktopIssue) {
+        release()
+        if (issue == DesktopIssue.Invalid || issue == DesktopIssue.Expired) code = null
+        step = DesktopStep.Failed(issue)
+    }
+
+    private fun runStep(block: suspend (DesktopCode) -> Unit) {
+        val request = code ?: return failure(DesktopIssue.Invalid)
+        work = viewModelScope.launch {
+            try {
+                block(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DesktopFailure) {
+                failure(e.issue)
+            } catch (e: AgentConnectionException) {
+                failure(if (e.reason == AgentConnectionException.Reason.SignInRequired) DesktopIssue.SignIn else DesktopIssue.Unavailable)
+            } catch (e: CloudException) {
+                failure(if (e.reason == CloudException.Reason.SignInRequired) DesktopIssue.SignIn else DesktopIssue.Unavailable)
+            } catch (_: kotlinx.serialization.SerializationException) {
+                failure(DesktopIssue.Invalid)
+            } catch (e: ServerAuthException) {
+                failure(if (e.reason == ServerAuthException.Reason.SignInRequired) DesktopIssue.SignIn else DesktopIssue.Unavailable)
+            }
+        }
+    }
+
+    fun load(api: DesktopSignInApi, tenants: suspend () -> List<DesktopTenant>?) {
+        step = DesktopStep.Loading
+        runStep { request ->
+            val choices = tenants()
+            when {
+                choices == null -> step = DesktopStep.SignIn
+                choices.isEmpty() -> failure(DesktopIssue.Denied)
+                choices.size > 1 -> step = DesktopStep.Choose(choices)
+                else -> preview(api, request, choices.single())
+            }
+        }
+    }
+
+    fun signingIn() { step = DesktopStep.SigningIn }
+
+    fun choose(api: DesktopSignInApi, tenant: DesktopTenant) {
+        if ((step as? DesktopStep.Choose)?.tenants?.contains(tenant) != true) return
+        step = DesktopStep.Loading
+        runStep { preview(api, it, tenant) }
+    }
+
+    private suspend fun preview(api: DesktopSignInApi, request: DesktopCode, tenant: DesktopTenant) {
+        val grant = tenant.open()
+        session = grant
+        val preview = api.preview(request, grant)
+        if (!grant.current()) throw DesktopFailure(DesktopIssue.SignIn)
+        step = DesktopStep.Confirm(preview)
+        expiry = viewModelScope.launch {
+            delay((preview.expiresAt - System.currentTimeMillis()).coerceAtLeast(0L))
+            failure(DesktopIssue.Expired)
+        }
+    }
+
+    fun approve(api: DesktopSignInApi) {
+        val ready = step as? DesktopStep.Confirm ?: return
+        val grant = session ?: return
+        if (ready.busy) return
+        expiry?.cancel()
+        step = DesktopStep.Confirm(ready.preview, busy = true)
+        runStep {
+            api.approve(it, grant, ready.preview)
+            release()
+            code = null
+            step = DesktopStep.Approved
+        }
+    }
+
+    public override fun onCleared() {
+        work?.cancel()
+        release()
+        code = null
+    }
+}
+
+@Composable
+internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
+    val request = viewModel<DesktopRequest>(entry)
+    val api = graph.desktopSignIn
+    val close: () -> Unit = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
+    val load = { saved: Boolean ->
+        request.load(api) {
+            val tenants = DesktopTenants(account, graph.agentConnections)
+            val kept = if (saved) tenants.saved() else emptyList()
+            when {
+                kept.isNotEmpty() -> kept
+                account.signedIn() -> tenants.signedIn()
+                else -> null
+            }
+        }
+    }
+    val step = request.step
+    LifecycleResumeEffect(request) {
+        when (request.step) {
+            DesktopStep.SigningIn -> if (account.signedIn()) load(false) else close()
+            DesktopStep.Loading -> if (!request.started) load(true)
+            else -> Unit
+        }
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(step) {
+        if (step == DesktopStep.SignIn && nav.currentBackStackEntry == entry) {
+            request.signingIn()
+            nav.navigate(CloudRoute)
+        }
+    }
+    // A phone with nothing on it yet has just signed in to Happy Cloud for this: its servers are next, not the first screen again.
+    val onward: (() -> Unit)? = if (step == DesktopStep.Approved && graph.signInSurface() == OnboardingSurface.FirstLaunch && account.signedIn()) {
+        { if (nav.currentBackStackEntry == entry) nav.openCloudServers(account) }
+    } else null
+    DesktopSignInScreen(
+        step = step,
+        close = close,
+        choose = { request.choose(api, it) },
+        approve = { request.approve(api) },
+        retry = { load((step as? DesktopStep.Failed)?.issue != DesktopIssue.SignIn) },
+        image = account::image,
+        onward = onward,
+    )
+}
+
+object DesktopSignInTags {
+    /** The card of what is being approved, and its three rows. */
+    const val DETAILS = "desktopSignIn.details"
+    const val COMPUTER = "desktopSignIn.computer"
+    const val ACCOUNT = "desktopSignIn.account"
+    const val SERVER = "desktopSignIn.server"
+    const val SPINNER = "desktopSignIn.spinner"
+}
+
+object DesktopSignInSpec {
+    /**
+     * The least room between the bars that keeps the scene: what the offer
+     * takes under a two-line title (706). Under it (a 360 × 640 phone) the
+     * scene gives way, so the three details and Approve are on screen
+     * together without a scroll.
+     */
+    val artMinHeight = 708.dp
+    val rowMinHeight = 48.dp
+    val rowPaddingHorizontal = 16.dp
+    val rowPaddingVertical = 12.dp
+    /** Between a row's label and its value. */
+    val labelGap = 16.dp
+    /** The line between two rows, as far in as their words. */
+    val divider = 1.dp
+    const val DIVIDER_ALPHA = 0.12f
+    /** A value's lines at most: a long computer name wraps once, then ends in an ellipsis. */
+    const val VALUE_MAX_LINES = 2
+    val label = happyTextStyle(fontSize = 15, lineHeight = 20)
+    val value = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
+}
+
+/**
+ * Happy on a computer asking this phone to sign it in, from its QR code.
+ * One frame for every state ([CloudFrame], pinned and raised, as
+ * onboarding's steps), so nothing but the words changes as the request
+ * moves on: back top left and ⋮ (Get help) top right, the TV scene 8 under
+ * the bar (128; it gives way where the bars leave less than
+ * [DesktopSignInSpec.artMinHeight]), the title 40 under it, the body 16
+ * under that with two lines' room kept, the state's content 16 under the
+ * body, scrolling alone, and the actions pinned 48 above the bottom inset:
+ * the primary (50 tall, as wide as its label, at least 280) and Cancel 8
+ * under it, the room of either kept without it, so the primary is where
+ * it was pressed in every state.
+ *
+ *   loading        the question, a 28 spinner; Cancel
+ *   choose         "Your servers", the account's servers as Your servers'
+ *                  rows ([ServerRow]: picture, title over `@name`, chevron),
+ *                  8 apart; a tap asks that server about the code; Cancel
+ *   confirm        the question, "Only approve if you requested this
+ *                  sign-in.", and what the server said of the request in a
+ *                  card ([DesktopDetails]); Approve, a spinner in it while
+ *                  it is sent, and Cancel, which only then is off
+ *   approved       "Sign-in approved", where to go on; Done, or Continue
+ *                  ([onward]) on a phone with no account yet
+ *   failed         "Couldn't sign in" and why; OK for a code that is over
+ *                  or an account that may not, else Try again or Sign in
+ *                  again with Cancel
+ *
+ * Nothing is sent to approve but by Approve.
+ */
+@Composable
+internal fun DesktopSignInScreen(
+    step: DesktopStep,
+    close: () -> Unit,
+    choose: (DesktopTenant) -> Unit,
+    approve: () -> Unit,
+    retry: () -> Unit,
+    image: suspend (String) -> ByteArray? = { null },
+    /** After the approval, in Done's place: where a phone with no account yet goes on. */
+    onward: (() -> Unit)? = null,
+) {
+    val dark = HappyTheme.colors.dark
+    val ink = if (dark) StartSpec.darkText else StartSpec.lightText
+    val failed = (step as? DesktopStep.Failed)?.issue
+    val confirm = step as? DesktopStep.Confirm
+    val over = failed == DesktopIssue.Expired || failed == DesktopIssue.Invalid || failed == DesktopIssue.Denied
+    val primary = when {
+        confirm != null -> CloudAction(stringResource(R.string.compute_approve), approve, loading = confirm.busy)
+        step == DesktopStep.Approved && onward != null -> CloudAction(stringResource(R.string.common_continue), onward)
+        step == DesktopStep.Approved -> CloudAction(stringResource(R.string.pairing_done), close)
+        over -> CloudAction(stringResource(R.string.common_ok), close)
+        failed == DesktopIssue.SignIn -> CloudAction(stringResource(R.string.team_server_sign_in_again), retry)
+        failed != null -> CloudAction(stringResource(R.string.team_server_try_again), retry)
+        else -> null
+    }
+    // Still there while the approval is sent, so Approve stays where it was pressed.
+    val cancel = CloudAction(stringResource(R.string.common_cancel), close, enabled = confirm?.busy != true)
+    var help by remember { mutableStateOf(false) }
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val room = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height - bars.getTop(this) - bars.getBottom(this)).toDp() }
+    CloudFrame(
+        title = stringResource(when (step) {
+            is DesktopStep.Choose -> R.string.cloud_servers_title
+            DesktopStep.Approved -> R.string.desktop_approved
+            is DesktopStep.Failed -> R.string.team_server_failed
+            else -> R.string.desktop_sign_in
+        }),
+        body = when {
+            confirm != null -> stringResource(R.string.desktop_caution)
+            step is DesktopStep.Choose -> stringResource(R.string.desktop_choose_server)
+            step == DesktopStep.Approved -> stringResource(R.string.desktop_approved_body)
+            failed != null -> stringResource(when (failed) {
+                DesktopIssue.Invalid -> R.string.pairing_error_invalid_code
+                DesktopIssue.Expired -> R.string.desktop_code_gone
+                DesktopIssue.Denied -> R.string.desktop_denied
+                DesktopIssue.SignIn -> R.string.team_server_error_sign_in_required
+                DesktopIssue.Unavailable -> R.string.team_server_error_unreachable
+            })
+            // The body's room is kept: the spinner is where the details will be.
+            else -> ""
+        },
+        onBack = close,
+        art = R.raw.state_tv.takeIf { room >= DesktopSignInSpec.artMinHeight },
+        primary = primary,
+        secondary = cancel.takeUnless { step == DesktopStep.Approved || over },
+        menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
+        pinActions = true,
+        raised = true,
+        keepsPrimaryRoom = true,
+        keepsSecondaryRoom = true,
+    ) {
+        when (step) {
+            is DesktopStep.Choose -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
+                for (tenant in step.tenants) {
+                    ServerRow(tenant.server, opening = false, enabled = true, image = image, ink = ink, onOpen = { choose(tenant) }, clickLabel = null)
+                }
+            }
+            is DesktopStep.Confirm -> DesktopDetails(step.preview)
+            DesktopStep.Loading, DesktopStep.SignIn, DesktopStep.SigningIn -> Box(Modifier.testTag(DesktopSignInTags.SPINNER)) { Spinner() }
+            else -> Unit
+        }
+    }
+    if (help) GetHelpAlert(onDismiss = { help = false })
+}
+
+/**
+ * What the chosen server said of the request, for the person to check
+ * against the computer in front of them: one card on the fields' surface
+ * (the column's width, corners 20), a row each for the computer, the
+ * account and the server, a 1 line between rows, 16 in from both sides.
+ * A row is at least 48 tall, 16 and 12 in: its label (15/20, secondary) at
+ * the start, 16, then its value (17/22 semibold) to the end, at most two
+ * lines. TalkBack reads a row as one: "Computer, Studio Mac".
+ */
+@Composable
+private fun DesktopDetails(preview: DesktopPreview) {
+    val colors = HappyTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CloudSpec.rowRadius))
+            .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+            .testTag(DesktopSignInTags.DETAILS),
+    ) {
+        val rows = listOf(
+            Triple(R.string.desktop_computer, preview.computerName, DesktopSignInTags.COMPUTER),
+            Triple(R.string.desktop_account, preview.accountLabel, DesktopSignInTags.ACCOUNT),
+            Triple(R.string.desktop_server, "@${preview.serverName}", DesktopSignInTags.SERVER),
+        )
+        rows.forEachIndexed { index, (label, value, tag) ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .padding(horizontal = DesktopSignInSpec.rowPaddingHorizontal)
+                        .fillMaxWidth()
+                        .height(DesktopSignInSpec.divider)
+                        .background(colors.text.copy(alpha = DesktopSignInSpec.DIVIDER_ALPHA)),
+                )
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(tag)
+                    .heightIn(min = DesktopSignInSpec.rowMinHeight)
+                    .semantics(mergeDescendants = true) {}
+                    .padding(horizontal = DesktopSignInSpec.rowPaddingHorizontal, vertical = DesktopSignInSpec.rowPaddingVertical),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DesktopSignInSpec.labelGap),
+            ) {
+                Text(stringResource(label), style = DesktopSignInSpec.label, color = colors.textSecondary, maxLines = 1)
+                Text(
+                    value,
+                    style = DesktopSignInSpec.value,
+                    color = colors.text,
+                    textAlign = TextAlign.End,
+                    maxLines = DesktopSignInSpec.VALUE_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}

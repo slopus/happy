@@ -38,7 +38,7 @@ class ConnectToggleTest {
     private var scans = 0
     private var closed = 0
 
-    private fun show(close: Boolean = false) {
+    private fun show(close: Boolean = true) {
         rule.setHappyContent {
             StartScreen(connecting = false, onStart = { started += it }, onScan = { scans++ }, onClose = if (close) ({ closed++ }) else null)
         }
@@ -57,7 +57,7 @@ class ConnectToggleTest {
         assertDp("as wide as start", start.width, toggle.width)
         assertDp("16 over start", start.top - 16.dp, toggle.bottom)
         rule.onNodeWithText("Pair my computer").assertExists()
-        rule.node(StartTags.CLOSE).assertDoesNotExist()
+        rule.node(StartTags.CLOSE).assertExists()
         val selfHosted = rule.node(StartTags.TOGGLE_SELF_HOSTED).bounds
         val cloud = rule.node(StartTags.TOGGLE_CLOUD).bounds
         assertTrue("self hosted first", selfHosted.right <= cloud.left)

@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connect
 
+import com.slopus.happy.ui.connection.openDesktopSignIn
 import com.slopus.happy.ui.connection.CloudInviteRoute
 import com.slopus.happy.ui.connection.CloudInviteWatch
 import com.slopus.happy.ui.connection.CloudInvites
@@ -130,6 +131,10 @@ fun DeepLinkEffect(
             onHappyLink?.invoke(link)
             return@LaunchedEffect
         }
+        if (link is DeepLink.DesktopSignIn) {
+            if (cloudInvites) nav.openDesktopSignIn(link.code)
+            return@LaunchedEffect
+        }
         if (link is DeepLink.AgentPairing) {
             connectAgent?.invoke(link.code, PairingStart.OpenedLink)
             return@LaunchedEffect
@@ -172,7 +177,7 @@ fun DeepLinkEffect(
             is DeepLink.Session -> onOpenSession?.invoke(link.id)
             is DeepLink.Screen -> nav.navigate(link.route)
             DeepLink.Home -> nav.popBackStack(HomeRoute, inclusive = false)
-            is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
+            is DeepLink.DesktopSignIn, is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
         }
     }
 }

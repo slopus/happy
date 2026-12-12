@@ -27,4 +27,14 @@
     <string name="start_computer_action">Sparuj mój komputer</string>
     <string name="start_close">Zamknij</string>
     <string name="start_or">lub</string>
+    <string name="desktop_sign_in">Zalogować się na komputerze?</string>
+    <string name="desktop_caution">Zatwierdź tylko własną próbę logowania.</string>
+    <string name="desktop_computer">Komputer</string>
+    <string name="desktop_account">Konto</string>
+    <string name="desktop_server">Serwer</string>
+    <string name="desktop_choose_server">Wybierz serwer do zalogowania się na komputerze.</string>
+    <string name="desktop_approved">Logowanie zatwierdzone</string>
+    <string name="desktop_approved_body">Komputer sam dokończy logowanie.</string>
+    <string name="desktop_code_gone">Ten kod wygasł lub został już użyty. Pobierz nowy kod na komputerze.</string>
+    <string name="desktop_denied">Tylko aktywni członkowie serwera Happy Cloud mogą zatwierdzić logowanie.</string>
 </resources>
