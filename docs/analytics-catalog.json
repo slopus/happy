@@ -1083,7 +1083,7 @@
         "ios",
         "android"
       ],
-      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in). surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent.",
+      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), cloud_desktop_first (the mobile-cloud-desktop-first experiment's test variant: how to start Happy Cloud on a computer, shown after choosing Happy Cloud on Start, before its sign-in), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in). surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent.",
       "properties": {
         "step": {
           "enum": [
@@ -1103,7 +1103,8 @@
             "create_server",
             "waitlist",
             "install_desktop",
-            "server_sign_in"
+            "server_sign_in",
+            "cloud_desktop_first"
           ]
         },
         "surface": {
@@ -1452,6 +1453,27 @@
         },
         "to_kind": {
           "enum": "account_kind"
+        }
+      }
+    },
+    "$feature_flag_called": {
+      "tier": "experiment",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "PostHog's own experiment exposure event, under its reserved name so experiments read it. Sent once per launch per flag, at the moment the app first acts on a multivariate flag's answer: for mobile-cloud-desktop-first, when the person continues from Start with Happy Cloud and the answer decides which screen follows. Nothing when no answer is known (no ask allowed, opted out, or not answered yet): that person sees control and is not exposed. Temporary: delete with its experiment.",
+      "properties": {
+        "$feature_flag": {
+          "enum": [
+            "mobile-cloud-desktop-first"
+          ]
+        },
+        "$feature_flag_response": {
+          "enum": [
+            "control",
+            "test"
+          ]
         }
       }
     },
