@@ -1,6 +1,8 @@
 package com.slopus.happy.call
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -709,24 +711,31 @@ class CallContextTest {
         assertEquals(listOf("a"), targets.refreshes.toList())
     }
 
-    /** One the phone keeps nothing of yet answers all the same, as the directory has it with no turns, marked `refreshing`; its turns come with the update, the newest five. */
+    /**
+     * One the phone keeps nothing of yet answers all the same, as the directory has it with no turns, marked `refreshing`;
+     * its turns come with the update, the newest five. The read answers with the refresh still held: it doesn't wait for it.
+     */
     @Test
     fun aConversationThePhoneHasNothingOfAnswersAndItsTurnsFollow() = runBlocking {
         val targets = backend(focus = null)
         targets.stateDelay = 3_000
-        targets.refresh["a"] = FakeCallTargets.Refresh.After(800)
+        targets.refresh["a"] = FakeCallTargets.Refresh.Held
+        // Should the read wait for the refresh after all, it fails rather than hangs.
+        val fallback = launch(Dispatchers.Default) { delay(5_000); targets.releaseRefreshes() }
         val context = CallContext(targets, refreshMillis = 2_000, freshWaitMillis = 100)
         val all = readings(context)
         context.initial()
-        targets.stateDelay = 3_000
-        val started = System.nanoTime()
         val read = obj(context.tool("readConversation", """{"ref":"s1"}""").text)
-        assertTrue((System.nanoTime() - started) / 1_000_000 < 800)
+        waitFor { targets.refreshes.isNotEmpty() }
+        assertEquals(listOf("a"), targets.refreshes.toList())
+        assertTrue("the refresh is still held", all.isEmpty())
         assertEquals(true, read["refreshing"]!!.jsonPrimitive.boolean)
         assertEquals("Backend", read.str("title"))
         assertNull(read["turns"])
         assertNull(read["olderTurns"])
         assertEquals(CallContext.REFRESHING_EMPTY_NOTE, read.str("note"))
+        targets.releaseRefreshes()
+        fallback.cancel()
         waitFor { all.size == 1 }
         val update = line(all.last())
         assertEquals("conversation_update", update.str("event"))
@@ -1804,7 +1813,11 @@ class FakeCallTargets(
         /** Current after [millis], as [state] has it. */
         data class To(val state: CallTargetState, val millis: Long) : Refresh
         data object Never : Refresh
+        /** Current as [state] has it once [releaseRefreshes] lets it go (at once, after that). */
+        data object Held : Refresh
     }
+    private val released = kotlinx.coroutines.CompletableDeferred<Unit>()
+    fun releaseRefreshes() { released.complete(Unit) }
     val refresh = java.util.concurrent.ConcurrentHashMap<String, Refresh>()
     val refreshes = java.util.Collections.synchronizedList(ArrayList<String>())
     override suspend fun refreshed(agentId: String, limitMillis: Long): CallTargetState? {
@@ -1814,6 +1827,7 @@ class FakeCallTargets(
             is Refresh.After -> { delay(how.millis); lock.withLock { states[agentId] }?.copy(fresh = true) }
             is Refresh.To -> { delay(how.millis); how.state.copy(fresh = true).also { lock.withLock { states[agentId] = it } } }
             Refresh.Never -> { delay(limitMillis); lock.withLock { states[agentId] }?.copy(fresh = false) }
+            Refresh.Held -> { released.await(); lock.withLock { states[agentId] }?.copy(fresh = true) }
         }
     }
     override suspend fun focused() = focus
