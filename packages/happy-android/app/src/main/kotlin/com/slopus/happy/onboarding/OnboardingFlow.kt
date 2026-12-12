@@ -49,6 +49,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
                 joined = joined || event.joined,
                 passed = if (event.profiled) passed + "profile" else passed,
                 screen = if (screen == Screen.Leaving) Screen.Away else screen,
+                pinned = pinned.takeUnless { screen == Screen.Leaving },
             )
             val shows = opened.plan?.let { it.current != null && (!later || it.blocked) } == true
             opened.copy(covered = opened.joined || shows).settle()
