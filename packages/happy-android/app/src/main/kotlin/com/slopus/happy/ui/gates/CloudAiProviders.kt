@@ -133,6 +133,7 @@ object AiProviderTags {
     fun accounts(provider: AiProvider) = "cloudAi.accounts.${provider.name}"
     fun addAnother(provider: AiProvider) = "cloudAi.addAnother.${provider.name}"
     fun way(way: AiWay) = "cloudAi.way.${way.name}"
+    fun mark(provider: AiProvider) = "cloudAi.mark.${provider.name}"
     fun field(name: String) = "cloudAi.field.$name"
 }
 
@@ -265,21 +266,23 @@ private fun wayNote(provider: AiProvider, way: AiWay): String = when (way) {
 }
 
 /**
- * A provider's mark on a tile: ChatGPT's and Claude's own, xAI, Bedrock and a
- * custom endpoint a glyph, in the add chooser's colours (FamilyMark).
+ * A provider's mark on a tile, in the add chooser's colours (FamilyMark):
+ * the vendor's own where there is one, desktop's AssistantMark paths as
+ * vectors (OpenAI's for ChatGPT, Claude's, Grok's for xAI), all three at
+ * one size so none looks smaller; Bedrock and a custom endpoint a glyph.
  */
 @Composable
 internal fun AiMark(provider: AiProvider, size: Dp = AiProviderSpec.mark, radius: Dp = AiProviderSpec.markRadius, glyph: Dp = AiProviderSpec.markGlyph) {
     val (color, icon, drawable) = when (provider) {
-        AiProvider.ChatGpt -> Triple(SettingsTiles.green, null, R.drawable.icon_gpt)
-        AiProvider.Claude -> Triple(SettingsTiles.orange, null, R.drawable.icon_claude)
-        AiProvider.Xai -> Triple(SettingsTiles.gray, Ionicon.FlashOutline, null)
+        AiProvider.ChatGpt -> Triple(SettingsTiles.green, null, R.drawable.ai_mark_openai)
+        AiProvider.Claude -> Triple(SettingsTiles.orange, null, R.drawable.ai_mark_claude)
+        AiProvider.Xai -> Triple(SettingsTiles.gray, null, R.drawable.ai_mark_grok)
         AiProvider.Bedrock -> Triple(SettingsTiles.indigo, Ionicon.CloudOutline, null)
         AiProvider.Custom -> Triple(SettingsTiles.blue, Ionicon.CodeSlashOutline, null)
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(color), contentAlignment = Alignment.Center) {
         if (drawable != null) {
-            Image(painterResource(drawable), null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(glyph * 0.9f))
+            Image(painterResource(drawable), null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(glyph * 0.9f).testTag(AiProviderTags.mark(provider)))
         } else if (icon != null) {
             Icon(icon, glyph, Color.White)
         }

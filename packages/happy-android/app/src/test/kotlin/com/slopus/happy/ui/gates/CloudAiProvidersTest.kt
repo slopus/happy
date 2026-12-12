@@ -154,6 +154,32 @@ class CloudAiProvidersTest {
         assertDp("row width", PHONE_WIDTH - 2 * 24, first.right - first.left)
     }
 
+    /**
+     * OpenAI's, Claude's and Grok's marks are vectors in one box, and their
+     * ink (the white on the tile) fills it alike: Claude's is as big as
+     * ChatGPT's, not a picture with a margin of its own.
+     */
+    @Test
+    fun theVendorsMarksAreOneSize() {
+        rule.setHappyContent { step(inference)() }
+        val root = rule.onRoot().captureToImage().asAndroidBitmap()
+        val inks = listOf(AiProvider.ChatGpt, AiProvider.Claude, AiProvider.Xai).map { provider ->
+            val box = rule.node(AiProviderTags.mark(provider)).bounds
+            assertDp("$provider mark", AiProviderSpec.markGlyph * 0.9f, box.right - box.left)
+            val px = rule.onNodeWithTag(AiProviderTags.mark(provider), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            var (left, top, right, bottom) = listOf(Int.MAX_VALUE, Int.MAX_VALUE, -1, -1)
+            for (y in px.top.toInt() until px.bottom.toInt()) for (x in px.left.toInt() until px.right.toInt()) {
+                val pixel = root.getPixel(x, y)
+                if (minOf(pixel shr 16 and 0xFF, pixel shr 8 and 0xFF, pixel and 0xFF) > 200) {
+                    left = minOf(left, x); top = minOf(top, y); right = maxOf(right, x); bottom = maxOf(bottom, y)
+                }
+            }
+            assertTrue("$provider draws", right >= 0)
+            maxOf(right - left + 1, bottom - top + 1) / px.width
+        }
+        for (ink in inks) assertTrue("ink spans ${inks}", ink > 0.9f)
+    }
+
     @Test
     fun onlyWhatTheServerOffersShowsAndBedrockAndCustomAreTheTeams() {
         rule.setHappyContent { step(inference, host(capabilities = CloudCapabilities(apiKeys = false, claudeSetupToken = true, codexSignIn = false), allowed = listOf(CloudDestination.Private)))() }
@@ -241,10 +267,10 @@ class CloudAiProvidersTest {
 
     private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
-        rule.setHappyContent { content() }
+        rule.setHappyContent(dark = dark) { content() }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(2_000)
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
@@ -258,6 +284,9 @@ class CloudAiProvidersTest {
 
     @Test
     fun shotInference() = shot("1-inference") { step(inference, host(accounts))() }
+
+    @Test
+    fun shotInferenceDark() = shot("1-inference-dark", dark = true) { step(inference, host(accounts))() }
 
     @Test
     fun shotPlugins() = shot("2-plugins") { pluginsStep(githubActive = false)() }
@@ -307,7 +336,7 @@ class CloudAiProvidersTest {
     fun shotNotifications() = shot("4-notifications") { step(OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)))() }
 
     /** The sheet as it lies over the step: the panel on a sheet's ground, since a capture of the root leaves the sheet's window out. */
-    private fun sheetShot(name: String, provider: AiProvider, host: InferenceHost) = shot(name) {
+    private fun sheetShot(name: String, provider: AiProvider, host: InferenceHost, dark: Boolean = false) = shot(name, dark) {
         Box(Modifier.fillMaxSize()) {
             step(inference, host)()
             Box(Modifier.fillMaxSize().background(Color(0x52000000)))
@@ -329,4 +358,10 @@ class CloudAiProvidersTest {
 
     @Test
     fun shotSheetBedrock() = sheetShot("6-sheet-bedrock", AiProvider.Bedrock, host(accounts))
+
+    @Test
+    fun shotSheetXai() = sheetShot("7-sheet-xai", AiProvider.Xai, host(accounts))
+
+    @Test
+    fun shotSheetXaiDark() = sheetShot("7-sheet-xai-dark", AiProvider.Xai, host(accounts), dark = true)
 }
