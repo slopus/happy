@@ -378,6 +378,8 @@ enum ChatRowAction: Equatable, Sendable {
     case openPipelineRun(runId: String, pipelineName: String?)
     /// A finished V2 turn's "View traces" / "Hide traces", by its run.
     case toggleTurn(String)
+    /// A person named in a channel's service line, by user ID: their profile.
+    case openPerson(String)
 
     // Long presses
 

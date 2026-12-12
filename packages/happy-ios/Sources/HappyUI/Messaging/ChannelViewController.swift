@@ -767,6 +767,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         present(PictureViewController(source: channelMedia, pictures: pictures, index: index), animated: true)
     }
 
+    /// A person's profile, as the directory and home open one, where the
+    /// server has profiles.
+    private func openProfile(_ userId: String) {
+        guard UserProfileViewController.offered(session) else { return }
+        let user = people[userId] ?? TeamUser(id: userId, name: "")
+        navigationController?.pushViewController(UserProfileViewController(session: session, user: user), animated: true)
+    }
+
     /// The channel's page: its members, topic and settings.
     private func openSettings() {
         navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId), animated: true)
@@ -826,6 +834,8 @@ extension ChannelViewController: AgentChatTranscriptHost {
             replan()
         case .openURL(let url):
             transcriptOpened(url)
+        case .openPerson(let userId):
+            openProfile(userId)
         default:
             break
         }
