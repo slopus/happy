@@ -367,13 +367,36 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       let verbose = false;
       const acpArgs: string[] = [];
       let customCommandMode = false;
+      let resumeSessionId: string | undefined;
+      // HAPPY_ACP_HIDE_TOOL_CALLS=1 makes hiding the default; --show-tool-calls overrides it.
+      let hideToolCalls = process.env.HAPPY_ACP_HIDE_TOOL_CALLS === '1';
+      let interruptOnMessage = process.env.HAPPY_ACP_INTERRUPT_ON_MESSAGE === '1';
       for (let i = 1; i < args.length; i++) {
+        if (!customCommandMode && (args[i] === '--interrupt-on-message' || args[i] === '--no-interrupt-on-message')) {
+          interruptOnMessage = args[i] === '--interrupt-on-message';
+          continue;
+        }
         if (!customCommandMode && args[i] === '--started-by') {
           startedBy = args[++i] as 'daemon' | 'terminal';
           continue;
         }
         if (!customCommandMode && args[i] === '--verbose') {
           verbose = true;
+          continue;
+        }
+        if (!customCommandMode && args[i] === '--resume') {
+          resumeSessionId = args[++i];
+          if (!resumeSessionId) {
+            throw new Error('Missing session id after --resume. Usage: happy acp --resume <agent-session-id> <agent>');
+          }
+          continue;
+        }
+        if (!customCommandMode && args[i] === '--hide-tool-calls') {
+          hideToolCalls = true;
+          continue;
+        }
+        if (!customCommandMode && args[i] === '--show-tool-calls') {
+          hideToolCalls = false;
           continue;
         }
         if (args[i] === '--') {
@@ -393,6 +416,9 @@ Conversation history is preserved on the server, but in-flight tool calls are in
         agentName: resolved.agentName,
         command: resolved.command,
         args: resolved.args,
+        resumeSessionId,
+        hideToolCalls,
+        interruptOnMessage,
       });
     } catch (error) {
       console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
@@ -453,6 +479,10 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       let model: string | undefined = undefined;
       let effort: string | undefined = undefined;
       let permissionMode: StartOptions['permissionMode'] = undefined;
+      let resumeSessionId: string | undefined = undefined;
+      // Defaults from the environment (the daemon passes its own to the sessions it starts).
+      let hideToolCalls = process.env.HAPPY_ACP_HIDE_TOOL_CALLS === '1';
+      let interruptOnMessage = process.env.HAPPY_ACP_INTERRUPT_ON_MESSAGE === '1';
       for (let i = 1; i < args.length; i++) {
         if (args[i] === '--started-by' && i + 1 < args.length) {
           startedBy = args[++i] as 'daemon' | 'terminal';
@@ -473,20 +503,53 @@ Conversation history is preserved on the server, but in-flight tool calls are in
           }
         } else if (args[i] === '--yolo' || args[i] === '--dangerously-skip-permissions') {
           permissionMode = 'bypassPermissions';
+        } else if (args[i] === '--resume' && i + 1 < args.length) {
+          resumeSessionId = args[++i];
+        } else if (args[i] === '--hide-tool-calls') {
+          hideToolCalls = true;
+        } else if (args[i] === '--show-tool-calls') {
+          hideToolCalls = false;
+        } else if (args[i] === '--interrupt-on-message') {
+          interruptOnMessage = true;
+        } else if (args[i] === '--no-interrupt-on-message') {
+          interruptOnMessage = false;
         }
       }
 
       const { credentials } = await authAndSetupMachineIfNeeded();
       await ensureDaemonRunning()
 
-      await runAgy({
-        credentials,
-        startedBy,
-        verbose,
-        model,
-        effort,
-        permissionMode,
-      });
+      // agy runs over ACP (`agy acp`): streaming, tool calls, permission
+      // prompts, resume. HAPPY_AGY_PRINT=1 keeps the old one-shot `agy --print`
+      // backend, which has none of those.
+      if (process.env.HAPPY_AGY_PRINT === '1') {
+        await runAgy({
+          credentials,
+          startedBy,
+          verbose,
+          model,
+          effort,
+          permissionMode,
+        });
+      } else {
+        const { runAcp } = await import('@/agent/acp');
+        const { resolveAgyBin } = await import('@/agy/constants');
+        await runAcp({
+          credentials,
+          startedBy,
+          verbose,
+          agentName: 'agy',
+          command: resolveAgyBin(),
+          args: ['acp'],
+          flavor: 'agy',
+          initialModel: model,
+          initialEffort: effort,
+          initialPermissionMode: permissionMode,
+          resumeSessionId,
+          hideToolCalls,
+          interruptOnMessage,
+        });
+      }
     } catch (error) {
       console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
       if (process.env.DEBUG) {
@@ -767,6 +830,16 @@ ${chalk.bold('Examples:')}
                            Start a custom ACP command
   happy acp opencode --verbose
                            Print raw ACP backend/envelope events
+  happy acp --resume <id> agy acp
+                           Resume an agent session (id printed at start)
+  happy acp --hide-tool-calls agy acp
+                           Don't show tool calls in the app
+                           (HAPPY_ACP_HIDE_TOOL_CALLS=1: the default)
+  happy acp --interrupt-on-message agy acp
+                           A message sent mid-turn cancels the turn and goes next
+                           (HAPPY_ACP_INTERRUPT_ON_MESSAGE=1: the default)
+  happy agy [--resume <id>] Antigravity over ACP (HAPPY_AGY_PRINT=1: old print mode);
+                           takes the same tool call and interrupt flags
   happy auth login --force Authenticate
   happy doctor             Run diagnostics
 
