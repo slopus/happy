@@ -3,25 +3,37 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The rating link above Settings’ About group. All three labels can wrap.
+/// A centred card. Its viewport scrolls only when the words outgrow the available height.
 public struct RatingCardLayout: Equatable, Sendable {
-    public static let art: CGFloat = 86
-    public static func textWidth(_ width: CGFloat) -> CGFloat { max(0, width - 40) }
-    public static func buttonTextWidth(_ width: CGFloat) -> CGFloat { max(0, textWidth(width) - 40) }
+    public static let art: CGFloat = 146
+    public static func width(in safeArea: CGRect) -> CGFloat { min(342, max(0, safeArea.width - 32)) }
+    public static func viewport(in safeArea: CGRect, height: CGFloat) -> CGRect {
+        let width = width(in: safeArea)
+        let visible = min(height, max(0, safeArea.height - 32))
+        return CGRect(x: safeArea.midX - width / 2, y: safeArea.midY - visible / 2, width: width, height: visible)
+    }
 
+    public static func textWidth(_ width: CGFloat) -> CGFloat { max(0, width - 44) }
+    public let gradient: CGRect
+    public let sparkles: [CGRect]
     public let boba: CGRect
     public let title: CGRect
-    public let detail: CGRect
-    public let button: CGRect
+    public let no: CGRect
+    public let yes: CGRect
     public let size: CGSize
 
-    public init(width: CGFloat, titleHeight: CGFloat, detailHeight: CGFloat, buttonText: CGSize) {
+    public init(width: CGFloat, titleHeight: CGFloat, yesHeight: CGFloat, noHeight: CGFloat) {
         let text = Self.textWidth(width)
-        let buttonWidth = min(text, max(204, buttonText.width + 40))
-        boba = CGRect(x: (width - Self.art) / 2, y: 16, width: Self.art, height: Self.art)
-        title = CGRect(x: 20, y: boba.maxY + 8, width: text, height: titleHeight)
-        detail = CGRect(x: 20, y: title.maxY + 6, width: text, height: detailHeight)
-        button = CGRect(x: (width - buttonWidth) / 2, y: detail.maxY + 18, width: buttonWidth, height: max(48, buttonText.height + 24))
-        size = CGSize(width: width, height: button.maxY + 22)
+        gradient = CGRect(x: 0, y: 0, width: width, height: 167)
+        boba = CGRect(x: (width - Self.art) / 2, y: 11, width: Self.art, height: Self.art)
+        let stars: [(CGFloat, CGFloat, CGFloat)] = [(90, 61, 13), (68, 105, 6), (249, 95, 14), (270, 65, 6), (116, 125, 5), (227, 44, 7)]
+        sparkles = stars.map { x, y, radius in
+            let halfWidth = radius * 0.81
+            return CGRect(x: width * x / 342 - halfWidth, y: y - radius, width: halfWidth * 2, height: radius * 2)
+        }
+        title = CGRect(x: 22, y: gradient.maxY, width: text, height: max(32, titleHeight))
+        yes = CGRect(x: 22, y: title.maxY + 24, width: text, height: max(54, yesHeight + 20))
+        no = CGRect(x: 22, y: yes.maxY, width: text, height: max(63, noHeight + 20))
+        size = CGSize(width: width, height: no.maxY)
     }
 }

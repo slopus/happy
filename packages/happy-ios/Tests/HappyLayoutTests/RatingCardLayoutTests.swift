@@ -2,23 +2,24 @@ import HappyLayout
 import XCTest
 
 final class RatingCardLayoutTests: XCTestCase {
-    func testMeasuredCardAndWrapping() {
-        let card = RatingCardLayout(width: 360, titleHeight: 26, detailHeight: 40, buttonText: CGSize(width: 165, height: 20))
-        XCTAssertEqual(card.boba, CGRect(x: 137, y: 16, width: 86, height: 86))
-        XCTAssertEqual(card.title, CGRect(x: 20, y: 110, width: 320, height: 26))
-        XCTAssertEqual(card.detail, CGRect(x: 20, y: 142, width: 320, height: 40))
-        XCTAssertEqual(card.button, CGRect(x: 77.5, y: 200, width: 205, height: 48))
-        XCTAssertEqual(card.size, CGSize(width: 360, height: 270))
-        let small = RatingCardLayout(width: 288, titleHeight: 60, detailHeight: 90, buttonText: CGSize(width: 208, height: 56))
-        XCTAssertEqual(small.button, CGRect(x: 20, y: 284, width: 248, height: 80))
+    func testCardAndStackedChoices() {
+        let card = RatingCardLayout(width: 342, titleHeight: 30, yesHeight: 20, noHeight: 20)
+        XCTAssertEqual(card.gradient, CGRect(x: 0, y: 0, width: 342, height: 167))
+        XCTAssertEqual(card.boba, CGRect(x: 98, y: 11, width: 146, height: 146))
+        XCTAssertEqual(card.title, CGRect(x: 22, y: 167, width: 298, height: 32))
+        XCTAssertEqual(card.yes, CGRect(x: 22, y: 223, width: 298, height: 54))
+        XCTAssertEqual(card.no, CGRect(x: 22, y: 277, width: 298, height: 63))
+        XCTAssertEqual(card.size, CGSize(width: 342, height: 340))
+        XCTAssertTrue(card.sparkles.allSatisfy { card.gradient.contains($0) })
     }
 
-    func testAboveAboutExceptDuringSearch() {
-        let row = SettingsLayout.RowSpec(hasIcon: true, accessory: .chevron)
-        let layout = SettingsLayout(width: 392, nameHeight: 28, subtitleHeight: 20, cards: [[row], [row]], showsStrip: false, ratingBefore: 1, ratingHeight: 270)
-        XCTAssertEqual(layout.rating, CGRect(x: 16, y: 162, width: 360, height: 270))
-        XCTAssertEqual(layout.cards.last?.frame.minY, 456)
-        XCTAssertEqual(layout.contentHeight, 540)
-        XCTAssertNil(SettingsLayout(width: 392, nameHeight: 28, subtitleHeight: 20, cards: [[row]], searching: true, ratingBefore: 0, ratingHeight: 270).rating)
+    func testCentredInSafeAreaWithScrollingForLargeText() {
+        XCTAssertEqual(RatingCardLayout.viewport(in: CGRect(x: 0, y: 48, width: 400, height: 700), height: 340),
+                       CGRect(x: 29, y: 228, width: 342, height: 340))
+        let small = RatingCardLayout(width: 288, titleHeight: 120, yesHeight: 58, noHeight: 65)
+        XCTAssertEqual(small.yes, CGRect(x: 22, y: 311, width: 244, height: 78))
+        XCTAssertEqual(small.no, CGRect(x: 22, y: 389, width: 244, height: 85))
+        XCTAssertEqual(RatingCardLayout.viewport(in: CGRect(x: 0, y: 20, width: 320, height: 400), height: small.size.height),
+                       CGRect(x: 16, y: 36, width: 288, height: 368))
     }
 }

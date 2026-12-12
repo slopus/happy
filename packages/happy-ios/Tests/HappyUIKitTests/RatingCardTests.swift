@@ -9,6 +9,14 @@ import XCTest
 
 @MainActor
 final class RatingCardTests: XCTestCase {
+    func testImpressionNeedsHalfTheAffirmativeButtonVisible() {
+        let viewport = CGRect(x: 0, y: 0, width: 342, height: 250)
+        let button = CGRect(x: 22, y: 223, width: 298, height: 54)
+        XCTAssertTrue(RatingChoiceViewController.visible(button, in: viewport))
+        XCTAssertFalse(RatingChoiceViewController.visible(button.offsetBy(dx: 0, dy: 1), in: viewport))
+        XCTAssertFalse(RatingChoiceViewController.visible(.zero, in: viewport))
+    }
+
     func testOnlyAFinishedAgentTurnCounts() {
         var chat = ChatSnapshot()
         chat.synced = true
@@ -40,54 +48,55 @@ final class RatingCardTests: XCTestCase {
         XCTAssertFalse(ReviewRequests.isComplete(facts, session: session, settings: AccountSettings()))
     }
 
-    func testImpressionRequiresHalfTheButtonAboveTheInset() {
-        let card = RatingCardView { _ in XCTFail("A visibility check cannot open the store") }
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 360))
-        let scroll = UIScrollView(frame: window.bounds)
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.contentInset.bottom = 34
-        window.addSubview(scroll)
-        scroll.addSubview(card)
-        scroll.contentSize = CGSize(width: 393, height: 900)
-        card.frame = CGRect(origin: CGPoint(x: 16, y: 400), size: card.sizeThatFits(CGSize(width: 361, height: 0)))
-        card.layoutIfNeeded()
-        let half = card.frame.minY + card.button.frame.midY - scroll.bounds.height + scroll.contentInset.bottom
-        scroll.contentOffset.y = half - 1
-        XCTAssertFalse(card.buttonIsVisible(in: scroll))
-        scroll.contentOffset.y = half
-        XCTAssertTrue(card.buttonIsVisible(in: scroll))
-        card.isHidden = true
-        XCTAssertFalse(card.buttonIsVisible(in: scroll))
-        card.isHidden = false
-        scroll.contentOffset.y = card.frame.minY + card.button.frame.midY + 1
-        XCTAssertFalse(card.buttonIsVisible(in: scroll))
+    func testYesRunsOnlyOnceAfterDismissalAndDeclinesHaveNoCallback() async throws {
+        for choice in ["yes", "no", "escape"] {
+            let name = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+            defer { defaults.removePersistentDomain(forName: name) }
+            let progress = ReviewProgress(defaults: defaults)
+            var callbacks = 0
+            var dismissals = 0
+            var completion: (() -> Void)?
+            let modal = RatingChoiceViewController(progress: progress, dismissChoice: { _, done in
+                dismissals += 1
+                completion = done
+            }, afterYes: { callbacks += 1 })
+            modal.loadViewIfNeeded()
+            XCTAssertNil(defaults.object(forKey: "review.requested"))
+            modal.beginAppearanceTransition(true, animated: false)
+            modal.endAppearanceTransition()
+            XCTAssertNotNil(defaults.object(forKey: "review.requested"))
+            switch choice {
+            case "yes": modal.card.yes.sendActions(for: .touchUpInside)
+            case "no": modal.card.no.sendActions(for: .touchUpInside)
+            default: XCTAssertTrue(modal.accessibilityPerformEscape())
+            }
+            modal.card.yes.sendActions(for: .touchUpInside)
+            XCTAssertEqual(dismissals, 1)
+            XCTAssertEqual(callbacks, 0, "The callback must wait for dismissal")
+            completion?()
+            XCTAssertEqual(callbacks, choice == "yes" ? 1 : 0)
+        }
     }
 
-    func testScrollableCardLinkAndReplay() async throws {
-        var opened: URL?
-        let card = RatingCardView { opened = $0 }
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 360))
-        let scroll = UIScrollView(frame: window.bounds)
-        scroll.contentInsetAdjustmentBehavior = .never
-        window.addSubview(scroll)
-        scroll.addSubview(card)
+    func testCardChoicesAndReplay() async throws {
+        let card = RatingCardView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 400))
+        window.addSubview(card)
         window.isHidden = false
         defer { window.isHidden = true }
-        scroll.contentSize = CGSize(width: 393, height: 800)
-        card.frame = CGRect(origin: CGPoint(x: 16, y: 400), size: card.sizeThatFits(CGSize(width: 361, height: 0)))
+        let size = card.sizeThatFits(CGSize(width: RatingCardLayout.width(in: window.bounds), height: 0))
+        card.frame = RatingCardLayout.viewport(in: window.bounds, height: size.height)
         card.layoutIfNeeded()
-        card.updateVisibility(in: scroll)
-        XCTAssertTrue(card.boba.isHidden)
-        scroll.contentOffset.y = 370
-        card.updateVisibility(in: scroll)
-        XCTAssertFalse(card.boba.isHidden)
         XCTAssertEqual(card.boba.scene, .boba)
         XCTAssertEqual(card.boba.isAccessibilityElement, !UIAccessibility.isReduceMotionEnabled)
-        XCTAssertGreaterThanOrEqual(card.button.frame.height, 44)
-        XCTAssertEqual(card.button.currentTitle, Strings.Rating.action)
-        XCTAssertNil(opened)
-        card.button.sendActions(for: .touchUpInside)
-        XCTAssertEqual(opened?.absoluteString, "https://apps.apple.com/app/id6748571505?action=write-review")
+        XCTAssertGreaterThanOrEqual(card.yes.frame.height, 44)
+        XCTAssertTrue(card.boba.isLoaded, "The boba must be ready on the first frame")
+        XCTAssertEqual(card.yes.frame.height, 54)
+        XCTAssertEqual(card.no.frame.height, 63)
+        XCTAssertEqual(card.yes.frame.maxY, card.no.frame.minY)
+        XCTAssertEqual(card.yes.currentTitle, Strings.Rating.yes)
+        XCTAssertEqual(card.no.currentTitle, Strings.Rating.no)
         for _ in 0..<250 where !card.boba.isLoaded || card.boba.progress < 0.999 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(card.boba.isLoaded)
         XCTAssertEqual(card.boba.progress, 1, accuracy: 0.01)
@@ -100,9 +109,9 @@ final class RatingCardTests: XCTestCase {
         card.addSubview(art)
         card.boba.isHidden = true
         for style in [UIUserInterfaceStyle.light, .dark] {
-            scroll.overrideUserInterfaceStyle = style
-            scroll.backgroundColor = UIColor(Palette.settingsGround)
-            scroll.layoutIfNeeded()
+            window.overrideUserInterfaceStyle = style
+            window.backgroundColor = UIColor(Palette.settingsGround)
+            window.layoutIfNeeded()
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { window.layer.render(in: $0.cgContext) }
             let shot = XCTAttachment(image: image)
             shot.name = style == .dark ? "Rating-dark" : "Rating-light"

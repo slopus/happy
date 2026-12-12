@@ -196,8 +196,6 @@ public struct SettingsLayout: Equatable, Sendable {
     public var name: CGRect
     public var subtitle: CGRect
     public var cards: [Card]
-    public var rating: CGRect?
-    public static func cardWidth(_ width: CGFloat) -> CGFloat { max(0, width - 2 * Metrics.side) }
     /// "Nothing found", while searching.
     public var empty: CGRect
     public var contentHeight: CGFloat
@@ -210,7 +208,7 @@ public struct SettingsLayout: Equatable, Sendable {
     /// measured heights of the cards' footers, at `footerWidth`, by card;
     /// `headers` their headers', at the same width, each over its card,
     /// the gap above it kept.
-    public init(width: CGFloat, nameHeight: CGFloat, subtitleHeight: CGFloat, cards specs: [[RowSpec]], footers: [CGFloat?] = [], headers: [CGFloat?] = [], searching: Bool = false, showsStrip: Bool = true, picture side: CGFloat? = nil, ratingBefore: Int? = nil, ratingHeight: CGFloat = 0) {
+    public init(width: CGFloat, nameHeight: CGFloat, subtitleHeight: CGFloat, cards specs: [[RowSpec]], footers: [CGFloat?] = [], headers: [CGFloat?] = [], searching: Bool = false, showsStrip: Bool = true, picture side: CGFloat? = nil) {
         typealias M = Metrics
         strip = showsStrip ? CGRect(x: 0, y: M.stripTop, width: width, height: ProfileCarousel.Metrics.height) : .zero
         picture = !showsStrip && !searching ? side.map { CGRect(x: ((width - $0) / 2).rounded(), y: M.stripTop, width: $0, height: $0) } ?? .zero : .zero
@@ -218,16 +216,12 @@ public struct SettingsLayout: Equatable, Sendable {
         let nameTop = showsStrip ? strip.maxY + M.nameGap : picture.isEmpty ? M.stripTop : picture.maxY + M.nameGap
         name = CGRect(x: M.textSide, y: nameTop, width: textWidth, height: nameHeight)
         subtitle = CGRect(x: M.textSide, y: name.maxY + M.subtitleGap, width: textWidth, height: subtitleHeight)
-        let cardWidth = Self.cardWidth(width)
+        let cardWidth = max(0, width - 2 * M.side)
         var y = searching ? M.stripTop : subtitle.maxY + M.cardsTop
         empty = CGRect(x: 0, y: M.stripTop + M.emptyTop, width: width, height: M.emptyHeight)
         var cards: [Card] = []
         var bottom = searching ? M.stripTop : subtitle.maxY
         for (index, spec) in specs.enumerated() where !spec.isEmpty {
-            if !searching, index == ratingBefore, ratingHeight > 0 {
-                rating = CGRect(x: M.side, y: y, width: cardWidth, height: ratingHeight)
-                y += ratingHeight + M.cardGap
-            }
             var header: CGRect?
             if headers.indices.contains(index), let height = headers[index], height > 0 {
                 header = CGRect(x: M.side + M.footerInset, y: y, width: Self.footerWidth(width), height: height)

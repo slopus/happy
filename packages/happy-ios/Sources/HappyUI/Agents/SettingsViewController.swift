@@ -154,14 +154,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     nonisolated(unsafe) private var rootChange: NSObjectProtocol?
     /// Support Happy's boba, one for the page, so it plays once and holds.
     private lazy var boba = SupportBobaArt()
-    private let ratingVisit = Analytics.RatingLinkVisit()
-    private var settingsVisible = false
-    private lazy var rating = RatingCardView { [weak self] url in
-        self?.ratingVisit.tapped()
-        UIApplication.shared.open(url) { opened in
-            if opened { ReviewRequests.shared.recordRequest() }
-        }
-    }
     /// What the Voice row and page say; tests give their own.
     var voiceStatus: () -> AgentVoiceStatus = { AgentVoiceStatus.current() }
 
@@ -199,10 +191,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         empty.textAlignment = .center
         empty.isHidden = true
         scroll.addSubview(empty)
-        scroll.addSubview(rating)
-        for event in [UIScene.didActivateNotification, UIWindow.didBecomeKeyNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(checkRatingVisibility), name: event, object: nil)
-        }
         setUpBar()
         // Support Happy's words follow the person's text size; the row grows.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.view.setNeedsLayout() }
@@ -232,17 +220,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         super.viewDidAppear(animated)
         Analytics.shared.screenViewed(.settings)
         appeared = true
-        settingsVisible = true
-        checkRatingVisibility()
         guard reveal != nil else { return }
         showRevealed()
         // A row that hasn't come by now isn't coming.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reveal = nil }
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        settingsVisible = false
     }
 
     /// The row search found: scrolled to the middle and flashed, for the
@@ -1047,9 +1028,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         let width = scroll.readableColumn(width: view.bounds.width)
         let specs = SettingsCardView.specs(rows, width: width, traits: traitCollection)
         let picture = shown == nil ? nil : agentButton.intrinsicContentSize.width
-        let about = rows.firstIndex { $0.first?.id == SettingsIndex.whatsNew.id }
-        let ratingHeight = rating.sizeThatFits(CGSize(width: SettingsLayout.cardWidth(width), height: .greatestFiniteMagnitude)).height
-        let layout = SettingsLayout(width: width, nameHeight: ceil(name.font.lineHeight), subtitleHeight: ceil(subtitle.font.lineHeight), cards: specs, footers: SettingsCardView.footers(rows, width: width), headers: SettingsCardView.headers(rows), searching: searching, showsStrip: false, picture: picture, ratingBefore: about, ratingHeight: ratingHeight)
+        let layout = SettingsLayout(width: width, nameHeight: ceil(name.font.lineHeight), subtitleHeight: ceil(subtitle.font.lineHeight), cards: specs, footers: SettingsCardView.footers(rows, width: width), headers: SettingsCardView.headers(rows), searching: searching, showsStrip: false, picture: picture)
         settingsLayout = layout
         agentButton.frame = layout.picture
         name.frame = layout.name
@@ -1062,25 +1041,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         footers.show(rows.map { $0.last?.footer }, layout: layout.cards)
         headers.show(rows.map { $0.first?.header }, layout: layout.cards)
-        rating.isHidden = layout.rating == nil
-        rating.frame = layout.rating ?? .zero
-        rating.layoutIfNeeded()
         scroll.contentSize = CGSize(width: width, height: layout.contentHeight)
-        rating.updateVisibility(in: scroll)
-        checkRatingVisibility()
-    }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        rating.updateVisibility(in: scrollView)
-        checkRatingVisibility()
-    }
-
-    @objc private func checkRatingVisibility() {
-        guard settingsVisible, query == nil, rating.buttonIsVisible(in: scroll),
-              let window = scroll.window, window.isKeyWindow, window.windowScene?.activationState == .foregroundActive,
-              isTop, presentedViewController == nil, window.rootViewController?.presentedViewController == nil,
-              let navigationController, (PhoneDrawer.of(navigationController)?.progress ?? 0) == 0 else { return }
-        ratingVisit.shown()
     }
 
     // MARK: Search
