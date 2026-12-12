@@ -38,6 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
+import androidx.annotation.StringRes
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
@@ -107,6 +113,9 @@ object MarkdownTags {
     const val CODE_BLOCK = "markdown.codeBlock"
     const val CODE_COPY = "markdown.codeCopy"
     const val CODE_COPY_GLYPH = "markdown.codeCopy.glyph"
+    const val QUOTE = "markdown.quote"
+    const val QUOTE_COPY = "markdown.quoteCopy"
+    const val QUOTE_COPY_GLYPH = "markdown.quoteCopy.glyph"
     const val RULE = "markdown.rule"
     const val OPTION = "markdown.option"
     const val TABLE = "markdown.table"
@@ -161,6 +170,9 @@ object MarkdownSpec {
     const val ICON_COPIED_MILLIS = 1600L
     /** A long code block whose words are streaming in is coloured again once they pause this long. */
     const val CODE_SETTLE_MILLIS = 200L
+    /** A quote: its blocks [quoteIndent] in, past a round-ended [quoteBar] bar in the divider colour (iOS `MarkdownLayout.Metrics.quoteBar`, `quoteLead`). */
+    val quoteBar = 3.dp
+    val quoteIndent = 16.dp
     val ruleMargin = 8.dp
     /** Link buttons: 8 above and below their stack, 8 apart. */
     val buttonMargin = 8.dp
@@ -193,6 +205,10 @@ object MarkdownSpec {
  *   button (12/16 on surfaceHighest with a divider border, radius 4) sits
  *   8 from the top right; on phones it is always there. It turns success
  *   green and reads "Copied" for 1.5 s (happy-app alerts instead).
+ * - Quotes (a message's `>` lines): their blocks 16 in past a 3 divider
+ *   bar, a nested quote one more level in; the outermost has the code
+ *   block's copy button at its top right, copying its Markdown with one
+ *   level of `>` taken off, and its words keep clear of it.
  * - Mermaid: a diagram in a WebView (see MermaidView); the code block where
  *   there is no WebView to use.
  * - Rule: 1 high, divider colour, 8 above and below.
@@ -282,6 +298,52 @@ internal fun MarkdownBlockView(
         is MarkdownBlock.Table -> TableBlock(block)
         is MarkdownBlock.Image -> image?.invoke(block) ?: MarkdownImage(block.alt, block.url)
         is MarkdownBlock.Buttons -> LinkButtons(block.links)
+        is MarkdownBlock.Quote -> QuoteBlock(block, onOptionPress, image, copies = true)
+    }
+}
+
+/** A quote's blocks past its bar; the outermost ([copies]) offers [CopyButton] for its [MarkdownBlock.Quote.text], its words kept clear of it. */
+@Composable
+private fun QuoteBlock(
+    quote: MarkdownBlock.Quote,
+    onOptionPress: ((String) -> Unit)?,
+    image: (@Composable (MarkdownBlock.Image) -> Unit)?,
+    copies: Boolean,
+) {
+    val bar = HappyTheme.colors.divider
+    val icon = LocalCodeCopy.current == CodeCopy.Icon
+    Layout(
+        modifier = Modifier
+            .testTag(MarkdownTags.QUOTE)
+            .fillMaxWidth()
+            .drawBehind {
+                val left = if (layoutDirection == LayoutDirection.Rtl) size.width - MarkdownSpec.quoteBar.toPx() else 0f
+                val width = MarkdownSpec.quoteBar.toPx()
+                drawRoundRect(bar, Offset(left, 0f), Size(width, size.height), CornerRadius(width / 2))
+            },
+        content = {
+            Column(Modifier.padding(start = MarkdownSpec.quoteIndent)) {
+                for (block in quote.blocks) {
+                    if (block is MarkdownBlock.Quote) QuoteBlock(block, onOptionPress, image, copies = false)
+                    else MarkdownBlockView(block, onOptionPress, image)
+                }
+            }
+            if (copies) CopyButton(quote.text, Color.Transparent, R.string.common_copy, MarkdownTags.QUOTE_COPY, MarkdownTags.QUOTE_COPY_GLYPH)
+        },
+    ) { measurables, constraints ->
+        val button = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        // The icon's reach may reach over the words; its box may not.
+        val clear = when {
+            button == null -> 0
+            icon -> (MarkdownSpec.copyIconInset + MarkdownSpec.copyIconBox).roundToPx()
+            else -> button.width
+        }
+        val words = measurables[0].measure(constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - clear).coerceAtLeast(0)))
+        val width = constraints.maxWidth
+        layout(width, maxOf(words.height, button?.height ?: 0)) {
+            words.placeRelative(0, 0)
+            button?.placeRelative(width - button.width, 0)
+        }
     }
 }
 
@@ -506,15 +568,6 @@ private fun ListBlock(items: List<Triple<String, Int, List<MarkdownSpan>>>) {
 private fun CodeBlock(content: String, language: String?) {
     val colors = HappyTheme.colors
     val chat = ChatTheme.colors
-    val copy = rememberCopyText()
-    var copied by remember { mutableStateOf(false) }
-    val style = LocalCodeCopy.current
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(if (style == CodeCopy.Icon) MarkdownSpec.ICON_COPIED_MILLIS else MarkdownSpec.COPIED_MILLIS)
-            copied = false
-        }
-    }
     // A row scrolled away loses its `remember`; the cache spares the tokenizer when it comes back.
     // A short block is coloured in place; a longer one is drawn plain while the tokenizer runs off the main thread.
     // While words stream in, the lines coloured last keep their colour and the tokenizer waits for the words to settle.
@@ -548,60 +601,78 @@ private fun CodeBlock(content: String, language: String?) {
                 CodeChunks(chunks, chat.syntaxDefault, Modifier.padding(MarkdownSpec.codePadding))
             }
         }
-        if (style == CodeCopy.Icon) {
-            val label = stringResource(if (copied) R.string.common_copied else R.string.markdown_copy_code)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(MarkdownSpec.copyIconReach)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        copy(content)
-                        copied = true
-                    }
-                    .clearAndSetSemantics {
-                        contentDescription = label
-                        role = Role.Button
-                        testTag = MarkdownTags.CODE_COPY
-                    },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = MarkdownSpec.copyIconInset, end = MarkdownSpec.copyIconInset)
-                        .size(MarkdownSpec.copyIconBox)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surfaceHighest),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (copied) Ionicon.CheckmarkOutline else Ionicon.CopyOutline,
-                        MarkdownSpec.copyIcon,
-                        if (copied) colors.success else colors.textSecondary,
-                        Modifier.testTag(MarkdownTags.CODE_COPY_GLYPH),
-                    )
+        CopyButton(content, colors.surfaceHighest, R.string.markdown_copy_code, MarkdownTags.CODE_COPY, MarkdownTags.CODE_COPY_GLYPH, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/**
+ * A code block's copy ([LocalCodeCopy]) for [content], at the top right of
+ * what it sits on: desktop's icon on a box of [background], read as
+ * [label], or the "Copy" pill. A quote offers the same.
+ */
+@Composable
+private fun CopyButton(content: String, background: Color, @StringRes label: Int, tag: String, glyphTag: String, modifier: Modifier = Modifier) {
+    val colors = HappyTheme.colors
+    val copy = rememberCopyText()
+    var copied by remember { mutableStateOf(false) }
+    val style = LocalCodeCopy.current
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(if (style == CodeCopy.Icon) MarkdownSpec.ICON_COPIED_MILLIS else MarkdownSpec.COPIED_MILLIS)
+            copied = false
+        }
+    }
+    if (style == CodeCopy.Icon) {
+        val description = stringResource(if (copied) R.string.common_copied else label)
+        Box(
+            modifier = modifier
+                .size(MarkdownSpec.copyIconReach)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    copy(content)
+                    copied = true
                 }
-            }
-        } else {
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    testTag = tag
+                },
+        ) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp)
-                    .testTag(MarkdownTags.CODE_COPY)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (copied) colors.success else colors.surfaceHighest)
-                    .border(1.dp, if (copied) colors.success else colors.divider, RoundedCornerShape(4.dp))
-                    .clickable(role = Role.Button) {
-                        copy(content)
-                        copied = true
-                    }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(top = MarkdownSpec.copyIconInset, end = MarkdownSpec.copyIconInset)
+                    .size(MarkdownSpec.copyIconBox)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(background),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = stringResource(if (copied) R.string.common_copied else R.string.common_copy),
-                    style = MarkdownSpec.copyButtonText,
-                    color = colors.text,
+                Icon(
+                    if (copied) Ionicon.CheckmarkOutline else Ionicon.CopyOutline,
+                    MarkdownSpec.copyIcon,
+                    if (copied) colors.success else colors.textSecondary,
+                    Modifier.testTag(glyphTag),
                 )
             }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .padding(top = 8.dp, end = 8.dp)
+                .testTag(tag)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (copied) colors.success else colors.surfaceHighest)
+                .border(1.dp, if (copied) colors.success else colors.divider, RoundedCornerShape(4.dp))
+                .clickable(role = Role.Button) {
+                    copy(content)
+                    copied = true
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(if (copied) R.string.common_copied else R.string.common_copy),
+                style = MarkdownSpec.copyButtonText,
+                color = colors.text,
+            )
         }
     }
 }

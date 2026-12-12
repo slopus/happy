@@ -676,6 +676,7 @@ private fun MarkdownBlock.lineCount(): Int = when (this) {
     is MarkdownBlock.Table -> rows.size + 1
     is MarkdownBlock.Options -> items.size
     is MarkdownBlock.Buttons -> links.size
+    is MarkdownBlock.Quote -> blocks.sumOf { it.lineCount() }
     else -> 1
 }
 
