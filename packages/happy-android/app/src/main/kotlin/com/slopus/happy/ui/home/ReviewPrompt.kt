@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -37,7 +36,6 @@ import com.slopus.happy.ui.conversation.shownConversation
 import com.slopus.happy.ui.gates.PLAY_STORE
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /** Bounded local history. Keep the old stamps so an upgrade never re-prompts a past respondent. */
@@ -46,25 +44,32 @@ class PrefsReviewStamps(private val prefs: SharedPreferences) {
         get() = prefs.getLong(DECLINED, 0).takeIf { it > 0 }
         set(value) = prefs.edit { if (value == null) remove(DECLINED) else putLong(DECLINED, value) }
 
-    /** On the UI thread, once per return. Account-specific progress, device-wide quiet period. */
-    internal fun eligible(account: String, id: String, today: Long, now: Long): Boolean {
-        if (prefs.contains(OPENED)) return false
-        val last = maxOf(declinedAt ?: 0, prefs.getLong(SHOWN, 0))
-        if (last > 0 && now - last < TimeUnit.DAYS.toMillis(90)) return false
-        val sessions = "sessions:$account"
-        val day = "day:$account"
-        val seen = prefs.getStringSet(sessions, emptySet()).orEmpty()
-        val firstDay = prefs.getLong(day, today)
-        val next = if (seen.size < 3) seen + id else seen
-        if (seen != next) prefs.edit { putStringSet(sessions, next); putLong(day, firstDay) }
-        return next.size >= 3 && today > firstDay
+    /** A new user send, once when queued. Chat retries and incoming history never get here. */
+    @Synchronized
+    internal fun messageSent() {
+        if (prefs.contains(OPENED)) return
+        val count = prefs.getInt(SENDS, 0)
+        if (count < THRESHOLD) prefs.edit { putInt(SENDS, count + 1) }
     }
 
-    internal fun shown() = prefs.edit { putLong(SHOWN, System.currentTimeMillis()) }
+    internal fun eligible(now: Long): Boolean {
+        if (prefs.contains(OPENED) || prefs.getInt(SENDS, 0) < THRESHOLD) return false
+        val last = maxOf(declinedAt ?: 0, prefs.getLong(SHOWN, 0))
+        return last == 0L || now - last >= TimeUnit.DAYS.toMillis(90)
+    }
+
+    @Synchronized
+    internal fun shown() = prefs.edit {
+        putLong(SHOWN, System.currentTimeMillis())
+        remove(SENDS)
+    }
+
     internal fun opened() = prefs.edit { putLong(OPENED, System.currentTimeMillis()) }
 
     companion object {
         const val PREFS_NAME = "review"
+        private const val SENDS = "review_user_sends"
+        private const val THRESHOLD = 5
         private const val OPENED = "review_store_last_shown"
         private const val DECLINED = "review_declined_at"
         private const val SHOWN = "review_boba_shown"
@@ -140,17 +145,15 @@ internal fun ReviewOnReturn(graph: AppGraph, nav: NavHostController, account: Op
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val overlays = LocalOverlays.current
     var visible by rememberSaveable(account.key) { mutableStateOf(false) }
-    val stamps = remember(context) {
-        PrefsReviewStamps(context.getSharedPreferences(PrefsReviewStamps.PREFS_NAME, Context.MODE_PRIVATE))
-    }
+    val stamps = graph.reviewStamps
     LaunchedEffect(nav, account) {
-        nav.onReviewReturn(onLeaveHome = { visible = false }, visit = { it.visit(graph, account) }) { id ->
+        nav.onReviewReturn(onLeaveHome = { visible = false }, visit = { it.visit(graph, account) }) {
             if (graph.openAccount.value != account || lifecycle.currentState != Lifecycle.State.RESUMED ||
                 overlays?.isEmpty == false || graph.calls.state.value != CallState.Idle ||
                 (account is OpenAccount.Happy && graph.settings.settings.value.reviewPromptAnswered) ||
                 (account is OpenAccount.Agent && graph.agentSessions.running(account.id)?.onboarding?.flow?.value?.covered == true)
             ) return@onReviewReturn
-            if (stamps.eligible(account.key, id, LocalDate.now().toEpochDay(), System.currentTimeMillis()) &&
+            if (stamps.eligible(System.currentTimeMillis()) &&
                 listing().resolveActivity(context.packageManager) != null
             ) {
                 stamps.shown()

@@ -104,7 +104,7 @@ class ReviewDialogTest {
         assertDp("action inset", 22, action.left - card.left)
         assertDp("action height", 54, action.height)
         rule.onNodeWithText("Happy is open source").assertIsDisplayed()
-        rule.onNodeWithText("Your rating helps other developers find Happy.").assertIsDisplayed()
+        rule.onNodeWithText("Your rating helps others decide if Happy is right for them.").assertIsDisplayed()
         rule.onNodeWithText("Not now").performClick()
         rule.runOnIdle { assertEquals(0, rate); assertEquals(1, dismiss) }
         rule.onNodeWithText("Rate on Google Play").performClick()

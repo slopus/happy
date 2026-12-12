@@ -125,6 +125,7 @@ class MessageSender internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newLocalId: () -> String = { UUID.randomUUID().toString() },
     private val sentFrom: String = SENT_FROM,
+    private val onUserMessage: () -> Unit = {},
 ) {
     private val flushes = ConcurrentHashMap<String, InvalidateSync>()
 
@@ -226,6 +227,7 @@ class MessageSender internal constructor(
             true
         }
         if (!accepted) return SendResult.NotSent(null)
+        onUserMessage()
         recordSent(metadata, modeMeta, options, steering = thinking)
 
         // Accepted is irreversible: what follows runs even if the caller stops waiting.

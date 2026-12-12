@@ -119,6 +119,8 @@ class AgentSession internal constructor(
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** Onboarding completed here: the agent the server landed the person in, null for home. */
     private val onboardingCompleted: (landing: String?) -> Unit = {},
+    /** A new message queued by the person on this device, once per send. */
+    internal val onUserMessage: () -> Unit = {},
     /**
      * Takes away the push alerts shown for a chat (the agent's id), and any
      * named by their notification ids: the person wrote there, from this

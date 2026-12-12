@@ -35,6 +35,6 @@
     <string name="scan_no_camera">Este dispositivo no tiene cámara. Pega el enlace.</string>
     <string name="scan_camera_failed">No se pudo iniciar la cámara. Vuelve a intentarlo o pega el enlace.</string>
     <string name="scan_explanation">Vincula este teléfono mientras configuras Local Happy en tu ordenador, o más tarde en Settings › Mobile access.</string>
-    <string name="review_help_developers">Tu valoración ayuda a otros desarrolladores a descubrir Happy.</string>
+    <string name="review_help_others">Tu valoración ayuda a otras personas a decidir si Happy es para ellas.</string>
     <string name="review_rate_play">Valorar en Google Play</string>
 </resources>
