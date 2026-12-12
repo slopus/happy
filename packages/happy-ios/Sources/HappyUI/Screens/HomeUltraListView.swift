@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 import UltraView
@@ -378,12 +379,71 @@ class HomeUltraListView: UIView {
         // in its exact commit, and never touch the list-owned row opacity.
         if archiveAppearance { CATransaction.begin(); CATransaction.setDisableActions(true) }
         let beforePass = list.appliedPassCount
-        list.applyChanges(items: rows, newSize: band.size, newInsets: .init(top: top, bottom: bottom), anchorMode: .preserveVisibleContent, animatesInsertions: !archiveAppearance, transition: rows == nil || UIAccessibility.isReduceMotionEnabled ? .none : fade)
+        // Preserving the visible content anchors the first row below
+        // the header. When that row is archived it moves down to the
+        // archive, and keeping it in place would carry the list after it
+        // (at the top, pushing the live rows under the header). A list
+        // resting on its top stays there; elsewhere the rows around it hold.
+        let anchorMode: ListAnchorMode = rows != nil && restsOnTop ? .automatic : .preserveVisibleContent
+        let steady = rows.flatMap { anchorMode == .preserveVisibleContent && !archiveToggle ? steadyTarget(for: $0.map(\.identity)) : nil }
+        list.applyChanges(items: rows, newSize: band.size, newInsets: .init(top: top, bottom: bottom), scrollTo: steady, anchorMode: anchorMode, animatesInsertions: !archiveAppearance, transition: rows == nil || UIAccessibility.isReduceMotionEnabled ? .none : fade)
         if archiveAppearance, list.appliedPassCount != beforePass {
             for case let view as HomeUltraRowView in list.loadedItemViews where inserted.contains(view.identity) { view.beginArchiveAppearance() }
             for view in departing { view.beginArchiveDeparture() }
         }
         if archiveAppearance { CATransaction.commit() }
+    }
+
+    /// The first row sits on the top inset (or below it, pulled down),
+    /// within the tolerance UltraView pins a list to its top with; a list
+    /// a fraction off its top goes by `steadyTarget` instead.
+    var restsOnTop: Bool {
+        guard let first = list.settledFrame(at: 0) else { return false }
+        return first.minY >= list.viewportInsets.top - 1e-6
+    }
+
+    /// The toggles heading the archive, in either layout.
+    private static let archiveToggles: Set<String> = [HomeListRow.ID.archiveToggle.ultraIdentity, HomeListRow.ID.projectArchiveToggle.ultraIdentity]
+
+    /// Where to hold the list when the first row showing below the header
+    /// leaves its place (moved to the archive, or gone): the nearest
+    /// unmoved row above it keeps its place, so the rows below close the
+    /// gap; without one, the next unmoved row below takes the leaving
+    /// row's place. Nil when that first row stays, or nothing can hold.
+    /// A row is unmoved when it stays on its side of the archive toggle
+    /// and keeps a neighbor among the rows in both (rows archived together
+    /// keep each other, but cross the toggle).
+    func steadyTarget(for next: [String]) -> ListScrollTarget? {
+        let old = list.items.map(\.identity)
+        let top = list.viewportInsets.top
+        let shown = list.loadedIndexRange.compactMap { index in list.settledFrame(at: index).map { (index, $0) } }
+        guard let first = shown.firstIndex(where: { $0.1.maxY > top + 0.5 }) else { return nil }
+        let oldSet = Set(old), nextSet = Set(next)
+        func neighbors(_ ids: [String]) -> [String: (String?, String?)] {
+            var result: [String: (String?, String?)] = [:]
+            for (i, id) in ids.enumerated() { result[id] = (i > 0 ? ids[i - 1] : nil, i + 1 < ids.count ? ids[i + 1] : nil) }
+            return result
+        }
+        let before = neighbors(old.filter(nextSet.contains)), after = neighbors(next.filter(oldSet.contains))
+        let nextIndex = Dictionary(next.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        func archived(_ ids: [String]) -> [String: Bool] {
+            guard let toggle = ids.firstIndex(where: Self.archiveToggles.contains) else { return [:] }
+            return Dictionary(ids.enumerated().map { ($1, $0 > toggle) }, uniquingKeysWith: { a, _ in a })
+        }
+        let wasArchived = archived(old), nowArchived = archived(next)
+        func unmoved(_ id: String) -> Bool {
+            guard let was = before[id], let now = after[id] else { return false }
+            if let side = wasArchived[id], let next = nowArchived[id], side != next { return false }
+            return was.0 == now.0 || was.1 == now.1
+        }
+        if unmoved(old[shown[first].0]) { return nil }
+        for (index, frame) in shown[..<first].reversed() where unmoved(old[index]) {
+            return ListScrollTarget(index: nextIndex[old[index]]!, pointOffset: frame.minY - top)
+        }
+        for (index, _) in shown[(first + 1)...] where unmoved(old[index]) {
+            return ListScrollTarget(index: nextIndex[old[index]]!, pointOffset: shown[first].1.minY - top)
+        }
+        return nil
     }
 
     func deactivate() { list.applyChanges(items: [], transition: .none); removeFromSuperview() }
