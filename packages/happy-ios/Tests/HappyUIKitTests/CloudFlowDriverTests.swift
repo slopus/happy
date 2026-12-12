@@ -107,10 +107,9 @@ final class CloudFlowDriverTests: XCTestCase {
             Session.forget(connection.id)
             try? await connections.remove(connection.id)
         }
-        OnboardingFlow.created = []
-        OnboardingFlow.serverPictures = [:]
-        OnboardingFlow.joined = []
-        OnboardingFlow.cameFrom = [:]
+        OnboardingPresenter.created = []
+        OnboardingPresenter.serverPictures = [:]
+        OnboardingPresenter.joins = [:]
         CloudScreens.waitlistEmails = [:]
         window?.isHidden = true
         window = nil

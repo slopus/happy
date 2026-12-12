@@ -32,7 +32,6 @@ extension Strings {
         static let inferenceTitle = "Connect your AI"
         static let inferenceBody = "Use a plan you already pay for, or an API key."
         static let connectProvider = "Connect a Provider"
-        static let inferenceNotAllowed = "You can’t connect providers here. Ask someone who manages this server."
         static let inferenceFailed = "Couldn’t read the providers."
 
         /// The AI step's rows and each provider's sheet, in desktop's words

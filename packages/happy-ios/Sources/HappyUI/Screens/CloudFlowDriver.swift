@@ -394,8 +394,8 @@ final class CloudFlowDriver {
             let server = try await account.create(name)
             Analytics.shared.cloudServerCreated(nil, started: asked)
             if let origin = server.origin {
-                OnboardingFlow.created.insert(origin)
-                if let form { OnboardingFlow.serverPictures[origin] = await form.picture.jpeg() }
+                OnboardingPresenter.created.insert(origin)
+                if let form { OnboardingPresenter.serverPictures[origin] = await form.picture.jpeg() }
             }
             return (.created(CloudFlowServer(server)), nil)
         } catch {
@@ -430,7 +430,7 @@ final class CloudFlowDriver {
             guard let controller = shown.last else { throw CloudScreens.NameNeeded() }
             let saved = try await CloudScreens.enter(server.server, access: access, grant: grant, context: context, on: controller, makeFlow: makeFlow)
             entered[server.server.id] = saved.id
-            if saved.added, let origin = server.server.origin, !OnboardingFlow.created.contains(origin) {
+            if saved.added, let origin = server.server.origin, OnboardingPresenter.created.remove(origin) == nil {
                 Analytics.shared.cloudServerJoined(connection: saved.id, invite: invited == server.server.id)
             }
             return (.ready, nil)

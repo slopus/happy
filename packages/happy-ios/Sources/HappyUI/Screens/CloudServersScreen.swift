@@ -304,20 +304,21 @@ enum CloudScreens {
         let handle = HappyCloud.handle(server.name)
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
         OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
-        // This member new to the phone, the server there under another account
-        // or not: a join, which ends where the server lands it (`OnboardingFlow.joined`),
-        // and whose onboarding's Exit goes back to what was open (`cameFrom`).
-        let connections = context.account.agentConnections
-        let member = signedIn.record.userId
-        if member == nil || !connections.accounts.contains(where: { $0.server == signedIn.origin.value && connections.userId(for: $0.id) == member }) {
-            OnboardingFlow.joined.insert(signedIn.origin.value)
-            OnboardingFlow.cameFrom[signedIn.origin.value] = context.account.showsAgentConnections ? connections.activeID.map { .connection($0) } ?? .nothing : .nothing
-        }
         let accounts = context.account
+        let connections = accounts.agentConnections
+        let previous = accounts.showsAgentConnections ? connections.activeID : nil
+        // Hand off only a successful join, keyed by member connection (two may share a server).
+        func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
+            await flow.readOnboarding(for: member)
+            let (id, added) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
+            if added || signedIn.needsProfile {
+                OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, previous: previous)
+            }
+            return (id, added)
+        }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
         guard signedIn.needsProfile else {
-            await flow.readOnboarding(for: signedIn)
-            let (id, added) = try await inTime(handle) { try await accounts.addServer(signedIn, open: false) }
+            let (id, added) = try await keep(signedIn)
             return (id, added, controller)
         }
         guard isShown(controller), let navigation = controller.navigationController else { throw NameNeeded() }
@@ -329,7 +330,6 @@ enum CloudScreens {
         ) { name, photo in
             let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
             saved.signedIn = named
-            OnboardingFlow.profiled.insert(named.origin.value)
             guard let photo else { return true }
             return (try? await inTime(handle) { try await flow.saveProfilePhoto(photo, for: named) }) != nil
         }
@@ -345,8 +345,7 @@ enum CloudScreens {
                 appleName = nil
                 if !photoSaved { photoNotePending = true }
                 do {
-                    await flow.readOnboarding(for: named)
-                    let (id, added) = try await inTime(handle) { try await accounts.addServer(named, open: false) }
+                    let (id, added) = try await keep(named)
                     resume(.success((id, added, screen)))
                     for _ in 0..<200 where isShown(screen) && accounts.agentConnections.activeID != id { try? await Task.sleep(for: .milliseconds(25)) }
                 } catch {
@@ -1960,7 +1959,7 @@ final class CloudServersViewController: CloudStageViewController {
 /// (`CloudFlowDriver`), which makes, connects and opens the server; the
 /// form spins meanwhile (`show(busy:)`) and says why a name wasn't taken
 /// (`say`). The picture waits on the phone until the profile is saved
-/// (`OnboardingFlow.serverPictures`).
+/// (`OnboardingPresenter.serverPictures`).
 final class CloudCreateViewController: CloudStageViewController, UITextFieldDelegate {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .createServer }
     let picture = CloudPictureSlot(seed: UUID().uuidString, round: false, add: Strings.CloudConnect.setServerPicture,

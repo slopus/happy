@@ -21,7 +21,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private let client: AgentClient
     private let provider: ProviderRow.Provider
     private var ways: [ProviderRow.Way]
-    private let destinations: [CloudProvider.Destination]
+    private var destinations: [CloudProvider.Destination]
     private let server: String
     /// Something was connected, under the credential vendor it was saved
     /// as (nil for a custom endpoint): the step reads its rows and
@@ -221,6 +221,18 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         wayNote.textColor = UIColor(Palette.startText).withAlphaComponent(0.6)
         wayNote.numberOfLines = 0
         wayPart.addArrangedSubview(wayNote)
+    }
+
+    func updateDestinations(_ allowed: [CloudProvider.Destination]) {
+        guard allowed != destinations else { return }
+        destinations = allowed
+        guard phase == .idle else { return }
+        if provider == .bedrock || provider == .custom {
+            if !allowed.contains(.team) { dismiss(animated: true) }
+        } else if !allowed.contains(saveTo) {
+            saveTo = allowed.first ?? .mine
+        }
+        render(rebuild: false)
     }
 
     // MARK: Showing

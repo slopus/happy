@@ -106,6 +106,15 @@ final class OnboardingTests: XCTestCase {
         }
     }
 
+    func testInferenceOffersProvidersBeforePermissionsAndAddsTeamRowsLater() {
+        func providers(_ allowed: [CloudProvider.Destination]) -> [ProviderRow.Provider] {
+            ProviderRow.rows(offer: .init(), destinations: allowed, listed: [], custom: 0).map(\.provider)
+        }
+        XCTAssertEqual(providers([]), [.chatGPT, .claude, .xai])
+        XCTAssertEqual(providers([.mine]), providers([]))
+        XCTAssertEqual(providers([.team]), [.chatGPT, .claude, .xai, .bedrock, .custom])
+    }
+
     func testSkippingAndFinishingUseTheirRoutes() async throws {
         let server = ProvidersServer()
         await server.answer("POST /v0/onboarding/gates/teammates/skip", 200, #"{"completed":true,"blocking":[],"gates":[]}"#)
@@ -119,9 +128,9 @@ final class OnboardingTests: XCTestCase {
         } catch let refusal as OnboardingIncomplete {
             XCTAssertEqual(refusal.blocking, ["adminBot"])
         }
-        await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"home"}"#)
+        await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"home","landingAgentId":"ignored"}"#)
         let home = try await client.completeOnboarding()
-        XCTAssertNil(home, "a server that names no conversation lands on home")
+        XCTAssertNil(home, "only a chief landing opens a conversation")
         await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"chief","landingAgentId":"cos-mine"}"#)
         let chief = try await client.completeOnboarding()
         XCTAssertEqual(chief, "cos-mine", "everyone lands in their own Chief of Staff")

@@ -7,7 +7,7 @@ import UIKit
 
 /// The inference gate, as desktop's AI step: the providers on the page
 /// under the llama (`ProviderRow`), in desktop's order, those the server
-/// offers and the role allows. A row with no accounts gives its offer and
+/// offers. A row with no accounts gives its offer and
 /// a chevron; one with accounts says how many, the team's and the
 /// person's own as the server lists them, and offers Add another. A row or
 /// its Add another opens that provider's sheet
@@ -19,7 +19,6 @@ import UIKit
 final class OnboardingInferenceViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let handle: String
-    private let refresh: @MainActor () async -> Void
     private let spinner = UIActivityIndicatorView(style: .medium)
     private(set) var providerRows: [ProviderRow] = []
     private var rows: [ProviderRow.Provider: CloudServerRow] = [:]
@@ -30,15 +29,14 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     private var loadAgain = false
     private var watch: Task<Void, Never>?
     private var accessWatch: Watch?
+    private var listing: (offer: CloudAddOffer, providers: [CloudProvider], custom: Int)?
+    private var destinations: [CloudProvider.Destination] { CloudProvider.destinations(session.gate) }
     /// The gate was done when the step came, or turned done on it.
     private var gateDone = false
-    /// Lets the flow go on to the next step (Continue).
-    var released: (() -> Void)?
 
-    init(context: AppContext, session: Session, handle: String, optional: Bool, refresh: @escaping @MainActor () async -> Void) {
+    init(context: AppContext, session: Session, handle: String, optional: Bool) {
         self.session = session
         self.handle = handle
-        self.refresh = refresh
         super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: Strings.CloudOnboarding.inferenceBody,
                    primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         pinsActions = true
@@ -58,7 +56,12 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         primary.action = { [weak self] in await self?.continueTapped() }
         spinner.color = StartViewController.Colors.text
         content.addSubview(spinner)
-        accessWatch = session.watchAccess { [weak self] in self?.load() }
+        accessWatch = session.watchAccess { [weak self] in
+            guard let self else { return }
+            (presentedViewController as? OnboardingProviderSheetViewController)?.updateDestinations(destinations)
+            showProviders()
+            if destinations.contains(.team) { load() }
+        }
         watch = Task { @MainActor [weak self] in
             guard let store = self?.session.store else { return }
             for await _ in await store.events(matching: ["config.updated"]) { self?.load() }
@@ -70,7 +73,6 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     /// Continue once the gate is done; more can still be connected.
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
-        if released == nil { released = leave }
         update()
     }
 
@@ -78,8 +80,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 
     private func continueTapped() async {
         // Connected here before the server's word: read it, then go on.
-        if !gateDone { await refresh() }
-        released?()
+        if !gateDone { try? await session.onboarding.read() }
+        session.onboarding.send(.leave("inference"))
     }
 
     // MARK: Reading
@@ -99,11 +101,12 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
                 let listing = try await client.cloudProviderListing()
                 var offer = await ProvidersViewController.offer(listing.offer, client)
                 // The team's own endpoints, as `/v0/config` lists them.
-                let custom = (try? await client.customProviderIDs()) ?? []
+                let custom = self?.destinations.contains(.team) == true ? try? await client.customProviderIDs() : nil
                 guard let self else { return }
                 offer.signIns.subtract(unavailable)
-                apply(ProviderRow.rows(offer: offer, destinations: CloudProvider.destinations(session.gate), listed: listing.providers, custom: custom.count))
-                say(providerRows.isEmpty ? Strings.CloudOnboarding.inferenceNotAllowed : nil)
+                self.listing = (offer, listing.providers, custom?.count ?? 0)
+                showProviders()
+                say(nil)
             } catch {
                 guard let self else { return }
                 if providerRows.isEmpty { say(Strings.CloudOnboarding.inferenceFailed) }
@@ -113,7 +116,10 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         }
     }
 
-    private func apply(_ next: [ProviderRow]) {
+    private func showProviders() {
+        guard let listing else { return }
+        let next = ProviderRow.rows(offer: listing.offer, destinations: destinations, listed: listing.providers, custom: listing.custom)
+        guard next != providerRows else { return }
         typealias Text = Strings.CloudOnboarding.Provider
         providerRows = next
         if next.map(\.provider) != order {
@@ -158,11 +164,11 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     /// That provider's sheet, alone: no chooser first.
     func open(_ provider: ProviderRow.Provider) {
         guard let row = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil else { return }
-        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: CloudProvider.destinations(session.gate), server: handle) { [weak self] vendor in
+        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: destinations, server: handle) { [weak self] vendor in
             guard let self else { return }
             Analytics.shared.inferenceConnected(vendor: vendor, connection: session.accountID)
             load()
-            Task { @MainActor in await self.refresh() }
+            Task { @MainActor in try? await self.session.onboarding.read() }
         }
         sheet.unavailable = { [weak self] cli in
             self?.unavailable.insert(cli)

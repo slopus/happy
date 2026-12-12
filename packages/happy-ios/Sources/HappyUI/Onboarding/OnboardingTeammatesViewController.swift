@@ -17,8 +17,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     private let session: Session
     private let web: URL?
     let emailField = CloudField(prefix: nil, placeholder: Strings.CloudOnboarding.emailPlaceholder)
-    /// Lets the flow go on to the next step (Continue).
-    var released: (() -> Void)?
 
     struct Sent {
         var email: String?
@@ -50,7 +48,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     /// be sent.
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
-        if released == nil { released = leave }
         update()
     }
 
@@ -116,16 +113,12 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         if unsupported {
             if let web { await UIApplication.shared.open(web) }
         } else if linksOnly {
-            if sent.isEmpty && !gateDone { await invite(email: nil) } else { release() }
+            if sent.isEmpty && !gateDone { await invite(email: nil) } else { session.onboarding.send(.leave("teammates")) }
         } else if email.isEmpty, !sent.isEmpty || gateDone {
-            release()
+            session.onboarding.send(.leave("teammates"))
         } else {
             await invite(email: email)
         }
-    }
-
-    private func release() {
-        released?()
     }
 
     func invite(email: String?) async {
@@ -140,7 +133,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             if email == nil { share(invite, from: rows.last?.join) }
             else { emailField.text.text = "" }
             // The gate is done now; the step holds until Continue.
-            _ = try? await session.readOnboarding()
+            try? await session.onboarding.read()
         } catch TeamInviteRefusal.emailNotConfigured {
             linksOnly = true
             say(Strings.CloudOnboarding.noEmail)
