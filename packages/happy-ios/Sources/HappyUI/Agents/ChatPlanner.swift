@@ -475,14 +475,29 @@ actor ChatPlanner {
 
     /// A channel's service message: its words (a known type in this app's
     /// own, with the person's name as it is now) centred, italic and
-    /// faded, with no bubble, name or face.
+    /// faded, with no bubble, name or face. The person's name is a little
+    /// stronger, and a tap on it opens them.
     static func service(_ message: MessagingWire.Message, id: String, key: Key) -> ChatRowPlan {
-        let line = message.status == .deleted ? Strings.Messaging.deleted : MessagingRules.serviceText(message, names: key.people?.names ?? [:])
+        let deleted = message.status == .deleted
+        let names = key.people?.names ?? [:]
+        let line = deleted ? Strings.Messaging.deleted : MessagingRules.serviceText(message, names: names)
+        let subject = deleted ? nil : MessagingRules.serviceSubject(message, names: names)
         let style = ChatTextStyle(.figtreeOblique(.regular), size: MessagingMetrics.serviceTextSize, lineHeight: 18)
-        let words = MeasuredText(style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        let string = NSMutableAttributedString(attributedString: style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        if let subject, NSMaxRange(subject.range) <= string.length {
+            string.addAttribute(.font, value: style.with(.figtreeOblique(.semibold)).font(in: key.environment), range: subject.range)
+        }
+        let words = MeasuredText(string)
         let measured = words.layout(width: ServiceLineLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth))
         let layout = ServiceLineLayout(width: key.width, maxWidth: key.maxContentWidth, label: measured.size)
-        return ChatRowPlan(id: id, size: layout.size, items: [.text(words.layout(for: layout.label), layout.label)], accessibilityLabel: line)
+        // Laid out at the label's own width, so the name's rects are where it is drawn.
+        let placed = words.layout(width: layout.label.width)
+        let hits = subject.map { subject in
+            placed.selectionRects(for: subject.range).map { rect in
+                ChatHit(frame: rect.offsetBy(dx: layout.label.minX, dy: layout.label.minY).insetBy(dx: -4, dy: -6), action: .openPerson(subject.userId))
+            }
+        } ?? []
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(placed, layout.label)], hits: hits, accessibilityLabel: line)
     }
 
     /// A setting of the run changed: desktop's muted notice line, a gear

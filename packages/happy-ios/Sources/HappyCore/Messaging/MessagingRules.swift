@@ -304,11 +304,26 @@ public enum MessagingRules {
     /// person it knows, in its own words with their name as it is now
     /// ("Ann Lee joined the server."); anything else, the server's `text`.
     public static func serviceText(_ message: MessagingWire.Message, names: [String: String]) -> String {
-        guard let service = message.service, let userId = service.userId, let name = names[userId], !name.isEmpty else { return message.text }
+        guard let (_, name, rest) = known(message, names: names) else { return message.text }
+        return name + rest
+    }
+
+    /// The person a service line names and where their name is in its
+    /// words (`serviceText`), which a tap opens; nil for a line in the
+    /// server's words.
+    public static func serviceSubject(_ message: MessagingWire.Message, names: [String: String]) -> (userId: String, range: NSRange)? {
+        guard let (userId, name, _) = known(message, names: names) else { return nil }
+        return (userId, NSRange(location: 0, length: (name as NSString).length))
+    }
+
+    /// A service message this client says its own way: its person, their
+    /// name, and what follows it.
+    private static func known(_ message: MessagingWire.Message, names: [String: String]) -> (userId: String, name: String, rest: String)? {
+        guard let service = message.service, let userId = service.userId, let name = names[userId], !name.isEmpty else { return nil }
         switch service.type {
-        case "member.joined": return name + " joined the server."
-        case "member.left": return name + " left the server."
-        default: return message.text
+        case "member.joined": return (userId, name, " joined the server.")
+        case "member.left": return (userId, name, " left the server.")
+        default: return nil
         }
     }
 

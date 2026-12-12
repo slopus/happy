@@ -1169,7 +1169,8 @@ final class ClusterHarness {
     /// at its foot with `-bottom`, this far up from it with `-up 400`, an
     /// attachment opened with `-media attachment/sha256:photo`, its settings with `-settings`, its
     /// composer with "@" typed and two files uploading in the transcript with `-compose`;
-    /// a new channel (`-open createchannel`). `show` sets them over home.
+    /// a new channel (`-open createchannel`). `-tapname hservice13` taps a
+    /// service line's person's name. `show` sets them over home.
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
         guard open.hasPrefix("channel:") else {
             if open == "createchannel" { show([CreateChannelViewController(session: session)]) }
@@ -1196,6 +1197,19 @@ final class ClusterHarness {
         if let up = value("-up", in: arguments).flatMap(Double.init) {
             try? await Task.sleep(for: .seconds(1.5))
             channel.transcript.scroll(toDistanceFromNewest: up)
+        }
+        if let id = value("-tapname", in: arguments) {
+            // A service line's person's name tapped where it is drawn, as a
+            // finger's tap is told (`ChatPlanView.action(at:)`), and the
+            // line's last word, which opens nothing.
+            try? await Task.sleep(for: .seconds(3))
+            func canvas(in view: UIView) -> ChatPlanView? { view as? ChatPlanView ?? view.subviews.lazy.compactMap { canvas(in: $0) }.first }
+            guard let row = channel.transcript.list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }).first(where: { $0.row.plan.id == id }),
+                  let plan = canvas(in: row), let name = plan.plan?.hits.first?.frame,
+                  case .text(_, let words) = plan.plan?.items.first else { return print("TAPNAME none") }
+            let end = CGPoint(x: words.maxX - 4, y: words.midY)
+            print("TAPNAME name=\(String(describing: plan.action(at: CGPoint(x: name.midX, y: name.midY)))) end=\(String(describing: plan.action(at: end)))")
+            if let action = plan.action(at: CGPoint(x: name.midX, y: name.midY)) { channel.transcriptTapped(action) }
         }
         if arguments.contains("-measure") {
             // Each own bubble's, picture's and card's trailing edge, from the

@@ -62,6 +62,21 @@ final class MessagingServiceTests: XCTestCase {
         XCTAssertEqual(MessagingRules.serviceText(service("member.promoted", userId: "ann", text: "Ann is an admin."), names: names), "Ann is an admin.", "an unknown type")
     }
 
+    /// The name a tap opens: the person's, where the line starts; none
+    /// where the line is the server's words.
+    func testTheLinesSubjectIsThePersonsNameAtItsStart() throws {
+        let names = ["ann": "Ann Smith"]
+        let joined = try XCTUnwrap(MessagingRules.serviceSubject(service("member.joined", userId: "ann"), names: names))
+        XCTAssertEqual(joined.userId, "ann")
+        XCTAssertEqual(joined.range, NSRange(location: 0, length: 9))
+        XCTAssertEqual(MessagingRules.serviceSubject(service("member.left", userId: "ann"), names: names)?.userId, "ann")
+        XCTAssertNil(MessagingRules.serviceSubject(service("member.joined", userId: "bob"), names: names), "an unknown person")
+        XCTAssertNil(MessagingRules.serviceSubject(service("member.promoted", userId: "ann"), names: names), "an unknown type")
+        XCTAssertNil(MessagingRules.serviceSubject(service("server.renamed", userId: nil), names: names), "a generic line")
+        // UTF-16, as the drawn string counts.
+        XCTAssertEqual(MessagingRules.serviceSubject(service("member.joined", userId: "ann"), names: ["ann": "Zoë 🎉"])?.range.length, 6)
+    }
+
     func testAServiceMessageNeverJoinsARun() {
         let person = MessagingWire.Message(id: "p", channelId: "c", seq: 1, authorUserId: "ann", text: "hi", createdAt: 0)
         let joined = service("member.joined", userId: "ann", seq: 2, at: 1000)
