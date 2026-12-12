@@ -117,6 +117,8 @@ class AgentSession internal constructor(
     val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
     /** Each Happy Cloud server's last onboarding: [onboarding] starts from it, and keeps what it reads. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
+    /** Onboarding completed here: the agent the server landed the person in, null for home. */
+    private val onboardingCompleted: (landing: String?) -> Unit = {},
     /**
      * Takes away the push alerts shown for a chat (the agent's id), and any
      * named by their notification ids: the person wrote there, from this
@@ -468,19 +470,20 @@ class AgentSession internal constructor(
     )
 
     /**
-     * A Happy Cloud server's onboarding gates for this person, which its flow
-     * over home follows, from what it last answered on this phone until read;
-     * null on any other server.
+     * A Happy Cloud server's onboarding for this person, the flow over its
+     * home, from what it last answered on this phone until read; null on
+     * any other server.
      */
-    val onboarding: com.slopus.happy.onboarding.OnboardingSource? =
+    val onboarding: com.slopus.happy.onboarding.OnboardingDriver? =
         if (client.cloud) {
-            com.slopus.happy.onboarding.OnboardingSource(
-                {
+            com.slopus.happy.onboarding.OnboardingDriver(
+                read = {
                     val answer = client.decode<JsonObject>("GET", "/v0/onboarding")
                     server?.let { onboardingCache?.keepOnboarding(it, answer) }
                     com.slopus.happy.onboarding.CloudOnboarding.parse(answer)
                 },
-                events, active, scope,
+                complete = { com.slopus.happy.onboarding.OnboardingApi.complete(client).also(onboardingCompleted) },
+                events = events, active = active, scope = scope,
                 initial = server?.let { onboardingCache?.onboarding(it) },
             )
         } else {

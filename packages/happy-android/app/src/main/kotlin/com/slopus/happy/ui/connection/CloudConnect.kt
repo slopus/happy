@@ -85,7 +85,6 @@ import com.slopus.happy.cloudflow.Ticket
 import com.slopus.happy.cloudflow.step
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.OAuthGrant
-import com.slopus.happy.ui.gates.CloudOnboardingJoins
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -695,7 +694,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
             made += origin
             // Its picture, for once its creator's profile is saved, and its walk, which ends in a landing as a join's does.
             graph.cloudOnboardingMarks.create(origin, picture?.invoke())
-            CloudOnboardingJoins.add(origin)
+            graph.cloudOnboardingMarks.joined(origin)
         }
         CloudAnswer(Result.Created(server))
     } catch (e: CloudException) {
@@ -746,7 +745,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val (flow, joined) = entered ?: return false
         val done = flow.state.value as? ServerSignInState.Done ?: return false
         entered = null
-        if (joined) done.account.server?.let(CloudOnboardingJoins::add)
+        if (joined) done.account.server?.let(graph.cloudOnboardingMarks::joined)
         // The server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         if (graph.openAgentId.value == done.account.id) return false
@@ -898,7 +897,7 @@ internal fun CloudProfile(graph: AppGraph, steps: SignInSteps?, state: ServerSig
         onChoosePhoto = choosePhoto,
         onSubmit = {
             // Create your profile made here: the server's onboarding starts past its profile step.
-            com.slopus.happy.ui.gates.CloudOnboardingProfiled.add(state.server)
+            graph.cloudOnboardingMarks.profiled(state.server)
             steps?.submitName(it)
         },
         onBack = onBack,

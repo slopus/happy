@@ -22,7 +22,6 @@
     <string name="cloud_onboarding_step_unknown">Altro</string>
     <string name="cloud_onboarding_inference_title">Collega la tua IA</string>
     <string name="cloud_onboarding_inference_body">Usa un piano che paghi già o una chiave API.</string>
-    <string name="cloud_onboarding_inference_not_allowed">Qui non puoi collegare provider. Chiedi a chi gestisce questo server.</string>
     <string name="cloud_onboarding_plugins_title">Collega i tuoi strumenti</string>
     <string name="cloud_onboarding_plugins_body">I plugin permettono agli agenti di lavorare negli strumenti che il tuo team usa già.</string>
     <string name="cloud_onboarding_set_up">Configura</string>

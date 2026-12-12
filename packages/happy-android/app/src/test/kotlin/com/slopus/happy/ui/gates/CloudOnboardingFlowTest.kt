@@ -88,12 +88,11 @@ class CloudOnboardingFlowTest {
     }
 
     @Test
-    fun aRoleThatCantAddProvidersIsToldSo() {
+    fun theAiStepOffersItsProvidersBeforeThePersonsPermissionsAreRead() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
         show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(allowed = emptyList())) }
         rule.onNodeWithText("Use a plan you already pay for, or an API key.").assertIsDisplayed()
-        rule.onNodeWithText("You can't connect providers here. Ask someone who manages this server.").assertIsDisplayed()
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
+        rule.onNodeWithText("ChatGPT").assertIsDisplayed()
     }
 
     @Test

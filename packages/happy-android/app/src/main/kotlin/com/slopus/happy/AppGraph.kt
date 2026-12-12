@@ -35,6 +35,7 @@ import com.slopus.happy.analytics.AnalyticsSwitch
 import com.slopus.happy.analytics.AnalyticsTarget
 import com.slopus.happy.analytics.accountsOptedOut
 import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.LandsOn
 import com.slopus.happy.analytics.AnalyticsAccounts
 import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.CloudJoinVia
@@ -851,6 +852,10 @@ class AppGraph(
         toolCallsGrouped = toolCallsGrouped.enabled,
         thinkingShown = thinkingShown.enabled,
         onboardingCache = cloudOnboardingMarks,
+        // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
+        onboardingCompleted = { connectionId, landing ->
+            onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis())
+        },
         clearPushes = { connectionId, agentId, ids ->
             agentConnections.accounts.value.firstOrNull { it.id == connectionId }?.let { com.slopus.happy.push.clearCloudPushes(appContext, it, agentId, ids) }
         },

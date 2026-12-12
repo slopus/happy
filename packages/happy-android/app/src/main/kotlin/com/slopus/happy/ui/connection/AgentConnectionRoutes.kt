@@ -128,7 +128,7 @@ internal fun NavHostController.continueCloudWaitlist(graph: AppGraph, connection
         graph.startServerSignIn(server, replacing = connection.id)
         navigate(ServerSignInRoute) { launchSingleTop = true }
     } else {
-        com.slopus.happy.ui.gates.CloudOnboardingJoins.add(server)
+        graph.cloudOnboardingMarks.joined(server)
         if (graph.openAccount.value.id == connection.id) {
             popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
             if (connection.needsKeptCloudProfile) {
@@ -219,7 +219,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         val done = state as? ServerSignInState.Done ?: return@LaunchedEffect
         val server = done.account.server
         // A Happy Cloud server new to the phone is a join: it ends where the server lands it.
-        if (server != null && (flow?.replacing == null || flow?.keptWaitlistId != null) && HappyCloud.isServer(server)) com.slopus.happy.ui.gates.CloudOnboardingJoins.add(server)
+        if (server != null && (flow?.replacing == null || flow?.keptWaitlistId != null) && HappyCloud.isServer(server)) graph.cloudOnboardingMarks.joined(server)
         // The name is in and the server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         // Signed in again: back where the person was. A new server opens, as a new agent does, and so
