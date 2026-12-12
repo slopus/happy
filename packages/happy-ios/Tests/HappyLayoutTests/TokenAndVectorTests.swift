@@ -92,9 +92,36 @@ final class VectorPathTests: XCTestCase {
         ])
     }
 
+    /// A half circle of radius 1 from (0, 0) to (2, 0): two quarter
+    /// cubics through (1, -1) when it sweeps (the angle growing: clockwise
+    /// on a y-down screen, so over the chord), and
+    /// flags that run into the next number, as minified SVG writes them.
+    func testArcsBecomeQuarterCubics() throws {
+        let path = try VectorPath(svg: "M0 0a1 1 0 012 0")
+        XCTAssertEqual(path.elements.count, 3)
+        guard case .curve(let middle, let c1, _) = path.elements[1], case .curve(let end, _, let c2) = path.elements[2] else {
+            return XCTFail("\(path.elements)")
+        }
+        let k = 4 / 3 * tan(Double.pi / 8)
+        XCTAssertEqual(middle.x, 1, accuracy: 1e-9)
+        XCTAssertEqual(middle.y, -1, accuracy: 1e-9)
+        XCTAssertEqual(c1.x, 0, accuracy: 1e-9)
+        XCTAssertEqual(c1.y, -k, accuracy: 1e-9)
+        XCTAssertEqual(c2.x, 2, accuracy: 1e-9)
+        XCTAssertEqual(c2.y, -k, accuracy: 1e-9)
+        XCTAssertEqual(end, CGPoint(x: 2, y: 0))
+        let other = try VectorPath(svg: "M0 0A1 1 0 0 0 2 0")
+        guard case .curve(let top, _, _) = other.elements[1] else { return XCTFail("\(other.elements)") }
+        XCTAssertEqual(top.y, 1, accuracy: 1e-9, "without the sweep it goes the other way round")
+        XCTAssertEqual(try VectorPath(svg: "M0 0A0 1 0 0 1 2 0").elements.last, .line(CGPoint(x: 2, y: 0)), "a zero radius is a line")
+    }
+
     func testRejectsWhatItCannotDraw() {
-        XCTAssertThrowsError(try VectorPath(svg: "M0 0A1 1 0 0 1 2 2")) { error in
-            XCTAssertEqual(error as? VectorPathError, .unsupportedCommand("A"))
+        XCTAssertThrowsError(try VectorPath(svg: "M0 0S1 1 2 2")) { error in
+            XCTAssertEqual(error as? VectorPathError, .unsupportedCommand("S"))
+        }
+        XCTAssertThrowsError(try VectorPath(svg: "M0 0A1 1 0 2 1 2 2")) { error in
+            XCTAssertEqual(error as? VectorPathError, .missingNumber(command: "A"))
         }
         XCTAssertThrowsError(try VectorPath(svg: "M0")) { error in
             XCTAssertEqual(error as? VectorPathError, .missingNumber(command: "M"))

@@ -21,6 +21,11 @@ extension Palette {
     public static let googleGreen = ColorToken("#34A853")
     public static let googleYellow = ColorToken("#FBBC05")
     public static let googleRed = ColorToken("#EA4335")
+    /// Onboarding's AI step draws its providers' marks on white tiles in
+    /// both themes, so their ink is black in both; Claude's is Anthropic's
+    /// orange (`AssistantMark`).
+    public static let assistantInk = ColorToken("#000000")
+    public static let assistantClaude = ColorToken("#D97757")
     /// The "Last used" badge on the last sign-in's pill: the gradient's
     /// text as its fill, the words in the pill's colour.
     public static let cloudBadge = ColorToken("#14112E", "#FFFFFF")
@@ -34,7 +39,7 @@ extension Palette {
 
     public static let cloud: [ColorToken] = [
         cloudPill, cloudPillLine, cloudApplePill, cloudApplePillPressed, cloudAppleInk, googleBlue, googleGreen, googleYellow, googleRed,
-        cloudBadge, cloudBadgeInk, cloudWaitlistGood, cloudWaitlistBad,
+        assistantInk, assistantClaude, cloudBadge, cloudBadgeInk, cloudWaitlistGood, cloudWaitlistBad,
     ]
 }
 

@@ -20,8 +20,9 @@ public enum VectorPathError: Error, Equatable {
 
 /// An outline parsed from SVG path data. UIKit can't draw SVG on its own, so
 /// the wordmark is parsed here (and tested on Linux) and HappyUI replays the
-/// elements into a CGPath. Supports M, L, H, V, Q, C and Z, absolute and
-/// relative, with implicit repeats; that covers the bundled artwork.
+/// elements into a CGPath. Supports M, L, H, V, Q, C, A and Z, absolute and
+/// relative, with implicit repeats; that covers the bundled artwork. Arcs
+/// become cubics, one per quarter turn or less.
 public struct VectorPath: Equatable, Sendable {
     public var elements: [PathElement]
 
@@ -82,6 +83,14 @@ public struct VectorPath: Equatable, Sendable {
                 let control2 = try point()
                 current = try point()
                 elements.append(.curve(to: current, control1: control1, control2: control2))
+            case UInt8(ascii: "a"):
+                let rx = try number()
+                let ry = try number()
+                let rotation = try number()
+                guard let large = scanner.flag(), let sweep = scanner.flag() else { throw VectorPathError.missingNumber(command: name) }
+                let end = try point()
+                elements += Self.arc(from: current, to: end, rx: rx, ry: ry, rotation: rotation, large: large, sweep: sweep)
+                current = end
             case UInt8(ascii: "z"):
                 elements.append(.close)
                 current = subpathStart
@@ -127,6 +136,59 @@ public struct VectorPath: Equatable, Sendable {
             case .close: .close
             }
         })
+    }
+
+    /// SVG 1.1's implementation notes (F.6.5): the endpoints to the
+    /// ellipse's centre and angles, then one cubic per quarter turn or less.
+    private static func arc(from start: CGPoint, to end: CGPoint, rx: CGFloat, ry: CGFloat, rotation: CGFloat, large: Bool, sweep: Bool) -> [PathElement] {
+        guard start != end else { return [] }
+        var rx = abs(Double(rx)), ry = abs(Double(ry))
+        guard rx > 0, ry > 0 else { return [.line(end)] }
+        let phi = Double(rotation).truncatingRemainder(dividingBy: 360) * .pi / 180
+        let cosPhi = cos(phi), sinPhi = sin(phi)
+        let dx = Double(start.x - end.x) / 2, dy = Double(start.y - end.y) / 2
+        let x1 = cosPhi * dx + sinPhi * dy
+        let y1 = -sinPhi * dx + cosPhi * dy
+        let excess = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry)
+        if excess > 1 {
+            rx *= excess.squareRoot()
+            ry *= excess.squareRoot()
+        }
+        let numerator = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1
+        let denominator = rx * rx * y1 * y1 + ry * ry * x1 * x1
+        var factor = denominator == 0 ? 0 : max(0, numerator / denominator).squareRoot()
+        if large == sweep { factor = -factor }
+        let cx1 = factor * rx * y1 / ry, cy1 = -factor * ry * x1 / rx
+        let cx = cosPhi * cx1 - sinPhi * cy1 + Double(start.x + end.x) / 2
+        let cy = sinPhi * cx1 + cosPhi * cy1 + Double(start.y + end.y) / 2
+
+        func angle(_ ux: Double, _ uy: Double, _ vx: Double, _ vy: Double) -> Double {
+            atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+        }
+        let theta = angle(1, 0, (x1 - cx1) / rx, (y1 - cy1) / ry)
+        var delta = angle((x1 - cx1) / rx, (y1 - cy1) / ry, (-x1 - cx1) / rx, (-y1 - cy1) / ry)
+        if !sweep, delta > 0 { delta -= 2 * .pi } else if sweep, delta < 0 { delta += 2 * .pi }
+
+        let count = max(1, Int((abs(delta) / (.pi / 2) - 1e-9).rounded(.up)))
+        let step = delta / Double(count)
+        let k = 4 / 3 * tan(step / 4)
+        func point(_ t: Double) -> CGPoint {
+            let ex = rx * cos(t), ey = ry * sin(t)
+            return CGPoint(x: cosPhi * ex - sinPhi * ey + cx, y: sinPhi * ex + cosPhi * ey + cy)
+        }
+        func derivative(_ t: Double) -> CGPoint {
+            let ex = -rx * sin(t), ey = ry * cos(t)
+            return CGPoint(x: cosPhi * ex - sinPhi * ey, y: sinPhi * ex + cosPhi * ey)
+        }
+        return (0..<count).map { i in
+            let a = theta + Double(i) * step, b = a + step
+            let pa = point(a), pb = point(b), da = derivative(a), db = derivative(b)
+            return .curve(
+                to: i == count - 1 ? end : pb,
+                control1: CGPoint(x: pa.x + k * da.x, y: pa.y + k * da.y),
+                control2: CGPoint(x: pb.x - k * db.x, y: pb.y - k * db.y)
+            )
+        }
     }
 
     private static func isCommand(_ byte: UInt8) -> Bool {
@@ -194,6 +256,13 @@ private struct NumberScanner {
             index += 1
         }
         return index < bytes.count ? bytes[index] : nil
+    }
+
+    /// An arc's flag: one 0 or 1, which may run into what follows ("a1 1 0 00-1 1").
+    mutating func flag() -> Bool? {
+        guard let byte = peekNonSeparator(), byte == UInt8(ascii: "0") || byte == UInt8(ascii: "1") else { return nil }
+        index += 1
+        return byte == UInt8(ascii: "1")
     }
 
     mutating func number() -> CGFloat? {
