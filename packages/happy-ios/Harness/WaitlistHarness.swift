@@ -122,10 +122,8 @@ final class WaitlistHarness {
             coordinator.start()
             try? await Task.sleep(for: .seconds(3))
             say("start \(String(describing: type(of: top() ?? UIViewController())))")
-            (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
-            try? await Task.sleep(for: .seconds(1))
             say("cloud")
-            (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            (find("start-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
             try? await Task.sleep(for: .seconds(3))
             say("SIGN IN waitlistShown=\(top() is CloudWaitlistViewController) top=\(String(describing: type(of: top() ?? UIViewController())))")
             if let phone = (window.rootViewController as? ShellViewController)?.phone, let id = kept.first?.id {

@@ -171,19 +171,31 @@ final class DesktopSignInCard: UIView {
 /// this phone read it (`DesktopSignInLink`): the step that says who would
 /// be signed in where, and waits for Approve. A Status step
 /// (docs/full-screen-steps.md): the TV, a one-line title, a line, and the
-/// request on a card (`DesktopSignInCard`), with Approve and Cancel at the
-/// bottom. Nothing is approved before Approve is tapped on what the card
+/// request on a card (`DesktopSignInCard`), with Approve alone at the
+/// bottom and Cancel in the bar, where the sign-in before it has Close:
+/// the one button under the card is the one that signs the computer in,
+/// and the step fits the smallest phone without scrolling. Nothing is
+/// approved before Approve is tapped on what the card
 /// shows, and what it shows comes from the account's own server, never
 /// from the code.
 ///
-/// The card keeps its room while the request is read and after it fails,
-/// and every state's title is one line, so reading, asking, approving and
-/// the answer all sit in the same places. The account's row switches the
-/// account where the answer wasn't the one meant.
+/// The card keeps its room while the request is read, and every state's
+/// title is one line, so reading, asking, approving and the answer all
+/// sit in the same places. The account's row switches the account where
+/// the answer wasn't the one meant. The line over the card is the
+/// warning: a code proves nothing about who shows it, so only one on the
+/// person's own computer is approved, never a link someone sent.
+///
+/// A code that is over (expired, used, unusable) offers the scanner for a
+/// new one, read on the same step with the same account: someone who
+/// signed up on the way here need not find the scanner again.
 ///
 /// One request belongs to one presentation. If Cloud needs to sign in,
 /// its navigation retains this step until a server is ready to open.
-/// Closing or replacing the presentation drops the request with it.
+/// Closing or replacing the presentation drops the request with it. The
+/// server signed in to on the way stays on the phone either way, as any
+/// server joined does: Happy Desktop's session is checked against the
+/// phone's, so nothing here ever signs the phone out of it.
 final class DesktopSignInViewController: CloudStageViewController {
     /// What the step shows; `details` beside it are the request as last read.
     enum Stage: Equatable {
@@ -191,8 +203,17 @@ final class DesktopSignInViewController: CloudStageViewController {
         case failed(DesktopSignIn.Failure)
     }
 
-    private let link: DesktopSignInLink
+    private var link: DesktopSignInLink
     private let card = DesktopSignInCard()
+    /// The Happy Cloud step this was scanned from (Your servers), if any.
+    private weak var under: UIViewController?
+    /// Happy Cloud's sign-in ran here, in the app's one connect flow: the
+    /// steps under this (`under`) lost it, and get it back if this closes
+    /// with nothing opened.
+    private var tookFlow = false
+    private weak var chooser: UIAlertController?
+    /// Cancel, in the bar: closes the step with nothing approved.
+    private(set) lazy var cancel = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.finish() })
     private var connection: String?
     private var signedInHere = false
     private var work: Task<Void, Never>?
@@ -203,8 +224,10 @@ final class DesktopSignInViewController: CloudStageViewController {
     private(set) var stage: Stage = .loading
     var details: DesktopSignInCard.Details? { card.details }
 
-    static func flow(_ link: DesktopSignInLink, context: AppContext) -> CloudNavigationController {
+    /// `over` is the screen the code was read on.
+    static func flow(_ link: DesktopSignInLink, context: AppContext, over: UIViewController? = nil) -> CloudNavigationController {
         let step = DesktopSignInViewController(link, context: context)
+        if let over, CloudScreens.driver(for: context).shows(over) { step.under = over }
         let navigation = CloudNavigationController()
         navigation.desktopSignIn = step
         navigation.modalPresentationStyle = .fullScreen
@@ -225,10 +248,16 @@ final class DesktopSignInViewController: CloudStageViewController {
     private init(_ link: DesktopSignInLink, context: AppContext) {
         self.link = link
         let copy = Strings.DesktopSignIn.self
-        super.init(context: context, scene: .tv, title: copy.title, body: copy.checking,
-                   primary: copy.approve, secondary: Strings.Common.cancel)
+        super.init(context: context, scene: .tv, title: copy.title, body: copy.checking, primary: copy.approve)
         // Every state is centred as the question is, whatever its line says.
         steadyBody = copy.body
+        // The warning's second sentence, heavier and in the title's ink.
+        bodyLabel.decoration = { text in
+            let range = (text.string as NSString).range(of: copy.bodyWarning)
+            guard range.location != NSNotFound, let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont else { return }
+            text.addAttributes([.font: UIFont(name: FontFace.semiBold.rawValue, size: font.pointSize) ?? font,
+                                .foregroundColor: UIColor(Palette.startText)], range: range)
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -237,8 +266,7 @@ final class DesktopSignInViewController: CloudStageViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = "desktop-signin"
         primary.accessibilityIdentifier = "desktop-signin-action"
-        secondary?.accessibilityIdentifier = "desktop-signin-cancel"
-        secondary?.onTap = { [weak self] in self?.finish() }
+        cancel.accessibilityIdentifier = "desktop-signin-cancel"
         content.addSubview(card)
         if let staged { show(staged.0, details: staged.1) } else { show(.loading, details: nil) }
     }
@@ -272,8 +300,9 @@ final class DesktopSignInViewController: CloudStageViewController {
         card.onSwitchAccount = switches ? { [weak self] in self?.chooseAccount() } : nil
         primary.isLoading = stage == .approving
         primary.isEnabled = stage != .loading
-        secondary?.isEnabled = stage != .approving
-        secondary?.isHidden = false
+        // Nothing is left to cancel once it is approved: Done is the way on.
+        navigationItem.leftBarButtonItem = stage == .approved ? nil : cancel
+        cancel.isEnabled = stage != .approving
         switch stage {
         case .loading:
             titleLabel.string = copy.title
@@ -287,14 +316,11 @@ final class DesktopSignInViewController: CloudStageViewController {
             titleLabel.string = copy.approved
             bodyLabel.string = copy.done
             primary.title = copy.finish
-            secondary?.isHidden = true
         case .failed(let failure):
             titleLabel.string = copy.failed(failure)
             bodyLabel.string = copy.reason(failure)
             switch failure {
-            case .expired, .invalid:
-                primary.title = Strings.Common.ok
-                secondary?.isHidden = true
+            case .expired, .invalid: primary.title = copy.rescan
             case .forbidden, .signInRequired: primary.title = copy.change
             case .rateLimited, .unavailable: primary.title = copy.retry
             }
@@ -313,39 +339,72 @@ final class DesktopSignInViewController: CloudStageViewController {
     private func signIn(in navigation: CloudNavigationController) {
         stop()
         let welcome = CloudScreens.first(context: context)
-        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in
+        tookFlow = under != nil
+        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self, weak navigation] _ in
             guard let navigation else { return }
+            // Read first: the navigation's is the only hold on this step while the sign-in shows.
+            let returns = self?.returnsFlow
             navigation.desktopSignIn = nil
-            navigation.dismiss(animated: true)
+            Self.close(navigation, then: returns)
         })
         close.accessibilityIdentifier = "cloud-close"
         welcome.navigationItem.leftBarButtonItem = close
         navigation.setViewControllers([welcome], animated: navigation.viewIfLoaded?.window != nil)
     }
 
+    /// Gives the app's connect flow back to the Happy Cloud step this was
+    /// scanned from, when the sign-in here took it and nothing was opened:
+    /// that step's list is read again and answers taps as before. nil when
+    /// there is nothing to give back.
+    private var returnsFlow: (@MainActor () -> Void)? {
+        guard tookFlow else { return nil }
+        return { [weak under, context] in
+            guard let under, CloudScreens.isShown(under) else { return }
+            CloudScreens.driver(for: context).begin(inPlaceOf: under)
+        }
+    }
+
+    /// Puts the presentation away, then `then`.
+    private static func close(_ navigation: UINavigationController, then: (@MainActor () -> Void)?) {
+        guard navigation.presentingViewController != nil else { then?(); return }
+        navigation.dismiss(animated: true) { then?() }
+    }
+
     /// Called instead of switching the root out from under the pending
     /// confirmation. Opening this connection waits for Done or Cancel.
+    /// The step comes in once nothing is moving in the navigation (a push
+    /// still under way, a sheet going), as the flow's own screens do.
     func resume(on id: String, in navigation: CloudNavigationController) {
         guard navigation.desktopSignIn === self, !navigation.isBeingDismissed else { return }
         connection = id
         signedInHere = true
-        navigation.setViewControllers([self], animated: true)
+        CloudScreens.whenStill(navigation) { [weak self, weak navigation] in
+            guard let self, let navigation, navigation.desktopSignIn === self, !navigation.isBeingDismissed,
+                  navigation.topViewController !== self else { return }
+            navigation.setViewControllers([self], animated: true)
+        }
     }
 
     private func chooseAccount() {
         guard let navigation = navigationController as? CloudNavigationController else { return }
         let chooser = UIAlertController(title: Strings.DesktopSignIn.choose, message: nil, preferredStyle: .alert)
+        // A code that ran out while this was open is over: choosing asks nothing more.
         for account in context.account.agentConnections.desktopSignInAccounts {
             guard let handle = HappyCloud.handle(server: account.server) else { continue }
-            chooser.addAction(UIAlertAction(title: "\(account.name) · \(handle)", style: .default) { [weak self] _ in self?.load(account.id) })
+            chooser.addAction(UIAlertAction(title: "\(account.name) · \(handle)", style: .default) { [weak self] _ in
+                guard let self, !finished else { return }
+                load(account.id)
+            })
         }
         chooser.addAction(UIAlertAction(title: Strings.DesktopSignIn.another, style: .default) { [weak self, weak navigation] _ in
-            if let navigation { self?.signIn(in: navigation) }
+            guard let self, !finished, let navigation else { return }
+            signIn(in: navigation)
         })
         // Cancelled with nothing chosen yet, there is nothing to go back to.
         chooser.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel) { [weak self] _ in
             if self?.connection == nil { self?.finish() }
         })
+        self.chooser = chooser
         present(chooser, animated: true)
     }
 
@@ -407,7 +466,13 @@ final class DesktopSignInViewController: CloudStageViewController {
         // A request that can be tried again is still on its card; one that is over isn't.
         let over = failure == .expired || failure == .invalid || failure == .forbidden
         show(.failed(failure), details: over ? nil : details)
-        if failure == .expired || failure == .invalid { return done() }
+        if failure == .expired || failure == .invalid {
+            // Nothing is left to choose an account for.
+            chooser?.dismiss(animated: true)
+            finished = true
+            primary.onTap = { [weak self] in self?.rescan() }
+            return
+        }
         primary.onTap = { [weak self] in
             guard let self, let connection else { return }
             if failure == .forbidden { chooseAccount() } else { load(connection) }
@@ -419,15 +484,33 @@ final class DesktopSignInViewController: CloudStageViewController {
         primary.onTap = { [weak self] in self?.finish() }
     }
 
+    /// The scanner, for the new code Happy Desktop shows after one that
+    /// is over: read here, for the account already chosen. Any other code
+    /// says what this step reads; closing the scanner changes nothing.
+    private func rescan() {
+        guard finished, presentedViewController == nil else { return }
+        Task { [weak self] in
+            guard let self, let text = await HappyScan.read(from: self, explanation: Strings.Scanner.explanation) else { return }
+            guard case .desktopSignIn(let link) = HappyScan.route(text, intent: .connect, context: context) else {
+                return Alerts.show(Strings.DesktopSignIn.otherCodeTitle, Strings.DesktopSignIn.otherCode, on: self)
+            }
+            guard finished, navigationController?.topViewController === self else { return }
+            self.link = link
+            finished = false
+            if let connection { load(connection) } else { chooseAccount() }
+        }
+    }
+
     private func finish() {
         stop()
         finished = true
         guard let navigation = navigationController as? CloudNavigationController else { return }
         navigation.desktopSignIn = nil
-        guard signedInHere, let connection else { return navigation.dismiss(animated: true) }
+        let returns = returnsFlow
+        guard signedInHere, let connection else { return Self.close(navigation, then: returns) }
         Task {
             do { try await CloudScreens.open(connection, context: context, from: self) }
-            catch { navigation.dismiss(animated: true) }
+            catch { Self.close(navigation, then: returns) }
         }
     }
 }
@@ -437,8 +520,8 @@ extension DesktopSignInViewController {
     /// The step in one state with nothing asked of any server, for the
     /// harness's screenshots (`-cloudScreen desktopSignIn…`): `stage` is
     /// `loading`, `confirm`, `long` (names that need two lines),
-    /// `approving`, `approved`, `expired`, `forbidden`, `offline` or
-    /// `busy`.
+    /// `approving`, `approved`, `expired`, `invalid`, `forbidden`,
+    /// `offline` or `busy`.
     static func preview(_ stage: String, context: AppContext) -> DesktopSignInViewController? {
         let value = String(repeating: "A", count: 43)
         guard let link = DesktopSignInLink(DesktopSignInLink.prefix + value + "." + value) else { return nil }
@@ -451,6 +534,7 @@ extension DesktopSignInViewController {
         case "approving": (.approving, details)
         case "approved": (.approved, details)
         case "expired": (.failed(.expired), nil)
+        case "invalid": (.failed(.invalid), nil)
         case "forbidden": (.failed(.forbidden), nil)
         case "offline": (.failed(.unavailable), details)
         case "busy": (.failed(.rateLimited), details)

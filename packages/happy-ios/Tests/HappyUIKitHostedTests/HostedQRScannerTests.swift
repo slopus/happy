@@ -50,6 +50,12 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [HTTPRequest] = []
     var requests: [HTTPRequest] { lock.withLock { _requests } }
+    /// The desktop sign-in request is over: its preview answers 404.
+    var gone: Bool {
+        get { lock.withLock { _gone } }
+        set { lock.withLock { _gone = newValue } }
+    }
+    private var _gone = false
     func asked(_ request: String) -> [HTTPRequest] { requests.filter { "\($0.method) \($0.url.path)" == request } }
     func forget() { lock.withLock { _requests = [] } }
 
@@ -61,6 +67,7 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
         case "GET /v1/auth/request/status": return ok(#"{"status":"pending","supportsV2":true}"#)
         case "POST /v1/auth/response", "POST /v1/auth/account/response": return ok(#"{"success":true}"#)
         case "POST /v0/desktop-signin/preview":
+            if gone { return HTTPResponse(status: 404, body: Data(#"{"code":"not_found","error":"Not found."}"#.utf8)) }
             return ok(#"{"computerName":"Alex’s laptop","accountLabel":"Alex Chen","serverName":"acme","serverId":"416287e3-c53f-4610-8172-861c7bd5f865","expiresAt":4102444800000}"#)
         case "POST /v0/desktop-signin/approve": return ok(#"{"approved":true}"#)
         default: throw URLError(.notConnectedToInternet)
@@ -357,14 +364,7 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertEqual(context.account.accounts.count, 1, "no code added an account")
     }
 
-    /// Happy Desktop's Cloud sign-in code on a phone already signed in to
-    /// a Happy Cloud server: no sign-in, the request is read from that
-    /// server and shown, and nothing is approved until Approve. Both
-    /// requests go to the server's own address with only the code's two
-    /// values; nothing goes to the link's host.
-    func testACloudCodeTheCameraReadsAsksBeforeApproving() async throws {
-        let network = EveryNetwork()
-        let context = everything(network)
+    private func cloudServer(_ context: AppContext) async throws -> (server: String, token: String) {
         let server = HappyCloud.server(named: "acme")
         let method = HappyCloud.method(server: server)
         func encode(_ object: [String: Any]) -> String {
@@ -374,6 +374,77 @@ final class HostedQRScannerTests: XCTestCase {
         let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
         _ = try await context.account.agentConnections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: "u1"),
                                                                  access: .init(token: token, expiresAt: .distantFuture), name: "Acme")
+        return (server, token)
+    }
+
+    /// A code that is over offers the scanner; the new code it reads is
+    /// asked about on the same step, for the same account, and waits for
+    /// Approve as the first would have. Any other code says what is read
+    /// here and changes nothing.
+    func testACodeThatIsOverIsScannedAgainOnTheSameStep() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        _ = try await cloudServer(context)
+        network.gone = true
+        let (_, navigation) = try await camera(cloudCode, .connect, context)
+        try await wait { ((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? DesktopSignInViewController)?.stage == .failed(.expired) }
+        let step = try XCTUnwrap((navigation.presentedViewController as? CloudNavigationController)?.topViewController as? DesktopSignInViewController)
+        XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.rescan)
+
+        // Another kind of code: said, and nothing asked of anyone.
+        network.forget()
+        step.primary.tapped()
+        try await wait { (step.navigationController?.presentedViewController as? QRScannerViewController).map { !$0.isBeingPresented } ?? false }
+        deliver([ScannedQR.make(terminalCode)], to: try XCTUnwrap(step.navigationController?.presentedViewController as? QRScannerViewController))
+        try await wait { step.navigationController?.presentedViewController is UIAlertController }
+        let alert = try XCTUnwrap(step.navigationController?.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, Strings.DesktopSignIn.otherCodeTitle)
+        XCTAssertEqual(network.requests.count, 0)
+        XCTAssertEqual(step.stage, .failed(.expired))
+        alert.dismiss(animated: false)
+        try await wait { step.navigationController?.presentedViewController == nil }
+
+        // The new code Happy Desktop shows.
+        network.gone = false
+        step.primary.tapped()
+        try await wait { (step.navigationController?.presentedViewController as? QRScannerViewController).map { !$0.isBeingPresented } ?? false }
+        let next = DesktopSignInLink.prefix + CanonicalBase64URL.encode(Data(repeating: 6, count: 32)) + "." + CanonicalBase64URL.encode(Data(repeating: 7, count: 32))
+        deliver([ScannedQR.make(next)], to: try XCTUnwrap(step.navigationController?.presentedViewController as? QRScannerViewController))
+        try await wait { step.stage == .confirm }
+        XCTAssertEqual(step.details?.computer, "Alex’s laptop")
+        XCTAssertEqual(network.asked("POST /v0/desktop-signin/approve").count, 0)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(network.asked("POST /v0/desktop-signin/preview").last?.body)) as? [String: String])
+        XCTAssertEqual(body["requestId"], CanonicalBase64URL.encode(Data(repeating: 6, count: 32)))
+        step.primary.tapped()
+        try await wait { step.stage == .approved }
+        XCTAssertEqual(network.asked("POST /v0/desktop-signin/approve").count, 1)
+    }
+
+    /// Opened from a screen that already has something over it (a sheet),
+    /// the sign-in comes up over that: UIKit would drop it otherwise.
+    func testACloudCodeOpenedUnderASheetComesUpOverIt() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        _ = try await cloudServer(context)
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
+        let sheet = UIViewController()
+        navigation.present(sheet, animated: false)
+        let host = try XCTUnwrap(navigation.topViewController)
+        let result = await HappyScan.open(cloudCode, intent: .connect, context: context, on: host, start: .pasteLink)
+        XCTAssertEqual(result, .signingIn)
+        try await wait { ((sheet.presentedViewController as? CloudNavigationController)?.topViewController as? DesktopSignInViewController)?.stage == .confirm }
+    }
+
+    /// Happy Desktop's Cloud sign-in code on a phone already signed in to
+    /// a Happy Cloud server: no sign-in, the request is read from that
+    /// server and shown, and nothing is approved until Approve. Both
+    /// requests go to the server's own address with only the code's two
+    /// values; nothing goes to the link's host.
+    func testACloudCodeTheCameraReadsAsksBeforeApproving() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        let (server, token) = try await cloudServer(context)
         network.forget()
 
         let (result, navigation) = try await camera(cloudCode, .connect, context)

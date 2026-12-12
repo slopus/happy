@@ -48,8 +48,8 @@ protocol CloudTyping: UIViewController {
 ///
 /// After the sign-in the screens are the state machine's (`CloudFlowDriver`).
 ///
-/// The account menu's and Settings' Connect start at the first screen's
-/// toggle between Happy Cloud and Self Hosted (`StartViewController`). Back from
+/// The account menu's and Settings' Connect start at the first screen,
+/// whose second button is Sign in to Happy Cloud (`StartViewController`). Back from
 /// Your servers signs the account out, so Continue can use another. A
 /// server shows as `@name`. Only the last sign-in's email and way are kept
 /// on the phone (`CloudLastSignIn`), never its session.

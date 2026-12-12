@@ -8,7 +8,11 @@ extension Strings {
         static let title = "Approve sign-in?"
         /// While the request is read.
         static let checking = "Checking this code…"
-        static let body = "Only approve if you’re signing in to Happy Desktop on this computer."
+        /// Read before Approve: the code is the only proof of which
+        /// computer asked, and a link can come from anyone.
+        static let body = "Only approve a code on your own computer. Never approve a link someone sent you."
+        /// The part of `body` drawn heavier.
+        static let bodyWarning = "Never approve a link someone sent you."
         static let approve = "Approve"
         /// The card's rows.
         static let computer = "Computer"
@@ -23,9 +27,14 @@ extension Strings {
         static let done = "Continue in Happy Desktop on your computer."
         static let finish = "Done"
         static let retry = "Try again"
+        /// After a code that is over: the scanner, for the new one.
+        static let rescan = "Scan new code"
+        static let otherCodeTitle = "Not a sign-in code"
+        static let otherCode = "Scan the code Happy Desktop shows when you sign in to Happy Cloud."
         static func failed(_ failure: HappyCore.DesktopSignIn.Failure) -> String {
             switch failure {
-            case .invalid, .expired: "Code no longer valid"
+            case .expired: "Code no longer valid"
+            case .invalid: "Code can’t be used"
             case .signInRequired, .forbidden: "No access"
             case .rateLimited: "Too many attempts"
             case .unavailable: "Couldn’t connect"
@@ -33,7 +42,8 @@ extension Strings {
         }
         static func reason(_ failure: HappyCore.DesktopSignIn.Failure) -> String {
             switch failure {
-            case .invalid, .expired: "It expired or was already used. Scan a new code from Happy Desktop."
+            case .expired: "It expired or was already used. Show a new code in Happy Desktop and scan it."
+            case .invalid: "Show a new code in Happy Desktop and scan it."
             case .signInRequired, .forbidden: "This account can’t sign in on this server. Try another account."
             case .rateLimited: "Wait a moment, then try again."
             case .unavailable: "Check your connection and try again."
