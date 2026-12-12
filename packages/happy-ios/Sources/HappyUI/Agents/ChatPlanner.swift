@@ -374,9 +374,20 @@ actor ChatPlanner {
                 // Copied exactly as written.
                 hits.append(ChatHit(frame: bubble, action: .copyMenu(item.text), hold: true))
             }
-            if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
+            // In a channel or DM a person's name, face and mentions open
+            // their profile, ahead of the bubble's own tap.
+            let opensPeople = people?.messaging == true
+            if let name, let frame = layout.name {
+                let drawn = name.layout(for: frame)
+                items.append(.text(drawn, frame))
+                if opensPeople, let author = item.author {
+                    let words = CGRect(x: frame.minX, y: frame.minY, width: min(frame.width, drawn.size.width), height: frame.height)
+                    hits.insert(ChatHit(frame: words.insetBy(dx: -4, dy: -4), action: .openPerson(author)), at: 0)
+                }
+            }
             if let author = item.author, let frame = layout.face {
                 items.append(.face(ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author)), frame: frame))
+                if opensPeople { hits.insert(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openPerson(author)), at: 0) }
             }
             var selectable: [ChatSelectable.Text] = []
             if let body, let frame = layout.text {
@@ -384,6 +395,7 @@ actor ChatPlanner {
                 items.append(.text(drawn, frame))
                 items += ChatSheen.items(drawn, frame: frame, ground: ground)
                 selectable.append(.init(layout: drawn, frame: frame))
+                if opensPeople { hits.insert(contentsOf: Self.mentionHits(drawn, frame: frame, item: item, people: people), at: 0) }
             }
             if let frame = layout.foldControl { items.append(.text(control.layout(for: frame), frame)) }
             // In a channel a picture fills its tile to the edges, cropped
@@ -530,6 +542,16 @@ actor ChatPlanner {
             lit.removeAttribute(.backgroundColor, range: range)
         }
         return lit
+    }
+
+    /// A tap on each "@Name" `item` lights in `drawn` (placed at `frame`):
+    /// that person's profile. As `mentioning` finds them, so what is lit
+    /// is what opens.
+    static func mentionHits(_ drawn: ChatTextLayout, frame: CGRect, item: ChatItem, people: ChatPeople?) -> [ChatHit] {
+        guard let people, !item.deleted, !item.mentions.isEmpty else { return [] }
+        return MessagingRules.mentionRanges(in: drawn.string.string, mentions: item.mentions, names: people.names).flatMap { range, userId in
+            drawn.selectionRects(for: range).map { ChatHit(frame: $0.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -2, dy: -2), action: .openPerson(userId)) }
+        }
     }
 
     static func mentioning(_ string: NSAttributedString, item: ChatItem, people: ChatPeople?, ink: ColorToken? = nil, in environment: TextEnvironment?) -> NSAttributedString {
