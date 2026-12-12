@@ -41,6 +41,13 @@ class DesktopLinksTest {
             else assertEquals(desktopSecret, (pending as DeepLink.DesktopSignIn).code?.qrSecret)
             assertFalse(pending.toString().contains(desktopSecret))
         }
+        // The system keeps a task's first link: the app opened again from Recents is not that one-time code again.
+        for (link in listOf(desktopLink, web, agent)) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+            DeepLinks.pending.value?.let(DeepLinks::consume)
+            assertFalse(DeepLinks.offer(intent))
+            assertNull(DeepLinks.pending.value)
+        }
         assertNull((parseDeepLink(DesktopCode.PREFIX) as DeepLink.DesktopSignIn).code)
         assertNull(parseDeepLink(desktopLink.replace("link.happy.page", "link.happy.page.evil.net")))
     }

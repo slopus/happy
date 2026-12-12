@@ -145,6 +145,59 @@ class ConnectFlowTest {
         rule.onNodeWithText("Error").assertDoesNotExist()
     }
 
+    /**
+     * Every scanner there is, signed in or out (Settings' terminal scan and
+     * Link New Device on a Happy CLI account, and Add), scanned and pasted:
+     * the link page's pairing code pairs as the raw one it wraps, and Happy
+     * Cloud's desktop sign-in opens its own screen, the code held in memory.
+     * Neither is ever approved as this scanner's own code.
+     */
+    @Test
+    fun everyScannerSendsTheLinkPagesCodesToTheirOwnFlows() {
+        val paired = CopyOnWriteArrayList<String>()
+        val flows = mutableListOf<Pair<String, ConnectFlow>>()
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalQrScanner provides scanner, LocalAgentPairing provides { code, _ -> paired += code }) {
+                flows.clear()
+                flows += "terminal" to rememberTerminalConnect(approve = { url -> approved += url })
+                flows += "account" to rememberAccountLink(approve = { url -> approved += url })
+                flows += "add" to rememberAddConnect(approve = { url -> approved += url })
+            }
+        }
+        val raw = com.slopus.happy.connection.pairingCode()
+        val wrapped = raw.replace(com.slopus.happy.connection.PairingLink.PREFIX, com.slopus.happy.connection.PairingLink.WEB_PREFIX)
+        val signIn = com.slopus.happy.connection.desktopLink
+        for ((name, flow) in flows.toList()) for (pasted in listOf(false, true)) {
+            fun read(code: String) {
+                if (pasted) rule.runOnIdle { flow.connectWithUrl(code) } else {
+                    scanner.results += ScanResult.Scanned(code)
+                    rule.runOnIdle { flow.scan() }
+                }
+            }
+            paired.clear()
+            read(wrapped)
+            rule.waitUntil { paired.isNotEmpty() }
+            assertEquals("$name pasted=$pasted", listOf(raw), paired)
+            read(raw)
+            rule.waitUntil { paired.size == 2 }
+            assertEquals(listOf(raw, raw), paired)
+
+            read(signIn)
+            rule.waitUntil { DeepLinks.pending.value != null }
+            val pending = DeepLinks.pending.value as DeepLink.DesktopSignIn
+            assertEquals(com.slopus.happy.connection.desktopSecret, pending.code?.qrSecret)
+            assertTrue(DeepLinks.consume(pending))
+            // Not a sign-in code after all: its own screen says so, with no code to ask about.
+            read("$signIn=")
+            rule.waitUntil { DeepLinks.pending.value != null }
+            val broken = DeepLinks.pending.value as DeepLink.DesktopSignIn
+            assertEquals(null, broken.code)
+            assertTrue(DeepLinks.consume(broken))
+        }
+        assertTrue(approved.isEmpty())
+        rule.onNodeWithText("Error").assertDoesNotExist()
+    }
+
     @Test
     fun aPastedLinkWithoutThePrefixIsInvalid() {
         setTerminal()

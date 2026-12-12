@@ -145,8 +145,15 @@ class ConnectFlow internal constructor(
                     !signIn(route.invite) -> alert = errorAlert(messages.serverAtPath)
                 }
             }
-            is ScanRoute.DesktopSignIn -> DeepLinks.offer(DeepLink.DesktopSignIn(route.code))
-            is ScanRoute.CloudInvite -> DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
+            // Neither is a pairing: its own screen opens, and onboarding's steps are told again.
+            is ScanRoute.DesktopSignIn -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.DesktopSignIn(route.code))
+            }
+            is ScanRoute.CloudInvite -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
+            }
             is ScanRoute.Problem -> alert = when (route.problem) {
                 ScanProblem.AccountNeedsPhone -> Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))
                 ScanProblem.NotHappy -> errorAlert(messages.notHappy)

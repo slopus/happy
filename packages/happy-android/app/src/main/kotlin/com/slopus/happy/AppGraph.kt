@@ -157,8 +157,10 @@ class AppGraph(
     databaseName: String? = HappyDatabase.NAME,
     /** The open agent connection's tunnel, already on its way since the process started; its session takes it. */
     private val startup: StartupLink? = null,
-    /** Tests exercise the Cloud session and desktop approval against the same in-memory servers. */
+    /** Tests exercise the Cloud session, a server's sign-in checks and desktop approval against the same in-memory servers. */
     cloudHttp: OkHttpClient? = null,
+    /** Tests' way to every agent and server, in place of the network. */
+    agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
@@ -490,7 +492,7 @@ class AppGraph(
      * the relay account, kept through a relay sign-out.
      */
     /** Team server sign-in and token refresh (edge SSO): discovery, code exchange, refresh; never follows a redirect. */
-    val serverAuth = ServerAuthClient(okHttp)
+    val serverAuth = ServerAuthClient(cloudHttp ?: okHttp)
     internal val desktopSignIn = com.slopus.happy.connection.DesktopSignInApi(cloudHttp ?: okHttp)
 
     val agentConnections = AgentConnections(
@@ -502,6 +504,7 @@ class AppGraph(
         ),
         registry = context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE),
         pictures = File(context.filesDir, "agent-avatars"),
+        makeTransport = agentTransport ?: { com.slopus.happy.connection.agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
     )
 
     /** The label of the last Happy Cloud sign-in on this phone (its email and way, never its session), until Forget. */
@@ -853,7 +856,7 @@ class AppGraph(
         chime = CompletionChime(appContext)::play,
         // In the background its notification is what is heard.
         humanSound = { if (messageSound.enabled.value && isForeground.value) humanSound.play() },
-        makeTransport = { startup?.take(it) ?: agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
+        makeTransport = agentTransport ?: { startup?.take(it) ?: com.slopus.happy.connection.agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
         toolCallsGrouped = toolCallsGrouped.enabled,
         thinkingShown = thinkingShown.enabled,
         onboardingCache = cloudOnboardingMarks,
