@@ -230,6 +230,11 @@ actor ProvidersServer: AgentTransport {
         answers[route] = [(status, body)] + (then.map { [(status, $0)] } ?? [])
     }
 
+    /// Answers `route` with each of `turns` in order, the last one ever after.
+    func answer(_ route: String, inTurn turns: [(Int, String)]) {
+        answers[route] = turns
+    }
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
         if let body { rawBodies.append(try JSONValue.decode(body)) }
         let route = "\(method) \(path)"

@@ -5,7 +5,9 @@ import UIKit
 /// One Happy Cloud server's plugins, shared by the Plugins page, a
 /// plugin's page and onboarding: read while someone watches, again on
 /// `plugins.changed` and a role change, and after every write, whether it
-/// was taken or not. A failed read keeps what was read.
+/// was taken or not, and when the app comes back to the front (a setup
+/// finished in the browser, such as GitHub's, is found by its status
+/// alone). A failed read keeps what was read.
 @MainActor
 final class PluginsModel {
     enum State: Equatable {
@@ -24,6 +26,7 @@ final class PluginsModel {
     private let store: Store
     private var watchers: [UUID: () -> Void] = [:]
     private var following: Task<Void, Never>?
+    private var foreground: NSObjectProtocol?
     private var reading = false
     private var readAgain = false
 
@@ -41,11 +44,19 @@ final class PluginsModel {
         return Watch { [weak self] in
             guard let self else { return }
             watchers.removeValue(forKey: id)
-            if watchers.isEmpty { following?.cancel(); following = nil }
+            if watchers.isEmpty {
+                following?.cancel()
+                following = nil
+                foreground.map(NotificationCenter.default.removeObserver)
+                foreground = nil
+            }
         }
     }
 
     private func follow() {
+        foreground = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.load() }
+        }
         let store = store
         following = Task { [weak self] in
             for await _ in await store.events(matching: PluginCatalog.refreshEvents) {

@@ -88,6 +88,29 @@ extension Strings {
         static func connectToTurnOn(_ name: String) -> String { "Connect \(name) so agents can use it." }
         static let oneStepLeftLead = "One step left."
 
+        // Configuration: the step a plugin asks for after signing in.
+        static let configuringNote = "Installed for the whole team. One more step to turn it on."
+        static let connectingNote = "Connecting…"
+        static func finishToTurnOn(_ name: String) -> String { "Finish setting up \(name) so agents can use it." }
+        static let configurationFailedLead = "Setup failed."
+        static let finishSetup = "Finish Setup"
+        static let finishSetupHint = "Signed in. Choose what to connect so agents can use it."
+        static let configurationTitle = "Finish Setup"
+        static let cancelSetup = "Cancel Setup"
+        static let cancelSetupFailed = "Couldn’t cancel the setup"
+        static let submitFailed = "Couldn’t send your choice"
+        static let configurationLoadFailed = "Couldn’t load this step."
+        static let configurationDone = "Connected. Agents can use it now."
+        static let configurationGone = "Nothing is left to set up."
+        static func configurationWords(_ error: any Error) -> String {
+            switch error {
+            case AgentClientError.status(409, "submitting", _): "Your last choice is still being connected."
+            case AgentClientError.status(409, "configuration_not_needed", _): configurationGone
+            case AgentClientError.status(404, "no_element", _): "That choice isn’t on this step any more."
+            default: words(error)
+            }
+        }
+
         // Configure.
         static func setUpTitle(_ name: String) -> String { "Set up \(name)" }
         static let setUpSubtitle = "For the whole team. You can change this any time."
@@ -126,6 +149,9 @@ extension Strings {
             case .failed: return "Couldn’t install"
             case .notConfigured: return "Needs setup"
             case .methodUnavailable: return "Needs setup again"
+            case .configurationNeeded: return "Needs setup"
+            case .submitting: return "Connecting…"
+            case .configurationFailed: return "Setup failed"
             }
         }
     }

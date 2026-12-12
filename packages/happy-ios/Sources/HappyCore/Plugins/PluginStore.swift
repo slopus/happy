@@ -522,7 +522,16 @@ extension PluginCatalog {
         case .ready where plugin.kind == .integration:
             facts.append(PluginFact(caption: words.status, value: words.ready, detail: words.readyDetail, tone: .success))
         case .needsSetup:
-            facts.append(PluginFact(caption: words.status, value: words.needsSetup, detail: words.needsSetupDetail, tone: .warning))
+            switch installation(for: plugin)?.status {
+            case .configurationNeeded?:
+                facts.append(PluginFact(caption: words.status, value: words.needsSetup, detail: words.oneMoreStep, tone: .warning))
+            case .submitting?:
+                facts.append(PluginFact(caption: words.status, value: words.connecting, detail: words.connectingDetail))
+            case .configurationFailed?:
+                facts.append(PluginFact(caption: words.status, value: words.setupFailed, detail: words.setupFailedDetail, tone: .warning))
+            default:
+                facts.append(PluginFact(caption: words.status, value: words.needsSetup, detail: words.needsSetupDetail, tone: .warning))
+            }
         default:
             if plugin.kind == .integration {
                 facts.append(plugin.authRequired
@@ -561,6 +570,11 @@ extension PluginCatalog {
         public var readyDetail = "working now"
         public var needsSetup = "Needs setup"
         public var needsSetupDetail = "not connected yet"
+        public var oneMoreStep = "one more step"
+        public var connecting = "Connecting"
+        public var connectingDetail = "finishing setup"
+        public var setupFailed = "Setup failed"
+        public var setupFailedDetail = "try again"
         public var setupNone = "None"
         public var setupNoneDetail = "works right away"
         public var setupSignIn = "Sign in"

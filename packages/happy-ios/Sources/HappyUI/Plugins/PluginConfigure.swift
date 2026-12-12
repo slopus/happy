@@ -26,6 +26,9 @@ final class PluginConfigureViewController: SettingsPageViewController {
     private(set) var busy: Set<String> = []
     /// The provider's page while a sign-in runs there.
     private var browser: SFSafariViewController?
+    /// Its configuration step was opened by itself once, while this one
+    /// asks it: going back from it doesn't open it again.
+    private var openedConfiguration = false
 
     init(session: Session, pluginId: String, installationId: String, method: String? = nil) {
         self.session = session
@@ -52,12 +55,29 @@ final class PluginConfigureViewController: SettingsPageViewController {
 
     private func changed() {
         // Signed in on the provider's page: the server says so, and the page goes.
-        if let browser, installation?.status == .active {
+        let configuring = installation?.isConfiguring == true
+        if let browser, installation?.status == .active || configuring {
             self.browser = nil
             browser.dismiss(animated: true)
         }
         if installation?.status == .active, !groupsRead { readGroups() }
         reload()
+        // Signed in with a step left, such as which account to connect: it opens by itself, once.
+        if configuring, !openedConfiguration {
+            openedConfiguration = true
+            openConfiguration()
+        } else if !configuring {
+            openedConfiguration = false
+        }
+    }
+
+    /// The installation's configuration step, over this sheet.
+    func openConfiguration() {
+        guard let navigation = navigationController, !(navigation.topViewController is PluginConfigurationViewController) else { return }
+        // Under something else shown over the sheet it waits for a tap on Finish Setup.
+        guard presentedViewController == nil || presentedViewController?.isBeingDismissed == true else { return }
+        navigation.popToViewController(self, animated: false)
+        navigation.pushViewController(PluginConfigurationViewController(session: session, installationId: installationId), animated: true)
     }
 
     private func readGroups() {
@@ -125,7 +145,13 @@ final class PluginConfigureViewController: SettingsPageViewController {
         typealias Text = Strings.Plugins
         var card: [SettingsRow] = []
         let signedIn = installation?.isSignedIn == true && installation?.authMethod == method.id
-        if signedIn {
+        if let installation, installation.isConfiguring {
+            var row = SettingsRow(id: "finish-setup", title: Text.finishSetup, icon: ("checkmark-circle-outline", .action),
+                                  action: { [weak self] in self?.openConfiguration() })
+            row.subtitle = Text.status(installation)
+            row.footer = Text.finishSetupHint
+            card.append(row)
+        } else if signedIn {
             var row = SettingsRow(id: "connected-\(method.id)", title: Text.connected, icon: ("checkmark", .green), accessory: .none)
             row.subtitle = method.label
             card.append(row)

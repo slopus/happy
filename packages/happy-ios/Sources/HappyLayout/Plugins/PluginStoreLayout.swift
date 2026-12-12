@@ -684,3 +684,38 @@ public struct PluginGuideLayout: Equatable, Sendable {
         contentHeight = y + M.bottom
     }
 }
+
+/// A plugin's configuration step: a line saying where it stands (why the
+/// last answer failed, or that it is connecting), then the plugin's Gen UI
+/// screen at its planned height, in one column.
+public struct PluginConfigurationLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let margin: CGFloat = 16
+        public static let top: CGFloat = 16
+        public static let gap: CGFloat = 12
+        public static let bottom: CGFloat = 32
+    }
+
+    /// Nil without a notice.
+    public var notice: CGRect?
+    public var screen: CGRect
+    public var contentHeight: CGFloat
+
+    /// The width a screen is planned at, inside `width`'s margins.
+    public static func screenWidth(_ width: CGFloat) -> CGFloat { max(0, width - Metrics.margin * 2) }
+
+    public init(width: CGFloat, notice: Measurable?, screenHeight: CGFloat) {
+        typealias M = Metrics
+        let inner = Self.screenWidth(width)
+        var y = M.top
+        if let notice {
+            let frame = CGRect(x: M.margin, y: y, width: inner, height: notice.height(fitting: inner))
+            self.notice = frame
+            y = frame.maxY + M.gap
+        } else {
+            self.notice = nil
+        }
+        screen = CGRect(x: M.margin, y: y, width: inner, height: max(0, screenHeight))
+        contentHeight = screen.maxY + M.bottom
+    }
+}

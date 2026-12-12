@@ -145,7 +145,15 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
     /// `methodUnavailable`: signed in a way this server no longer offers.
     /// `installing`: the server is still setting it up; `failed`: that
     /// didn't work, and it can be set up again.
-    public enum Status: Equatable, Sendable { case active, installing, failed, notConfigured, methodUnavailable }
+    /// `configurationNeeded`: signed in, and its plugin asks one more step
+    /// of a person on its configuration screen (`PluginConfiguration`),
+    /// such as which GitHub account to connect; `submitting`: an answer to
+    /// it runs; `configurationFailed`: that answer failed, and the screen
+    /// takes another. Only `active` offers tools.
+    public enum Status: Equatable, Sendable {
+        case active, installing, failed, notConfigured, methodUnavailable
+        case configurationNeeded, submitting, configurationFailed
+    }
 
     public var id: String
     public var pluginId: String
@@ -182,6 +190,9 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
         case "active": .active
         case "installing": .installing
         case "failed": .failed
+        case "configuration_needed": .configurationNeeded
+        case "submitting": .submitting
+        case "configuration_failed": .configurationFailed
         default: reason == "method_unavailable" ? .methodUnavailable : .notConfigured
         }
         authMethod = (try? c.decodeIfPresent(String.self, forKey: .authMethod)).flatMap { $0.isEmpty ? nil : $0 }
@@ -192,6 +203,15 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
 
     /// Signed in with a method, and serving: it has a way out (Sign Out).
     public var isSignedIn: Bool { status == .active && authMethod != nil }
+
+    /// Waiting on its configuration screen: a step from a person, an
+    /// answer running, or one that failed.
+    public var isConfiguring: Bool {
+        switch status {
+        case .configurationNeeded, .submitting, .configurationFailed: true
+        default: false
+        }
+    }
 
     /// How it is named to people: the plugin's name, with its label when it has one.
     public var title: String {
@@ -253,6 +273,8 @@ public struct PluginCatalog: Equatable, Sendable {
     public enum Setup: Equatable, Sendable {
         case ready
         case signIn([PluginAuthMethod])
+        /// Signed in, with a step left on its configuration screen.
+        case configure
         /// Its plugin is gone from the server, or offers no way in.
         case unavailable
     }
@@ -260,6 +282,7 @@ public struct PluginCatalog: Equatable, Sendable {
     public func setup(_ installation: PluginInstallation) -> Setup {
         guard installation.available, let plugin = plugin(installation.pluginId) else { return .unavailable }
         if installation.status == .active || installation.status == .installing { return .ready }
+        if installation.isConfiguring { return .configure }
         return plugin.authMethods.isEmpty ? .unavailable : .signIn(plugin.authMethods)
     }
 

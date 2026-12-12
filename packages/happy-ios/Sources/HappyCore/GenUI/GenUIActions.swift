@@ -187,6 +187,9 @@ public struct GenUIHost: Equatable, Sendable {
     public var plugins: Bool
     /// Health's `capabilities.artifactActionResults`.
     public var actionResults: Bool
+    /// A plugin's configuration screen taking an answer: there alone a
+    /// `tool` action runs, sent as the answer (`PluginConfiguration`).
+    public var configuration = false
 
     /// Health's `secretActions` for this card: `artifactSecretActions` for an
     /// artifact version, `inlineSecretActions` for an inline card a tool call
@@ -208,6 +211,15 @@ public struct GenUIHost: Equatable, Sendable {
     /// version's, with a live origin, on a server that keeps results.
     public var submitsPlugins: Bool { origin && plugins && actionResults }
 
+    /// A plugin's configuration screen: what it may run besides its
+    /// answers is only what needs no agent, `open` and `copy`; while an
+    /// answer runs (`answering` false) its buttons are drawn disabled.
+    public static func configuration(answering: Bool) -> GenUIHost {
+        var host = GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: false)
+        host.configuration = answering
+        return host
+    }
+
     public func enables(_ action: GenUIAction) -> Bool {
         switch action {
         case .message: origin
@@ -219,7 +231,8 @@ public struct GenUIHost: Equatable, Sendable {
         case .billing: true
         case .secret: origin && server == .happyAgent && secretActions
         case .clusterSecret: origin && server == .cluster && secretActions
-        case .tool, .unsupported: false
+        case .tool: configuration
+        case .unsupported: false
         }
     }
 }

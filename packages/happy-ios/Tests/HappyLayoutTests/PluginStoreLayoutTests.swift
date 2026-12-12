@@ -220,4 +220,21 @@ final class PluginStoreLayoutTests: XCTestCase {
         XCTAssertEqual(guide.frames, [rect(20, 16, 180, 34), rect(20, 66, 353, 22), rect(20, 104, 353, 188)])
         XCTAssertEqual(guide.contentHeight, 324)
     }
+
+    func testAConfigurationStepPutsItsNoticeAboveTheScreen() {
+        let connecting = PluginConfigurationLayout(width: 393, notice: text("Connecting…", lineHeight: 20), screenHeight: 240)
+        XCTAssertEqual(PluginConfigurationLayout.screenWidth(393), 361)
+        XCTAssertEqual(connecting.notice, rect(16, 16, 361, 20))
+        XCTAssertEqual(connecting.screen, rect(16, 48, 361, 240))
+        XCTAssertEqual(connecting.contentHeight, 320)
+
+        let failed = PluginConfigurationLayout(width: 393, notice: text(String(repeating: "x", count: 60), lineHeight: 20), screenHeight: 240)
+        XCTAssertEqual(failed.notice, rect(16, 16, 361, 40), "a long reason wraps in the column")
+        XCTAssertEqual(failed.screen, rect(16, 68, 361, 240))
+
+        let quiet = PluginConfigurationLayout(width: 393, notice: nil, screenHeight: 240)
+        XCTAssertNil(quiet.notice)
+        XCTAssertEqual(quiet.screen, rect(16, 16, 361, 240))
+        XCTAssertEqual(quiet.contentHeight, 288)
+    }
 }

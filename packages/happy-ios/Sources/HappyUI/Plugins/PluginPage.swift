@@ -165,6 +165,8 @@ final class PluginViewController: UIViewController {
         let scale = traitCollection.displayScale
         let busy = !self.busy.isEmpty
         let action = catalog.action(plugin, busy: busy)
+        // Signed in, with a step left on its configuration screen.
+        let configuring = catalog.installation(for: plugin).flatMap { $0.isConfiguring ? $0.status : nil }
         var shown: [Section] = [.header]
 
         header.icon.show(art.image(plugin.image, points: PluginHeaderLayout.Metrics.icon, scale: scale), radius: PluginHeaderLayout.Metrics.iconRadius)
@@ -178,12 +180,20 @@ final class PluginViewController: UIViewController {
             header.note.text = Text.membersCantSetUp
         } else {
             header.button.show(action)
-            header.note.text = Text.note(plugin, action: action)
+            header.note.text = switch configuring {
+            case .submitting?: Text.connectingNote
+            case .some: Text.configuringNote
+            case nil: Text.note(plugin, action: action)
+            }
         }
         header.more.menu = moreMenu(plugin, catalog: catalog)
 
         if catalog.needsSetup(plugin), plugin.kind == .integration {
-            banner.show(lead: Text.oneStepLeftLead, rest: plugin.authMethods.isEmpty ? Text.noLongerOffered : Text.connectToTurnOn(plugin.name))
+            if let configuring {
+                banner.show(lead: configuring == .configurationFailed ? Text.configurationFailedLead : Text.oneStepLeftLead, rest: Text.finishToTurnOn(plugin.name))
+            } else {
+                banner.show(lead: Text.oneStepLeftLead, rest: plugin.authMethods.isEmpty ? Text.noLongerOffered : Text.connectToTurnOn(plugin.name))
+            }
             shown.append(.banner)
         }
         facts.show(catalog.facts(plugin))
