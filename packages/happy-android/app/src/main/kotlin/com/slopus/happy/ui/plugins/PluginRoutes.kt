@@ -66,6 +66,9 @@ import com.slopus.happy.plugins.StoreAsset
 /** One installation of a plugin: its setup, sign-ins and removal. */
 @Serializable data class PluginInstallationRoute(val connectionId: String, val installationId: String)
 
+/** An installation's configuration step, Finish setup ([PluginConfigurationScreen]). */
+@Serializable data class PluginConfigurationRoute(val connectionId: String, val installationId: String)
+
 /** Setting an installation up: how it signs in, connecting, and which tool groups agents may use. */
 @Serializable data class PluginSetupRoute(val connectionId: String, val pluginKey: String, val installationId: String)
 
@@ -92,11 +95,15 @@ fun NavGraphBuilder.pluginRoutes(nav: NavHostController, plugins: @Composable (c
     }
     page<PluginInstallationRoute> { entry ->
         val route = entry.toRoute<PluginInstallationRoute>()
-        InstallationPage(plugins(route.connectionId), nav, route.installationId)
+        InstallationPage(plugins(route.connectionId), nav, route.connectionId, route.installationId)
+    }
+    page<PluginConfigurationRoute> { entry ->
+        val route = entry.toRoute<PluginConfigurationRoute>()
+        ConfigurationPage(plugins(route.connectionId), nav, route.installationId)
     }
     page<PluginSetupRoute> { entry ->
         val route = entry.toRoute<PluginSetupRoute>()
-        SetupPage(plugins(route.connectionId), nav, route.pluginKey, route.installationId)
+        SetupPage(plugins(route.connectionId), nav, route.connectionId, route.pluginKey, route.installationId)
     }
 }
 
@@ -246,7 +253,7 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
 }
 
 @Composable
-private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: String, installationId: String) {
+private fun SetupPage(plugins: PagePlugins, nav: NavHostController, connectionId: String, pluginKey: String, installationId: String) {
     val source = plugins.source ?: return
     RefreshOnResume(source)
     val state by source.state.collectAsStateWithLifecycle()
@@ -297,8 +304,7 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             onLink = { openCustomTab(context, it, dark) },
             onPlay = { asset -> scope.launch { plugins.pictures?.let { playVideo(context, it, asset) } } },
             onClose = { nav.popBackStack() },
-            onSubmitConfiguration = { key -> scope.launch { submitConfiguration(source, acts, installationId, key) } },
-            onCancelConfiguration = { scope.launch { cancelConfiguration(source, acts, installationId) } },
+            onFinishSetup = { nav.navigate(PluginConfigurationRoute(connectionId, installationId)) },
         )
     }
 }
@@ -324,7 +330,7 @@ private suspend fun playVideo(context: android.content.Context, pictures: AgentP
 }
 
 @Composable
-private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, installationId: String) {
+private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, connectionId: String, installationId: String) {
     val source = plugins.source ?: return
     RefreshOnResume(source)
     val state by source.state.collectAsStateWithLifecycle()
@@ -371,10 +377,30 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
                 scope.launch { if (acts.run(PluginActionTags.REMOVE) { source.write { remove(installationId) } }) nav.popBackStack() }
             },
             onBack = { nav.popBackStack() },
-            onSubmitConfiguration = { key -> scope.launch { submitConfiguration(source, acts, installationId, key) } },
-            onCancelConfiguration = { scope.launch { cancelConfiguration(source, acts, installationId) } },
+            onFinishSetup = { nav.navigate(PluginConfigurationRoute(connectionId, installationId)) },
         )
     }
+}
+
+/** Finish setup; it closes once the installation leaves its configuration step (answered, cancelled or removed). */
+@Composable
+private fun ConfigurationPage(plugins: PagePlugins, nav: NavHostController, installationId: String) {
+    val source = plugins.source ?: return
+    RefreshOnResume(source)
+    val state by source.state.collectAsStateWithLifecycle()
+    val acts = remember { PluginActs() }
+    val scope = rememberCoroutineScope()
+    val loaded = state as? PluginsState.Loaded
+    val waiting = loaded?.snapshot?.installations?.firstOrNull { it.id == installationId }?.status?.configuring
+    LaunchedEffect(loaded != null, waiting) { if (loaded != null && waiting != true) nav.popBackStack() }
+    PluginConfigurationScreen(
+        state = state,
+        installationId = installationId,
+        acts = acts,
+        onSubmit = { key -> scope.launch { submitConfiguration(source, acts, installationId, key) } },
+        onCancel = { scope.launch { cancelConfiguration(source, acts, installationId) } },
+        onBack = { nav.popBackStack() },
+    )
 }
 
 /** One press on an installation's configuration screen; its outcome comes as `plugins.changed`. */

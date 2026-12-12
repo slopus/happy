@@ -102,7 +102,6 @@
         <item quantity="other">%1$d 组</item>
     </plurals>
     <string name="plugins_discover_empty">您已安装所有插件。</string>
-    <string name="plugins_status_configuration_needed">请完成设置</string>
     <string name="plugins_status_submitting">正在连接…</string>
     <string name="plugins_status_configuration_failed">设置失败</string>
     <string name="plugins_step_finish">完成设置</string>

@@ -336,55 +336,47 @@ class PluginsTest {
         assertEquals(PluginInstall.State.NeedsSetup, snapshot.installOf(snapshot.plugin("github")!!).state)
     }
 
-    /** GitHub Custom App's pick screen as happy-cluster compiles it (hc-genui), for three accounts. */
-    private val pickScreen = """{"genuiRender":1,"compiler":"1.0.0","fallback":"Pick the GitHub organization or account to connect.","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["card.header","text","account-41","account-42","account-43"]},"card.header":{"type":"box","props":{"role":"header","direction":"row","gap":"inline","align":"start","justify":"between"},"children":["card.title"]},"card.title":{"type":"text","props":{"spans":[{"text":"Choose what to connect"}],"role":"title"}},"text":{"type":"text","props":{"spans":[{"text":"Pick the GitHub organization or account this installation connects. Install the plugin again to connect another."}],"role":"body"}},"account-41":{"type":"button","props":{"label":"acme","action":{"type":"tool","name":"pick","input":{"githubInstallationId":41}},"icon":"users","variant":"secondary"}},"account-42":{"type":"button","props":{"label":"globex","action":{"type":"tool","name":"pick","input":{"githubInstallationId":42}},"icon":"users","variant":"secondary"}},"account-43":{"type":"button","props":{"label":"octocat","action":{"type":"tool","name":"pick","input":{"githubInstallationId":43}},"icon":"user","variant":"secondary"}}}}"""
+    /** GitHub Custom App's pick screen as happy-cluster compiles it (hc-genui): a stack of one tappable row per account. */
+    private val pickScreen = """{"genuiRender":1,"compiler":"1.0.0","fallback":"Pick the GitHub organization or account to connect.","root":"stack","elements":{"stack":{"type":"box","props":{"gap":"blocks"},"children":["text","text-2","account-41","account-42","account-43"]},"text":{"type":"text","props":{"spans":[{"text":"Choose what to connect"}],"role":"heading"}},"text-2":{"type":"text","props":{"spans":[{"text":"Pick the GitHub organization or account this installation connects. Install the plugin again to connect another."}],"role":"body"}},"account-41":{"type":"press","props":{"role":"item","action":{"type":"tool","name":"connect_account","input":{"githubInstallationId":41}}},"children":["account-41.1"]},"account-41.1":{"type":"box","props":{"role":"item","direction":"row","gap":"inline","align":"center","leading":"icon"},"children":["account-41.2","account-41.3","account-41.5"]},"account-41.2":{"type":"icon","props":{"name":"users","role":"leading"}},"account-41.3":{"type":"box","props":{"grow":true},"children":["account-41.4"]},"account-41.4":{"type":"text","props":{"role":"item","overflow":"truncate","spans":[{"text":"acme"}]}},"account-41.5":{"type":"icon","props":{"name":"chevron-right","role":"inline","tone":"muted"}},"account-42":{"type":"press","props":{"role":"item","action":{"type":"tool","name":"connect_account","input":{"githubInstallationId":42}}},"children":["account-42.1"]},"account-42.1":{"type":"box","props":{"role":"item","direction":"row","gap":"inline","align":"center","leading":"icon"},"children":["account-42.2","account-42.3","account-42.5"]},"account-42.2":{"type":"icon","props":{"name":"users","role":"leading"}},"account-42.3":{"type":"box","props":{"grow":true},"children":["account-42.4"]},"account-42.4":{"type":"text","props":{"role":"item","overflow":"truncate","spans":[{"text":"globex"}]}},"account-42.5":{"type":"icon","props":{"name":"chevron-right","role":"inline","tone":"muted"}},"account-43":{"type":"press","props":{"role":"item","action":{"type":"tool","name":"connect_account","input":{"githubInstallationId":43}}},"children":["account-43.1"]},"account-43.1":{"type":"box","props":{"role":"item","direction":"row","gap":"inline","align":"center","leading":"icon"},"children":["account-43.2","account-43.3","account-43.5"]},"account-43.2":{"type":"icon","props":{"name":"user","role":"leading"}},"account-43.3":{"type":"box","props":{"grow":true},"children":["account-43.4"]},"account-43.4":{"type":"text","props":{"role":"item","overflow":"truncate","spans":[{"text":"octocat"}]}},"account-43.5":{"type":"icon","props":{"name":"chevron-right","role":"inline","tone":"muted"}}}}"""
 
     private fun configuring(status: String) =
         """{"id":"i4","plugin":"githubcustom","pluginName":"GitHub Custom App","ordinal":1,"label":null,"status":"$status","reason":null,"authMethod":"install","toolPrefix":"plugin_githubcustom_","image":null,"available":true}"""
 
-    /** happy-cluster's plugin configuration contract: the three new statuses, and `configuration` read with the installation. */
+    /** happy-cluster's plugin configuration contract: the three new statuses, each configuring installation's `configuration` in the list. */
     @Test
-    fun anInstallationWaitingOnItsScreenReadsItWithTheList() = runBlocking {
-        val listed = """{"installations":[${configuring("configuration_needed")},${configuring("submitting").replace("i4", "i5")},${configuring("configuration_failed").replace("i4", "i6")},${configuring("active").replace("i4", "i7")}]}"""
-        val server = Server(
-            mapOf(
-                "GET /v0/plugins" to listOf(200 to catalog),
-                "GET /v0/plugins/installations" to listOf(200 to listed),
-                "GET /v0/plugins/installations/i4" to listOf(200 to """{"installation":${configuring("configuration_needed")},"configuration":{"screen":$pickScreen,"error":"Pick another account.","submission":{"id":"s0","element":"account-42","userId":"u1","startedAt":1797000000000}},"connections":[],"toolClasses":{},"canManage":true}"""),
-                "GET /v0/plugins/installations/i5" to listOf(200 to """{"installation":${configuring("submitting")},"configuration":{"screen":$pickScreen,"error":null,"submission":{"id":"s1","element":"account-41","userId":"u1","startedAt":1797000000000}}}"""),
-                "GET /v0/plugins/installations/i6" to listOf(503 to """{"error":"Busy","code":"unavailable"}"""),
-            ),
-        )
-        val source = PluginsSource(backend(server), MutableSharedFlow(), this)
-        source.refresh()
-        while (source.state.value == PluginsState.Loading) kotlinx.coroutines.yield()
-        val snapshot = (source.state.value as PluginsState.Loaded).snapshot
+    fun anInstallationWaitingOnItsScreenReadsItFromTheList() = runBlocking {
+        fun listedWith(status: String, id: String, configuration: String) = configuring(status).replace("i4", id).removeSuffix("}") + ""","configuration":$configuration}"""
+        val listed = """{"installations":[
+            ${listedWith("configuration_needed", "i4", """{"screen":$pickScreen,"error":"Pick another account.","submission":{"id":"s0","element":"account-42","userId":"u1","startedAt":1797000000000}}""")},
+            ${listedWith("submitting", "i5", """{"screen":$pickScreen,"error":null,"submission":{"id":"s1","element":"account-41","userId":"u1","startedAt":1797000000000}}""")},
+            ${listedWith("configuration_failed", "i6", """{"screen":$pickScreen,"error":"GitHub couldn't be reached.","submission":null}""")},
+            ${listedWith("active", "i7", "null")}]}"""
+        val server = Server(mapOf("GET /v0/plugins" to listOf(200 to catalog), "GET /v0/plugins/installations" to listOf(200 to listed)))
+        val snapshot = backend(server).read()!!
         assertEquals(
             listOf(InstallationStatus.ConfigurationNeeded, InstallationStatus.Submitting, InstallationStatus.ConfigurationFailed, InstallationStatus.Active),
             snapshot.installations.map { it.status },
         )
         assertEquals(listOf(true, true, true, false), snapshot.installations.map { it.status.configuring })
-        // Only installations waiting on their screen are read again; one that can't be read has none yet.
-        assertEquals(setOf("i4", "i5"), snapshot.configurations.keys)
-        assertFalse(server.asked.contains("GET /v0/plugins/installations/i7"))
+        // Read from the list alone: no installation is fetched on its own.
+        assertEquals(listOf("GET /v0/plugins", "GET /v0/plugins/installations"), server.asked)
+        assertEquals(setOf("i4", "i5", "i6"), snapshot.configurations.keys)
         val needed = snapshot.configurations.getValue("i4")
         assertEquals("Pick another account.", needed.error)
         assertEquals(ConfigurationSubmission("s0", "account-42", "u1", 1797000000000), needed.submission)
         val screen = needed.screen!!
         assertTrue(screen.drawable)
-        val globex = screen.elements["account-42"] as com.slopus.happy.genui.Element.Button
-        assertEquals("globex", globex.label)
-        assertEquals(com.slopus.happy.genui.IconName.Users, globex.icon)
+        // The server's pick: one tappable row per account, whose `tool` action the screen submits by key.
+        val globex = screen.elements["account-42"] as com.slopus.happy.genui.Element.Press
         assertTrue(globex.action is com.slopus.happy.genui.Action.Tool)
-        assertEquals(com.slopus.happy.genui.IconName.User, (screen.elements["account-43"] as com.slopus.happy.genui.Element.Button).icon)
+        assertEquals("globex", ((screen.elements.values.filterIsInstance<com.slopus.happy.genui.Element.Text>().map { it.spans.joinToString("") { s -> s.text } }).first { it == "globex" }))
         assertNull(snapshot.configurations.getValue("i5").error)
-        coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.cancel() }
+        assertEquals("GitHub couldn't be reached.", snapshot.configurations.getValue("i6").error)
     }
 
     @Test
-    fun anInstallationWithNoConfigurationHasNone() = runBlocking {
-        val server = Server(mapOf("GET /v0/plugins/installations/i7" to listOf(200 to """{"installation":${configuring("active")},"configuration":null,"connections":[]}""")))
-        assertNull(backend(server).configuration("i7"))
+    fun anEmptyConfigurationHasNoScreen() {
+        assertNull(ClusterPlugins.configuration(kotlinx.serialization.json.Json.parseToJsonElement("null")))
         assertNull(ClusterPlugins.configuration(kotlinx.serialization.json.Json.parseToJsonElement("""{"screen":null,"error":null,"submission":null}"""))!!.screen)
     }
 

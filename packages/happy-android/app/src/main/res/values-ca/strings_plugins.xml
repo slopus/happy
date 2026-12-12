@@ -106,7 +106,6 @@
         <item quantity="other">en %1$d grups</item>
     </plurals>
     <string name="plugins_discover_empty">Ja has instal·lat tots els connectors.</string>
-    <string name="plugins_status_configuration_needed">Acaba la configuració</string>
     <string name="plugins_status_submitting">Connectant…</string>
     <string name="plugins_status_configuration_failed">La configuració ha fallat</string>
     <string name="plugins_step_finish">Acabar la configuració</string>

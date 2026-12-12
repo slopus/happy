@@ -108,7 +108,6 @@
         <item quantity="other">в %1$d группы</item>
     </plurals>
     <string name="plugins_discover_empty">Вы установили все плагины.</string>
-    <string name="plugins_status_configuration_needed">Завершите настройку</string>
     <string name="plugins_status_submitting">Подключение…</string>
     <string name="plugins_status_configuration_failed">Настройка не удалась</string>
     <string name="plugins_step_finish">Завершение настройки</string>

@@ -133,55 +133,72 @@ class StoreShots {
     }
 
     /** GitHub waiting on its account pick ([StoreFixtures.GITHUB_PICK_SCREEN]) in [status], with the server's [error]. */
-    private fun picking(status: InstallationStatus, error: String? = null): PluginsState {
+    private fun picking(status: InstallationStatus, error: String? = null, screen: String = StoreFixtures.GITHUB_PICK_SCREEN): PluginsState {
         val snapshot = StoreFixtures.snapshot()
         return PluginsState.Loaded(
             snapshot.copy(
                 installations = snapshot.installations.map { if (it.id == "i-github") it.copy(status = status, authMethod = "install") else it },
-                configurations = mapOf("i-github" to PluginConfiguration(GenUiMessage.document(Json.parseToJsonElement(StoreFixtures.GITHUB_PICK_SCREEN)), error, null)),
+                configurations = mapOf("i-github" to PluginConfiguration(GenUiMessage.document(Json.parseToJsonElement(screen)), error, null)),
             ),
         )
     }
 
     @Composable
-    private fun Picking(state: PluginsState) = PluginInstallationScreen(state, "i-github", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {})
+    private fun Finish(state: PluginsState) = PluginConfigurationScreen(state, "i-github", PluginActs(), {}, {}, {})
+
+    @Test fun githubPickInstallation() {
+        show { PluginInstallationScreen(picking(InstallationStatus.ConfigurationNeeded), "i-github", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}) }
+        save("7-github-installation-finish-setup")
+    }
 
     @Test fun githubPick() {
-        show { Picking(picking(InstallationStatus.ConfigurationNeeded)) }
-        save("7-github-pick")
+        show { Finish(picking(InstallationStatus.ConfigurationNeeded)) }
+        save("8-github-pick")
     }
 
     @Test fun githubPickDark() {
-        show(dark = true) { Picking(picking(InstallationStatus.ConfigurationNeeded)) }
-        save("7-github-pick-dark")
+        show(dark = true) { Finish(picking(InstallationStatus.ConfigurationNeeded)) }
+        save("8-github-pick-dark")
     }
 
     @Test fun githubPickSubmitting() {
-        show { Picking(picking(InstallationStatus.Submitting)) }
-        save("8-github-pick-submitting")
+        show { Finish(picking(InstallationStatus.Submitting)) }
+        save("9-github-pick-submitting")
     }
 
     @Test fun githubPickRefused() {
-        show { Picking(picking(InstallationStatus.ConfigurationNeeded, "GitHub says Happy's app is no longer installed on globex. Install it there again, or pick another.")) }
-        save("9-github-pick-refused")
+        show { Finish(picking(InstallationStatus.ConfigurationNeeded, "GitHub says Happy's app is no longer installed on globex. Install it there again, or pick another.")) }
+        save("10-github-pick-refused")
     }
 
     @Test fun githubPickFailed() {
-        show { Picking(picking(InstallationStatus.ConfigurationFailed, "GitHub couldn't be reached. Try again.")) }
-        save("10-github-pick-failed")
+        show { Finish(picking(InstallationStatus.ConfigurationFailed, "GitHub couldn't be reached. Try again.")) }
+        save("11-github-pick-failed")
     }
 
-    @Test @Config(qualifiers = TALL) fun githubSetupPick() {
+    @Test fun githubPickCardBare() {
+        show { Finish(picking(InstallationStatus.ConfigurationNeeded, screen = StoreFixtures.GITHUB_PICK_CARD_SCREEN)) }
+        save("12-github-pick-card-bare")
+    }
+
+    @Test @Config(qualifiers = SMALL) fun githubPickSmall() {
+        show { Finish(picking(InstallationStatus.ConfigurationNeeded, "GitHub says Happy's app is no longer installed on globex. Install it there again, or pick another.")) }
+        save("14-github-pick-small-phone")
+    }
+
+    @Test @Config(qualifiers = SMALL) fun githubPickSubmittingSmall() {
+        show { Finish(picking(InstallationStatus.Submitting)) }
+        save("15-github-pick-submitting-small-phone")
+    }
+
+    @Test fun githubSetupPick() {
         show { PluginSetupScreen(picking(InstallationStatus.ConfigurationNeeded), "github", "i-github", groups, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {}) }
-        save("11-github-setup-pick-whole")
-    }
-
-    @Test fun githubListedPicking() {
-        show { PluginScreen(picking(InstallationStatus.ConfigurationNeeded), "github", {}, {}) }
-        save("12-github-page-picking")
+        save("13-github-setup-finish-setup")
     }
 
     private companion object {
         const val TALL = "w411dp-h2400dp-xhdpi"
+        /** A small phone: 320 wide, as the smallest Android phones in use. */
+        const val SMALL = "w320dp-h640dp-xhdpi"
     }
 }

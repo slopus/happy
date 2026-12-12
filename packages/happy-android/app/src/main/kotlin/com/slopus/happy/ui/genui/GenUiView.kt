@@ -291,7 +291,7 @@ object GenUiTags {
 }
 
 /** One document being drawn: its elements, the host, and what was done to it. */
-internal class GenUiScope(val document: RenderDocument, val host: GenUiHost, val state: GenUiState) {
+internal class GenUiScope(val document: RenderDocument, val host: GenUiHost, val state: GenUiState, val bare: Boolean = false) {
     val chosen: SnapshotStateMap<String, String> get() = state.chosen
 }
 
@@ -319,6 +319,10 @@ internal val LocalRailReach = staticCompositionLocalOf { 0.dp }
  * `fallback` as text. [framed] draws the whole document in one card frame
  * (a divider hairline, the card radius, the card padding on every side),
  * unless its root is a card already, which keeps its own frame alone.
+ * [bare] draws a root card without its frame (no hairline, radius or
+ * padding), its content straight on the page, as desktop's `bare` does
+ * where the document is the page itself, such as a plugin's configuration
+ * screen; it wins over [framed].
  */
 @Composable
 fun GenUiView(
@@ -328,12 +332,13 @@ fun GenUiView(
     state: GenUiState = remember(document) { GenUiState() },
     inset: Dp = GenUiSpec.chatInset,
     framed: Boolean = false,
+    bare: Boolean = false,
 ) {
-    val scope = remember(document, host, state) { GenUiScope(document, host, state) }
+    val scope = remember(document, host, state, bare) { GenUiScope(document, host, state, bare) }
     val shared = if (HappyTheme.colors.dark) GenUiColors.Dark else GenUiColors.Light
     val root = document.root
     val drawn = document.drawable && root != null
-    val frame = framed && !(drawn && (document.elements[root] as? Element.Box)?.role == BoxRole.Card)
+    val frame = framed && !bare && !(drawn && (document.elements[root] as? Element.Box)?.role == BoxRole.Card)
     CompositionLocalProvider(LocalGenUi provides scope, LocalBleed provides inset, LocalGenUiColors provides shared) {
         Box(modifier.fillMaxWidth().padding(horizontal = inset).testTag(GenUiTags.VIEW)) {
             if (frame) {
@@ -396,7 +401,11 @@ private fun BoxView(key: String, box: Element.Box, modifier: Modifier, first: Bo
     var surface = LocalSurface.current
     var bleed = LocalBleed.current
     when (box.role) {
-        BoxRole.Card -> {
+        // Bare, the root card keeps its card's text and spacing, without the frame.
+        BoxRole.Card -> if (scope.bare && key == scope.document.root) {
+            m = m.fillMaxWidth()
+            surface = Surface.Card
+        } else {
             val shape = RoundedCornerShape(GenUiSpec.cardRadius)
             m = m.fillMaxWidth().clip(shape).border(hairline(), colors.divider, shape).padding(GenUiSpec.cardPadding)
             surface = Surface.Card

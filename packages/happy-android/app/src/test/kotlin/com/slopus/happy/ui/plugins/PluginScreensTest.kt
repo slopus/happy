@@ -315,30 +315,42 @@ class PluginScreensTest {
         assertEquals(0, rule.onAllNodesWithText("SIGNED IN").fetchSemanticsNodes().size)
     }
 
-    private fun picking(status: InstallationStatus, error: String? = null) = managed(status).copy(
+    private fun picking(status: InstallationStatus, error: String? = null, screen: String = StoreFixtures.GITHUB_PICK_SCREEN) = managed(status).copy(
         configurations = mapOf(
             "i1" to com.slopus.happy.plugins.PluginConfiguration(
-                com.slopus.happy.genui.GenUiMessage.document(kotlinx.serialization.json.Json.parseToJsonElement(StoreFixtures.GITHUB_PICK_SCREEN)),
+                com.slopus.happy.genui.GenUiMessage.document(kotlinx.serialization.json.Json.parseToJsonElement(screen)),
                 error,
                 null,
             ),
         ),
     )
 
-    /** GitHub Custom App's step after signing in: its screen stands in for Set up, and a `tool` button submits its key, never runs a tool. */
+    /** Waiting on its configuration screen, the page holds one Finish setup row in Set up's place; the screen opens on its own. */
     @Test
-    fun anInstallationWaitingOnItsPickSubmitsTheAccountPressed() {
-        val submitted = mutableListOf<String>()
-        var cancelled = 0
+    fun anInstallationWaitingOnItsPickOffersFinishSetup() {
+        var opened = 0
         rule.setHappyContent {
             PluginInstallationScreen(
                 PluginsState.Loaded(picking(InstallationStatus.ConfigurationNeeded)), "i1", emptyList(), PluginActs(), signingIn = false,
                 onConnect = { _, _ -> }, onConfigure = { _, _, _ -> }, onDisconnect = { _, _ -> }, onRemove = {}, onBack = {},
-                onSubmitConfiguration = { submitted += it }, onCancelConfiguration = { cancelled++ },
+                onFinishSetup = { opened++ },
             )
         }
-        rule.onNodeWithText("Choose what to connect").assertExists()
         rule.onAllNodesWithText("Continue with GitHub App").assertCountEquals(0)
+        rule.onAllNodesWithText("Choose what to connect").assertCountEquals(0)
+        rule.node(PluginConfigurationTags.OPEN).performClick()
+        assertEquals(1, opened)
+    }
+
+    /** A `tool` row submits its key, never runs a tool; Cancel ends the step. */
+    @Test
+    fun finishSetupSubmitsTheAccountPressed() {
+        val submitted = mutableListOf<String>()
+        var cancelled = 0
+        rule.setHappyContent {
+            PluginConfigurationScreen(PluginsState.Loaded(picking(InstallationStatus.ConfigurationNeeded)), "i1", PluginActs(), { submitted += it }, { cancelled++ }, {})
+        }
+        rule.onNodeWithText("Choose what to connect").assertExists()
         rule.onAllNodesWithTag(PluginConfigurationTags.ERROR, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(PluginConfigurationTags.PROGRESS, useUnmergedTree = true).assertCountEquals(0)
         rule.onNodeWithText("globex").performScrollTo().performClick()
@@ -347,16 +359,22 @@ class PluginScreensTest {
         assertEquals(1, cancelled)
     }
 
+    /** Bare: the screen runs edge to edge on the page's keylines, and a root card loses its frame. */
+    @Test
+    fun finishSetupDrawsTheScreenBare() {
+        rule.setHappyContent {
+            PluginConfigurationScreen(PluginsState.Loaded(picking(InstallationStatus.ConfigurationNeeded, screen = StoreFixtures.GITHUB_PICK_CARD_SCREEN)), "i1", PluginActs(), {}, {}, {})
+        }
+        val title = rule.onNodeWithText("Choose what to connect", useUnmergedTree = true).bounds
+        assertDp("the title on the 16 keyline, no card padding", 16, title.left)
+    }
+
     @Test
     fun aRefusedPickSaysWhyAboveTheScreen() {
         rule.setHappyContent {
-            PluginInstallationScreen(
-                PluginsState.Loaded(picking(InstallationStatus.ConfigurationFailed, "GitHub couldn't be reached.")), "i1", emptyList(), PluginActs(), false,
-                { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {},
-            )
+            PluginConfigurationScreen(PluginsState.Loaded(picking(InstallationStatus.ConfigurationFailed, "GitHub couldn't be reached.")), "i1", PluginActs(), {}, {}, {})
         }
         rule.node(PluginConfigurationTags.ERROR).assertTextEquals("GitHub couldn't be reached.")
-        rule.onNodeWithText("Setup failed").assertExists()
         val error = rule.node(PluginConfigurationTags.ERROR).bounds
         val title = rule.onNodeWithText("Choose what to connect", useUnmergedTree = true).bounds
         assertTrue("the error sits above the screen", error.bottom <= title.top)
@@ -366,34 +384,30 @@ class PluginScreensTest {
     fun whileAnAnswerRunsNothingCanBePressed() {
         val submitted = mutableListOf<String>()
         rule.setHappyContent {
-            PluginInstallationScreen(
-                PluginsState.Loaded(picking(InstallationStatus.Submitting, "An earlier refusal.")), "i1", emptyList(), PluginActs(), signingIn = false,
-                onConnect = { _, _ -> }, onConfigure = { _, _, _ -> }, onDisconnect = { _, _ -> }, onRemove = {}, onBack = {},
-                onSubmitConfiguration = { submitted += it },
-            )
+            PluginConfigurationScreen(PluginsState.Loaded(picking(InstallationStatus.Submitting, "An earlier refusal.")), "i1", PluginActs(), { submitted += it }, {}, {})
         }
         rule.node(PluginConfigurationTags.PROGRESS).assertExists()
         // The last refusal no longer applies while a new answer runs.
         rule.onAllNodesWithTag(PluginConfigurationTags.ERROR, useUnmergedTree = true).assertCountEquals(0)
-        rule.onNodeWithText("globex").assertIsNotEnabled()
+        rule.onNodeWithText("globex").performScrollTo().performClick()
         rule.node(PluginConfigurationTags.CANCEL).assertIsNotEnabled()
         assertEquals(emptyList<String>(), submitted)
     }
 
     @Test
-    fun setupWaitingOnItsPickShowsTheScreenInsteadOfTheMethods() {
-        val submitted = mutableListOf<String>()
+    fun setupWaitingOnItsPickOffersFinishSetupInsteadOfTheMethods() {
+        var opened = 0
         rule.setHappyContent {
             PluginSetupScreen(
                 PluginsState.Loaded(picking(InstallationStatus.ConfigurationNeeded)), "github", "i1", null, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {},
-                onSubmitConfiguration = { submitted += it },
+                onFinishSetup = { opened++ },
             )
         }
         rule.onAllNodesWithTag(PluginSetupTags.method("install"), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(PluginSetupTags.connect("install"), useUnmergedTree = true).assertCountEquals(0)
         rule.onNodeWithText("1 · FINISH SETUP").assertExists()
-        rule.onNodeWithText("octocat").performScrollTo().performClick()
-        assertEquals(listOf("account-43"), submitted)
+        rule.node(PluginConfigurationTags.OPEN).performClick()
+        assertEquals(1, opened)
     }
 
     @Test

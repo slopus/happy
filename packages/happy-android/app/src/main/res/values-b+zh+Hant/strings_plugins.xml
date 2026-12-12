@@ -102,7 +102,6 @@
         <item quantity="other">%1$d 組</item>
     </plurals>
     <string name="plugins_discover_empty">您已安裝所有外掛程式。</string>
-    <string name="plugins_status_configuration_needed">請完成設定</string>
     <string name="plugins_status_submitting">正在連線…</string>
     <string name="plugins_status_configuration_failed">設定失敗</string>
     <string name="plugins_step_finish">完成設定</string>

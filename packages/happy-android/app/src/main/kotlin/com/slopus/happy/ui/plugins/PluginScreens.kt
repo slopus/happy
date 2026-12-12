@@ -137,7 +137,7 @@ internal fun statusWords(installation: PluginInstallation): String = when {
         InstallationStatus.MethodUnavailable -> stringResource(R.string.plugins_status_setup_again)
         InstallationStatus.Installing -> stringResource(R.string.plugins_status_installing)
         is InstallationStatus.Failed -> stringResource(R.string.plugins_status_failed)
-        InstallationStatus.ConfigurationNeeded -> stringResource(R.string.plugins_status_configuration_needed)
+        InstallationStatus.ConfigurationNeeded -> stringResource(R.string.plugins_status_needs_setup)
         InstallationStatus.Submitting -> stringResource(R.string.plugins_status_submitting)
         InstallationStatus.ConfigurationFailed -> stringResource(R.string.plugins_status_configuration_failed)
     }

@@ -145,9 +145,8 @@ fun PluginInstallationScreen(
     onDisconnect: (PluginInstallation, PluginConnection?) -> Unit,
     onRemove: (PluginInstallation) -> Unit,
     onBack: () -> Unit,
-    /** The configuration screen's element pressed ([ConfigurationPanel]). */
-    onSubmitConfiguration: (elementKey: String) -> Unit = {},
-    onCancelConfiguration: () -> Unit = {},
+    /** Opens Finish setup ([PluginConfigurationScreen]). */
+    onFinishSetup: () -> Unit = {},
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
@@ -179,15 +178,15 @@ fun PluginInstallationScreen(
             }
             val manage = snapshot.canManage && installation.available
             if (manage && installation.status.configuring) {
-                // Signed in, with one more step: it stands in for Set up until it is answered or cancelled.
-                ItemGroup(title = stringResource(R.string.plugins_step_finish)) {
-                    ConfigurationPanel(
-                        status = installation.status,
-                        configuration = snapshot.configurations[installation.id],
-                        busy = acts.pending != null,
-                        onSubmit = onSubmitConfiguration,
-                        onCancel = onCancelConfiguration,
-                        modifier = Modifier.padding(16.dp),
+                // Signed in, with one more step, on its own screen: it stands in for Set up until it is answered or cancelled.
+                ItemGroup {
+                    Item(
+                        title = stringResource(R.string.plugins_step_finish),
+                        // The row says what to do; only connecting or a failure adds how it stands.
+                        detail = if (installation.status == InstallationStatus.ConfigurationNeeded) null else statusWords(installation),
+                        detailColor = statusColor(installation),
+                        onClick = onFinishSetup,
+                        modifier = Modifier.testTag(PluginConfigurationTags.OPEN),
                     )
                 }
             } else if (manage && plugin != null && plugin.authMethods.isNotEmpty()) {

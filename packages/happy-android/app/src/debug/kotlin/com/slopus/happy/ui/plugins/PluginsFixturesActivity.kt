@@ -118,7 +118,7 @@ private class FakePlugins(private val canManage: Boolean, private val events: Mu
     override suspend fun read(): PluginsSnapshot {
         delay(350)
         // The server's `install`, from the installations as they stand now.
-        val snapshot = PluginsSnapshot(catalog.map { it.copy(install = null) }, installations.toList(), canManage)
+        val snapshot = PluginsSnapshot(catalog.map { it.copy(install = null) }, installations.toList(), canManage, configurations.toMap())
         return snapshot.copy(plugins = snapshot.plugins.map { it.copy(install = snapshot.installOf(it)) })
     }
 
@@ -151,11 +151,6 @@ private class FakePlugins(private val canManage: Boolean, private val events: Mu
         // Back from the browser, the App's sign-in asks which account to connect.
         if (methodId == "install") needsPick(installationId, null)
         return "https://github.com/apps/happy-engineering/installations/new"
-    }
-
-    override suspend fun configuration(installationId: String): PluginConfiguration? {
-        delay(150)
-        return configurations[installationId]
     }
 
     override suspend fun submitConfiguration(installationId: String, submissionId: String, elementKey: String, values: Map<String, String>) {

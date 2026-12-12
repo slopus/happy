@@ -60,12 +60,6 @@ interface PluginsBackend {
     }
 
     /**
-     * The installation's configuration screen, its error and last answer;
-     * null while it has none, or where the connection has no such step.
-     */
-    suspend fun configuration(installationId: String): PluginConfiguration? = null
-
-    /**
      * Answers the configuration screen by the element pressed ([elementKey])
      * with what was entered. [submissionId] is made once per press and sent
      * again on every retry of it, so a retry starts nothing twice. It runs
@@ -113,11 +107,18 @@ class ClusterPlugins(
         }
         val listing = catalog["plugins"].arr.orEmpty().mapNotNull { it.obj }
         val plugins = listing.mapNotNull(::plugin).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        val installations = listed?.get("installations").arr.orEmpty().mapNotNull { it.obj?.let(::installation) }
+        val listedOnes = listed?.get("installations").arr.orEmpty().mapNotNull { it.obj }
+        val installations = listedOnes.mapNotNull(::installation)
+        // Each configuring installation's configuration comes with the list.
+        val configurations = listedOnes.mapNotNull { json ->
+            val id = json["id"].str ?: return@mapNotNull null
+            configuration(json["configuration"])?.let { id to it }
+        }.toMap()
         return PluginsSnapshot(
             plugins = plugins,
             installations = installations + ownFeatures(listing, installations),
             canManage = listed?.get("canManage").bool ?: canManage(),
+            configurations = configurations,
         )
     }
 
@@ -191,12 +192,6 @@ class ClusterPlugins(
                 buildJsonObject { putJsonArray("groups") { groupIds.forEach { add(JsonPrimitive(it)) } } },
             )
         }
-    }
-
-    override suspend fun configuration(installationId: String): PluginConfiguration? = try {
-        configuration(client.decode<JsonObject>("GET", installation(installationId))["configuration"])
-    } catch (e: AgentApiException) {
-        if (e.status == 404 || e.status == 405 || e.status == 501) null else throw e
     }
 
     override suspend fun submitConfiguration(installationId: String, submissionId: String, elementKey: String, values: Map<String, String>) {

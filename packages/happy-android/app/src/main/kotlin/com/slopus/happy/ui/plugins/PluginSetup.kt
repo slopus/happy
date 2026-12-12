@@ -62,6 +62,7 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.ItemList
+import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.hairline
@@ -127,9 +128,8 @@ fun PluginSetupScreen(
     onLink: (String) -> Unit,
     onPlay: (StoreAsset) -> Unit,
     onClose: () -> Unit,
-    /** The configuration screen's element pressed ([ConfigurationPanel]). */
-    onSubmitConfiguration: (elementKey: String) -> Unit = {},
-    onCancelConfiguration: () -> Unit = {},
+    /** Opens Finish setup ([PluginConfigurationScreen]). */
+    onFinishSetup: () -> Unit = {},
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
@@ -213,12 +213,11 @@ fun PluginSetupScreen(
                 val connected = installation.status == InstallationStatus.Active && (installation.authMethod == null || installation.authMethod == method?.id)
                 if (configuring) {
                     Step(++step, stringResource(R.string.plugins_step_finish))
-                    ConfigurationPanel(
-                        status = installation.status,
-                        configuration = snapshot.configurations[installation.id],
-                        busy = acts.pending != null,
-                        onSubmit = onSubmitConfiguration,
-                        onCancel = onCancelConfiguration,
+                    Text(statusWords(installation), style = PluginSetupSpec.body, color = statusColor(installation))
+                    RoundButton(
+                        title = stringResource(R.string.plugins_step_finish),
+                        onClick = onFinishSetup,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag(PluginConfigurationTags.OPEN),
                     )
                 }
                 if (!configuring) when (method) {
