@@ -17,7 +17,9 @@ import com.slopus.happy.camera.cameraPresent
 
 /** What one scan came back with. */
 sealed interface ScanResult {
-    data class Scanned(val value: String) : ScanResult
+    data class Scanned(val value: String) : ScanResult {
+        override fun toString() = "Scanned(…)"
+    }
     data object Cancelled : ScanResult
 
     /** No camera on this device, or it failed: [reason] says which, the flows say it in words. */

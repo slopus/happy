@@ -27,12 +27,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object InstallDesktopRoute
 
 /**
- * The first screen: its toggle between Happy Cloud and Self Hosted, Start
- * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect])
- * or [InstallDesktopRoute], whose ⋮ has the other ways in; and under it
- * Scan QR code, Add's scanner ([add]), either way. Connect's is the same
- * screen ([com.slopus.happy.ui.connection.Connect]). Its ⋮ is
- * [InstallDesktop]'s.
+ * First run introduces Happy, then [InstallDesktopRoute] shows the download and scan actions.
+ * [LocalCloudConnect] stays available without a desktop. Connect keeps its existing Add shortcuts.
  */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {

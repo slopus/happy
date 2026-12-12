@@ -27,4 +27,14 @@
     <string name="start_computer_action">配对我的电脑</string>
     <string name="start_close">关闭</string>
     <string name="start_or">或</string>
+    <string name="desktop_sign_in">在电脑上登录？</string>
+    <string name="desktop_caution">仅当你本人发起此次登录时才批准。</string>
+    <string name="desktop_computer">电脑</string>
+    <string name="desktop_account">账号</string>
+    <string name="desktop_server">服务器</string>
+    <string name="desktop_choose_server">选择要在电脑上登录的服务器。</string>
+    <string name="desktop_approved">已批准登录</string>
+    <string name="desktop_approved_body">电脑将自动完成登录。</string>
+    <string name="desktop_code_gone">此代码已过期或已使用。请在电脑上获取新代码。</string>
+    <string name="desktop_denied">只有 Happy Cloud 服务器的有效成员才能批准此次登录。</string>
 </resources>

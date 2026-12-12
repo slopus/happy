@@ -64,6 +64,26 @@ class AgentConnectionsTest {
     fun tearDown() = scope.cancel()
 
     @Test
+    fun desktopApprovalUsesOnlyAnActiveCloudMembersGrantAndEndsWhenItDoes() = runBlocking {
+        val connections = accounts()
+        val http = okhttp3.OkHttpClient()
+        val account = CloudAccount(scope, HappyCloud.accounts!!, HappyCloud.api!!, ServerAuthClient(http), http)
+        val tenants = DesktopTenants(account, connections)
+        val access = tenantSession().token
+        val cloud = OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${account.api.value}/token", "rotation", "${tenantOrigin.value}/", "sam")
+        connections.add(credentials(), "Paired agent")
+        connections.addServer(tenantOrigin, cloud.copy(refreshUrl = "https://other.example/token"), access, "Other")
+        assertTrue(tenants.saved().isEmpty())
+        val saved = connections.addServer(tenantOrigin, cloud, access, "Acme")
+        val grant = tenants.saved().single().open()
+        assertTrue(grant.current())
+        assertEquals(access.value, grant.token.value)
+        connections.signedOut(saved.id)
+        assertFalse(grant.current())
+        assertTrue(tenants.saved().isEmpty())
+    }
+
+    @Test
     fun anAgentIsKeptUnderItsOwnNameWithItsSecretsEncrypted() = runBlocking {
         val account = accounts().add(credentials(), "Steve's Mac")
         assertEquals("Studio", account.name)
