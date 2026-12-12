@@ -67,6 +67,41 @@ final class HostedCloudEntryTests: XCTestCase {
         return condition()
     }
 
+    func testDesktopLinkBeforeRestoreAndAgainWhileCloudIsOpen() async throws {
+        let account = controller()
+        await account.agentConnections.setForeground(false)
+        let context = AppContext(account: account, variant: .production, version: "test")
+        let scene = try await hostedActiveScene()
+        let hostWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let coordinator = AppCoordinator(window: window, context: context)
+        CloudScreens.account = nil
+        addTeardownBlock { @MainActor in
+            window.rootViewController?.presentedViewController?.dismiss(animated: false)
+            window.isHidden = true
+            hostWindow?.makeKey()
+        }
+        let value = CanonicalBase64URL.encode(Data(repeating: 3, count: 32))
+        let url = try XCUnwrapURL(DesktopSignInLink.prefix + value + "." + value)
+        func shown() -> CloudNavigationController? {
+            guard let nav = window.rootViewController?.presentedViewController as? CloudNavigationController,
+                  !nav.isBeingDismissed, !nav.isBeingPresented, nav.topViewController is CloudWelcomeViewController,
+                  nav.desktopSignIn != nil else { return nil }
+            return nav
+        }
+        coordinator.start()
+        XCTAssertTrue(coordinator.open(url))
+        let cold = try await until { shown() != nil }
+        XCTAssertTrue(cold)
+        let previous = try XCTUnwrap(shown())
+        XCTAssertFalse(coordinator.open(try XCUnwrapURL(url.absoluteString + "=")))
+        XCTAssertTrue(coordinator.open(url))
+        let warm = try await until { shown() != nil && shown() !== previous }
+        XCTAssertTrue(warm)
+        XCTAssertEqual(shown()?.topViewController?.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+        withExtendedLifetime(coordinator) {}
+    }
+
     func testASignedOutCloudServerSignsInAgain() async throws {
         let controller = controller()
         await controller.agentConnections.setForeground(false)

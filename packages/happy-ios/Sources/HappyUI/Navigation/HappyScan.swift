@@ -120,8 +120,11 @@ enum HappyScan {
             return .cloudInvite
         }
         let route = route(text, intent: intent, context: context)
-        log.debug("code \(describe(text), privacy: .public) → \(String(describing: route).prefix(40), privacy: .public)")
+        // Neither the input (even a malformed fragment) nor the route is safe to log.
         switch route {
+        case .desktopSignIn(let link):
+            controller.present(DesktopSignInViewController.flow(link, context: context), animated: true)
+            return .signingIn
         case .connectAgent:
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
             return .pairing
@@ -338,13 +341,6 @@ enum HappyScan {
         guard var top = window.rootViewController else { return nil }
         while let next = top.presentedViewController, !next.isBeingDismissed, !(next is UIAlertController) { top = next }
         return top
-    }
-
-    /// The scheme and host only: a direct code carries a pairing token.
-    private static func describe(_ text: String) -> String {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let head = text.firstIndex(of: "?").map { String(text[..<$0]) } ?? String(text.prefix(24))
-        return "\(head) (\(text.utf8.count) bytes)"
     }
 }
 #endif

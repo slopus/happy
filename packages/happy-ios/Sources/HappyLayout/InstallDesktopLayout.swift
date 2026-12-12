@@ -7,7 +7,7 @@ import CoreGraphics
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
 /// Scan QR code where Start was (centred, as wide as its label, at least
-/// 200, as far above the bottom inset as Start), and the words where the slides' words
+/// 280, as far above the bottom inset as Start), and the words where the slides' words
 /// and dots were, in a slide's type:
 ///
 ///     TV scene                       the slides' art square and place
@@ -19,9 +19,7 @@ import CoreGraphics
 ///     Download from happy.engineering   the site, a 40 tall target
 ///
 /// It is the first screen's `StartLayout` with these words in place of the
-/// slides'; when they need more room than the slides and dots had, the
-/// whole is centred again as the first screen centres its slides, and
-/// taller than the window it scrolls with 16 kept above and below.
+/// slides'. Taller words extend the scrollable content below the same art.
 public struct InstallDesktopLayout: Equatable, Sendable {
     public enum Metrics {
         public static let titleGap: CGFloat = StartLayout.Metrics.titleGap
@@ -40,6 +38,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public var linkLabel: CGRect
     public var description: CGRect
     public var button: CGRect
+    public var secondary: CGRect
     /// The scrolled content's height: the window's while it fits.
     public var contentHeight: CGFloat
 
@@ -49,7 +48,6 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public init(size: CGSize, safeArea: LayoutInsets, start: StartLayout, title: Measurable, link: Measurable, description: Measurable, button buttonSize: CGSize) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
-        let viewport = max(0, size.height - safeArea.vertical)
         // The slides' column.
         let textWidth = min(StartLayout.Metrics.columnMaxWidth, max(0, width - StartLayout.Metrics.sidePadding * 2))
         let titleSize = title.size(fitting: textWidth)
@@ -62,17 +60,14 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let side = start.art.height
         let words = titleSize.height + M.titleGap + descriptionSize.height + M.linkGap + linkSize.height
         let stage = max(start.gallery.height, side + start.artGap + words)
-        let top = StartLayout.Metrics.controlsPadding + StartLayout.Metrics.control
-        // As high as Start, which rises over Happy Cloud's button where it is offered.
-        let bottom = start.bottomPadding
-        let height = max(viewport, top + M.margin * 2 + stage + buttonSize.height + bottom)
-        let buttonY = safeArea.top + height - bottom - buttonSize.height
+        let artY = start.gallery.minY + start.art.minY
+        let buttonY = max(start.button.minY, artY + stage + M.margin)
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
         button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
-        let free = max(0, buttonY - safeArea.top - top - stage)
-        art = centred(CGSize(width: side, height: side), safeArea.top + top + free / 2)
+        secondary = start.cloud == .zero ? .zero : start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
+        art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
         self.title = centred(titleSize, y)
         y = self.title.maxY + M.titleGap
@@ -80,6 +75,6 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         y = self.description.maxY + M.linkGap
         self.link = centred(linkSize, y)
         linkLabel = CGRect(x: M.linkPadding, y: (linkSize.height - labelSize.height) / 2, width: labelSize.width, height: labelSize.height)
-        contentHeight = safeArea.top + height + safeArea.bottom
+        contentHeight = max(size.height, button.maxY + start.bottomPadding + safeArea.bottom)
     }
 }

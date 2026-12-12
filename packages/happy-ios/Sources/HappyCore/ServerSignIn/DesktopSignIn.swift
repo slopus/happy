@@ -1,0 +1,119 @@
+import Foundation
+import HappyWire
+
+/// The only value accepted by approve is a preview for this link, this
+/// member and this server. Nothing from the link can select an endpoint.
+public struct DesktopSignIn: Sendable {
+    public enum Failure: Error, Equatable, Sendable {
+        case signInRequired, forbidden, expired, invalid, rateLimited, unavailable
+    }
+
+    public let computerName: String
+    public let accountLabel: String
+    public let serverName: String
+    public let expiresAt: Date
+    fileprivate let session: Session
+    fileprivate let link: DesktopSignInLink
+
+    private struct Preview: Decodable {
+        let computerName: String
+        let accountLabel: String
+        let serverId: UUID
+        let serverName: String
+        let expiresAt: Int64
+    }
+
+    // The computer name is supplied by the requesting desktop. Keep each
+    // field on its own line and prevent bidi overrides or injected labels.
+    private static func valid(_ text: String) -> Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.utf8.count <= 1024 &&
+            text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+    }
+
+    fileprivate init(session: Session, link: DesktopSignInLink) async throws {
+        let data = try await session.post(link, approvingBefore: nil)
+        guard let preview = try? JSONDecoder().decode(Preview.self, from: data),
+              preview.serverName == session.name, Self.valid(preview.computerName), Self.valid(preview.accountLabel) else { throw Failure.invalid }
+        expiresAt = Date(timeIntervalSince1970: Double(preview.expiresAt) / 1000)
+        guard expiresAt > Date() else { throw Failure.expired }
+        computerName = preview.computerName
+        accountLabel = preview.accountLabel
+        serverName = preview.serverName
+        self.session = session
+        self.link = link
+    }
+
+    fileprivate struct Session: Sendable {
+        let id: String
+        let member: String
+        let name: String
+        let authorization: ServerAuthorization
+        let http: any HTTPTransport
+
+        func post(_ link: DesktopSignInLink, approvingBefore deadline: Date?) async throws -> Data {
+            let origin = HappyCloud.server(named: name)
+            let action = deadline == nil ? "preview" : "approve"
+            let url = URL(string: origin + "/v0/desktop-signin/" + action)!
+            var token: String
+            do { token = try await authorization.bearer() }
+            catch { throw await authorization.state == .needsSignIn ? Failure.signInRequired : Failure.unavailable }
+            for attempt in 0...1 {
+                try Task.checkCancellation()
+                if let deadline, deadline <= Date() { throw Failure.expired }
+                guard OAuthAudience(origin + "/")?.accepts(token) == true else { throw Failure.signInRequired }
+                let response = try await http.send(HTTPRequest(method: "POST", url: url, headers: [
+                    "Authorization": "Bearer \(token)", "Content-Type": "application/json", "Accept": "application/json"
+                ], body: try JSONEncoder().encode(link)))
+                switch response.status {
+                case 200: return response.body
+                case 400: throw Failure.invalid
+                case 401 where attempt == 0:
+                    switch await authorization.renew(after: token) {
+                    case .token(let next): token = next
+                    case .signIn: throw Failure.signInRequired
+                    case .failed: throw Failure.unavailable
+                    }
+                case 401: throw Failure.signInRequired
+                case 403: throw Failure.forbidden
+                case 404: throw Failure.expired
+                case 429: throw Failure.rateLimited
+                default: throw Failure.unavailable
+                }
+            }
+            throw Failure.signInRequired
+        }
+    }
+}
+
+extension AgentConnections {
+    /// Only Cloud's own server grant qualifies. A pairing (even one using a
+    /// Cloud-looking URL), a relay, and a custom OAuth provider never do.
+    private func desktopSession(_ id: String) -> DesktopSignIn.Session? {
+        guard let credential = credential(for: id), let origin = credential.publicUrl,
+              let name = HappyCloud.serverName(origin), let signIn = credential.signIn,
+              let member = signIn.userId, !member.isEmpty, refusals[id] == nil,
+              usable.contains(where: { $0.id == id && !$0.revoked && $0.server == origin }) else { return nil }
+        let method = HappyCloud.method(server: origin)
+        let grant = signIn.grant
+        guard signIn.method.tokenUrl == method.tokenUrl, grant.clientId == method.clientId,
+              grant.refreshUrl == method.refreshUrl, grant.resource == method.resource,
+              grant.audience == nil || grant.audience == origin + "/" else { return nil }
+        return .init(id: id, member: member, name: name, authorization: authorization(credential, for: id), http: tokens.http)
+    }
+
+    public var desktopSignInAccounts: [AgentConnection] { usable.filter { desktopSession($0.id) != nil } }
+
+    public func previewDesktopSignIn(_ link: DesktopSignInLink, on id: String) async throws -> DesktopSignIn {
+        guard let session = desktopSession(id) else { throw DesktopSignIn.Failure.signInRequired }
+        return try await DesktopSignIn(session: session, link: link)
+    }
+
+    public func approveDesktopSignIn(_ preview: DesktopSignIn) async throws {
+        struct Answer: Decodable { let approved: Bool }
+        let shown = preview.session
+        guard let current = desktopSession(shown.id), current.authorization === shown.authorization,
+              current.name == shown.name, current.member == shown.member else { throw DesktopSignIn.Failure.signInRequired }
+        let data = try await current.post(preview.link, approvingBefore: preview.expiresAt)
+        guard (try? JSONDecoder().decode(Answer.self, from: data))?.approved == true else { throw DesktopSignIn.Failure.invalid }
+    }
+}

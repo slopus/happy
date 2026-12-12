@@ -203,6 +203,68 @@ final class CloudFlowDriverTests: XCTestCase {
 
     // MARK: The paths
 
+    private var desktopLink: String {
+        let value = CanonicalBase64URL.encode(Data(repeating: 1, count: 32))
+        return DesktopSignInLink.prefix + value + "." + value
+    }
+
+    private func offerDesktop() async {
+        await cloud.answer("POST /v0/desktop-signin/preview", 200,
+            #"{"computerName":"Alex’s laptop","accountLabel":"Alex Chen","serverName":"acme","serverId":"416287e3-c53f-4610-8172-861c7bd5f865","expiresAt":4102444800000}"#)
+        await cloud.answer("POST /v0/desktop-signin/approve", 200, #"{"approved":true}"#)
+    }
+
+    func testDesktopLinkResumesAfterMobileCloudSignInButWaitsForApproval() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        await offerDesktop()
+        CloudScreens.account = nil
+        // Unhosted UIKit tests have no presentation animator. Mount the
+        // same flow directly. HostedCloudEntryTests covers presentation.
+        guard case .desktopSignIn(let link) = HappyScan.route(desktopLink, intent: .addAccount, context: context) else { return XCTFail() }
+        navigation = DesktopSignInViewController.flow(link, context: context)
+        window?.rootViewController = navigation
+        let welcome = try await on(CloudWelcomeViewController.self)
+        await CloudScreens.signedIn(account, method: nil, context: context, from: welcome)
+        let list = try await on(CloudServersViewController.self)
+        try await row("acme", in: list).tapped()
+        let step = try await on(DesktopSignInViewController.self)
+        await settle("preview") { step.stage == .confirm }
+        XCTAssertEqual(step.details, .init(computer: "Alex’s laptop", account: "Alex Chen", server: "@acme"))
+        XCTAssertTrue(step.primary.isEnabled)
+        let before = await cloud.count("POST /v0/desktop-signin/approve")
+        XCTAssertEqual(before, 0)
+        step.primary.tapped()
+        step.primary.tapped()
+        await settle("approved") { step.stage == .approved }
+        XCTAssertEqual(step.titleLabel.string, Strings.DesktopSignIn.approved)
+        XCTAssertEqual(step.details?.computer, "Alex’s laptop", "what was approved stays in sight")
+        let after = await cloud.count("POST /v0/desktop-signin/approve")
+        XCTAssertEqual(after, 1)
+    }
+
+    func testPasteWithExistingTenantSkipsSignInAndCancelApprovesNothing() async throws {
+        await offerDesktop()
+        let server = origin("acme")
+        let method = HappyCloud.method(server: server)
+        let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
+        _ = try await connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: "u1"),
+                                            access: .init(token: token(for: server + "/"), expiresAt: .distantFuture), name: "Acme")
+        // Unhosted UIKit tests have no presentation animator. Mount the
+        // same flow directly. HostedCloudEntryTests covers presentation.
+        guard case .desktopSignIn(let link) = HappyScan.route(desktopLink, intent: .connect, context: context) else { return XCTFail() }
+        navigation = DesktopSignInViewController.flow(link, context: context)
+        window?.rootViewController = navigation
+        let step = try await on(DesktopSignInViewController.self)
+        await settle("preview from stored session") { step.stage == .confirm }
+        XCTAssertEqual(step.details?.account, "Alex Chen")
+        XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.approve)
+        step.secondary?.tapped()
+        XCTAssertNil((navigation as? CloudNavigationController)?.desktopSignIn)
+        let approvals = await cloud.count("POST /v0/desktop-signin/approve")
+        XCTAssertEqual(approvals, 0)
+    }
+
     /// No server, no waitlist: Create your server in the list's place;
     /// Create makes it, Connecting comes over Your servers, and it opens.
     func testAFirstServerIsMadeConnectedAndOpened() async throws {
