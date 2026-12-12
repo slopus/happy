@@ -65,7 +65,7 @@ data class Intent(
         /** Kinds that set one thing share a slot: an unarchive replaces an archive still waiting. */
         fun slotOf(kind: String): String = when (kind) {
             UNARCHIVE -> ARCHIVE
-            SURFACE_JOIN -> LEAVE
+            SURFACE_JOIN, TASK_JOIN -> LEAVE
             else -> kind
         }
     }

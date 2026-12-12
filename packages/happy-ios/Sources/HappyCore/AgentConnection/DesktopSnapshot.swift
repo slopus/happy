@@ -110,6 +110,12 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             status == "archived" || status == "archiving" || archivingAt != nil || agent?.isArchived == true
         }
 
+        /// Still being archived: its agent cleaning up first, whichever
+        /// event said so first.
+        public var isArchiving: Bool {
+            status == "archiving" || archivingAt != nil || agent?.archivingAt != nil
+        }
+
         enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt }
 
         public init(from decoder: Decoder) throws {

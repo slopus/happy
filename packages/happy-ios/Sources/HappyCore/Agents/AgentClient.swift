@@ -288,8 +288,30 @@ public final class AgentClient: Sendable {
         _ = try await send("POST", "/v0/tasks/\(Self.escape(taskId))/leave", json: .object(["mutationId": .string(mutationId)]))
     }
 
+    /// Puts the task back in the person's list (`POST /v0/tasks/:id/join`);
+    /// joining one they are in changes nothing.
+    public func joinTask(_ taskId: String, mutationId: String = ClientID.make()) async throws {
+        _ = try await send("POST", "/v0/tasks/\(Self.escape(taskId))/join", json: .object(["mutationId": .string(mutationId)]))
+    }
+
     public func archiveTask(_ taskId: String) async throws {
         try await archive("/v0/tasks/\(Self.escape(taskId))", key: "task")
+    }
+
+    /// Brings an archived task back, naming the version it restores
+    /// (`If-Match`); one that lost a race reads the newer version and
+    /// restores that. One still being archived changes nothing until that ends.
+    public func unarchiveTask(_ taskId: String, mutationId: String = ClientID.make()) async throws {
+        let path = "/v0/tasks/\(Self.escape(taskId))"
+        for attempt in 0..<2 {
+            guard let version = try await decode(JSONValue.self, "GET", path)["task"]?["version"]?.stringValue else { throw AgentClientError.invalidResponse }
+            do {
+                _ = try await send("POST", path + "/unarchive", json: .object(["mutationId": .string(mutationId)]), headers: ["If-Match": version])
+                return
+            } catch AgentClientError.status(409, _, _) where attempt == 0 {
+                continue
+            }
+        }
     }
 
     public func archiveBot(_ botId: String) async throws {

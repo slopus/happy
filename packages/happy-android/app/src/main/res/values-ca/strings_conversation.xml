@@ -10,6 +10,8 @@
     <string name="conversation_empty">Encara no hi ha missatges.</string>
     <string name="conversation_read_only">Aquesta conversa la porta un altre agent i no admet missatges.</string>
     <string name="conversation_archived">Aquesta conversa està arxivada.</string>
+    <string name="conversation_task_archived">Aquesta tasca està arxivada. Només el seu propietari o un propietari de l\'equip la pot recuperar.</string>
+    <string name="conversation_task_archiving">S\'està arxivant…</string>
     <string name="conversation_activity_awaiting_answer">Esperant la teva resposta</string>
     <string name="conversation_activity_waiting_for_model">Esperant el model…</string>
     <string name="conversation_activity_thinking">Pensant…</string>

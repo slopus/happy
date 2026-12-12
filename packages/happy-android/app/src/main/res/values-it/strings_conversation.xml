@@ -10,6 +10,8 @@
     <string name="conversation_empty">Ancora nessun messaggio.</string>
     <string name="conversation_read_only">Questa conversazione è gestita da un altro agente e non accetta messaggi.</string>
     <string name="conversation_archived">Questa conversazione è archiviata.</string>
+    <string name="conversation_task_archived">Questa attività è archiviata. Solo il suo proprietario o un proprietario del team può ripristinarla.</string>
+    <string name="conversation_task_archiving">Archiviazione in corso…</string>
     <string name="conversation_activity_awaiting_answer">In attesa della tua risposta</string>
     <string name="conversation_activity_waiting_for_model">In attesa del modello…</string>
     <string name="conversation_activity_thinking">Sta pensando…</string>

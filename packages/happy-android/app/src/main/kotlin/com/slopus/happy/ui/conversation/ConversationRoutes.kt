@@ -85,6 +85,7 @@ import com.slopus.happy.ui.browser.LinkOpener
 import com.slopus.happy.ui.browser.ProvideLinks
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -540,6 +541,24 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         .collectAsStateWithLifecycle(session.catalog.value.isDraft(conversation.agentId))
     // Pipelines uninstalled for the account: a run's card is only read, opening nothing.
     val pipelinesOff by session.pipelinesTurnedOff.collectAsStateWithLifecycle()
+    // Opened from anywhere, its task takes the person in (TaskAccess): one they left joins them again, an
+    // archived one theirs to restore comes back and joins them, one being archived is asked again once that ends.
+    // Each is asked for once, so one the server refuses isn't asked again whenever the catalog moves.
+    val task by remember(session, conversation) { session.taskAccess(conversation.agentId) }.collectAsStateWithLifecycle(null)
+    val bringing = remember(conversation) { mutableStateOf<kotlinx.coroutines.Deferred<Boolean>?>(null) }
+    val broughtIn = remember(conversation) { mutableStateOf<com.slopus.happy.agent.TaskAccess?>(null) }
+    LaunchedEffect(task) {
+        val access = task ?: return@LaunchedEffect
+        if (access.state == com.slopus.happy.agent.TaskAccess.State.Member || access == broughtIn.value) return@LaunchedEffect
+        broughtIn.value = access
+        session.bringIn(access)?.let { bringing.value = it }
+    }
+    // A send waits for its task to be back and joined: an archived one takes nothing.
+    fun afterBringing(send: () -> Boolean): Boolean {
+        val waiting = bringing.value?.takeIf { !it.isCompleted } ?: return send()
+        scope.launch { waiting.await(); send() }
+        return true
+    }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
@@ -552,6 +571,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             people = people,
             self = self,
             draft = draft,
+            task = task,
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
@@ -562,8 +582,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onCompose = { nav.composeConversation(route.connectionId) },
                     onDetails = { nav.navigate(ConversationDetailsRoute(route.connectionId, conversation.agentId)) },
                     onDraftChange = conversation::setDraft,
-                    onSend = { words, attachments -> conversation.send(words, attachments) },
-                    onSendPending = { words, attachments, pending -> conversation.send(words, attachments, pending) },
+                    onSend = { words, attachments -> afterBringing { conversation.send(words, attachments) } },
+                    onSendPending = { words, attachments, pending -> afterBringing { conversation.send(words, attachments, pending) } },
                     onModeChange = conversation::setMode,
                     onStop = conversation::stop,
                     onRetrySend = conversation::retrySend,

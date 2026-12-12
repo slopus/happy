@@ -37,6 +37,10 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The person's pinned tasks as home shows them, the changes made here
     /// laid over; nil from a server without pins.
     public var taskPins: TaskPins?
+    /// The tasks whose agents are cleaning up before their archive: a chat
+    /// open on one hears when that ends, though home's rows don't change
+    /// (`TaskAccess.archiving`).
+    public var archivingTasks: Set<String> = []
     public init() {}
 
     /// What home shows unless the person highlights subtasks: a subtask's
@@ -1229,7 +1233,7 @@ public actor SyncEngine {
             desktop.taskPins = overlay.pins(desktop.taskPins, returned: &returned)
             snapshot.taskPins = desktop.taskPins
             snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
-                                                              messaging: messagingRows(me: desktop.profile?.userId)))
+                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]
             for index in snapshot.allRows.indices {
@@ -1238,6 +1242,7 @@ public actor SyncEngine {
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
+            snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
@@ -1644,6 +1649,38 @@ public actor SyncEngine {
         _ = try? await intents.enqueue(.join, target: surfaceId, value: .object(["kind": .string("surface")]))
     }
 
+    /// What opening `agentId`'s conversation means for its task, as home
+    /// holds it now with what this phone is bringing in (`TaskAccess`);
+    /// nil for no task's, or before home is read.
+    public func taskAccess(agentId: String) -> TaskAccess? {
+        desktop.flatMap { TaskAccess.of(agentId: agentId, in: $0, bringing: Set(overlay.brought.keys)) }
+    }
+
+    /// Brings the person into a task they opened: joins one they left, and
+    /// restores one archived (or still being archived) that is theirs to
+    /// restore, then joins it. It is in their list at once, kept and sent
+    /// as any intent. Nil when there is nothing to do or it wasn't kept.
+    @discardableResult
+    public func bringIn(_ access: TaskAccess) async -> Intent? {
+        guard !stopped else { return nil }
+        let value: JSONValue = .object(["kind": .string("task")])
+        switch access.state {
+        case .join: return try? await intents.enqueue(.join, target: access.taskId, value: value)
+        case .restore: return try? await intents.enqueue(.unarchive, target: access.taskId, value: value)
+        case .archiving where access.mayRestore: return try? await intents.enqueue(.unarchive, target: access.taskId, value: value)
+        case .member, .archiving, .locked: return nil
+        }
+    }
+
+    /// Whether `id` reached the server, waiting `limit` at most; false when
+    /// it was refused.
+    public func settled(_ id: String, within limit: Duration) async -> Bool {
+        switch await intents.verdict(id, within: limit) {
+        case .taken: true
+        default: false
+        }
+    }
+
     /// Names a task or bot (`kind`): the row wears it at once.
     @discardableResult
     public func rename(kind: String, id: String, title: String) async -> Intent? {
@@ -1765,7 +1802,13 @@ public actor SyncEngine {
             case .leave:
                 if kind == "surface" { try await client.leaveSurface(intent.target, mutationId: intent.id) } else { try await client.leaveTask(intent.target, mutationId: intent.id) }
             case .join:
-                try await client.joinSurface(intent.target, mutationId: intent.id)
+                if kind == "task" { try await client.joinTask(intent.target, mutationId: intent.id) } else { try await client.joinSurface(intent.target, mutationId: intent.id) }
+            case .unarchive where kind == "task":
+                // Back, then in their list: a server that already joins on
+                // unarchive takes the join as nothing new. Its mutation is
+                // its own, as joining twice changes nothing.
+                try await client.unarchiveTask(intent.target, mutationId: intent.id)
+                try await client.joinTask(intent.target)
             case .answer:
                 guard let agentId = intent.value["agentId"]?.stringValue, let answers = answers(intent.value) else { return }
                 _ = try await client.answerQuestion(agentId, questionId: intent.target, answers: answers, mutationId: intent.id)
