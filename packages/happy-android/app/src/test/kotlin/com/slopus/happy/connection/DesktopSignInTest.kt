@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -97,6 +98,47 @@ class DesktopSignInTest {
         now = 150
         refused(DesktopIssue.Expired) { api.approve(code, session, preview) }
         assertEquals(1, server.requests.size)
+    }
+
+    /** Names as people write them: an emoji joined with U+200D, Persian with its U+200C, right-to-left script. Only what could reorder a row is refused. */
+    @Test fun namesInAnyScriptAreShownAndOnlyTheOnesThatCouldSpoofAreRefused() = runBlocking {
+        val session = tenantSession()
+        for ((computer, account) in listOf(
+            "\uD83D\uDC69\u200D\uD83D\uDCBB Sam’s Mac" to "علی\u200Cرضا محمدی",
+            "מחשב של דנה" to "山田 太郎 <taro@example.jp>",
+            "Zoë’s MacBook\u00A0Pro" to "\u200Fفاطمه\u200E (Fatemeh)",
+        )) {
+            server.result = desktopPreview(200).replace("Lab Mac", computer).replace("\"Sam\"", "\"$account\"")
+            val preview = api.preview(code, session)
+            assertEquals(computer, preview.computerName)
+            assertEquals(account, preview.accountLabel)
+        }
+        // An override, an isolate, a line separator: what could make one row read as another.
+        for (spoof in listOf("Mac\u202Ecam", "Mac\u2066x\u2069", "Mac\u2028Account: you")) {
+            server.result = desktopPreview(200).replace("Lab Mac", spoof)
+            refused(DesktopIssue.Invalid) { api.preview(code, session) }
+        }
+    }
+
+    /** An answer that stops coming is the network's to try again, on preview and on approve, where the server may already have approved: never "invalid". */
+    @Test fun anAnswerCutOffIsUnavailableNotInvalid() = runBlocking {
+        val reset = object : okio.Source {
+            override fun read(sink: Buffer, byteCount: Long): Long = throw java.io.IOException("reset")
+            override fun timeout(): okio.Timeout = okio.Timeout.NONE
+            override fun close() = Unit
+        }
+        val cut = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = object : okhttp3.ResponseBody() {
+                override fun contentLength() = -1L
+                override fun contentType(): okhttp3.MediaType? = null
+                override fun source(): okio.BufferedSource = reset.buffer()
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("cut").body(body).build()
+        }.build()
+        val api = DesktopSignInApi(cut) { now }
+        val session = tenantSession()
+        refused(DesktopIssue.Unavailable) { api.preview(code, session) }
+        refused(DesktopIssue.Unavailable) { api.approve(code, session, DesktopPreview("Lab Mac", "Sam", "acme", 200)) }
     }
 
     @Test fun invalidAnswersAndRefusalsNeverBecomeApproval() = runBlocking {

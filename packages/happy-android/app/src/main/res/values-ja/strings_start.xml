@@ -28,7 +28,7 @@
     <string name="start_close">閉じる</string>
     <string name="start_or">または</string>
     <string name="desktop_sign_in">パソコンでサインインしますか？</string>
-    <string name="desktop_caution">ご自身でサインインをリクエストした場合のみ承認してください。</string>
+    <string name="desktop_caution">ご自身のパソコンに表示されたコードだけを承認してください。他の人から送られてきたコードは決して承認しないでください。</string>
     <string name="desktop_computer">パソコン</string>
     <string name="desktop_account">アカウント</string>
     <string name="desktop_server">サーバー</string>

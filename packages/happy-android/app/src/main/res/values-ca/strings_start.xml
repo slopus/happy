@@ -28,7 +28,7 @@
     <string name="start_close">Tanca</string>
     <string name="start_or">o</string>
     <string name="desktop_sign_in">Vols iniciar sessió a l’ordinador?</string>
-    <string name="desktop_caution">Aprova-ho només si has sol·licitat aquest inici de sessió.</string>
+    <string name="desktop_caution">Aprova només un codi que es mostri al teu ordinador. No n’aprovis mai cap que t’hagi enviat algú altre.</string>
     <string name="desktop_computer">Ordinador</string>
     <string name="desktop_account">Compte</string>
     <string name="desktop_server">Servidor</string>

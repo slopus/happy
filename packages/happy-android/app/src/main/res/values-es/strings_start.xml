@@ -28,7 +28,7 @@
     <string name="start_close">Cerrar</string>
     <string name="start_or">o</string>
     <string name="desktop_sign_in">¿Iniciar sesión en tu ordenador?</string>
-    <string name="desktop_caution">Aprueba solo si has solicitado este inicio de sesión.</string>
+    <string name="desktop_caution">Aprueba solo un código que aparezca en tu propio ordenador. Nunca apruebes uno que te hayan enviado.</string>
     <string name="desktop_computer">Ordenador</string>
     <string name="desktop_account">Cuenta</string>
     <string name="desktop_server">Servidor</string>

@@ -28,7 +28,7 @@
     <string name="start_close">Zamknij</string>
     <string name="start_or">lub</string>
     <string name="desktop_sign_in">Zalogować się na komputerze?</string>
-    <string name="desktop_caution">Zatwierdź tylko własną próbę logowania.</string>
+    <string name="desktop_caution">Zatwierdzaj tylko kod wyświetlony na własnym komputerze. Nigdy nie zatwierdzaj kodu, który ktoś Ci przysłał.</string>
     <string name="desktop_computer">Komputer</string>
     <string name="desktop_account">Konto</string>
     <string name="desktop_server">Serwer</string>

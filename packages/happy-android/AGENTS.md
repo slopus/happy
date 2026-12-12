@@ -288,8 +288,10 @@ win:
   (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
-  what Happy is). On first run Continue opens the desktop instructions and
-  scanner, with Use Happy Cloud below. Add keeps its Self Hosted / Happy Cloud
+  what Happy is). On first run (nothing on the phone: `intro`) Continue opens
+  the desktop instructions and scanner, with Use Happy Cloud below. A phone
+  whose only server keeps it waiting is no first run: it has the toggle, with
+  its Waitlist tag. Add keeps its Self Hosted / Happy Cloud
   toggle, Start and Scan QR code shortcut. Both screens keep the same lines
   for the slides and primary action (`StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
@@ -1445,11 +1447,36 @@ The production `link.happy.page` App Link, scanner and paste all accept
 `happy://direct?`. `#1/signin?<requestId>.<qrSecret>` carries two canonical
 32-byte base64url values. `DesktopRequest` holds these in memory on an empty
 navigation route. It selects a kept Happy Cloud member grant, or returns from
-Cloud sign-in for the account's server list and a temporary tenant grant.
-The chosen tenant's `/v0/desktop-signin/preview` supplies the computer,
-account and server. Only Approve sends `/v0/desktop-signin/approve`, under
-the same grant. Both requests are POSTs with the code in JSON and redirects
-disabled. `DesktopFlowTest` runs the app with an in-memory HTTP service.
+Cloud sign-in for the account's server list and a grant of its own for the
+server chosen. The chosen tenant's `/v0/desktop-signin/preview`, which
+changes nothing, supplies the computer, account and server. Only Approve
+sends `/v0/desktop-signin/approve`. Both requests are POSTs with the code in
+JSON and redirects disabled.
+
+**Approve is sent under a grant the phone keeps.** The server looks at the
+approving grant's family again when the computer collects its sign-in,
+seconds later, so that grant must still be alive then: revoking it after
+Approve signs the computer out before it is in. `DesktopSession.keep` runs
+as Approve is pressed, before anything is sent. A connection already on the
+phone reads its own grant again (refreshed). A fresh sign-in's grant is
+first made the phone's connection to that server (`GET /v0/authentication`
+for the member, then `AgentConnections.keepServer`, as a sign-in from Your
+servers ends), so the person is signed in there on the phone too. From then
+on nothing revokes it: not success, not an answer that never came, not
+leaving the screen. Only a grant nothing was approved under (Cancel, a newer
+code, a failure before Approve) is revoked (`discard`). `DesktopFlowTest`
+runs the app with in-memory services through all of it: the kept
+connection, the bearer Approve went under, a later access check, and no
+`/revoke`.
+
+A sign-in or pairing link the system replays from Recents
+(`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is not offered again. A response
+whose body stops coming is Unavailable (try again), never an invalid code.
+Names are shown in any script, joiners included (👩‍💻, Persian's U+200C);
+only control characters, line separators and bidi overrides and isolates
+are refused. `ScannerPathsTest` reads every kind of code through the first
+run's scanner and paste in the whole app; `ConnectFlowTest` through each
+scanner.
 
 The screen (`DesktopSignInScreen`) is one `CloudFrame`, pinned and raised as
 onboarding's steps, for every state, so only the words change: back and ⋮
@@ -1458,14 +1485,16 @@ the state's content, then the primary and Cancel pinned 48 above the bottom
 inset, the room of either kept without it (`keepsPrimaryRoom`,
 `keepsSecondaryRoom`), so Approve is where it was pressed while it is sent
 and after. More than one server is chosen from Your servers' own rows
-(`ServerRow`). The offer is the question, "Only approve if you requested
-this sign-in." and one card of three rows, Computer, Account and Server
+(`ServerRow`). The offer is the question, "Only approve a code shown on
+your own computer, never one someone sent you." (kept to the body's two
+lines in English) and one card of three rows, Computer, Account and Server
 (`DesktopDetails`: label at the start, value at the end, two lines at most),
 never a paragraph. Where the bars leave less than 708 (a 360 × 640 phone)
 the scene gives way, so the card and Approve show together without a
-scroll. Approved ends in Done; on a phone with no account yet, which has
-just signed in to Happy Cloud for this, it is Continue, on to Your servers
-rather than the first screen again. `DesktopSignInLayoutTest` measures it;
+scroll. Approve takes no tap for its first 700 ms (`ARM_MILLIS`): it comes
+where Try again was, and a second tap meant for that must not approve.
+Approved ends in Done; on a phone that had nothing on it, Continue opens the
+server it is now signed in to rather than the first screen again. `DesktopSignInLayoutTest` measures it;
 `DesktopShots` writes every state as pictures to `HAPPY_SHOTS_DIR`, on a
 small and a large phone, light and dark.
 
