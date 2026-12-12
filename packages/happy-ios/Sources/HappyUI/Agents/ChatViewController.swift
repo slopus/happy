@@ -5,6 +5,7 @@ import HappyCore
 import HappyLayout
 import HappyWire
 import QuickLook
+import SafariServices
 import UIKit
 import UniformTypeIdentifiers
 
@@ -186,6 +187,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var linkedAgents: Set<String> = []
     /// File links found not to open here, read as their words.
     private var closedFiles: Set<String> = []
+    /// Only one launch may reach Safari while this chat is visible.
+    private var openingPreview: Task<Void, Never>?
     /// File links being read, so a second tap waits for the first.
     private var openingFiles: Set<String> = []
     private var watch: Watch?
@@ -322,6 +325,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(cancelOpeningPreview), name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
         view.backgroundColor = UIColor(Palette.surface)
         introView.accessibilityIdentifier = "intro"
@@ -575,6 +579,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        cancelOpeningPreview()
         if !previewing, ReviewRequests.isComplete(chat) {
             ReviewRequests.shared.leaving(self, session: "agent:\(session.accountID):\(shownAgentId)")
         }
@@ -2408,10 +2413,40 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// call runs (`apply`).
     private func openTool(_ itemId: String) {
         guard !previewing, let item = chat.items.first(where: { $0.id == itemId }), case .tool(let tool) = item.role else { return }
+        if let preview = tool.serverPreview {
+            openPreview(preview, itemId: itemId)
+            return
+        }
         card.blur()
         let screen = AgentToolViewController(session: session, conversation: conversation, agentId: media.agentId, tool: tool)
         toolScreens.add(screen)
         navigationController?.pushViewController(screen, animated: true)
+    }
+
+    @objc private func cancelOpeningPreview() {
+        openingPreview?.cancel()
+        openingPreview = nil
+    }
+
+    private func openPreview(_ preview: ServerPreview, itemId: String) {
+        guard openingPreview == nil else { return }
+        card.blur()
+        openingPreview = Task { [weak self, client = session.client] in
+            let result: Result<URL, ServerPreview.Failure>
+            do { result = .success(try await client.launchPreview(preview)) }
+            catch { result = .failure(error as? ServerPreview.Failure ?? .unavailable) }
+            guard !Task.isCancelled, let self else { return }
+            openingPreview = nil
+            guard viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive,
+                  navigationController?.topViewController === self, presentedViewController == nil,
+                  navigationController?.presentedViewController == nil,
+                  case .tool(let tool)? = chat.items.first(where: { $0.id == itemId })?.role,
+                  tool.serverPreview == preview else { return }
+            switch result {
+            case .success(let url): present(SFSafariViewController(url: url), animated: true)
+            case .failure(let failure): Alerts.show(Strings.ServerPreview.failed, Strings.ServerPreview.message(failure), on: self)
+            }
+        }
     }
 
     /// What a long press on a row does, from either transcript.
