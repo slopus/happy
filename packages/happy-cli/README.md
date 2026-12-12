@@ -69,15 +69,15 @@ If you want the daemon to come back automatically after a reboot — without ope
 
 ```bash
 # ~/.zshrc or ~/.bashrc
-if [[ -o interactive ]] && [[ -z "$HAPPY_DAEMON_CHECKED" ]]; then
+if [[ $- == *i* && -z ${HAPPY_DAEMON_CHECKED:-} ]]; then
     export HAPPY_DAEMON_CHECKED=1
-    () {
-        local state=${HAPPY_HOME_DIR:-$HOME/.happy}/daemon.control.json
-        local pid=$(grep -oE '"pid"[[:space:]]*:[[:space:]]*[0-9]+' "$state" 2>/dev/null | grep -oE '[0-9]+')
+    (
+        state=${HAPPY_HOME_DIR:-$HOME/.happy}/daemon.control.json
+        pid=$(grep -oE '"pid"[[:space:]]*:[[:space:]]*[0-9]+' "$state" 2>/dev/null | grep -oE '[0-9]+')
         if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
-            happy daemon start >/dev/null 2>&1
+            happy daemon start </dev/null >/dev/null 2>&1 &
         fi
-    } &!
+    )
 fi
 ```
 
