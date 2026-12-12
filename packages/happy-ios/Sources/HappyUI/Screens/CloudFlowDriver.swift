@@ -458,6 +458,10 @@ final class CloudFlowDriver {
         let context = context
         guard let top = navigation?.topViewController ?? shown.last else { return }
         guard let id = entered[server.server.id] else { return CloudScreens.finish(from: top, opened: false) }
+        if let navigation = top.navigationController as? CloudNavigationController, let pending = navigation.desktopSignIn {
+            pending.resume(on: id, in: navigation)
+            return
+        }
         if server.kept != nil {
             let own = top.navigationController ?? top
             guard own.presentingViewController != nil else { return HomeAnnouncements.open(id, context: context) }

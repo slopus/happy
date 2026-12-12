@@ -100,8 +100,11 @@ final class BrowserPreviewUITests: XCTestCase {
     private func signIn(until home: XCUIElement) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let browser = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
-        let scan = app.buttons["start-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 30), "no Scan QR code on the first screen")
+        let start = app.buttons["start-button"]
+        XCTAssertTrue(start.waitForExistence(timeout: 30))
+        start.tap()
+        let scan = app.buttons["install-desktop-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
         scan.tap()
         pause(1)
         for button in ["Allow", "OK"] where springboard.alerts.buttons[button].exists { springboard.alerts.buttons[button].tap() }

@@ -22,7 +22,7 @@ enum AccountAdding {
     }
 
     /// The account menu's Add and Settings' Connect: the first screen, its
-    /// toggle between Happy Cloud and Self Hosted asked every time
+    /// with the desktop and phone-only paths
     /// (`StartViewController`), full screen with Close.
     static func connect(context: AppContext, from controller: UIViewController) {
         present(StartViewController(context: context), context: context, from: controller)
@@ -90,7 +90,6 @@ enum AccountAdding {
             if let navigation { CloudScreens.driver(for: context).leaving(navigation) }
             navigation?.dismiss(animated: true)
         }
-        // The first screen has no bar: Close is its own, on ?'s row.
         if let start = first as? StartViewController {
             start.onClose = close
         } else {
@@ -109,14 +108,16 @@ enum AccountAdding {
         show(RestoreQRViewController(context: context), context: context, from: controller)
     }
 
-    /// A pasted link, routed as a scanned code is.
-    static func enterLink(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
+    /// A pasted link, routed as a scanned code is. `message` says where
+    /// the link comes from, where the screen asking knows (desktop setup).
+    static func enterLink(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount,
+                          message: String = Strings.Start.enterLinkMessage, busy: @escaping (Bool) -> Void = { _ in }) {
         Task {
             // The pair step, over the step it came from, which comes back
             // when the prompt or the code's answer leaves it on top.
             let under = Analytics.shared.onboardingStepArrival(controller)
             if intent == .addAccount { Analytics.shared.onboardingStepViewed(.pair) }
-            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.Start.enterLinkMessage, placeholder: "happy://…", confirmTitle: Strings.Common.continueAction, on: controller)
+            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, message, placeholder: "https://link.happy.page/…", confirmTitle: Strings.Common.continueAction, on: controller)
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
                 return Analytics.shared.onboardingStepResumed(controller, arrival: under)
             }

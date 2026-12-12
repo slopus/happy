@@ -55,6 +55,7 @@ final class InstallDesktopLayoutTests: XCTestCase {
                                           link: .fixed(width: 210, height: 20), description: .fixed(width: 290, height: 42),
                                           button: CGSize(width: 150, height: 56))
         XCTAssertEqual(start.bottomPadding, 80)
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 750, width: 280, height: 44))
         XCTAssertEqual(layout.button.minY, start.button.minY)
         XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
     }
@@ -71,11 +72,11 @@ final class InstallDesktopLayoutTests: XCTestCase {
         }
     }
 
-    /// Words taller than the slides and dots move the art up, centred as the first screen centres.
-    func testTallerWordsAreCentredAgain() {
-        let (layout, start) = layout(description: 200)
-        XCTAssertLessThan(layout.art.minY, start.gallery.minY)
-        XCTAssertEqual(layout.art.minY - (59 + 52), layout.button.minY - layout.link.maxY, accuracy: 0.001)
+    func testTallerWordsPreserveTheHeroAndScrollWithBothActions() {
+        let (layout, start) = layout(description: 450)
+        XCTAssertEqual(layout.art.minY, start.gallery.minY)
+        XCTAssertEqual(layout.button.minY, layout.link.maxY + 16)
+        XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
     }
 
     /// The site is a 40 tall target: 14 either side of its label, no glyph.

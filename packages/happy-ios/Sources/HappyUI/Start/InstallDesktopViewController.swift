@@ -4,18 +4,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Self Hosted's Pair my computer, from the first screen (Connect's too):
-/// get Happy for the computer, whose setup
-/// ends by offering this phone a code, then scan it. happy-app's Link Your
-/// Computer checklist on one page, in Kirill's words: the animated TV,
-/// "Open Happy on your computer", where it offers this phone its code
-/// (Link Mobile App in its onboarding, or Settings › Mobile access) and
-/// "Download from happy.engineering" (a link, opening the site), with Scan QR code
-/// (`AccountAdding.begin`, the scanner as ever) at the bottom where Start
-/// was. On the first screen's Grain Gradient, so the two read
-/// as one flow, under the standard bar (clear over it) with the first
-/// screen's ⋯ (`StartMenu`), so the other ways in are still a tap away.
-/// `InstallDesktopLayout` places it.
+/// Desktop has already chosen Local or Cloud. Both show a QR code this
+/// scanner can read. The download link and manual entry stay in reach.
 final class InstallDesktopViewController: UIViewController {
     private let context: AppContext
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
@@ -26,7 +16,8 @@ final class InstallDesktopViewController: UIViewController {
     /// A slide's title and line, as the first screen draws them.
     private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
     private let site = SiteLink()
-    private let descriptionLabel = StartGalleryView.bodyLabel("\(Strings.Start.installChoose)\n\(Strings.Start.installSettings)")
+    private let descriptionLabel = StartGalleryView.bodyLabel(Strings.Start.desktopInstructions)
+    private let paste = RoundButton(title: Strings.Start.paste)
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
     private lazy var more = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis"),
@@ -36,7 +27,7 @@ final class InstallDesktopViewController: UIViewController {
         }])
     )
     private var busy = false {
-        didSet { scan.isLoading = busy; more.isEnabled = !busy }
+        didSet { scan.isLoading = busy; paste.isEnabled = !busy; more.isEnabled = !busy }
     }
 
     init(context: AppContext) {
@@ -70,7 +61,14 @@ final class InstallDesktopViewController: UIViewController {
         site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
-        for subview in [art, titleLabel, site, descriptionLabel, scan] {
+        paste.accessibilityIdentifier = "install-desktop-paste"
+        paste.glass = .regular
+        paste.label.color = Palette.startText
+        paste.onTap = { [weak self] in
+            guard let self else { return }
+            AccountAdding.enterLink(context: context, from: self, message: Strings.Start.pasteMessage) { [weak self] in self?.busy = $0 }
+        }
+        for subview in [art, titleLabel, site, descriptionLabel, scan, paste] {
             scroll.addSubview(subview)
         }
         for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
@@ -91,7 +89,8 @@ final class InstallDesktopViewController: UIViewController {
         let layout = InstallDesktopLayout(
             size: view.bounds.size,
             safeArea: safeArea,
-            start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button, slides: slides.slides, dots: slides.dotsSize),
+            start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button,
+                               cloud: paste.layout(width: StartLayout.Metrics.buttonMinWidth).size, slides: slides.slides, dots: slides.dotsSize),
             title: titleLabel.measurable,
             link: site.label.measurable,
             description: descriptionLabel.measurable,
@@ -105,6 +104,7 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         descriptionLabel.setLayoutFrame(layout.description)
         scan.setLayoutFrame(layout.button)
+        paste.setLayoutFrame(layout.secondary)
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }

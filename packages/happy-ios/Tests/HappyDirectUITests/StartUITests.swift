@@ -4,7 +4,7 @@ import XCTest
 
 /// The first screen on a simulator with no account and no agent connection
 /// (a fresh install on a simulator of its own, never a phone with accounts):
-/// Start with its slides, the toggle over it and Scan QR code under it,
+/// Start with its slides, desktop setup and a separate Cloud option,
 /// Restore pushed under
 /// a bar, the screen Start opens (get Happy for the computer) with the same
 /// ⋯, and the scanner its Scan QR code opens with the same ways under its
@@ -63,114 +63,72 @@ final class StartUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
-    /// The first screen asks what Connect asks: a toggle, Self Hosted
-    /// chosen, Happy Cloud with its Beta tag, over desktop's welcome
-    /// slides, which stay whichever side is chosen; the toggle changes only
-    /// Start's words, and Start goes straight to that way's next step.
-    /// Under Start on both sides, a faint "or" and Scan QR code. Happy
-    /// Cloud's sign-in has its own slides and a ⋯ with Get help.
-    func testTheToggleChoosesStartsNextStepUnderOneDeck() {
+    func testDesktopSetupAndCloudSignInAreBothReachable() {
         let start = app.buttons["start-button"]
-        XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
-        let cloud = app.buttons["start-toggle-cloud"]
-        let local = app.buttons["start-toggle-self-hosted"]
-        XCTAssertTrue(cloud.exists && local.exists, "no toggle over Start")
-        XCTAssertEqual(local.label, "Self Hosted")
-        XCTAssertEqual(cloud.label, "Happy Cloud, Beta")
-        XCTAssertTrue(local.isSelected, "Self Hosted is chosen first")
-        XCTAssertLessThan(local.frame.maxX, cloud.frame.minX + 1, "Self Hosted comes first")
-        XCTAssertLessThan(cloud.frame.maxY, start.frame.minY, "the toggle is over Start")
-        XCTAssertEqual(start.label, "Pair my computer")
-        let first = app.staticTexts["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app."]
-        XCTAssertTrue(first.exists, "the first screen doesn't open on desktop's welcome deck")
-        XCTAssertFalse(app.images["Happy"].exists, "the first screen still has its logotype")
-        assertOrAndScan(under: start)
-        pause(1)
-        capture("start-self-hosted")
-
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        let cloud = app.buttons["start-cloud"]
+        XCTAssertEqual(start.label, "Connect with desktop")
+        XCTAssertEqual(cloud.label, "Sign in to Happy Cloud")
+        XCTAssertLessThan(start.frame.maxY, cloud.frame.minY)
+        XCTAssertTrue(app.pageIndicators["start-dots"].exists)
+        capture("start")
         cloud.tap()
-        XCTAssertTrue(cloud.isSelected)
-        XCTAssertEqual(start.label, "Sign in to Happy Cloud")
-        XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page 1 of 4", "the toggle changed the slides")
-        assertOrAndScan(under: start)
-        pause(1)
-        capture("start-cloud")
-        for round in 0..<2 {
-            start.tap()
-            let welcome = app.buttons["cloud-github"]
-            XCTAssertTrue(welcome.waitForExistence(timeout: 10))
-            XCTAssertFalse(app.buttons["install-desktop-scan"].exists)
-            XCTAssertTrue(app.staticTexts["Programmable permissions"].exists || app.staticTexts["Happy Cloud"].exists, "the sign-in has no Cloud slides")
-            XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page 1 of 5", "the sign-in's own five slides")
-            pause(1.5)
-            capture("cloud-welcome")
-            if round == 0 {
-                app.buttons["cloud-welcome-more"].tap()
-                let help = app.buttons["Get help"]
-                XCTAssertTrue(help.waitForExistence(timeout: 5), "the sign-in's ⋯ has no Get help")
-                pause(0.6)
-                capture("cloud-welcome-menu")
-                help.tap()
-                XCTAssertTrue(app.alerts["Get help"].waitForExistence(timeout: 5), "Get help opens nothing")
-                app.alerts["Get help"].buttons["Cancel"].tap()
-                XCTAssertTrue(app.alerts["Get help"].waitForNonExistence(timeout: 5))
-                pause(0.6)
-            }
-            let back = app.navigationBars.buttons.element(boundBy: 0)
-            XCTAssertTrue(back.waitForExistence(timeout: 5))
-            back.tap()
-            XCTAssertTrue(start.waitForExistence(timeout: 5))
-            XCTAssertTrue(start.isHittable)
-        }
-
-        local.tap()
-        XCTAssertTrue(local.isSelected)
-        XCTAssertEqual(start.label, "Pair my computer")
+        XCTAssertTrue(app.buttons["cloud-github"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["cloud-welcome-more"].exists)
+        capture("cloud-welcome")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
-        XCTAssertTrue(app.buttons["install-desktop-scan"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
-        capture("self-hosted-path")
+        let scan = app.buttons["install-desktop-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.links["install-desktop-site"].exists)
+        let paste = app.buttons["install-desktop-paste"]
+        XCTAssertTrue(paste.exists)
+        capture("desktop-setup")
+        paste.tap()
+        XCTAssertTrue(app.alerts["Enter Link"].waitForExistence(timeout: 5))
+        pause(1)
+        capture("desktop-paste")
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+        scan.tap()
+        XCTAssertTrue(app.buttons["scanner-more"].waitForExistence(timeout: 8))
+        pause(1)
+        capture("scanner")
     }
 
-    /// "or", faint, then Scan QR code, under Start, as wide as it.
-    private func assertOrAndScan(under start: XCUIElement) {
-        let or = app.staticTexts["start-or"]
-        let scan = app.buttons["start-scan"]
-        XCTAssertTrue(or.exists, "no or under Start")
-        XCTAssertEqual(or.label, "or")
-        XCTAssertTrue(scan.exists && scan.isHittable, "no Scan QR code under Start")
-        XCTAssertEqual(scan.label, "Scan QR code")
-        XCTAssertLessThanOrEqual(start.frame.maxY, or.frame.minY)
-        XCTAssertLessThanOrEqual(or.frame.maxY, scan.frame.minY)
-        XCTAssertEqual(scan.frame.width, start.frame.width, accuracy: 0.5)
-    }
-
-    /// Scan QR code opens the scanner at once on either side of the toggle:
-    /// the side never has to be right.
-    func testScanQRCodeOpensTheScannerOnEitherSide() {
+    func testCloudCodeFromScannerAndManualEntry() {
+        // All-zero values have no matching request. Stop before any sign-in.
+        let value = String(repeating: "A", count: 43)
+        let code = "https://link.happy.page/#1/signin?" + value + "." + value
+        app.launchEnvironment["HAPPY_SIMULATED_SCAN"] = code
+        app.launch()
         let start = app.buttons["start-button"]
-        XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh install with no accounts")
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for side in ["start-toggle-self-hosted", "start-toggle-cloud"] {
-            app.buttons[side].tap()
-            app.buttons["start-scan"].tap()
-            let more = app.buttons["scanner-more"]
-            XCTAssertTrue(more.waitForExistence(timeout: 8), "Scan QR code opened no scanner on \(side)")
-            for button in ["Allow", "OK"] where springboard.alerts.buttons[button].exists {
-                springboard.alerts.buttons[button].tap()
-            }
-            pause(1)
-            capture("scanner-from-\(side)")
-            app.buttons["Close"].tap()
-            XCTAssertTrue(start.waitForExistence(timeout: 5), "the scanner's Close didn't come back to the first screen")
-            pause(1)
-        }
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let scan = app.buttons["install-desktop-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        scan.tap()
+        let close = app.buttons["cloud-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["cloud-github"].exists)
+        close.tap()
+        let paste = app.buttons["install-desktop-paste"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(code)
+        app.alerts.buttons["Continue"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["cloud-github"].exists)
     }
 
     func testStartItsMenuRestoreAndTheScanner() {
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 15), "no Start: the simulator has an account or a connection")
-        XCTAssertFalse(app.navigationBars.firstMatch.exists, "the first screen has no bar")
+        XCTAssertTrue(app.navigationBars.firstMatch.exists)
         pause(1)
         capture("1-start")
 
@@ -214,12 +172,12 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.alerts["Get help"].waitForNonExistence(timeout: 5))
         pause(0.6)
 
-        // Pair my computer opens the step before the scanner, under a
+        // Connect with desktop opens the step before the scanner, under a
         // bar, whose ⋯ has the self-hosted ways in.
-        XCTAssertEqual(start.label, "Pair my computer")
+        XCTAssertEqual(start.label, "Connect with desktop")
         start.tap()
         let scan = app.buttons["install-desktop-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Pair my computer opens Open Happy on your computer")
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Connect with desktop opens Open Happy on your computer")
         XCTAssertTrue(app.navigationBars.firstMatch.exists, "it has a bar")
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         let site = app.links["install-desktop-site"]
