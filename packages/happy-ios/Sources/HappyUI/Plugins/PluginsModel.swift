@@ -47,7 +47,7 @@ final class PluginsModel {
             if watchers.isEmpty {
                 following?.cancel()
                 following = nil
-                foreground.map(NotificationCenter.default.removeObserver)
+                if let foreground { NotificationCenter.default.removeObserver(foreground) }
                 foreground = nil
             }
         }
