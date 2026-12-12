@@ -22,7 +22,7 @@ import {
     type SessionMailboxSessionInfo,
 } from './service';
 
-vi.mock('axios', () => ({ default: { post: vi.fn() } }));
+vi.mock('axios', () => ({ default: { post: vi.fn(), isAxiosError: (e: any) => e.isAxiosError === true } }));
 
 const directories: string[] = [];
 const disposers: Array<() => void> = [];
@@ -600,10 +600,11 @@ describe('Async delegation + SessionMailbox integration', () => {
 });
 
 describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
-    it('encrypts mail with meta.sessionMail and displayText without escalating target permissionMode', async () => {
+    function encryptedFixture(directory = makeTempDir('paws-mailbox-runtime-')) {
         vi.spyOn(process, 'kill').mockReturnValue(true);
-        vi.mocked(axios.post).mockReset().mockResolvedValue({ status: 200, data: {} });
-        const directory = makeTempDir('paws-mailbox-runtime-');
+        vi.mocked(axios.post).mockReset().mockImplementation(async (_url, body: any) => ({
+            status: 200, data: { messages: [{ localId: body.messages[0].localId, seq: 42, id: 'ack' }] },
+        } as any));
 
         const parentKey = new Uint8Array(32).fill(5);
         const parentTracked: TrackedSession = {
@@ -622,13 +623,16 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
         };
         const map = new Map<string, TrackedSession>([['parent', parentTracked], ['child', childTracked]]);
 
+        const versions = new Map([['parent', 81], ['root', 27], ['child', 9]]);
         const runtime = createDaemonSessionMailboxRuntime({
             directory,
             machineId: 'm1',
             serverUrl: 'https://relay.test',
             token: 'token-123',
             findSession: id => map.get(id),
-            fetchSnapshot: async (_id, tracked) => ({
+            resolveChildTask: () => ({ taskId: 'review', version: 1, parentSessionId: 'parent' }),
+            fetchSnapshot: async (id, tracked) => ({
+                metadataVersion: versions.get(id)!,
                 metadata: tracked.happySessionMetadataFromLocalWebhook!,
                 agentState: null,
             }),
@@ -642,6 +646,127 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
             agent: 'codex',
         });
 
+        const send = () => runtime.sendMessage({
+            fromSessionId: 'child', requestId: 'send', toSessionId: 'parent', subject: 'Update', body: 'Result',
+        });
+        const switched = () => {
+            const target = parentTracked.happySessionMetadataFromLocalWebhook!;
+            const root = { ...target, hostPid: 998, conversationActiveSessionId: 'parent' };
+            map.set('root', { ...parentTracked, happySessionId: 'root', pid: 998, happySessionMetadataFromLocalWebhook: root });
+            target.conversationRootSessionId = 'root';
+            target.continuationOfSessionId = 'root';
+            return { target, root };
+        };
+        return { runtime, map, versions, parentKey, switched, send };
+    }
+
+    const wire = (index: number) => (vi.mocked(axios.post).mock.calls[index][1] as any).messages[0];
+    const stale = { status: 409, data: { error: 'conversation-write-fence-stale', messages: [] } };
+
+    it('guards the active member using the retained root and target versions without a producer exemption', async () => {
+        const f = encryptedFixture();
+        f.switched();
+        expect(await f.send()).toMatchObject({ delivered: true });
+        expect(wire(0).conversationGuard).toEqual({ rootSessionId: 'root', rootMetadataVersion: 27, targetMetadataVersion: 81 });
+        expect(vi.mocked(axios.post).mock.calls[0][2]?.headers).toEqual({ Authorization: expect.any(String) });
+    });
+
+    it.each(['missing', 'moved', 'switching', 'deleting', 'archived', 'machine', 'path', 'nested', 'version'] as const)(
+        'rejects a %s root before sending', async kind => {
+            const f = encryptedFixture();
+            const { root } = f.switched();
+            if (kind === 'missing') f.map.delete('root');
+            if (kind === 'moved') root.conversationActiveSessionId = 'other';
+            if (kind === 'switching') root.conversationSwitch = { id: 'x', sourceSessionId: 'parent' };
+            if (kind === 'deleting') root.conversationDeletePlan = { activeSessionId: 'parent', sessionIds: [], completedSessionIds: [] };
+            if (kind === 'archived') root.lifecycleState = 'archived';
+            if (kind === 'machine') root.machineId = 'other';
+            if (kind === 'path') root.path = '/other';
+            if (kind === 'nested') root.conversationRootSessionId = 'other';
+            if (kind === 'version') f.versions.delete('root');
+            expect(await f.send()).toMatchObject({ delivered: false });
+            expect(axios.post).not.toHaveBeenCalled();
+        },
+    );
+
+    it('revalidates a proven stale rejection once, retaining the exact bytes and localId', async () => {
+        const f = encryptedFixture();
+        f.switched();
+        vi.mocked(axios.post).mockImplementationOnce(async () => {
+            f.versions.set('parent', 82);
+            f.versions.set('root', 28);
+            return stale as any;
+        });
+        expect(await f.send()).toMatchObject({ delivered: true });
+        expect(wire(1)).toEqual({ ...wire(0), conversationGuard: {
+            rootSessionId: 'root', rootMetadataVersion: 28, targetMetadataVersion: 82,
+        } });
+        expect(axios.post).toHaveBeenCalledTimes(2);
+    });
+
+    it('never follows a switch or a replacement context on stale admission', async () => {
+        const f = encryptedFixture();
+        const { target } = f.switched();
+        vi.mocked(axios.post).mockImplementationOnce(async () => {
+            target.continuationOfSessionId = 'someone-else';
+            return stale as any;
+        });
+        expect(await f.send()).toMatchObject({ delivered: false });
+        expect(axios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { status: 428, data: { messages: [], error: 'conversation-write-fence-required' } },
+        { status: 409, data: { messages: [], error: 'message-local-id-conflict' } },
+        { status: 200, data: { messages: [{ id: 'ack', localId: 'other', seq: 42 }] } },
+    ])('does not mark an unconfirmed write as delivered or downgrade the guard ($status)', async response => {
+        const f = encryptedFixture();
+        vi.mocked(axios.post).mockResolvedValueOnce(response as any);
+        expect(await f.send()).toMatchObject({ delivered: false });
+        expect(axios.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('recovers a lost ACK with identical bytes and suppresses settlement after restart', async () => {
+        const directory = makeTempDir('paws-mailbox-ack-');
+        const f = encryptedFixture(directory);
+        f.switched();
+        vi.mocked(axios.post).mockRejectedValueOnce({ isAxiosError: true });
+        const report = { fromSessionId: 'child', requestId: 'report', status: 'succeeded' as const, summary: 'done' };
+        expect(await f.runtime.reportTaskDone(report)).toMatchObject({ delivered: true });
+        expect(wire(1)).toEqual(wire(0));
+        f.runtime.dispose();
+        const reloaded = encryptedFixture(directory);
+        expect(await reloaded.runtime.reportTaskDone(report)).toMatchObject({ delivered: true, duplicate: true });
+        expect(await reloaded.runtime.handleTaskSettled({
+            task: { id: 'review', parentSessionId: 'parent' } as any,
+            version: 1, childSessionId: 'child', resultText: 'saved review', status: 'completed',
+        })).toBeNull();
+        expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    it('shares one server admission across an uncertain explicit report and automatic settlement, per revision', async () => {
+        const f = encryptedFixture();
+        f.switched();
+        const done = (version: number) => f.runtime.handleTaskSettled({
+            task: { id: 'review', parentSessionId: 'parent', title: 'Review', agent: 'codex' } as any,
+            version, childSessionId: 'child', resultText: 'saved review', status: 'completed',
+        });
+        vi.mocked(axios.post).mockRejectedValueOnce({ isAxiosError: true }).mockRejectedValueOnce({ isAxiosError: true });
+        expect(await f.runtime.reportTaskDone({
+            fromSessionId: 'child', requestId: 'report', status: 'succeeded', summary: 'done',
+        })).toMatchObject({ delivered: false });
+        expect(wire(0)).toEqual(wire(1));
+        expect(f.runtime.hasDoneMail('review', 1)).toBe(false);
+        await Promise.all([done(1), done(1)]);
+        expect(wire(2).localId).toEqual(wire(0).localId);
+        expect(wire(2).conversationGuard).toEqual(wire(0).conversationGuard);
+        expect(axios.post).toHaveBeenCalledTimes(3);
+        await done(2);
+        expect(wire(3).localId).not.toEqual(wire(0).localId);
+    });
+
+    it('encrypts mail with meta.sessionMail and displayText without escalating target permissionMode', async () => {
+        const { runtime, parentKey } = encryptedFixture();
         const res = await runtime.sendMessage({
             fromSessionId: 'child',
             requestId: 'enc-1',
@@ -656,6 +781,7 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
         const [url, body] = vi.mocked(axios.post).mock.calls[0];
         expect(url).toBe('https://relay.test/v3/sessions/parent/messages');
         const wireMessage = (body as { messages: Array<{ localId: string; content: string }> }).messages[0];
+        expect(wire(0).conversationGuard).toEqual({ rootSessionId: 'parent', rootMetadataVersion: 81, targetMetadataVersion: 81 });
         expect(wireMessage.localId).toBe(`session-mail:${res.mailId}`);
 
         const decrypted = decrypt(parentKey, 'legacy', decodeBase64(wireMessage.content)) as {
@@ -699,7 +825,7 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
             happySessionMetadataFromLocalWebhook: { path: '/repo', flavor: 'codex', machineId: 'm1', hostPid: 1002, parentSessionId: 'parent' } as Metadata,
         };
         const map = new Map<string, TrackedSession>([['parent', parentTracked], ['child', childTracked]]);
-        let parentSnapshot: { metadata: Metadata; agentState: null } | null = null;
+        let parentSnapshot: { metadata: Metadata; metadataVersion: number; agentState: null } | null = null;
 
         const runtime = createDaemonSessionMailboxRuntime({
             directory,
@@ -709,7 +835,7 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
             findSession: id => map.get(id),
             fetchSnapshot: async (id, tracked) => id === 'parent'
                 ? parentSnapshot
-                : { metadata: tracked.happySessionMetadataFromLocalWebhook!, agentState: null },
+                : { metadataVersion: 1, metadata: tracked.happySessionMetadataFromLocalWebhook!, agentState: null },
         });
         disposers.push(() => runtime.dispose());
         runtime.registerLink({ childSessionId: 'child', parentSessionId: 'parent', source: 'independent' });
@@ -720,13 +846,13 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
         })).toMatchObject({ success: false, delivered: false, reason: 'target_archived' });
 
         // Wrong hostPid (OS PID reuse) -> fail closed
-        parentSnapshot = { metadata: { path: '/repo', flavor: 'antigravity', machineId: 'm1', hostPid: 9999 } as Metadata, agentState: null };
+        parentSnapshot = { metadataVersion: 1, metadata: { path: '/repo', flavor: 'antigravity', machineId: 'm1', hostPid: 9999 } as Metadata, agentState: null };
         expect(await runtime.sendMessage({
             fromSessionId: 'child', requestId: 'fc-2', toSessionId: 'parent', subject: 'Hi', body: 'Blocked',
         })).toMatchObject({ success: false, delivered: false, reason: 'target_archived' });
 
         // Wrong machineId -> fail closed
-        parentSnapshot = { metadata: { path: '/repo', flavor: 'antigravity', machineId: 'm-other', hostPid: 1001 } as Metadata, agentState: null };
+        parentSnapshot = { metadataVersion: 1, metadata: { path: '/repo', flavor: 'antigravity', machineId: 'm-other', hostPid: 1001 } as Metadata, agentState: null };
         expect(await runtime.sendMessage({
             fromSessionId: 'child', requestId: 'fc-3', toSessionId: 'parent', subject: 'Hi', body: 'Blocked',
         })).toMatchObject({ success: false, delivered: false, reason: 'target_archived' });

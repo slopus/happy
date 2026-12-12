@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import axios from 'axios';
+import { deliverGuardedMail } from './guardedDelivery';
 import {
     SESSION_MAIL_MAX_AUTO_HOPS,
     SessionMailActivityRequestSchema,
@@ -334,7 +334,11 @@ export function createSessionMailboxService(options: {
         autoFallback?: boolean;
         hopCount: number;
     }): Promise<SessionMailSendResponse> {
-        const mailId = deterministicMailId(params.fromSessionId, params.requestId);
+        // Explicit completion and automatic fallback must also deduplicate on the
+        // relay if a response or the local receipt was lost. Keep ordinary request IDs separate.
+        const mailId = params.kind === 'task_done' && params.taskId && params.taskVersion
+            ? `mail_${sessionMailInputHash(['task_done', params.taskId, params.taskVersion]).slice(0, 24)}`
+            : deterministicMailId(params.fromSessionId, params.requestId);
         const sessionMail = SessionMailMetaSchema.parse({
             mailId,
             kind: params.kind,
@@ -907,7 +911,7 @@ export function createDaemonSessionMailboxRuntime(input: {
     fetchSnapshot(
         id: string,
         tracked: TrackedSession,
-    ): Promise<{ metadata: Metadata; agentState: AgentState | null; active?: boolean } | null>;
+    ): Promise<{ metadata: Metadata; metadataVersion: number; agentState: AgentState | null; active?: boolean } | null>;
     resolveChildTask?: SessionMailboxDependencies['resolveChildTask'];
     listDelegationLinks?: SessionMailboxDependencies['listDelegationLinks'];
 }): SessionMailboxService {
@@ -981,31 +985,6 @@ export function createDaemonSessionMailboxRuntime(input: {
                 if (!Number.isSafeInteger(pid) || !pid || pid <= 0 || !isPidAlive(pid)) {
                     throw new Error('Target session worker is no longer running');
                 }
-                const snapshot = await input.fetchSnapshot(toSessionId, tracked);
-                const metadata = snapshot?.metadata;
-                if (
-                    !metadata
-                    || metadata.machineId !== input.machineId
-                    || metadata.hostPid !== pid
-                    || archivedLifecycle(metadata)
-                    || metadata.application
-                    || metadata.sandbox?.enabled
-                ) {
-                    throw new Error('Target session is unavailable, archived, or restricted');
-                }
-                const current = input.findSession(toSessionId);
-                const currentPid = current?.startedBy === 'persisted' && current.pid === 0
-                    ? current.happySessionMetadataFromLocalWebhook?.hostPid
-                    : current?.pid;
-                if (
-                    !current?.encryption
-                    || current.happySessionId !== toSessionId
-                    || currentPid !== pid
-                    || current.encryption.encryptionVariant !== encryption.encryptionVariant
-                    || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
-                ) {
-                    throw new Error('Target session identity changed during mail delivery');
-                }
                 // Omit permissionMode/model/effort so target keeps its own authorized execution mode without escalation.
                 const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, {
                     role: 'user',
@@ -1016,11 +995,21 @@ export function createDaemonSessionMailboxRuntime(input: {
                         sessionMail,
                     },
                 }));
-                await axios.post(
-                    `${input.serverUrl}/v3/sessions/${encodeURIComponent(toSessionId)}/messages`,
-                    { messages: [{ localId, content }] },
-                    { headers: { Authorization: `Bearer ${input.token}` }, timeout: 15_000, maxRedirects: 0 },
-                );
+                await deliverGuardedMail(input, toSessionId, pid, tracked, { localId, content }, () => {
+                    const current = input.findSession(toSessionId);
+                    const currentPid = current?.startedBy === 'persisted' && current.pid === 0
+                        ? current.happySessionMetadataFromLocalWebhook?.hostPid
+                        : current?.pid;
+                    if (
+                        !current?.encryption
+                        || current.happySessionId !== toSessionId
+                        || currentPid !== pid || !isPidAlive(pid)
+                        || current.encryption.encryptionVariant !== encryption.encryptionVariant
+                        || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
+                    ) {
+                        throw new Error('Target session identity changed during mail delivery');
+                    }
+                });
             },
         },
     });
