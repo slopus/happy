@@ -34,6 +34,8 @@
     <string name="messaging_send">Отправить</string>
     <string name="messaging_start_channel">Это самое начало #%1$s.</string>
     <string name="messaging_start_dm">Это самое начало вашего разговора.</string>
+    <string name="messaging_service_joined">%1$s присоединяется к серверу.</string>
+    <string name="messaging_service_left">%1$s покидает сервер.</string>
     <string name="messaging_missing">Этот разговор недоступен.</string>
     <string name="messaging_load_failed">Не удалось загрузить сообщения</string>
     <string name="messaging_tap_to_retry">Нажмите, чтобы повторить.</string>

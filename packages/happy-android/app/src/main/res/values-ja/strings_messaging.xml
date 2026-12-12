@@ -34,6 +34,8 @@
     <string name="messaging_send">送信</string>
     <string name="messaging_start_channel">#%1$s はここから始まります。</string>
     <string name="messaging_start_dm">会話はここから始まります。</string>
+    <string name="messaging_service_joined">%1$s がサーバーに参加しました。</string>
+    <string name="messaging_service_left">%1$s がサーバーから退出しました。</string>
     <string name="messaging_missing">この会話は利用できません。</string>
     <string name="messaging_load_failed">メッセージを読み込めませんでした</string>
     <string name="messaging_tap_to_retry">タップして再試行</string>

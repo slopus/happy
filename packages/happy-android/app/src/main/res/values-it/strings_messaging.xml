@@ -34,6 +34,8 @@
     <string name="messaging_send">Invia</string>
     <string name="messaging_start_channel">Qui inizia #%1$s.</string>
     <string name="messaging_start_dm">Qui inizia la vostra conversazione.</string>
+    <string name="messaging_service_joined">Nuovo membro del server: %1$s.</string>
+    <string name="messaging_service_left">Ha lasciato il server: %1$s.</string>
     <string name="messaging_missing">Questa conversazione non è disponibile.</string>
     <string name="messaging_load_failed">Impossibile caricare i messaggi</string>
     <string name="messaging_tap_to_retry">Tocca per riprovare.</string>

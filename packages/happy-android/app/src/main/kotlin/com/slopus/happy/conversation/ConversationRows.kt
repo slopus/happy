@@ -260,6 +260,19 @@ sealed interface ConversationRow {
      */
     data class Undisplayable(override val key: String, val messageId: String, val problem: String) : ConversationRow
 
+    /**
+     * A service message between people (someone joined, someone left): one
+     * line of its own, nobody's bubble. [said] is what the phone knows how
+     * to say itself, with the person's name now; null, the message's [text].
+     */
+    data class Service(
+        override val key: String,
+        val messageId: String,
+        val text: String,
+        val said: ServiceSaid? = null,
+        val createdAt: Long = 0,
+    ) : ConversationRow
+
     /** One line of housekeeping worth showing (a compaction). */
     data class Notice(override val key: String, val kind: NoticeKind) : ConversationRow
 
@@ -298,6 +311,15 @@ sealed interface ConversationRow {
 }
 
 enum class NoticeKind { Compacting, Compacted, CompactionFailed }
+
+/** A service message the phone says its own way, about [name]. */
+@Immutable
+sealed interface ServiceSaid {
+    val name: String
+
+    data class Joined(override val name: String) : ServiceSaid
+    data class Left(override val name: String) : ServiceSaid
+}
 
 /** Each message that couldn't be shown, logged once a process: the agent, the message and why, never what it held. */
 object UndisplayableLog {

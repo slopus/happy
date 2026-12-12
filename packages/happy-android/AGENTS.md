@@ -3891,6 +3891,16 @@ way.
     (`ConversationRowActions.wallpaper`). `BubbleParityTest` shows the
     same messages in a channel and in an agent chat and holds every
     bubble's, time's, mark's, name's and face's bounds equal.
+- **Service messages** (`ServiceMessage`, `ConversationRow.Service`,
+  `ServiceRow`): a message with `kind: "service"` is the server's own
+  (someone joined, someone left), never posted by a client. A known type
+  with a known person (`member.joined`, `member.left`) is said the phone's
+  way with their name now; an unknown type, a generic one (author
+  `system`) or an unknown person is the message's `text`. One centred
+  13/18 italic line in textSecondary, 8 over it: no bubble, name or face,
+  and it ends the run before it. A hold offers Copy, and Delete to a
+  channel's admin; never Edit or Mark unread. It is never unread
+  (`MessagingSource.arrived`) and never heard (`HumanSoundWatch`).
 - **Separators** (`ui/conversation/SeparatorPill.kt`, `SeparatorSpec`): a
   day's pill where its messages begin ("Today", "Yesterday", the weekday
   within a week, else the month and day, with the year when it isn't this
