@@ -1459,9 +1459,11 @@ seconds later, so that grant must still be alive then: revoking it after
 Approve signs the computer out before it is in. `DesktopSession.keep` runs
 as Approve is pressed, before anything is sent. A connection already on the
 phone reads its own grant again (refreshed). A fresh sign-in's grant is
-first made the phone's connection to that server (`GET /v0/authentication`
+first made the phone's connection to that server (the code not yet over by
+the phone's clock, `GET /v0/server/access` Active, `GET /v0/authentication`
 for the member, then `AgentConnections.keepServer`, as a sign-in from Your
-servers ends), so the person is signed in there on the phone too. From then
+servers ends), so the person is signed in there on the phone too. A member
+the server keeps waiting or has banned approves nothing and is not kept. From then
 on nothing revokes it: not success, not an answer that never came, not
 leaving the screen. Only a grant nothing was approved under (Cancel, a newer
 code, a failure before Approve) is revoked (`discard`). `DesktopFlowTest`
@@ -1493,8 +1495,11 @@ never a paragraph. Where the bars leave less than 708 (a 360 × 640 phone)
 the scene gives way, so the card and Approve show together without a
 scroll. Approve takes no tap for its first 700 ms (`ARM_MILLIS`): it comes
 where Try again was, and a second tap meant for that must not approve.
-Approved ends in Done; on a phone that had nothing on it, Continue opens the
-server it is now signed in to rather than the first screen again. `DesktopSignInLayoutTest` measures it;
+Approved ends in Done. On a phone that had nothing on it, Approve has added
+its first connection (`DesktopRequest.arrived`), so the person is signed in
+whatever came back: Continue, Cancel, the bar's Back, the system's Back and
+a request let go any other way all open that server, never the first screen
+again. A newer code in its place takes that over (`handOver`, `takeOver`). `DesktopSignInLayoutTest` measures it;
 `DesktopShots` writes every state as pictures to `HAPPY_SHOTS_DIR`, on a
 small and a large phone, light and dark.
 

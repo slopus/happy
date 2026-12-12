@@ -34,6 +34,7 @@ import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.node
 import java.util.concurrent.CopyOnWriteArrayList
@@ -44,6 +45,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,19 +58,21 @@ import org.robolectric.annotation.GraphicsMode
  * path asked is added to [asked], and the bearer each was asked under is
  * kept in [bearers]. The tenant's token carries a refresh token, as the
  * service's does: what a connection on the phone is kept by. A path
- * [dropped] is asked and never answered.
+ * [dropped] is asked and never answered; [answer] says something else
+ * for one.
  */
 internal fun desktopCloud(
     asked: MutableList<String>,
     bearers: MutableMap<String, String> = mutableMapOf(),
     dropped: (String) -> Boolean = { false },
+    answer: (String) -> String? = { null },
 ): OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
     val request = chain.request()
     val path = request.url.encodedPath
     asked += path
     request.header("Authorization")?.let { bearers[path] = it.removePrefix("Bearer ") }
     if (dropped(path)) throw java.io.IOException("dropped")
-    val body = when (path) {
+    val body = answer(path) ?: when (path) {
         "/v2/auth/email/verify" -> """{"id_token":"${jwt(CloudAccount.CLIENT_ID)}"}"""
         "/v1/session" -> """{"access_token":"${jwt(HappyCloud.api!!.value)}","expires_in":3600}"""
         "/v1/me" -> """{"account":{"id":"1","email":"sam@example.test"}}"""
@@ -101,7 +105,74 @@ class DesktopFlowTest {
     private val asked = CopyOnWriteArrayList<String>()
     private val bearers = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var failApprove = false
-    private val http = desktopCloud(asked, bearers) { failApprove && it.endsWith("/approve") }
+    @Volatile private var access = "active"
+    private val http = desktopCloud(asked, bearers, dropped = { failApprove && it.endsWith("/approve") }) { path ->
+        """{"access":"$access"}""".takeIf { path == "/v0/server/access" }
+    }
+    private var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+    private fun show() = rule.setContent {
+        dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+        HappyApp(graph)
+    }
+    private fun systemBack() = rule.runOnUiThread { dispatcher!!.onBackPressed() }
+
+    /** A phone with nothing on it: the link, Happy Cloud's sign-in, the server, and the offer, Approve ready. */
+    private fun offerOnAFirstRun() {
+        open()
+        show()
+        await("Continue with email")
+        login()
+        await("@acme")
+        rule.onNodeWithText("@acme", substring = true).performClick()
+        await("Lab Mac")
+        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
+    }
+
+    /** The server is open and the first screen is gone, with nothing let go on the way. */
+    private fun assertOpened() {
+        val kept = connections.accounts.value.single()
+        rule.waitUntil(15_000) { graph.openAgentId.value == kept.id }
+        rule.waitUntil(15_000) { rule.onAllNodes(hasText("Sign-in approved")).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Use Happy Cloud").assertDoesNotExist()
+        rule.onNodeWithText("Scan QR code").assertDoesNotExist()
+        assertEquals(0, revoked())
+        assertEquals(1, asked.count { it.endsWith("/approve") })
+    }
+
+    /** Approved on a first run, then the system's Back: the person is signed in, so the server opens, not the first screen. */
+    @Test fun systemBackAfterAFirstRunsApprovalOpensTheServer() {
+        offerOnAFirstRun()
+        rule.onNodeWithText("Approve").performClick()
+        await("Sign-in approved")
+        systemBack()
+        assertOpened()
+    }
+
+    /** The bar's Back does the same. */
+    @Test fun theBarsBackAfterAFirstRunsApprovalOpensTheServer() {
+        offerOnAFirstRun()
+        rule.onNodeWithText("Approve").performClick()
+        await("Sign-in approved")
+        rule.onNodeWithTag(HeaderTags.LEFT).performClick()
+        assertOpened()
+    }
+
+    /** A server that keeps this member waiting: asked as Approve is pressed, nothing is kept on the phone and nothing approved. */
+    @Test fun aMemberTheServerKeepsWaitingApprovesNothingAndIsNotKept() {
+        offerOnAFirstRun()
+        access = "waitlisted"
+        rule.onNodeWithText("Approve").performClick()
+        await("You need an active Happy Cloud membership")
+        assertTrue(asked.none { it.endsWith("/approve") })
+        assertTrue(asked.none { it == "/v0/authentication" })
+        assertTrue(connections.accounts.value.isEmpty())
+        // Its grant was approved under by nothing: let go.
+        rule.waitUntil(15_000) { revoked() == 1 }
+        // Nothing on the phone still: OK goes back where the code came in.
+        rule.onNodeWithText("OK").performClick()
+        await("Use Happy Cloud")
+        assertNull(graph.openAgentId.value)
+    }
     private val graph = AppGraph(
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
         cloudHttp = http, agentTransport = { offlineTransport },
@@ -169,7 +240,7 @@ class DesktopFlowTest {
     /** Approve was sent and no answer came: the server may have approved, so the phone stays signed in to it and nothing is revoked. */
     @Test fun anApprovalWithNoAnswerKeepsThePhoneSignedIn() {
         open()
-        rule.setContent { HappyApp(graph) }
+        show()
         await("Continue with email")
         login()
         await("@acme")
@@ -181,9 +252,9 @@ class DesktopFlowTest {
         await("Could not reach the server")
         assertEquals(1, asked.count { it.endsWith("/approve") })
         assertEquals(tenantOrigin.value, connections.accounts.value.single().server)
+        // Signed in all the same: Cancel opens the server, as Back would.
         rule.onNodeWithText("Cancel").performClick()
-        rule.waitForIdle()
-        assertEquals(0, revoked())
+        assertOpened()
         assertEquals(1, connections.accounts.value.size)
     }
 
