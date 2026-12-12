@@ -109,6 +109,8 @@ internal class DesktopTenants(private val account: CloudAccount, private val con
                     origin, grant.access, server.id, current = ::current,
                     keep = {
                         if (!current()) throw DesktopFailure(DesktopIssue.SignIn)
+                        // What the server asks of any member signing in: one it keeps waiting, or has banned, approves nothing and is not kept here.
+                        if (auth.access(origin, grant.access.value) != ServerAccess.Active) throw DesktopFailure(DesktopIssue.Denied)
                         // Who the server says this is: the connection is kept as that member's, as any sign-in's is.
                         val (authenticated, userId) = auth.check(origin, grant.access.value)
                         if (!authenticated) throw DesktopFailure(DesktopIssue.SignIn)
@@ -144,6 +146,9 @@ internal class DesktopSignInApi(http: OkHttpClient, private val now: () -> Long 
         if (expiresAt <= now()) throw DesktopFailure(DesktopIssue.Expired)
         return DesktopPreview(label("computerName"), label("accountLabel"), serverName, expiresAt)
     }
+
+    /** Whether [preview]'s code is over by this phone's clock: asked before a grant is kept for it, and again as it is sent. */
+    fun expired(preview: DesktopPreview): Boolean = preview.expiresAt <= now()
 
     suspend fun approve(code: DesktopCode, session: DesktopSession, preview: DesktopPreview) {
         val result = post(code, session, "approve", preview.expiresAt)

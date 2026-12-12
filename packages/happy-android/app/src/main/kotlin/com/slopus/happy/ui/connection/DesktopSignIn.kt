@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -70,10 +72,13 @@ import kotlinx.serialization.Serializable
 @Serializable internal data object DesktopSignInRoute
 
 internal fun NavHostController.openDesktopSignIn(code: DesktopCode?) {
+    // A request this one takes the place of may have signed a phone with nothing on it in to its first server: this one's ways out open it.
+    val arrived = currentBackStack.value.lastOrNull { it.destination.hasRoute<DesktopSignInRoute>() }
+        ?.let { ViewModelProvider(it)[DesktopRequest::class.java].handOver() }
     popBackStack<DesktopSignInRoute>(inclusive = true)
     popBackStack<CloudInviteRoute>(inclusive = true)
     navigate(DesktopSignInRoute)
-    ViewModelProvider(currentBackStackEntry!!)[DesktopRequest::class.java].code = code
+    ViewModelProvider(currentBackStackEntry!!)[DesktopRequest::class.java].also { it.code = code }.takeOver(arrived)
 }
 
 internal sealed interface DesktopStep {
@@ -94,8 +99,26 @@ internal class DesktopRequest : ViewModel() {
     /** Whether the phone had nothing on it when the code came, read once: Approve may add its first connection. */
     var first: Boolean? = null
     /** The connection Approve added to the phone: the server the person is now signed in to here too. */
-    var joined: String? = null
+    var joined by mutableStateOf<String?>(null)
         private set
+
+    /**
+     * On a phone that had nothing on it, the first connection, which Approve
+     * added: the person is signed in, so every way out of this screen opens
+     * it ([opens]) rather than leaving them on the first screen. Whatever
+     * came back from Approve, or didn't.
+     */
+    val arrived: String? get() = joined?.takeIf { first == true }
+    /** Opens a connection; the fallback for a way out nothing else caught, as this request is let go. */
+    var opens: ((String) -> Unit)? = null
+
+    /** A newer code takes this one's place: its screen has [arrived] to open, and this one opens nothing as it goes. */
+    fun handOver(): String? = arrived.also { opens = null }
+    fun takeOver(arrived: String?) {
+        if (arrived == null) return
+        first = true
+        joined = arrived
+    }
     private var expiry: Job? = null
     private var work: Job? = null
     val started: Boolean get() = work != null
@@ -129,7 +152,11 @@ internal class DesktopRequest : ViewModel() {
             } catch (_: kotlinx.serialization.SerializationException) {
                 failure(DesktopIssue.Invalid)
             } catch (e: ServerAuthException) {
-                failure(if (e.reason == ServerAuthException.Reason.SignInRequired) DesktopIssue.SignIn else DesktopIssue.Unavailable)
+                failure(when (e.reason) {
+                    ServerAuthException.Reason.SignInRequired -> DesktopIssue.SignIn
+                    ServerAuthException.Reason.Denied -> DesktopIssue.Denied
+                    else -> DesktopIssue.Unavailable
+                })
             } catch (_: java.io.IOException) {
                 failure(DesktopIssue.Unavailable)
             }
@@ -176,6 +203,8 @@ internal class DesktopRequest : ViewModel() {
         expiry?.cancel()
         step = DesktopStep.Confirm(ready.preview, busy = true)
         runStep {
+            // A code that is over keeps nothing on the phone.
+            if (api.expired(ready.preview)) throw DesktopFailure(DesktopIssue.Expired)
             // The phone's own connection to the server first: the server checks this grant again when the computer
             // collects its sign-in, so from here on it is kept, whatever comes back.
             val durable = grant.keep?.invoke() ?: grant
@@ -192,6 +221,7 @@ internal class DesktopRequest : ViewModel() {
         work?.cancel()
         release()
         code = null
+        arrived?.let { opens?.invoke(it) }
     }
 }
 
@@ -199,7 +229,17 @@ internal class DesktopRequest : ViewModel() {
 internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
     val request = viewModel<DesktopRequest>(entry)
     val api = graph.desktopSignIn
-    val close: () -> Unit = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
+    // A phone with nothing on it when the code came, signed in to its first server by Approve: Back, Cancel, Done and
+    // Continue all open that server, never the first screen again with the person signed in.
+    if (request.first == null) request.first = graph.signInSurface() == OnboardingSurface.FirstLaunch
+    request.opens = { graph.open(it) }
+    val arrived = request.arrived
+    val close: () -> Unit = if (arrived != null) {
+        { graph.open(arrived) }
+    } else {
+        { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
+    }
+    BackHandler(enabled = arrived != null) { arrived?.let { graph.open(it) } }
     val load = { saved: Boolean ->
         request.load(api) {
             val tenants = DesktopTenants(account, graph.agentConnections, graph.serverAuth)
@@ -226,14 +266,7 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
             nav.navigate(CloudRoute)
         }
     }
-    // A phone with nothing on it when the code came is signed in to that server now: it opens, not the first screen again.
-    if (request.first == null) request.first = graph.signInSurface() == OnboardingSurface.FirstLaunch
-    val onward: (() -> Unit)? = request.joined?.takeIf { step == DesktopStep.Approved && request.first == true }?.let { id ->
-        {
-            graph.open(id)
-            close()
-        }
-    }
+    val onward: (() -> Unit)? = close.takeIf { arrived != null && step == DesktopStep.Approved }
     DesktopSignInScreen(
         step = step,
         close = close,
@@ -306,7 +339,8 @@ object DesktopSignInSpec {
  *                  takes no tap for its first [DesktopSignInSpec.ARM_MILLIS]
  *   approved       "Sign-in approved", where to go on; Done, or Continue
  *                  ([onward]) on a phone with no account yet, which opens
- *                  the server it is now signed in to
+ *                  the server it is now signed in to, as Back and every
+ *                  other way out then do ([DesktopRequest.arrived])
  *   failed         "Couldn't sign in" and why; OK for a code that is over
  *                  or an account that may not, else Try again or Sign in
  *                  again with Cancel
