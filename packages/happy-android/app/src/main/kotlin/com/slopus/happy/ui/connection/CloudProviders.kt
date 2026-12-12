@@ -346,33 +346,39 @@ internal fun CloudAddChooser(capabilities: CloudCapabilities?, onPick: (CloudPro
     var opened by rememberSaveable { mutableStateOf<ProviderFamily.Kind?>(null) }
     val family = families.firstOrNull { it.kind == opened }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
-            if (family == null) {
-                ChooserTitle(stringResource(R.string.cloud_families_title), onBack = null)
-                for (each in families) {
-                    val two = each.ways.size > 1
-                    Item(
-                        title = familyName(each.kind),
-                        subtitle = familyWays(each),
-                        icon = { FamilyMark(each.kind) },
-                        showChevron = two,
-                        onClick = { if (two) opened = each.kind else pick(each.ways.single()) },
-                        modifier = Modifier.testTag(CloudProvidersTags.family(each.kind)),
-                    )
-                }
-            } else {
-                androidx.activity.compose.BackHandler { opened = null }
-                ChooserTitle(familyName(family.kind), onBack = { opened = null })
-                for (way in family.ways) {
-                    val (title, detail) = wayWords(way)
-                    Item(
-                        title = title,
-                        subtitle = detail,
-                        showChevron = false,
-                        onClick = { pick(way) },
-                        modifier = Modifier.testTag(CloudProvidersTags.way(way)),
-                    )
-                }
+        CloudAddChooserPage(families, family, onOpen = { opened = it }, onPick = ::pick)
+    }
+}
+
+/** The chooser sheet's page: the families, or the ways of the one [family] opened. */
+@Composable
+internal fun CloudAddChooserPage(families: List<ProviderFamily>, family: ProviderFamily?, onOpen: (ProviderFamily.Kind?) -> Unit, onPick: (CloudProviderFlow) -> Unit) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
+        if (family == null) {
+            ChooserTitle(stringResource(R.string.cloud_families_title), onBack = null)
+            for (each in families) {
+                val two = each.ways.size > 1
+                Item(
+                    title = familyName(each.kind),
+                    subtitle = familyWays(each),
+                    icon = { FamilyMark(each.kind) },
+                    showChevron = two,
+                    onClick = { if (two) onOpen(each.kind) else onPick(each.ways.single()) },
+                    modifier = Modifier.testTag(CloudProvidersTags.family(each.kind)),
+                )
+            }
+        } else {
+            androidx.activity.compose.BackHandler { onOpen(null) }
+            ChooserTitle(familyName(family.kind), onBack = { onOpen(null) })
+            for (way in family.ways) {
+                val (title, detail) = wayWords(way)
+                Item(
+                    title = title,
+                    subtitle = detail,
+                    showChevron = false,
+                    onClick = { onPick(way) },
+                    modifier = Modifier.testTag(CloudProvidersTags.way(way)),
+                )
             }
         }
     }
@@ -394,13 +400,16 @@ private fun ChooserTitle(title: String, onBack: (() -> Unit)?) {
     }
 }
 
-/** ChatGPT's and Claude's own marks on a tile; Grok and Custom a glyph (iOS's ProviderChooser.mark). */
+/**
+ * ChatGPT's, Claude's and Grok's own marks on a tile, desktop's vectors at
+ * one size; Custom a glyph (iOS's ProviderChooser.mark).
+ */
 @Composable
 private fun FamilyMark(kind: ProviderFamily.Kind) {
     when (kind) {
-        ProviderFamily.Kind.ChatGpt -> MarkTile(R.drawable.icon_gpt, SettingsTiles.green)
-        ProviderFamily.Kind.Claude -> MarkTile(R.drawable.icon_claude, SettingsTiles.orange)
-        ProviderFamily.Kind.Grok -> SettingsTile(com.slopus.happy.ui.components.Ionicon.FlashOutline, SettingsTiles.gray)
+        ProviderFamily.Kind.ChatGpt -> MarkTile(R.drawable.ai_mark_openai, SettingsTiles.green)
+        ProviderFamily.Kind.Claude -> MarkTile(R.drawable.ai_mark_claude, SettingsTiles.orange)
+        ProviderFamily.Kind.Grok -> MarkTile(R.drawable.ai_mark_grok, SettingsTiles.gray)
         ProviderFamily.Kind.Custom -> SettingsTile(com.slopus.happy.ui.components.Ionicon.CodeSlashOutline, SettingsTiles.blue)
     }
 }

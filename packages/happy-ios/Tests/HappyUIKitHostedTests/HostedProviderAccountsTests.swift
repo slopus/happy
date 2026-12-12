@@ -9,15 +9,19 @@ import XCTest
 /// A paired computer serving provider sign-in (happy-agent API.md): Codex
 /// on the machine's login, Claude signed in to Happy. Codex's sign-in
 /// waits with a device code; Claude's takes a pasted code and succeeds;
-/// with `owner`, every change is the owner's.
+/// with `owner`, every change is the owner's; with `grok`, Grok too.
 private actor SignInDaemon: AgentTransport {
     let owner: Bool
+    let grok: Bool
     private var operations: [String: String] = [:]
-    private var enabled = ["codex": true, "claude": true]
+    private var enabled = ["codex": true, "claude": true, "grok": true]
     private var version = 1
     private(set) var routes: [String] = []
 
-    init(owner: Bool = false) { self.owner = owner }
+    init(owner: Bool = false, grok: Bool = false) {
+        self.owner = owner
+        self.grok = grok
+    }
 
     private static func credential(_ type: String, _ source: String) -> String {
         #"{"source":"\#(source)","methods":\#(type == "claude" ? #"["browser"]"# : #"["device","browser"]"#),"acceptsToken":\#(type == "claude")}"#
@@ -45,7 +49,7 @@ private actor SignInDaemon: AgentTransport {
         case ("GET", "/v0/bootstrap/desktop"):
             return ok(#"{"cursor":"c1","health":\#(health),"profile":{"userId":null},"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#)
         case ("GET", "/v0/config"):
-            return ok(#"{"config":{"defaults":{"providerId":"codex","modelId":"m"},"models":{},"providers":{"codex":{"type":"codex","name":"Work ChatGPT","enabled":\#(enabled["codex"]!),"credential":\#(Self.credential("codex", "system"))},"claude":{"type":"claude","enabled":\#(enabled["claude"]!),"credential":\#(Self.credential("claude", "internal"))},"bedrock":{"type":"bedrock","enabled":true}}}}"#)
+            return ok(#"{"config":{"defaults":{"providerId":"codex","modelId":"m"},"models":{},"providers":{"codex":{"type":"codex","name":"Work ChatGPT","enabled":\#(enabled["codex"]!),"credential":\#(Self.credential("codex", "system"))},"claude":{"type":"claude","enabled":\#(enabled["claude"]!),"credential":\#(Self.credential("claude", "internal"))},"bedrock":{"type":"bedrock","enabled":true}\#(grok ? #","grok":{"type":"grok","enabled":true,"credential":\#(Self.credential("grok", "system"))}"# : "")}}}"#)
         case ("PATCH", "/v0/config"):
             if owner { return HTTP1Response(status: 403, body: Data(#"{"error":"Only the owner.","code":"forbidden"}"#.utf8)) }
             if let body, let changes = (try? JSONValue.decode(body))?["providers"]?.objectValue {
@@ -58,7 +62,7 @@ private actor SignInDaemon: AgentTransport {
         default: break
         }
         let parts = path.split(separator: "/").map(String.init)
-        guard parts.count >= 4, parts[1] == "providers", ["codex", "claude"].contains(parts[2]) else {
+        guard parts.count >= 4, parts[1] == "providers", ["codex", "claude"].contains(parts[2]) || (grok && parts[2] == "grok") else {
             return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
         }
         let id = parts[2], rest = parts.dropFirst(3).joined(separator: "/")
@@ -89,6 +93,18 @@ private struct SignInTimedOut: Error {}
 
 @MainActor
 final class HostedProviderAccountsTests: XCTestCase {
+    /// The list with each vendor's mark, for review, only where
+    /// `HAPPY_SHOTS_DIR` is set; light or dark as the simulator is.
+    func testShots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
+        let (list, _, window, _) = try await host(SignInDaemon(grok: true))
+        _ = try await until { list.shownRow("provider-account-grok") }
+        try await Task.sleep(for: .seconds(1))
+        window.layoutIfNeeded()
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(dir)/ios-provider-accounts.png"))
+    }
+
     func testAMinimalListThenEachAccountsOwnPage() async throws {
         let (list, navigation, _, _) = try await host(SignInDaemon())
         XCTAssertEqual(list.shownRowIDs, [["provider-account-codex", "provider-account-claude"]], "bedrock has nothing to sign in to")
