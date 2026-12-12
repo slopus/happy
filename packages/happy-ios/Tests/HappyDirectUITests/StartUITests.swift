@@ -112,6 +112,8 @@ final class StartUITests: XCTestCase {
         let close = app.buttons["cloud-close"]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["cloud-github"].exists)
+        // Once it has come up: a tap while it is still rising is lost.
+        pause(1)
         close.tap()
         let paste = app.buttons["install-desktop-paste"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))

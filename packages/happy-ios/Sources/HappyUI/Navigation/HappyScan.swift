@@ -123,7 +123,11 @@ enum HappyScan {
         // Neither the input (even a malformed fragment) nor the route is safe to log.
         switch route {
         case .desktopSignIn(let link):
-            controller.present(DesktopSignInViewController.flow(link, context: context), animated: true)
+            // Over whatever `controller` already shows, as the scanner is:
+            // UIKit drops a second presentation without a word.
+            var presenter = controller
+            while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+            presenter.present(DesktopSignInViewController.flow(link, context: context, over: controller), animated: true)
             return .signingIn
         case .connectAgent:
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)

@@ -328,9 +328,11 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: `onboarding_way_chosen` from Start's Start (`happy_cloud`
-  or `my_computer`), and `scan_code` from its Scan QR code or its ⋯'s
-  Enter link. `onboarding_step_viewed` from each step's `viewDidAppear`,
+- Getting in: `onboarding_way_chosen` from Start's two buttons (Sign in
+  to Happy Cloud is `happy_cloud`, Connect with desktop `my_computer`),
+  and `scan_code` from its ⋯'s Enter link. Desktop setup's Scan QR code
+  and Paste a link choose no way of their own: they are the `pair` step
+  of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a

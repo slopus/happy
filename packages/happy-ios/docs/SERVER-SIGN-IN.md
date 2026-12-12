@@ -93,16 +93,19 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's toggle over Start, Self Hosted (chosen
-  first) or Happy Cloud with its Beta tag (`StartViewController`,
-  `ConnectToggle`), and "Connect to Happy Cloud" in the account switcher's
+- **Where.** The first screen's second button, Sign in to Happy Cloud,
+  under Connect with desktop (`StartViewController`; the Self Hosted /
+  Happy Cloud toggle was removed 2026-12-12, Kirill), and "Connect to
+  Happy Cloud" in the account switcher's
   menu (the list of accounts and servers, under Add) and in Settings
   (`AccountAdding.connectToCloud`). Always offered, in every build: there
   is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
   the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
-  `happy-cloud` are no longer read). Under Start, after a faint "or", Scan
-  QR code opens the scanner on either side of the toggle; it reads a
-  Happy Cloud invite as well as a computer's or a team server's code. The
+  `happy-cloud` are no longer read). Connect with desktop opens desktop
+  setup, whose Scan QR code opens the scanner and whose Paste a link
+  takes the same codes typed; either reads a Happy Cloud invite as well
+  as a computer's code, a team server's, or Happy Desktop's Cloud
+  sign-in (Approving Happy Desktop's sign-in, below). The
   first screen's ⋯ is the next screen's (the self-hosted ways in, then
   Get help); the welcome's ⋯ has Get help alone. Invite links are claimed
   and opened by every variant, the App Store app included (Invite links,
@@ -648,6 +651,66 @@ split contract (v1, frozen 2026-11-15).
   internally as before.
 - Same-origin and audience binding apply unchanged: a server's token must
   name its address.
+- **Approving Happy Desktop's sign-in** (`DesktopSignInLink`,
+  `DesktopSignIn`, `DesktopSignInViewController`). Happy Desktop signing
+  in to Happy Cloud shows a code,
+  `https://link.happy.page/#1/signin?<requestId>.<qrSecret>`, both values
+  the 43-character canonical unpadded base64url of 32 bytes; anything
+  else is not this code. The scanner, a pasted link and a universal link
+  (cold or warm, `AppCoordinator`) all take it. The link is a capability,
+  never a URL to open: nothing is fetched from its host, its fragment is
+  sent nowhere but the request below, and it is never logged
+  (`DesktopSignInLink.description` is redacted, and `HappyScan` logs
+  neither what it read nor its route).
+  - With no Happy Cloud server here, the sign-in opens first, with Close,
+    and the request is kept by its presentation
+    (`CloudNavigationController.desktopSignIn`); once a server is ready
+    the step comes back (`resume`) instead of the server opening. Closing
+    drops the request. With one server, or the one in use, it is asked at
+    once; with several and none in use, the person chooses. The server
+    signed in to on the way is a lasting one, saved with its own grant as
+    any server joined is, and opened when the step ends (Done or Cancel).
+    Nothing in this flow removes it or revokes its grant: Happy Desktop's
+    session is checked against the phone's when it is redeemed, so the
+    phone stays signed in. Only Settings' Sign out revokes a server's
+    grant; the accounts session, let go when the flow closes as always,
+    is a different one.
+  - `POST <server>/v0/desktop-signin/preview` then `/approve`, body
+    `{requestId, qrSecret}`, with that server's own OAuth bearer; the
+    address comes from the saved session, never from the code, and only
+    Happy Cloud's own grant qualifies (`desktopSignInAccounts`). The
+    preview's `computerName`, `accountLabel` and `serverName` are shown on
+    a card and nothing is approved before Approve; the preview must name
+    the session's server. `approve` is sent once, for the preview shown,
+    and not past `expiresAt`. A name may hold what names are written
+    with (an emoji's joiner, Persian's non-joiner); control characters,
+    line and paragraph separators and the bidi controls are refused
+    (`DesktopSignIn.valid`).
+  - Over the card the step warns: only a code on the person's own
+    computer is approved, never a link someone sent. A code proves
+    nothing about who shows it, and an opened or pasted link has no
+    other check.
+  - 404 says the code is no longer valid and 400 that it can't be used;
+    both offer Scan new code, which reads the next one on the same step
+    for the same account. 403 offers another account; 429 and anything
+    else offer Try again; 401 renews the token once, then asks to sign
+    in. Cancel, in the bar, approves nothing.
+  - Scanned from Your servers with no server here yet, the sign-in runs
+    in the app's one connect flow; closed with nothing opened, the flow
+    goes back to that list (`returnsFlow`). The step is presented over
+    whatever the screen it was read on already shows.
+  - The production app alone claims `applinks:link.happy.page`; the
+    host's site association has to list `#1/signin?*` (and `#1/direct?*`)
+    for the link to open the app from the Camera or Safari. In the app's
+    own scanner and Paste a link, every variant reads it.
+  - Tests: `DesktopSignInLinkTests`, `DesktopSignInTests`,
+    `ScanRouteTests`, `CloudFlowDriverTests` (sign in then approve once,
+    the server kept and never revoked; a stored session, and Cancel; a
+    code that is over; closing over Your servers), `HostedCloudEntryTests`
+    (cold and warm links), `HostedQRScannerTests` (every kind of code
+    from the camera on, signed out and in; scanning again after a code
+    that is over; opened under a sheet), `DesktopSignInCardLayoutTests`,
+    `StartUITests` (the app's own scanner and paste prompt).
 
 ## Sign-in
 

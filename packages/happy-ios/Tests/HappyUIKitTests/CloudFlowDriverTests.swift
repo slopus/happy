@@ -241,6 +241,100 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertEqual(step.details?.computer, "Alex’s laptop", "what was approved stays in sight")
         let after = await cloud.count("POST /v0/desktop-signin/approve")
         XCTAssertEqual(after, 1)
+
+        // Happy Desktop's session is checked against the phone's: the
+        // server signed in to on the way is a lasting one, kept with its
+        // own grant, and nothing here signs it out, before Done or after.
+        let kept = try XCTUnwrap(connections.desktopSignInAccounts.first)
+        XCTAssertEqual(connections.desktopSignInAccounts.count, 1)
+        XCTAssertEqual(connections.credential(for: kept.id)?.signIn?.grant.refreshToken, "r-acme")
+        XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.finish)
+        XCTAssertNil(step.navigationItem.leftBarButtonItem, "nothing is left to cancel")
+        step.primary.tapped()
+        await settle("the server opened") { connections.activeID == kept.id }
+        await quiet()
+        XCTAssertEqual(connections.desktopSignInAccounts.map(\.id), [kept.id])
+        XCTAssertFalse(connections.signedOut(kept.id))
+        XCTAssertEqual(connections.credential(for: kept.id)?.signIn?.grant.refreshToken, "r-acme")
+        let revoked = await cloud.requests.filter { $0.url.path == "/revoke" }.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
+        XCTAssertFalse(revoked.contains { $0.contains("r-acme") }, "the server's own session was revoked")
+    }
+
+    /// Cancel after signing in on the way approves nothing, and the
+    /// server signed in to stays on the phone, opened as any joined one.
+    func testCancelAfterSigningInKeepsTheServerAndApprovesNothing() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        await offerDesktop()
+        CloudScreens.account = nil
+        guard case .desktopSignIn(let link) = HappyScan.route(desktopLink, intent: .addAccount, context: context) else { return XCTFail() }
+        navigation = DesktopSignInViewController.flow(link, context: context)
+        window?.rootViewController = navigation
+        let welcome = try await on(CloudWelcomeViewController.self)
+        await CloudScreens.signedIn(account, method: nil, context: context, from: welcome)
+        try await row("acme", in: try await on(CloudServersViewController.self)).tapped()
+        let step = try await on(DesktopSignInViewController.self)
+        await settle("preview") { step.stage == .confirm }
+        XCTAssertTrue(step.navigationItem.leftBarButtonItem === step.cancel)
+        step.cancel.primaryAction?.performWithSender(nil, target: nil)
+        await settle("the server opened") { connections.activeID != nil }
+        await quiet()
+        let approvals = await cloud.count("POST /v0/desktop-signin/approve")
+        XCTAssertEqual(approvals, 0)
+        XCTAssertEqual(connections.desktopSignInAccounts.count, 1)
+        let revoked = await cloud.requests.filter { $0.url.path == "/revoke" }.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
+        XCTAssertFalse(revoked.contains { $0.contains("r-acme") })
+    }
+
+    /// A code that is over says so and offers the scanner for a new one;
+    /// one that ran out while the accounts were listed asks nothing more.
+    func testACodeThatIsOverOffersTheScannerAndAsksNothingMore() async throws {
+        await cloud.answer("POST /v0/desktop-signin/preview", 404, #"{"code":"not_found","error":"Not found."}"#)
+        let server = origin("acme")
+        let method = HappyCloud.method(server: server)
+        let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
+        _ = try await connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: "u1"),
+                                            access: .init(token: token(for: server + "/"), expiresAt: .distantFuture), name: "Acme")
+        guard case .desktopSignIn(let link) = HappyScan.route(desktopLink, intent: .connect, context: context) else { return XCTFail() }
+        navigation = DesktopSignInViewController.flow(link, context: context)
+        window?.rootViewController = navigation
+        let step = try await on(DesktopSignInViewController.self)
+        await settle("the code is over") { step.stage == .failed(.expired) }
+        XCTAssertEqual(step.titleLabel.string, "Code no longer valid")
+        XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.rescan)
+        XCTAssertTrue(step.navigationItem.leftBarButtonItem === step.cancel)
+        XCTAssertTrue(step.cancel.isEnabled)
+        XCTAssertNil(step.details)
+        let asked = await cloud.count("POST /v0/desktop-signin/preview")
+        XCTAssertEqual(asked, 1)
+        let approvals = await cloud.count("POST /v0/desktop-signin/approve")
+        XCTAssertEqual(approvals, 0)
+    }
+
+    /// Scanned from Your servers with no server on the phone yet, the
+    /// sign-in runs in the app's one flow; closed with nothing opened, the
+    /// list under it has the flow again and still answers a tap.
+    func testClosingASignInScannedFromYourServersLeavesTheListWorking() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        guard case .desktopSignIn(let link) = HappyScan.route(desktopLink, intent: .addAccount, context: context) else { return XCTFail() }
+        let nested = DesktopSignInViewController.flow(link, context: context, over: list)
+        XCTAssertNotNil(nested.desktopSignIn)
+        let first = try XCTUnwrap(nested.topViewController)
+        XCTAssertFalse(driver.shows(list), "the sign-in has the flow")
+        let close = try XCTUnwrap(first.navigationItem.leftBarButtonItem)
+        XCTAssertEqual(close.accessibilityIdentifier, "cloud-close")
+        close.primaryAction?.performWithSender(nil, target: nil)
+        XCTAssertNil(nested.desktopSignIn)
+
+        await settle("the list has the flow again") { top.map(driver.shows) == true && navigation.transitionCoordinator == nil }
+        let again = try await on(CloudServersViewController.self)
+        XCTAssertFalse(again === list)
+        try await row("acme", in: again).tapped()
+        await settle("the server joined from the list") { connections.accounts.count == 1 }
     }
 
     func testPasteWithExistingTenantSkipsSignInAndCancelApprovesNothing() async throws {
@@ -259,7 +353,8 @@ final class CloudFlowDriverTests: XCTestCase {
         await settle("preview from stored session") { step.stage == .confirm }
         XCTAssertEqual(step.details?.account, "Alex Chen")
         XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.approve)
-        step.secondary?.tapped()
+        XCTAssertEqual(step.cancel.accessibilityIdentifier, "desktop-signin-cancel")
+        step.cancel.primaryAction?.performWithSender(nil, target: nil)
         XCTAssertNil((navigation as? CloudNavigationController)?.desktopSignIn)
         let approvals = await cloud.count("POST /v0/desktop-signin/approve")
         XCTAssertEqual(approvals, 0)

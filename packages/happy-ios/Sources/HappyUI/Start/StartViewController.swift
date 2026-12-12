@@ -64,7 +64,7 @@ final class StartViewController: UIViewController {
         start.accessibilityIdentifier = "start-button"
         start.onTap = { [weak self] in
             guard let self else { return }
-            Analytics.shared.onboardingWayChosen(.scanCode)
+            Analytics.shared.onboardingWayChosen(.myComputer)
             navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
         }
         gallery.accessibilityIdentifier = "start-slides"

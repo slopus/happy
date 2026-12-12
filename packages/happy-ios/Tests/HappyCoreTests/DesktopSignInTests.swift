@@ -80,6 +80,27 @@ final class DesktopSignInTests: XCTestCase {
         XCTAssertTrue(http.requests(approve).isEmpty)
     }
 
+    /// Names as people write them are shown; only what could break a line
+    /// or reorder the words is refused.
+    func testNamesWithJoinersAreShownAndControlsAreRefused() async throws {
+        let (connections, account) = try await session()
+        for name in ["👩‍💻 Alex", "علی‌رضا", "Zoë’s MacBook Pro", "アレックスのMac", "🇺🇦 Olena 👍🏽"] {
+            http.onRaw(preview, valid.replacingOccurrences(of: #""Alex""#, with: #""\#(name)""#).replacingOccurrences(of: "Mac Studio", with: name))
+            let result = try await connections.previewDesktopSignIn(link, on: account)
+            XCTAssertEqual(result.computerName, name)
+            XCTAssertEqual(result.accountLabel, name)
+        }
+        let refused = ["\u{202E}", "\u{202A}", "\u{2066}", "\u{2069}", "\u{200E}", "\u{200F}", "\u{061C}", "\u{2028}", "\u{2029}", "\u{0007}", "\u{0085}", "\t", "\r"]
+        for scalar in refused {
+            XCTAssertFalse(DesktopSignIn.valid("Mac" + scalar + "Studio"), "U+\(String(scalar.unicodeScalars.first!.value, radix: 16))")
+        }
+        XCTAssertFalse(DesktopSignIn.valid(" \u{00A0} "))
+        XCTAssertFalse(DesktopSignIn.valid(String(repeating: "a", count: 1025)))
+        http.onRaw(preview, valid.replacingOccurrences(of: "Mac Studio", with: "Mac\\u202EoidutS"))
+        do { _ = try await connections.previewDesktopSignIn(link, on: account); XCTFail() }
+        catch { XCTAssertEqual(error as? DesktopSignIn.Failure, .invalid) }
+    }
+
     func testApprovalIsBoundToOriginalSessionAndRequiresPositiveResponse() async throws {
         let (connections, account) = try await session()
         http.onRaw(preview, valid)

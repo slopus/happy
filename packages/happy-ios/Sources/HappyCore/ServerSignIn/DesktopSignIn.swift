@@ -23,12 +23,25 @@ public struct DesktopSignIn: Sendable {
         let expiresAt: Int64
     }
 
-    // The computer name is supplied by the requesting desktop. Keep each
-    // field on its own line and prevent bidi overrides or injected labels.
-    private static func valid(_ text: String) -> Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.utf8.count <= 1024 &&
-            text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+    /// Whether a name the server sent can be shown as it is. The computer
+    /// name is supplied by the requesting desktop, so nothing in it may
+    /// break its line or reorder what is read: no control characters, no
+    /// line or paragraph separators, and none of the bidi controls
+    /// (marks, embeddings, overrides and isolates). The joiners names are
+    /// written with stay: an emoji's zero-width joiner, Persian's
+    /// zero-width non-joiner.
+    static func valid(_ text: String) -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 1024 else { return false }
+        return !text.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: true
+            default: bidiControls.contains(scalar.value)
+            }
+        }
     }
+
+    /// U+061C, U+200E–U+200F, U+202A–U+202E and U+2066–U+2069.
+    private static let bidiControls: Set<UInt32> = Set([0x061C, 0x200E, 0x200F] + Array(0x202A...0x202E) + Array(0x2066...0x2069))
 
     fileprivate init(session: Session, link: DesktopSignInLink) async throws {
         let data = try await session.post(link, approvingBefore: nil)
