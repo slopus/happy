@@ -46,12 +46,14 @@ class AccountHarness(
     reconnectDelayMs: Long = 50,
     network: Flow<Boolean> = flowOf(true),
     io: CoroutineDispatcher = Dispatchers.IO,
+    onUserMessage: () -> Unit = {},
 ) {
     val database = HappyDatabase(ApplicationProvider.getApplicationContext(), name = null)
     val store = HappyStore(database)
     val foreground = MutableStateFlow(true)
     private val parent = Job()
     val account = AccountSync(
+        onUserMessage = onUserMessage,
         http = HappyHttp(OkHttpClient(), serverUrl = { server.url }, clientId = "android/test"),
         okHttp = OkHttpClient(),
         serverUrl = { server.url },

@@ -65,6 +65,7 @@ class AgentSessions(
     private val onboardingCompleted: (connectionId: String, landing: String?) -> Unit = { _, _ -> },
     /** Takes away a connection's push alerts for a chat, and any named by their notification ids ([AgentSession.clearPushes]). */
     private val clearPushes: (connectionId: String, agentId: String, notificationIds: List<String>) -> Unit = { _, _, _ -> },
+    private val onUserMessage: () -> Unit = {},
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -191,6 +192,7 @@ class AgentSessions(
         return synchronized(sessions) {
             sessions.getOrPut(connectionId) {
                 AgentSession(
+                    onUserMessage = onUserMessage,
                     connectionId = connectionId,
                     connections = connections,
                     cacheFile = cacheFile(connectionId),

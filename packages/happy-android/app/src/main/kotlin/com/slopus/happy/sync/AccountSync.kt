@@ -61,6 +61,7 @@ class AccountSync(
     fileCacheDirectory: java.io.File? = null,
     /** Whether the phone has a way out at all ([com.slopus.happy.connection.networkPath]). */
     private val network: Flow<Boolean> = flowOf(true),
+    onUserMessage: () -> Unit = {},
 ) {
     private val job = SupervisorJob(parent)
     private val scope = CoroutineScope(job + io)
@@ -122,6 +123,7 @@ class AccountSync(
         isThinking = { presence.sessions.value[it]?.thinking == true },
         scope = scope,
         refreshSessions = ::syncNow,
+        onUserMessage = onUserMessage,
         io = io,
         clock = clock,
     )

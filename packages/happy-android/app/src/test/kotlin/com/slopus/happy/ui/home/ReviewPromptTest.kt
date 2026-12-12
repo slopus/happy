@@ -23,33 +23,39 @@ class ReviewPromptTest {
     private val stamps = PrefsReviewStamps(prefs)
     private val now = TimeUnit.DAYS.toMillis(100)
 
-    @Test fun separateDaysAndThreeDistinctChatsInOneAccount() {
-        assertFalse(stamps.eligible("a", "1", 1, now))
-        assertFalse(stamps.eligible("a", "2", 1, now))
-        assertFalse(stamps.eligible("a", "2", 2, now))
-        assertFalse(stamps.eligible("b", "3", 2, now))
-        assertTrue(PrefsReviewStamps(prefs).eligible("a", "3", 2, now))
+    @Test fun theFifthSendIsEnoughOnDayOneAndSurvivesARestart() {
+        repeat(4) {
+            stamps.messageSent()
+            assertFalse(stamps.eligible(now))
+        }
+        val restored = PrefsReviewStamps(prefs)
+        restored.messageSent()
+        assertTrue(restored.eligible(now))
+        repeat(10) { restored.messageSent() }
+        assertEquals(listOf(5), prefs.all.values.toList())
     }
 
-    @Test fun aDismissalIsQuietAcrossRestartsAndAccountsForNinetyDays() {
-        for (id in 1..5) assertFalse(stamps.eligible("a", "$id", 1, now))
-        assertTrue(stamps.eligible("a", "4", 2, now))
+    @Test fun anotherAskNeedsFiveNewMessagesAndNinetyDays() {
+        repeat(5) { stamps.messageSent() }
         stamps.shown()
         val shown = prefs.getLong("review_boba_shown", 0)
-        assertFalse(PrefsReviewStamps(prefs).eligible("a", "5", 91, shown + TimeUnit.DAYS.toMillis(90) - 1))
-        assertTrue(stamps.eligible("a", "5", 92, shown + TimeUnit.DAYS.toMillis(90)))
+        val next = shown + TimeUnit.DAYS.toMillis(90)
+        repeat(4) { stamps.messageSent() }
+        assertFalse(stamps.eligible(next))
+        stamps.messageSent()
+        assertFalse(PrefsReviewStamps(prefs).eligible(next - 1))
+        assertTrue(stamps.eligible(next))
         stamps.opened()
-        assertFalse(stamps.eligible("a", "5", 200, shown + TimeUnit.DAYS.toMillis(200)))
+        assertFalse(stamps.eligible(next + TimeUnit.DAYS.toMillis(200)))
     }
 
     @Test fun preservesExistingStamps() {
-        stamps.eligible("a", "1", 1, now)
-        stamps.eligible("a", "2", 1, now)
-        assertTrue(stamps.eligible("a", "3", 2, now))
+        repeat(5) { stamps.messageSent() }
+        assertTrue(stamps.eligible(now))
         prefs.edit().putLong("review_declined_at", now).apply()
-        assertFalse(stamps.eligible("a", "3", 2, now))
+        assertFalse(stamps.eligible(now))
         prefs.edit().putLong("review_store_last_shown", now).apply()
-        assertFalse(stamps.eligible("a", "3", 300, now * 3))
+        assertFalse(stamps.eligible(now * 3))
     }
 
     @Test fun completedTurnsOnly() {

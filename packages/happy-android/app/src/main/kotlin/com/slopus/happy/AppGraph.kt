@@ -180,6 +180,7 @@ class AppGraph(
         context.getSharedPreferences(ServerConfig.PREFS_NAME, Context.MODE_PRIVATE),
         defaultServerUrl,
     )
+    internal val reviewStamps = PrefsReviewStamps(context.getSharedPreferences(PrefsReviewStamps.PREFS_NAME, Context.MODE_PRIVATE))
     val localSettings = LocalSettings(context.getSharedPreferences(LocalSettings.PREFS_NAME, Context.MODE_PRIVATE))
 
     /** Animated Avatars, kept on this phone for every account (not cleared with local settings). */
@@ -838,6 +839,7 @@ class AppGraph(
 
     /** Each agent connection's live link and cached home (AgentSessions). */
     val agentSessions = AgentSessions(
+        onUserMessage = reviewStamps::messageSent,
         connections = agentConnections,
         scope = scope,
         cacheDir = File(appContext.noBackupFilesDir, "agent-connections"),
@@ -1244,6 +1246,7 @@ class AppGraph(
         val fileCache = accountId(state.credentials)?.let { SessionFileCache.directory(appContext.noBackupFilesDir, it) }
         fileCache?.let { withContext(Dispatchers.IO) { it.mkdirs() } }
         val account = AccountSync(
+            onUserMessage = reviewStamps::messageSent,
             fileCacheDirectory = fileCache,
             http = http,
             okHttp = okHttp,

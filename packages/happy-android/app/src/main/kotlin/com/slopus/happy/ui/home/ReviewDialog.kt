@@ -113,7 +113,7 @@ internal fun ReviewDialog(
             Text(stringResource(R.string.agent_voice_support_title), Modifier.padding(horizontal = 16.dp), color = ink,
                 style = happyTextStyle(25, 32, weight = FontWeight.Bold), textAlign = TextAlign.Center)
             Spacer(Modifier.height(9.dp))
-            Text(stringResource(R.string.review_help_developers), Modifier.padding(horizontal = 22.dp), color = muted,
+            Text(stringResource(R.string.review_help_others), Modifier.padding(horizontal = 22.dp), color = muted,
                 style = happyTextStyle(17, 23).copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
             Box(
