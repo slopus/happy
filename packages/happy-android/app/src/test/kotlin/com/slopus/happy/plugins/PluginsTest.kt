@@ -335,4 +335,122 @@ class PluginsTest {
         assertNull(snapshot.plugin("github")!!.install)
         assertEquals(PluginInstall.State.NeedsSetup, snapshot.installOf(snapshot.plugin("github")!!).state)
     }
+
+    /** GitHub Custom App's pick screen as happy-cluster compiles it (hc-genui), for three accounts. */
+    private val pickScreen = """{"genuiRender":1,"compiler":"1.0.0","fallback":"Pick the GitHub organization or account to connect.","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["card.header","text","account-41","account-42","account-43"]},"card.header":{"type":"box","props":{"role":"header","direction":"row","gap":"inline","align":"start","justify":"between"},"children":["card.title"]},"card.title":{"type":"text","props":{"spans":[{"text":"Choose what to connect"}],"role":"title"}},"text":{"type":"text","props":{"spans":[{"text":"Pick the GitHub organization or account this installation connects. Install the plugin again to connect another."}],"role":"body"}},"account-41":{"type":"button","props":{"label":"acme","action":{"type":"tool","name":"pick","input":{"githubInstallationId":41}},"icon":"users","variant":"secondary"}},"account-42":{"type":"button","props":{"label":"globex","action":{"type":"tool","name":"pick","input":{"githubInstallationId":42}},"icon":"users","variant":"secondary"}},"account-43":{"type":"button","props":{"label":"octocat","action":{"type":"tool","name":"pick","input":{"githubInstallationId":43}},"icon":"user","variant":"secondary"}}}}"""
+
+    private fun configuring(status: String) =
+        """{"id":"i4","plugin":"githubcustom","pluginName":"GitHub Custom App","ordinal":1,"label":null,"status":"$status","reason":null,"authMethod":"install","toolPrefix":"plugin_githubcustom_","image":null,"available":true}"""
+
+    /** happy-cluster's plugin configuration contract: the three new statuses, and `configuration` read with the installation. */
+    @Test
+    fun anInstallationWaitingOnItsScreenReadsItWithTheList() = runBlocking {
+        val listed = """{"installations":[${configuring("configuration_needed")},${configuring("submitting").replace("i4", "i5")},${configuring("configuration_failed").replace("i4", "i6")},${configuring("active").replace("i4", "i7")}]}"""
+        val server = Server(
+            mapOf(
+                "GET /v0/plugins" to listOf(200 to catalog),
+                "GET /v0/plugins/installations" to listOf(200 to listed),
+                "GET /v0/plugins/installations/i4" to listOf(200 to """{"installation":${configuring("configuration_needed")},"configuration":{"screen":$pickScreen,"error":"Pick another account.","submission":{"id":"s0","element":"account-42","userId":"u1","startedAt":1797000000000}},"connections":[],"toolClasses":{},"canManage":true}"""),
+                "GET /v0/plugins/installations/i5" to listOf(200 to """{"installation":${configuring("submitting")},"configuration":{"screen":$pickScreen,"error":null,"submission":{"id":"s1","element":"account-41","userId":"u1","startedAt":1797000000000}}}"""),
+                "GET /v0/plugins/installations/i6" to listOf(503 to """{"error":"Busy","code":"unavailable"}"""),
+            ),
+        )
+        val source = PluginsSource(backend(server), MutableSharedFlow(), this)
+        source.refresh()
+        while (source.state.value == PluginsState.Loading) kotlinx.coroutines.yield()
+        val snapshot = (source.state.value as PluginsState.Loaded).snapshot
+        assertEquals(
+            listOf(InstallationStatus.ConfigurationNeeded, InstallationStatus.Submitting, InstallationStatus.ConfigurationFailed, InstallationStatus.Active),
+            snapshot.installations.map { it.status },
+        )
+        assertEquals(listOf(true, true, true, false), snapshot.installations.map { it.status.configuring })
+        // Only installations waiting on their screen are read again; one that can't be read has none yet.
+        assertEquals(setOf("i4", "i5"), snapshot.configurations.keys)
+        assertFalse(server.asked.contains("GET /v0/plugins/installations/i7"))
+        val needed = snapshot.configurations.getValue("i4")
+        assertEquals("Pick another account.", needed.error)
+        assertEquals(ConfigurationSubmission("s0", "account-42", "u1", 1797000000000), needed.submission)
+        val screen = needed.screen!!
+        assertTrue(screen.drawable)
+        val globex = screen.elements["account-42"] as com.slopus.happy.genui.Element.Button
+        assertEquals("globex", globex.label)
+        assertEquals(com.slopus.happy.genui.IconName.Users, globex.icon)
+        assertTrue(globex.action is com.slopus.happy.genui.Action.Tool)
+        assertEquals(com.slopus.happy.genui.IconName.User, (screen.elements["account-43"] as com.slopus.happy.genui.Element.Button).icon)
+        assertNull(snapshot.configurations.getValue("i5").error)
+        coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.cancel() }
+    }
+
+    @Test
+    fun anInstallationWithNoConfigurationHasNone() = runBlocking {
+        val server = Server(mapOf("GET /v0/plugins/installations/i7" to listOf(200 to """{"installation":${configuring("active")},"configuration":null,"connections":[]}""")))
+        assertNull(backend(server).configuration("i7"))
+        assertNull(ClusterPlugins.configuration(kotlinx.serialization.json.Json.parseToJsonElement("""{"screen":null,"error":null,"submission":null}"""))!!.screen)
+    }
+
+    @Test
+    fun answersAndCancelsSendWhatTheApiAsks() = runBlocking {
+        val server = Server(
+            mapOf(
+                "POST /v0/plugins/installations/i4/configuration" to listOf(
+                    202 to """{"installation":${configuring("submitting")}}""",
+                    202 to """{"installation":${configuring("submitting")}}""",
+                    409 to """{"error":"another answer is being submitted; wait for it to finish","code":"submitting"}""",
+                    404 to """{"error":"the screen has no element that submits by that key","code":"no_element"}""",
+                ),
+                "DELETE /v0/plugins/installations/i4/configuration" to listOf(
+                    200 to """{"installation":${configuring("not_configured")}}""",
+                    409 to """{"error":"another answer is being submitted; wait for it to finish","code":"submitting"}""",
+                ),
+            ),
+        )
+        val plugins = backend(server)
+        plugins.submitConfiguration("i4", "s1", "account-42")
+        plugins.submitConfiguration("i4", "s2", "account-41", mapOf("note" to "x"))
+        // Another answer runs, or none is asked: no refusal, the installation read again says where it stands.
+        plugins.submitConfiguration("i4", "s3", "account-41")
+        try {
+            plugins.submitConfiguration("i4", "s4", "root")
+            fail("not refused")
+        } catch (e: PluginsException) {
+            assertEquals(PluginRefusal.NotFound, e.refusal)
+        }
+        plugins.cancelConfiguration("i4")
+        plugins.cancelConfiguration("i4")
+        assertEquals(
+            listOf(
+                """POST /v0/plugins/installations/i4/configuration {"submissionId":"s1","elementKey":"account-42"}""",
+                """POST /v0/plugins/installations/i4/configuration {"submissionId":"s2","elementKey":"account-41","values":{"note":"x"}}""",
+                """POST /v0/plugins/installations/i4/configuration {"submissionId":"s3","elementKey":"account-41"}""",
+                """POST /v0/plugins/installations/i4/configuration {"submissionId":"s4","elementKey":"root"}""",
+                "DELETE /v0/plugins/installations/i4/configuration",
+                "DELETE /v0/plugins/installations/i4/configuration",
+            ),
+            server.asked,
+        )
+    }
+
+    /** One press is one submission ID: sent again as it was while the server can't be reached, a new one on the next press. */
+    @Test
+    fun aPressRetriesUnderItsOwnSubmissionId() = runTest {
+        val server = Server(
+            mapOf(
+                "GET /v0/plugins" to listOf(200 to catalog),
+                "GET /v0/plugins/installations" to listOf(200 to """{"installations":[]}"""),
+                "POST /v0/plugins/installations/i4/configuration" to listOf(
+                    503 to """{"error":"Busy","code":"unavailable"}""",
+                    502 to """{"error":"Bad gateway","code":"unavailable"}""",
+                    202 to """{"installation":${configuring("submitting")}}""",
+                ),
+            ),
+        )
+        val source = PluginsSource(backend(server), MutableSharedFlow(), backgroundScope)
+        source.submitConfiguration("i4", "account-42")
+        source.submitConfiguration("i4", "account-41")
+        val ids = server.asked.filter { it.startsWith("POST") }.map { Regex(""""submissionId":"([^"]+)"""").find(it)!!.groupValues[1] }
+        assertEquals(4, ids.size)
+        assertEquals(1, ids.take(3).toSet().size)
+        assertTrue(ids[3] != ids[0])
+        assertTrue(ids.all { Regex("[A-Za-z0-9_-]{1,64}").matches(it) })
+    }
 }

@@ -315,6 +315,87 @@ class PluginScreensTest {
         assertEquals(0, rule.onAllNodesWithText("SIGNED IN").fetchSemanticsNodes().size)
     }
 
+    private fun picking(status: InstallationStatus, error: String? = null) = managed(status).copy(
+        configurations = mapOf(
+            "i1" to com.slopus.happy.plugins.PluginConfiguration(
+                com.slopus.happy.genui.GenUiMessage.document(kotlinx.serialization.json.Json.parseToJsonElement(StoreFixtures.GITHUB_PICK_SCREEN)),
+                error,
+                null,
+            ),
+        ),
+    )
+
+    /** GitHub Custom App's step after signing in: its screen stands in for Set up, and a `tool` button submits its key, never runs a tool. */
+    @Test
+    fun anInstallationWaitingOnItsPickSubmitsTheAccountPressed() {
+        val submitted = mutableListOf<String>()
+        var cancelled = 0
+        rule.setHappyContent {
+            PluginInstallationScreen(
+                PluginsState.Loaded(picking(InstallationStatus.ConfigurationNeeded)), "i1", emptyList(), PluginActs(), signingIn = false,
+                onConnect = { _, _ -> }, onConfigure = { _, _, _ -> }, onDisconnect = { _, _ -> }, onRemove = {}, onBack = {},
+                onSubmitConfiguration = { submitted += it }, onCancelConfiguration = { cancelled++ },
+            )
+        }
+        rule.onNodeWithText("Choose what to connect").assertExists()
+        rule.onAllNodesWithText("Continue with GitHub App").assertCountEquals(0)
+        rule.onAllNodesWithTag(PluginConfigurationTags.ERROR, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(PluginConfigurationTags.PROGRESS, useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithText("globex").performScrollTo().performClick()
+        assertEquals(listOf("account-42"), submitted)
+        rule.node(PluginConfigurationTags.CANCEL).performScrollTo().performClick()
+        assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun aRefusedPickSaysWhyAboveTheScreen() {
+        rule.setHappyContent {
+            PluginInstallationScreen(
+                PluginsState.Loaded(picking(InstallationStatus.ConfigurationFailed, "GitHub couldn't be reached.")), "i1", emptyList(), PluginActs(), false,
+                { _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {},
+            )
+        }
+        rule.node(PluginConfigurationTags.ERROR).assertTextEquals("GitHub couldn't be reached.")
+        rule.onNodeWithText("Setup failed").assertExists()
+        val error = rule.node(PluginConfigurationTags.ERROR).bounds
+        val title = rule.onNodeWithText("Choose what to connect", useUnmergedTree = true).bounds
+        assertTrue("the error sits above the screen", error.bottom <= title.top)
+    }
+
+    @Test
+    fun whileAnAnswerRunsNothingCanBePressed() {
+        val submitted = mutableListOf<String>()
+        rule.setHappyContent {
+            PluginInstallationScreen(
+                PluginsState.Loaded(picking(InstallationStatus.Submitting, "An earlier refusal.")), "i1", emptyList(), PluginActs(), signingIn = false,
+                onConnect = { _, _ -> }, onConfigure = { _, _, _ -> }, onDisconnect = { _, _ -> }, onRemove = {}, onBack = {},
+                onSubmitConfiguration = { submitted += it },
+            )
+        }
+        rule.node(PluginConfigurationTags.PROGRESS).assertExists()
+        // The last refusal no longer applies while a new answer runs.
+        rule.onAllNodesWithTag(PluginConfigurationTags.ERROR, useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithText("globex").assertIsNotEnabled()
+        rule.node(PluginConfigurationTags.CANCEL).assertIsNotEnabled()
+        assertEquals(emptyList<String>(), submitted)
+    }
+
+    @Test
+    fun setupWaitingOnItsPickShowsTheScreenInsteadOfTheMethods() {
+        val submitted = mutableListOf<String>()
+        rule.setHappyContent {
+            PluginSetupScreen(
+                PluginsState.Loaded(picking(InstallationStatus.ConfigurationNeeded)), "github", "i1", null, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {},
+                onSubmitConfiguration = { submitted += it },
+            )
+        }
+        rule.onAllNodesWithTag(PluginSetupTags.method("install"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(PluginSetupTags.connect("install"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithText("1 · FINISH SETUP").assertExists()
+        rule.onNodeWithText("octocat").performScrollTo().performClick()
+        assertEquals(listOf("account-43"), submitted)
+    }
+
     @Test
     fun aRefusedFieldSaysWhyUnderIt() {
         val acts = PluginActs().apply { refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")) }

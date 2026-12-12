@@ -109,4 +109,10 @@
         <item quantity="other">in %1$d groups</item>
     </plurals>
     <string name="plugins_discover_empty">You\'ve installed every plugin.</string>
+    <string name="plugins_status_configuration_needed">Finish setup</string>
+    <string name="plugins_status_submitting">Connecting…</string>
+    <string name="plugins_status_configuration_failed">Setup failed</string>
+    <string name="plugins_step_finish">Finish setup</string>
+    <string name="plugins_configuration_loading">Loading…</string>
+    <string name="plugins_configuration_cancel">Cancel setup</string>
 </resources>

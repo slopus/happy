@@ -197,6 +197,13 @@ object StoreFixtures {
         PluginInstallation("i-app-store", "app-store", "App Store Connect", 1, null, InstallationStatus.Active, "key", null, true),
     )
 
+    /**
+     * GitHub Custom App's "Choose what to connect" screen, as happy-cluster's
+     * hc-genui compiles the plugin's `pick_screen` for three accounts
+     * (`account-<GitHub installation ID>`).
+     */
+    const val GITHUB_PICK_SCREEN = """{"genuiRender":1,"compiler":"1.0.0","fallback":"Pick the GitHub organization or account to connect.","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["card.header","text","account-41","account-42","account-43"]},"card.header":{"type":"box","props":{"role":"header","direction":"row","gap":"inline","align":"start","justify":"between"},"children":["card.title"]},"card.title":{"type":"text","props":{"spans":[{"text":"Choose what to connect"}],"role":"title"}},"text":{"type":"text","props":{"spans":[{"text":"Pick the GitHub organization or account this installation connects. Install the plugin again to connect another."}],"role":"body"}},"account-41":{"type":"button","props":{"label":"acme","action":{"type":"tool","name":"pick","input":{"githubInstallationId":41}},"icon":"users","variant":"secondary"}},"account-42":{"type":"button","props":{"label":"globex","action":{"type":"tool","name":"pick","input":{"githubInstallationId":42}},"icon":"users","variant":"secondary"}},"account-43":{"type":"button","props":{"label":"octocat","action":{"type":"tool","name":"pick","input":{"githubInstallationId":43}},"icon":"user","variant":"secondary"}}}}"""
+
     fun snapshot(canManage: Boolean = true) = PluginsSnapshot(plugins, installations, canManage)
 
     /** Every picture the fixture's store serves, drawn: icons, previews, featured art, a guide's figure and a video's poster. */

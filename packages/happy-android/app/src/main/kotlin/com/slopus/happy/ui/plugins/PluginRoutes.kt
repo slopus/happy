@@ -297,6 +297,8 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             onLink = { openCustomTab(context, it, dark) },
             onPlay = { asset -> scope.launch { plugins.pictures?.let { playVideo(context, it, asset) } } },
             onClose = { nav.popBackStack() },
+            onSubmitConfiguration = { key -> scope.launch { submitConfiguration(source, acts, installationId, key) } },
+            onCancelConfiguration = { scope.launch { cancelConfiguration(source, acts, installationId) } },
         )
     }
 }
@@ -369,6 +371,17 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
                 scope.launch { if (acts.run(PluginActionTags.REMOVE) { source.write { remove(installationId) } }) nav.popBackStack() }
             },
             onBack = { nav.popBackStack() },
+            onSubmitConfiguration = { key -> scope.launch { submitConfiguration(source, acts, installationId, key) } },
+            onCancelConfiguration = { scope.launch { cancelConfiguration(source, acts, installationId) } },
         )
     }
+}
+
+/** One press on an installation's configuration screen; its outcome comes as `plugins.changed`. */
+private suspend fun submitConfiguration(source: PluginsSource, acts: PluginActs, installationId: String, elementKey: String) {
+    acts.run(PluginActionTags.CONFIGURATION) { source.submitConfiguration(installationId, elementKey) }
+}
+
+private suspend fun cancelConfiguration(source: PluginsSource, acts: PluginActs, installationId: String) {
+    acts.run(PluginActionTags.CANCEL_CONFIGURATION) { source.write { cancelConfiguration(installationId) } }
 }

@@ -57,6 +57,9 @@ object PluginActionTags {
     const val FEATURE_NOTE = "plugins.featureNote"
     const val DISCONNECT = "plugins.disconnect"
     const val SAVE = "plugins.save"
+    /** An answer to the installation's configuration screen. */
+    const val CONFIGURATION = "plugins.configuration"
+    const val CANCEL_CONFIGURATION = "plugins.cancelConfiguration"
     const val BROWSER_NOTE = "plugins.browserNote"
     fun method(id: String) = "plugins.method.$id"
     fun field(key: String) = "plugins.field.$key"
@@ -142,6 +145,9 @@ fun PluginInstallationScreen(
     onDisconnect: (PluginInstallation, PluginConnection?) -> Unit,
     onRemove: (PluginInstallation) -> Unit,
     onBack: () -> Unit,
+    /** The configuration screen's element pressed ([ConfigurationPanel]). */
+    onSubmitConfiguration: (elementKey: String) -> Unit = {},
+    onCancelConfiguration: () -> Unit = {},
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
@@ -172,7 +178,19 @@ fun PluginInstallationScreen(
                 )
             }
             val manage = snapshot.canManage && installation.available
-            if (manage && plugin != null && plugin.authMethods.isNotEmpty()) {
+            if (manage && installation.status.configuring) {
+                // Signed in, with one more step: it stands in for Set up until it is answered or cancelled.
+                ItemGroup(title = stringResource(R.string.plugins_step_finish)) {
+                    ConfigurationPanel(
+                        status = installation.status,
+                        configuration = snapshot.configurations[installation.id],
+                        busy = acts.pending != null,
+                        onSubmit = onSubmitConfiguration,
+                        onCancel = onCancelConfiguration,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            } else if (manage && plugin != null && plugin.authMethods.isNotEmpty()) {
                 ItemGroup(
                     title = stringResource(R.string.plugins_set_up),
                     footer = if (signingIn) stringResource(R.string.plugins_signed_in_browser) else null,

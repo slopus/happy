@@ -108,4 +108,10 @@
         <item quantity="other">w %1$d grupy</item>
     </plurals>
     <string name="plugins_discover_empty">Masz już zainstalowane wszystkie wtyczki.</string>
+    <string name="plugins_status_configuration_needed">Dokończ konfigurację</string>
+    <string name="plugins_status_submitting">Łączenie…</string>
+    <string name="plugins_status_configuration_failed">Konfiguracja nie powiodła się</string>
+    <string name="plugins_step_finish">Dokończ konfigurację</string>
+    <string name="plugins_configuration_loading">Wczytywanie…</string>
+    <string name="plugins_configuration_cancel">Anuluj konfigurację</string>
 </resources>

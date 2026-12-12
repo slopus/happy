@@ -42,15 +42,26 @@ import com.slopus.happy.plugins.GroupState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import com.slopus.happy.genui.GenUiMessage
+import com.slopus.happy.plugins.ConfigurationSubmission
+import com.slopus.happy.plugins.PluginConfiguration
 
 /**
  * Debug builds only: the real plugin pages over an in-memory Happy Cloud
  * server ([FakePlugins]), reached from a home card with the Plugins row
  * under Artifacts: [StoreFixtures]'s store. Install, set up (GitHub's token
  * takes `ghp_` or `github_pat_` and refuses anything else), the tool groups'
- * switches, disconnect and remove all work against it. Start it with
+ * switches, disconnect and remove all work against it. GitHub App's
+ * sign-in comes back needing a pick ([StoreFixtures.GITHUB_PICK_SCREEN]):
+ * acme connects, globex is refused with a reason, octocat fails. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.plugins.PluginsFixturesActivity`
- * (`--ez plugins.member true` for a member who may not manage plugins).
+ * (`--ez plugins.member true` for a member who may not manage plugins,
+ * `--ez plugins.configure true` for GitHub already waiting on its pick).
  */
 class PluginsFixturesActivity : ComponentActivity() {
     @Serializable private data object FixtureHomeRoute
@@ -59,11 +70,13 @@ class PluginsFixturesActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val member = intent.getBooleanExtra("plugins.member", false)
+        val configure = intent.getBooleanExtra("plugins.configure", false)
         setContent {
             HappyTheme {
                 val nav = rememberNavController()
                 val scope = rememberCoroutineScope()
-                val source = remember { PluginsSource(FakePlugins(canManage = !member), MutableSharedFlow<AgentEvent>(), scope) }
+                val events = remember { MutableSharedFlow<AgentEvent>() }
+                val source = remember { PluginsSource(FakePlugins(canManage = !member, events, configure), events, scope) }
                 val pictures = remember { com.slopus.happy.agent.AgentPictures("fixture") { path -> picture(path) } }
                 RetainedNavHost(nav, FixtureHomeRoute, rememberNavMotion(), modifier = Modifier.backdrop(nav)) {
                     page<FixtureHomeRoute> {
@@ -94,9 +107,11 @@ class PluginsFixturesActivity : ComponentActivity() {
 }
 
 /** A Happy Cloud server's plugins in memory, answering after a short wait as a real one would. */
-private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
+private class FakePlugins(private val canManage: Boolean, private val events: MutableSharedFlow<AgentEvent>, configure: Boolean) : PluginsBackend {
     private val catalog = StoreFixtures.plugins
     private val installations = StoreFixtures.installations.toMutableList()
+    private val configurations = mutableMapOf<String, PluginConfiguration>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val groups = mutableMapOf<String, Map<String, GroupState>>()
     private var next = 3
 
@@ -127,9 +142,54 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
     }
 
+    init {
+        if (configure) needsPick("i-github", null)
+    }
+
     override suspend fun connect(installationId: String, methodId: String): String {
         delay(300)
+        // Back from the browser, the App's sign-in asks which account to connect.
+        if (methodId == "install") needsPick(installationId, null)
         return "https://github.com/apps/happy-engineering/installations/new"
+    }
+
+    override suspend fun configuration(installationId: String): PluginConfiguration? {
+        delay(150)
+        return configurations[installationId]
+    }
+
+    override suspend fun submitConfiguration(installationId: String, submissionId: String, elementKey: String, values: Map<String, String>) {
+        delay(300)
+        val asked = configurations[installationId] ?: return
+        configurations[installationId] = asked.copy(error = null, submission = ConfigurationSubmission(submissionId, elementKey, "u1", System.currentTimeMillis()))
+        update(installationId) { it.copy(status = InstallationStatus.Submitting) }
+        // Carried out on the server; its end comes as a `plugins.changed`.
+        scope.launch {
+            delay(1_800)
+            when (elementKey) {
+                "account-42" -> needsPick(installationId, "GitHub says Happy's app is no longer installed on globex. Install it there again, or pick another.")
+                "account-43" -> {
+                    configurations[installationId] = configurations.getValue(installationId).copy(error = "GitHub couldn't be reached. Try again.")
+                    update(installationId) { it.copy(status = InstallationStatus.ConfigurationFailed) }
+                }
+                else -> {
+                    configurations.remove(installationId)
+                    update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = "install") }
+                }
+            }
+            events.emit(AgentEvent("fixture", "plugins.changed", buildJsonObject { put("installationId", installationId) }))
+        }
+    }
+
+    override suspend fun cancelConfiguration(installationId: String) {
+        delay(300)
+        configurations.remove(installationId)
+        update(installationId) { it.copy(status = InstallationStatus.NeedsSetup, authMethod = null) }
+    }
+
+    private fun needsPick(installationId: String, error: String?) {
+        configurations[installationId] = PluginConfiguration(GenUiMessage.document(Json.parseToJsonElement(StoreFixtures.GITHUB_PICK_SCREEN)), error, null)
+        update(installationId) { it.copy(status = InstallationStatus.ConfigurationNeeded, authMethod = "install") }
     }
 
     override suspend fun disconnect(installationId: String, connectionId: String?) {
@@ -153,7 +213,7 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         groups[installationId] = plugin.store!!.toolGroups.associate { it.id to if (it.id in groupIds) GroupState.On else GroupState.Off }
     }
 
-    override fun changes(event: AgentEvent) = false
+    override fun changes(event: AgentEvent) = event.type == "plugins.changed"
 
     private fun update(id: String, change: (PluginInstallation) -> PluginInstallation) {
         val at = installations.indexOfFirst { it.id == id }

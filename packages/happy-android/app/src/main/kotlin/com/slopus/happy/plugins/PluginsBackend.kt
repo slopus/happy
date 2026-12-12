@@ -9,6 +9,7 @@ import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.genui.GenUiMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -55,6 +56,27 @@ interface PluginsBackend {
 
     /** Lets agents use exactly [groupIds]' tools by default. */
     suspend fun setToolGroups(installationId: String, groupIds: List<String>) {
+        throw PluginsException(PluginRefusal.Unsupported)
+    }
+
+    /**
+     * The installation's configuration screen, its error and last answer;
+     * null while it has none, or where the connection has no such step.
+     */
+    suspend fun configuration(installationId: String): PluginConfiguration? = null
+
+    /**
+     * Answers the configuration screen by the element pressed ([elementKey])
+     * with what was entered. [submissionId] is made once per press and sent
+     * again on every retry of it, so a retry starts nothing twice. It runs
+     * on the server; a `plugins.changed` says how it ended.
+     */
+    suspend fun submitConfiguration(installationId: String, submissionId: String, elementKey: String, values: Map<String, String> = emptyMap()) {
+        throw PluginsException(PluginRefusal.Unsupported)
+    }
+
+    /** Ends the configuration without an answer: the installation is active again if it still holds a connection, else not set up. */
+    suspend fun cancelConfiguration(installationId: String) {
         throw PluginsException(PluginRefusal.Unsupported)
     }
 
@@ -168,6 +190,45 @@ class ClusterPlugins(
                 "${installation(installationId)}/default-tools",
                 buildJsonObject { putJsonArray("groups") { groupIds.forEach { add(JsonPrimitive(it)) } } },
             )
+        }
+    }
+
+    override suspend fun configuration(installationId: String): PluginConfiguration? = try {
+        configuration(client.decode<JsonObject>("GET", installation(installationId))["configuration"])
+    } catch (e: AgentApiException) {
+        if (e.status == 404 || e.status == 405 || e.status == 501) null else throw e
+    }
+
+    override suspend fun submitConfiguration(installationId: String, submissionId: String, elementKey: String, values: Map<String, String>) {
+        settled {
+            client.send(
+                "POST",
+                "${installation(installationId)}/configuration",
+                buildJsonObject {
+                    put("submissionId", submissionId)
+                    put("elementKey", elementKey)
+                    if (values.isNotEmpty()) putJsonObject("values") { values.forEach { (key, value) -> put(key, value) } }
+                },
+            )
+        }
+    }
+
+    override suspend fun cancelConfiguration(installationId: String) {
+        settled { client.send("DELETE", "${installation(installationId)}/configuration") }
+    }
+
+    /**
+     * [block]'s refusals, but a `409` (another answer runs, or the screen is
+     * no longer asked) is no refusal: the installation read again after it
+     * shows where it stands.
+     */
+    private suspend fun settled(block: suspend () -> Unit) {
+        refusals {
+            try {
+                block()
+            } catch (e: AgentApiException) {
+                if (e.status != 409) throw e
+            }
         }
     }
 
@@ -361,6 +422,9 @@ class ClusterPlugins(
                 label = json["label"].str?.takeIf { it.isNotEmpty() },
                 status = when {
                     json["status"].str == "active" -> InstallationStatus.Active
+                    json["status"].str == "configuration_needed" -> InstallationStatus.ConfigurationNeeded
+                    json["status"].str == "submitting" -> InstallationStatus.Submitting
+                    json["status"].str == "configuration_failed" -> InstallationStatus.ConfigurationFailed
                     json["reason"].str == "method_unavailable" -> InstallationStatus.MethodUnavailable
                     else -> InstallationStatus.NeedsSetup
                 },
@@ -368,6 +432,24 @@ class ClusterPlugins(
                 image = image(json["image"]),
                 available = json["available"].bool != false,
                 feature = json["kind"].str == FEATURE,
+            )
+        }
+
+        /**
+         * An installation's `configuration`, null for none. Its screen is
+         * drawn as a direct Gen UI result is: a document that names a
+         * picture keeps only its fallback, since the screen shows none.
+         */
+        fun configuration(json: JsonElement?): PluginConfiguration? {
+            val configuration = json.obj ?: return null
+            val submission = configuration["submission"].obj?.let { submission ->
+                val id = submission["id"].str ?: return@let null
+                ConfigurationSubmission(id, submission["element"].str.orEmpty(), submission["userId"].str, submission["startedAt"].num?.toLong())
+            }
+            return PluginConfiguration(
+                screen = configuration["screen"].obj?.let { GenUiMessage.document(it) },
+                error = configuration["error"].str?.takeIf { it.isNotBlank() },
+                submission = submission,
             )
         }
 

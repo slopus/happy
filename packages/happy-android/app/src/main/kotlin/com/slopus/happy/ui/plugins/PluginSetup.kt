@@ -127,6 +127,9 @@ fun PluginSetupScreen(
     onLink: (String) -> Unit,
     onPlay: (StoreAsset) -> Unit,
     onClose: () -> Unit,
+    /** The configuration screen's element pressed ([ConfigurationPanel]). */
+    onSubmitConfiguration: (elementKey: String) -> Unit = {},
+    onCancelConfiguration: () -> Unit = {},
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
@@ -196,7 +199,9 @@ fun PluginSetupScreen(
                     Text(stringResource(R.string.plugins_setup_intro), style = PluginSetupSpec.body, color = colors.textSecondary)
                 }
                 var step = 0
-                if (methods.size > 1) {
+                // Signed in, with one more step: it stands in for how it signs in and connecting until it is answered or cancelled.
+                val configuring = installation.status.configuring && snapshot.canManage
+                if (methods.size > 1 && !configuring) {
                     Step(++step, stringResource(R.string.plugins_step_method))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         methods.forEach { each ->
@@ -206,7 +211,17 @@ fun PluginSetupScreen(
                     }
                 }
                 val connected = installation.status == InstallationStatus.Active && (installation.authMethod == null || installation.authMethod == method?.id)
-                when (method) {
+                if (configuring) {
+                    Step(++step, stringResource(R.string.plugins_step_finish))
+                    ConfigurationPanel(
+                        status = installation.status,
+                        configuration = snapshot.configurations[installation.id],
+                        busy = acts.pending != null,
+                        onSubmit = onSubmitConfiguration,
+                        onCancel = onCancelConfiguration,
+                    )
+                }
+                if (!configuring) when (method) {
                     is PluginAuthMethod.OAuth -> {
                         Step(++step, stringResource(R.string.plugins_step_connect))
                         ConnectCard(plugin.name, method, connected, acts.pending == PluginActionTags.method(method.id), acts.pending == null) { onConnect(method) }
@@ -219,7 +234,7 @@ fun PluginSetupScreen(
                     }
                     null -> Unit
                 }
-                store?.method(method?.id.orEmpty())?.setupGuide?.let { Guide(it, onLink, onPlay) }
+                if (!configuring) store?.method(method?.id.orEmpty())?.setupGuide?.let { Guide(it, onLink, onPlay) }
                 if (groups != null && storeGroups.isNotEmpty()) {
                     Step(++step, stringResource(R.string.plugins_step_tools))
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(PluginSetupSpec.cardRadius)).background(cardGround())) {

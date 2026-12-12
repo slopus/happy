@@ -1,6 +1,7 @@
 package com.slopus.happy.plugins
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.genui.RenderDocument
 
 /**
  * A plugin's picture as the server serves it: its path on the connection
@@ -89,7 +90,36 @@ sealed interface InstallationStatus {
     data object Installing : InstallationStatus
     /** A Happy Agent host stopped installing it, in its own words. */
     data class Failed(val error: String?) : InstallationStatus
+    /** Signed in, waiting for the person to answer its configuration screen ([PluginConfiguration.screen]), such as which account to connect. */
+    data object ConfigurationNeeded : InstallationStatus
+    /** The person's answer to its configuration screen is being carried out; a `plugins.changed` says how it ended. */
+    data object Submitting : InstallationStatus
+    /** The last answer failed; its screen stays, to be answered again. */
+    data object ConfigurationFailed : InstallationStatus
+
+    /** Waiting on its configuration screen: it offers no tools until that is answered. */
+    val configuring: Boolean get() = this == ConfigurationNeeded || this == Submitting || this == ConfigurationFailed
 }
+
+/**
+ * An installation's configuration (happy-cluster API.md, `GET
+ * .../installations/{id}` `configuration`): the step after signing in that
+ * asks the person something, such as GitHub's "Choose what to connect".
+ * Never the values a person entered.
+ */
+@Immutable
+data class PluginConfiguration(
+    /** The Gen UI screen to draw while [InstallationStatus.configuring]; a `tool` action on it submits its element's key. */
+    val screen: RenderDocument?,
+    /** Why the last answer was refused or failed, shown above the screen. */
+    val error: String?,
+    /** The last answer, running while the installation is [InstallationStatus.Submitting]. */
+    val submission: ConfigurationSubmission?,
+)
+
+/** One answer to a configuration screen: the ID the app gave it, the element pressed, who and when. */
+@Immutable
+data class ConfigurationSubmission(val id: String, val element: String, val userId: String?, val startedAt: Long?)
 
 /** One installation of a plugin. A plugin may be installed more than once. */
 @Immutable
@@ -123,6 +153,8 @@ data class PluginsSnapshot(
     val plugins: List<Plugin>,
     val installations: List<PluginInstallation>,
     val canManage: Boolean,
+    /** The configuration of each installation waiting on its configuration screen ([InstallationStatus.configuring]), by its ID. */
+    val configurations: Map<String, PluginConfiguration> = emptyMap(),
 ) {
     fun plugin(key: String): Plugin? = plugins.firstOrNull { it.key == key }
 

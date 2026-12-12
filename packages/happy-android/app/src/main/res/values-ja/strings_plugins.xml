@@ -102,4 +102,10 @@
         <item quantity="other">%1$d グループ</item>
     </plurals>
     <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
+    <string name="plugins_status_configuration_needed">設定を完了してください</string>
+    <string name="plugins_status_submitting">接続中…</string>
+    <string name="plugins_status_configuration_failed">設定に失敗しました</string>
+    <string name="plugins_step_finish">設定を完了</string>
+    <string name="plugins_configuration_loading">読み込み中…</string>
+    <string name="plugins_configuration_cancel">設定をキャンセル</string>
 </resources>

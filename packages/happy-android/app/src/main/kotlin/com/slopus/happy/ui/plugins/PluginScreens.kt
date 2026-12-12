@@ -137,6 +137,9 @@ internal fun statusWords(installation: PluginInstallation): String = when {
         InstallationStatus.MethodUnavailable -> stringResource(R.string.plugins_status_setup_again)
         InstallationStatus.Installing -> stringResource(R.string.plugins_status_installing)
         is InstallationStatus.Failed -> stringResource(R.string.plugins_status_failed)
+        InstallationStatus.ConfigurationNeeded -> stringResource(R.string.plugins_status_configuration_needed)
+        InstallationStatus.Submitting -> stringResource(R.string.plugins_status_submitting)
+        InstallationStatus.ConfigurationFailed -> stringResource(R.string.plugins_status_configuration_failed)
     }
 }
 
@@ -145,8 +148,9 @@ internal fun statusWords(installation: PluginInstallation): String = when {
 internal fun statusColor(installation: PluginInstallation): Color {
     val colors = HappyTheme.colors
     return when {
-        !installation.available || installation.status == InstallationStatus.Active || installation.status == InstallationStatus.Installing -> colors.textSecondary
-        installation.status is InstallationStatus.Failed -> colors.textDestructive
+        !installation.available || installation.status == InstallationStatus.Active || installation.status == InstallationStatus.Installing ||
+            installation.status == InstallationStatus.Submitting -> colors.textSecondary
+        installation.status is InstallationStatus.Failed || installation.status == InstallationStatus.ConfigurationFailed -> colors.textDestructive
         else -> attentionColors().ink
     }
 }
