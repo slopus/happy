@@ -261,7 +261,9 @@ public actor ChannelFeed {
     }
 
     private func requestAuthors(_ messages: [MessagingWire.Message]) {
-        let ids = Array(Set(messages.map(\.authorUserId) + messages.flatMap(\.mentions)))
+        // A service message's subject, never its "system" author.
+        let authors = messages.compactMap { $0.isService ? $0.service?.userId : $0.authorUserId }
+        let ids = Array(Set(authors + messages.flatMap(\.mentions)))
         Task { [library] in await library?.requestPeople(ids) }
     }
 

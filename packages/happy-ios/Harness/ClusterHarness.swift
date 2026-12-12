@@ -62,7 +62,7 @@ actor ClusterServer: AgentTransport {
         let design = MessagingWire.Channel(id: "design", kind: .channel, name: "design", visibility: .private, createdBy: "steve", memberCount: 2, version: "preview")
         let launch = MessagingWire.Channel(id: "launch", kind: .channel, name: "launch", topic: "Friday’s release", visibility: .public, createdBy: "olga", lastSeq: 5, memberCount: 3, version: "preview")
         let direct = MessagingWire.Channel(id: "olga", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", memberCount: 2, version: "preview")
-        let humans = MessagingWire.Channel(id: "humans", kind: .channel, name: "humans", visibility: .public, createdBy: "steve", lastSeq: 12, memberCount: 4, version: "preview")
+        let humans = MessagingWire.Channel(id: "humans", kind: .channel, name: "humans", visibility: .public, createdBy: "steve", lastSeq: 16, memberCount: 4, version: "preview")
         let spec = MessagingWire.Channel(id: "spec", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", lastSeq: 18, memberCount: 2, version: "preview")
         let seven = MessagingWire.Channel(id: "seven", kind: .channel, name: "colours", visibility: .public, createdBy: "steve", lastSeq: 7, memberCount: 8, version: "preview")
         let specn = MessagingWire.Channel(id: "specn", kind: .channel, name: "names", visibility: .public, createdBy: "steve", lastSeq: 2, memberCount: 3, version: "preview")
@@ -76,7 +76,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
             .init(channel: launch, membership: .init(notify: .all), read: .init(readSeq: 1, lastSeq: 5, unread: 4)),
             .init(channel: direct, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0)),
-            .init(channel: humans, membership: .init(notify: .all), read: .init(readSeq: 12, lastSeq: 12)),
+            .init(channel: humans, membership: .init(notify: .all), read: .init(readSeq: 16, lastSeq: 16)),
             .init(channel: trio, membership: .init(notify: .all), read: .init(readSeq: 4, lastSeq: 4)),
             .init(channel: spec, membership: .init(notify: .all), read: .init(readSeq: 18, lastSeq: 18)),
             .init(channel: seven, membership: .init(notify: .all), read: .init(readSeq: 7, lastSeq: 7)),
@@ -102,7 +102,7 @@ actor ClusterServer: AgentTransport {
             guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
             if parts.count == 4 { return json(item) }
             if parts[4] == "members" {
-                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor"], "trio": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
+                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor", "member1"], "trio": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
                 return #"{"members":\#(json(members))}"#
             }
@@ -155,11 +155,19 @@ actor ClusterServer: AgentTransport {
     /// #humans, as the person's phone showed it: a run of three by one
     /// person the day before, the reader's own two short messages and a
     /// screenshot sent alone, another person's picture sent alone and the
-    /// edited line after it, and a long message by one more voice.
+    /// edited line after it, and a long message by one more voice. Service
+    /// lines: the owner joining first; then someone joining (their live
+    /// name over the server's words) and writing, someone the phone
+    /// doesn't know leaving (the server's words), and a generic one.
     private static func humans(_ channelId: String) -> [MessagingWire.Message] {
         let start: Double = 1_796_413_500_000
         func at(_ minutes: Double) -> Double { start + minutes * 60_000 }
+        func service(_ seq: Int, _ type: String, _ userId: String?, _ text: String, at time: Double) -> MessagingWire.Message {
+            .init(id: "hservice\(seq)", channelId: channelId, seq: seq, authorUserId: userId ?? "system", kind: .service, service: .init(type: type, userId: userId),
+                  text: text, createdAt: time, version: "preview")
+        }
         return [
+            service(0, "member.joined", "steve", "Steve joined the server.", at: at(-1441)),
             .init(id: "hone", channelId: channelId, seq: 1, authorUserId: "kirill", text: "Morning! Did the TestFlight build go out?", createdAt: at(-1440), version: "preview"),
             .init(id: "htwo", channelId: channelId, seq: 2, authorUserId: "kirill", text: "I can take the release notes if nobody has.", createdAt: at(-1439), version: "preview"),
             .init(id: "hthree", channelId: channelId, seq: 3, authorUserId: "kirill", text: "Screenshots are in the shared folder.", createdAt: at(-1438), version: "preview"),
@@ -172,6 +180,10 @@ actor ClusterServer: AgentTransport {
             .init(id: "hten", channelId: channelId, seq: 10, authorUserId: "steve", text: "Shipping after lunch. @Noor Haddad will check the notes.", mentions: ["noor"], createdAt: at(31), version: "preview"),
             .init(id: "heleven", channelId: channelId, seq: 11, authorUserId: "kirill", text: "", attachments: [previewFile("strip")], createdAt: at(40), version: "preview"),
             .init(id: "htwelve", channelId: channelId, seq: 12, authorUserId: "kirill", text: "👍", createdAt: at(40.5), version: "preview"),
+            service(13, "member.joined", "member1", "Ines joined the server.", at: at(45)),
+            .init(id: "hfourteen", channelId: channelId, seq: 14, authorUserId: "member1", text: "Hi all, glad to be here!", createdAt: at(45.5), version: "preview"),
+            service(15, "member.left", "jordan", "Jordan Lee left the server.", at: at(50)),
+            service(16, "server.renamed", nil, "The server is now called Happy Team.", at: at(51)),
         ]
     }
 

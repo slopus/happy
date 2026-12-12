@@ -37,6 +37,12 @@ enum ChannelChat {
                 items.append(ChatItem(id: dividerId, role: .divider(Strings.Messaging.unreadMessages), pieces: [], delivery: .sent))
                 previous = nil
             }
+            // A service message is its own line, in no run.
+            if message.isService {
+                items.append(ChatItem(id: message.id, role: .service(message), pieces: [], delivery: .sent, time: message.createdAt))
+                previous = message
+                continue
+            }
             let deleted = message.status == .deleted
             var pieces: [ChatItem.Piece] = deleted ? [.text(Strings.Messaging.deleted)] : message.text.isEmpty ? [] : [.text(message.text)]
             if !deleted {
@@ -54,7 +60,7 @@ enum ChannelChat {
             items.append(item)
             previous = message
         }
-        var lastAuthor = previous?.authorUserId
+        var lastAuthor = previous?.isService == true ? nil : previous?.authorUserId
         for pending in feed.pending {
             dayPill(pending.createdAt, before: pending.id)
             if let lastTime, !MessagingRules.sameDay(lastTime, pending.createdAt, calendar: calendar) { lastAuthor = nil }

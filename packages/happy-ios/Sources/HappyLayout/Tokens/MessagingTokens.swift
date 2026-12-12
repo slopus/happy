@@ -15,6 +15,12 @@ public enum MessagingMetrics {
     public static let pillHeight: CGFloat = 24
     public static let pillPadding: CGFloat = 10
     public static let pillTextSize: CGFloat = 12
+    /// A service line's words ("Ann Lee joined the server."): italic 13,
+    /// at least 24 in from the column's sides, 8 over and under them, so
+    /// with a message's half of the gap between runs 12 apart from a bubble.
+    public static let serviceTextSize: CGFloat = 13
+    public static let serviceInset: CGFloat = 24
+    public static let serviceVertical: CGFloat = 8
     /// The day pill held at the top while its day scrolls: this far under
     /// the header, and pushed up by the next day's when it comes this close.
     public static let stickyTop: CGFloat = 8
