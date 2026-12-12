@@ -39,6 +39,7 @@ class HumanSoundTest {
         now += 5_000
         assertFalse("one that isn't the reader's to hear", watch.heard(message("c9"), null, me, null))
         assertFalse("a deleted one", watch.heard(message("c1", deleted = true), joined("c1", NotifyLevel.All), me, null))
+        assertFalse("the server's own, someone joining", watch.heard(message("c1").copy(service = ServiceMessage(ServiceMessage.JOINED, "u-grace")), joined("c1", NotifyLevel.All), me, null))
         assertFalse("one replayed after a connect", watch.heard(message("c1", age = 61_000), joined("c1", NotifyLevel.All), me, null))
         assertFalse("before the reader is known", watch.heard(message("c1"), joined("c1", NotifyLevel.All), null, null))
     }

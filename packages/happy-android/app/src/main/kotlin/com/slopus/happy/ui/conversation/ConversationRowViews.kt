@@ -83,6 +83,7 @@ import androidx.compose.runtime.withFrameNanos
 import com.slopus.happy.conversation.MediaFlow
 import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.conversation.NoticeKind
+import com.slopus.happy.conversation.ServiceSaid
 import com.slopus.happy.conversation.ConfigurationChange
 import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.conversation.ToolUse
@@ -127,6 +128,8 @@ object ConversationRowTags {
     const val FAILURE = "conversation.failure"
     const val FAILURE_RETRY = "conversation.failure.retry"
     const val NOTICE = "conversation.notice"
+    /** A service message between people ([ServiceRow]). */
+    const val SERVICE = "conversation.service"
     const val CHANGE = "conversation.change"
     const val UNDISPLAYABLE = "conversation.undisplayable"
     const val UNDISPLAYABLE_REPORT = "conversation.undisplayable.report"
@@ -149,6 +152,9 @@ object ConversationRowSpec {
     val label = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
     val body = happyTextStyle(fontSize = 14, lineHeight = 20)
     val notice = happyTextStyle(fontSize = 13, lineHeight = 18)
+    /** A service message: the notice's words in italics, 8 over it as over a run, 16 in. */
+    val service = notice.copy(fontStyle = FontStyle.Italic)
+    val serviceTop = 8.dp
     val changeIcon = 14.dp
     val changeGap = 6.dp
     val changeVertical = 3.dp
@@ -201,6 +207,8 @@ class ConversationRowActions(
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
+    /** What a held service message offers under Copy (an admin's Delete). */
+    val serviceMenu: @Composable (ConversationRow.Service) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     val fileDetail: @Composable (MediaRef) -> String? = { null },
     /** The page has a wallpaper under its messages (a channel, a DM): bubbles between people stand on it with depth and no outline. */
     val wallpaper: Boolean = false,
@@ -284,6 +292,7 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * Markdown. A failure: a surfaceHigh card with the reason in
  * textDestructive and Retry (13/18 semibold, link colour) while it can
  * help, "Retried" once acted on. A notice: 13/18 textSecondary, centred.
+ * A service message between people ([ServiceRow]): the same in italics.
  * A message that couldn't be shown ([UndisplayableRow]): one 13/18 italic
  * line in textSecondary, then Report bug (13/18 semibold, link colour).
  */
@@ -347,6 +356,38 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
                     .testTag(ConversationRowTags.NOTICE),
             )
             is ConversationRow.Change -> ChangeRow(row.change, content)
+            is ConversationRow.Service -> ServiceRow(row, actions, content)
+        }
+    }
+}
+
+/**
+ * A service message between people (someone joined, someone left): no
+ * bubble, name or face, never part of a run. One centred line, 13/18
+ * italic in textSecondary, 16 in at the sides and 8 under whatever is
+ * above it, as a run is. What the phone knows how to say ([ServiceSaid])
+ * it says with the person's name now, else the message's own words. A
+ * hold offers Copy and whatever [ConversationRowActions.serviceMenu] adds;
+ * never Edit or Reply.
+ */
+@Composable
+private fun ServiceRow(row: ConversationRow.Service, actions: ConversationRowActions, modifier: Modifier) {
+    val text = when (val said = row.said) {
+        is ServiceSaid.Joined -> stringResource(R.string.messaging_service_joined, said.name)
+        is ServiceSaid.Left -> stringResource(R.string.messaging_service_left, said.name)
+        null -> row.text
+    }
+    Box(modifier.fillMaxWidth().testTag("channel.message.${row.messageId}")) {
+        com.slopus.happy.ui.chat.LongPressCopyable(
+            text,
+            Modifier
+                .fillMaxWidth()
+                .padding(start = ConversationRowSpec.marginHorizontal, end = ConversationRowSpec.marginHorizontal, top = ConversationRowSpec.serviceTop)
+                .testTag(ConversationRowTags.SERVICE),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            actions = actions.serviceMenu(row),
+        ) {
+            Text(text, style = ConversationRowSpec.service, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center)
         }
     }
 }

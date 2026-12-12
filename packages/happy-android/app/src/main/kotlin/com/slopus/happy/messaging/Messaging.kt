@@ -178,7 +178,10 @@ data class JoinedChannel(val channel: Channel, val membership: Membership, val r
 
 /**
  * One message. [mentions] are the user IDs its author picked, never read
- * out of [text]; a deleted one keeps its place with no words.
+ * out of [text]; a deleted one keeps its place with no words. A [service]
+ * message is the server's (someone joined, someone left): [authorUserId] is
+ * the person it is about, or [ServiceMessage.SYSTEM] for a generic one, and
+ * [text] its words for whoever can't say it better.
  */
 @Immutable
 data class ChannelMessage(
@@ -194,7 +197,10 @@ data class ChannelMessage(
     val deletedAt: Long? = null,
     val version: String? = null,
     val attachments: List<MessagingFile> = emptyList(),
+    val service: ServiceMessage? = null,
 ) {
+    val isService: Boolean get() = service != null
+
     companion object {
         fun parse(value: JsonElement?): ChannelMessage? {
             val o = value.obj ?: return null
@@ -211,7 +217,29 @@ data class ChannelMessage(
                 deletedAt = o["deletedAt"].long,
                 version = versionOf(o["version"]),
                 attachments = o["attachments"].arr.orEmpty().mapNotNull(MessagingFile::parse).take(MAX_MESSAGING_FILES),
+                service = if (o["kind"].str == "service") ServiceMessage.parse(o["service"]) else null,
             )
+        }
+    }
+}
+
+/**
+ * What a service message is about: its [type] ([JOINED], [LEFT], or one this
+ * phone doesn't know, null for a generic one) and the person it names, if
+ * any. Only a known type with a known person is said the phone's own way;
+ * everything else is the message's text.
+ */
+@Immutable
+data class ServiceMessage(val type: String?, val userId: String?) {
+    companion object {
+        const val JOINED = "member.joined"
+        const val LEFT = "member.left"
+        /** The author of a service message about nobody. */
+        const val SYSTEM = "system"
+
+        fun parse(value: JsonElement?): ServiceMessage {
+            val o = value.obj ?: return ServiceMessage(null, null)
+            return ServiceMessage(o["type"].str, o["userId"].str)
         }
     }
 }

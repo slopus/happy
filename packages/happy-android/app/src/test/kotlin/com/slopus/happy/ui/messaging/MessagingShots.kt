@@ -91,6 +91,16 @@ class MessagingShots {
     @Test fun channelLight() { show(content = channel); save("channel-light") }
     @Test fun channelDark() { show(dark = true, content = channel); save("channel-dark") }
 
+    @Test fun channelService() {
+        show { ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        save("channel-service")
+    }
+
+    @Test fun channelServiceDark() {
+        show(dark = true) { ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        save("channel-service-dark")
+    }
+
     @Test fun channelAttachments() {
         val photo = MessagingFile("sha256:abc", "Sketch.jpg", "image/jpeg", 34_000, MessagingFileKind.Photo, width = 700, height = 520)
         val video = MessagingFile("sha256:def", "Walkthrough.mp4", "video/mp4", 3_200_000, MessagingFileKind.Video, width = 640, height = 360, durationMs = 29_000)

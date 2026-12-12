@@ -30,6 +30,7 @@ import com.slopus.happy.agent.Wire
 import com.slopus.happy.messaging.ChannelNames
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.Delivery
+import com.slopus.happy.conversation.ServiceSaid
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.SpanStyle
 import com.slopus.happy.ui.chat.MessageTags
@@ -761,5 +762,52 @@ class MessagingLayoutTest {
         rule.onNodeWithText("Grace Hopper, Linus Torvalds", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Message Grace Hopper, Linus Torvalds", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("This is the very beginning of your conversation.", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aServiceMessageIsALineOfItsOwnSaidItsOwnWay() {
+        val people = MessagingFixtures.people
+        val rows = channelRows(MessagingFixtures.humans, MessagingFixtures.ME, { people[it]?.name.orEmpty() }, knownName = { people[it]?.name }).rows.asReversed()
+        // Joining and leaving are said with the person's name now; the rest keep the server's words.
+        assertEquals(
+            listOf(ServiceSaid.Joined("Margaret Hamilton"), ServiceSaid.Left("Linus Torvalds"), null, null, null),
+            rows.filterIsInstance<ConversationRow.Service>().map { it.said },
+        )
+        // Never part of a run: the person after one starts theirs, the person before ends theirs.
+        val users = rows.filterIsInstance<ConversationRow.User>().filter { it.delivery == Delivery.Sent }.associateBy { it.messageId }
+        assertTrue(users.getValue("m2").person!!.startsGroup)
+        assertTrue(users.getValue("m3").person!!.endsGroup)
+        assertTrue(users.getValue("m6").person!!.startsGroup)
+        assertTrue(users.getValue("m9").person!!.startsGroup)
+
+        showChannel(MessagingFixtures.humans)
+        for (words in listOf(
+            "Margaret Hamilton joined the server.", "Linus Torvalds left the server.", "The server moved to a new region.",
+            "Ann Lee joined the server.", "Grace Hopper renamed the server to Acme.",
+        )) rule.onNodeWithText(words, useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithTag(ConversationRowTags.SERVICE, useUnmergedTree = true).assertCountEquals(5)
+        // No bubble, name or face; centred on the page.
+        for (id in listOf("s1", "s4", "s5", "s7", "s8")) {
+            inMessage(id, MessageTags.USER_BUBBLE).assertDoesNotExist()
+            inMessage(id, MessageTags.USER_AUTHOR).assertDoesNotExist()
+            inMessage(id, ChannelTags.FACE).assertDoesNotExist()
+        }
+        val screen = rule.node(ConversationScreenTags.SCREEN).bounds
+        val line = rule.onNodeWithText("Linus Torvalds left the server.", useUnmergedTree = true).bounds
+        assertTrue("centred", kotlin.math.abs(((line.left - screen.left) - (screen.right - line.right)).value) <= 1f)
+        // An admin may delete one; nobody edits it.
+        inMessage("s4", ConversationRowTags.SERVICE).performTouchInput { longClick() }
+        rule.node(ChannelTags.MENU_DELETE).assertExists()
+        rule.onAllNodesWithTag(ChannelTags.MENU_EDIT, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(ChannelTags.MENU_UNREAD, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aMemberHoldingAServiceMessageCanOnlyCopyIt() {
+        val view = MessagingFixtures.humans.copy(joined = MessagingFixtures.humans.joined!!.copy(membership = MessagingFixtures.humans.joined!!.membership.copy(role = com.slopus.happy.messaging.ChannelRole.Member)))
+        showChannel(view)
+        inMessage("s4", ConversationRowTags.SERVICE).performTouchInput { longClick() }
+        rule.node(com.slopus.happy.ui.chat.CopyMenuTags.COPY).assertExists()
+        rule.onAllNodesWithTag(ChannelTags.MENU_DELETE, useUnmergedTree = true).assertCountEquals(0)
     }
 }

@@ -34,6 +34,8 @@
     <string name="messaging_send">发送</string>
     <string name="messaging_start_channel">这是 #%1$s 的开头。</string>
     <string name="messaging_start_dm">这是你们对话的开头。</string>
+    <string name="messaging_service_joined">%1$s 加入了服务器。</string>
+    <string name="messaging_service_left">%1$s 离开了服务器。</string>
     <string name="messaging_missing">此对话不可用。</string>
     <string name="messaging_load_failed">无法加载消息</string>
     <string name="messaging_tap_to_retry">轻点以重试。</string>

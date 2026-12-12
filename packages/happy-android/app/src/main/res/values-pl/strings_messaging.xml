@@ -34,6 +34,8 @@
     <string name="messaging_send">Wyślij</string>
     <string name="messaging_start_channel">To początek kanału #%1$s.</string>
     <string name="messaging_start_dm">To początek waszej rozmowy.</string>
+    <string name="messaging_service_joined">%1$s dołącza do serwera.</string>
+    <string name="messaging_service_left">%1$s opuszcza serwer.</string>
     <string name="messaging_missing">Ta rozmowa jest niedostępna.</string>
     <string name="messaging_load_failed">Nie udało się wczytać wiadomości</string>
     <string name="messaging_tap_to_retry">Dotknij, aby spróbować ponownie.</string>

@@ -214,7 +214,10 @@ class MessagingSource(
         }
     }
 
-    /** A message as home counts it: the channel moves on, and one by someone else is unread until the read says otherwise. */
+    /**
+     * A message as home counts it: the channel moves on, and one by someone else is unread until the read says otherwise.
+     * A service message only moves the channel on: it is nobody's to read, and the reader's own joining doesn't read the rest.
+     */
     private fun arrived(message: ChannelMessage) {
         val joined = state.value[message.channelId]
         if (joined == null) {
@@ -229,6 +232,7 @@ class MessagingSource(
         if (message.seq > joined.channel.lastSeq) hear(message)
         val channel = joined.channel.copy(lastSeq = maxOf(joined.channel.lastSeq, message.seq), lastMessageAt = maxOf(joined.channel.lastMessageAt ?: 0, message.createdAt))
         val read = when {
+            message.isService -> joined.read
             message.authorUserId == me() -> joined.read.copy(readSeq = maxOf(joined.read.readSeq, message.seq), lastSeq = channel.lastSeq, unread = 0, mentions = 0, markedUnread = false)
             message.seq > joined.read.readSeq && message.seq > joined.read.lastSeq -> joined.read.copy(
                 lastSeq = channel.lastSeq,

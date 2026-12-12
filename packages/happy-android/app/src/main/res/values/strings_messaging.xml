@@ -39,6 +39,8 @@
     <string name="messaging_send">Send</string>
     <string name="messaging_start_channel">This is the very beginning of #%1$s.</string>
     <string name="messaging_start_dm">This is the very beginning of your conversation.</string>
+    <string name="messaging_service_joined">%1$s joined the server.</string>
+    <string name="messaging_service_left">%1$s left the server.</string>
     <string name="messaging_missing">This conversation isn\'t available.</string>
     <string name="messaging_load_failed">Messages couldn\'t be loaded</string>
     <string name="messaging_tap_to_retry">Tap to try again.</string>
