@@ -83,12 +83,12 @@ class PluginsHost(
 
 /** Runs [act] once at a time, saying [failed] where it threw. */
 @Composable
-private fun rememberRunner(): Runner {
+internal fun rememberRunner(): Runner {
     val scope = rememberCoroutineScope()
     return remember { Runner(scope) }
 }
 
-private class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
+internal class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
     var running by mutableStateOf<Int?>(null)
     var problem by mutableStateOf<String?>(null)
 
@@ -111,7 +111,7 @@ private class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
 }
 
 @Composable
-private fun Problem(text: String?) {
+internal fun Problem(text: String?) {
     text?.let { Box(Modifier.testTag(CloudOnboardingTags.PROBLEM)) { NotePill(it, HappyTheme.colors.textDestructive) } }
 }
 
@@ -139,7 +139,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val state = host?.providers?.collectAsStateWithLifecycle()?.value
     val custom = host?.customCount?.collectAsStateWithLifecycle()?.value ?: 0
     val connections = (state as? CloudProvidersSource.State.Loaded)?.connections.orEmpty()
-    val providers = if (host == null || host.allowed.isEmpty()) emptyList() else aiProviders(capabilities, host.team)
+    val providers = if (host == null) emptyList() else aiProviders(capabilities, host.team)
     val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
     val connected = providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -155,7 +155,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         secondary = skipAction(actions, runner, gate.id),
     ) {
         when {
-            host == null || host.allowed.isEmpty() -> NotePill(stringResource(R.string.cloud_onboarding_inference_not_allowed), null)
+            // The server put this step in front of the person ([OnboardingGate.canComplete]): they may connect one.
             capabilities == null -> CircularProgressIndicator(color = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText, strokeWidth = 2.5.dp, modifier = Modifier.padding(8.dp))
             else -> AiProviderRows(providers, accounts, onOpen = { open = it.name })
         }

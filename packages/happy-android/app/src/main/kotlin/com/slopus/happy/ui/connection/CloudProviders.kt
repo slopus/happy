@@ -52,6 +52,7 @@ import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.agent.CustomProvider
 import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.ServerPermissions
 import com.slopus.happy.ui.components.ProviderIcon
 import com.slopus.happy.model.ProviderIconKind
 import com.slopus.happy.ui.components.HappyTextField
@@ -156,12 +157,18 @@ fun NavHostController.openCloudProviders(connectionId: String, add: CloudProvide
 }
 
 /** Where the person may keep what they add: My account with providers.own, Team with providers.manage; My account first. */
-internal fun destinations(session: AgentSession): List<CloudDestination> {
-    val permissions = session.permissions.value
-    return listOfNotNull(
-        CloudDestination.Private.takeIf { permissions.allows(Permission.PROVIDERS_OWN) },
-        CloudDestination.Team.takeIf { permissions.allows(Permission.PROVIDERS_MANAGE) },
-    )
+internal fun destinations(session: AgentSession): List<CloudDestination> = destinations(session.permissions.value)
+
+private fun destinations(permissions: ServerPermissions): List<CloudDestination> = listOfNotNull(
+    CloudDestination.Private.takeIf { permissions.allows(Permission.PROVIDERS_OWN) },
+    CloudDestination.Team.takeIf { permissions.allows(Permission.PROVIDERS_MANAGE) },
+)
+
+/** [destinations] as the permissions are read, and again as they change. */
+@Composable
+internal fun rememberDestinations(session: AgentSession): List<CloudDestination> {
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    return remember(permissions) { destinations(permissions) }
 }
 
 /** What a sign-in and a credential are kept in: the link's choice where it is allowed, else the first allowed. */
@@ -177,13 +184,14 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
     }
     val state by source.connections.collectAsStateWithLifecycle()
     val capabilities by source.capabilities.collectAsStateWithLifecycle()
-    val canAdd = destinations(session).isNotEmpty()
+    val allowed = rememberDestinations(session)
+    val canAdd = allowed.isNotEmpty()
     var choosing by rememberSaveable { mutableStateOf(choose) }
     CloudProvidersScreen(state, canAdd = canAdd, onAdd = { choosing = true }, onRetry = source::retry, onBack = { nav.popBackStack() })
     if (choosing) {
         CloudAddChooser(
             capabilities = capabilities,
-            custom = CloudDestination.Team in destinations(session),
+            custom = CloudDestination.Team in allowed,
             onPick = { flow ->
                 choosing = false
                 when (flow) {

@@ -1924,7 +1924,18 @@ change its wire behaviour on Android alone.
   picture that fails still lands, with a toast to add it later
   (`ServerSignInState.Done.photoFailed`).
   Then the server's onboarding (`ui/gates/CloudOnboardingFlow.kt`,
-  `OnboardingPlan`): desktop's walk step for step, its order, words and
+  `OnboardingPlan`). **It is one state machine**
+  (`onboarding/OnboardingFlow.kt`, its screens and rules in a table at its
+  top, `OnboardingFlowTest` replaying random walks): `step(flow, event) ->
+  (flow, effects)`, with nothing of Android in it, run by the session's
+  `OnboardingDriver`, which feeds it every read, tap and answer (each
+  complete answered once, within 10 s). The cover over home, opening and
+  taking down the walk, where the server lands the person and leaving the
+  server are all its screen; `CloudOnboardingEffect` only makes the stack
+  match it. Never add a flag beside it or navigate from a callback. A
+  step on screen is the server's word that the person can do it
+  (`canComplete`): no step checks permissions of its own before it
+  offers what it asks. The walk is desktop's step for step, its order, words and
   progress bar, Back to the step before and Save and exit (a round ✕ in
   the back's style, `CloudOnboardingTags.SAVE_EXIT`; Exit, `EXIT`, while a
   step blocks), but for what a phone doesn't do: no server creation, profile and photo one step (the

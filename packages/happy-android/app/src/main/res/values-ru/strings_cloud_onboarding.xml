@@ -22,7 +22,6 @@
     <string name="cloud_onboarding_step_unknown">Ещё</string>
     <string name="cloud_onboarding_inference_title">Подключите ИИ</string>
     <string name="cloud_onboarding_inference_body">Используйте подписку, за которую вы уже платите, или API-ключ.</string>
-    <string name="cloud_onboarding_inference_not_allowed">У вас нет права подключать провайдеров. Обратитесь к тому, кто управляет этим сервером.</string>
     <string name="cloud_onboarding_plugins_title">Подключите инструменты</string>
     <string name="cloud_onboarding_plugins_body">Плагины позволяют агентам работать в инструментах, которыми уже пользуется ваша команда.</string>
     <string name="cloud_onboarding_set_up">Настроить</string>

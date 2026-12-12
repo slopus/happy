@@ -22,7 +22,6 @@
     <string name="cloud_onboarding_step_unknown">Więcej</string>
     <string name="cloud_onboarding_inference_title">Połącz swoje AI</string>
     <string name="cloud_onboarding_inference_body">Użyj planu, za który już płacisz, albo klucza API.</string>
-    <string name="cloud_onboarding_inference_not_allowed">Nie możesz tu łączyć dostawców. Poproś osobę, która zarządza tym serwerem.</string>
     <string name="cloud_onboarding_plugins_title">Połącz swoje narzędzia</string>
     <string name="cloud_onboarding_plugins_body">Wtyczki pozwalają agentom pracować w narzędziach, których Twój zespół już używa.</string>
     <string name="cloud_onboarding_set_up">Skonfiguruj</string>
