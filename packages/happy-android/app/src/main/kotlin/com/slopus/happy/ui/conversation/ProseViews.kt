@@ -78,6 +78,7 @@ import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.ui.browser.Link
 import com.slopus.happy.ui.browser.linkAt
+import com.slopus.happy.ui.browser.person
 import com.slopus.happy.ui.browser.webLinkGestures
 import com.slopus.happy.ui.chat.AgentSelectable
 import com.slopus.happy.ui.chat.LocalBusyLinks
@@ -189,11 +190,15 @@ private fun DrawnProse(prose: Prose, segment: DrawnSegment, index: Int, fill: Bo
     // Set in measure, read in draw and in hit tests: the stale layout's scale.
     val scale = remember { FloatArray(1) { 1f } }
     val handler = LocalUriHandler.current
-    val semantics = remember(segment, handler) {
-        val links = segment.texts.flatMap { text -> text.getLinkAnnotations(0, text.length).map { text.substring(it.start, it.end) to it.item } }
+    val person = com.slopus.happy.ui.browser.LocalPersonOpener.current
+    val semantics = remember(segment, handler, person) {
+        val links = segment.texts.flatMap { text -> text.getLinkAnnotations(0, text.length).map { text.substring(it.start, it.end) to Link(it.item) } }
+            .filter { (_, link) -> link.person() == null || person != null }
         Modifier.semantics {
             this[SemanticsProperties.Text] = segment.texts
-            if (links.isNotEmpty()) customActions = links.map { (words, link) -> CustomAccessibilityAction(words) { Link(link).activate(handler); true } }
+            if (links.isNotEmpty()) customActions = links.map { (words, link) ->
+                CustomAccessibilityAction(words) { link.person()?.let { person?.invoke(it) } ?: link.activate(handler); true }
+            }
         }
     }
     val unscaled = { width: Float -> width / scale[0] }

@@ -3905,6 +3905,14 @@ way.
   and it ends the run before it. A hold offers Copy, and Delete to a
   channel's admin; never Edit or Mark unread. It is never unread
   (`MessagingSource.arrived`) and never heard (`HumanSoundWatch`).
+- **People open their profile**: in a channel or DM, another person's
+  name in their bubble (`PeerBubble.onOpen`, `PeerName`, the name bar over
+  a picture), their face, an @mention (`channelMarkdown` gives it
+  `happy://users/<id>`; `proseSpans` makes it a link, drawn as before) and
+  a joining or leaving's name all open the member profile through
+  `ChannelScreenActions.onOpenPerson`, Happy Cloud only. Mentions reach it
+  through `LocalPersonOpener` (`webLinkGestures`), never the URI handler.
+  Without it they are only words, as before.
 - **Separators** (`ui/conversation/SeparatorPill.kt`, `SeparatorSpec`): a
   day's pill where its messages begin ("Today", "Yesterday", the weekday
   within a week, else the month and day, with the year when it isn't this

@@ -209,7 +209,7 @@ class ConversationRowActions(
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
-    /** Opens a person by user ID (a joining or leaving's name); null where nothing opens one, and the name is plain. */
+    /** Opens a person by user ID (an author's name or face, a joining or leaving's name); null where nothing opens one. */
     val onOpenPerson: ((String) -> Unit)? = null,
     /** What a held service message offers under Copy (an admin's Delete). */
     val serviceMenu: @Composable (ConversationRow.Service) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
@@ -568,6 +568,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             edited = it.edited,
             deleted = it.deleted,
             mediaOnly = mediaOnly,
+            onOpen = if (it.own) null else actions.onOpenPerson?.let { open -> { open(it.id) } },
         )
     }
     // Past its first lines it is cut, and a tap on the bubble opens it or cuts it back ([UserFold]).
@@ -596,6 +597,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         PeerMediaBubble(
                             name = peer?.name,
                             nameColor = nameColor,
+                            onOpenName = peer?.onOpen,
                             bubble = bubble,
                             shape = peer?.shape ?: androidx.compose.foundation.shape.RoundedCornerShape(PeerSpec.radius),
                             modifier = Modifier.peerWidth(peer?.maxWidth ?: Int.MAX_VALUE),

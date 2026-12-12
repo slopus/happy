@@ -230,7 +230,10 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
         )
         val url = span.url
-        if (url != null && HappyReferences.mention(url)) {
+        if (url != null && HappyReferences.mention(url) && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
+            // A channel's @mention: highlighted as it was, and a link that opens the person where the page opens people.
+            withLink(LinkAnnotation.Url(url)) { withStyle(style) { append(span.text) } }
+        } else if (url != null && HappyReferences.mention(url)) {
             // A person: in the strong face, opening nothing (desktop's MessageMention).
             withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) }
         } else if (url != null && (isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
