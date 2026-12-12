@@ -89,6 +89,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var agentTools: AgentToolsHarness?
     private var splitApp: SplitAppHarness?
     private var genUI: GenUIHarness?
+    private var fileExport: FileExportHarness?
     #endif
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
@@ -240,6 +241,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "realFeed" {
             realFeed = RealFeedHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "fileExport" {
+            fileExport = FileExportHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "realVault" {
