@@ -1,22 +1,21 @@
 #if canImport(UIKit)
-import CryptoKit
 import HappyCore
 import StoreKit
 import UIKit
 
-/// Per installation. Keeps at most three hashes and two dates, never a transcript or a rating.
+/// Only the foreground return to Home can present an automatic StoreKit request.
 @MainActor
 final class ReviewRequests {
     static let shared = ReviewRequests()
-    private let defaults: UserDefaults
+    private let progress: ReviewProgress
     private let request: (UIWindowScene) -> Void
     private var pending: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard, request: @escaping (UIWindowScene) -> Void = { scene in
+    init(progress: ReviewProgress = .shared, request: @escaping (UIWindowScene) -> Void = { scene in
         if #available(iOS 18, *) { AppStore.requestReview(in: scene) }
         else { SKStoreReviewController.requestReview(in: scene) }
     }) {
-        self.defaults = defaults
+        self.progress = progress
         self.request = request
     }
 
@@ -32,12 +31,12 @@ final class ReviewRequests {
             && !settings.bool("reviewPromptAnswered") && settings["reviewPromptLikedApp"]?.boolValue == nil
     }
 
-    /// Called from a chat being popped. An interrupted swipe never gets counted.
-    func leaving(_ chat: UIViewController, session: String) {
+    /// Called from a chat being popped. An interrupted swipe never asks.
+    func leaving(_ chat: UIViewController) {
         guard chat.isMovingFromParent, let navigation = chat.navigationController,
               let home = navigation.topViewController, ShellViewController.isHome(home) else { return }
         let finish = { [weak self, weak home] in
-            guard let self, let home, self.completed(session) else { return }
+            guard let self, let home, self.progress.eligible() else { return }
             self.pending?.cancel()
             self.pending = Task { [weak home] in
                 try? await Task.sleep(for: .seconds(2))
@@ -57,29 +56,11 @@ final class ReviewRequests {
         } else { finish() }
     }
 
-    func completed(_ session: String, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        if let last = defaults.object(forKey: "review.requested") as? Date,
-           now.timeIntervalSince(last) < 90 * 86_400 { return false }
-        var sessions = defaults.stringArray(forKey: "review.sessions") ?? []
-        let hash = Data(SHA256.hash(data: Data(session.utf8))).base64EncodedString()
-        if sessions.count < 3, !sessions.contains(hash) {
-            sessions.append(hash)
-            defaults.set(sessions, forKey: "review.sessions")
-        }
-        guard let first = defaults.object(forKey: "review.first") as? Date else {
-            defaults.set(now, forKey: "review.first")
-            return false
-        }
-        return sessions.count >= 3 && calendar.compare(now, to: first, toGranularity: .day) == .orderedDescending
-    }
-
     /// StoreKit offers no result. A request or an opened write-review link starts the same quiet period.
     func recordRequest(now: Date = Date()) {
         pending?.cancel()
         pending = nil
-        defaults.set(now, forKey: "review.requested")
-        defaults.removeObject(forKey: "review.first")
-        defaults.removeObject(forKey: "review.sessions")
+        progress.recordRequest(now: now)
     }
 }
 #endif

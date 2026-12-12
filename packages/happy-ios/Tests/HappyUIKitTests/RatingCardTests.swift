@@ -9,26 +9,6 @@ import XCTest
 
 @MainActor
 final class RatingCardTests: XCTestCase {
-    func testThreeDistinctSessionsOnTwoDaysPersistAndResetAfterCooldown() throws {
-        let name = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let requests = ReviewRequests(defaults: defaults)
-        let first = Date(timeIntervalSince1970: 1_800_000_000)
-        let tomorrow = first.addingTimeInterval(86_400)
-        XCTAssertFalse(requests.completed("a", now: first))
-        XCTAssertFalse(requests.completed("b", now: first))
-        XCTAssertFalse(requests.completed("a", now: tomorrow))
-        XCTAssertFalse(requests.completed("c", now: first))
-        let restored = ReviewRequests(defaults: defaults)
-        XCTAssertTrue(restored.completed("c", now: tomorrow))
-        restored.recordRequest(now: tomorrow)
-        for id in ["d", "e", "f"] { XCTAssertFalse(restored.completed(id, now: tomorrow.addingTimeInterval(90 * 86_400 - 1))) }
-        XCTAssertFalse(restored.completed("g", now: tomorrow.addingTimeInterval(90 * 86_400)))
-        XCTAssertFalse(restored.completed("h", now: tomorrow.addingTimeInterval(91 * 86_400)))
-        XCTAssertTrue(restored.completed("i", now: tomorrow.addingTimeInterval(91 * 86_400)))
-    }
-
     func testOnlyAFinishedAgentTurnCounts() {
         var chat = ChatSnapshot()
         chat.synced = true
