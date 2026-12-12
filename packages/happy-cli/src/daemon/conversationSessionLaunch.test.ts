@@ -40,9 +40,9 @@ beforeEach(async () => { directory = await mkdtemp(join(tmpdir(), 'conversation-
 afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
 
 describe('reserved conversation native restoration', () => {
-    it('binds the startup model, Ultra effort and permission to the immutable launch request', async () => {
+    it.each(['ultra', 'persistent'] as const)('binds the startup model, %s effort and permission to the immutable launch request', async (codexEffort) => {
         const f = fixture();
-        const configured = { ...request, codexModel: 'target-model', codexEffort: 'ultra' as const, codexPermissionMode: 'read-only' as const };
+        const configured = { ...request, codexModel: 'target-model', codexEffort, codexPermissionMode: 'read-only' as const };
         expect(await f.launch(configured)).toMatchObject({ type: 'success' });
         expect(f.deps.spawn.mock.calls[0][0]).toEqual(configured);
         expect(await f.launch({ ...configured, codexPermissionMode: 'yolo' })).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('identity mismatch') });

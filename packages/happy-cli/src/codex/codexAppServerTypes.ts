@@ -4,6 +4,9 @@
  * generated protocol surface.
  */
 
+import type { ReasoningEffort } from './reasoningEffort';
+export type { ReasoningEffort } from './reasoningEffort';
+
 export type ThreadId = string;
 
 /** Experimental thread/sample returns text before Core can execute tool calls. */
@@ -508,7 +511,6 @@ export type ReviewDecision =
 
 export type ApprovalPolicy = "untrusted" | "on-failure" | "on-request" | "never";
 export type SandboxMode = "read-only" | "workspace-write" | "danger-full-access";
-export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 export type ReasoningSummary = "auto" | "concise" | "detailed" | "none";
 export type TurnAbortReason = "interrupted" | "replaced" | "review_ended";
 

@@ -893,7 +893,7 @@ export async function runCodex(opts: {
                     if (!isScheduledMessage) currentEffort = undefined;
                     logger.debug(`[Codex] Effort reset to default`);
                 } else if (isReasoningEffort(incoming)) {
-                    messageEffort = incoming as ReasoningEffort;
+                    messageEffort = incoming;
                     if (!isScheduledMessage) currentEffort = messageEffort;
                     logger.debug(`[Codex] Effort ${isScheduledMessage ? 'scoped for scheduled turn' : 'updated from user message'}: ${messageEffort}`);
                 } else {

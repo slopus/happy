@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isAbsolute } from 'node:path';
+import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
 import type { Metadata } from '@/api/types';
 import type { TrackedSession } from './types';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
@@ -11,7 +12,6 @@ export type IndependentSessionAgent = typeof INDEPENDENT_SESSION_AGENTS[number];
 const VALID_PERMISSION_MODES = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'read-only', 'safe-yolo', 'yolo'] as const;
 const ANTIGRAVITY_PERMISSION_MODES = ['default', 'bypassPermissions'] as const;
 const GEMINI_PERMISSION_MODES = ['default', 'read-only', 'safe-yolo', 'yolo'] as const;
-const CODEX_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export const independentTaskSchema = z.object({
     requestId: z.string().min(1).max(128),
@@ -154,8 +154,8 @@ export function createIndependentSessionLauncher(deps: {
                         agent: targetAgent,
                         ...(targetAgent === 'codex' && sameAgent ? {
                             model: metadata.currentModelCode,
-                            effort: isOneOf(CODEX_EFFORT_LEVELS, metadata.currentThoughtLevelCode)
-                                ? metadata.currentThoughtLevelCode as SpawnSessionOptions['effort']
+                            effort: isOneOf(CODEX_SPAWN_EFFORTS, metadata.currentThoughtLevelCode)
+                                ? metadata.currentThoughtLevelCode
                                 : undefined,
                         } : {}),
                         parentSessionId,

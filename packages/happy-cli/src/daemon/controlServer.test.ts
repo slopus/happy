@@ -67,7 +67,7 @@ describe('startDaemonControlServer', () => {
     });
   });
 
-  it('validates and forwards Codex model and effort from local spawn requests', async () => {
+  it.each(['low', 'persistent'])('validates and forwards Codex model and effort from local spawn requests (effort=%s)', async (effort) => {
     const spawnSession = vi.fn().mockResolvedValue({
       type: 'success',
       sessionId: 'happy-session-123',
@@ -88,7 +88,7 @@ describe('startDaemonControlServer', () => {
         directory: '/repo',
         agent: 'codex',
         model: 'gpt-5.6-luna',
-        effort: 'low',
+        effort,
       }),
     });
 
@@ -97,7 +97,7 @@ describe('startDaemonControlServer', () => {
       directory: '/repo',
       agent: 'codex',
       model: 'gpt-5.6-luna',
-      effort: 'low',
+      effort,
     }));
   });
   it('validates and dispatches an independent task with its parent context', async () => {

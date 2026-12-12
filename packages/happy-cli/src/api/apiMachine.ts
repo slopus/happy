@@ -1,3 +1,4 @@
+import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
 import { registerAntigravityModelCatalogHandler } from '@/agent/acp/antigravityModelCatalog';
 import type { CrossAgentRequest } from '@/continuation/coordinator';
 import type { ConversationSessionLaunchRequest, ConversationSessionCancelRequest, ConversationSessionCancelResult } from '@/daemon/conversationSessionLaunch';
@@ -430,8 +431,8 @@ export class ApiMachineClient {
             if (model !== undefined && (typeof model !== 'string' || model.length === 0)) {
                 throw new Error('Codex model must be a non-empty string');
             }
-            if (effort !== undefined && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) {
-                throw new Error('Codex effort must be one of: low, medium, high, xhigh, max');
+            if (effort !== undefined && !CODEX_SPAWN_EFFORTS.includes(effort)) {
+                throw new Error(`Codex effort must be one of: ${CODEX_SPAWN_EFFORTS.join(', ')}`);
             }
 
             if (magpie && (typeof magpieModel !== 'string' || !magpieModel.trim() || magpieModel.length > 512

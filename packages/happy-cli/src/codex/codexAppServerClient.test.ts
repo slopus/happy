@@ -1375,7 +1375,9 @@ describe('CodexAppServerClient sandbox integration', () => {
 
     // An empty native thread has no rollout until its first turn. Model that
     // process boundary rather than letting the fake resume every invented ID.
-    it.each(['none', 'connect', 'thread-start'])('delivers the first Fast message after empty-thread replacement (failure=%s)', async (failure) => {
+    it.each([
+        ['none', 'max'], ['none', 'persistent'], ['connect', 'max'], ['thread-start', 'max'],
+    ])('delivers the first Fast message after empty-thread replacement (failure=%s, effort=%s)', async (failure, effort) => {
         const requests: MockRpcMessage[] = [];
         let starts = 0;
         let spawns = 0;
@@ -1421,7 +1423,7 @@ describe('CodexAppServerClient sandbox integration', () => {
                 await client.startThread(threadOptions);
                 metadata = { ...metadata, codexThreadId: client.threadId! };
             }
-            const incomingEffort: unknown = 'max';
+            const incomingEffort: unknown = effort;
             await client.sendTurn('first message', { effort: isReasoningEffort(incomingEffort) ? incomingEffort : undefined, images: [{ type: 'localImage', path: '/test/image.png' }] });
         };
         try {
@@ -1432,7 +1434,7 @@ describe('CodexAppServerClient sandbox integration', () => {
                 expect(metadata).toEqual({ codexThreadId: undefined, unrelated: 'preserved' });
             }
             await sendFirstMessage();
-            expect(requests.find(request => request.method === 'turn/start')?.params.effort).toBe('max');
+            expect(requests.find(request => request.method === 'turn/start')?.params.effort).toBe(effort);
             expect(acceptedInputs).toEqual([[{ type: 'localImage', path: '/test/image.png' }, { type: 'text', text: 'first message' }]]);
             expect(requests.some(request => request.method === 'thread/resume')).toBe(false);
             expect(requests.filter(request => request.method === 'turn/start').map(request => request.params.threadId))

@@ -18,6 +18,17 @@ describe('Codex delegated worker preparation', () => {
     });
     const prepare = () => createCodexDelegationPreparation({ state: () => state, catalog: () => catalog, apply });
 
+    it('accepts persistent only for a model that advertises it', async () => {
+        const runtime = prepare();
+        runtime.ready();
+        const input = { ...request, effort: 'persistent' };
+        await expect(runtime.prepare(input)).rejects.toThrow('effort is unavailable');
+        expect(apply).not.toHaveBeenCalled();
+        catalog![0].supportedReasoningEfforts.push({ reasoningEffort: 'persistent', description: '' });
+        await expect(runtime.prepare(input)).resolves.toEqual({ model: 'gpt-observed', effort: 'persistent' });
+        expect(apply).toHaveBeenCalledWith({ ...input, model: 'gpt-observed' }, expect.any(Function));
+    });
+
     it('shares startup/configuration readiness with separately authorized conversation candidates', async () => {
         state.metadata = { currentModelCode: 'gpt-observed', currentThoughtLevelCode: 'medium' };
         const runtime = prepare(); const authorize = vi.fn();

@@ -697,7 +697,7 @@ describe('ApiMachineClient socket reconnection', () => {
         }
     });
 
-    it('propagates a startup trace into the daemon spawn without logging sensitive params', async () => {
+    it.each(['low', 'persistent'])('propagates a startup trace into the daemon spawn without logging sensitive params (effort=%s)', async (effort) => {
         const spawnSession = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'session-1' });
         const client = new ApiMachineClient('fake-token', makeMachine());
         client.setRPCHandlers({
@@ -715,7 +715,7 @@ describe('ApiMachineClient socket reconnection', () => {
             token: 'token-canary',
             codexSessionGrant: 'grant-canary',
             model: 'gpt-5.6-luna',
-            effort: 'low',
+            effort,
             prompt: 'prompt-canary',
         });
 
@@ -726,7 +726,7 @@ describe('ApiMachineClient socket reconnection', () => {
             machineId: 'test-machine-id',
             codexSessionGrant: 'grant-canary',
             model: 'gpt-5.6-luna',
-            effort: 'low',
+            effort,
         }));
         expect(JSON.stringify(mockLoggerDebug.mock.calls)).not.toContain('canary');
     });

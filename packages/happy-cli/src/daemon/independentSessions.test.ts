@@ -33,11 +33,11 @@ function setup(overrides: Record<string, unknown> = {}, extraDeps?: { isLinkedCh
     return { deps, launch: createIndependentSessionLauncher(deps), metadata };
 }
 describe('independent sessions', () => {
-    it('creates independent history with same account/model, links child to mailbox, and preserves read-only mode', async () => {
-        const { deps, launch } = setup();
+    it.each(['high', 'persistent'])('inherits the Codex account, model and %s effort, links child to mailbox, and preserves read-only mode', async (effort) => {
+        const { deps, launch } = setup({ currentThoughtLevelCode: effort });
         expect(await launch('parent', task)).toMatchObject({ success: true, sessionId: 'child' });
         expect(deps.grant).toHaveBeenCalledWith('parent');
-        expect(deps.spawn).toHaveBeenCalledWith({ directory: '/project', agent: 'codex', parentSessionId: 'parent', linkedChildSession: true, codexSessionGrant: 'grant', expectedCodexAccountProfileId: 'account', model: 'gpt-test', effort: 'high', approvedNewDirectoryCreation: false });
+        expect(deps.spawn).toHaveBeenCalledWith({ directory: '/project', agent: 'codex', parentSessionId: 'parent', linkedChildSession: true, codexSessionGrant: 'grant', expectedCodexAccountProfileId: 'account', model: 'gpt-test', effort, approvedNewDirectoryCreation: false });
         expect(deps.onChildLinked).toHaveBeenCalledWith({ parentSessionId: 'parent', childSessionId: 'child', title: 'Audit', agent: 'codex' });
         expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'read-only', mailboxPrompt);
     });

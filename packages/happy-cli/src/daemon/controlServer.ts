@@ -10,7 +10,8 @@ import { logger } from '@/ui/logger';
 import { Metadata } from '@/api/types';
 import { decodeBase64 } from '@/api/encryption';
 import { TrackedSession, SessionEncryptionData } from './types';
-import type { CodexEffort, SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
+import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
+import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
 
 import { independentTaskSchema, delegationContextSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from './independentSessions';
 import {
@@ -24,7 +25,7 @@ import type { createSessionMailboxControlHandler } from './sessionMailbox/auth';
 import type { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
 import { hasUntrustedProcessInjectionEnv, ScheduledRuntimeIpcSchema, type ScheduledRuntimeIpcPayload } from './scheduledTasks/attestation';
 
-const codexEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+const codexEffortSchema = z.enum(CODEX_SPAWN_EFFORTS);
 
 export function startDaemonControlServer({
   getChildren,
