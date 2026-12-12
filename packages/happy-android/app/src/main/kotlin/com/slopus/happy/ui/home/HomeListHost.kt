@@ -33,7 +33,6 @@ import com.slopus.happy.ui.changelog.Changelog
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
-import com.slopus.happy.ui.components.confirm
 import com.slopus.happy.ui.session.DuplicateSheet
 
 /** What [HomeListHost] hands its content: the list's state and its wiring. */
@@ -59,10 +58,9 @@ class HomeListScope(
  * The home list's state, row callbacks, session menus and their alerts and
  * sheets, around [content]. A project's "+" prepares a new workspace of it
  * and opens an empty chat on it (compose), in the tablet's detail pane too.
- * [phone]: the phone home, which alone asks for a review.
  */
 @Composable
-fun HomeListHost(graph: AppGraph, navigation: HomeNavigation, phone: Boolean = false, content: @Composable (HomeListScope) -> Unit) {
+fun HomeListHost(graph: AppGraph, navigation: HomeNavigation, content: @Composable (HomeListScope) -> Unit) {
     val onOpenSession = navigation.onOpenSession
     val services = remember(graph) { HomeServices.of(graph) }
     val state by services.list.state.collectAsStateWithLifecycle()
@@ -110,24 +108,6 @@ fun HomeListHost(graph: AppGraph, navigation: HomeNavigation, phone: Boolean = f
             services.newSession(context.applicationContext).prepareWorkspace(origin.machineId, origin.projectId, origin.path)
             navigation.onCompose()
         }
-    }
-    // SessionsList's requestReview(), once its list has sessions.
-    val reviewable = asksForReview(state, phone = phone)
-    val reviewStrings = ReviewStrings(
-        title = stringResource(R.string.review_enjoying_app),
-        message = stringResource(R.string.review_feedback_prompt),
-        yes = stringResource(R.string.review_yes_i_love_it),
-        no = stringResource(R.string.review_not_really),
-    )
-    LaunchedEffect(reviewable) {
-        if (!reviewable) return@LaunchedEffect
-        val activity = context.findActivity() ?: return@LaunchedEffect
-        val (prompter, store) = services.review(context.applicationContext)
-        prompter.run(
-            isAvailable = store::isAvailable,
-            ask = { confirm(showAlert, reviewStrings.title, reviewStrings.message, confirmText = reviewStrings.yes, cancelText = reviewStrings.no) },
-            review = { store.request(activity) },
-        )
     }
     val createWorkspaceLabel = stringResource(R.string.home_create_workspace)
     val cancelLabel = stringResource(R.string.common_cancel)

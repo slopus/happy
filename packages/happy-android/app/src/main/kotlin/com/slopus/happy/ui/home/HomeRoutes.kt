@@ -139,7 +139,7 @@ fun LegacyHome(
     onTroubleshoot: () -> Unit,
     go: MainPanelOpener = MainPanelOpener.Push,
 ) {
-    HomeListHost(graph, remember(nav, go) { HomeNavigation.of(graph, nav, onOpenSession, onTroubleshoot).through(go) }, phone = true) { host ->
+    HomeListHost(graph, remember(nav, go) { HomeNavigation.of(graph, nav, onOpenSession, onTroubleshoot).through(go) }) { host ->
         // Fully drawn (cold start's timeToFullDisplay, research/cold-start.md): the rows are read from disk.
         ReportDrawnWhen { host.state != null }
         HomeScreen(

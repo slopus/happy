@@ -293,21 +293,6 @@ class HomeServices private constructor(private val graph: AppGraph) {
         NewSessionServices(drafts, snapshots, settings, machineActions, starter, newSessionLabels(resources), resources::getString, scope)
     }.also { newSessionServices = it }
 
-    private var reviewPrompter: ReviewPrompter? = null
-    private var playStoreReview: PlayStoreReview? = null
-
-    /** requestReview.ts: its stamps in the app's own preferences, its answer in the synced settings. */
-    @Synchronized
-    fun review(context: Context): Pair<ReviewPrompter, PlayStoreReview> {
-        val prompter = reviewPrompter ?: ReviewPrompter(
-            answered = { settings.value.let { it.reviewPromptAnswered to it.reviewPromptLikedApp } },
-            answer = { liked -> graph.settings.change { it.copy(reviewPromptAnswered = true, reviewPromptLikedApp = liked) } },
-            stamps = PrefsReviewStamps(context.getSharedPreferences(PrefsReviewStamps.PREFS_NAME, Context.MODE_PRIVATE)),
-        ).also { reviewPrompter = it }
-        val store = playStoreReview ?: PlayStoreReview(context.applicationContext).also { playStoreReview = it }
-        return prompter to store
-    }
-
     /** sync.ts ensureSessionReady: the new session's row in the store, pulled in by a sync if need be. */
     private suspend fun awaitSession(id: String): Boolean {
         suspend fun stored() = withContext(Dispatchers.IO) { store.session(id) != null }

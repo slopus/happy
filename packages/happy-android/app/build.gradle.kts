@@ -550,8 +550,6 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.tailcat)
 
-    // The review ask (utils/requestReview.ts): expo-store-review's Play in-app review.
-    implementation(libs.play.review)
 
     // Push (AGENTS.md "Push"): FCM, configured from google-services.json when it is there.
     implementation(libs.firebase.messaging)

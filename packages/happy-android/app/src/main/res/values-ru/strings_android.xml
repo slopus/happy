@@ -36,4 +36,6 @@
     <string name="scan_no_camera">На этом устройстве нет камеры. Вставьте ссылку.</string>
     <string name="scan_camera_failed">Не удалось запустить камеру. Попробуйте снова или вставьте ссылку.</string>
     <string name="scan_explanation">Подключите этот телефон, когда будете настраивать Local Happy на компьютере, или позже в Settings › Mobile access.</string>
+    <string name="review_help_developers">Ваша оценка поможет другим разработчикам найти Happy.</string>
+    <string name="review_rate_play">Оценить в Google Play</string>
 </resources>

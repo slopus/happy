@@ -317,6 +317,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                         conversationRoutes(graph, nav)
                     }
                 }
+                com.slopus.happy.ui.home.ReviewOnReturn(graph, nav, open)
                 // Over the shell, drawer and all: home never shows before its onboarding.
                 com.slopus.happy.ui.gates.CloudOnboardingCoverView(onboarding)
                 }
