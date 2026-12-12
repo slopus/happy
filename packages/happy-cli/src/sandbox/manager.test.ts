@@ -68,7 +68,7 @@ describe('sandbox manager', () => {
 
         const cleanup = await initializeSandbox(sandboxConfig, '/workspace/session');
 
-        expect(mockBuildSandboxRuntimeConfig).toHaveBeenCalledWith(sandboxConfig, '/workspace/session');
+        expect(mockBuildSandboxRuntimeConfig).toHaveBeenCalledWith(sandboxConfig, '/workspace/session', process.env);
         expect(mockInitialize).toHaveBeenCalledWith(runtimeConfig);
 
         await cleanup();

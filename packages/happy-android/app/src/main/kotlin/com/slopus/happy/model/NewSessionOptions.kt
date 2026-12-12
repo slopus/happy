@@ -26,7 +26,7 @@ data class PickerOption(
 data class PickerSection(val key: String, val title: String?, val options: List<PickerOption>)
 
 /** The pickers HomeDock opens: the four rows above the composer and the three chips in it. */
-enum class NewSessionPage { Machine, Project, Worktree, Agent, Model, Permission, Effort }
+enum class NewSessionPage { Machine, Project, Worktree, Agent, Model, Permission, Effort, Account }
 
 /** A checkout `git worktree list` reported (utils/worktree.ts `WorktreeInfo`). */
 @Immutable
@@ -150,6 +150,13 @@ data class NewSessionOptions(
     val permission: PickerOption?,
     val efforts: List<PickerOption>,
     val effort: PickerOption?,
+    /**
+     * The harness's logins on the chosen computer (`happy account`), the
+     * computer's own (`default`) first; empty unless there is a choice.
+     */
+    val accounts: List<PickerOption> = emptyList(),
+    /** The login the start sends; null where there is no choice. */
+    val account: PickerOption? = null,
     /** The computer's Happy Agent can make bots (`capabilities.bots`): the composer offers Session | Bot. */
     val supportsBots: Boolean = false,
     /** The computer's Happy Agent can make tasks (`capabilities.tasks`). */
@@ -226,6 +233,7 @@ data class NewSessionOptions(
         NewSessionPage.Model -> models.map { it.copy(title = it.title ?: titles(page)) } to model?.key
         NewSessionPage.Permission -> listOf(PickerSection("permission", titles(page), permissions)) to permission?.key
         NewSessionPage.Effort -> listOf(PickerSection("effort", titles(page), efforts)) to effort?.key
+        NewSessionPage.Account -> listOf(PickerSection("account", titles(page), accounts)) to account?.key
     }
 }
 
@@ -351,6 +359,11 @@ fun resolveNewSessionOptions(
         ?: ModeOptions.effortLevelsForModel(agentType.wire, model?.key ?: "default").map { it.toPicker() }
     val effortDefault = rigCreation?.defaultEffortForModel(model?.key) ?: defaults.effortLevel
     val effort = resolvePickerOption(efforts, listOf(draft.effortLevel, effortDefault))
+    // Only the Happy CLI daemon runs a harness under another login; one login is no choice.
+    val accounts = happyMachine?.metadata?.agentAccounts?.get(resolvedAgent.wire).orEmpty()
+        .takeIf { resolvedAgent != AgentType.Rig && it.size > 1 }.orEmpty()
+        .map { PickerOption(it.id, it.label) }
+    val account = resolvePickerOption(accounts, listOf(draft.agentAccount))
 
     return NewSessionOptions(
         choice = choice,
@@ -374,6 +387,8 @@ fun resolveNewSessionOptions(
         permission = permission,
         efforts = efforts,
         effort = effort,
+        accounts = accounts,
+        account = account,
         supportsBots = rigSelection?.supportsBots == true,
         supportsTasks = rigSelection?.supportsTasks == true,
         kind = kind,

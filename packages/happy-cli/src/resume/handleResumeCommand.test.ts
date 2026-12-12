@@ -127,6 +127,22 @@ describe('parseResumeCommandArgs', () => {
 });
 
 describe('buildResumeLaunch', () => {
+    it('resumes under the account the session started with', () => {
+        const base = {
+            path: '/tmp/repo',
+            host: 'localhost',
+            homeDir: '/tmp',
+            happyHomeDir: '/tmp/.happy',
+            happyLibDir: '/tmp/happy',
+            happyToolsDir: '/tmp/happy/tools',
+            agentAccountId: 'work',
+        };
+        expect(buildResumeLaunch({ id: 's1', active: false, metadata: { ...base, flavor: 'claude', claudeSessionId: 'c1' } }).args)
+            .toEqual(['claude', '--resume', 'c1', '--account', 'work']);
+        expect(buildResumeLaunch({ id: 's2', active: false, metadata: { ...base, flavor: 'codex', codexThreadId: 't1' } }).args)
+            .toEqual(['codex', '--resume', 't1', '--account', 'work']);
+    });
+
     it('builds a Codex resume command', () => {
         expect(buildResumeLaunch({
             id: 'session-1',

@@ -23,6 +23,8 @@ public struct NewSessionLaunch: Sendable {
     public var permissionMode: String
     public var modelMode: String
     public var effortLevel: String?
+    /// The harness login on the computer (`happy account`); nil is its own.
+    public var agentAccount: String?
     /// The first message; empty sends none.
     public var prompt: String
     public var attachments: [OutgoingAttachment]
@@ -49,6 +51,7 @@ public struct NewSessionLaunch: Sendable {
         permissionMode: String,
         modelMode: String,
         effortLevel: String?,
+        agentAccount: String? = nil,
         prompt: String,
         attachments: [OutgoingAttachment],
         signature: SpawnRequests.Signature,
@@ -64,6 +67,7 @@ public struct NewSessionLaunch: Sendable {
         self.permissionMode = permissionMode
         self.modelMode = modelMode
         self.effortLevel = effortLevel
+        self.agentAccount = agentAccount
         self.prompt = prompt
         self.attachments = attachments
         self.signature = signature
@@ -406,6 +410,7 @@ public final class SessionStarter {
             cli.permissionMode = launch.agent == .codex || launch.permissionMode != "default" ? launch.permissionMode : nil
             cli.modelMode = launch.modelMode != "default" ? launch.modelMode : nil
             cli.effortLevel = launch.effortLevel
+            cli.agentAccount = launch.agentAccount
             options = cli
         }
 

@@ -183,6 +183,11 @@ public final class NewSessionComposer {
         drafts.setEffortLevel(key)
     }
 
+    /// The harness login on the computer (`happy account`).
+    public func selectAccount(_ key: String) {
+        drafts.setAgentAccount(key)
+    }
+
     /// What the first send makes. A bot or a task is Happy Agent's
     /// (`NewSessionLaunch.resolve`), made on a computer whose Happy Agent
     /// advertises it, so picking one goes to such a computer

@@ -20,6 +20,7 @@ import {
     shouldReconnect,
 } from '@/utils/lidState';
 import { getProjectPath } from '@/claude/utils/path';
+import { publishAgentAccounts, readAgentAccounts, resolveAgentAccount, type AccountAgent } from '@/agentAccounts/agentAccounts';
 import {
     forkSession as claudeForkSession,
     forkAndTruncateSession as claudeForkAndTruncateSession,
@@ -118,11 +119,19 @@ export const ResumeFallbackSchema = z.object({
 
 export type ResumeFallback = z.infer<typeof ResumeFallbackSchema>;
 
-export type ResumeSessionOptions = { model?: string; permissionMode?: string; fallback?: ResumeFallback; fallbackReason?: string };
+export type ResumeSessionOptions = {
+    model?: string;
+    permissionMode?: string;
+    fallback?: ResumeFallback;
+    fallbackReason?: string;
+    /** Resume under this harness login, copying the conversation to it (`switch-session-account`). */
+    agentAccount?: string;
+};
 
 type MachineRpcHandlers = {
     spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
     resumeSession?: (sessionId: string, options?: ResumeSessionOptions) => Promise<SpawnSessionResult>;
+    switchSessionAccount?: (sessionId: string, agentAccount: string, options?: ResumeSessionOptions) => Promise<SpawnSessionResult>;
     stopSession: (sessionId: string) => boolean;
     requestShutdown: () => void;
 }
@@ -134,8 +143,18 @@ function requireNonEmptyString(value: unknown, name: string): string {
     return value;
 }
 
-async function withCodexAppServerClient<T>(handler: (client: CodexAppServerClient) => Promise<T>): Promise<T> {
-    const client = new CodexAppServerClient();
+/**
+ * The variables of the account (`happy account`) a fork or rewind request
+ * names, so it reads the transcripts that login wrote. Absent (an older app)
+ * or `default`: the machine's own login. An id this machine lacks throws.
+ */
+function requestAccountEnv(agent: AccountAgent, account: unknown): Record<string, string> {
+    if (typeof account !== 'string' || account.length === 0) return {};
+    return resolveAgentAccount(agent, account, readAgentAccounts()).env;
+}
+
+async function withCodexAppServerClient<T>(account: unknown, handler: (client: CodexAppServerClient) => Promise<T>): Promise<T> {
+    const client = new CodexAppServerClient(undefined, requestAccountEnv('codex', account));
     await client.connect();
     try {
         return await handler(client);
@@ -176,21 +195,47 @@ export class ApiMachineClient {
     setRPCHandlers({
         spawnSession,
         resumeSession,
+        switchSessionAccount,
         stopSession,
         requestShutdown
     }: MachineRpcHandlers) {
         this.resumeSessionHandler = resumeSession ?? null;
 
+        // Between turns the app can move a session to another harness login
+        // (`happy account`): the daemon stops it, copies its conversation into
+        // that login's directory and resumes it there. Older daemons don't
+        // answer this method, which the app reads as "can't switch".
+        if (switchSessionAccount) {
+            this.rpcHandlerManager.registerHandler('switch-session-account', async (params: any) => {
+                const sessionId = requireNonEmptyString(params?.sessionId, 'sessionId');
+                const agentAccount = requireNonEmptyString(params?.agentAccount, 'agentAccount');
+                const parsedFallback = params?.fallback ? ResumeFallbackSchema.safeParse(params.fallback) : null;
+                const result = await switchSessionAccount(sessionId, agentAccount, {
+                    fallback: parsedFallback?.success && parsedFallback.data.metadata.machineId === this.machine.id
+                        ? parsedFallback.data : undefined,
+                    fallbackReason: typeof params?.fallbackReason === 'string' ? params.fallbackReason.slice(0, 64) : undefined,
+                });
+                switch (result.type) {
+                    case 'success':
+                        return { type: 'success', sessionId: result.sessionId };
+                    case 'requestToApproveDirectoryCreation':
+                        return result;
+                    case 'error':
+                        throw new Error(result.errorMessage);
+                }
+            });
+        }
+
         // Register spawn session handler
         this.rpcHandlerManager.registerHandler('spawn-happy-session', async (params: any) => {
-            const { directory, sessionId, machineId, approvedNewDirectoryCreation, agent, permissionMode, modelMode, effortLevel, environmentVariables, token, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId, isSideChat } = params || {};
+            const { directory, sessionId, machineId, approvedNewDirectoryCreation, agent, permissionMode, modelMode, effortLevel, environmentVariables, token, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId, isSideChat, agentAccount } = params || {};
             logger.debug(`[API MACHINE] Spawning session with params: ${JSON.stringify(params)}`);
 
             if (!directory) {
                 throw new Error('Directory is required');
             }
 
-            const result = await spawnSession({ directory, sessionId, machineId, approvedNewDirectoryCreation, agent, permissionMode, modelMode, effortLevel, environmentVariables, token, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId, isSideChat });
+            const result = await spawnSession({ directory, sessionId, machineId, approvedNewDirectoryCreation, agent, permissionMode, modelMode, effortLevel, environmentVariables, token, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId, isSideChat, agentAccount });
 
             switch (result.type) {
                 case 'success':
@@ -241,7 +286,7 @@ export class ApiMachineClient {
                 throw new Error('claudeSessionId must be a valid UUID');
             }
             try {
-                const newClaudeSessionId = await claudeForkSession(getProjectPath(directory), claudeSessionId);
+                const newClaudeSessionId = await claudeForkSession(getProjectPath(directory, { ...process.env, ...requestAccountEnv('claude', params?.agentAccount) }), claudeSessionId);
                 return { type: 'success', newClaudeSessionId };
             } catch (error) {
                 if (error instanceof ForkSourceMissingError) {
@@ -264,7 +309,7 @@ export class ApiMachineClient {
                 throw new Error('claudeSessionId must be a valid UUID');
             }
             try {
-                const points = await listClaudeRewindPoints(getProjectPath(directory), claudeSessionId);
+                const points = await listClaudeRewindPoints(getProjectPath(directory, { ...process.env, ...requestAccountEnv('claude', params?.agentAccount) }), claudeSessionId);
                 return { type: 'success', points };
             } catch (error) {
                 if (error instanceof ForkSourceMissingError) {
@@ -287,7 +332,7 @@ export class ApiMachineClient {
             }
             try {
                 const newClaudeSessionId = await claudeForkAndTruncateSession(
-                    getProjectPath(directory),
+                    getProjectPath(directory, { ...process.env, ...requestAccountEnv('claude', params?.agentAccount) }),
                     claudeSessionId,
                     cutAfterUuid,
                 );
@@ -309,7 +354,7 @@ export class ApiMachineClient {
             const directory = requireNonEmptyString(params?.directory, 'directory');
             const codexThreadId = requireNonEmptyString(params?.codexThreadId, 'codexThreadId');
 
-            const result = await withCodexAppServerClient((client) => forkCodexThread(client, {
+            const result = await withCodexAppServerClient(params?.agentAccount, (client) => forkCodexThread(client, {
                 threadId: codexThreadId,
                 cwd: directory,
             }));
@@ -319,7 +364,7 @@ export class ApiMachineClient {
         this.rpcHandlerManager.registerHandler('codex-list-rewind-points', async (params: any) => {
             const codexThreadId = requireNonEmptyString(params?.codexThreadId, 'codexThreadId');
 
-            return withCodexAppServerClient(async (client) => {
+            return withCodexAppServerClient(params?.agentAccount, async (client) => {
                 const { thread } = await client.readThread({
                     threadId: codexThreadId,
                     includeTurns: true,
@@ -337,7 +382,7 @@ export class ApiMachineClient {
             const cutAfterItemId = requireNonEmptyString(params?.cutAfterItemId, 'cutAfterItemId');
 
             try {
-                return await withCodexAppServerClient((client) => forkCodexThread(client, {
+                return await withCodexAppServerClient(params?.agentAccount, (client) => forkCodexThread(client, {
                     threadId: codexThreadId,
                     cwd: directory,
                     cutAfterItemId,
@@ -618,8 +663,18 @@ export class ApiMachineClient {
         // metadata update so fields owned by the app (for example displayName)
         // are preserved.
         const cliVersionChanged = this.machine.metadata?.happyCliVersion !== configuration.currentCliVersion;
+        // `happy account add/remove` only edits a file, so the list is read
+        // again each time and compared with what the apps were last told.
+        // A file that does not parse leaves the published list as it was.
+        let agentAccounts = this.machine.metadata?.agentAccounts;
+        try {
+            agentAccounts = publishAgentAccounts(readAgentAccounts());
+        } catch (error) {
+            logger.debug('[API MACHINE] Could not read agent accounts:', error);
+        }
+        const agentAccountsChanged = JSON.stringify(agentAccounts ?? null) !== JSON.stringify(this.machine.metadata?.agentAccounts ?? null);
 
-        if (cliAvailabilityChanged || resumeSupportChanged || cliVersionChanged) {
+        if (cliAvailabilityChanged || resumeSupportChanged || cliVersionChanged || agentAccountsChanged) {
             this.lastKnownCLIAvailability = newAvailability;
             this.lastKnownResumeSupport = newResumeSupport;
             this.updateMachineMetadata((metadata) => ({
@@ -627,6 +682,7 @@ export class ApiMachineClient {
                 happyCliVersion: configuration.currentCliVersion,
                 cliAvailability: newAvailability,
                 resumeSupport: { ...newResumeSupport, rpcAvailable: !!this.resumeSessionHandler },
+                agentAccounts,
             })).catch((err) => {
                 logger.debug('[API MACHINE] Failed to update machine capabilities:', err);
             });

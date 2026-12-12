@@ -2,7 +2,9 @@ package com.slopus.happy.chat
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.conversation.HappyAgentPermission
+import com.slopus.happy.model.MachineMetadata
 import com.slopus.happy.model.SessionMetadata
+import com.slopus.happy.model.SessionState
 import com.slopus.happy.model.isRig
 import com.slopus.happy.model.isRigV1
 import com.slopus.happy.model.qualifyRigModelKey
@@ -15,6 +17,7 @@ import com.slopus.happy.model.settings.ModeOption
 import com.slopus.happy.model.settings.ModeOptions
 import com.slopus.happy.sync.AgentModeField
 import com.slopus.happy.sync.ComposerMirror
+import com.slopus.happy.sync.DEFAULT_AGENT_ACCOUNT
 
 /**
  * useComposerModes.ts `ComposerModes`: what the composer's permission, model
@@ -32,7 +35,18 @@ data class ComposerModes(
     val canChangePermission: Boolean = false,
     val canChangeModel: Boolean = false,
     val canChangeEffort: Boolean = false,
+    /**
+     * The harness logins to pick from (`happy account`): the new session's,
+     * or a session's between turns ([withSessionAccounts]); empty while it
+     * works, or for one a terminal started.
+     */
+    val availableAccounts: List<ModeOption> = emptyList(),
+    /** The login shown beside the model; null for the computer's own with nothing to pick. */
+    val account: ModeOption? = null,
 ) {
+    /** Only a choice of several opens a picker. */
+    val canChangeAccount: Boolean get() = availableAccounts.size > 1
+
     companion object {
         val None = ComposerModes()
     }
@@ -47,6 +61,24 @@ fun SessionMetadata?.rigReasoningSelectionEnabled(): Boolean = !isRigV1() || thi
 
 /** rig.ts `isRigPermissionSelectionEnabled` */
 fun SessionMetadata?.rigPermissionSelectionEnabled(): Boolean = !isRigV1() || this?.capabilities?.permissionModeSelection != false
+
+/**
+ * A session's login chip: shown whenever its computer lists more than one
+ * login for the session's harness, and open between turns (waiting, or
+ * disconnected) of a session the daemon runs. A terminal's session belongs
+ * to its terminal; a Happy Agent session has no harness login.
+ */
+fun ComposerModes.withSessionAccounts(metadata: SessionMetadata?, machine: MachineMetadata?, state: SessionState?): ComposerModes {
+    if (metadata == null || metadata.isRig()) return this
+    val listed = machine?.agentAccounts?.get(metadata.flavor ?: "claude").orEmpty()
+    if (listed.size < 2) return this
+    val options = listed.map { ModeOption(it.id, it.label) }
+    val currentId = metadata.agentAccountId ?: DEFAULT_AGENT_ACCOUNT
+    val current = options.find { it.key == currentId } ?: ModeOption(currentId, metadata.agentAccountLabel ?: currentId)
+    val between = state == SessionState.Waiting || state == SessionState.Disconnected
+    val switchable = between && metadata.startedBy != "terminal"
+    return copy(account = current, availableAccounts = if (switchable) options else emptyList())
+}
 
 object ComposerModeResolver {
     /**
@@ -108,6 +140,8 @@ object ComposerModeResolver {
             canChangePermission = metadata.rigPermissionSelectionEnabled(),
             canChangeModel = metadata.rigModelSelectionEnabled(),
             canChangeEffort = metadata.rigReasoningSelectionEnabled(),
+            // A running session's login is shown, never changed: its transcript lives with it.
+            account = metadata?.agentAccountId?.let { ModeOption(it, metadata.agentAccountLabel ?: it) },
         )
     }
 

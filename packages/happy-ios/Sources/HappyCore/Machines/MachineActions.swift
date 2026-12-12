@@ -58,6 +58,24 @@ public struct MachineActions: Sendable {
         } catch { return .error(errorMessage: opsError(error)) }
     }
 
+    /// Moves a session onto another harness login on its computer
+    /// (`switch-session-account`): the daemon stops it, copies its
+    /// conversation into that login's directory and resumes it there as
+    /// the same session. The resume fallback goes along for a daemon that
+    /// no longer tracks it. An older daemon has no such method, which comes
+    /// back as the error.
+    public func machineSwitchSessionAccount(machineId: String, sessionId: String, agentAccount: String) async -> SpawnSessionResult {
+        do {
+            var params: [String: JSONValue] = ["sessionId": .string(sessionId), "agentAccount": .string(agentAccount)]
+            let fallback = try await resumeFallback(sessionId: sessionId, machineId: machineId)
+            params["fallbackReason"] = .string(fallback.reason)
+            if let value = fallback.payload { params["fallback"] = value }
+            let result = try await call(machineId: machineId, method: "switch-session-account", params: .object(params))
+            if let error = result["error"]?.stringValue { return .error(errorMessage: error) }
+            return Self.normalizeSpawnSessionResult(result)
+        } catch { return .error(errorMessage: opsError(error)) }
+    }
+
     /// Ports ops.ts machineStopSession.
     public func machineStopSession(machineId: String, sessionId: String) async -> MachineOperationResult {
         do {
@@ -171,6 +189,7 @@ public struct MachineActions: Sendable {
             spawn = SpawnSessionOptions(machineId: origin.machineId, directory: origin.directory, agent: "claude")
             spawn.resumeClaudeSessionId = backendId
             spawn.parentSessionId = sessionId
+            spawn.agentAccount = origin.agentAccount
         case .codex(let sessionId, let origin):
             let fork = await codexCopy(options: origin, cutAfterItemId: options.cutAfterItemId)
             guard case .success(let backendId) = fork else {
@@ -180,6 +199,7 @@ public struct MachineActions: Sendable {
             spawn = SpawnSessionOptions(machineId: origin.machineId, directory: origin.directory, agent: "codex")
             spawn.resumeCodexThreadId = backendId
             spawn.parentSessionId = sessionId
+            spawn.agentAccount = origin.agentAccount
         }
         spawn.forkedFromMessageId = options.forkedFromMessageId
         spawn.isSideChat = options.isSideChat
@@ -236,6 +256,7 @@ public struct MachineActions: Sendable {
             params.set("parentSessionId", options.parentSessionId)
             params.set("forkedFromMessageId", options.forkedFromMessageId)
             if let side = options.isSideChat { params["isSideChat"] = .bool(side) }
+            params.set("agentAccount", options.agentAccount)
         }
         return .object(params)
     }
@@ -252,10 +273,14 @@ public struct MachineActions: Sendable {
     }
 
     static func claudePayload(_ options: ClaudeForkSessionOptions) -> JSONValue {
-        .object(["directory": .string(options.directory), "claudeSessionId": .string(options.claudeSessionId)])
+        var params: [String: JSONValue] = ["directory": .string(options.directory), "claudeSessionId": .string(options.claudeSessionId)]
+        params.set("agentAccount", options.agentAccount)
+        return .object(params)
     }
     static func codexPayload(_ options: CodexForkThreadOptions) -> JSONValue {
-        .object(["directory": .string(options.directory), "codexThreadId": .string(options.codexThreadId)])
+        var params: [String: JSONValue] = ["directory": .string(options.directory), "codexThreadId": .string(options.codexThreadId)]
+        params.set("agentAccount", options.agentAccount)
+        return .object(params)
     }
     private func claudeCopy(options: ClaudeForkSessionOptions, cutAfterUuid: String?) async -> ClaudeForkSessionResult {
         do {

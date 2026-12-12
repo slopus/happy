@@ -16,9 +16,15 @@ function resolvePaths(paths: string[], sessionPath: string): string[] {
     return paths.map((pathValue) => expandPath(pathValue, sessionPath));
 }
 
-function getSharedAgentStatePaths(sessionPath: string): string[] {
-    const codexHome = process.env.CODEX_HOME || '~/.codex';
-    const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR || '~/.claude';
+/**
+ * The agents' own state folders, which a sandboxed agent must be able to write.
+ * Read from the environment at the moment the sandbox is built: a session on
+ * another account (`happy account`) has already set CLAUDE_CONFIG_DIR or
+ * CODEX_HOME by then, so its login's folder is the one allowed.
+ */
+function getSharedAgentStatePaths(sessionPath: string, env: NodeJS.ProcessEnv): string[] {
+    const codexHome = env.CODEX_HOME || '~/.codex';
+    const claudeConfigDir = env.CLAUDE_CONFIG_DIR || '~/.claude';
 
     return [
         expandPath(codexHome, sessionPath),
@@ -33,9 +39,10 @@ function uniquePaths(paths: string[]): string[] {
 export function buildSandboxRuntimeConfig(
     sandboxConfig: SandboxConfig,
     sessionPath: string,
+    env: NodeJS.ProcessEnv = process.env,
 ): SandboxRuntimeConfig {
     const extraWritePaths = resolvePaths(sandboxConfig.extraWritePaths, sessionPath);
-    const sharedAgentStatePaths = getSharedAgentStatePaths(sessionPath);
+    const sharedAgentStatePaths = getSharedAgentStatePaths(sessionPath, env);
 
     const allowWrite = (() => {
         switch (sandboxConfig.sessionIsolation) {

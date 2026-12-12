@@ -425,6 +425,7 @@
     "agentInput.model.title": "模型",
     "agentInput.model.configureInCli": "在 CLI 設定中配置模型",
     "agentInput.effort.title": "工作量",
+    "agentInput.account.title": "帳戶",
     "agentInput.codexPermissionMode.title": "CODEX 權限模式",
     "agentInput.codexPermissionMode.default": "CLI 設定",
     "agentInput.codexPermissionMode.readOnly": "唯讀模式",

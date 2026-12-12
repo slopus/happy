@@ -73,6 +73,34 @@ class MachineOps internal constructor(
     }
 
     /**
+     * Moves a session onto another harness login on its computer
+     * (`switch-session-account`): the daemon stops it, copies its
+     * conversation into that login's directory and resumes it there, under
+     * the same session. Sent with the resume fallback, for a daemon that no
+     * longer tracks the session. An older daemon answers that it has no such
+     * method, which comes back as the error.
+     */
+    suspend fun switchSessionAccount(machineId: String, sessionId: String, agentAccount: String): SpawnSessionResult = try {
+        val (fallback, reason) = withContext(io) { resumeFallback(sessionId, machineId) }
+        val result = rpc.machineRpc(machineId, "switch-session-account", buildJsonObject {
+            put("sessionId", sessionId)
+            put("agentAccount", agentAccount)
+            putIfNotNull("fallback", fallback)
+            put("fallbackReason", reason)
+        })
+        val error = (result as? JsonObject)?.get("error")
+        if (error != null) {
+            SpawnSessionResult.Error((error as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "Failed to switch login")
+        } else {
+            SpawnSessionResult.normalize(result)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SpawnSessionResult.Error(e.message ?: "Failed to switch login")
+    }
+
+    /**
      * ops.ts `buildResumeFallback`. The reason always travels: the daemon puts
      * it in its error, the one place a user sees why a session would not resume.
      */
@@ -182,47 +210,53 @@ class MachineOps internal constructor(
     }
 
     /** ops.ts `claudeForkSession`: copies the Claude conversation on the machine. */
-    suspend fun claudeFork(machineId: String, directory: String, claudeSessionId: String): ForkResult =
+    suspend fun claudeFork(machineId: String, directory: String, claudeSessionId: String, agentAccount: String? = null): ForkResult =
         fork(machineId, "claude-fork-session", "newClaudeSessionId", "Failed to fork session", buildJsonObject {
             put("directory", directory)
             put("claudeSessionId", claudeSessionId)
+            putIfNotNull("agentAccount", agentAccount)
         })
 
     /** ops.ts `claudeDuplicateSession`: a copy cut right after [cutAfterUuid]. */
-    suspend fun claudeDuplicate(machineId: String, directory: String, claudeSessionId: String, cutAfterUuid: String): ForkResult =
+    suspend fun claudeDuplicate(machineId: String, directory: String, claudeSessionId: String, cutAfterUuid: String, agentAccount: String? = null): ForkResult =
         fork(machineId, "claude-duplicate-session", "newClaudeSessionId", "Failed to duplicate session", buildJsonObject {
             put("directory", directory)
             put("claudeSessionId", claudeSessionId)
             put("cutAfterUuid", cutAfterUuid)
+            putIfNotNull("agentAccount", agentAccount)
         })
 
     /** ops.ts `claudeListRewindPoints`: read from the Claude transcript on disk. */
-    suspend fun claudeRewindPoints(machineId: String, directory: String, claudeSessionId: String): RewindPointsResult =
+    suspend fun claudeRewindPoints(machineId: String, directory: String, claudeSessionId: String, agentAccount: String? = null): RewindPointsResult =
         rewindPoints(machineId, "claude-list-rewind-points", "uuid", "Failed to list rewind points", buildJsonObject {
             put("directory", directory)
             put("claudeSessionId", claudeSessionId)
+            putIfNotNull("agentAccount", agentAccount)
         })
 
     /** ops.ts `codexForkThread`. */
-    suspend fun codexFork(machineId: String, directory: String, codexThreadId: String): ForkResult =
+    suspend fun codexFork(machineId: String, directory: String, codexThreadId: String, agentAccount: String? = null): ForkResult =
         fork(machineId, "codex-fork-thread", "newCodexThreadId", "Failed to fork Codex thread", buildJsonObject {
             put("directory", directory)
             put("codexThreadId", codexThreadId)
+            putIfNotNull("agentAccount", agentAccount)
         })
 
     /** ops.ts `codexDuplicateThread`. */
-    suspend fun codexDuplicate(machineId: String, directory: String, codexThreadId: String, cutAfterItemId: String): ForkResult =
+    suspend fun codexDuplicate(machineId: String, directory: String, codexThreadId: String, cutAfterItemId: String, agentAccount: String? = null): ForkResult =
         fork(machineId, "codex-duplicate-thread", "newCodexThreadId", "Failed to duplicate Codex thread", buildJsonObject {
             put("directory", directory)
             put("codexThreadId", codexThreadId)
             put("cutAfterItemId", cutAfterItemId)
+            putIfNotNull("agentAccount", agentAccount)
         })
 
     /** ops.ts `codexListRewindPoints`. */
-    suspend fun codexRewindPoints(machineId: String, directory: String, codexThreadId: String): RewindPointsResult =
+    suspend fun codexRewindPoints(machineId: String, directory: String, codexThreadId: String, agentAccount: String? = null): RewindPointsResult =
         rewindPoints(machineId, "codex-list-rewind-points", "itemId", "Failed to list Codex rewind points", buildJsonObject {
             put("directory", directory)
             put("codexThreadId", codexThreadId)
+            putIfNotNull("agentAccount", agentAccount)
         })
 
     /**
@@ -234,11 +268,11 @@ class MachineOps internal constructor(
     suspend fun forkAndSpawn(source: ForkSource, options: ForkOptions = ForkOptions()): SpawnSessionResult {
         val fork = when (source) {
             is ForkSource.Codex -> options.cutAfterItemId
-                ?.let { codexDuplicate(source.machineId, source.directory, source.codexThreadId, it) }
-                ?: codexFork(source.machineId, source.directory, source.codexThreadId)
+                ?.let { codexDuplicate(source.machineId, source.directory, source.codexThreadId, it, source.agentAccount) }
+                ?: codexFork(source.machineId, source.directory, source.codexThreadId, source.agentAccount)
             is ForkSource.Claude -> options.cutAfterUuid
-                ?.let { claudeDuplicate(source.machineId, source.directory, source.claudeSessionId, it) }
-                ?: claudeFork(source.machineId, source.directory, source.claudeSessionId)
+                ?.let { claudeDuplicate(source.machineId, source.directory, source.claudeSessionId, it, source.agentAccount) }
+                ?: claudeFork(source.machineId, source.directory, source.claudeSessionId, source.agentAccount)
         }
         val newId = when (fork) {
             is ForkResult.Error -> return SpawnSessionResult.Error(fork.errorMessage)
@@ -254,6 +288,7 @@ class MachineOps internal constructor(
             parentSessionId = source.sessionId,
             forkedFromMessageId = options.forkedFromMessageId,
             isSideChat = options.isSideChat,
+            agentAccount = source.agentAccount,
         ))
         if (result is SpawnSessionResult.Success) {
             try {
@@ -357,6 +392,7 @@ class MachineOps internal constructor(
                     putIfNotNull("parentSessionId", o.parentSessionId)
                     putIfNotNull("forkedFromMessageId", o.forkedFromMessageId)
                     putIfNotNull("isSideChat", o.isSideChat)
+                    putIfNotNull("agentAccount", o.agentAccount)
                 }
             }
         }

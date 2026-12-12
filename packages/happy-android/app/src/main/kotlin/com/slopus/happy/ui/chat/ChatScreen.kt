@@ -142,6 +142,8 @@ class ChatScreenActions(
     val onCancelQuestion: suspend (communicationId: String, kind: String) -> Unit = { _, _ -> },
     /** A pick from header permissions or the composer's model/effort picker. */
     val onModeChange: (AgentModeField, ModeOption) -> Unit = { _, _ -> },
+    /** A pick from the composer's account picker (`happy account`), offered before there is a session. */
+    val onAccountChange: (ModeOption) -> Unit = {},
     /** The CLI warning pill was tapped: this machine's CLI version is acknowledged. */
     val onDismissCliWarning: () -> Unit = {},
     /** Resume, from the inactive-session hint. */

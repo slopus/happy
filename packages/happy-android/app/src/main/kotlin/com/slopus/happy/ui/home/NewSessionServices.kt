@@ -218,6 +218,7 @@ class NewSessionServices(
                 NewSessionPage.Model -> draft.copy(modelMode = key)
                 NewSessionPage.Permission -> draft.copy(permissionMode = key)
                 NewSessionPage.Effort -> draft.copy(effortLevel = key)
+                NewSessionPage.Account -> draft.copy(agentAccount = key)
             }
         }
     }

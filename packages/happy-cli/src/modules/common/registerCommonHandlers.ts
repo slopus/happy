@@ -150,6 +150,12 @@ export interface SpawnSessionOptions {
      * sidebar panel. See the app-side `useSideChatSession` lookup.
      */
     isSideChat?: boolean;
+    /**
+     * The agent login to start under (`happy account`): an id from the
+     * machine's `agentAccounts` for this agent. Absent or `default`: the
+     * machine's own login.
+     */
+    agentAccount?: string;
 }
 
 export type SpawnSessionResult =

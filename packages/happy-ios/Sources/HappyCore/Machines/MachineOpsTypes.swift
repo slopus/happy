@@ -48,6 +48,9 @@ public struct SpawnSessionOptions: Sendable, Equatable {
     public var forkedFromMessageId: String?
     /// CLI `isSideChat`, hides this child from the top-level session list.
     public var isSideChat: Bool?
+    /// CLI `agentAccount`: the harness login on that computer (`happy
+    /// account`) to run under; nil is the computer's own.
+    public var agentAccount: String?
 
     public init(machineId: String, directory: String, agent: String? = nil) {
         self.machineId = machineId
@@ -64,11 +67,15 @@ public struct ClaudeForkSessionOptions: Sendable, Equatable {
     public var directory: String
     /// `claudeSessionId`, the source transcript's UUID.
     public var claudeSessionId: String
+    /// `agentAccount`: the login whose files hold it; nil is the
+    /// computer's own.
+    public var agentAccount: String?
 
-    public init(machineId: String, directory: String, claudeSessionId: String) {
+    public init(machineId: String, directory: String, claudeSessionId: String, agentAccount: String? = nil) {
         self.machineId = machineId
         self.directory = directory
         self.claudeSessionId = claudeSessionId
+        self.agentAccount = agentAccount
     }
 }
 
@@ -80,11 +87,15 @@ public struct CodexForkThreadOptions: Sendable, Equatable {
     public var directory: String
     /// `codexThreadId`, the source app-server thread id.
     public var codexThreadId: String
+    /// `agentAccount`: the login whose files hold it; nil is the
+    /// computer's own.
+    public var agentAccount: String?
 
-    public init(machineId: String, directory: String, codexThreadId: String) {
+    public init(machineId: String, directory: String, codexThreadId: String, agentAccount: String? = nil) {
         self.machineId = machineId
         self.directory = directory
         self.codexThreadId = codexThreadId
+        self.agentAccount = agentAccount
     }
 }
 

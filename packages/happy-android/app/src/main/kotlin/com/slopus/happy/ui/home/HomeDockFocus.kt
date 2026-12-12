@@ -404,6 +404,7 @@ internal fun pageTitle(page: NewSessionPage, picksWorkspaces: Boolean): String =
         NewSessionPage.Model -> R.string.agent_input_model_title
         NewSessionPage.Permission -> R.string.agent_input_permission_mode_title
         NewSessionPage.Effort -> R.string.agent_input_effort_title
+        NewSessionPage.Account -> R.string.agent_input_account_title
     },
 )
 

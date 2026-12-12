@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +65,8 @@ object ComposerPickerTags {
     const val MODEL = "composer.modes.model"
     const val SEPARATOR = "composer.modes.separator"
     const val EFFORT = "composer.modes.effort"
+    const val ACCOUNT = "composer.modes.account"
+    const val ACCOUNT_SEPARATOR = "composer.modes.account.separator"
     const val SHEET_EMPTY = "composer.modes.empty"
 }
 
@@ -75,6 +78,8 @@ object ComposerPickerSpec {
     val modelPaddingStart = 8.dp
     val effortWidth = 64.dp
     val effortPaddingStart = 2.dp
+    /** The login's name gives way to the model's past this. */
+    val accountMaxWidth = 112.dp
     const val lockedAlpha = 0.58f
 
     val sectionIcon = 16.dp
@@ -83,7 +88,7 @@ object ComposerPickerSpec {
     val emptyPaddingVertical = 12.dp
 }
 
-private enum class ComposerPicker { Model, Effort }
+private enum class ComposerPicker { Account, Model, Effort }
 
 /** AgentInput.tsx `isSandboxEnabled`: an object says so in `enabled`; any other value means on. */
 internal fun SessionMetadata?.sandboxEnabled(): Boolean = when (val sandbox = this?.sandbox) {
@@ -119,6 +124,10 @@ internal fun permissionKindIcon(kind: String): Ionicon = when (kind) {
  * popup while the editor keeps its focus and keyboard; tapping it again closes it.
  * Permission rows carry their kind's glyph, model groups their provider's
  * icon. A light haptic on each chip press and each pick.
+ * The harness login (`happy account`), when there is one to show, comes
+ * just before the model: 14, one line, padded 8 each side, at most 112
+ * wide and ellipsised, then a "·". It opens a picker only while there is a choice (a new
+ * session); a running session's is drawn at 0.58.
  */
 @Composable
 fun ComposerModeChips(
@@ -126,6 +135,7 @@ fun ComposerModeChips(
     metadata: SessionMetadata?,
     onSelect: (AgentModeField, ModeOption) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectAccount: (ModeOption) -> Unit = {},
 ) {
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
@@ -145,10 +155,35 @@ fun ComposerModeChips(
             horizontalArrangement = Arrangement.spacedBy(ComposerPickerSpec.chipGap),
         ) {
             // The model takes what is left and gives way first; its chip hugs its label at the end.
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ComposerPickerSpec.chipGap, Alignment.End),
+            ) {
+                val account = modes.account
+                if (account != null) {
+                    val accountTitle = stringResource(R.string.agent_input_account_title)
+                    Box(
+                        modifier = Modifier
+                            .testTag(ComposerPickerTags.ACCOUNT)
+                            .widthIn(max = ComposerPickerSpec.accountMaxWidth)
+                            .height(ComposerPickerSpec.chipHeight)
+                            .clip(RoundedCornerShape(ComposerPickerSpec.chipHeight / 2))
+                            .clickable(enabled = modes.canChangeAccount, role = Role.Button) { toggle(ComposerPicker.Account) }
+                            .semantics { contentDescription = accountTitle }
+                            .alpha(if (modes.canChangeAccount) 1f else ComposerPickerSpec.lockedAlpha)
+                            // 8 each side, so the "·" sits as far from the login as from the model's 8 padding.
+                            .padding(horizontal = ComposerPickerSpec.modelPaddingStart),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(account.name.trim(), style = ComposerPickerSpec.chipText, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text("·", style = ComposerPickerSpec.chipText, color = colors.textSecondary, modifier = Modifier.testTag(ComposerPickerTags.ACCOUNT_SEPARATOR))
+                }
                 val modelTitle = stringResource(R.string.agent_input_model_title)
                 Box(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .testTag(ComposerPickerTags.MODEL)
                         .height(ComposerPickerSpec.chipHeight)
                         .clip(RoundedCornerShape(ComposerPickerSpec.chipHeight / 2))
@@ -196,6 +231,7 @@ fun ComposerModeChips(
         val picker = rememberLastShown(open) ?: return@Box
         val close = { open = null }
         val title = when (picker) {
+            ComposerPicker.Account -> stringResource(R.string.agent_input_account_title)
             ComposerPicker.Model -> stringResource(R.string.agent_input_model_title)
             ComposerPicker.Effort -> stringResource(R.string.agent_input_effort_title)
         }
@@ -209,10 +245,26 @@ fun ComposerModeChips(
         ) {
             Column(Modifier.testTag(PickerSheetTags.PANEL).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                 PickerSheetSection("title", title, separated = false)
-                ComposerPickerOptions(picker, modes) { field, option ->
-                    haptics.light()
-                    close()
-                    onSelect(field, option)
+                if (picker == ComposerPicker.Account) {
+                    for (option in modes.availableAccounts) {
+                        PickerSheetOption(
+                            key = option.key,
+                            label = option.name,
+                            description = null,
+                            selected = modes.account?.key == option.key,
+                            onClick = {
+                                haptics.light()
+                                close()
+                                onSelectAccount(option)
+                            },
+                        )
+                    }
+                } else {
+                    ComposerPickerOptions(picker, modes) { field, option ->
+                        haptics.light()
+                        close()
+                        onSelect(field, option)
+                    }
                 }
             }
         }
@@ -255,6 +307,7 @@ private fun ComposerPickerOptions(
                 }
             }
         }
+        ComposerPicker.Account -> Unit
         ComposerPicker.Effort -> for (level in modes.availableEffortLevels) {
             PickerSheetOption(
                 key = level.key,
