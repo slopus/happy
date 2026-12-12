@@ -334,6 +334,10 @@ final class GenUINodeBuilder {
     }
 
     private func press(_ placed: GenUIPlaced, _ press: GenUIPressMark, _ style: Style) -> UltraNode {
+        let action = press.action.flatMap { runs($0) ? $0 : nil }
+        var style = style
+        // One whose action can't run here is drawn disabled, as a button is.
+        if press.action != nil, action == nil { style.opacity = 0.4 }
         let node = UltraNode(style: style)
         // The pressed ground sits under the content, past it into the gaps.
         var groundStyle = self.style(press.ground)
@@ -346,7 +350,6 @@ final class GenUINodeBuilder {
             content.accessibility.hidden = true
             node.addChild(content)
         }
-        let action = press.action.flatMap { runs($0) ? $0 : nil }
         node.accessibility = Accessibility(label: press.label, role: action == nil ? .none : .button, isElement: true)
         guard let action else { return node }
         let key = placed.key

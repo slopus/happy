@@ -435,6 +435,35 @@ actor ClusterServer: AgentTransport {
         return String(decoding: try! JSONEncoder().encode(JSONValue.object(["bot": bot])), as: UTF8.self)
     }
 
+    /// GitHub's account pick as happy-cluster draws it: a heading, a line,
+    /// and a row per account the App is installed on, each a `press`
+    /// whose `tool` action answers; with the server's word on a failed
+    /// answer while `configuration_failed`.
+    private func configurationJSON(_ status: String) -> String {
+        guard ["configuration_needed", "submitting", "configuration_failed"].contains(status) else { return "null" }
+        let accounts: [(id: Int, login: String, icon: String)] = [(41, "acme-corporation", "users"), (42, "happy-engineering-platform-team", "users"), (43, "octocat", "user")]
+        var elements = [
+            #""root":{"type":"box","props":{"gap":"blocks"},"children":["heading","body"\#(accounts.map { ",\"account-\($0.id)\"" }.joined())]}"#,
+            #""heading":{"type":"text","props":{"spans":[{"text":"Choose what to connect"}],"role":"title"}}"#,
+            #""body":{"type":"text","props":{"spans":[{"text":"Pick the GitHub organization or account this installation connects. Install the plugin again to connect another."}],"role":"body"}}"#,
+        ]
+        for account in accounts {
+            let key = "account-\(account.id)"
+            elements += [
+                #""\#(key)":{"type":"press","props":{"role":"item","action":{"type":"tool","name":"connect_account","input":{"githubInstallationId":\#(account.id)}}},"children":["\#(key).row"]}"#,
+                #""\#(key).row":{"type":"box","props":{"direction":"row","gap":"inline","align":"center"},"children":["\#(key).icon","\#(key).login","\#(key).chevron"]}"#,
+                #""\#(key).icon":{"type":"icon","props":{"name":"\#(account.icon)"}}"#,
+                #""\#(key).login":{"type":"box","props":{"grow":true},"children":["\#(key).name"]}"#,
+                #""\#(key).name":{"type":"text","props":{"spans":[{"text":"\#(account.login)"}],"overflow":"truncate"}}"#,
+                #""\#(key).chevron":{"type":"icon","props":{"name":"chevron-right","tone":"muted","role":"inline"}}"#,
+            ]
+        }
+        let screen = #"{"genuiRender":1,"compiler":"1.0.0","fallback":"Pick the GitHub organization or account to connect.","root":"root","elements":{\#(elements.joined(separator: ","))}}"#
+        let error = status == "configuration_failed" ? #""GitHub didn’t finish connecting acme-corporation. Try again, or pick another account.""# : "null"
+        let submission = status == "submitting" ? #"{"id":"s1","element":"account-41","userId":"steve","startedAt":1765500000000}"# : "null"
+        return #"{"screen":\#(screen),"error":\#(error),"submission":\#(submission)}"#
+    }
+
     /// Which button each plugin shows, as the server reads its installations.
     private func install(_ plugin: String) -> String {
         let mine = installations.filter { $0.plugin == plugin }
@@ -468,6 +497,10 @@ actor ClusterServer: AgentTransport {
         .init(id: "i2", plugin: "github", ordinal: 2, label: "Acme", status: "not_configured", authMethod: nil),
     ]
     private var next = 3
+    /// `-configuring needed|submitting|failed|refused`: how GitHub's
+    /// configuration step stands, and how the server answers a press on it
+    /// (`refused`: `404 no_element`; otherwise it runs and never ends).
+    let configuring: String?
     /// The team's own provider, once one is put.
     private var custom: String?
 
@@ -534,8 +567,9 @@ actor ClusterServer: AgentTransport {
     }
 
     init(manager: Bool = true, installed: Bool = true, nameless: Bool = false, gates: String? = nil, servesPlugins: Bool = true, servesPipelines: Bool = true, livePipelines: Bool = false,
-         refusesAbort: Bool = false, policyVault: Bool = false, production: Bool = false, invites: String? = nil, botKinds: Bool = false, store: Bool = false) {
+         refusesAbort: Bool = false, policyVault: Bool = false, production: Bool = false, invites: String? = nil, botKinds: Bool = false, store: Bool = false, configuring: String? = nil) {
         self.manager = manager
+        self.configuring = configuring
         self.botKinds = botKinds
         self.servesPipelines = servesPipelines
         self.livePipelines = livePipelines
@@ -554,6 +588,11 @@ actor ClusterServer: AgentTransport {
                 .init(id: "i6", plugin: "appstore", ordinal: 1, label: nil, status: "active", authMethod: nil),
                 .init(id: "i7", plugin: "deploy", ordinal: 1, label: nil, status: "active", authMethod: nil),
             ]
+        }
+        // GitHub signed in with its configuration step left (`-configuring`).
+        if let configuring {
+            let status = ["submitting": "submitting", "failed": "configuration_failed"][configuring] ?? "configuration_needed"
+            installations = [.init(id: "i1", plugin: "github", ordinal: 1, label: nil, status: status, authMethod: "install")]
         }
         self.gates = gates?.split(separator: ",").map(Gate.init)
         if !nameless, self.gates?.contains(where: { $0.id == "profile" && $0.done == true }) != false { profileName = "Steve" }
@@ -725,6 +764,18 @@ actor ClusterServer: AgentTransport {
         }
         if let id = installation.first, let index = installations.firstIndex(where: { $0.id == id }) {
             switch (method, installation.dropFirst().first) {
+            case ("GET", nil):
+                return ok(#"{"installation":\#(installations[index].json),"configuration":\#(configurationJSON(installations[index].status)),"connections":[],"toolClasses":{},"canManage":\#(manager)}"#)
+            case ("POST", "configuration"):
+                guard installations[index].status != "submitting" else { return refuse(409, "submitting", "An answer is running.") }
+                if configuring == "refused" { return refuse(404, "no_element", "No such element.") }
+                installations[index].status = "submitting"
+                return ok(#"{"installation":\#(installations[index].json)}"#, status: 202)
+            case ("DELETE", "configuration"):
+                guard installations[index].status != "submitting" else { return refuse(409, "submitting", "An answer is running.") }
+                installations[index].status = "not_configured"
+                installations[index].authMethod = nil
+                return ok(#"{"installation":\#(installations[index].json)}"#)
             case ("DELETE", nil):
                 installations.remove(at: index)
                 return ok(#"{"deleted":true,"secretsDeleted":1,"cleanedUpOutside":true}"#)
@@ -850,7 +901,7 @@ final class ClusterHarness {
                                    servesPlugins: !arguments.contains("-noplugins"), servesPipelines: !arguments.contains("-nopipelines"),
                                    livePipelines: arguments.contains("-livepipelines"), refusesAbort: arguments.contains("-abortrefused"), policyVault: arguments.contains("-policyvault"),
                                    production: arguments.contains("-production"), invites: value("-invites", in: arguments), botKinds: arguments.contains("-botkinds"),
-                                   store: arguments.contains("-store"))
+                                   store: arguments.contains("-store"), configuring: value("-configuring", in: arguments))
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/cluster",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -1389,7 +1440,9 @@ final class ClusterHarness {
     /// method's guide; `-setup <installation>:<method>` opens that setup,
     /// `-type <text>` types into its first field and `-submit` sends it;
     /// `-remove <installation>` asks to remove it; `-install` installs the
-    /// plugin again.
+    /// plugin again. With `-configuring` (`ClusterServer`) the sheet opens
+    /// GitHub's configuration step: `-press <element>` answers it and
+    /// `-back` returns to the sheet's Finish Setup row.
     private func act(on navigation: UINavigationController, session: Session, arguments: [String]) async {
         func value(_ flag: String) -> String? { arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
         try? await Task.sleep(for: .seconds(1))
@@ -1407,6 +1460,14 @@ final class ClusterHarness {
             if arguments.contains("-guide") {
                 try? await Task.sleep(for: .milliseconds(500))
                 sheet.openChosenGuide()
+            }
+            // On the configuration step it opened: `-press <element>` answers it, `-back` goes back to the sheet.
+            if value("-press") != nil || arguments.contains("-back") { try? await Task.sleep(for: .seconds(1)) }
+            if let element = value("-press"), let screen = sheet.navigationController?.topViewController as? PluginConfigurationViewController {
+                screen.submit(element)
+            }
+            if arguments.contains("-back"), sheet.navigationController?.topViewController is PluginConfigurationViewController {
+                sheet.navigationController?.popViewController(animated: false)
             }
             return
         }
