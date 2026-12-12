@@ -6,7 +6,7 @@
   com.ex3ndr.happy (happy-app's public/.well-known/assetlinks.json), so a
   Play-signed build verifies as the React Native app does.
 
-  link.happy.page share links (agent/HappyShareLinks.kt) open the app too:
+  link.happy.page desktop pairing, sign-in and share links open the app too:
   their payload is the fragment, so the page's one path, `/`, is all a filter
   can name. That host's assetlinks.json (slopus/happy-link,
   link.happy.page/src/wellKnown.ts) lists com.ex3ndr.happy with the same Play

@@ -27,4 +27,14 @@
     <string name="start_computer_action">Vincula el meu ordinador</string>
     <string name="start_close">Tanca</string>
     <string name="start_or">o</string>
+    <string name="desktop_sign_in">Vols iniciar sessió a l’ordinador?</string>
+    <string name="desktop_caution">Aprova-ho només si has sol·licitat aquest inici de sessió.</string>
+    <string name="desktop_computer">Ordinador</string>
+    <string name="desktop_account">Compte</string>
+    <string name="desktop_server">Servidor</string>
+    <string name="desktop_choose_server">Tria el servidor on vols iniciar sessió a l’ordinador.</string>
+    <string name="desktop_approved">Inici de sessió aprovat</string>
+    <string name="desktop_approved_body">L’ordinador acabarà d’iniciar la sessió tot sol.</string>
+    <string name="desktop_code_gone">Aquest codi ha caducat o ja s’ha utilitzat. Obtén un codi nou a l’ordinador.</string>
+    <string name="desktop_denied">Has de ser membre actiu d’un servidor de Happy Cloud per aprovar aquest inici de sessió.</string>
 </resources>

@@ -27,4 +27,14 @@
     <string name="start_computer_action">コンピュータとペアリング</string>
     <string name="start_close">閉じる</string>
     <string name="start_or">または</string>
+    <string name="desktop_sign_in">パソコンでサインインしますか？</string>
+    <string name="desktop_caution">ご自身でサインインをリクエストした場合のみ承認してください。</string>
+    <string name="desktop_computer">パソコン</string>
+    <string name="desktop_account">アカウント</string>
+    <string name="desktop_server">サーバー</string>
+    <string name="desktop_choose_server">パソコンでサインインするサーバーを選んでください。</string>
+    <string name="desktop_approved">サインインを承認しました</string>
+    <string name="desktop_approved_body">パソコン側で自動的にサインインが完了します。</string>
+    <string name="desktop_code_gone">コードは期限切れか使用済みです。パソコンで新しいコードを取得してください。</string>
+    <string name="desktop_denied">サインインの承認には、Happy Cloud サーバーの有効なメンバー資格が必要です。</string>
 </resources>

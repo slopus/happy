@@ -4,6 +4,8 @@ import android.content.Intent
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.DesktopCode
+import com.slopus.happy.connection.PairingLink
 import com.slopus.happy.guest.GuestInvitation
 import com.slopus.happy.push.ACTION_OPEN_PUSH
 import com.slopus.happy.push.EXTRA_PUSH_SESSION_ID
@@ -103,6 +105,9 @@ sealed interface DeepLink {
      */
     data object CloudServers : DeepLink
 
+    /** The request waits in memory. A broken fragment opens the invalid-code message. */
+    class DesktopSignIn(val code: DesktopCode?) : DeepLink
+
     /** A named Happy Cloud server, on either its App Link or app-scheme URL. */
     data class CloudServer(val name: String) : DeepLink
 
@@ -123,7 +128,8 @@ sealed interface DeepLink {
  * carrying one, opens, and a malformed one never.
  */
 fun parseDeepLink(link: String): DeepLink? {
-    if (HappyCode.isAgentPairing(link)) return DeepLink.AgentPairing(link.trim())
+    if (HappyCode.isAgentPairing(link)) return DeepLink.AgentPairing(PairingLink.canonical(link.trim()))
+    if (link.trim().startsWith(DesktopCode.PREFIX)) return DeepLink.DesktopSignIn(DesktopCode.parse(link.trim()))
     GuestInvitation.parse(link)?.let { return DeepLink.GuestInvite(it.url) }
     CloudInviteLink.of(link)?.let { return DeepLink.CloudServerInvite(it) }
     if (isCloudServersLink(link)) return DeepLink.CloudServers
@@ -300,6 +306,7 @@ object DeepLinks {
         }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
+        if (link is DeepLink.DesktopSignIn || link is DeepLink.AgentPairing) intent.data = null
         offer(link)
         return true
     }

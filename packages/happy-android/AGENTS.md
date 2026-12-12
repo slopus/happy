@@ -288,15 +288,10 @@ win:
   (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
-  what Happy is) whichever way is chosen; a toggle (`ConnectToggle`, iOS
-  StartLayout) between Self Hosted, chosen first, and Happy Cloud, its
-  violet Beta pill on the track's top edge, 16 over one centred Start that
-  goes the way chosen: Pair my computer opens the next screen, which
-  scans; Sign up opens Happy Cloud's welcome. Under Start a
-  faint "or" (15, the ink at 50%, 12 either side) and Scan QR code, a
-  secondary pill of Start's size (the surface under the ink, as Happy
-  Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice
-  isn't important), the Add flow's scanner either way. Happy Cloud is
+  what Happy is). On first run Continue opens the desktop instructions and
+  scanner, with Use Happy Cloud below. Add keeps its Self Hosted / Happy Cloud
+  toggle, Start and Scan QR code shortcut. Both screens keep the same lines
+  for the slides and primary action (`StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
   so its Scan falls where Start is. The code is routed
@@ -1442,6 +1437,42 @@ the flows are tested with a fake.
 The restore screen draws its code with ZXing's encoder (`zxing-core`, no
 Android or camera parts), in QRCode.tsx's rounded style; `QrCodeTest`
 decodes the drawn pixels back to the link.
+
+### Desktop QR links
+
+The production `link.happy.page` App Link, scanner and paste all accept
+`https://link.happy.page/#1/direct?<bundle>` through the same verifier as
+`happy://direct?`. `#1/signin?<requestId>.<qrSecret>` carries two canonical
+32-byte base64url values. `DesktopRequest` holds these in memory on an empty
+navigation route. It selects a kept Happy Cloud member grant, or returns from
+Cloud sign-in for the account's server list and a temporary tenant grant.
+The chosen tenant's `/v0/desktop-signin/preview` supplies the computer,
+account and server. Only Approve sends `/v0/desktop-signin/approve`, under
+the same grant. Both requests are POSTs with the code in JSON and redirects
+disabled. `DesktopFlowTest` runs the app with an in-memory HTTP service.
+
+The screen (`DesktopSignInScreen`) is one `CloudFrame`, pinned and raised as
+onboarding's steps, for every state, so only the words change: back and ⋮
+(Get help), the TV scene, the title, a body whose two lines' room is kept,
+the state's content, then the primary and Cancel pinned 48 above the bottom
+inset, the room of either kept without it (`keepsPrimaryRoom`,
+`keepsSecondaryRoom`), so Approve is where it was pressed while it is sent
+and after. More than one server is chosen from Your servers' own rows
+(`ServerRow`). The offer is the question, "Only approve if you requested
+this sign-in." and one card of three rows, Computer, Account and Server
+(`DesktopDetails`: label at the start, value at the end, two lines at most),
+never a paragraph. Where the bars leave less than 708 (a 360 × 640 phone)
+the scene gives way, so the card and Approve show together without a
+scroll. Approved ends in Done; on a phone with no account yet, which has
+just signed in to Happy Cloud for this, it is Continue, on to Your servers
+rather than the first screen again. `DesktopSignInLayoutTest` measures it;
+`DesktopShots` writes every state as pictures to `HAPPY_SHOTS_DIR`, on a
+small and a large phone, light and dark.
+
+Enter link manually takes a pasted pairing or sign-in link as
+`PromptInputType.SecretLink`: shown as pasted, since a person must see what
+they pasted, on the password keyboard, and never in saved state
+(`PromptSecretLinkTest`). `SecureText` stays dots.
 
 ### Deep links
 

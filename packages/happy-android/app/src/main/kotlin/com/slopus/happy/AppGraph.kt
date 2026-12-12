@@ -157,6 +157,8 @@ class AppGraph(
     databaseName: String? = HappyDatabase.NAME,
     /** The open agent connection's tunnel, already on its way since the process started; its session takes it. */
     private val startup: StartupLink? = null,
+    /** Tests exercise the Cloud session and desktop approval against the same in-memory servers. */
+    cloudHttp: OkHttpClient? = null,
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
@@ -489,6 +491,7 @@ class AppGraph(
      */
     /** Team server sign-in and token refresh (edge SSO): discovery, code exchange, refresh; never follows a redirect. */
     val serverAuth = ServerAuthClient(okHttp)
+    internal val desktopSignIn = com.slopus.happy.connection.DesktopSignInApi(cloudHttp ?: okHttp)
 
     val agentConnections = AgentConnections(
         serverAuth = serverAuth,
@@ -513,7 +516,7 @@ class AppGraph(
             origin = origin,
             api = HappyCloud.api ?: return@let null,
             auth = serverAuth,
-            http = okHttp,
+            http = cloudHttp ?: okHttp,
             report = cloudSignInReport(),
         )
     }?.also { account ->

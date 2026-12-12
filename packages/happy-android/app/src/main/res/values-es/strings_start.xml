@@ -27,4 +27,14 @@
     <string name="start_computer_action">Vincular mi ordenador</string>
     <string name="start_close">Cerrar</string>
     <string name="start_or">o</string>
+    <string name="desktop_sign_in">¿Iniciar sesión en tu ordenador?</string>
+    <string name="desktop_caution">Aprueba solo si has solicitado este inicio de sesión.</string>
+    <string name="desktop_computer">Ordenador</string>
+    <string name="desktop_account">Cuenta</string>
+    <string name="desktop_server">Servidor</string>
+    <string name="desktop_choose_server">Elige el servidor en el que quieres iniciar sesión en tu ordenador.</string>
+    <string name="desktop_approved">Inicio de sesión aprobado</string>
+    <string name="desktop_approved_body">Tu ordenador terminará de iniciar sesión por sí solo.</string>
+    <string name="desktop_code_gone">Este código ha caducado o ya se ha utilizado. Obtén uno nuevo en tu ordenador.</string>
+    <string name="desktop_denied">Debes ser miembro activo de un servidor de Happy Cloud para aprobar este inicio de sesión.</string>
 </resources>

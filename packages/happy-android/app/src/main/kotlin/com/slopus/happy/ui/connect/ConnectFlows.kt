@@ -35,6 +35,7 @@ import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Prompt
 import com.slopus.happy.ui.components.PromptModal
+import com.slopus.happy.ui.components.PromptInputType
 import com.slopus.happy.connection.ServerInvite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -144,6 +145,7 @@ class ConnectFlow internal constructor(
                     !signIn(route.invite) -> alert = errorAlert(messages.serverAtPath)
                 }
             }
+            is ScanRoute.DesktopSignIn -> DeepLinks.offer(DeepLink.DesktopSignIn(route.code))
             is ScanRoute.CloudInvite -> DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
             is ScanRoute.Problem -> alert = when (route.problem) {
                 ScanProblem.AccountNeedsPhone -> Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))
@@ -416,7 +418,8 @@ fun rememberAddConnect(
             prompt = Prompt(
                 title = stringResource(R.string.start_enter_link_title),
                 message = stringResource(R.string.account_kind_enter_link_message),
-                placeholder = "happy://…",
+                placeholder = "https://link.happy.page/…",
+                inputType = PromptInputType.SecretLink,
                 confirmText = stringResource(R.string.start_connect),
                 onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed() },
             ),
@@ -441,6 +444,7 @@ fun EnterTerminalUrlPrompt(flow: ConnectFlow, onDismiss: () -> Unit) {
             title = stringResource(R.string.modals_authenticate_terminal),
             message = stringResource(R.string.modals_paste_url_from_terminal),
             placeholder = "happy://terminal?...",
+            inputType = PromptInputType.SecretLink,
             confirmText = stringResource(R.string.common_authenticate),
             onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) },
         ),

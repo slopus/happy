@@ -382,6 +382,8 @@ internal fun CloudFrame(
     pinActions: Boolean = false,
     /** Without [primary], its room is kept: a step whose action comes and goes in place. */
     keepsPrimaryRoom: Boolean = false,
+    /** Without [secondary], its room is kept: a step whose states swap in place, so [primary] stays where it was pressed. */
+    keepsSecondaryRoom: Boolean = false,
     /**
      * Under [content], in the room over the actions: [CloudSpec.afterGap]
      * under it where the room allows, rising toward it on a short screen to
@@ -442,6 +444,8 @@ internal fun CloudFrame(
                     modifier = (if (secondary != null) buttonWidth.testTag(secondary.tag ?: CloudTags.SECONDARY) else buttonWidth.alpha(0f).clearAndSetSemantics {})
                         .then(if (steadyButtons) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)) else Modifier),
                 )
+            } else if (keepsSecondaryRoom) {
+                Spacer(Modifier.height(8.dp + RoundButtonSize.Large.height))
             }
             if (tertiary != null) {
                 // Straight under the secondary: two quiet lines, each a target of its own.
@@ -1558,12 +1562,14 @@ private fun CloudLink(action: CloudAction, tag: String) {
  * reads it as its name and handle, a button.
  */
 @Composable
-private fun ServerRow(
+internal fun ServerRow(
     server: CloudServer,
     opening: Boolean,
     enabled: Boolean,
     image: suspend (String) -> ByteArray?,
     ink: Color,
+    /** What a tap does, as TalkBack says it; null where the screen's own words say it (choosing one). */
+    clickLabel: String? = stringResource(R.string.cloud_server_open_label, server.title),
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1583,7 +1589,7 @@ private fun ServerRow(
             .heightIn(min = CloudServersSpec.rowHeight)
             .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
             .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.cloud_server_open_label, server.title), onClick = onOpen)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = clickLabel, onClick = onOpen)
             .padding(CloudServersSpec.rowPadding),
     ) {
         ServerAvatar(server, image, CloudServersSpec.rowPicture)

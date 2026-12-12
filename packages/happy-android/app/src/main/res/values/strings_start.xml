@@ -31,4 +31,15 @@
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
+    <!-- Happy on a computer asks this phone to sign it in (ui/connection/DesktopSignIn.kt): the question, the caution under it, the rows of what the server said, and how it ends. -->
+    <string name="desktop_sign_in">Sign in on your computer?</string>
+    <string name="desktop_caution">Only approve if you requested this sign-in.</string>
+    <string name="desktop_computer">Computer</string>
+    <string name="desktop_account">Account</string>
+    <string name="desktop_server">Server</string>
+    <string name="desktop_choose_server">Choose the server to sign in to on your computer.</string>
+    <string name="desktop_approved">Sign-in approved</string>
+    <string name="desktop_approved_body">Your computer will finish signing in by itself.</string>
+    <string name="desktop_code_gone">This code has expired or was already used. Get a new code on your computer.</string>
+    <string name="desktop_denied">You need an active Happy Cloud membership to approve this sign-in.</string>
 </resources>
