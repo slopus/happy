@@ -20,23 +20,29 @@ public enum SidebarRows {
     /// row, directly under that. `messaging`: Happy Messaging's Channels
     /// and Direct messages sections (`MessagingRows`), after the places.
     /// `returned`: tasks this phone sent back to Recent the server may not
-    /// have said yet, with when (`Recent`).
+    /// have said yet, with when (`Recent`). `brought`: tasks opened here
+    /// and being joined or restored (`TaskAccess`), with when: listed, live
+    /// and first in Recent, until the server says.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, plugins: Bool = false, pipelines: Bool = false,
-                            returned: [String: Double] = [:], messaging: [Row] = []) -> [Row] {
+                            returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:]) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         let tasksByID = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let memberships = desktop.taskMemberships ?? []
+        var memberships = desktop.taskMemberships ?? []
+        let held = Set(memberships.map(\.taskId))
+        // One being brought in goes first, as a task made here does.
+        memberships.insert(contentsOf: brought.keys.sorted().filter { !held.contains($0) && tasksByID[$0] != nil }.map { DesktopSnapshot.Membership(taskId: $0, orderKey: "") }, at: 0)
         let joined = Set(memberships.map(\.taskId))
+        func live(_ task: DesktopSnapshot.Owner) -> Bool { !task.isArchived || brought[task.id] != nil }
         // With pins, Recent is the joined tasks in no group, the latest
         // first; without, the person's tasks in their own order. A group
         // shows only the tasks the person is in and that are live.
         let pins = desktop.taskPins
         let groups = (pins?.groups ?? []).map { group in
-            (group, group.tasks.compactMap { pin in tasksByID[pin.taskId].flatMap { joined.contains($0.id) && !$0.isArchived ? $0 : nil } })
+            (group, group.tasks.compactMap { pin in tasksByID[pin.taskId].flatMap { joined.contains($0.id) && live($0) ? $0 : nil } })
         }.filter { !$0.1.isEmpty }
-        let recent = pins.map { Recent.order(memberships, tasks: tasksByID, pinned: $0.pinned, returned: returned) } ?? memberships.compactMap { tasksByID[$0.taskId] }
-        let tasks = recent.filter { !$0.isArchived }
+        let recent = pins.map { Recent.order(memberships, tasks: tasksByID, pinned: $0.pinned, returned: returned.merging(brought) { max($0, $1) }) } ?? memberships.compactMap { tasksByID[$0.taskId] }
+        let tasks = recent.filter(live)
         let bots = (desktop.bots ?? []).filter { !$0.isArchived }
         func collect(_ agent: AgentWire.Agent) {
             for child in agent.subtasks ?? [] {
@@ -55,7 +61,7 @@ public enum SidebarRows {
         }
         func status(_ agent: AgentWire.Agent) -> Row.Status { Rows.activity(agent) }
         func agentRow(_ agent: AgentWire.Agent, depth: Int, label: String? = nil, owner: DesktopSnapshot.Owner? = nil, kind: String? = nil, muted: Bool = false, subtask: Bool = false) {
-            guard !agent.isArchived else { return }
+            guard !agent.isArchived || (kind == "task" && owner.map { brought[$0.id] != nil } == true) else { return }
             let id = owner.map { "\(kind ?? "agent"):\($0.id)" } ?? "session:\(agent.id)"
             let children = (agent.subtasks ?? []).filter { !$0.isArchived }
             // A subtask or a project's session has no mark, as on desktop.

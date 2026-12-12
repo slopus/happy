@@ -1475,6 +1475,54 @@ class AgentSessionTest {
         assertEquals(0, agent.calls.count { it == "POST /v0/surfaces/s1/join" })
     }
 
+    /**
+     * Opening a task the person left joins them; opening an archived one
+     * theirs to restore unarchives it under its version, then joins them.
+     * Both are in their list at once and stay with the answers.
+     */
+    @Test
+    fun openingALeftOrArchivedTaskBringsThePersonBackIn(): Unit = runBlocking {
+        agent.bootstrap = Wire.bootstrap(
+            tasks = listOf(
+                Wire.task("t1", "Fix login", Wire.agent("at1")),
+                Wire.task("t2", "Left", Wire.agent("at2")),
+                Wire.task("t3", "Archived", Wire.agent("at3", archivedAt = 5L), archived = true).with("canArchive", true),
+            ),
+            memberships = listOf(Wire.membership("t1", "1")),
+        )
+        agent.resources["/v0/tasks/t2/join"] = buildJsonObject {
+            put("task", Wire.task("t2", "Left", Wire.agent("at2"), version = "02"))
+            put("membership", Wire.membership("t2", "0"))
+        }
+        agent.resources["/v0/tasks/t3"] = buildJsonObject { put("task", Wire.task("t3", "Archived", Wire.agent("at3", archivedAt = 5L), archived = true)) }
+        agent.resources["/v0/tasks/t3/unarchive"] = buildJsonObject { put("task", Wire.task("t3", "Archived", Wire.agent("at3", version = "02"), version = "02")) }
+        agent.resources["/v0/tasks/t3/join"] = buildJsonObject {
+            put("task", Wire.task("t3", "Archived", Wire.agent("at3", version = "02"), version = "02"))
+            put("membership", Wire.membership("t3", "2"))
+        }
+        val session = sessions().session(id)!!
+        fun tasks() = session.feed.value.conversations.mapNotNull { it.taskId }
+        eventually({ tasks() }) { it == listOf("t1") }
+
+        val left = session.taskAccess("at2").first { it != null }!!
+        assertEquals(TaskAccess.State.Join, left.state)
+        assertTrue(withTimeout(5_000) { session.bringIn(left)!!.await() })
+        assertEquals(1, agent.calls.count { it == "POST /v0/tasks/t2/join" })
+        eventually({ tasks() }) { it == listOf("t2", "t1") }
+        assertEquals(TaskAccess.State.Member, session.taskAccess("at2").first()?.state)
+
+        val archived = session.taskAccess("at3").first { it != null }!!
+        assertEquals(TaskAccess.State.Restore, archived.state)
+        assertTrue(withTimeout(5_000) { session.bringIn(archived)!!.await() })
+        val sent = agent.calls.filter { it.contains("/v0/tasks/t3") }
+        assertEquals(listOf("GET /v0/tasks/t3", "POST /v0/tasks/t3/unarchive", "POST /v0/tasks/t3/join"), sent)
+        eventually({ tasks() }) { it == listOf("t2", "t1", "t3") }
+        assertEquals(TaskAccess.State.Member, session.taskAccess("at3").first()?.state)
+        // A member has nothing to ask.
+        assertNull(session.bringIn(TaskAccess("t1", TaskAccess.State.Member)))
+        assertNull(session.bringIn(TaskAccess("t3", TaskAccess.State.Locked)))
+    }
+
     @Test
     fun aJoinThatCannotGoYetSurvivesRelaunchAndRetriesTheSameMutation(): Unit = runBlocking {
         agent.bootstrap = Wire.bootstrap(surfaces = listOf(Wire.surface("s2", "Plan", "document", mapOf("u2" to "1"))))

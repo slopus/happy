@@ -246,6 +246,12 @@ fun ConversationScreen(
     self: String? = null,
     /** A draft task, the person's alone until its first message: its status line says "Draft". */
     draft: Boolean = false,
+    /**
+     * What its task is to the person ([com.slopus.happy.agent.TaskAccess]): archived for good or being
+     * archived puts a line saying so in the composer's place; one being brought back takes words while its
+     * own agent is still archived. Null for no task's.
+     */
+    task: com.slopus.happy.agent.TaskAccess? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -509,14 +515,19 @@ fun ConversationScreen(
                                 maxHeight = minOf(ConversationQuestionSpec.maxHeight, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp / 2),
                             )
                         }
-                        if (state.canSend && roleCanSend) {
+                        // Its task's own say first: a task coming back takes words though its agent still reads archived.
+                        val taskClosed = task?.writable == false
+                        val canSend = state.canSend || (task?.writable == true && task.agentId == state.agent?.id && state.agent?.archived == true)
+                        if (canSend && roleCanSend && !taskClosed) {
                             // Over the transcript, in the pill's width and 8 above it (the composer's own margin under it).
                             ComposerSuggestionDock(autocomplete, backdrop = glass)
                         }
-                        if ((state.created && !state.canSend) || !roleCanSend) {
+                        if ((state.created && !canSend) || !roleCanSend || taskClosed) {
                             Text(
                                 stringResource(
                                     when {
+                                        task?.state == com.slopus.happy.agent.TaskAccess.State.Archiving -> R.string.conversation_task_archiving
+                                        taskClosed -> R.string.conversation_task_archived
                                         state.created && state.agent?.archived == true -> R.string.conversation_archived
                                         state.created && !state.canSend -> R.string.conversation_read_only
                                         else -> R.string.conversation_role_read_only

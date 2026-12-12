@@ -412,6 +412,32 @@ class ConversationLayoutTest {
         rule.node(ConversationComposerTags.COMPOSER).assertDoesNotExist()
     }
 
+    /** Its task archived for good: who can bring it back, in the composer's place. */
+    @Test fun `a task only its owner can restore reads as archived`() {
+        val task = com.slopus.happy.agent.TaskAccess("t1", com.slopus.happy.agent.TaskAccess.State.Locked, agentId = "a1")
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(archivedAt = 5L)), ConversationScreenActions(), task = task) }
+        rule.onNodeWithText("This task is archived. Only its owner or a team owner can bring it back.").assertIsDisplayed()
+        rule.node(ConversationComposerTags.COMPOSER).assertDoesNotExist()
+        shot("task-archived-locked")
+    }
+
+    @Test fun `a task being archived says so and takes nothing`() {
+        val task = com.slopus.happy.agent.TaskAccess("t1", com.slopus.happy.agent.TaskAccess.State.Archiving, mayRestore = true, agentId = "a1")
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(archivingAt = 5L)), ConversationScreenActions(), task = task) }
+        rule.onNodeWithText("Being archived…").assertIsDisplayed()
+        rule.node(ConversationComposerTags.COMPOSER).assertDoesNotExist()
+        shot("task-being-archived")
+    }
+
+    /** Being brought back: its agent still reads archived, and the composer takes words already. */
+    @Test fun `a task being restored takes words while its agent still reads archived`() {
+        val task = com.slopus.happy.agent.TaskAccess("t1", com.slopus.happy.agent.TaskAccess.State.Member, mayRestore = true, agentId = "a1")
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(archivedAt = 5L)), ConversationScreenActions(), task = task) }
+        rule.node(ConversationComposerTags.COMPOSER).assertIsDisplayed()
+        rule.node(ConversationScreenTags.READ_ONLY).assertDoesNotExist()
+        shot("task-restoring")
+    }
+
     @Test fun `a role that only reads gets a line saying so in the composer's place, in a new chat too`() {
         rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent), ConversationScreenActions(), roleCanSend = false) }
         rule.node(ConversationScreenTags.READ_ONLY).assertIsDisplayed()

@@ -196,10 +196,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var accessWatch: Watch?
     private var homeGateWatch: Watch?
     /// In the composer's place where the person's role can't write here
-    /// (`RoleGate`): a cloud viewer.
+    /// (`RoleGate`): a cloud viewer; or where its task takes nothing
+    /// (`TaskAccess`): archived for good, or being archived.
     private let readOnlyNote = UILabel()
     /// Whether the composer shows: nil until the gate is first read.
     private var mayWrite: Bool?
+    /// What this conversation's task is to the person, as home last said;
+    /// nil for no task's.
+    private var taskAccess: TaskAccess?
+    /// The last one acted on, so each is asked for once: one the server
+    /// refuses isn't asked again every time home changes.
+    private var broughtIn: TaskAccess?
+    /// The join or restore on its way: a send waits for it.
+    private var bringing: Task<Bool, Never>?
     private var headerState: Strings.HeaderStatus.State = .connecting
     private var copied: (id: String, until: Task<Void, Never>)?
     /// The newest row is in view: what arrives keeps it there.
@@ -461,8 +470,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         homeWatch = session.watchHome { [weak self] home in self?.follow(home) }
         if !previewing {
             accessWatch = session.watchAccess { [weak self] in self?.applyGate() }
-            homeGateWatch = session.watchHome { [weak self] _ in self?.applyGate() }
+            homeGateWatch = session.watchHome { [weak self] _ in self?.applyGate(); self?.followTask() }
             applyGate()
+            followTask()
         }
         headerWatch = session.watchHeader { [weak self] state in
             guard let self else { return }
@@ -1744,8 +1754,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Chief of Staff's conversation is the person's own, as any bot's.
     private func applyGate() {
         guard !previewing else { return }
-        let may = session.gate.allows(.contentWrite)
-        guard may != mayWrite else { return }
+        let role = session.gate.allows(.contentWrite)
+        let may = role && taskAccess?.writable != false
+        readOnlyNote.text = !role ? Strings.readOnlyConversation : taskAccess?.state == .archiving ? Strings.taskBeingArchived : Strings.taskArchivedLocked
+        guard may != mayWrite else { return view.setNeedsLayout() }
         mayWrite = may
         card.configuration.isEditable = may
         card.isHidden = !may
@@ -1754,6 +1766,31 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         showHeader(animated: false)
         replan()
         view.setNeedsLayout()
+    }
+
+    // MARK: Task
+
+    /// Opened from anywhere, the task this conversation is its or a
+    /// subtask's takes the person in (`TaskAccess`): one they left joins
+    /// them again, an archived one theirs to restore comes back and joins
+    /// them, and one still being archived is asked again once that ends.
+    /// It shows in their list meanwhile. New work is theirs already.
+    private func followTask() {
+        guard !previewing, newTask == nil, !media.agentId.isEmpty else { return }
+        let engine = session.engine
+        let agentId = media.agentId
+        Task { [weak self] in
+            let access = await engine.taskAccess(agentId: agentId)
+            guard let self, agentId == media.agentId else { return }
+            if access != taskAccess {
+                taskAccess = access
+                applyGate()
+            }
+            guard let access, access.state != .member, access != broughtIn else { return }
+            broughtIn = access
+            guard let intent = await engine.bringIn(access) else { return }
+            bringing = Task { await engine.settled(intent.id, within: .seconds(15)) }
+        }
     }
 
     // MARK: Preview
@@ -2006,8 +2043,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         #endif
         if newWorkPanel?.name.isFirstResponder == true { card.focus() }
         newWorkPanel?.isLocked = true
+        let bringing = bringing
         Task {
             await store.attentionInput()
+            // Its task restored and joined first: an archived one takes nothing.
+            _ = await bringing?.value
             // New work's first message is drawn at once; the task is made
             // behind it, and a refusal leaves it failed, to retry.
             let accepted = if let skill {

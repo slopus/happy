@@ -550,7 +550,7 @@ class AgentSession internal constructor(
     ) { (catalog, changes), pending, (git, tasks), feedUnread, extras ->
         val (pins, returned) = shownPins(catalog, changes)
         AgentFeed.derive(
-            catalog.withSurfaceIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
+            catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
             plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels,
         )
     }
@@ -850,6 +850,14 @@ class AgentSession internal constructor(
                         ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
                     catalogLock.withLock { catalogState.update { it.withSurface(surface) } }
                 }
+                TASK_JOIN -> joinTask(id, mutation)
+                // Back, then in their list: a server that already joins on unarchive takes the join as nothing new.
+                Intent.UNARCHIVE -> if (intent.of == "task") {
+                    unarchiveAt("/v0/tasks/$id", intent.id)
+                    joinTask(id, JsonObject(emptyMap()))
+                } else {
+                    throw IntentRefusal("")
+                }
                 Intent.READ -> client.send("POST", "/v0/agents/$id/read", JsonObject(emptyMap()))
                 Intent.LEAVE -> client.send("POST", if (intent.of == "surface") "/v0/surfaces/$id/leave" else "/v0/tasks/$id/leave", mutation)
                 Intent.ARCHIVE -> when (intent.of) {
@@ -872,12 +880,34 @@ class AgentSession internal constructor(
             if (e.status in 400..499 && (e.status != 404 || intent.kind == SURFACE_JOIN) && e.status != 408 && e.status != 429) throw IntentRefusal(e.message.orEmpty())
             if (e.status != 404) throw e
         }
-        // Left or archived: out of the catalog too, so it stays gone once the intent is.
-        if (intent.kind == Intent.LEAVE || intent.kind == Intent.ARCHIVE) {
+        // Left or archived: out of the catalog too, so it stays gone once the intent is. A task left is
+        // out of the list only, so opening it again joins the person ([TaskAccess]).
+        if (intent.kind == Intent.LEAVE && (intent.of ?: "task") == "task") {
+            catalogLock.withLock { catalogState.update { it.withoutMembership(intent.target) } }
+        } else if (intent.kind == Intent.LEAVE || intent.kind == Intent.ARCHIVE) {
             catalogLock.withLock { catalogState.update { it.withoutListed(intent.of ?: "task", intent.target) } }
         }
         val title = (intent.value["title"] as? JsonPrimitive)?.contentOrNull
         if (intent.kind == Intent.RENAME && title != null) catalogLock.withLock { catalogState.update { it.withName(intent.of ?: "task", intent.target, title) } }
+    }
+
+    /** Joins [id]'s task; it takes its place in the person's list with the answer's membership. */
+    private suspend fun joinTask(id: String, body: JsonObject) {
+        val answer = client.decode<JsonObject>("POST", "/v0/tasks/$id/join", body)
+        val task = answer["task"] as? JsonObject ?: return
+        catalogLock.withLock { catalogState.update { it.withTask(task, answer["membership"] as? JsonObject) } }
+    }
+
+    /** A restore names the version it restores (`If-Match`); one that lost a race reads the newer version and restores that. */
+    private suspend fun unarchiveAt(path: String, mutationId: String) {
+        repeat(2) { attempt ->
+            try {
+                client.send("POST", "$path/unarchive", buildJsonObject { put("mutationId", mutationId) }, headers = mapOf("If-Match" to versionOf(path, "task")))
+                return
+            } catch (e: AgentApiException) {
+                if (e.status != 409 || attempt == 1) throw e
+            }
+        }
     }
 
     /** Archival names the version it archives (`If-Match`). */
@@ -940,6 +970,31 @@ class AgentSession internal constructor(
         val refusal = (intents.attempt(intent.id) as? IntentOutbox.Verdict.Refused)?.reason
         if (refusal != null) joinRefusalState.update { it + (surfaceId to refusal) }
         refusal
+    }
+
+    /** What opening [agentId]'s conversation means for its task, live ([TaskAccess]); null for no task's. */
+    fun taskAccess(agentId: String): Flow<TaskAccess?> = combine(catalogState, intents.pending) { catalog, pending ->
+        TaskAccess.of(catalog, agentId, TaskAccess.brought(pending).keys)
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
+    /**
+     * Brings the person into a task they opened (iOS SyncEngine's `bringIn`):
+     * joins one they left, and restores one archived (or still being
+     * archived) that is theirs to restore, then joins it. It is in their list
+     * at once ([withTaskIntents]), kept and sent as any intent, tried at once.
+     * Runs in the session, so leaving the screen doesn't cancel it. Null when
+     * there is nothing to do; otherwise whether the server took it.
+     */
+    fun bringIn(access: TaskAccess): Deferred<Boolean>? {
+        val kind = when (access.state) {
+            TaskAccess.State.Join -> TASK_JOIN
+            TaskAccess.State.Restore -> Intent.UNARCHIVE
+            TaskAccess.State.Archiving -> Intent.UNARCHIVE.takeIf { access.mayRestore }
+            TaskAccess.State.Member, TaskAccess.State.Locked -> null
+        } ?: return null
+        return scope.async { intents.enqueueAndAttempt(kind, access.taskId, of("task")).verdict is IntentOutbox.Verdict.Taken }
     }
 
     /**
@@ -1019,7 +1074,7 @@ class AgentSession internal constructor(
     init {
         scope.coroutineContext[Job]!!.invokeOnCompletion { stopHealth(closing = true) }
         scope.coroutineContext[Job]?.invokeOnCompletion { chatStarting.value = false }
-        intents.handle(setOf(Intent.READ, Intent.ARCHIVE, Intent.LEAVE, Intent.RENAME, SURFACE_JOIN), ::deliver)
+        intents.handle(setOf(Intent.READ, Intent.ARCHIVE, Intent.LEAVE, Intent.RENAME, SURFACE_JOIN, TASK_JOIN, Intent.UNARCHIVE), ::deliver)
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
