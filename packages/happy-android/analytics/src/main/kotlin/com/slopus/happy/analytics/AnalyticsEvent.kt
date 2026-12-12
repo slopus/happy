@@ -631,7 +631,7 @@ enum class MessageSource(override val wire: String) : Wire {
 }
 
 enum class Effort(override val wire: String) : Wire {
-    Off("off"), On("on"), Minimal("minimal"), Low("low"), Medium("medium"), High("high"), XHigh("xhigh"), Max("max"), Ultra("ultra");
+    Off("off"), On("on"), Minimal("minimal"), Low("low"), Medium("medium"), High("high"), XHigh("xhigh"), Max("max"), Ultra("ultra"), Persistent("persistent");
 
     companion object {
         fun of(value: String?): Effort? = entries.firstOrNull { it.wire == value }

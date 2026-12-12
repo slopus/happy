@@ -85,6 +85,40 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertTrue(view.accessibilityLabel?.contains("Sent as moonshotai/Kimi-K3.1-Pro") == true)
     }
 
+    func testPersistentFollowsTheAccountsEffortMenu() throws {
+        let config = """
+        {"config": {
+            "defaults": {"providerId":"codex","modelId":"openai/gpt-6.3-astra"},
+            "models": {"openai/gpt-6.3-astra":{"name":"GPT-6.3 Astra","efforts":["medium","high","persistent"],"defaultEffort":"high"}},
+            "providers": {
+                "codex":{"type":"codex","enabled":true,"models":[{"id":"openai/gpt-6.3-astra","enabled":true}]},
+                "work":{"type":"codex","enabled":true,"models":[{"id":"openai/gpt-6.3-astra","enabled":true,"efforts":["high"]}]}
+            }
+        }}
+        """
+        let catalog = try XCTUnwrap(ModelCatalog(response: Data(config.utf8)))
+        let menus = ModelMenus(catalog: catalog, selection: catalog.defaultMode())
+        let choices = options(ModelPickers.effortContent(menus).lines)
+        XCTAssertEqual(choices.filter(\.checked).map(\.label), ["High"])
+        let key = try XCTUnwrap(choices.first { $0.label == "Persistent" }?.key)
+        let picked = try XCTUnwrap(ModelPickers.pick(key, menus: menus, catalog: catalog))
+        let wire = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(picked))
+        XCTAssertEqual(wire["effort"], .string("persistent"))
+        let restored = ModelPreferences(ModelPreferences().started(picked).values)
+        XCTAssertEqual(restored.memory.first?.effort, "persistent")
+        XCTAssertEqual(catalog.startMode(restored), picked)
+        let active = ModelMenus(catalog: catalog, selection: picked)
+        XCTAssertEqual(ModelPickers.chips(active).effort, "Persistent")
+        let switched = try XCTUnwrap(ModelPickers.pick("provider\twork", menus: active, catalog: catalog))
+        XCTAssertEqual(switched.effort, "high")
+        var stale = picked
+        stale.providerId = "work"
+        XCTAssertEqual(catalog.reconcileEffort(stale), switched)
+        let restricted = ModelMenus(catalog: catalog, selection: stale)
+        XCTAssertEqual(options(ModelPickers.effortContent(restricted).lines).map(\.label), ["High"])
+        XCTAssertNil(ModelPickers.pick(key, menus: restricted, catalog: catalog))
+    }
+
     /// The effort chip's own list: the model's efforts, the current one checked.
     func testTheEffortListIsTheModelsOwn() {
         let content = ModelPickers.effortContent(menus)

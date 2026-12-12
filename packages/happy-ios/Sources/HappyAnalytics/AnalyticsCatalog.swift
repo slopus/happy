@@ -280,7 +280,7 @@ extension AnalyticsEvent {
     }
 
     public enum Effort: String, AnalyticsWord {
-        case off, on, minimal, low, medium, high, xhigh, max, ultra
+        case off, on, minimal, low, medium, high, xhigh, max, ultra, persistent
     }
 
     /// The catalog's `model_family_rule`: the raw model id is never sent.

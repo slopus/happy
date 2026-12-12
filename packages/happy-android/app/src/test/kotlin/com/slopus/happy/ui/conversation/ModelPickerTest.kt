@@ -24,10 +24,13 @@ import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModeCatalog
+import com.slopus.happy.conversation.ModelMenus
+import com.slopus.happy.conversation.ModelPreferences
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,7 +79,7 @@ class ModelPickerTest {
         "work" to AccountUsage(week = AccountUsage.Window(AccountUsage.Window.Kind.Week, 10.0)),
     )
 
-    private fun show(dark: Boolean = false, picks: MutableList<Mode> = ArrayList(), asked: MutableList<List<String>> = ArrayList(), current: Mode = mode) {
+    private fun show(dark: Boolean = false, picks: MutableList<Mode> = ArrayList(), asked: MutableList<List<String>> = ArrayList(), current: Mode = mode, catalog: ModeCatalog = this.catalog) {
         rule.setHappyContent(dark) {
             ConversationScreen(
                 ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = current, catalog = catalog),
@@ -171,6 +174,42 @@ class ModelPickerTest {
         assertEquals(listOf(Mode("work", "sonnet", "high", null, "auto")), picks)
         rule.node(ModelPickerTags.ACCOUNTS).assertDoesNotExist()
         rule.node(ModelPickerTags.PANEL).assertExists()
+    }
+
+    @Test fun `Persistent follows the account effort menu and survives a restart`() {
+        val astra = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{
+                "defaults":{"providerId":"codex","modelId":"openai/gpt-6.3-astra"},
+                "models":{"openai/gpt-6.3-astra":{"name":"GPT-6.3 Astra","efforts":["medium","high","persistent"],"defaultEffort":"high"}},
+                "providers":{
+                    "codex":{"type":"codex","enabled":true,"models":[{"id":"openai/gpt-6.3-astra","enabled":true}]},
+                    "work":{"type":"codex","enabled":true,"models":[{"id":"openai/gpt-6.3-astra","enabled":true,"efforts":["high"]}]}
+                }}}""",
+            ).jsonObject,
+        )
+        val picks = ArrayList<Mode>()
+        show(picks = picks, current = requireNotNull(astra.defaults), catalog = astra)
+        rule.onNodeWithText("High").assertExists()
+        rule.node(ConversationModeTags.EFFORT).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Persistent").assertExists()
+        val key = PickerKeys.effort("persistent")
+        rule.node(ModelPickerTags.option(key)).performClick()
+        rule.waitForIdle()
+        val picked = picks.single()
+        assertEquals(JsonPrimitive("persistent"), picked.json()["effort"])
+        val restored = ModelPreferences.parse(ModelPreferences().started(picked).encode())
+        assertEquals("persistent", restored.memory.single().effort)
+        assertEquals(picked, restored.startMode(astra))
+        val active = ModelMenus.of(astra, picked)
+        val switched = PickerKeys.pick(PickerKeys.account("work"), active, astra)
+        assertEquals("high", switched?.effort)
+        val stale = picked.copy(providerId = "work")
+        assertEquals(switched, astra.reconcileEffort(stale))
+        val restricted = ModelMenus.of(astra, stale)
+        assertEquals(listOf("high"), restricted.current?.efforts)
+        assertEquals(null, PickerKeys.pick(key, restricted, astra))
     }
 
     @Test fun `the effort list over its chip picks the effort and closes`() {

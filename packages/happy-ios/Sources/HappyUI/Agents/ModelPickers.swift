@@ -405,6 +405,7 @@ enum ModelPickers {
             guard let account = menus.services.flatMap(\.accounts).first(where: { $0.id == id }), let model = menus.model(on: account) else { return nil }
             return catalog.select(providerId: account.id, modelId: model.id, effort: current.effort, from: current)
         case .effort:
+            guard menus.current?.efforts.contains(id) == true else { return nil }
             var mode = current
             mode.effort = id
             return mode

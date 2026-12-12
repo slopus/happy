@@ -25,6 +25,13 @@ final class ConfigurationChangesTests: XCTestCase {
         ConfigurationChange.of(.init(before: before, after: after)).map { $0.text(catalog: catalog) }
     }
 
+    func testPersistentEffortLabel() {
+        let before = Setup(providerId: "codex", modelId: "openai/gpt-6.3-astra", effort: "high")
+        var after = before
+        after.effort = "persistent"
+        XCTAssertEqual(lines(before, after), ["Effort High → Persistent"])
+    }
+
     func testTheBaselineShowsNothing() {
         XCTAssertEqual(lines(nil, Self.base), [])
         XCTAssertEqual(lines(Self.base, Self.base), [])

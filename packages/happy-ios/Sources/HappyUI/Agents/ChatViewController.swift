@@ -507,7 +507,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             Task { await conversation.useDrafts(drafts) }
         }
         // A failure card names the models it offers from the catalog.
-        modelsWatch = session.models.watch { [weak self] in self?.reconcileSpeed(); self?.updateChips(); self?.replan() }
+        modelsWatch = session.models.watch { [weak self] in self?.reconcileMode(); self?.updateChips(); self?.replan() }
         session.models.load()
         updateChips()
     }
@@ -1133,7 +1133,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             return updateMeter()
         }
         let wasSettled = settled(chat)
+        let modeChanged = chat.mode != snapshot.mode
         chat = snapshot
+        if modeChanged { reconcileMode() }
         updateToolScreens()
         applyTitle()
         if picked == snapshot.mode { picked = nil }
@@ -1249,13 +1251,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.focus()
     }
 
-    /// The catalog changed: a speed picked here, or new work's, that its
-    /// account no longer offers goes back to the default, as desktop's
-    /// draft drops it, so the chip and what is sent agree.
-    private func reconcileSpeed() {
-        guard picked != nil || (opensFocused && chat.items.isEmpty),
-              let catalog = session.models.catalog, let mode else { return }
-        let next = catalog.reconcileSpeed(mode)
+    /// Both the catalog and a restored draft can arrive last. Keep the next
+    /// send aligned with the effort shown on the chip in either order.
+    private func reconcileMode() {
+        guard let catalog = session.models.catalog, let mode else { return }
+        var next = catalog.reconcileEffort(mode)
+        if picked != nil || (opensFocused && chat.items.isEmpty) { next = catalog.reconcileSpeed(next) }
         guard next != mode else { return }
         picked = next
         let conversation = conversation

@@ -87,6 +87,7 @@ public struct ConfigurationChange: Equatable, Sendable {
         case "xhigh": "Extra high"
         case "max": "Maximum"
         case "ultra": "Ultra"
+        case "persistent": "Persistent"
         case let other?: other
         }
     }

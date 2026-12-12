@@ -29,6 +29,7 @@ object ConfigurationChanges {
         "xhigh" to "Extra high",
         "max" to "Maximum",
         "ultra" to "Ultra",
+        "persistent" to "Persistent",
     )
 
     fun of(block: Block.Configuration, catalog: ModeCatalog?): List<ConfigurationChange> {

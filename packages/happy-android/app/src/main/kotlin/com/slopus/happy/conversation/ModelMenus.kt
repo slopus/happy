@@ -115,8 +115,12 @@ data class ModelMenus(
                 }
             }
             // An account removed from the configuration still names its model.
-            if (current == null) current = catalog.defined[selection.modelId]?.copy(providerId = selection.providerId)
             val selected = catalog.provider(selection.providerId)
+            if (current == null) {
+                current = catalog.defined[selection.modelId]?.copy(providerId = selection.providerId, efforts = emptyList())
+            } else if (selected?.isDisabled != false) {
+                current = current.copy(efforts = emptyList())
+            }
             // `currentAccount`: gone, switched off, hidden, or an ordinary choice. On but offering nothing says nothing.
             val name = selected?.name ?: selection.providerId
             val notice = when {

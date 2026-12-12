@@ -188,6 +188,16 @@ public struct ModelCatalog: Equatable, Sendable {
         return AgentWire.Mode(providerId: providerId, modelId: modelId, effort: effort, serviceTier: tier, permissionMode: current.permissionMode)
     }
 
+    /// The computer can withdraw an effort for one account while a draft is open.
+    public func reconcileEffort(_ mode: AgentWire.Mode) -> AgentWire.Mode {
+        guard let provider = provider(mode.providerId), !provider.isDisabled,
+              let model = provider.models.first(where: { $0.id == mode.modelId }),
+              !model.efforts.contains(mode.effort), mode.effort != model.defaultEffort else { return mode }
+        var next = mode
+        next.effort = model.defaultEffort
+        return next
+    }
+
     /// `happyAgentSelectionServiceTierReconcile`: the mode without a speed
     /// its account no longer offers, as the computer may take one back
     /// (`config.updated`); the default route then, as desktop's draft has it.
@@ -305,7 +315,7 @@ public struct ModelMenus: Equatable, Sendable {
     }
 
     static func choice(_ model: ModelCatalog.Model, disabled: Bool) -> Choice {
-        Choice(id: model.id, label: model.name, efforts: model.efforts, defaultEffort: model.defaultEffort, speeds: disabled ? [] : model.speeds, disabled: disabled, wire: model.wire)
+        Choice(id: model.id, label: model.name, efforts: disabled ? [] : model.efforts, defaultEffort: model.defaultEffort, speeds: disabled ? [] : model.speeds, disabled: disabled, wire: model.wire)
     }
 
     /// The selected service, and its account.

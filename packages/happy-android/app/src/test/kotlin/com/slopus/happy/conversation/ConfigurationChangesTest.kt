@@ -24,6 +24,11 @@ class ConfigurationChangesTest {
     private fun changes(before: Block.Configuration.Setup?, after: Block.Configuration.Setup, catalog: ModeCatalog? = this.catalog) =
         ConfigurationChanges.of(Block.Configuration(before, after, null), catalog)
 
+    @Test fun `Persistent effort is named in the change`() {
+        val before = setup(modelId = "openai/gpt-6.3-astra", effort = "high")
+        assertEquals(listOf(ConfigurationChange(Field.Effort, "High", "Persistent")), changes(before, before.copy(effort = "persistent")))
+    }
+
     @Test fun `the first record says nothing`() {
         assertEquals(emptyList<ConfigurationChange>(), changes(null, setup()))
     }

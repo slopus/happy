@@ -188,7 +188,7 @@ internal object PickerKeys {
                 val model = menus.model(account) ?: return null
                 catalog.pick(current, account.id, model.id, effort = current.effort)
             }
-            "effort" -> current.copy(effort = id)
+            "effort" -> id.takeIf { it in menus.current?.efforts.orEmpty() }?.let { current.copy(effort = it) }
             "tier" -> current.copy(serviceTier = id.ifEmpty { null })
             else -> null
         }

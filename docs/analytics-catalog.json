@@ -88,7 +88,8 @@
       "high",
       "xhigh",
       "max",
-      "ultra"
+      "ultra",
+      "persistent"
     ],
     "permission_mode": [
       "auto",

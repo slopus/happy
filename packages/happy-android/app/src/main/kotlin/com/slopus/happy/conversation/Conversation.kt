@@ -1641,7 +1641,8 @@ class Conversation(
     }
 
     private suspend fun sendingMode(): Mode? {
-        mode?.let { return it }
+        // A restored draft can name an effort since withdrawn on this account.
+        mode?.let { return catalog?.reconcileEffort(it) ?: it }
         val found = defaultMode(readCatalog())
         // A pick made while the default was read wins.
         return mode ?: found?.also { mode = it; publish() }

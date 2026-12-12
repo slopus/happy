@@ -90,9 +90,16 @@ data class ModeCatalog(
         return current.copy(
             providerId = providerId,
             modelId = modelId,
-            effort = effort?.takeIf { it in choice.efforts || choice.efforts.isEmpty() } ?: choice.defaultEffort ?: choice.efforts.firstOrNull() ?: current.effort,
+            effort = effort?.takeIf { it in choice.efforts } ?: choice.defaultEffort ?: choice.efforts.firstOrNull() ?: ModelPreferences.DEFAULT_EFFORT,
             serviceTier = current.serviceTier?.takeIf(choice::offersTier),
         )
+    }
+
+    /** The computer can withdraw an effort for one account while a draft is open. */
+    fun reconcileEffort(mode: Mode): Mode {
+        val choice = model(mode.providerId, mode.modelId) ?: return mode
+        if (mode.effort in choice.efforts) return mode
+        return mode.copy(effort = choice.defaultEffort ?: choice.efforts.firstOrNull() ?: ModelPreferences.DEFAULT_EFFORT)
     }
 
     /**
