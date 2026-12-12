@@ -496,7 +496,13 @@ internal fun CloudOnboardingFlow(
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = gate.id to plan.stance,
-            transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() },
+            transitionSpec = {
+                // Back to an earlier step comes in from the left, as a pop does; anything else from the right.
+                val order = plan.gates.map { it.id }
+                val to = order.indexOf(targetState.first)
+                val back = to >= 0 && to < order.indexOf(initialState.first)
+                (slideInHorizontally { if (back) -it / 4 else it / 4 } + fadeIn()) togetherWith fadeOut()
+            },
             label = "onboarding",
         ) { (id, stance) ->
             val shown = plan.gates.firstOrNull { it.id == id } ?: gate
