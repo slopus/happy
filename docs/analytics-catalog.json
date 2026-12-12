@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -1387,6 +1387,24 @@
         }
       }
     },
+    "rating_link_shown": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "The boba rating button becomes visible to the person, once per iOS Settings visit or Android dialog presentation. A tap also proves visibility. Excludes automatic StoreKit requests.",
+      "properties": {}
+    },
+    "rating_link_clicked": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "The first tap of the visible boba rating button during that visit or presentation, before the store handoff. Requires the same analytics consent generation as rating_link_shown. No rating outcome is known.",
+      "properties": {}
+    },
     "screen_viewed": {
       "tier": "usage",
       "clients": [
@@ -1498,7 +1516,7 @@
     "message_sent": "Fires when the person presses send, including when an offline-first client only queues it locally. Conversation creation also sends conversation_created; steering is message_sent with is_steering.",
     "model use": "Which model family, provider kind and effort people use comes from message_sent. There are no picker events and no raw model ids.",
     "no aggregates": "An event describes one action by one person. It never carries a count or total of state: accounts on the device, agents connected, members, tasks and so on. Count events in PostHog instead.",
-    "screen views": "Screens are recorded through screen_viewed. The exceptions are onboarding's own steps: onboarding_gate_viewed (a server's gates), and onboarding_step_viewed (desktop's local setup, and getting in on every client). No other event fires for opening a screen, viewing something or navigating.",
+    "screen views": "Screens are recorded through screen_viewed. The exceptions are onboarding's own steps: onboarding_gate_viewed (a server's gates), and onboarding_step_viewed (desktop's local setup, and getting in on every client). rating_link_shown counts visibility of the mobile rating button independently of screen visits. No other event fires for opening a screen, viewing something or navigating.",
     "chief_of_staff": "The bot whose systemKey is \"chief_of_staff\": each person's own on Happy Cloud.",
     "walk": "One run through a server's onboarding on this device: it begins when this device shows that connection a gate, and ends with onboarding_completed, the onboarding having nothing left, the connection being removed, or the app quitting. Its state (arrivals, timers, gates shown and completed) is in memory only."
   },
