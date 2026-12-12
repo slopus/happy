@@ -355,6 +355,14 @@ every file that holds the version), commit, push to `main`, and start Step 0
 again. `next` prints the version without writing anything. Never move or
 reuse an existing tag.
 
+### Local signed iOS export
+
+For the Happy production scheme on a headless Happy Mac, follow the
+[local Xcode export guide](../../../packages/happy-ios/scripts/export/README.md).
+The wrapper runs a signed archive and a local `-exportArchive` in the same
+user session. Keep the archive, IPA and verification report together. A
+failed export or missing app symbols blocks upload. Do not hand-package an IPA.
+
 ### Debug symbols
 
 - **Android:** the AAB embeds the R8 mapping and any available native symbols
