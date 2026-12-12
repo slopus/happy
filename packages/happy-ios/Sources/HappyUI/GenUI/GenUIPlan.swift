@@ -121,11 +121,13 @@ final class GenUIPlanner: @unchecked Sendable {
 
     /// `framed`: the whole document in one card, as a direct message draws
     /// it; a root that is a card already is that card, never a second one.
-    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false) {
+    /// `bare`: a root card drawn without its frame, for a screen of its own.
+    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false, bare: Bool = false) {
         self.traits = traits
         let context = GenUIPlanContext(document: document, traits: traits)
         let place = GenUIPlace(inCard: false, bleed: traits.bleed)
         var tree = document.tree() ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
+        if bare { tree = tree.bare }
         if framed, !tree.isCard { tree = GenUINode(key: "#frame", kind: .box(GenUIBox(role: .card), [tree])) }
         root = GenUIElements.make(tree, context: context, place: place)
     }

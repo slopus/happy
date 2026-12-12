@@ -146,6 +146,14 @@ public struct GenUINode: Equatable, Sendable {
         self.kind = kind
     }
 
+    /// The node drawn without a frame: a root card's content on the page
+    /// itself, as a screen of its own shows it, never a card on a page.
+    public var bare: GenUINode {
+        guard case .box(var box, let children) = kind, box.role == .card else { return self }
+        box.role = .plain
+        return GenUINode(key: key, kind: .box(box, children))
+    }
+
     public indirect enum Kind: Equatable, Sendable {
         case box(GenUIBox, [GenUINode])
         case grid(GenUIGrid, [GenUINode])

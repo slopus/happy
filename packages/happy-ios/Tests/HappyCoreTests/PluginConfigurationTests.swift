@@ -90,6 +90,23 @@ final class PluginConfigurationTests: XCTestCase {
         XCTAssertNil(done.configuration)
     }
 
+    /// A screen of its own is drawn on the page, never a card in a card:
+    /// a root card loses its frame and keeps everything in it.
+    func testARootCardIsDrawnBare() throws {
+        let screen = try XCTUnwrap(GenUIRenderDocument.parse(Data(Self.screen.utf8)))
+        let tree = try XCTUnwrap(screen.tree())
+        guard case .box(let card, let children) = tree.kind else { return XCTFail("the root isn't a box") }
+        XCTAssertEqual(card.role, .card)
+        let bare = tree.bare
+        guard case .box(let plain, let kept) = bare.kind else { return XCTFail("the bare root isn't a box") }
+        XCTAssertEqual(plain.role, .plain)
+        XCTAssertEqual(plain.gap, card.gap)
+        XCTAssertEqual(kept, children)
+        XCTAssertEqual(bare.key, tree.key)
+        let row = try XCTUnwrap(children.last)
+        XCTAssertEqual(row.bare, row, "only a card loses its frame")
+    }
+
     /// Only a configuration screen runs a `tool` action, as its answer;
     /// while one runs, its buttons are disabled.
     func testOnlyTheConfigurationScreenRunsAToolAction() {

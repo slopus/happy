@@ -5,7 +5,8 @@ import UIKit
 
 /// The step a plugin asks for after signing in, such as which GitHub
 /// account GitHub Custom App connects: its Gen UI screen, drawn by the
-/// shared renderer, pushed in its setup sheet. A press of a button whose
+/// shared renderer on the page itself (a root card bare, never a card in
+/// a card), pushed in its setup sheet. A press of a button whose
 /// action is `tool` is the answer, sent to the server by the button's key
 /// and never run here; every other action does what it does anywhere.
 /// While the answer runs the buttons are disabled and the bar spins; why
@@ -148,7 +149,7 @@ final class PluginConfigurationViewController: UIViewController {
         let width = scroll.readableColumn(width: view.bounds.width)
         if let document = detail?.configuration?.screen {
             let traits = GenUITraits(text: nil, displayScale: traitCollection.displayScale, bleed: PluginConfigurationLayout.Metrics.margin)
-            let planner = planner.flatMap { $0.document == document && $0.traits == traits ? $0.planner : nil } ?? GenUIPlanner(document: document, traits: traits)
+            let planner = planner.flatMap { $0.document == document && $0.traits == traits ? $0.planner : nil } ?? GenUIPlanner(document: document, traits: traits, bare: true)
             self.planner = (document, traits, planner)
             let runs = GenUIRuns(host: .configuration(answering: manages && !isSubmitting && !cancelling), sends: false)
             block.show(planner, width: PluginConfigurationLayout.screenWidth(width), identity: "plugin-configuration/\(installationId)", files: nil, runs: runs)
