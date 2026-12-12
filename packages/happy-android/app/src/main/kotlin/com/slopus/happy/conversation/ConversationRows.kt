@@ -27,11 +27,18 @@ sealed interface Delivery {
  * One item of a tool's `media` presentation, addressed for
  * `…/tool-calls/:id/media/:index`; or, with [attachment], the file block
  * [index] of the person's message [toolCallId], read from
- * `…/attachments/:attachment`.
+ * `…/attachments/:attachment`. An [imageBlob] also uses the message ID,
+ * but its bytes belong to `…/messages/:messageId/images/:blob`.
  */
 @Immutable
-data class MediaRef(val toolCallId: String, val index: Int, val item: MediaItem, val attachment: String? = null) {
-    val key: String get() = "$toolCallId/$index"
+data class MediaRef(
+    val toolCallId: String,
+    val index: Int,
+    val item: MediaItem,
+    val attachment: String? = null,
+    val imageBlob: String? = null,
+) {
+    val key: String get() = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
 }
 
 /**
@@ -524,7 +531,13 @@ class ConversationRowBuilder(
                     .let { if (fromManager && sender != null) inboundText(it, sender) else it }.trim()
                 val text = plain(written, references)
                 val pictures = message.content.filterIsInstance<Block.Image>()
-                val files = message.content.mapIndexedNotNull { index, block -> (block as? Block.File)?.ref(id, index) }
+                val files = message.content.mapIndexedNotNull { index, block ->
+                    when (block) {
+                        is Block.File -> block.ref(id, index)
+                        is Block.ImageBlob -> block.ref(id, index)
+                        else -> null
+                    }
+                }
                 if (text.isEmpty() && pictures.isEmpty() && files.isEmpty()) return emptyList()
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
                 // What it names reads as an agent's does (desktop's `messagePlainTextSegments`): a link under its live name.
@@ -546,6 +559,7 @@ class ConversationRowBuilder(
                         rows += ConversationRow.Reasoning(key, it, streaming && index == message.content.lastIndex, growing?.invoke(key, it, false))
                     }
                     is Block.Image -> rows += ConversationRow.Picture(key, block)
+                    is Block.ImageBlob -> rows += ConversationRow.Media(key, listOf(block.ref(id, index)))
                     is Block.ToolCall -> rows += toolRows(key, block, references)
                     is Block.Compaction, is Block.Configuration, is Block.File, is Block.Unknown -> Unit
                 }

@@ -104,7 +104,8 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     /// The file's ID in the library: a tool call's media is never another's.
     /// One the person sent is kept there as it went (`deliverMessage`).
     func resourceID(_ media: Media) -> String {
-        media.attachment.map { Media.attachmentResource(agentId: agentId, id: $0) } ?? "tool/\(agentId)/\(media.toolCallId)/\(media.index)"
+        if let blob = media.imageBlob { return "image/\(agentId)/\(media.toolCallId)/\(blob)" }
+        return media.attachment.map { Media.attachmentResource(agentId: agentId, id: $0) } ?? "tool/\(agentId)/\(media.toolCallId)/\(media.index)"
     }
 
     /// Where its bytes come from: the computer's media or attachment
@@ -112,12 +113,10 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     func source(_ media: Media) -> MediaSource {
         let client = client
         let agentId = agentId
-        let (toolCallId, index, attachment) = (media.toolCallId, media.index, media.attachment)
         return MediaSource(length: media.item.size.map { Int($0) }) { range in
             do {
                 let bytes = range.lowerBound...(range.upperBound - 1)
-                let response = if let attachment { try await client.attachment(agentId, id: attachment, range: bytes) }
-                    else { try await client.media(agentId, toolCallId: toolCallId, index: index, range: bytes) }
+                let response = try await client.media(agentId, item: media, range: bytes)
                 return try MediaPiece.http(status: response.status, headers: response.headers, body: response.body)
             } catch AgentClientError.status(let status, _, _) where (400..<500).contains(status) && status != 408 && status != 429 {
                 throw MediaError.status(status)
@@ -132,7 +131,8 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     /// What reads itself as it shows up, at low priority, a few at a time.
     private func startAutomatic() {
         guard let library else { return }
-        for media in tools.values where !automatic.contains(media.key) {
+        // Registering history must not fetch message images. Visible tiles call picture(_:pixels:).
+        for media in tools.values where media.imageBlob == nil && !automatic.contains(media.key) {
             automatic.insert(media.key)
             guard rules.allows(Self.kind(media), size: media.item.size.map { Int($0) }) else { continue }
             let (id, source) = (resourceID(media), source(media))
@@ -200,9 +200,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         let id = resourceID(media)
         let source = source(media)
         guard let library else {
-            let read = if let attachment = media.attachment { try? await client.attachment(agentId, id: attachment) }
-                else { try? await client.media(agentId, toolCallId: media.toolCallId, index: media.index) }
-            guard let response = read else { return nil }
+            guard let response = try? await client.media(agentId, item: media) else { return nil }
             return await Task.detached(priority: .userInitiated) { Images.decode(response.body, maxPixels: pixels) }.value
         }
         let allowed = requested.contains(media.key) || rules.allows(.photos, size: media.item.size.map { Int($0) })

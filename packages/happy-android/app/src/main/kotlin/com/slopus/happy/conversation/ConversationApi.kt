@@ -395,9 +395,12 @@ open class ConversationApi(
         fun mediaPath(agentId: String, toolCallId: String, index: Int): String =
             "/v0/agents/${escape(agentId)}/tool-calls/${escape(toolCallId)}/media/$index"
 
-        /** Where [ref]'s bytes are: its attachment's, else its tool call's media item; both answer a `Range`. */
-        fun mediaPath(agentId: String, ref: MediaRef): String =
-            ref.attachment?.let { AttachmentUploads.path(agentId, it) } ?: mediaPath(agentId, ref.toolCallId, ref.index)
+        /** A message image is read whole. Attachments and tool media also support ranges. */
+        fun mediaPath(agentId: String, ref: MediaRef): String = when {
+            ref.imageBlob != null -> "/v0/agents/${escape(agentId)}/messages/${escape(ref.toolCallId)}/images/${escape(ref.imageBlob)}"
+            ref.attachment != null -> AttachmentUploads.path(agentId, ref.attachment)
+            else -> mediaPath(agentId, ref.toolCallId, ref.index)
+        }
 
         /** A CUID2-shaped id the daemon accepts from a client (`^[a-z][a-z0-9]+$`, 24 long). */
         fun clientId(): String = buildString {

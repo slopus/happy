@@ -628,6 +628,15 @@ public final class AgentClient: Sendable {
         _ = try await send("POST", "/v0/agents/\(Self.escape(agentId))/read", json: .object([:]))
     }
 
+    /// Message images are returned whole. Attachments and tool media also support ranges.
+    public func media(_ agentId: String, item: Media, range: ClosedRange<Int>? = nil) async throws -> HTTP1Response {
+        if let blob = item.imageBlob {
+            return try await send("GET", "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(item.toolCallId))/images/\(Self.escape(blob))", category: .file)
+        }
+        if let id = item.attachment { return try await attachment(agentId, id: id, range: range) }
+        return try await media(agentId, toolCallId: item.toolCallId, index: item.index, range: range)
+    }
+
     /// A media item's bytes, whole or one range of them.
     public func media(_ agentId: String, toolCallId: String, index: Int, range: ClosedRange<Int>? = nil) async throws -> HTTP1Response {
         let headers = range.map { ["Range": "bytes=\($0.lowerBound)-\($0.upperBound)"] } ?? [:]

@@ -144,6 +144,34 @@ struct MessageSchemaTests {
 
     /// A history page with the bad card between two good messages: the
     /// page decodes whole, the card is a placeholder in its place.
+    @Test func messageImagesKeepReferencesUntilTheViewerReadsThem() async throws {
+        let digest = String(repeating: "ab01", count: 16)
+        func image(_ blob: String) -> JSONValue {
+            .object(["type": .string("image"), "mimeType": .string("image/png"), "blob": .string(blob)])
+        }
+        let value: JSONValue = .object(["id": .string("m/1"), "role": .string("agent"), "createdAt": .number(1),
+                                        "metadata": .object([:]), "content": .array([image(digest)])])
+        let message = try Self.decode(value)
+        #expect(message.content == [.imageBlob(mimeType: "image/png", blob: digest)])
+        #expect(Conversation.decodeMessage(value)?.content == message.content)
+        let kept = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(message.content))
+        #expect(kept == value["content"])
+        for bad in [digest.uppercased(), String(digest.dropLast()), "../" + digest] {
+            let block = try JSONDecoder().decode(AgentWire.Block.self, from: JSONEncoder().encode(image(bad)))
+            #expect(block == .unknown("image"))
+        }
+
+        let server = SchemaServer(history: [value])
+        let client = AgentClient(transport: server, token: "paired-device-token")
+        let page = Shared.of(messages: [message])
+        guard case .tool(let media) = page.media.first else { Issue.record("Missing image"); return }
+        #expect(media.isVisual && media.isMessageMedia)
+        #expect(await server.imagePaths.isEmpty)
+        let response = try await client.media("a b", item: media, range: 0...10)
+        #expect(response.body == Data([137, 80, 78, 71]))
+        #expect(await server.imagePaths == ["/v0/agents/a%20b/messages/m%2F1/images/\(digest)"])
+    }
+
     @Test func aPageKeepsTheMessagesAroundABadOne() throws {
         let valid = Self.fixtures.valid
         let page: JSONValue = .object(["hasMore": .bool(false), "cursor": .string("c"), "runs": .array([.object([
@@ -343,10 +371,17 @@ private actor SchemaLatest {
 /// One agent whose one run holds `history`, still running.
 private actor SchemaServer: AgentTransport {
     let history: [JSONValue]
+    var imagePaths: [String] = []
 
     init(history: [JSONValue]) { self.history = history }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
+        if path.contains("/images/") {
+            #expect(method == "GET" && credential == "paired-device-token")
+            #expect(headers["Range"] == nil)
+            imagePaths.append(path)
+            return .init(status: 200, body: Data([137, 80, 78, 71]))
+        }
         let value: JSONValue
         if path.contains("/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array([.object([

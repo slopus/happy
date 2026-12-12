@@ -227,6 +227,7 @@ object MessageCheck {
             "image" -> {
                 o.required("mimeType", path, ::string)
                 o.optional("data", path, ::string)
+                o.optional("blob", path, ::string)
             }
             "file" -> fileBlock(o, path)
             "tool_call_request" -> {

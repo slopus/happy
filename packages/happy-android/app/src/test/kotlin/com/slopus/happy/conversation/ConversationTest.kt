@@ -1644,6 +1644,35 @@ class ConversationTest {
         assertEquals(1, agent.requests.count { it.second.endsWith("/send") })
     }
 
+    @Test fun `message images keep only a digest and fetch bytes through the message route`() = runTest {
+        val digest = "ab01".repeat(16)
+        fun image(blob: String) = """{"type":"image","mimeType":"image/png","blob":"$blob"}"""
+        val value = Json.parseToJsonElement("""{"id":"m/1","role":"user","status":"pending","createdAt":1,"content":[${image(digest)}],"metadata":{},"delivery":"queue","mode":${FakeAgent.MODE},"runId":null}""")
+        val message = Message.decode(value, "fallback")
+        assertEquals(listOf(Block.ImageBlob("image/png", digest)), message.content)
+        val kept = KeptConversation.messageJson(message)
+        assertEquals(value.jsonObject["content"], kept["content"])
+        assertEquals(message, Message.parse(kept))
+        val row = ConversationRowBuilder.build(message, "a1", null, false).single() as ConversationRow.User
+        val ref = row.files.single()
+        assertEquals(Delivery.Pending, row.delivery)
+        assertEquals(ref, ConversationViewing.entries(listOf(row), "Picture", "Video").single().presented)
+        val reply = ConversationRowBuilder.build(message.copy(role = "agent"), "a1", null, false).single() as ConversationRow.Media
+        assertEquals(ref, reply.items.single())
+        val bytes = byteArrayOf(-119, 80, 78, 71)
+        val api = ConversationApi { method, path, body, category ->
+            assertEquals("GET", method)
+            assertEquals("/v0/agents/a%20b/messages/m%2F1/images/$digest", path)
+            assertNull(body)
+            assertEquals(com.slopus.happy.connection.RequestCategory.File, category)
+            TransportResponse(200, body = bytes)
+        }
+        assertTrue(bytes.contentEquals(api.media("a b", ref)))
+        for (bad in listOf(digest.uppercase(), digest.dropLast(1), "../$digest")) {
+            assertEquals(Block.Unknown("image"), Block.parse(Json.parseToJsonElement(image(bad))))
+        }
+    }
+
     @Test fun `a sent message's attachments read as media under its words`() {
         val message = Message.parse(Json.parseToJsonElement("""{"id":"m1","role":"user","status":"completed","createdAt":1,"content":[{"type":"text","text":"Look"},{"type":"file","attachment":"abc","name":"notes.pdf","mimeType":"application/pdf","size":2},{"type":"file","attachment":"def","name":"IMG.jpg","mimeType":"image/jpeg","size":2000000,"kind":"image","width":4032,"height":3024,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"},{"type":"file","attachment":"fed","name":"a.bin","mimeType":"application/octet-stream","size":1,"kind":"hologram"}],"metadata":{},"delivery":"queue","mode":${FakeAgent.MODE},"runId":null}"""))!!
         assertEquals(Block.File("abc", "notes.pdf", "application/pdf", 2), message.content[1])

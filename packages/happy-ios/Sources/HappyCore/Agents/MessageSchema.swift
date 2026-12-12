@@ -150,6 +150,7 @@ public enum MessageSchema {
         case "image":
             _ = try block.string("mimeType")
             _ = try block.optionalString("data")
+            _ = try block.optionalString("blob")
         case "file":
             _ = try block.string("attachment")
             _ = try block.string("name")

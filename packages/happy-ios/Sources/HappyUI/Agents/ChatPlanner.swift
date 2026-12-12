@@ -307,7 +307,7 @@ actor ChatPlanner {
                 switch piece {
                 case .picture(let id, _, let data): return [(id, Self.pictureSize(data), false, nil, nil)]
                 case .sentFile(let file) where file.isVisual: return [(file.id, Self.fileSize(file), file.isVideo, file.thumbhash, nil)]
-                case .gallery(let media, _): return media.filter { $0.attachment != nil }.map { ($0.key, Self.layoutItem($0).image, $0.isVideo, nil, $0) }
+                case .gallery(let media, _): return media.filter(\.isMessageMedia).map { ($0.key, Self.layoutItem($0).image, $0.isVideo, nil, $0) }
                 default: return []
                 }
             }

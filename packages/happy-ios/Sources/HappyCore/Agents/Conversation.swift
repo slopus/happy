@@ -232,11 +232,19 @@ public struct Media: Equatable, Sendable {
     public var item: AgentWire.MediaItem
     /// The attachment's ID; nil for a tool's media.
     public var attachment: String?
+    /// For an image block, `toolCallId` holds the owning message ID.
+    public private(set) var imageBlob: String?
+    public var isMessageMedia: Bool { attachment != nil || imageBlob != nil }
 
     public init(toolCallId: String, index: Int, item: AgentWire.MediaItem) {
         self.toolCallId = toolCallId
         self.index = index
         self.item = item
+    }
+
+    public init(messageId: String, index: Int, mimeType: String, blob: String) {
+        self.init(toolCallId: messageId, index: index, item: .init(kind: "image", name: "", mimeType: mimeType))
+        imageBlob = blob
     }
 
     public init(file: AgentWire.FileBlock) {
@@ -254,7 +262,10 @@ public struct Media: Equatable, Sendable {
     public var isVisual: Bool { item.kind == "image" || item.kind == "video" }
 
     /// What a screen knows it by.
-    public var key: String { attachment.map { "attachment/\($0)" } ?? "tool/\(toolCallId)/\(index)" }
+    public var key: String {
+        if let imageBlob { return "image/\(toolCallId)/\(index)/\(imageBlob)" }
+        return attachment.map { "attachment/\($0)" } ?? "tool/\(toolCallId)/\(index)"
+    }
 
     /// The shape a thumbhash's header carries, width over height
     /// (`thumbHashToApproximateAspectRatio`); nil when there is none.
@@ -2669,6 +2680,14 @@ public actor Conversation {
             block.row = (ChatItem(id: block.callId, role: role, pieces: showing, delivery: .sent, turn: turn, madeAt: message.createdAt).stamped(), showing)
             return block.row?.item
         }
+        // A message's pictures and videos are one gallery, its other files cards.
+        func appendMedia(_ one: Media) {
+            if one.isVisual, case .gallery(let media, let columns) = pieces.last, media.allSatisfy(\.isMessageMedia) {
+                pieces[pieces.count - 1] = .gallery(media + [one], columns: columns)
+            } else {
+                pieces.append(one.isVisual ? .gallery([one], columns: 0) : .file(one))
+            }
+        }
         for (index, block) in message.content.enumerated() {
             let revision = transcript.revision(ofBlock: index, in: message.id)
             let kept = old?.blocks[index].flatMap { $0.revision == revision && $0.context == itemContext && $0.agentRole == agentRole ? $0 : nil }
@@ -2698,15 +2717,12 @@ public actor Conversation {
                 let key = "\(message.id):\(index)"
                 if pictures[key] == nil { pictures[key] = Data(base64Encoded: data) }
                 if let bytes = pictures[key] { pieces.append(.picture(id: key, mimeType: mimeType, data: bytes)) }
+            case .imageBlob(let mimeType, let blob):
+                segmentBlocks.append(revision)
+                appendMedia(Media(messageId: message.id, index: index, mimeType: mimeType, blob: blob))
             case .file(let file):
                 segmentBlocks.append(revision)
-                let one = Media(file: file)
-                // A message's pictures and videos are one gallery, its other files cards.
-                if one.isVisual, case .gallery(let media, let columns) = pieces.last, media.allSatisfy({ $0.attachment != nil }) {
-                    pieces[pieces.count - 1] = .gallery(media + [one], columns: columns)
-                } else {
-                    pieces.append(one.isVisual ? .gallery([one], columns: 0) : .file(one))
-                }
+                appendMedia(Media(file: file))
             case .toolCall(let id, let name, let status, let presentation, let arguments, let output, let result, let review):
                 var call = kept ?? MadeBlock(revision: revision, streaming: false, context: itemContext, agentRole: agentRole, callId: id, pieces: [])
                 if kept == nil {

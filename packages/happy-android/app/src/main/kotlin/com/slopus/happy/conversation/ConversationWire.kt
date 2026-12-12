@@ -289,8 +289,16 @@ object ToolData {
 sealed interface Block {
     data class Text(val text: String) : Block
     data class Reasoning(val text: String) : Block
-    /** `data` is base64; history may leave a large picture's bytes out, and then it is [Unknown]. */
+    /** Inline base64 from older servers and outgoing sends. */
     data class Image(val mimeType: String, val data: String) : Block
+    /** A response image whose bytes are read only when displayed. */
+    data class ImageBlob(val mimeType: String, val blob: String) : Block {
+        fun ref(messageId: String, index: Int) = MediaRef(messageId, index, MediaItem("image", "", mimeType), imageBlob = blob)
+
+        companion object {
+            val digest = Regex("[0-9a-f]{64}")
+        }
+    }
     /**
      * [arguments] and [result] are the raw data, which history leaves out
      * where a presentation stands for it (`omitToolData`); a string in them
@@ -411,7 +419,13 @@ sealed interface Block {
                 "image" -> {
                     val mimeType = o["mimeType"].str
                     val data = o["data"].str
-                    if (mimeType != null && data != null) Image(mimeType, data) else Unknown(type)
+                    val blob = o["blob"].str
+                    when {
+                        mimeType == null -> Unknown(type)
+                        data != null -> Image(mimeType, data)
+                        blob != null && ImageBlob.digest.matches(blob) -> ImageBlob(mimeType, blob)
+                        else -> Unknown(type)
+                    }
                 }
                 "tool_call" -> {
                     val name = o["name"].str.orEmpty()

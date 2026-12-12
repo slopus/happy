@@ -705,7 +705,7 @@ internal fun rememberKeptMedia(graph: AppGraph, session: AgentSession, agentId: 
                     session.client.send(
                         "GET",
                         ConversationApi.mediaPath(agentId, ref),
-                        headers = mapOf("Range" to MediaPiece.header(span)),
+                        headers = if (ref.imageBlob != null) emptyMap() else mapOf("Range" to MediaPiece.header(span)),
                         category = RequestCategory.File,
                     )
                 },

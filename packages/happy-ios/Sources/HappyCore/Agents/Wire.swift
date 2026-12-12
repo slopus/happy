@@ -589,6 +589,7 @@ extension AgentWire {
         case text(String)
         case reasoning(String)
         case image(mimeType: String, data: String)
+        case imageBlob(mimeType: String, blob: String)
         /// A file a person attached, by its attachment; never its bytes.
         case file(FileBlock)
         /// A tool call: its row, and what it showed the person. A question
@@ -604,7 +605,7 @@ extension AgentWire {
         case configuration(Configuration)
         case unknown(String)
 
-        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, id, name, status, presentation, arguments, result, elevated, review }
+        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review }
         enum ResultKeys: String, CodingKey { case output }
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -613,9 +614,11 @@ extension AgentWire {
             case "text": self = .text(try container.decode(String.self, forKey: .text))
             case "reasoning": self = .reasoning(try container.decodeIfPresent(String.self, forKey: .text) ?? "")
             case "image":
-                // History may leave a large picture's bytes out; it is then not shown.
-                if let mimeType = try? container.decode(String.self, forKey: .mimeType), let data = try? container.decode(String.self, forKey: .data) {
+                guard let mimeType = try? container.decode(String.self, forKey: .mimeType) else { self = .unknown(type); return }
+                if let data = try? container.decode(String.self, forKey: .data) {
                     self = .image(mimeType: mimeType, data: data)
+                } else if let blob = try? container.decode(String.self, forKey: .blob), blob.wholeMatch(of: /[0-9a-f]{64}/) != nil {
+                    self = .imageBlob(mimeType: mimeType, blob: blob)
                 } else { self = .unknown(type) }
             case "file": self = (try? FileBlock(from: decoder)).map(Block.file) ?? .unknown(type)
             case "tool_call":
@@ -656,6 +659,8 @@ extension AgentWire {
             case .reasoning(let text): try container.encode("reasoning", forKey: .type); try container.encode(text, forKey: .text)
             case .image(let mimeType, let data):
                 try container.encode("image", forKey: .type); try container.encode(mimeType, forKey: .mimeType); try container.encode(data, forKey: .data)
+            case .imageBlob(let mimeType, let blob):
+                try container.encode("image", forKey: .type); try container.encode(mimeType, forKey: .mimeType); try container.encode(blob, forKey: .blob)
             case .file(let file):
                 try container.encode("file", forKey: .type)
                 try file.encode(to: encoder)

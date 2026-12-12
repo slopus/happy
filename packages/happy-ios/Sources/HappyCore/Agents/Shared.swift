@@ -116,7 +116,7 @@ public struct Shared: Equatable, Sendable {
             var media: [Media] = []
             var texts: [String] = []
             var pictures = 0
-            for block in message.content {
+            for (index, block) in message.content.enumerated() {
                 switch block {
                 case .text(let text):
                     texts.append(text)
@@ -126,6 +126,8 @@ public struct Shared: Equatable, Sendable {
                 case .toolCall(let id, _, _, let presentation, _, _, _, _):
                     guard let presentation, presentation.type == "media" else { continue }
                     media += (presentation.items ?? []).enumerated().map { .tool(HappyCore.Media(toolCallId: id, index: $0.offset, item: $0.element)) }
+                case .imageBlob(let mimeType, let blob):
+                    media.append(.tool(HappyCore.Media(messageId: message.id, index: index, mimeType: mimeType, blob: blob)))
                 case .file(let file):
                     media.append(.tool(HappyCore.Media(file: file)))
                 case .reasoning, .compaction, .configuration, .unknown:
