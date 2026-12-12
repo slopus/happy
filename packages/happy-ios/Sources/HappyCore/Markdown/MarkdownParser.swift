@@ -70,6 +70,9 @@ public enum MarkdownBlock: Equatable, Hashable, Sendable {
     /// The Happy links titled `button` in the block before, lifted out of
     /// it, in order: one button each.
     case buttons([MarkdownSpan])
+    /// `>` lines (chat only): the blocks they hold, and `text`, what they
+    /// say with one level of markers taken off, which their copy button copies.
+    case quote([MarkdownBlock], text: String)
 }
 
 public enum LegacyMarkdown {
@@ -97,7 +100,9 @@ public enum LegacyMarkdown {
 
     // MARK: Blocks (parseMarkdownBlock.ts)
 
-    static func parseBlocks(_ markdown: String, frontmatter: Bool = false, chatFences: Bool = false) -> [MarkdownBlock] {
+    /// `joiningSoftBreaks`: the cluster's pass, run again inside a quote,
+    /// whose lines it can't see through their markers.
+    static func parseBlocks(_ markdown: String, frontmatter: Bool = false, chatFences: Bool = false, joiningSoftBreaks: Bool = false) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         let lines = markdown.jsSplit("\n")
         var index = 0
@@ -138,6 +143,22 @@ public enum LegacyMarkdown {
                 } else {
                     blocks.append(.codeBlock(language: language.isEmpty ? nil : language, content: body))
                 }
+                continue
+            }
+
+            // A quote runs while its lines have the marker; a blank line or
+            // one without ends it. What is inside is read as its own text.
+            if chatFences, trimmed.hasPrefix(">") {
+                var quoted = [unquote(trimmed)]
+                while index < lines.count {
+                    let next = trim(lines[index])
+                    guard next.hasPrefix(">") else { break }
+                    quoted.append(unquote(next))
+                    index += 1
+                }
+                let text = trim(quoted.joined(separator: "\n"))
+                let inner = joiningSoftBreaks ? Markdown.joiningSoftBreaks(text, chatFences: true) : text
+                blocks.append(.quote(parseBlocks(inner, chatFences: true, joiningSoftBreaks: joiningSoftBreaks), text: text))
                 continue
             }
 
@@ -223,6 +244,12 @@ public enum LegacyMarkdown {
             }
         }
         return blocks
+    }
+
+    /// A quote's line without its marker and the one space after it.
+    static func unquote(_ trimmed: String) -> String {
+        let rest = trimmed.dropFirst()
+        return String(rest.hasPrefix(" ") ? rest.dropFirst() : rest)
     }
 
     /// Splits a pipe-delimited row, dropping only the empty cells the outer

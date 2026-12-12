@@ -83,7 +83,7 @@ final class GenUIMessageEmbedTests: XCTestCase {
             var key = ChatPlanner.Key(width: width, maxContentWidth: 10_000, environment: nil)
             key.agentId = "origin"
             let item = ChatItem(id: "message", role: .agent, pieces: [.genUI(toolCallId: "call", document: document)], delivery: .sent)
-            let plan = ChatPlanner.plan(item, key: key, copied: false, syntax: CodeSyntaxService())
+            let plan = ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
             let embeds = plan.items.compactMap { item -> (GenUIMessageEmbed, CGRect)? in
                 if case .embed(.genUIMessage(let embed), let frame) = item { return (embed, frame) }
                 return nil

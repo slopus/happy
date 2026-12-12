@@ -366,10 +366,10 @@ extension ChatPlanner {
     /// A call that showed the person something (desktop's media and
     /// artifact rows, `ToolResultLayout`): its line, and under it the
     /// pictures, recordings, files or card it showed.
-    static func toolResult(_ tool: ChatItem.Tool, item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown]) -> ChatRowPlan {
+    static func toolResult(_ tool: ChatItem.Tool, item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], copied: String? = nil) -> ChatRowPlan {
         let line = ToolLine(tool, environment: key.environment)
         var row = line.layout(key)
-        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals) { parts in
+        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, copied: copied) { parts in
             let result = ToolResultLayout(width: key.width, maxContentWidth: key.maxContentWidth, line: row, parts: parts)
             row = result.line
             return result.body

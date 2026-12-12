@@ -65,7 +65,8 @@ actor ChatPlanner {
         var key: Key
         /// `key`'s number in `plans`; 0 for one it hasn't numbered.
         var keyNumber: Int
-        var copied: Bool
+        /// Which of its copy buttons was copied a moment ago, if any.
+        var copied: String?
         var opened: Bool
         var proposals: [ProposalShown?]
         var plan: ChatRowPlan
@@ -158,7 +159,8 @@ actor ChatPlanner {
         }
         if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me) }
         for item in items {
-            let isCopied = copied == item.id
+            // The message's copy button, or one of its blocks'.
+            let isCopied = copied.flatMap { ChatBlockCopies.belongs($0, to: item.id) ? $0 : nil }
             let isOpened = opened.contains(item.id)
             let shown = item.proposalIds.map { proposals[$0] }
             var reads = others
@@ -219,7 +221,9 @@ actor ChatPlanner {
         return planned.plans
     }
 
-    static func plan(_ item: ChatItem, key: Key, copied: Bool, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:]) -> ChatRowPlan {
+    /// `copied`: the id of the row's copy button copied a moment ago, the
+    /// message's own or one of its blocks' (`ChatBlockCopies`).
+    static func plan(_ item: ChatItem, key: Key, copied: String?, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:]) -> ChatRowPlan {
         let (width, environment) = (key.width, key.environment)
         if case .collaborator(let agentId, let explanation) = item.role {
             return collaborator(item, agentId: agentId, explanation: explanation, key: key, opened: opened, syntax: syntax)
@@ -237,10 +241,10 @@ actor ChatPlanner {
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
             if tool.presentation?.type == "gen_ui" || item.pieces.allSatisfy({ if case .artifact = $0 { true } else { false } }) {
-                return Self.body(item, key: key, syntax: syntax, proposals: proposals) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
+                return Self.body(item, key: key, syntax: syntax, proposals: proposals, copied: copied) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
-            return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals)
-        case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied)
+            return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals, copied: copied)
+        case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied == item.id)
         case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
         case .question(let ask): return Self.question(ask, id: item.id, key: key)
         case .section(let section): return Self.section(section, id: item.id, key: key)
@@ -254,7 +258,7 @@ actor ChatPlanner {
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, view: key.references.view)
         switch item.role {
         case .agent:
-            return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true) {
+            return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true, copied: copied) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
         case .user:
@@ -515,9 +519,11 @@ actor ChatPlanner {
 
     /// An agent message's pieces in the parts `layout` places: desktop's
     /// agent text (Figtree 16/24 markdown, soft breaks as spaces, blocks 8
-    /// apart, no copy button: a long press selects instead) and the
-    /// pictures, recordings, files and artifacts where they were presented.
-    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], revealable: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
+    /// apart, no copy button of its own: a long press selects instead, but
+    /// each code block and quote has one, `copied` the one copied a moment
+    /// ago) and the pictures, recordings, files and artifacts where they
+    /// were presented.
+    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], revealable: Bool = false, copied: String? = nil, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, view: key.references.view)
         var parts: [MessageLayout.Part] = []
@@ -534,13 +540,14 @@ actor ChatPlanner {
         }
         var drafts: [Draft] = []
         var spoken: [String] = text.isEmpty ? [] : [text]
-        for piece in item.pieces {
+        for (index, piece) in item.pieces.enumerated() {
             switch piece {
             case .text(let text):
                 let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, view: key.references.view)
                 let markdown = MarkdownPiece(
                     resolved, color: Palette.text, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
-                    body: ChatTextStyles.text, header: ChatTextStyles.header, links: key.references, server: key.server, copied: text, chatMath: .cluster
+                    body: ChatTextStyles.text, header: ChatTextStyles.header, links: key.references, server: key.server, copied: text, chatMath: .cluster,
+                    copies: ChatBlockCopies(id: "\(item.id)#\(index)", copied: copied)
                 )
                 drafts.append(.markdown(markdown))
                 parts.append(.markdown(markdown.blocks))

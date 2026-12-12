@@ -24,7 +24,7 @@ final class LudicrousMessageTests: XCTestCase {
         return await Task.detached {
             let clock = ContinuousClock()
             var plan: ChatRowPlan?
-            let took = clock.measure { plan = ChatPlanner.plan(item, key: key, copied: false, opened: opened, syntax: CodeSyntaxService()) }
+            let took = clock.measure { plan = ChatPlanner.plan(item, key: key, copied: nil, opened: opened, syntax: CodeSyntaxService()) }
             return (plan!, took)
         }.value
     }

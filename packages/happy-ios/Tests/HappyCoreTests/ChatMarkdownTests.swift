@@ -53,6 +53,28 @@ final class ChatMarkdownTests: XCTestCase {
         XCTAssertTrue(LegacyMarkdown.parse(#"$x$ and \(y\)"#).flatMap(spans).allSatisfy { $0.math == nil })
     }
 
+    func testAQuoteHoldsItsBlocksAndCopiesWithoutItsMarkers() {
+        let source = "Here is a draft:\n\n> Hi Logan,\n>\n> Thanks for the call. Here is\n> the **summary**.\n>> Earlier: hello\n\nSend it?"
+        let blocks = ChatMarkdown.parse(source, joiningSoftBreaks: true)
+        XCTAssertEqual(blocks.count, 3)
+        XCTAssertEqual(text(blocks[0]), "Here is a draft:")
+        guard case .quote(let inner, let copied) = blocks[1] else { return XCTFail("Expected a quote") }
+        XCTAssertEqual(copied, "Hi Logan,\n\nThanks for the call. Here is\nthe **summary**.\n> Earlier: hello")
+        // Soft breaks inside join as they do outside it; a nested quote is its own.
+        XCTAssertEqual(inner.prefix(2).map(text), ["Hi Logan,", "Thanks for the call. Here is the summary."])
+        guard case .quote(let nested, let nestedText) = inner.last else { return XCTFail("Expected a nested quote") }
+        XCTAssertEqual(nestedText, "Earlier: hello")
+        XCTAssertEqual(nested.map(text), ["Earlier: hello"])
+        XCTAssertEqual(text(blocks[2]), "Send it?")
+    }
+
+    func testAQuoteInsideCodeOrInTheRelayParserIsNotOne() {
+        XCTAssertEqual(ChatMarkdown.parse("```\n> not a quote\n```"), [.codeBlock(language: nil, content: "> not a quote")])
+        XCTAssertEqual(LegacyMarkdown.parse("> as written").map(text), ["> as written"])
+        guard case .quote(_, let copied) = ChatMarkdown.parse(#"> costs $x^2$ \(y\)"#).first else { return XCTFail("Expected a quote") }
+        XCTAssertEqual(copied, #"costs $x^2$ \(y\)"#, "math comes back as written")
+    }
+
     private func text(_ block: MarkdownBlock) -> String { LegacyMarkdown.plainText(spans(block)) }
 
     private func spans(_ block: MarkdownBlock) -> [MarkdownSpan] {

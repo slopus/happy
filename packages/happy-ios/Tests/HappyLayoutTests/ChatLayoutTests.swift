@@ -181,6 +181,43 @@ final class MarkdownLayoutTests: XCTestCase {
         assertFrame(code.text, rect(16, 16, 4096, 20))
     }
 
+    func testACodeBlockThatCopiesHasItsButton6InFromItsCorner() {
+        let layout = MarkdownLayout(width: 300, blocks: [.code(language: nil, code: CGSize(width: 50, height: 20), copies: true)])
+        guard case .code(let code) = layout.blocks[0] else { return XCTFail() }
+        assertFrame(code.frame, rect(0, 8, 300, 52))
+        assertFrame(code.copy, rect(270, 6, 24, 24))
+        assertFrame(code.glyph, rect(274, 10, 16, 16))
+        let plain = MarkdownLayout(width: 300, blocks: [.code(language: nil, code: CGSize(width: 50, height: 20))])
+        guard case .code(let quiet) = plain.blocks[0] else { return XCTFail() }
+        XCTAssertNil(quiet.copy)
+    }
+
+    func testAQuoteSitsBesideItsBarWithItsCopyButtonAtTheTopRight() {
+        let layout = MarkdownLayout(width: 300, blocks: [
+            .text(text("Draft:", lineHeight: 24)),
+            .quote([.text(text("Hi Logan,", lineHeight: 24)), .text(text(String(repeating: "x", count: 40), lineHeight: 24))], copies: true),
+        ], gap: 8)
+        guard case .quote(let quote) = layout.blocks[1] else { return XCTFail() }
+        // 300 less the 16 lead and the button's 24 and 8: 252, 31 characters a line.
+        assertFrame(quote.frame, rect(0, 32, 300, 80))
+        assertFrame(quote.bar, rect(0, 0, 3, 80))
+        XCTAssertEqual(quote.origin, CGPoint(x: 16, y: 0))
+        assertFrame(quote.content.blocks[0].frame, rect(0, 0, 252, 24))
+        assertFrame(quote.content.blocks[1].frame, rect(0, 32, 252, 48))
+        assertFrame(quote.copy, rect(276, 0, 24, 24))
+        assertFrame(quote.glyph, rect(280, 4, 16, 16))
+        assertSize(layout.size, CGSize(width: 300, height: 112))
+    }
+
+    func testANestedQuoteHasOnlyItsBar() {
+        let layout = MarkdownLayout(width: 300, blocks: [.quote([.quote([.text(text("a", lineHeight: 24))], copies: false)], copies: true)], gap: 8)
+        guard case .quote(let outer) = layout.blocks[0], case .quote(let inner) = outer.content.blocks[0] else { return XCTFail() }
+        assertFrame(inner.frame, rect(0, 0, 252, 24))
+        assertFrame(inner.content.blocks[0].frame, rect(0, 0, 236, 24))
+        XCTAssertNil(inner.copy)
+        XCTAssertEqual(MarkdownLayout.naturalWidth(of: [.quote([.text(text("abc", lineHeight: 24))], copies: true)], available: 300), 72)
+    }
+
     func testTableGrid() {
         let layout = MarkdownLayout(width: 300, blocks: [.table(.init(
             columnWidths: [80, 120],

@@ -488,7 +488,7 @@ final class HostedSendFlightTests: XCTestCase {
         let earlier = ChatItem(id: "a1", role: .agent, pieces: [.text("The cache test fails because the file changed under it.")], delivery: .sent)
         func plans(_ delivery: ChatItem.Delivery, words: String) -> [ChatRowPlan] {
             let item = ChatItem(id: "u1", role: .user, pieces: [.text(words)], delivery: delivery, time: 1_761_993_000_000)
-            return [earlier, item].map { ChatPlanner.plan($0, key: key, copied: false, syntax: CodeSyntaxService()) }
+            return [earlier, item].map { ChatPlanner.plan($0, key: key, copied: nil, syntax: CodeSyntaxService()) }
         }
         for (label, words) in [("inline", "Run the tests"), ("own-line", "Run the tests again with the cache cleared, then tell me what changed in the timings")] {
             var walked: [Walked] = []

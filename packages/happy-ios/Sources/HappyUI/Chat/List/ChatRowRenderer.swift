@@ -415,15 +415,22 @@ struct MarkdownPiece {
     /// A busy link's band is mixed toward `ground`, what the text sits on.
     /// `copied`: what Select Text shows and copies, the message exactly as
     /// written where `markdown` is what it reads as.
+    /// `copies`: its code blocks and outermost quotes have copy buttons.
     init(
         _ markdown: String, color: ColorToken, selectable: Bool = true, diagrams: ChatMermaidHeights, syntax: CodeSyntaxService, in environment: TextEnvironment?,
         body: ChatTextStyle = ChatTextStyles.markdownText, header: (Int) -> ChatTextStyle = ChatTextStyles.markdownHeader,
         document: MarkdownDocument? = nil, links: References? = nil, server: String? = nil, ground: ColorToken = Palette.surface, copied: String? = nil,
-        chatMath: ChatMathParsing? = nil
+        chatMath: ChatMathParsing? = nil, copies: ChatBlockCopies? = nil
     ) {
-        var blocks: [MarkdownLayout.Block] = []
-        var drawers: [Drawer] = []
         let copied = copied ?? markdown
+        var copyIndex = 0
+
+        /// The next copy button's id, for a block at `depth`.
+        func copy(depth: Int) -> ChatBlockCopies.Button? {
+            guard depth == 0, let copies else { return nil }
+            defer { copyIndex += 1 }
+            return copies.button(copyIndex)
+        }
 
         func opens(_ url: String) -> Bool {
             links.map { ChatLinks.opens(url, references: $0, server: server) } ?? false
@@ -450,193 +457,227 @@ struct MarkdownPiece {
         var paragraph: MeasuredText?
         let parsed = chatMath.map { ChatMarkdown.parse(markdown, joiningSoftBreaks: $0 == .cluster) }
             ?? LegacyMarkdown.parse(markdown, frontmatter: document != nil)
-        for block in parsed {
-            paragraph = nil
-            switch block {
-            case .text(let spans):
-                let display = spans.count == 1 && spans[0].math?.display == true && spans[0].styles.isEmpty && spans[0].url == nil
-                let measured = MeasuredText(string(spans, style: body, displayMath: display))
-                blocks.append(.text(measured.measurable))
-                drawers.append(text(measured))
-                paragraph = measured
 
-            case .header(let level, let spans):
-                let measured = MeasuredText(string(spans, style: header(level)))
-                blocks.append(.header(level: level, measured.measurable))
-                drawers.append(text(measured))
+        // `depth`: how many quotes the blocks are in.
+        func build(_ parsed: [MarkdownBlock], depth: Int) -> (blocks: [MarkdownLayout.Block], drawers: [Drawer]) {
+            var blocks: [MarkdownLayout.Block] = []
+            var drawers: [Drawer] = []
+            for block in parsed {
+                paragraph = nil
+                switch block {
+                case .text(let spans):
+                    let display = spans.count == 1 && spans[0].math?.display == true && spans[0].styles.isEmpty && spans[0].url == nil
+                    let measured = MeasuredText(string(spans, style: body, displayMath: display))
+                    blocks.append(.text(measured.measurable))
+                    drawers.append(text(measured))
+                    paragraph = measured
 
-            case .horizontalRule:
-                blocks.append(.rule)
-                drawers.append { placed, origin in
-                    Drawn(items: [.box(ChatBox(frame: placed.frame.offsetBy(dx: origin.x, dy: origin.y), fill: Palette.legacyDivider))], hits: [])
-                }
+                case .header(let level, let spans):
+                    let measured = MeasuredText(string(spans, style: header(level)))
+                    blocks.append(.header(level: level, measured.measurable))
+                    drawers.append(text(measured))
 
-            case .list(let items):
-                let rows = items.map { item in
-                    (MeasuredText(body.string(Self.bullet(depth: item.depth), color: color, in: environment)),
-                     MeasuredText(string(item.spans, style: body)), item.depth)
-                }
-                blocks.append(.list(rows.map { .init(depth: $0.2, marker: $0.0.measurable, text: $0.1.measurable) }))
-                drawers.append(Self.listDrawer(rows.map { ($0.0, $0.1, Self.copiedMarker("-", depth: $0.2)) }, ground: ground, hold: hold))
-
-            case .numberedList(let items):
-                let rows = items.map { item in
-                    (MeasuredText(body.string("\(item.number).", color: color, in: environment)),
-                     MeasuredText(string(item.spans, style: body)), item.depth, item.number)
-                }
-                blocks.append(.list(rows.map { .init(depth: $0.2, marker: $0.0.measurable, text: $0.1.measurable) }))
-                drawers.append(Self.listDrawer(rows.map { ($0.0, $0.1, Self.copiedMarker("\($0.3).", depth: $0.2)) }, ground: ground, hold: hold))
-
-            case .codeBlock(let language, let content):
-                Self.code(language: language, content: content, syntax: syntax, environment: environment, blocks: &blocks, drawers: &drawers, hold: hold)
-
-            case .mermaid(let content):
-                // MermaidRenderer: the diagram drawn by mermaid in a web page,
-                // as tall as the page last said, from 200 up to 600.
-                let diagram = ChatMermaid(row: diagrams.row, index: diagramIndex, content: content)
-                blocks.append(.mermaid(reported: diagrams.heights[diagramIndex]))
-                diagramIndex += 1
-                drawers.append { placed, origin in
-                    Drawn(items: [.mermaid(diagram, frame: placed.frame.offsetBy(dx: origin.x, dy: origin.y))], hits: [])
-                }
-
-            case .options(let options):
-                let labels = options.map { MeasuredText(ChatTextStyles.option.string($0, color: color, in: environment)) }
-                blocks.append(.options(labels.map(\.measurable)))
-                drawers.append { placed, origin in
-                    guard case .options(_, let buttons, let frames) = placed else { return Drawn(items: [], hits: []) }
-                    var items: [ChatDrawItem] = []
-                    var hits: [ChatHit] = []
-                    for (index, button) in buttons.enumerated() where index < labels.count {
-                        let frame = button.offsetBy(dx: origin.x, dy: origin.y)
-                        items.append(.box(ChatBox(frame: frame, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.optionRadius)))
-                        items.append(.text(labels[index].layout(for: frames[index]), frames[index].offsetBy(dx: origin.x, dy: origin.y)))
-                        hits.append(ChatHit(frame: frame, action: .option(options[index])))
-                    }
-                    return Drawn(items: items, hits: hits)
-                }
-
-            case .buttons(let spans):
-                // Stacked full-width RoundButtons; one whose link opens
-                // nothing here is its words, a paragraph of its own.
-                var shown: [(url: String, label: MeasuredText)] = []
-                func words() {
-                    guard !shown.isEmpty else { return }
-                    let links = shown
-                    shown = []
-                    blocks.append(.buttons(links.map(\.label.measurable)))
+                case .horizontalRule:
+                    blocks.append(.rule)
                     drawers.append { placed, origin in
-                        guard case .buttons(_, let buttons, let frames) = placed else { return Drawn(items: [], hits: []) }
+                        Drawn(items: [.box(ChatBox(frame: placed.frame.offsetBy(dx: origin.x, dy: origin.y), fill: Palette.legacyDivider))], hits: [])
+                    }
+
+                case .list(let items):
+                    let rows = items.map { item in
+                        (MeasuredText(body.string(Self.bullet(depth: item.depth), color: color, in: environment)),
+                         MeasuredText(string(item.spans, style: body)), item.depth)
+                    }
+                    blocks.append(.list(rows.map { .init(depth: $0.2, marker: $0.0.measurable, text: $0.1.measurable) }))
+                    drawers.append(Self.listDrawer(rows.map { ($0.0, $0.1, Self.copiedMarker("-", depth: $0.2)) }, ground: ground, hold: hold))
+
+                case .numberedList(let items):
+                    let rows = items.map { item in
+                        (MeasuredText(body.string("\(item.number).", color: color, in: environment)),
+                         MeasuredText(string(item.spans, style: body)), item.depth, item.number)
+                    }
+                    blocks.append(.list(rows.map { .init(depth: $0.2, marker: $0.0.measurable, text: $0.1.measurable) }))
+                    drawers.append(Self.listDrawer(rows.map { ($0.0, $0.1, Self.copiedMarker("\($0.3).", depth: $0.2)) }, ground: ground, hold: hold))
+
+                case .codeBlock(let language, let content):
+                    Self.code(language: language, content: content, syntax: syntax, environment: environment, copy: copy(depth: depth), blocks: &blocks, drawers: &drawers, hold: hold)
+
+                case .quote(let inner, let text):
+                    let button = copy(depth: depth)
+                    let quoted = build(inner, depth: depth + 1)
+                    paragraph = nil
+                    blocks.append(.quote(quoted.blocks, copies: button != nil))
+                    drawers.append { placed, origin in
+                        guard case .quote(let quote) = placed else { return Drawn(items: [], hits: []) }
+                        let frame = quote.frame.offsetBy(dx: origin.x, dy: origin.y)
+                        var items: [ChatDrawItem] = [.box(ChatBox(frame: quote.bar.offsetBy(dx: frame.minX, dy: frame.minY), fill: Palette.legacyDivider, radius: MarkdownLayout.Metrics.quoteBar / 2))]
+                        var hits: [ChatHit] = []
+                        var texts: [ChatSelectable.Text] = []
+                        let inside = CGPoint(x: frame.minX + quote.origin.x, y: frame.minY + quote.origin.y)
+                        for (placed, drawer) in zip(quote.content.blocks, quoted.drawers) {
+                            let drawn = drawer(placed, inside)
+                            items += drawn.items
+                            hits += drawn.hits
+                            texts += drawn.texts
+                        }
+                        if let button, let copy = quote.copy, let glyph = quote.glyph {
+                            items += button.draw(glyph.offsetBy(dx: frame.minX, dy: frame.minY))
+                            hits.insert(button.hit(copy.offsetBy(dx: frame.minX, dy: frame.minY), text: text), at: 0)
+                        }
+                        return Drawn(items: items, hits: hits, texts: texts)
+                    }
+
+                case .mermaid(let content):
+                    // MermaidRenderer: the diagram drawn by mermaid in a web page,
+                    // as tall as the page last said, from 200 up to 600.
+                    let diagram = ChatMermaid(row: diagrams.row, index: diagramIndex, content: content)
+                    blocks.append(.mermaid(reported: diagrams.heights[diagramIndex]))
+                    diagramIndex += 1
+                    drawers.append { placed, origin in
+                        Drawn(items: [.mermaid(diagram, frame: placed.frame.offsetBy(dx: origin.x, dy: origin.y))], hits: [])
+                    }
+
+                case .options(let options):
+                    let labels = options.map { MeasuredText(ChatTextStyles.option.string($0, color: color, in: environment)) }
+                    blocks.append(.options(labels.map(\.measurable)))
+                    drawers.append { placed, origin in
+                        guard case .options(_, let buttons, let frames) = placed else { return Drawn(items: [], hits: []) }
                         var items: [ChatDrawItem] = []
                         var hits: [ChatHit] = []
-                        for (index, button) in buttons.enumerated() where index < links.count {
+                        for (index, button) in buttons.enumerated() where index < labels.count {
                             let frame = button.offsetBy(dx: origin.x, dy: origin.y)
-                            items.append(.box(ChatBox(frame: frame, fill: Palette.roundButtonFill, radius: frame.height / 2)))
-                            items.append(.text(links[index].label.layout(for: frames[index]), frames[index].offsetBy(dx: origin.x, dy: origin.y)))
-                            hits.append(ChatHit(frame: frame, action: .linkButton(url: links[index].url, label: links[index].label.string.string)))
+                            items.append(.box(ChatBox(frame: frame, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.optionRadius)))
+                            items.append(.text(labels[index].layout(for: frames[index]), frames[index].offsetBy(dx: origin.x, dy: origin.y)))
+                            hits.append(ChatHit(frame: frame, action: .option(options[index])))
                         }
                         return Drawn(items: items, hits: hits)
                     }
-                }
-                for span in spans {
-                    if let url = span.url, opens(url) {
-                        shown.append((url, MeasuredText(ChatTextStyles.linkButton.string(span.text, color: Palette.roundButtonText, in: environment), maxLines: 1)))
-                        continue
-                    }
-                    words()
-                    let measured = MeasuredText(ChatSpans.string([MarkdownSpan(text: span.text)], style: body, color: color, in: environment))
-                    blocks.append(.text(measured.measurable))
-                    drawers.append(text(measured))
-                }
-                words()
 
-            case .table(let headers, let rows):
-                let all = [headers] + rows
-                let measured = all.enumerated().map { rowIndex, row in
-                    row.map { MeasuredText(string($0, style: rowIndex == 0 ? ChatTextStyles.tableHeader : ChatTextStyles.tableCell)) }
-                }
-                let lengths = all.map { row in row.map { $0.reduce(0) { $0 + $1.text.utf16.count } } }
-                blocks.append(.table(.init(columnWidths: MarkdownLayout.columnWidths(lengths: lengths), rows: measured.map { $0.map(\.measurable) })))
-                drawers.append { placed, origin in
-                    guard case .table(let table) = placed else { return Drawn(items: [], hits: []) }
-                    let frame = table.frame.offsetBy(dx: origin.x, dy: origin.y)
-                    let scroll = table.scroll.offsetBy(dx: frame.minX, dy: frame.minY)
-                    // Cells copy as tab-separated lines.
-                    var texts: [ChatSelectable.Text] = []
-                    // The border stays put; the grid inside scrolls sideways,
-                    // clipped to the border's rounded inside (overflow: hidden).
-                    var grid: [ChatDrawItem] = []
-                    if let header = table.rows.first {
-                        grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh)))
-                    }
-                    for separator in table.separators {
-                        grid.append(.box(ChatBox(frame: separator, fill: Palette.legacyDivider)))
-                    }
-                    var hits: [ChatHit] = []
-                    for (rowIndex, cells) in table.cells.enumerated() where rowIndex < measured.count {
-                        for (column, cell) in cells.enumerated() where column < measured[rowIndex].count {
-                            let layout = measured[rowIndex][column].layout(for: cell)
-                            grid.append(.text(layout, cell))
-                            hits += hold(cell, measured[rowIndex][column].string.chatPlainText)
-                            let joiner = texts.isEmpty ? "\n\n" : column == 0 ? "\n" : "\t"
-                            texts.append(.init(layout: layout, frame: cell.offsetBy(dx: scroll.minX, dy: scroll.minY), joiner: joiner, clip: scroll))
+                case .buttons(let spans):
+                    // Stacked full-width RoundButtons; one whose link opens
+                    // nothing here is its words, a paragraph of its own.
+                    var shown: [(url: String, label: MeasuredText)] = []
+                    func words() {
+                        guard !shown.isEmpty else { return }
+                        let links = shown
+                        shown = []
+                        blocks.append(.buttons(links.map(\.label.measurable)))
+                        drawers.append { placed, origin in
+                            guard case .buttons(_, let buttons, let frames) = placed else { return Drawn(items: [], hits: []) }
+                            var items: [ChatDrawItem] = []
+                            var hits: [ChatHit] = []
+                            for (index, button) in buttons.enumerated() where index < links.count {
+                                let frame = button.offsetBy(dx: origin.x, dy: origin.y)
+                                items.append(.box(ChatBox(frame: frame, fill: Palette.roundButtonFill, radius: frame.height / 2)))
+                                items.append(.text(links[index].label.layout(for: frames[index]), frames[index].offsetBy(dx: origin.x, dy: origin.y)))
+                                hits.append(ChatHit(frame: frame, action: .linkButton(url: links[index].url, label: links[index].label.string.string)))
+                            }
+                            return Drawn(items: items, hits: hits)
                         }
                     }
-                    let content = ChatRowPlan(id: "table", size: table.contentSize, items: grid, hits: hits)
-                    return Drawn(items: [
-                        .box(ChatBox(frame: frame, border: Palette.legacyDivider, borderWidth: MarkdownLayout.Metrics.tableBorder, radius: MarkdownLayout.Metrics.tableRadius)),
-                        .scroller(
-                            content, frame: scroll,
-                            radius: MarkdownLayout.Metrics.tableRadius - MarkdownLayout.Metrics.tableBorder
-                        ),
-                    ], hits: [], texts: texts)
-                }
+                    for span in spans {
+                        if let url = span.url, opens(url) {
+                            shown.append((url, MeasuredText(ChatTextStyles.linkButton.string(span.text, color: Palette.roundButtonText, in: environment), maxLines: 1)))
+                            continue
+                        }
+                        words()
+                        let measured = MeasuredText(ChatSpans.string([MarkdownSpan(text: span.text)], style: body, color: color, in: environment))
+                        blocks.append(.text(measured.measurable))
+                        drawers.append(text(measured))
+                    }
+                    words()
 
-            case .image(let alt, let url) where document != nil:
-                // A document's own picture: in its own shape, loaded by the
-                // screen's media source, and opened in the viewer on a tap.
-                let caption = alt.isEmpty ? nil : MeasuredText(ChatTextStyles.imageCaption.string(alt, color: Palette.textSecondary, in: environment))
-                let picture = document?.pictures[url]
-                blocks.append(.picture(caption: caption?.measurable, size: picture?.size))
-                drawers.append { placed, origin in
-                    guard case .image(let frame, let box, let captionFrame) = placed else { return Drawn(items: [], hits: []) }
-                    let shifted = frame.offsetBy(dx: origin.x, dy: origin.y)
-                    let pictureFrame = box.offsetBy(dx: shifted.minX, dy: shifted.minY)
-                    var items: [ChatDrawItem] = []
-                    var hits: [ChatHit] = []
-                    if let picture {
-                        items.append(.media(picture.media, frame: pictureFrame))
-                        hits.append(ChatHit(frame: pictureFrame, action: .openMedia(picture.media.key)))
-                    } else {
-                        // Nothing here can load it: the box alone, as a picture that failed.
-                        items.append(.box(ChatBox(frame: pictureFrame, fill: Palette.surfacePressed, border: Palette.divider, borderWidth: 1, radius: ChatMediaView.radius)))
+                case .table(let headers, let rows):
+                    let all = [headers] + rows
+                    let measured = all.enumerated().map { rowIndex, row in
+                        row.map { MeasuredText(string($0, style: rowIndex == 0 ? ChatTextStyles.tableHeader : ChatTextStyles.tableCell)) }
                     }
-                    if let caption, let captionFrame {
-                        items.append(.text(caption.layout(for: captionFrame), captionFrame.offsetBy(dx: shifted.minX, dy: shifted.minY)))
+                    let lengths = all.map { row in row.map { $0.reduce(0) { $0 + $1.text.utf16.count } } }
+                    blocks.append(.table(.init(columnWidths: MarkdownLayout.columnWidths(lengths: lengths), rows: measured.map { $0.map(\.measurable) })))
+                    drawers.append { placed, origin in
+                        guard case .table(let table) = placed else { return Drawn(items: [], hits: []) }
+                        let frame = table.frame.offsetBy(dx: origin.x, dy: origin.y)
+                        let scroll = table.scroll.offsetBy(dx: frame.minX, dy: frame.minY)
+                        // Cells copy as tab-separated lines.
+                        var texts: [ChatSelectable.Text] = []
+                        // The border stays put; the grid inside scrolls sideways,
+                        // clipped to the border's rounded inside (overflow: hidden).
+                        var grid: [ChatDrawItem] = []
+                        if let header = table.rows.first {
+                            grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh)))
+                        }
+                        for separator in table.separators {
+                            grid.append(.box(ChatBox(frame: separator, fill: Palette.legacyDivider)))
+                        }
+                        var hits: [ChatHit] = []
+                        for (rowIndex, cells) in table.cells.enumerated() where rowIndex < measured.count {
+                            for (column, cell) in cells.enumerated() where column < measured[rowIndex].count {
+                                let layout = measured[rowIndex][column].layout(for: cell)
+                                grid.append(.text(layout, cell))
+                                hits += hold(cell, measured[rowIndex][column].string.chatPlainText)
+                                let joiner = texts.isEmpty ? "\n\n" : column == 0 ? "\n" : "\t"
+                                texts.append(.init(layout: layout, frame: cell.offsetBy(dx: scroll.minX, dy: scroll.minY), joiner: joiner, clip: scroll))
+                            }
+                        }
+                        let content = ChatRowPlan(id: "table", size: table.contentSize, items: grid, hits: hits)
+                        return Drawn(items: [
+                            .box(ChatBox(frame: frame, border: Palette.legacyDivider, borderWidth: MarkdownLayout.Metrics.tableBorder, radius: MarkdownLayout.Metrics.tableRadius)),
+                            .scroller(
+                                content, frame: scroll,
+                                radius: MarkdownLayout.Metrics.tableRadius - MarkdownLayout.Metrics.tableBorder
+                            ),
+                        ], hits: [], texts: texts)
                     }
-                    return Drawn(items: items, hits: hits)
-                }
 
-            case .image(let alt, let url):
-                let caption = alt.isEmpty ? nil : MeasuredText(ChatTextStyles.imageCaption.string(alt, color: Palette.textSecondary, in: environment))
-                let source = URL(string: url)
-                blocks.append(.image(caption: caption?.measurable))
-                drawers.append { placed, origin in
-                    guard case .image(let frame, let picture, let captionFrame) = placed else { return Drawn(items: [], hits: []) }
-                    let shifted = frame.offsetBy(dx: origin.x, dy: origin.y)
-                    let pictureFrame = picture.offsetBy(dx: shifted.minX, dy: shifted.minY)
-                    var items: [ChatDrawItem] = [.box(ChatBox(frame: pictureFrame, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.imageRadius))]
-                    // `accessibilityLabel={alt || 'Markdown image'}`.
-                    if let source { items.append(.webImage(source, frame: pictureFrame, label: alt.isEmpty ? "Markdown image" : alt)) }
-                    if let caption, let captionFrame {
-                        items.append(.text(caption.layout(for: captionFrame), captionFrame.offsetBy(dx: shifted.minX, dy: shifted.minY)))
+                case .image(let alt, let url) where document != nil:
+                    // A document's own picture: in its own shape, loaded by the
+                    // screen's media source, and opened in the viewer on a tap.
+                    let caption = alt.isEmpty ? nil : MeasuredText(ChatTextStyles.imageCaption.string(alt, color: Palette.textSecondary, in: environment))
+                    let picture = document?.pictures[url]
+                    blocks.append(.picture(caption: caption?.measurable, size: picture?.size))
+                    drawers.append { placed, origin in
+                        guard case .image(let frame, let box, let captionFrame) = placed else { return Drawn(items: [], hits: []) }
+                        let shifted = frame.offsetBy(dx: origin.x, dy: origin.y)
+                        let pictureFrame = box.offsetBy(dx: shifted.minX, dy: shifted.minY)
+                        var items: [ChatDrawItem] = []
+                        var hits: [ChatHit] = []
+                        if let picture {
+                            items.append(.media(picture.media, frame: pictureFrame))
+                            hits.append(ChatHit(frame: pictureFrame, action: .openMedia(picture.media.key)))
+                        } else {
+                            // Nothing here can load it: the box alone, as a picture that failed.
+                            items.append(.box(ChatBox(frame: pictureFrame, fill: Palette.surfacePressed, border: Palette.divider, borderWidth: 1, radius: ChatMediaView.radius)))
+                        }
+                        if let caption, let captionFrame {
+                            items.append(.text(caption.layout(for: captionFrame), captionFrame.offsetBy(dx: shifted.minX, dy: shifted.minY)))
+                        }
+                        return Drawn(items: items, hits: hits)
                     }
-                    return Drawn(items: items, hits: [])
+
+                case .image(let alt, let url):
+                    let caption = alt.isEmpty ? nil : MeasuredText(ChatTextStyles.imageCaption.string(alt, color: Palette.textSecondary, in: environment))
+                    let source = URL(string: url)
+                    blocks.append(.image(caption: caption?.measurable))
+                    drawers.append { placed, origin in
+                        guard case .image(let frame, let picture, let captionFrame) = placed else { return Drawn(items: [], hits: []) }
+                        let shifted = frame.offsetBy(dx: origin.x, dy: origin.y)
+                        let pictureFrame = picture.offsetBy(dx: shifted.minX, dy: shifted.minY)
+                        var items: [ChatDrawItem] = [.box(ChatBox(frame: pictureFrame, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.imageRadius))]
+                        // `accessibilityLabel={alt || 'Markdown image'}`.
+                        if let source { items.append(.webImage(source, frame: pictureFrame, label: alt.isEmpty ? "Markdown image" : alt)) }
+                        if let caption, let captionFrame {
+                            items.append(.text(caption.layout(for: captionFrame), captionFrame.offsetBy(dx: shifted.minX, dy: shifted.minY)))
+                        }
+                        return Drawn(items: items, hits: [])
+                    }
                 }
             }
+            return (blocks, drawers)
         }
-        self.blocks = blocks
-        self.drawers = drawers
+
+        let built = build(parsed, depth: 0)
+        self.blocks = built.blocks
+        self.drawers = built.drawers
         trailing = paragraph?.trailing
     }
 
@@ -685,12 +726,12 @@ struct MarkdownPiece {
     /// A code block, unwrapped like happy-app's: the language on top, the
     /// code scrolling sideways under it.
     private static func code(
-        language: String?, content: String, syntax: CodeSyntaxService, environment: TextEnvironment?, blocks: inout [MarkdownLayout.Block],
-        drawers: inout [Drawer], hold: @escaping (CGRect, String) -> [ChatHit]
+        language: String?, content: String, syntax: CodeSyntaxService, environment: TextEnvironment?, copy button: ChatBlockCopies.Button?,
+        blocks: inout [MarkdownLayout.Block], drawers: inout [Drawer], hold: @escaping (CGRect, String) -> [ChatHit]
     ) {
         let label = language.map { MeasuredText(ChatTextStyles.codeLanguage.string($0, color: Palette.textSecondary, in: environment), maxLines: 1) }
         let code = ChatTextLayout(unwrapped: ChatSyntax.string(content, language: language, service: syntax, in: environment))
-        blocks.append(.code(language: label?.measurable, code: code.size))
+        blocks.append(.code(language: label?.measurable, code: code.size, copies: button != nil))
         drawers.append { placed, origin in
             guard case .code(let placedCode) = placed else { return Drawn(items: [], hits: []) }
             let frame = placedCode.frame.offsetBy(dx: origin.x, dy: origin.y)
@@ -703,8 +744,51 @@ struct MarkdownPiece {
             items.append(.scroller(strip, frame: scroll))
             // The code as written, its lines kept; the language isn't copied.
             let text = ChatSelectable.Text(layout: code, frame: placedCode.text.offsetBy(dx: scroll.minX, dy: scroll.minY), clip: scroll)
-            return Drawn(items: items, hits: hold(frame, content), texts: [text])
+            var hits = hold(frame, content)
+            if let button, let copy = placedCode.copy, let glyph = placedCode.glyph {
+                // On the code's fill, over the code scrolled under it.
+                let shown = copy.offsetBy(dx: frame.minX, dy: frame.minY)
+                items.append(.box(ChatBox(frame: shown, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.copyInset)))
+                items += button.draw(glyph.offsetBy(dx: frame.minX, dy: frame.minY))
+                hits.insert(button.hit(shown, text: content), at: 0)
+            }
+            return Drawn(items: items, hits: hits, texts: [text])
         }
+    }
+}
+
+/// The copy buttons of a message's code blocks and quotes: each copies its
+/// block and shows the turn's check for a moment, as the turn's own does.
+struct ChatBlockCopies: Sendable {
+    /// What the buttons' ids start with (`button`).
+    var id: String
+    /// The id of the button copied a moment ago, if any.
+    var copied: String?
+
+    struct Button: Sendable {
+        var id: String
+        var copied: Bool
+
+        /// The turn's glyph, in `glyph`.
+        func draw(_ glyph: CGRect) -> [ChatDrawItem] {
+            [.icon(.ionicons(copied ? "checkmark-outline" : "copy-outline"), size: MarkdownLayout.Metrics.copyGlyph, frame: glyph, tint: copied ? Palette.success : Palette.textSecondary)]
+        }
+
+        /// A finger's room around the button at `frame`.
+        func hit(_ frame: CGRect, text: String) -> ChatHit {
+            ChatHit(frame: frame.insetBy(dx: -10, dy: -10), action: .copyMessage(id: id, text: text))
+        }
+    }
+
+    /// The `index`th button, in reading order.
+    func button(_ index: Int) -> Button {
+        let id = "\(id).\(index)"
+        return Button(id: id, copied: copied == id)
+    }
+
+    /// Whether `copied` is one of message `item`'s buttons, or the message's own.
+    static func belongs(_ copied: String, to item: String) -> Bool {
+        copied == item || copied.hasPrefix(item + "#")
     }
 }
 

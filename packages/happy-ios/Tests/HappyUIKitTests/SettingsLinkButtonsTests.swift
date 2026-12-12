@@ -21,7 +21,7 @@ final class SettingsLinkButtonsTests: XCTestCase {
         var key = ChatPlanner.Key(width: 393, maxContentWidth: 10_000, environment: nil)
         key.server = server
         let item = ChatItem(id: "m1", role: .agent, pieces: [.text(text)], delivery: .sent)
-        return ChatPlanner.plan(item, key: key, copied: false, syntax: CodeSyntaxService())
+        return ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
     }
 
     private func buttons(_ plan: ChatRowPlan) -> [ChatRowAction] {

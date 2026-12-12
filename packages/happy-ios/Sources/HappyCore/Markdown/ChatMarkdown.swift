@@ -11,7 +11,7 @@ public enum ChatMarkdown {
     public static func parse(_ markdown: String, joiningSoftBreaks: Bool = false) -> [MarkdownBlock] {
         let masked = MaskedMath(markdown)
         let input = joiningSoftBreaks ? Markdown.joiningSoftBreaks(masked.text, chatFences: true) : masked.text
-        return LegacyMarkdown.parseBlocks(input, chatFences: true).flatMap(masked.restore)
+        return LegacyMarkdown.parseBlocks(input, chatFences: true, joiningSoftBreaks: joiningSoftBreaks).flatMap(masked.restore)
     }
 
     struct Fence {
@@ -289,6 +289,7 @@ private struct MaskedMath {
         case .image(let alt, let url): return [.image(alt: raw(alt), url: raw(url))]
         case .buttons(let input): return [.buttons(spans(input))]
         case .options(let options): return [.options(options.map(raw))]
+        case .quote(let blocks, let text): return [.quote(blocks.flatMap(restore), text: raw(text))]
         case .codeBlock, .mermaid, .horizontalRule: return [block]
         }
     }
