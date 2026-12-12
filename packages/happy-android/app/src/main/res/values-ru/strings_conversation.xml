@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">Код ошибки</string>
     <string name="conversation_failure_copy_details">Скопировать подробности</string>
     <string name="conversation_failure_copied">Скопировано</string>
+    <string name="conversation_preview_open">Открыть предпросмотр · %1$s</string>
+    <string name="conversation_preview_offline">Компьютер не в сети.</string>
+    <string name="conversation_preview_upgrade">Чтобы открыть предпросмотр, обновите Happy на компьютере.</string>
+    <string name="conversation_preview_no_computer">К этому чату не подключён компьютер.</string>
+    <string name="conversation_preview_unavailable">Не удалось открыть предпросмотр. Повторите попытку.</string>
 </resources>

@@ -129,4 +129,9 @@
     <string name="conversation_failure_error_code">Error code</string>
     <string name="conversation_failure_copy_details">Copy details</string>
     <string name="conversation_failure_copied">Copied</string>
+    <string name="conversation_preview_open">Open preview · %1$s</string>
+    <string name="conversation_preview_offline">The computer is offline.</string>
+    <string name="conversation_preview_upgrade">Update Happy on the computer to open this preview.</string>
+    <string name="conversation_preview_no_computer">This chat has no computer connected.</string>
+    <string name="conversation_preview_unavailable">Couldn’t open the preview. Try again.</string>
 </resources>

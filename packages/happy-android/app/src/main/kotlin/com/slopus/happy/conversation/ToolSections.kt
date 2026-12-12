@@ -57,7 +57,7 @@ object ToolSections {
 
     /** Whether [row] is a call that is one line and nothing else, and so can share a section. */
     fun joins(row: ConversationRow, apart: Set<String> = emptySet()): Boolean {
-        if (row !is ConversationRow.Tool || row.key in apart) return false
+        if (row !is ConversationRow.Tool || row.key in apart || row.tool.preview != null) return false
         val shown = row.tool.presentation
         return shown !is Presentation.Media && shown !is Presentation.GenUi
     }

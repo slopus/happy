@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">Código de erro</string>
     <string name="conversation_failure_copy_details">Copiar detalhes</string>
     <string name="conversation_failure_copied">Copiado</string>
+    <string name="conversation_preview_open">Abrir prévia · %1$s</string>
+    <string name="conversation_preview_offline">O computador está offline.</string>
+    <string name="conversation_preview_upgrade">Atualize o Happy no computador para abrir esta prévia.</string>
+    <string name="conversation_preview_no_computer">Não há nenhum computador conectado a esta conversa.</string>
+    <string name="conversation_preview_unavailable">Não foi possível abrir a prévia. Tente novamente.</string>
 </resources>

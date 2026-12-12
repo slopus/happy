@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">错误代码</string>
     <string name="conversation_failure_copy_details">复制详细信息</string>
     <string name="conversation_failure_copied">已复制</string>
+    <string name="conversation_preview_open">打开预览 · %1$s</string>
+    <string name="conversation_preview_offline">电脑已离线。</string>
+    <string name="conversation_preview_upgrade">请更新电脑上的 Happy 以打开此预览。</string>
+    <string name="conversation_preview_no_computer">此聊天未连接电脑。</string>
+    <string name="conversation_preview_unavailable">无法打开预览。请重试。</string>
 </resources>

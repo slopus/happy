@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">Kod błędu</string>
     <string name="conversation_failure_copy_details">Kopiuj szczegóły</string>
     <string name="conversation_failure_copied">Skopiowano</string>
+    <string name="conversation_preview_open">Otwórz podgląd · %1$s</string>
+    <string name="conversation_preview_offline">Komputer jest offline.</string>
+    <string name="conversation_preview_upgrade">Aby otworzyć podgląd, zaktualizuj Happy na komputerze.</string>
+    <string name="conversation_preview_no_computer">Z tym czatem nie jest połączony żaden komputer.</string>
+    <string name="conversation_preview_unavailable">Nie udało się otworzyć podglądu. Spróbuj ponownie.</string>
 </resources>

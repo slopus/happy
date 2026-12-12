@@ -125,4 +125,9 @@
     <string name="conversation_failure_error_code">エラーコード</string>
     <string name="conversation_failure_copy_details">詳細をコピー</string>
     <string name="conversation_failure_copied">コピーしました</string>
+    <string name="conversation_preview_open">プレビューを開く · %1$s</string>
+    <string name="conversation_preview_offline">コンピュータがオフラインです。</string>
+    <string name="conversation_preview_upgrade">プレビューを開くには、コンピュータで Happy を更新してください。</string>
+    <string name="conversation_preview_no_computer">このチャットに接続されているコンピュータはありません。</string>
+    <string name="conversation_preview_unavailable">プレビューを開けませんでした。もう一度お試しください。</string>
 </resources>
