@@ -72,6 +72,8 @@ export interface ClientToServerEvents {
   }) => void
   'session-end': (data: { sid: string, time: number }) => void,
   'update-metadata': (data: { sid: string, expectedVersion: number, metadata: string, fenceProtocolVersion?: 1,
+    clientRequestId?: string,
+    timeoutMs?: number,
     conversationSource?: { sessionId: string; seq: number },
     historyDependencies?: SessionHistoryDependencyEdge[],
     requiredDependencySourceIds?: string[] }, cb: (answer: {
@@ -83,8 +85,10 @@ export interface ClientToServerEvents {
   } | {
     result: 'success',
     version: number,
-    metadata: string
+    metadata: string,
+    clientRequestId?: string
   }) => void) => void,
+  'cancel-update-metadata': (data: { sid: string, clientRequestId: string }) => void,
   'update-state': (data: { sid: string, expectedVersion: number, agentState: string | null }, cb: (answer: {
     result: 'error'
   } | {
@@ -142,6 +146,7 @@ export const MachineMetadataSchema = z.object({
   goalAssociations: z.literal(1).optional(),
   motionAssociationCatalog: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
+  scheduledTasksGenericWebhook: z.literal(1).optional(),
   motionWorkbench: MotionMachineCapabilitySchema.optional(),
   projectCanvas: z.object({ version: z.number().int().positive(), daemonStartedAt: z.number().int().positive(), previewReceipts: z.literal(true).optional() }).optional(),
   host: z.string(),
@@ -274,7 +279,7 @@ export type Machine = {
  */
 export const MessageMetaSchema = z.object({
   delegation: z.object({ taskId: z.string().min(1), parentSessionId: z.string().min(1), requestId: z.string().min(1), version: z.number().int().positive(), nonce: z.string().min(1) }).strict().optional(),
-  scheduledRun: z.object({ taskId: z.string().uuid(), runId: z.string().uuid(), claimId: z.string().uuid(), notificationPolicy: z.enum(['all', 'important', 'none']) }).strict().optional(),
+  scheduledRun: z.object({ taskId: z.string().uuid(), runId: z.string().uuid(), claimId: z.string().uuid(), notificationPolicy: z.enum(['all', 'important', 'none']), workerInstanceId: z.string().min(1).max(128).optional() }).strict().optional(),
   sessionMail: SessionMailMetaSchema.optional(),
   sentFrom: z.string().optional(), // Source identifier
   displayText: z.string().optional(), // Human-friendly display text shown in clients instead of raw model envelope

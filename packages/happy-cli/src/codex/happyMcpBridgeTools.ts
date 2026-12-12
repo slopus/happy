@@ -17,8 +17,9 @@ import { SESSION_MAIL_MCP_TOOL_NAMES, registerSessionMailMcpTools } from '@/dele
 import { PROJECT_CANVAS_MCP_TOOLS, projectCanvasMcpCall, registerProjectCanvasTools } from '@/modules/goalBoard/projectCanvasTools';
 import { registerMotionProjectContextTool } from '@/modules/motionWorkbench/contextTools';
 import { PORTABLE_CONTEXT_TOOL_NAMES, registerPortableContextTools } from '@/continuation/portableContextTools';
+import { SCHEDULED_TASK_MCP_TOOL_NAMES, registerScheduledTaskMcpTools } from '@/daemon/scheduledTasks/mcpTools';
 
-export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview'] as const;
+export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, ...SCHEDULED_TASK_MCP_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview'] as const;
 
 type HappyMcpBridgeToolName = typeof HAPPY_MCP_BRIDGE_TOOL_NAMES[number];
 
@@ -67,6 +68,7 @@ export function registerHappyBridgeTools(
   }, true);
   registerMotionProjectContextTool(server, input => forwardHappyToolCall('motion_project_context', input, ensureHttpClient, 'Film context request failed'));
   registerPortableContextTools(server, (name, args) => forwardHappyToolCall(name, args, ensureHttpClient, 'Portable history request failed'));
+  registerScheduledTaskMcpTools(server, (name, args) => forwardHappyToolCall(name, args, ensureHttpClient, 'Scheduled task request failed'));
 
   server.registerTool(
     'change_title',

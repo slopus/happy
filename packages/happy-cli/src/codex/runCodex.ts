@@ -26,6 +26,7 @@ import { ReasoningProcessor } from './utils/reasoningProcessor';
 import { DiffProcessor } from './utils/diffProcessor';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { homedir, hostname } from 'node:os';
 import { logger } from '@/ui/logger';
 import { Credentials, readSettings } from '@/persistence';
 import { initialMachineMetadata } from '@/daemon/machineMetadata';
@@ -43,7 +44,8 @@ import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { MessageBuffer } from "@/ui/ink/messageBuffer";
 import { trimIdent } from "@/utils/trimIdent";
-import { notifyDaemonSessionStarted } from "@/daemon/controlClient";
+import { getWorkerInstanceId, notifyDaemonSessionStarted } from "@/daemon/controlClient";
+import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { encodeBase64, decodeBase64 } from '@/api/encryption';
 import type { Metadata, Session as ApiSession } from '@/api/types';
 import { registerKillSessionHandler } from "@/claude/registerKillSessionHandler";
@@ -122,20 +124,32 @@ export function applyCodexRpcPermissionMode(mode: unknown, sandboxManagedByHappy
 }
 
 export async function completeCodexProcessorStartup(
-    session: Pick<ApiSessionClient, 'processorReady' | 'sendSessionEvent' | 'updateMetadataAndAwait' | 'getMetadata'>,
+    session: Pick<ApiSessionClient, 'processorReady' | 'sendSessionEvent' | 'updateMetadataAndAwait' | 'getMetadata'> & Partial<Pick<ApiSessionClient, 'updateMetadataAndVerify'>>,
     ensureThreadAvailable: () => Promise<CodexSessionConfigSnapshot>,
     reportReady?: () => Promise<void>,
+    options?: { metadataDeadlineAt?: number },
 ): Promise<void> {
     const configuration = await ensureThreadAvailable();
     // Thread startup alone is not readiness: default-model delegation reads
     // acknowledged metadata, while the normal settings notifications are async.
     let expected: Metadata | undefined;
-    await session.updateMetadataAndAwait(metadata => {
+    const updater = (metadata: Metadata) => {
         expected = mergeCodexSessionConfigIntoMetadata(metadata, configuration);
         return expected;
-    });
+    };
+    let synced = true;
+    if (options?.metadataDeadlineAt !== undefined && session.updateMetadataAndVerify) {
+        const remaining = options.metadataDeadlineAt - Date.now();
+        if (remaining <= 0) {
+            synced = false;
+        } else {
+            synced = await session.updateMetadataAndVerify(updater, { timeoutMs: remaining }).catch(() => false);
+        }
+    } else {
+        await session.updateMetadataAndAwait(updater);
+    }
     const acknowledged = session.getMetadata();
-    if (!expected || !acknowledged || acknowledged.currentModelCode !== expected.currentModelCode
+    if (!synced || !expected || !acknowledged || acknowledged.currentModelCode !== expected.currentModelCode
         || acknowledged.currentThoughtLevelCode !== expected.currentThoughtLevelCode) {
         throw new Error('The native Codex startup configuration was not acknowledged');
     }
@@ -145,24 +159,33 @@ export async function completeCodexProcessorStartup(
 }
 
 export async function archiveFailedCodexProcessorStartup(
-    session: Pick<ApiSessionClient, 'updateMetadataAndAwait' | 'failScheduledProcessorStartup' | 'sendSessionEvent'>,
+    session: Pick<ApiSessionClient, 'updateMetadataAndAwait' | 'failScheduledProcessorStartup' | 'sendSessionEvent'> & Partial<Pick<ApiSessionClient, 'updateMetadataAndVerify'>>,
     error?: unknown,
 ): Promise<void> {
     if (error !== undefined) session.sendSessionEvent({ type: 'message', message: error instanceof Error && error.message === CODEX_ACCOUNT_CONFIG_ERROR
         ? 'Codex 启动失败：账号连接配置不兼容。请在“设置 → 设备环境”检查此设备绑定的 Codex 账号和连接配置后重试。任务尚未开始。'
         : 'Codex 启动失败，任务尚未开始。请检查执行设备上的 Codex 安装、账号登录及配置后重试。' });
     try {
-        await session.updateMetadataAndAwait((metadata) => metadata.lifecycleState === 'archived' ? metadata : ({
+        const archiveUpdater = (metadata: Metadata) => metadata.lifecycleState === 'archived' ? metadata : ({
             ...metadata,
             lifecycleState: 'archived',
             lifecycleStateSince: Date.now(),
             archivedBy: 'cli',
             archiveReason: 'Codex processor failed before ready',
-        }));
+        });
+        if (session.updateMetadataAndVerify) {
+            await session.updateMetadataAndVerify(archiveUpdater, { timeoutMs: 5_000 });
+        } else {
+            await session.updateMetadataAndAwait(archiveUpdater);
+        }
     } finally {
         // Startup has unwound and its queue is closed. Preserve its receipt even
-        // if the same network failure prevented the lifecycle write.
-        await session.failScheduledProcessorStartup();
+        // if the same network failure prevented the lifecycle write (bounded so shutdown never hangs).
+        let receiptTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+            session.failScheduledProcessorStartup().catch(() => {}),
+            new Promise<void>(resolve => { receiptTimer = setTimeout(resolve, 2_000); }),
+        ]).finally(() => { if (receiptTimer) clearTimeout(receiptTimer); });
     }
 }
 
@@ -384,12 +407,52 @@ export async function runCodex(opts: {
 }): Promise<void> {
     const expectMagpieConnection = process.env[EXPECT_MAGPIE_CONNECTION_ENV] === '1';
     delete process.env[EXPECT_MAGPIE_CONNECTION_ENV];
+    // Share ONE overall 30s deadline from the VERY START of Magpie worker entry (covering machine/session
+    // creation, reconnect sync, MCP init, client.connect(), model catalog, config read, thread/start, and metadata sync).
+    const magpieStartupDeadline = expectMagpieConnection ? Date.now() + 30_000 : undefined;
+    const raceMagpieDeadline = async <T>(promise: Promise<T>, label: string): Promise<T> => {
+        if (magpieStartupDeadline === undefined) return promise;
+        const remaining = magpieStartupDeadline - Date.now();
+        if (remaining <= 0) {
+            promise.catch(() => {});
+            throw new Error(`Magpie startup deadline exceeded (${label})`);
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        promise.catch(() => {});
+        return Promise.race([
+            promise,
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error(`Magpie startup timed out (${label})`)), remaining);
+            }),
+        ]).finally(() => { if (timer) clearTimeout(timer); });
+    };
+    const reportEarlyMagpieStartupFailure = async (error: unknown, fallbackSessionId?: string) => {
+        if (!expectMagpieConnection) return;
+        const failureReason = error instanceof Error ? error.message : 'Magpie startup failed';
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+            notifyDaemonSessionStarted(
+                fallbackSessionId || process.env.HAPPY_RECONNECT_SESSION_ID || 'magpie-startup-failed',
+                { path: process.cwd(), host: hostname(), homeDir: homedir(), happyHomeDir: configuration.happyHomeDir, happyLibDir: projectPath(), happyToolsDir: join(projectPath(), 'tools', 'unpacked'), hostPid: process.pid, flavor: 'codex' } as Metadata,
+                undefined,
+                {
+                    perTurnPermissions: 1,
+                    sandboxEnabled: false,
+                    metadataSynced: false,
+                    startupError: failureReason,
+                    controlProof: opts.credentials.token ? scheduledTaskControlProof(opts.credentials.token) : undefined,
+                },
+            ).catch(() => {}),
+            new Promise<void>(resolve => { timer = setTimeout(resolve, 3_000); }),
+        ]).finally(() => { if (timer) clearTimeout(timer); });
+    };
     // Early check: ensure Codex CLI is installed before proceeding
     try {
         if (!isAppServerAvailable(resolveCodexExecutablePath())) {
             throw new Error('Codex app-server is unavailable or unsupported');
         }
     } catch (error) {
+        await reportEarlyMagpieStartupFailure(error);
         const details = error instanceof Error ? error.message : String(error);
         console.error('\n\x1b[1m\x1b[33mCodex CLI is unavailable\x1b[0m\n');
         console.error(`Reason: ${details}\n`);
@@ -433,16 +496,21 @@ export async function runCodex(opts: {
     let machineId = settings?.machineId;
     const sandboxConfig = opts.noSandbox ? undefined : settings?.sandboxConfig;
     const scheduledPermission = scheduledLaunchPermission('codex');
-    if (scheduledPermission) assertScheduledRuntimeSupported(Boolean(sandboxConfig?.enabled));
+    if (scheduledPermission) assertScheduledRuntimeSupported(Boolean(sandboxConfig?.enabled), process.env.HAPPY_SCHEDULED_PERMISSION_MODE);
     if (!machineId) {
         console.error(`[START] No machine ID found in settings, which is unexpected since authAndSetupMachineIfNeeded should have created it. Please report this issue on https://github.com/slopus/happy-cli/issues`);
         process.exit(1);
     }
     logger.debug(`Using machineId: ${machineId}`);
-    await api.getOrCreateMachine({
-        machineId,
-        metadata: initialMachineMetadata
-    });
+    try {
+        await raceMagpieDeadline(api.getOrCreateMachine({
+            machineId,
+            metadata: initialMachineMetadata
+        }), 'getOrCreateMachine');
+    } catch (error) {
+        await reportEarlyMagpieStartupFailure(error);
+        throw error;
+    }
 
     //
     // Create session
@@ -526,10 +594,20 @@ export async function runCodex(opts: {
             agentStateVersion: parseInt(reconnectAgentStateVersion || '0', 10),
         };
     } else {
-        response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+        try {
+            response = await raceMagpieDeadline(api.getOrCreateSession({ tag: sessionTag, metadata, state }), 'getOrCreateSession');
+        } catch (error) {
+            await reportEarlyMagpieStartupFailure(error);
+            throw error;
+        }
     }
 
     if (!response && applicationPolicy) throw new Error('Native application session requires server connectivity');
+    if (!response && expectMagpieConnection) {
+        const err = new Error('Magpie session creation failed (server unavailable)');
+        await reportEarlyMagpieStartupFailure(err);
+        throw err;
+    }
 
     // Handle server unreachable case - create offline stub with hot reconnection
     let session: ApiSessionClient;
@@ -595,28 +673,47 @@ export async function runCodex(opts: {
     // On reconnect, un-archive the session and skip replaying old messages.
     // Keep the metadata write awaitable: a version mismatch hydrates the
     // server's current metadata (including codexSyncCursor) before replay.
-    let reconnectMetadataReady: Promise<void> = Promise.resolve();
+    let reconnectMetadataReady: Promise<boolean> = Promise.resolve(true);
     if (reconnectSessionId) {
         session.suppressNextArchiveSignal();
         session.skipExistingMessages();
-        reconnectMetadataReady = session.updateMetadataAndAwait((meta) => applyCodexReconnectUpdate(meta, metadata)).then(() => {
+        const reconnectTimeoutMs = magpieStartupDeadline !== undefined
+            ? Math.max(1, Math.min(15_000, magpieStartupDeadline - Date.now()))
+            : 15_000;
+        reconnectMetadataReady = session.updateMetadataAndVerify(
+            (meta) => applyCodexReconnectUpdate(meta, metadata),
+            { timeoutMs: reconnectTimeoutMs },
+        ).then((synced) => {
             codexPawsOriginToken = session.getMetadata()?.codexPawsOriginToken ?? codexPawsOriginToken;
+            return synced;
         });
     }
 
     // Fork callers navigate as soon as the daemon receives this report. Keep
     // them on the source session until inherited history is durable.
     const deferForkReport = Boolean(forkedFromSessionId && !reconnectSessionId);
-    const reportSessionStarted = async () => {
-        if (response) {
+    let sessionStartReported = false;
+    const reportSessionStarted = async (startupError?: string) => {
+        if (response && !sessionStartReported) {
+            sessionStartReported = true;
             try {
+                let metadataSynced = !startupError;
+                if (!startupError && (reconnectSessionId || expectMagpieConnection)) {
+                    metadataSynced = await reconnectMetadataReady.catch(() => false);
+                }
                 logger.debug(`[START] Reporting session ${response.id} to daemon`);
-                const result = await notifyDaemonSessionStarted(response.id, session.getMetadata() ?? metadata, {
+                const result = await notifyDaemonSessionStarted(response.id, { ...(session.getMetadata() ?? metadata), hostPid: process.pid }, {
                     encryptionKey: encodeBase64(response.encryptionKey),
                     encryptionVariant: response.encryptionVariant,
                     seq: response.seq,
                     metadataVersion: response.metadataVersion,
                     agentStateVersion: response.agentStateVersion,
+                }, {
+                    perTurnPermissions: 1,
+                    sandboxEnabled: Boolean(localMetadata.sandbox),
+                    metadataSynced,
+                    ...(startupError ? { startupError } : {}),
+                    controlProof: opts.credentials.token ? scheduledTaskControlProof(opts.credentials.token) : undefined,
                 });
                 if (result.error) {
                     logger.debug(`[START] Failed to report to daemon (may not be running):`, result.error);
@@ -732,7 +829,21 @@ export async function runCodex(opts: {
     });
     session.onUserMessage((message) => {
         if (delegationRetiring) return;
-        if (applicationPolicy) message.meta = undefined; // Trusted binding fixes configuration for every surface.
+        const scheduledWorkerId = message.meta?.scheduledRun?.workerInstanceId;
+        if (scheduledWorkerId && scheduledWorkerId !== getWorkerInstanceId()) {
+            // Delivered scheduled prompt was bound to a different attested worker instance; reject without running.
+            if (message.localId) session.discardUserInputs([message.localId]);
+            return;
+        }
+        if (applicationPolicy) {
+            // Application-bound sessions ignore message.meta and enforce a locked native policy;
+            // never execute scheduled prompts under an application policy that cannot enforce the task ceiling.
+            if (message.meta?.scheduledRun) {
+                if (message.localId) session.discardUserInputs([message.localId]);
+                return;
+            }
+            message.meta = undefined; // Trusted binding fixes configuration for every surface.
+        }
         // Claim every file attachment that arrived strictly before this text.
         // New file events from this point on belong to the next user message.
         const attachmentsForThisMessagePromise = session.drainAttachmentsForUserMessage();
@@ -741,13 +852,17 @@ export async function runCodex(opts: {
             const attachmentsForThisMessage = await attachmentsForThisMessagePromise;
             if (delegationRetiring) return;
 
-            // Resolve permission mode (validate against Codex-native modes)
+            const isScheduledMessage = Boolean(message.meta?.scheduledRun);
+            // Resolve permission mode (validate against Codex-native modes).
+            // Scheduled turns enforce their task permission ceiling per-turn without mutating the user's interactive mode.
             let messagePermissionMode = currentPermissionMode;
             if (message.meta?.permissionMode) {
                 const incoming = message.meta.permissionMode as PermissionMode;
                 if (isRemoteCodexPermissionMode(incoming)) {
                     messagePermissionMode = incoming;
-                    applyPermissionMode(messagePermissionMode, 'user message');
+                    if (!isScheduledMessage) {
+                        applyPermissionMode(messagePermissionMode, 'user message');
+                    }
                 } else {
                     logger.debug(`[Codex] Ignoring invalid permission mode from user message: ${String(message.meta.permissionMode)}`);
                 }
@@ -759,8 +874,10 @@ export async function runCodex(opts: {
             let messageModel = currentModel;
             if (message.meta?.hasOwnProperty('model')) {
                 messageModel = message.meta.model || undefined;
-                currentModel = messageModel;
-                logger.debug(`[Codex] Model updated from user message: ${messageModel || 'reset to default'}`);
+                if (!isScheduledMessage) {
+                    currentModel = messageModel;
+                }
+                logger.debug(`[Codex] Model ${isScheduledMessage ? 'scoped for scheduled turn' : 'updated from user message'}: ${messageModel || 'reset to default'}`);
             } else {
                 logger.debug(`[Codex] User message received with no model override, using current: ${currentModel || 'default'}`);
             }
@@ -773,12 +890,12 @@ export async function runCodex(opts: {
                 const incoming = (message.meta as Record<string, unknown>).effort;
                 if (incoming === null || incoming === undefined) {
                     messageEffort = undefined;
-                    currentEffort = undefined;
+                    if (!isScheduledMessage) currentEffort = undefined;
                     logger.debug(`[Codex] Effort reset to default`);
                 } else if (isReasoningEffort(incoming)) {
                     messageEffort = incoming as ReasoningEffort;
-                    currentEffort = messageEffort;
-                    logger.debug(`[Codex] Effort updated from user message: ${messageEffort}`);
+                    if (!isScheduledMessage) currentEffort = messageEffort;
+                    logger.debug(`[Codex] Effort ${isScheduledMessage ? 'scoped for scheduled turn' : 'updated from user message'}: ${messageEffort}`);
                 } else {
                     logger.debug(`[Codex] Ignoring invalid effort from user message: ${String(incoming)}`);
                 }
@@ -808,6 +925,7 @@ export async function runCodex(opts: {
                 appendSystemPrompt: messageAppendSystemPrompt,
                 effort: messageEffort,
                 fast: messageFastMode,
+                isScheduledRun: isScheduledMessage,
             };
             if (applicationPolicy) {
                 messageQueue.push(message.content.text, enhancedMode, attachmentsForThisMessage, message.localId, !!message.meta?.scheduledRun);
@@ -1423,16 +1541,22 @@ export async function runCodex(opts: {
     });
 
     // Start Happy MCP server (HTTP) and prepare STDIO bridge config for Codex
-    const startedHappyServer = await startHappyServer(session, {
-        currentDelegationSessionId: () => session.sessionId,
-        delegationContext: () => ({ permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt }),
-        archiveSession: async (reason?: string) => {
-            setTimeout(() => {
-                void handleKillSession(reason || 'Requested by user');
-            }, 100);
-            return { success: true };
-        },
-    });
+    let startedHappyServer: Awaited<ReturnType<typeof startHappyServer>>;
+    try {
+        startedHappyServer = await raceMagpieDeadline(startHappyServer(session, {
+            currentDelegationSessionId: () => session.sessionId,
+            delegationContext: () => ({ permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt }),
+            archiveSession: async (reason?: string) => {
+                setTimeout(() => {
+                    void handleKillSession(reason || 'Requested by user');
+                }, 100);
+                return { success: true };
+            },
+        }), 'startHappyServer');
+    } catch (error) {
+        await reportEarlyMagpieStartupFailure(error, response?.id);
+        throw error;
+    }
     happyServer = startedHappyServer;
     delegationContextHandler = async () => ({ agent: 'codex',
         permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt, hostPid: process.pid,
@@ -1520,15 +1644,26 @@ export async function runCodex(opts: {
     let processorStartupComplete = false;
     let processorStartupError: unknown;
     try {
-        await reconnectMetadataReady;
+        const syncedReconnect = await raceMagpieDeadline(reconnectMetadataReady, 'reconnect-metadata');
+        if (expectMagpieConnection && reconnectSessionId && !syncedReconnect) {
+            throw new Error('Magpie reconnect metadata sync failed or timed out');
+        }
         if (!applicationPolicy && Object.values(session.getMetadata()?.codexAsyncQuestionResponses ?? {}).some(response => response.status === 'sending')) {
-            await session.updateMetadataAndAwait(meta => {
+            const asyncRecoveryUpdater = (meta: Metadata) => {
                 const responses = recoverAsyncQuestionResponses(meta.codexAsyncQuestionResponses);
                 return responses === meta.codexAsyncQuestionResponses ? meta : { ...meta, codexAsyncQuestionResponses: responses };
-            });
+            };
+            if (magpieStartupDeadline !== undefined) {
+                const rem = magpieStartupDeadline - Date.now();
+                if (rem <= 0 || !(await session.updateMetadataAndVerify(asyncRecoveryUpdater, { timeoutMs: rem }).catch(() => false))) {
+                    throw new Error('Magpie async question recovery timed out');
+                }
+            } else {
+                await session.updateMetadataAndAwait(asyncRecoveryUpdater);
+            }
         }
         logger.debug('[codex]: client.connect begin');
-        await client.connect();
+        await raceMagpieDeadline(client.connect(), 'client.connect');
         logger.debug('[codex]: client.connect done');
         // Application bindings already pin a server-validated model and effort.
         // Ordinary Paws sessions still load the editable model picker catalog.
@@ -1536,11 +1671,11 @@ export async function runCodex(opts: {
             const models: Model[] = [];
             let cursor: string | null = null;
             do {
-                const page = await client.listModels({
+                const page: Awaited<ReturnType<typeof client.listModels>> = await raceMagpieDeadline(client.listModels({
                     cursor,
                     includeHidden: true,
                     limit: 100,
-                });
+                }), 'listModels');
                 models.push(...page.data);
                 cursor = page.nextCursor ?? null;
             } while (cursor);
@@ -1548,14 +1683,20 @@ export async function runCodex(opts: {
             modelsUpdatedAt = Date.now();
             logger.debug(`[Codex] Loaded ${models.length} models from app-server catalog`);
         } catch (error) {
+            if (expectMagpieConnection && magpieStartupDeadline !== undefined && Date.now() >= magpieStartupDeadline) {
+                throw error;
+            }
             logger.debug('[Codex] Failed to load model catalog from app-server; using fallback metadata', error);
         }
 
         let codexMagpieConnection = false;
         try {
-            const config = await client.prepareModelCatalogRefresh();
+            const config = await raceMagpieDeadline(client.prepareModelCatalogRefresh(), 'prepareModelCatalogRefresh');
             codexMagpieConnection = !!config && !process.env.HAPPY_CODEX_ACCOUNT_PROFILE_ID && isMagpieModelConnection(config);
         } catch (error) {
+            if (expectMagpieConnection && magpieStartupDeadline !== undefined && Date.now() >= magpieStartupDeadline) {
+                throw error;
+            }
             logger.debug('[Codex] Model catalog refresh unavailable', error);
         }
         if (expectMagpieConnection && (!codexMagpieConnection
@@ -1569,7 +1710,7 @@ export async function runCodex(opts: {
         if (!expectMagpieConnection) session.updateMetadata(publishModelConnection);
 
         if (opts.resumeThreadId) {
-            const resumedThread = await resumeExistingThread({
+            const resumedThread = await raceMagpieDeadline(resumeExistingThread({
                 client,
                 session,
                 messageBuffer,
@@ -1578,7 +1719,7 @@ export async function runCodex(opts: {
                 mcpServers,
                 historyMode: reconnectSessionId || process.env.HAPPY_CONVERSATION_NATIVE_RESUME === '1' ? 'after-cursor' : 'full',
                 mcpAppBindingRegistry,
-            });
+            }), 'resumeExistingThread');
             if (resumedThread.activeTurnId) {
                 currentTurnId = resumedThread.activeTurnId;
             }
@@ -1915,8 +2056,13 @@ export async function runCodex(opts: {
             attachments?: PendingAttachment[];
         }) => {
             let submitted = false;
+            const restoreMode = currentPermissionMode ?? 'default';
+            const endScheduledDispatch = opts.mode.isScheduledRun ? session.beginScheduledTurnDispatch?.() : undefined;
             try {
                 if (boundMode) opts.mode = boundMode;
+                // Enforce the dequeued turn's explicit permission ceiling on permissionHandler too
+                // (e.g. a read-only scheduled run inside a yolo interactive conversation).
+                permissionHandler?.setPermissionMode(opts.mode.permissionMode);
                 const { executionPolicy } = await ensureCodexThread(opts.mode);
                 const includeSkillPathResolutionInstruction = skillPathResolutionInstruction.shouldIncludeInPrompt();
 
@@ -1995,6 +2141,8 @@ export async function runCodex(opts: {
                 if (!submitted) session.discardUserInputs(acceptedLocalIds ?? []);
                 throw error;
             } finally {
+                endScheduledDispatch?.();
+                permissionHandler?.setPermissionMode(restoreMode);
                 await cleanupMediaAttachments((opts.attachments ?? []).filter(isMediaAttachment));
             }
         };
@@ -2018,18 +2166,29 @@ export async function runCodex(opts: {
             }
         };
 
+        // Share the single Magpie startup deadline (created at startup entry) across thread/start,
+        // publishModelConnection, and startup config sync. On any failure or timeout, abort before emitting
+        // ready and notify daemon directly with `startupError` in finally (works for both regular & tmux workers).
         await completeCodexProcessorStartup(session, async () => {
-            await ensureCodexThread({
+            await raceMagpieDeadline(ensureCodexThread({
                 permissionMode: currentPermissionMode ?? 'default',
                 model: currentModel,
                 appendSystemPrompt: currentAppendSystemPrompt,
                 effort: currentEffort,
                 fast: currentFastMode,
-            });
-            if (expectMagpieConnection) await session.updateMetadataAndAwait(publishModelConnection);
+            }), 'ensureCodexThread');
+            if (expectMagpieConnection) {
+                const remainingPublishMs = (magpieStartupDeadline ?? Date.now()) - Date.now();
+                const magpieSynced = remainingPublishMs > 0
+                    ? await session.updateMetadataAndVerify(publishModelConnection, { timeoutMs: remainingPublishMs }).catch(() => false)
+                    : false;
+                if (!magpieSynced) {
+                    throw new Error('Magpie model connection metadata update failed or timed out');
+                }
+            }
             if (!currentModel) throw new Error('The native Codex thread did not report its startup model');
             return { models: codexModelCatalog, modelsUpdatedAt, currentModel, currentEffort: currentEffort ?? null };
-        }, expectMagpieConnection ? reportSessionStarted : undefined);
+        }, expectMagpieConnection ? () => reportSessionStarted() : undefined, magpieStartupDeadline !== undefined ? { metadataDeadlineAt: magpieStartupDeadline } : undefined);
         processorStartupComplete = true;
         delegationPreparation.ready();
         session.reportDelegationReady();
@@ -2245,6 +2404,18 @@ export async function runCodex(opts: {
         }
         throw error;
     } finally {
+        // Notify daemon FIRST on Magpie startup failure (before any cleanup waits!) so both regular and tmux
+        // callers immediately receive the explicit startup error rather than waiting for cleanup, heartbeat, or 90s timeout.
+        if (!processorStartupComplete && expectMagpieConnection && !sessionStartReported) {
+            const failureReason = processorStartupError instanceof Error
+                ? processorStartupError.message
+                : 'Magpie startup failed';
+            let failReportTimer: ReturnType<typeof setTimeout> | undefined;
+            await Promise.race([
+                reportSessionStarted(failureReason),
+                new Promise<void>(resolve => { failReportTimer = setTimeout(resolve, 3_000); }),
+            ]).finally(() => { if (failReportTimer) clearTimeout(failReportTimer); });
+        }
         // Clean up resources when main loop exits
         logger.debug('[codex]: Final cleanup start');
         archivedBinder?.unbind();

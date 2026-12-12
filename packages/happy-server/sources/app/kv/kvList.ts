@@ -4,6 +4,7 @@ import * as privacyKit from "privacy-kit";
 export interface KVListOptions {
     prefix?: string;
     limit?: number;
+    excludePrefix?: string;
 }
 
 export interface KVListResult {
@@ -33,6 +34,14 @@ export async function kvList(
     if (options?.prefix) {
         where.key = {
             startsWith: options.prefix
+        };
+    }
+
+    if (options?.excludePrefix) {
+        where.NOT = {
+            key: {
+                startsWith: options.excludePrefix
+            }
         };
     }
 

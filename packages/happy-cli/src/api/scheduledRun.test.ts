@@ -79,3 +79,17 @@ it('does not fail another session or a root turn already accepted by the process
         expect(reports[0]).toMatchObject({ status: 'running', turnId: 'root' });
     } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+it('detects an already-queued occurrence of the same task while allowing a distinct task or started run', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'paws-schedule-queue-dedupe-'));
+    try {
+        const tracker = createScheduledRunTracker({ directory, sessionId: 'session', send: async () => {} });
+        const taskA = randomUUID(), run1 = randomUUID(), run2 = randomUUID();
+        tracker.acceptMessage({ localId: 'scheduled:' + run1, meta: { scheduledRun: { taskId: taskA, runId: run1, claimId: randomUUID(), notificationPolicy: 'none' } } });
+        expect(tracker.hasQueuedTask(taskA, 'scheduled:' + run1)).toBe(false);
+        expect(tracker.hasQueuedTask(taskA, 'scheduled:' + run2)).toBe(true);
+        expect(tracker.hasQueuedTask(randomUUID(), 'scheduled:' + run2)).toBe(false);
+        tracker.observe(createEnvelope('agent', { t: 'turn-start', localIds: ['scheduled:' + run1] }, { turn: 'turn-1' }));
+        expect(tracker.hasQueuedTask(taskA, 'scheduled:' + run2)).toBe(false);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+});

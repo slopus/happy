@@ -2,6 +2,7 @@ import { db } from "@/storage/db";
 import { Fastify } from "../types";
 import { httpRequestsCounter, httpRequestDurationHistogram, getMetricsLabelsFromRequest } from "@/app/monitoring/metrics2";
 import { log } from "@/utils/log";
+import { sanitizeUrlForLogs } from "@/utils/sanitizeUrlForLogs";
 
 export function enableMonitoring(app: Fastify) {
     // Add metrics hooks
@@ -12,8 +13,8 @@ export function enableMonitoring(app: Fastify) {
     app.addHook('onResponse', async (request, reply) => {
         const duration = (Date.now() - (request.startTime || Date.now())) / 1000;
         const method = request.method;
-        // Use routeOptions.url for the route template, fallback to parsed URL path
-        const route = request.routeOptions?.url || request.url.split('?')[0] || 'unknown';
+        // Use routeOptions.url for the route template, fallback to sanitized URL path
+        const route = request.routeOptions?.url || sanitizeUrlForLogs(request.url).split('?')[0] || 'unknown';
         const status = reply.statusCode.toString();
         const labels = getMetricsLabelsFromRequest(request);
 

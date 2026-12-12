@@ -2,14 +2,18 @@
 import type { ScheduledRun } from '@slopus/happy-wire';
 
 export const SCHEDULED_STARTUP_TIMEOUT_MS = 5 * 60 * 1000;
+export const SCHEDULED_BOUND_STARTUP_TIMEOUT_MS = 15 * 60 * 1000;
 export const SCHEDULED_EXECUTION_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
 /** Cap legacy claimed runs too, without rewriting or replaying their delivered input. */
-export function scheduledRunDeadline(run: Pick<ScheduledRun, 'status' | 'turnId' | 'updatedAt' | 'deadlineAt'>): { at: number; reason: string } | null {
-    if (run.status === 'claimed' && !run.turnId) return {
-        at: Math.min(run.deadlineAt ?? Infinity, run.updatedAt + SCHEDULED_STARTUP_TIMEOUT_MS),
-        reason: 'startup-deadline-exceeded',
-    };
+export function scheduledRunDeadline(run: Pick<ScheduledRun, 'status' | 'turnId' | 'updatedAt' | 'deadlineAt' | 'explicitConversationBinding'>): { at: number; reason: string } | null {
+    if (run.status === 'claimed' && !run.turnId) {
+        const cap = run.explicitConversationBinding ? SCHEDULED_BOUND_STARTUP_TIMEOUT_MS : SCHEDULED_STARTUP_TIMEOUT_MS;
+        return {
+            at: Math.min(run.deadlineAt ?? Infinity, run.updatedAt + cap),
+            reason: 'startup-deadline-exceeded',
+        };
+    }
     return run.deadlineAt === null ? null : { at: run.deadlineAt, reason: 'execution-timeout' };
 }
 

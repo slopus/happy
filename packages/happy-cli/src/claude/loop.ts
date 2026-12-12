@@ -26,6 +26,8 @@ export interface EnhancedMode {
     disallowedTools?: string[];
     /** Effort level passed through to the Claude Agent SDK as the `effort` option. */
     effort?: ClaudeEffort;
+    /** True when this turn was triggered by a Paws scheduled/webhook automation. */
+    isScheduledRun?: boolean;
 }
 
 interface LoopOptions {

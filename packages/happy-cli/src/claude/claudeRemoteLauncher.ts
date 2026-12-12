@@ -374,6 +374,8 @@ export async function claudeRemoteLauncher(session: Session, onProcessorReady?: 
             abortController = controller;
             abortFuture = new Future<void>();
             let modeHash: string | null = null;
+            let isolatedTurnActive = false;
+            const scheduledDispatch: { release: (() => void) | null } = { release: null };
             let contextResetPending = false;
             try {
                 const remoteResult = await claudeRemote({
@@ -392,19 +394,27 @@ export async function claudeRemoteLauncher(session: Session, onProcessorReady?: 
                         if (pending) {
                             const p = pending;
                             pending = null;
+                            modeHash = p.hash;
+                            isolatedTurnActive = Boolean(p.isolate);
+                            if (p.mode.isScheduledRun && !scheduledDispatch.release) {
+                                scheduledDispatch.release = session.client.beginScheduledTurnDispatch?.() ?? null;
+                            }
                             return prepareRemoteMessage(p);
                         }
 
                         const msg = await session.queue.waitForMessagesAndGetAsString(controller.signal);
                         if (!msg) return null;
 
-                        // Check if mode has changed
-                        if ((modeHash && msg.hash !== modeHash) || msg.isolate) {
+                        // Check if mode has changed or previous/current turn requires SDK isolation
+                        if (isolatedTurnActive || (modeHash && msg.hash !== modeHash) || msg.isolate) {
                             logger.debug('[remote]: mode has changed, pending message');
                             pending = msg;
                             return null;
                         }
                         modeHash = msg.hash;
+                        if (msg.mode.isScheduledRun && !scheduledDispatch.release) {
+                            scheduledDispatch.release = session.client.beginScheduledTurnDispatch?.() ?? null;
+                        }
                         return prepareRemoteMessage(msg);
                     },
                     onSessionFound: (sessionId) => {
@@ -517,6 +527,9 @@ export async function claudeRemoteLauncher(session: Session, onProcessorReady?: 
                 logger.debug('[remote]: launch done');
                 permissionHandler.reset();
                 modeHash = null;
+                isolatedTurnActive = false;
+                scheduledDispatch.release?.();
+                scheduledDispatch.release = null;
             }
         }
     } finally {

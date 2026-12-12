@@ -21,6 +21,7 @@ import { verifyClaudeIdentity } from './appDelegation/serviceCapabilities';
 import fs from 'fs/promises';
 import os from 'os';
 import axios from 'axios';
+import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type { SpawnOptions } from 'node:child_process';
 
@@ -55,6 +56,18 @@ import { expandEnvironmentVariables } from '@/utils/expandEnvVars';
 import { initialMachineMetadata } from './machineMetadata';
 import { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createDaemonScheduledTaskRunner } from './scheduledTasks/integration';
+import { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
+import { scheduledTaskToolError } from './scheduledTasks/mcpTools';
+import {
+  applySessionStartedWebhook,
+  hasUntrustedProcessInjectionEnv,
+  SCHEDULED_ATTESTATION_ENV,
+  stripUntrustedProcessInjectionEnv,
+  type ScheduledRuntimeIpcPayload,
+} from './scheduledTasks/attestation';
+import { readProcessStartTime } from './scheduledTasks/workerPresence';
+import { LAUNCH_ENV_FILE_ENV, writeLaunchEnvFile } from '@/utils/launchEnvFile';
+import { unlinkSync } from 'node:fs';
 import { createDaemonDelegationRuntime } from './delegationRuntime';
 import { createIdleSleepManager, parseIdleSleepTimeoutMs } from './sessionMailbox/idleSleep';
 import { createSessionMailboxControlHandler } from './sessionMailbox/auth';
@@ -329,24 +342,73 @@ export async function startDaemon(): Promise<void> {
     }
 
     // Session spawning awaiter system
-    const pidToAwaiter = new Map<number, (session?: TrackedSession) => void>();
+    const pidToAwaiter = new Map<number, (session?: TrackedSession, errorMessage?: string) => void>();
+    const reportedStartupFailurePids = new Map<number, { ts: number; instanceId: string }>();
     const startupIntegration = new DaemonSessionStartupIntegration();
 
     // Helper functions
     const getCurrentChildren = () => Array.from(pidToTrackedSession.values());
 
     // Handle webhook from happy session reporting itself
-    const onHappySessionWebhook = (sessionId: string, sessionMetadata: Metadata, encryption?: SessionEncryptionData) => {
+    const onHappySessionWebhook = (
+      sessionId: string,
+      sessionMetadata: Metadata,
+      encryption?: SessionEncryptionData,
+      scheduledRuntime?: ScheduledRuntimeIpcPayload,
+    ): boolean => {
       const pid = sessionMetadata.hostPid;
-      startupIntegration.processWebhook(pid ?? 0, sessionId, () => {
-        if (!pid) {
-          logger.debug(`[DAEMON RUN] Session webhook missing hostPid for sessionId: ${sessionId}`);
-          return;
+      if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) {
+        logger.debug(`[DAEMON RUN] Session webhook missing valid hostPid for sessionId: ${sessionId}`);
+        return false;
+      }
+
+      // Idempotent HTTP 200 on retry after an already-processed authenticated daemon startup failure
+      // (keyed by both PID and worker instanceId so rapid PID reuse never collides).
+      if (scheduledRuntime?.startupError) {
+        const now = Date.now();
+        for (const [recordedPid, entry] of reportedStartupFailurePids.entries()) {
+          if (now - entry.ts > 60_000) reportedStartupFailurePids.delete(recordedPid);
         }
+        const recorded = reportedStartupFailurePids.get(pid);
+        if (recorded && recorded.instanceId === scheduledRuntime.instanceId) {
+          return true;
+        }
+      }
 
-        logger.debug(`[DAEMON RUN] Session webhook: ${sessionId}, PID: ${pid}, started by: ${sessionMetadata.startedBy || 'unknown'}, hasEncryption: ${!!encryption}`);
-        logger.debug(`[DAEMON RUN] Current tracked sessions before webhook: ${Array.from(pidToTrackedSession.keys()).join(', ')}`);
+      logger.debug(`[DAEMON RUN] Session webhook: ${sessionId}, PID: ${pid}, started by: ${sessionMetadata.startedBy || 'unknown'}, hasEncryption: ${!!encryption}`);
+      logger.debug(`[DAEMON RUN] Current tracked sessions before webhook: ${Array.from(pidToTrackedSession.keys()).join(', ')}`);
 
+      // Apply verified state transition BEFORE startup trace consumption, persistence, or awaiter resolution
+      // so spoofed/invalid /session-started requests can neither burn pending tokens nor clobber live sessions.
+      const applied = applySessionStartedWebhook({
+        pidToTrackedSession,
+        persistedSessions: sessionIdToFinishedSession,
+        sessionId,
+        sessionMetadata,
+        encryption,
+        scheduledRuntime,
+        daemonToken: credentials.token,
+      });
+      if (!applied.accepted || !applied.trackedSession) {
+        logger.debug(`[DAEMON RUN] Rejected unauthenticated or conflicting /session-started for PID ${pid}`);
+        return false;
+      }
+
+      // Direct authenticated startup-failure notification (works identically for both regular and tmux workers,
+      // eliminating the 60s tmux heartbeat / 90s webhook timeout wait on startup failure).
+      if (applied.isDaemonSpawned && scheduledRuntime?.startupError) {
+        reportedStartupFailurePids.set(pid, { ts: Date.now(), instanceId: scheduledRuntime.instanceId });
+        pidToTrackedSession.delete(pid);
+        startupIntegration.webhookTimeout(pid);
+        const awaiter = pidToAwaiter.get(pid);
+        if (awaiter) {
+          pidToAwaiter.delete(pid);
+          awaiter(undefined, scheduledRuntime.startupError);
+        }
+        return true;
+      }
+
+      startupIntegration.processWebhook(pid, sessionId, () => {
         // Persist encryption data to disk so it survives daemon restarts
         if (encryption) {
           persistSession(sessionId, {
@@ -360,43 +422,29 @@ export async function startDaemon(): Promise<void> {
           });
         }
 
-        // Check if we already have this PID (daemon-spawned)
-        const existingSession = pidToTrackedSession.get(pid);
-
-        if (existingSession && existingSession.startedBy === 'daemon') {
-          // Update daemon-spawned session with reported data
-          existingSession.happySessionId = sessionId;
-          existingSession.happySessionMetadataFromLocalWebhook = sessionMetadata;
-          existingSession.encryption = encryption;
+        if (applied.isDaemonSpawned) {
           logger.debug(`[DAEMON RUN] Updated daemon-spawned session ${sessionId} with metadata`);
-
-          // Resolve any awaiter for this PID
           const awaiter = pidToAwaiter.get(pid);
           if (awaiter) {
             pidToAwaiter.delete(pid);
-            awaiter(existingSession);
+            awaiter(applied.trackedSession!);
             logger.debug(`[DAEMON RUN] Resolved session awaiter for PID ${pid}`);
           }
-        } else if (!existingSession) {
-          // New session started externally
-          const trackedSession: TrackedSession = {
-            startedBy: 'happy directly - likely by user from terminal',
-            happySessionId: sessionId,
-            happySessionMetadataFromLocalWebhook: sessionMetadata,
-            encryption,
-            pid
-          };
-          pidToTrackedSession.set(pid, trackedSession);
+        } else {
           logger.debug(`[DAEMON RUN] Registered externally-started session ${sessionId}`);
         }
         conversationSubmissions?.recover();
       });
+      return true;
     };
 
     // Spawn a new session (sessionId reserved for future --resume functionality)
     const spawnSession = async (options: TracedSpawnSessionOptions): Promise<SpawnSessionResult> => {
       const retired = retiredAgentMessage(options.agent);
       if (retired) return { type: 'error', errorMessage: retired };
+      if (hasUntrustedProcessInjectionEnv(options.environmentVariables)) {
+        return { type: 'error', errorMessage: 'Process-injection environment variables are not allowed' };
+      }
       const trace = startupIntegration.requestReceived(options);
 
       const { directory, sessionId, approvedNewDirectoryCreation = true } = options;
@@ -481,10 +529,19 @@ export async function startDaemon(): Promise<void> {
           }
         }
 
+        const targetAgent = options.agent ?? 'opencode';
+        const allowScheduledAttestation = !hasUntrustedProcessInjectionEnv(options.environmentVariables)
+          && (targetAgent === 'claude' || targetAgent === 'codex');
         let extraEnv: Record<string, string> = {
           ...authEnv,
           ...(options.environmentVariables ?? {}),
         };
+        stripUntrustedProcessInjectionEnv(extraEnv);
+        for (const key of Object.keys(extraEnv)) {
+          if (/^HAPPY_RECONNECT_/i.test(key)) {
+            delete extraEnv[key];
+          }
+        }
         delete extraEnv.HAPPY_SESSION_STARTUP_TRACE_ID;
         delete extraEnv[NATIVE_POLICY_ENV];
         delete extraEnv[EXPECT_MAGPIE_CONNECTION_ENV];
@@ -590,14 +647,19 @@ export async function startDaemon(): Promise<void> {
           const resumeId = agent === 'claude'
             ? options.resumeClaudeSessionId
             : (agent === 'codex' ? options.resumeCodexThreadId : undefined);
-          const resumeFragment = resumeId
-            ? ` --resume ${shellescape(resumeId)}`
-            : '';
-          const agentCommand = agent === 'opencode' || agent === 'antigravity' ? `acp ${agent}` : agent;
-          const codexOptions = agent === 'codex'
-            ? `${options.model ? ` --model ${shellescape(options.model)}` : ''}${options.effort ? ` --effort ${shellescape(options.effort)}` : ''}${options.conversationPermissionMode ? ` --permission-mode ${shellescape(options.conversationPermissionMode)}` : ''}`
-            : '';
-          const fullCommand = `node --no-warnings --no-deprecation ${cliPath} ${agentCommand} --happy-starting-mode remote --started-by daemon${resumeFragment}${codexOptions}`;
+          const directArgv: string[] = [
+            process.execPath,
+            '--no-warnings',
+            '--no-deprecation',
+            cliPath,
+            ...(agent === 'opencode' || agent === 'antigravity' ? ['acp', agent] : [agent]),
+            '--happy-starting-mode', 'remote',
+            '--started-by', 'daemon',
+            ...(resumeId ? ['--resume', resumeId] : []),
+            ...(agent === 'codex' && options.model ? ['--model', options.model] : []),
+            ...(agent === 'codex' && options.effort ? ['--effort', options.effort] : []),
+            ...(agent === 'codex' && options.conversationPermissionMode ? ['--permission-mode', options.conversationPermissionMode] : []),
+          ];
 
           // Spawn in tmux with environment variables
           // IMPORTANT: Pass complete environment (process.env + extraEnv) because:
@@ -605,35 +667,74 @@ export async function startDaemon(): Promise<void> {
           // 2. Regular spawn uses env: { ...process.env, ...extraEnv }
           // 3. tmux needs explicit environment via -e flags to ensure all variables are available
           const windowName = `happy-${Date.now()}-${agent}`;
+          const tmuxAttestationToken = allowScheduledAttestation ? randomBytes(32).toString('hex') : undefined;
           const tmuxEnv = startupIntegration.buildWorkerEnvironment(
             'tmux', process.env, extraEnv, trace?.traceId,
           ) as Record<string, string>;
           const sessionEnv = (codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(tmuxEnv)) : tmuxEnv) as Record<string, string>;
+          if (codexLaunch) {
+            for (const key of CODEX_ACCOUNT_UNSET_ENV) {
+              delete sessionEnv[key];
+            }
+          }
+          // Sanitize the final merged environment (preserving only the daemon's own trusted NODE_EXTRA_CA_CERTS)
+          // BEFORE injecting the one-time token into the private 0600 launch env file (never in tmux argv).
+          stripUntrustedProcessInjectionEnv(sessionEnv, process.env);
+          if (tmuxAttestationToken) {
+            sessionEnv[SCHEDULED_ATTESTATION_ENV] = tmuxAttestationToken;
+          }
           if (agent === 'codex' && sessionEnv.HTTP_PROXY) {
             logger.debug(`[DAEMON RUN] Applied Codex network proxy from HAPPY_CODEX_PROXY_URL/CODEX_PROXY_URL`);
           }
 
           continuationWorkerDispatched = true;
-          const tmuxResult = await tmux.spawnInTmux([fullCommand], {
-            sessionName: tmuxSessionName,
-            windowName: windowName,
-            unsetEnvironmentVariables: codexLaunch ? CODEX_ACCOUNT_UNSET_ENV : undefined,
-            cwd: directory
-          }, sessionEnv);  // Pass complete environment for tmux session
+          const launchEnvFile = writeLaunchEnvFile(join(configuration.happyHomeDir, 'runtime-env'), sessionEnv);
+          const cleanupLaunchEnvFile = () => {
+            try { unlinkSync(launchEnvFile); } catch { /* already consumed */ }
+          };
+          let tmuxResult: Awaited<ReturnType<typeof tmux.spawnInTmux>>;
+          try {
+            tmuxResult = await tmux.spawnInTmux(directArgv, {
+              sessionName: tmuxSessionName,
+              windowName: windowName,
+              directExec: true,
+              cleanEnvironment: true,
+              directEnv: {
+                [LAUNCH_ENV_FILE_ENV]: launchEnvFile,
+                ...(sessionEnv.NODE_EXTRA_CA_CERTS ? { NODE_EXTRA_CA_CERTS: sessionEnv.NODE_EXTRA_CA_CERTS } : {}),
+              },
+              cwd: directory,
+            });
+          } catch (error) {
+            cleanupLaunchEnvFile();
+            throw error;
+          }
+
+          if (!tmuxResult.success) {
+            cleanupLaunchEnvFile();
+          }
 
           if (tmuxResult.success) {
             logger.debug('[DAEMON RUN] Successfully spawned in tmux');
 
             // Validate we got a PID from tmux
             if (!tmuxResult.pid) {
+              cleanupLaunchEnvFile();
               throw new Error('Tmux window created but no PID returned');
             }
+            const fallbackCleanupTimer = setTimeout(cleanupLaunchEnvFile, 90_000);
+            fallbackCleanupTimer.unref?.();
 
             // Create a tracked session for tmux windows - now we have the real PID!
+            const authorizedExpectedSessionId = options.nativeApplicationPolicy
+              ? options.nativeReconnectEnvironment?.HAPPY_RECONNECT_SESSION_ID
+              : undefined;
             const trackedSession: TrackedSession = {
               startedBy: 'daemon',
               pid: tmuxResult.pid, // Real PID from tmux -P flag
               tmuxSessionId: tmuxResult.sessionId,
+              ...(tmuxAttestationToken ? { expectedAttestationToken: tmuxAttestationToken } : {}),
+              ...(authorizedExpectedSessionId ? { expectedSessionId: authorizedExpectedSessionId } : {}),
               directoryCreated,
               message: directoryCreated
                 ? `The path '${directory}' did not exist. We created a new folder and spawned a new session in tmux session '${tmuxSessionName}'. Use 'tmux attach -t ${tmuxSessionName}' to view the session.`
@@ -664,10 +765,10 @@ export async function startDaemon(): Promise<void> {
               }, 90_000); // Same timeout as regular sessions
 
               // Register awaiter for tmux session (exact same as regular flow)
-              pidToAwaiter.set(tmuxResult.pid!, (completedSession) => {
+              pidToAwaiter.set(tmuxResult.pid!, (completedSession, errorMessage) => {
                 clearTimeout(timeout);
                 if (!completedSession) {
-                  resolve({ type: 'error', errorMessage: 'Session process exited before startup completed' });
+                  resolve({ type: 'error', errorMessage: errorMessage || 'Session process exited before startup completed' });
                   return;
                 }
                 logger.debug(`[DAEMON RUN] Session ${completedSession.happySessionId} fully spawned with webhook (tmux)`);
@@ -758,6 +859,10 @@ export async function startDaemon(): Promise<void> {
             message: directoryCreated ? `The path '${directory}' did not exist. We created a new folder and spawned a new session there.` : undefined,
             trace,
             codexLaunch,
+            allowScheduledAttestation,
+            expectedSessionId: options.nativeApplicationPolicy
+              ? options.nativeReconnectEnvironment?.HAPPY_RECONNECT_SESSION_ID
+              : undefined,
           });
         }
 
@@ -800,6 +905,8 @@ export async function startDaemon(): Promise<void> {
       message,
       trace,
       codexLaunch,
+      allowScheduledAttestation = true,
+      expectedSessionId,
     }: {
       agent: SpawnSessionOptions['agent'];
       args: string[];
@@ -809,12 +916,23 @@ export async function startDaemon(): Promise<void> {
       message?: string;
       trace?: DaemonStartupTraceContext;
       codexLaunch?: CodexAccountLaunch;
+      allowScheduledAttestation?: boolean;
+      expectedSessionId?: string;
     }): Promise<SpawnSessionResult> => {
+      const canAttestAgent = agent === 'claude' || agent === 'codex';
+      const expectedAttestationToken = (allowScheduledAttestation && canAttestAgent) ? randomBytes(32).toString('hex') : undefined;
+      const finalEnv: NodeJS.ProcessEnv = startupIntegration.buildWorkerEnvironment('regular', {}, env, trace?.traceId);
+      // Sanitize the final merged worker environment (preserving only the daemon's own trusted NODE_EXTRA_CA_CERTS)
+      // BEFORE injecting the one-time attestation token.
+      stripUntrustedProcessInjectionEnv(finalEnv, process.env);
+      if (expectedAttestationToken) {
+        finalEnv[SCHEDULED_ATTESTATION_ENV] = expectedAttestationToken;
+      }
       const happyProcess = startupIntegration.spawnWorker(agent, args, {
         cwd,
         detached: true,
         stdio: 'ignore',
-        env: startupIntegration.buildWorkerEnvironment('regular', {}, env, trace?.traceId),
+        env: finalEnv,
       });
 
       if (!happyProcess.pid) {
@@ -835,6 +953,8 @@ export async function startDaemon(): Promise<void> {
         startedBy: 'daemon',
         pid: happyProcess.pid,
         childProcess: happyProcess,
+        ...(expectedAttestationToken ? { expectedAttestationToken } : {}),
+        ...(expectedSessionId ? { expectedSessionId } : {}),
         directoryCreated,
         message,
       };
@@ -873,10 +993,10 @@ export async function startDaemon(): Promise<void> {
           });
         }, 90_000); // Cold-start Codex/Claude workers can take >60s to report the session webhook
 
-        pidToAwaiter.set(happyProcess.pid!, (completedSession) => {
+        pidToAwaiter.set(happyProcess.pid!, (completedSession, errorMessage) => {
           clearTimeout(timeout);
           if (!completedSession) {
-            resolve({ type: 'error', errorMessage: 'Session process exited before startup completed' });
+            resolve({ type: 'error', errorMessage: errorMessage || 'Session process exited before startup completed' });
             return;
           }
           logger.debug(`[DAEMON RUN] Session ${completedSession.happySessionId} fully spawned with webhook`);
@@ -933,7 +1053,7 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSessionUnlocked = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
+    const resumeSessionUnlocked = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
       try {
         const tracked = findTrackedSessionById(happySessionId);
         if (!tracked) {
@@ -1091,7 +1211,7 @@ export async function startDaemon(): Promise<void> {
         // old and replacement wrappers to own one Happy session concurrently.
         const liveEntry = Array.from(pidToTrackedSession.entries())
           .find(([, candidate]) => candidate === tracked);
-        if (options?.scheduledPermissionMode) {
+        if (options?.scheduledPermissionMode || options?.preventLiveRestart) {
           if (liveEntry) return { type: 'error', errorMessage: 'A scheduled task cannot restart an existing worker.' };
           const previousPid = metadata.hostPid;
           if (previousPid) {
@@ -1113,7 +1233,7 @@ export async function startDaemon(): Promise<void> {
             return { type: 'error', errorMessage: 'The failed session did not stop cleanly, so Paws did not start a replacement.' };
           }
         }
-        if (!liveEntry && agent === 'codex' && !options?.scheduledPermissionMode) {
+        if (!liveEntry && agent === 'codex' && !options?.scheduledPermissionMode && !options?.preventLiveRestart) {
           await stopDetachedCodexWorker({ pid: metadata.hostPid, sessionId: happySessionId, machineId,
             profileId: metadata.codexAccountProfileId, homesRoot: join(configuration.happyHomeDir, 'codex-session-homes') });
         }
@@ -1136,6 +1256,7 @@ export async function startDaemon(): Promise<void> {
           cwd: launch.cwd,
           env: codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(env)) : env,
           codexLaunch,
+          expectedSessionId: happySessionId,
         });
         }, {
           sourceSessionId: happySessionId,
@@ -1155,7 +1276,7 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSession = (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
+    const resumeSession = (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
       const existing = resumeSessionInFlight.get(happySessionId);
       if (existing) return existing;
       const pending = resumeSessionUnlocked(happySessionId, options);
@@ -1219,6 +1340,7 @@ export async function startDaemon(): Promise<void> {
     let sessionMailboxRuntime: SessionMailboxService | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
+    let scheduledTasksMcpHandler: ReturnType<typeof createScheduledTaskMcpControlHandler> | undefined;
 
     // Handle child process exit — preserve session data for resume
     const onChildExited = (pid: number) => {
@@ -1231,6 +1353,10 @@ export async function startDaemon(): Promise<void> {
         codexFinalizers.add(finalizer);
       }
       const session = pidToTrackedSession.get(pid);
+      if (session) {
+        session.scheduledRuntime = undefined;
+        session.expectedAttestationToken = undefined;
+      }
       if (session?.happySessionId && session.encryption) {
         sessionIdToFinishedSession.set(session.happySessionId, session);
         logger.debug(`[DAEMON RUN] Process PID ${pid} exited, preserved session ${session.happySessionId} for resume`);
@@ -1257,6 +1383,9 @@ export async function startDaemon(): Promise<void> {
       projectCanvas: createProjectCanvasControlHandler(credentials.token, request => forwardProjectCanvas(request)),
       motionProjectContext: createMotionContextControlHandler(credentials.token, request => forwardMotionProjectContext(request)),
       motionProjectActivity: createMotionActivityControlHandler(credentials.token, request => forwardMotionProjectActivity(request)),
+      scheduledTasksMcp: async (authorization, body) => scheduledTasksMcpHandler
+        ? scheduledTasksMcpHandler(authorization, body)
+        : { status: 200, result: scheduledTaskToolError('Scheduled task runner is still starting') },
       delegation: (request, context) => {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
         return delegationRuntime.handle(request, context);
@@ -1430,8 +1559,13 @@ export async function startDaemon(): Promise<void> {
           throw new Error('Retained worker changed before recovery was confirmed');
         }
         // The runtime has just confirmed the fresh snapshot and encrypted
-        // worker identity. Reuse existing process liveness/exit reconciliation.
-        pidToTrackedSession.set(recovered.pid, { ...retained, pid: recovered.pid });
+        // worker identity. Reuse existing process liveness/exit reconciliation
+        // and protect this verified owner from unauthenticated /session-started clobber/eviction.
+        pidToTrackedSession.set(recovered.pid, {
+          ...retained,
+          pid: recovered.pid,
+          verifiedOwner: { processStartTime: readProcessStartTime(recovered.pid) },
+        });
         sessionIdToFinishedSession.delete(id);
       },
       fetchSnapshot: (id, tracked) => tracked.encryption
@@ -2304,7 +2438,7 @@ export async function startDaemon(): Promise<void> {
     });
 
     // Connect to server
-    apiMachine.setScheduledTaskRunner(createDaemonScheduledTaskRunner({ token: credentials.token, machine, api,
+    const scheduledRunner = createDaemonScheduledTaskRunner({ token: credentials.token, machine, api,
       accountIdentity: credentials.encryption.type === 'legacy' ? credentials.encryption.secret : credentials.encryption.publicKey,
       spawn: spawnSession, resume: resumeSession, find: findTrackedSessionById,
       restore: binding => {
@@ -2315,7 +2449,17 @@ export async function startDaemon(): Promise<void> {
           encryption: { encryptionKey: decodeBase64(saved.encryptionKey), encryptionVariant: saved.encryptionVariant,
             seq: saved.seq, metadataVersion: saved.metadataVersion, agentStateVersion: saved.agentStateVersion } });
       },
-    }));
+    });
+    scheduledTasksMcpHandler = createScheduledTaskMcpControlHandler({
+      serverUrl: configuration.serverUrl,
+      token: credentials.token,
+      machineId,
+      encryptConfig: config => encodeBase64(encrypt(machine.encryptionKey, machine.encryptionVariant, config)),
+      decryptConfig: ciphertext => decrypt(machine.encryptionKey, machine.encryptionVariant, decodeBase64(ciphertext)),
+      findSession: findTrackedSessionById,
+      recordBinding: scheduledRunner.recordBinding,
+    });
+    apiMachine.setScheduledTaskRunner(scheduledRunner);
     apiMachine.connect();
     void tailscaleDirect.initialize().catch((error) => {
       logger.debug('[DAEMON RUN] Tailscale direct initialization failed', error);

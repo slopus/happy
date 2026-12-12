@@ -35,11 +35,18 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     payloadDescription:
       'JSON object with canonical project_canvas_change args ({revision, changes}).',
   },
+  schedule_task: {
+    description:
+      'Create, update, or pause a Paws scheduled (interval/daily/weekly/once) or webhook task.',
+    payloadDescription:
+      'JSON object with schedule_task args (taskId?, title?, prompt?, scheduleType?, intervalMinutes?, time?, weekdays?, runAt?, timezone?, enabled?, bindToCurrentSession?, newChatEachRun?, directory?, agent?, permissionMode?, webhookFilters?).',
+  },
 };
 
 const MAX_AGY_DESCRIPTION_CHARS = 240;
 const STRIPPED_SCHEMA_KEYS = new Set([
   '$schema',
+  'format',
   'minLength',
   'maxLength',
   'pattern',

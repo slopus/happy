@@ -13,6 +13,13 @@ export interface SessionEncryptionData {
   agentStateVersion: number;
 }
 
+export interface ScheduledWorkerRuntimeClaim {
+  perTurnPermissions: 1;
+  instanceId: string;
+  sandboxEnabled: boolean;
+  processStartTime: string | null;
+}
+
 /**
  * Session tracking for daemon
  */
@@ -21,6 +28,14 @@ export interface TrackedSession {
   happySessionId?: string;
   happySessionMetadataFromLocalWebhook?: Metadata;
   encryption?: SessionEncryptionData;
+  /** Daemon-memory-only capability attestation from live /session-started IPC (never loaded from server or disk). */
+  scheduledRuntime?: ScheduledWorkerRuntimeClaim;
+  /** Daemon-memory-only verified owner record (from encrypted RPC recovery or authenticated /session-started IPC). */
+  verifiedOwner?: { processStartTime: string | null };
+  /** One-time per-child secret passed via child env to cryptographically authenticate /session-started. */
+  expectedAttestationToken?: string;
+  /** Authorized target session ID when daemon intentionally spawns a reconnect replacement; undefined for fresh spawns. */
+  expectedSessionId?: string;
   pid: number;
   childProcess?: ChildProcess;
   error?: string;

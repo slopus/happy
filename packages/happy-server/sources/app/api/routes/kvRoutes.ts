@@ -32,6 +32,9 @@ export function kvRoutes(app: Fastify) {
     }, async (request, reply) => {
         const userId = request.userId;
         const { key } = request.params;
+        if (key.startsWith(SCHEDULED_TASK_PREFIX)) {
+            return reply.code(404).send({ error: 'Key not found' });
+        }
 
         try {
             const result = await kvGet({ uid: userId }, key);
@@ -71,10 +74,15 @@ export function kvRoutes(app: Fastify) {
     }, async (request, reply) => {
         const userId = request.userId;
         const { prefix, limit } = request.query;
+        if (prefix?.startsWith(SCHEDULED_TASK_PREFIX)) {
+            return reply.send({ items: [] });
+        }
 
         try {
-            const result = await kvList({ uid: userId }, { prefix, limit });
-            return reply.send(result);
+            const result = await kvList({ uid: userId }, { prefix, limit, excludePrefix: SCHEDULED_TASK_PREFIX });
+            return reply.send({
+                items: result.items.filter(item => !item.key.startsWith(SCHEDULED_TASK_PREFIX)),
+            });
         } catch (error) {
             log({ module: 'api', level: 'error' }, `Failed to list KV items: ${error}`);
             return reply.code(500).send({ error: 'Failed to list items' });
@@ -103,10 +111,13 @@ export function kvRoutes(app: Fastify) {
         }
     }, async (request, reply) => {
         const userId = request.userId;
-        const { keys } = request.body;
+        const allowedKeys = request.body.keys.filter(key => !key.startsWith(SCHEDULED_TASK_PREFIX));
+        if (allowedKeys.length === 0) {
+            return reply.send({ values: [] });
+        }
 
         try {
-            const result = await kvBulkGet({ uid: userId }, keys);
+            const result = await kvBulkGet({ uid: userId }, allowedKeys);
             return reply.send(result);
         } catch (error) {
             log({ module: 'api', level: 'error' }, `Failed to bulk get KV values: ${error}`);

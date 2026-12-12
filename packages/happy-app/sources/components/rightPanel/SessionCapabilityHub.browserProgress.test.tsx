@@ -53,6 +53,7 @@ vi.mock('./useSessionCapabilityHub', () => ({
     }),
 }));
 vi.mock('../plugins/usePluginSurfaceViews', () => ({ usePluginSurfaceViews: () => [] }));
+vi.mock('@/components/scheduledTasks/SessionAutomationsSection', () => ({ SessionAutomationsSection: 'SessionAutomationsSection' }));
 
 describe('SessionCapabilityHub browser progress routing', () => {
     let renderer: any;

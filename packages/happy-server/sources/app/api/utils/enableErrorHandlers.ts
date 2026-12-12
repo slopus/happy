@@ -1,4 +1,5 @@
 import { log } from "@/utils/log";
+import { sanitizeUrlForLogs } from "@/utils/sanitizeUrlForLogs";
 import { Fastify } from "../types";
 import { FastifyError } from "fastify";
 import {
@@ -35,7 +36,7 @@ export function enableErrorHandlers(app: Fastify, options: EnableErrorHandlersOp
     // Global error handler
     app.setErrorHandler(async (error: FastifyError, request, reply) => {
         const method = request.method;
-        const url = request.url;
+        const url = sanitizeUrlForLogs(request.url);
         const userAgent = request.headers['user-agent'] || 'unknown';
         const ip = request.ip || 'unknown';
 
@@ -77,21 +78,22 @@ export function enableErrorHandlers(app: Fastify, options: EnableErrorHandlersOp
     if (!options.skipNotFoundHandler) {
         app.setNotFoundHandler((request, reply) => {
             if (isPublicSessionShareApiUrl(request.url)) return publicSessionShareNotFound(reply);
+            const safeUrl = sanitizeUrlForLogs(request.url);
             log({
                 module: '404-handler',
                 method: request.method,
-                path: request.url,
+                path: safeUrl,
                 userAgent: request.headers['user-agent'] || 'unknown',
                 ip: request.ip || 'unknown',
             }, 'Route not found');
-            reply.code(404).send({ error: 'Not found', path: request.url, method: request.method });
+            reply.code(404).send({ error: 'Not found', path: safeUrl, method: request.method });
         });
     }
 
     // Error hook for additional logging
     app.addHook('onError', async (request, reply, error) => {
         const method = request.method;
-        const url = request.url;
+        const url = sanitizeUrlForLogs(request.url);
         const duration = (Date.now() - (request.startTime || Date.now())) / 1000;
 
         log({
@@ -118,7 +120,7 @@ export function enableErrorHandlers(app: Fastify, options: EnableErrorHandlersOp
                     module: 'fastify-serialization-error',
                     level: 'error',
                     method: request.method,
-                    url: request.url,
+                    url: sanitizeUrlForLogs(request.url),
                     stack: error.stack
                 }, `Response serialization error: ${error.message}`);
                 throw error;

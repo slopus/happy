@@ -517,13 +517,13 @@ describe('ApiMachineClient socket reconnection', () => {
         client.connect();
         try {
             emitSocketEvent('connect');
-            expect(sent).toEqual([{ expectedVersion: 7, metadata: { ...saved, scheduledTasks: 1 } }]);
+            expect(sent).toEqual([{ expectedVersion: 7, metadata: { ...saved, scheduledTasks: 1, scheduledTasksGenericWebhook: 1 } }]);
             await vi.advanceTimersByTimeAsync(1000);
             expect(sent).toEqual([
-                { expectedVersion: 7, metadata: { ...saved, scheduledTasks: 1 } },
-                { expectedVersion: 8, metadata: { ...concurrent, scheduledTasks: 1 } },
+                { expectedVersion: 7, metadata: { ...saved, scheduledTasks: 1, scheduledTasksGenericWebhook: 1 } },
+                { expectedVersion: 8, metadata: { ...concurrent, scheduledTasks: 1, scheduledTasksGenericWebhook: 1 } },
             ]);
-            expect(machine.metadata).toEqual({ ...concurrent, scheduledTasks: 1 });
+            expect(machine.metadata).toEqual({ ...concurrent, scheduledTasks: 1, scheduledTasksGenericWebhook: 1 });
             expect(machine.metadataVersion).toBe(9);
             emitSocketEvent('connect');
             expect(sent).toHaveLength(2);

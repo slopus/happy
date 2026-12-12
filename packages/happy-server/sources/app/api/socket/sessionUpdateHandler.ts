@@ -3,7 +3,7 @@ import { activityCache } from "@/app/presence/sessionCache";
 import { buildNewMessageUpdate, buildSessionActivityEphemeral, buildUpdateSessionUpdate, ClientConnection, eventRouter } from "@/app/events/eventRouter";
 import { db } from "@/storage/db";
 import { allocateSessionSeqBatch, allocateUserSeq, allocateUserSeqBatch } from "@/storage/seq";
-import { afterTx, inTx } from "@/storage/inTx";
+import { afterTx, inTx, TransactionDeadlineError } from "@/storage/inTx";
 import { ConversationSourceGuardSchema, ConversationWriteGuardSchema, SessionHistoryDependenciesSchema } from '@slopus/happy-wire';
 import { checkConversationWrite, ConversationWriteError, lockConversationRows, sameEncryptedContent } from '@/app/session/conversationWriteFence';
 import { replaceSessionHistoryDependencies } from '@/app/session/sessionHistoryDependencies';
@@ -13,14 +13,49 @@ import { log } from "@/utils/log";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
 import { Socket } from "socket.io";
 
+class StaleMetadataUpdateError extends Error {
+    constructor() {
+        super('update-metadata-canceled');
+        this.name = 'StaleMetadataUpdateError';
+    }
+}
+
 export function sessionUpdateHandler(userId: string, socket: Socket, connection: ClientConnection) {
     const labels = getMetricsLabelsFromSocket(socket);
+    const canceledMetadataRequests = new Set<string>();
+    socket.on('cancel-update-metadata', (data: any) => {
+        const clientRequestId = data?.clientRequestId;
+        if (typeof clientRequestId !== 'string' || !clientRequestId || clientRequestId.length > 128) return;
+        if (canceledMetadataRequests.size >= 128) {
+            const oldest = canceledMetadataRequests.values().next().value;
+            if (oldest) canceledMetadataRequests.delete(oldest);
+        }
+        canceledMetadataRequests.add(clientRequestId);
+    });
     socket.on('update-metadata', async (data: any, callback?: (response: any) => void) => {
         try {
-            const { sid, metadata, expectedVersion, fenceProtocolVersion } = data ?? {};
+            const { sid, metadata, expectedVersion, fenceProtocolVersion, clientRequestId, timeoutMs } = data ?? {};
             if (typeof sid !== 'string' || !sid || typeof metadata !== 'string' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0 ||
                 (connection.connectionType === 'session-scoped' && connection.sessionId !== sid)) {
                 callback?.({ result: 'error' });
+                return;
+            }
+            const boundedRequestId = typeof clientRequestId === 'string' && clientRequestId.length > 0 && clientRequestId.length <= 128
+                ? clientRequestId
+                : undefined;
+            const effectiveTimeoutMs = typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0
+                ? Math.min(timeoutMs, 60_000)
+                : undefined;
+            const serverDeadline = effectiveTimeoutMs !== undefined ? Date.now() + effectiveTimeoutMs : undefined;
+            // Reserve a commit guard margin inside the request budget so Prisma COMMIT itself finishes before serverDeadline.
+            const commitDeadline = serverDeadline !== undefined && effectiveTimeoutMs !== undefined
+                ? serverDeadline - Math.min(50, Math.max(1, Math.floor(effectiveTimeoutMs * 0.25)))
+                : undefined;
+            const isExpiredOrCanceled = () =>
+                (commitDeadline !== undefined && Date.now() >= commitDeadline)
+                || (boundedRequestId !== undefined && (canceledMetadataRequests.has(boundedRequestId) || !socket.connected));
+            if (isExpiredOrCanceled()) {
+                callback?.({ result: 'error', message: 'update-metadata-canceled' });
                 return;
             }
             const source = data.conversationSource === undefined ? undefined : ConversationSourceGuardSchema.safeParse(data.conversationSource);
@@ -35,6 +70,11 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
             if (parsedRequiredSources && !parsedRequiredSources.success) { callback?.({ result: 'error', message: 'invalid-history-dependencies' }); return; }
             const requiredDependencySourceIds = parsedRequiredSources?.data;
             const result = await inTx(async tx => {
+                if (commitDeadline !== undefined && typeof (tx as any).$executeRawUnsafe === 'function') {
+                    const remainingSqlMs = Math.max(1, Math.min(60_000, Math.floor(commitDeadline - Date.now())));
+                    await (tx as any).$executeRawUnsafe(`SET LOCAL statement_timeout = ${remainingSqlMs}`);
+                    await (tx as any).$executeRawUnsafe(`SET LOCAL lock_timeout = ${remainingSqlMs}`);
+                }
                 const optionalSourceIds = historyDependencies
                     ? historyDependencies.map(edge => edge.sourceSessionId).filter(id => id !== sid)
                     : [];
@@ -60,6 +100,9 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
                 if (requiredDependencySourceIds?.some(id => id !== sid && !rows.has(id))) {
                     return { result: 'error', message: 'dependency-source-not-found' };
                 }
+                if (isExpiredOrCanceled()) {
+                    throw new StaleMetadataUpdateError();
+                }
                 if (session.metadataVersion !== expectedVersion) return { result: 'version-mismatch', version: session.metadataVersion, metadata: session.metadata };
                 const nextVersion = expectedVersion + 1;
                 await tx.session.update({
@@ -75,12 +118,23 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
                     await replaceSessionHistoryDependencies(tx, userId, sid, new Set(rows.keys()), historyDependencies);
                 }
                 const [updSeq] = await allocateUserSeqBatch(userId, 1, tx);
+                // Re-check immediately before Prisma commits the transaction: roll back cleanly if canceled or expired mid-write.
+                if (isExpiredOrCanceled()) {
+                    throw new StaleMetadataUpdateError();
+                }
                 const updatePayload = buildUpdateSessionUpdate(sid, updSeq, randomKeyNaked(12), { value: metadata, version: nextVersion });
-                afterTx(tx, () => eventRouter.emitUpdate({ userId, payload: updatePayload, recipientFilter: { type: 'all-interested-in-session', sessionId: sid } }));
-                return { result: 'success', version: nextVersion, metadata };
-            });
+                afterTx(tx, () => {
+                    if (isExpiredOrCanceled()) return;
+                    eventRouter.emitUpdate({ userId, payload: updatePayload, recipientFilter: { type: 'all-interested-in-session', sessionId: sid } });
+                });
+                return { result: 'success', version: nextVersion, metadata, ...(boundedRequestId ? { clientRequestId: boundedRequestId } : {}) };
+            }, commitDeadline !== undefined ? { deadlineAt: commitDeadline } : undefined);
             callback?.(result);
         } catch (error) {
+            if (error instanceof StaleMetadataUpdateError || error instanceof TransactionDeadlineError) {
+                callback?.({ result: 'error', message: 'update-metadata-canceled' });
+                return;
+            }
             log({ module: 'websocket', level: 'error' }, `Error in update-metadata: ${error}`);
             callback?.({ result: 'error', ...(error instanceof ConversationWriteError ? { message: error.message } : {}) });
         }

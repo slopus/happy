@@ -30,7 +30,7 @@ describe('Happy MCP schema profiles through real STDIO', () => {
     await agy.client.connect(agy.transport);
     const compatible = await agy.client.listTools();
 
-    for (const name of ['agent_roles', 'delegate_task', 'project_canvas_change']) {
+    for (const name of ['agent_roles', 'delegate_task', 'project_canvas_change', 'schedule_task']) {
       const orig = original.tools.find(tool => tool.name === name)!;
       const comp = compatible.tools.find(tool => tool.name === name)!;
       expect(orig.inputSchema.properties).not.toHaveProperty('payload');
@@ -44,7 +44,7 @@ describe('Happy MCP schema profiles through real STDIO', () => {
     }
 
     const otherTools = (catalog: typeof original) =>
-      catalog.tools.filter(tool => !['agent_roles', 'delegate_task', 'project_canvas_change'].includes(tool.name));
+      catalog.tools.filter(tool => !['agent_roles', 'delegate_task', 'project_canvas_change', 'schedule_task'].includes(tool.name));
     expect(otherTools(compatible).map(tool => tool.name)).toEqual(otherTools(original).map(tool => tool.name));
     for (const tool of otherTools(compatible)) {
       expect(tool.inputSchema).not.toHaveProperty('$schema');

@@ -3,11 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, openSync, fsyncSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { ScheduledTaskAgentSchema, type ScheduledTaskAgent } from '@slopus/happy-wire';
 import type { PersistedSession } from '@/persistence';
 import { configuration } from '@/configuration';
 
 export interface ScheduledSessionBinding {
-    sessionId: string; agent: 'codex' | 'claude'; directory: string; profileId?: string; saved: PersistedSession;
+    sessionId: string; agent: ScheduledTaskAgent; directory: string; profileId?: string; saved: PersistedSession;
 }
 export interface ScheduledJournalRun {
     runId: string; taskId: string; phase: 'starting' | 'bound' | 'sending' | 'sent'; sessionId?: string;
@@ -42,7 +43,7 @@ export function createScheduleJournal(directory: string) {
         writeRun(value: ScheduledJournalRun): void { writeScheduleJournalFile(directory, `run-${uuid.parse(value.runId)}.json`, value); },
         readBinding(taskId: string, version: number): ScheduledSessionBinding | null {
             const value = read<ScheduledSessionBinding>(`binding-${uuid.parse(taskId)}-${z.number().int().nonnegative().parse(version)}.json`);
-            if (value && (!value.sessionId || !value.saved?.encryptionKey || !value.saved.metadata || !['codex', 'claude'].includes(value.agent))) throw new Error('Invalid task conversation binding');
+            if (value && (!value.sessionId || !value.saved?.encryptionKey || !value.saved.metadata || !ScheduledTaskAgentSchema.safeParse(value.agent).success)) throw new Error('Invalid task conversation binding');
             return value;
         },
         writeBinding(taskId: string, version: number, value: ScheduledSessionBinding): void {

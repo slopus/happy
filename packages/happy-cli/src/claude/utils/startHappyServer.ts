@@ -15,7 +15,7 @@ import { basename, join } from "node:path";
 import { z } from "zod";
 import { logger } from "@/ui/logger";
 import { ApiSessionClient } from "@/api/apiSession";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from 'node:os';
 import { readBrowserStepEvidence } from '@/browser/browserStepEvidence';
@@ -29,6 +29,7 @@ import { SessionPreviewSlots, type SessionPreviewStatus } from '@/previews/sessi
 import {
     callDaemonMotionProjectContext,
     callDaemonProjectCanvas,
+    callDaemonScheduledTasksMcp,
     launchDelegationDaemonSession,
     launchIndependentDaemonSession,
     listLinkedDaemonSessions,
@@ -37,6 +38,8 @@ import {
 } from '@/daemon/controlClient';
 import { PROJECT_CANVAS_MCP_TOOLS, registerProjectCanvasTools, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { registerMotionProjectContextTool, motionContextToolError, type MotionProjectContextInput } from '@/modules/motionWorkbench/contextTools';
+import { SCHEDULED_TASK_MCP_TOOL_NAMES, registerScheduledTaskMcpTools, scheduledTaskToolError, type ScheduledTaskMcpToolName } from '@/daemon/scheduledTasks/mcpTools';
+import { SCHEDULED_PERMISSION_ENV } from '@/daemon/scheduledTasks/permissions';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { independentTaskSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from '@/daemon/independentSessions';
 import {
@@ -65,6 +68,7 @@ import { PortableThreadReadSchema, PortableThreadAttachmentSchema } from '@slopu
 
 type HappyMcpHandlers = {
     portableContext: (name: PortableContextToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
+    scheduledTasks: (name: ScheduledTaskMcpToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     startSession: (task: IndependentTask) => Promise<IndependentTaskResult>;
     delegation: (action: DelegationAction) => Promise<DelegationResponse>;
     listLinkedSessions: () => Promise<ListLinkedSessionsResponse>;
@@ -221,6 +225,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
     registerProjectCanvasTools(mcp, handlers.projectCanvas, true);
     registerMotionProjectContextTool(mcp, handlers.motionProjectContext ?? (async () => motionContextToolError(new Error('The film context service is unavailable'))));
     registerPortableContextTools(mcp, handlers.portableContext);
+    registerScheduledTaskMcpTools(mcp, handlers.scheduledTasks);
 
     mcp.registerTool('change_title', {
         description: 'Change the title of the current chat session',
@@ -458,17 +463,51 @@ export async function startHappyServer(
         previewCloseRegistered = false;
     };
 
+    const isAutomatedScheduledTurn = () => Boolean(process.env[SCHEDULED_PERMISSION_ENV]) || Boolean(client.isHandlingScheduledRun?.());
+
     const handlers: HappyMcpHandlers = {
         portableContext: (name, args) => name === 'thread_read'
             ? client.readPortableContext(PortableThreadReadSchema.parse(args))
             : client.readPortableContextAttachment(PortableThreadAttachmentSchema.parse(args)),
+        scheduledTasks: (name, args) => {
+            const isWriteTool = name !== 'list_scheduled_tasks';
+            if (isWriteTool && isAutomatedScheduledTurn()) {
+                return Promise.resolve(scheduledTaskToolError(new Error('Scheduled task write tools are disabled during automated or webhook runs.')));
+            }
+            const proof = client.getScheduledTaskControlProof?.();
+            if (!proof) {
+                return Promise.resolve(scheduledTaskToolError(new Error('Session authentication proof is unavailable for scheduled task control.')));
+            }
+            return callDaemonScheduledTasksMcp({
+                tool: name,
+                args,
+                sessionId: options?.currentDelegationSessionId?.() ?? client.sessionId,
+                directory: process.cwd(),
+            }, proof);
+        },
         motionProjectContext: input => callDaemonMotionProjectContext({ sessionId: client.sessionId, ...input }),
         projectCanvas: command => callDaemonProjectCanvas({ sessionId: client.sessionId, command }),
-        startSession: task => launchIndependentDaemonSession(options?.currentDelegationSessionId?.() ?? client.sessionId, task, options?.delegationContext?.()),
+        startSession: task => {
+            // Prevent scheduled/webhook runs inside a bound session from spawning child sessions with the user's interactive permissionMode.
+            if (isAutomatedScheduledTurn()) {
+                return Promise.resolve({
+                    success: false,
+                    title: task.title,
+                    error: 'Spawning independent sessions is disabled during automated or webhook runs.',
+                });
+            }
+            return launchIndependentDaemonSession(options?.currentDelegationSessionId?.() ?? client.sessionId, task, options?.delegationContext?.());
+        },
         listLinkedSessions: () => listLinkedDaemonSessions(options?.currentDelegationSessionId?.() ?? client.sessionId),
         reportTaskDone: input => reportDaemonTaskDone({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId }),
         sendSessionMessage: input => sendDaemonSessionMessage({ ...input, fromSessionId: options?.currentDelegationSessionId?.() ?? client.sessionId }),
         delegation: async action => {
+            if (isAutomatedScheduledTurn() && action.action !== 'read' && action.action !== 'roles-list') {
+                return {
+                    success: false,
+                    error: 'Delegation write and launch actions are disabled during automated or webhook runs.',
+                };
+            }
             const parentSessionId = options?.currentDelegationSessionId?.() ?? client.sessionId;
             const release = action.action === 'start' && action.wait === true ? options?.onDelegationWait?.() : undefined;
             const roleInput = options?.observeRoleSave ? boundedRoleSaveInput(action.action === 'roles-create'
@@ -622,7 +661,15 @@ export async function startHappyServer(
         },
     };
 
+    const sessionMcpPath = `/mcp/${randomBytes(32).toString('hex')}`;
+    const expectedPathBytes = Buffer.from(sessionMcpPath, 'utf8');
     const server = createServer(async (req, res) => {
+        const pathname = (req.url ?? '').split('?', 1)[0];
+        const actualPathBytes = Buffer.from(pathname, 'utf8');
+        if (actualPathBytes.length !== expectedPathBytes.length || !timingSafeEqual(actualPathBytes, expectedPathBytes)) {
+            res.writeHead(401, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'unauthorized' }));
+            return;
+        }
         const mcp = createMcpServer(handlers);
         try {
             const transport = new StreamableHTTPServerTransport({
@@ -646,11 +693,11 @@ export async function startHappyServer(
     const baseUrl = await new Promise<URL>((resolve) => {
         server.listen(0, "127.0.0.1", () => {
             const addr = server.address() as AddressInfo;
-            resolve(new URL(`http://127.0.0.1:${addr.port}`));
+            resolve(new URL(`http://127.0.0.1:${addr.port}${sessionMcpPath}`));
         });
     });
 
-    logger.debug(`[happyMCP] server:ready sessionId=${client.sessionId} url=${baseUrl.toString()}`);
+    logger.debug(`[happyMCP] server:ready sessionId=${client.sessionId} port=${baseUrl.port}`);
     try { await client.enablePortableContext?.(); }
     catch (error) { server.close(); throw error; }
 
@@ -663,6 +710,7 @@ export async function startHappyServer(
             ...PROJECT_CANVAS_MCP_TOOLS,
             'motion_project_context',
             ...PORTABLE_CONTEXT_TOOL_NAMES,
+            ...SCHEDULED_TASK_MCP_TOOL_NAMES,
             'change_title',
             'send_image',
             'send_file',

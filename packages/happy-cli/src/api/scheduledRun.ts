@@ -1,5 +1,5 @@
 /** Correlates scheduled prompt localIds with root turns; durable receipts survive disconnected workers. */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { ScheduledPromptSchema, ScheduledRunReportSchema, isScheduledRunTerminal,
     type ScheduledPrompt, type ScheduledRunReport, type SessionEnvelope } from '@slopus/happy-wire';
@@ -28,10 +28,32 @@ function readReceipts(directory: string): Receipt[] {
         } catch { return []; }
     });
 }
+const RECEIPT_RETENTION_MS = 24 * 60 * 60 * 1000;
+function pruneAcknowledgedReceipts(directory: string): void {
+    if (!existsSync(directory)) return;
+    const cutoff = Date.now() - RECEIPT_RETENTION_MS;
+    for (const name of readdirSync(directory)) {
+        const match = /^receipt-([0-9a-f-]{36})\.json$/.exec(name);
+        if (!match) continue;
+        const receiptPath = join(directory, name);
+        try {
+            if (statSync(receiptPath).mtimeMs > cutoff) continue;
+            const value = JSON.parse(readFileSync(receiptPath, 'utf8')) as Receipt;
+            if (!isScheduledRunTerminal(value.report.status)) continue;
+            if (acknowledged(directory, match[1]!) < value.sequence) continue;
+            unlinkSync(receiptPath);
+            const ackPath = join(directory, `ack-${match[1]!}.json`);
+            if (existsSync(ackPath)) unlinkSync(ackPath);
+        } catch {
+            // Best-effort cleanup only.
+        }
+    }
+}
 export async function flushScheduledReceipts(directory: string, send: (taskId: string, runId: string, report: ScheduledRunReport) => Promise<void>): Promise<void> {
     for (const receipt of readReceipts(directory)) {
         try { await sendReceipt(directory, receipt, send); } catch { /* Next connection retries this same receipt, never the prompt. */ }
     }
+    pruneAcknowledgedReceipts(directory);
 }
 export function createScheduledRunTracker(deps: {
     directory: string; sessionId: string;
@@ -43,8 +65,21 @@ export function createScheduledRunTracker(deps: {
     let activeTurnId: string | undefined;
     const flush = () => {
         sending = sending.then(async () => {
-            for (const receipt of receipts.values()) {
-                try { await sendReceipt(deps.directory, receipt, deps.send); } catch { /* Persisted for reconnect. */ }
+            const cutoff = Date.now() - RECEIPT_RETENTION_MS;
+            for (const [runId, receipt] of receipts.entries()) {
+                try {
+                    await sendReceipt(deps.directory, receipt, deps.send);
+                    if (isScheduledRunTerminal(receipt.report.status) && acknowledged(deps.directory, runId) >= receipt.sequence) {
+                        const receiptPath = join(deps.directory, `receipt-${runId}.json`);
+                        try {
+                            if (!existsSync(receiptPath) || statSync(receiptPath).mtimeMs <= cutoff) {
+                                receipts.delete(runId);
+                            }
+                        } catch {
+                            // Ignore stat race.
+                        }
+                    }
+                } catch { /* Persisted for reconnect. */ }
             }
         });
         return sending;
@@ -56,7 +91,21 @@ export function createScheduledRunTracker(deps: {
     };
     return {
         flush,
+        isActiveScheduledTurn(): boolean {
+            if (!activeTurnId) return false;
+            return [...receipts.values()].some(receipt =>
+                receipt.report.turnId === activeTurnId && !isScheduledRunTerminal(receipt.report.status),
+            );
+        },
         hasMessage(localId: string): boolean { return [...receipts.values()].some(receipt => receipt.localId === localId); },
+        hasQueuedTask(taskId: string, excludeLocalId?: string): boolean {
+            return [...receipts.values()].some(receipt =>
+                receipt.prompt.taskId === taskId
+                && receipt.localId !== excludeLocalId
+                && receipt.report.status === 'claimed'
+                && !receipt.report.turnId,
+            );
+        },
         rejectMessage(localId: string): void {
             const receipt = [...receipts.values()].find(receipt => receipt.localId === localId);
             if (receipt && !receipt.report.turnId) update(receipt, { ...receipt.report, status: 'failed', reason: 'input-rejected' });

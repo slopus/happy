@@ -107,7 +107,7 @@ describe('AGY MCP schema profile through the real SDK', () => {
       },
     });
 
-    for (const name of ['agent_roles', 'project_canvas_change']) {
+    for (const name of ['agent_roles', 'project_canvas_change', 'schedule_task']) {
       const orig = ordinaryTools.find(tool => tool.name === name)!;
       const comp = agyTools.find(tool => tool.name === name)!;
       expect(orig.inputSchema.properties).not.toHaveProperty('payload');
@@ -243,10 +243,14 @@ describe('AGY MCP schema profile through the real SDK', () => {
       .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
     expect(await client.callTool({ name: 'project_canvas_change', arguments: { payload: JSON.stringify(canvasChangeArgs) } }))
       .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
+    const scheduleTaskArgs = { title: 'Monitor', prompt: 'Check status', scheduleType: 'interval', intervalMinutes: 5 };
+    expect(await client.callTool({ name: 'schedule_task', arguments: { payload: JSON.stringify(scheduleTaskArgs) } }))
+      .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
     expect(forwarded).toEqual([
       { name: 'agent_roles', arguments: { action: 'list' } },
       { name: 'agent_roles', arguments: roleUpdateArgs },
       { name: 'project_canvas_change', arguments: canvasChangeArgs },
+      { name: 'schedule_task', arguments: scheduleTaskArgs },
     ]);
   });
 

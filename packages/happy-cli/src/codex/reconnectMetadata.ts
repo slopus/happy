@@ -18,6 +18,7 @@ export function mergeReconnectMetadata(
             ...localMetadata,
             ...(parsed as Metadata),
             hostPid: localMetadata.hostPid,
+            sandbox: localMetadata.sandbox,
             startedFromDaemon: localMetadata.startedFromDaemon,
             startedBy: localMetadata.startedBy,
             lifecycleState: 'running',
@@ -35,6 +36,7 @@ export function applyCodexReconnectUpdate(current: Metadata, worker: Metadata): 
     return {
         ...current,
         hostPid: worker.hostPid,
+        sandbox: worker.sandbox,
         startedBy: worker.startedBy,
         startedFromDaemon: worker.startedFromDaemon,
         capabilities: { ...current.capabilities, ...worker.capabilities },

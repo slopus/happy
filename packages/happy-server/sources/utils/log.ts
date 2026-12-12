@@ -2,6 +2,8 @@ import pino from 'pino';
 import pretty from 'pino-pretty';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
+import { sanitizeUrlForLogs } from './sanitizeUrlForLogs';
+export { sanitizeUrlForLogs };
 
 // Single log file name created once at startup
 let consolidatedLogFile: string | undefined;
@@ -49,6 +51,26 @@ export function createLoggerBaseOptions(usePrettyLogs: boolean): pino.LoggerOpti
     return {
         level: 'debug',
         ...(usePrettyLogs ? {} : { base: undefined }),
+        serializers: {
+            req: (req: any) => {
+                if (!req || typeof req !== 'object') return req;
+                const isFrameworkRequest = Boolean(req.raw || req.socket);
+                if (isFrameworkRequest) {
+                    return {
+                        method: req.method,
+                        url: typeof req.url === 'string' ? sanitizeUrlForLogs(req.url) : req.url,
+                        version: req.headers && req.headers['accept-version'],
+                        host: req.host ?? req.hostname,
+                        remoteAddress: req.ip ?? req.remoteAddress,
+                        remotePort: req.socket ? req.socket.remotePort : req.remotePort,
+                    };
+                }
+                return {
+                    ...req,
+                    ...(typeof req.url === 'string' ? { url: sanitizeUrlForLogs(req.url) } : {}),
+                };
+            },
+        },
         redact: {
             paths: [
                 'authorization',
@@ -64,13 +86,25 @@ export function createLoggerBaseOptions(usePrettyLogs: boolean): pino.LoggerOpti
         },
         formatters: {
             log: (object: any) => {
+                let sanitized = object;
+                if (object && typeof object === 'object') {
+                    const needsUrl = typeof object.url === 'string';
+                    const needsPath = typeof object.path === 'string';
+                    if (needsUrl || needsPath) {
+                        sanitized = {
+                            ...object,
+                            ...(needsUrl ? { url: sanitizeUrlForLogs(object.url) } : {}),
+                            ...(needsPath ? { path: sanitizeUrlForLogs(object.path) } : {}),
+                        };
+                    }
+                }
                 if (!usePrettyLogs) {
-                    return object;
+                    return sanitized;
                 }
                 // Add localTime to every log entry for pretty output
                 return {
-                    ...object,
-                    localTime: formatLocalTime(typeof object.time === 'number' ? object.time : undefined),
+                    ...sanitized,
+                    localTime: formatLocalTime(typeof sanitized.time === 'number' ? sanitized.time : undefined),
                 };
             },
         },

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type Fastify, GitHubProfile } from "../types";
 import { auth } from "@/app/auth/auth";
 import { log } from "@/utils/log";
+import { sanitizeUrlForLogs } from "@/utils/sanitizeUrlForLogs";
 import { eventRouter } from "@/app/events/eventRouter";
 import { decryptString, encryptString } from "@/modules/encrypt";
 import { listInferenceTokens } from "@/modules/inference-tokens/listInferenceTokens";
@@ -37,10 +38,19 @@ export function connectRoutes(app: Fastify) {
                 // Store raw body for webhook signature verification
                 (req as any).rawBody = bodyStr;
                 done(null, json);
-            } catch (err: any) {
-                log({ module: 'content-parser', level: 'error' }, `JSON parse error on ${req.method} ${req.url}: ${err.message}, body: "${body}"`);
-                err.statusCode = 400;
-                done(err, undefined);
+            } catch (_err: any) {
+                // Never log raw body or V8 SyntaxError.message (which can echo request body snippets containing secrets).
+                const bodyBytes = typeof body === 'string' ? Buffer.byteLength(body, 'utf8') : 0;
+                const safeUrl = sanitizeUrlForLogs(req.url ?? '');
+                log(
+                    { module: 'content-parser', level: 'error', method: req.method, url: safeUrl, bodyBytes },
+                    `Invalid JSON payload on ${req.method} ${safeUrl}`,
+                );
+                const sanitizedError = Object.assign(new Error('Invalid JSON payload'), {
+                    statusCode: 400,
+                    code: 'FST_ERR_CTP_INVALID_JSON_BODY',
+                });
+                done(sanitizedError, undefined);
             }
         }
     );

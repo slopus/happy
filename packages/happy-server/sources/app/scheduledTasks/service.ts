@@ -27,15 +27,50 @@ export async function startScheduledTaskScheduler(): Promise<void> {
     started = true;
     const timers = createDeadlineScheduler(error => log({ module: 'scheduled-tasks', level: 'error' }, `Scheduled deadline failed: ${error instanceof Error ? error.message : 'unknown error'}`));
     retryFailedDeadlines = timers.retryFailed;
-    const arm = ({ accountId, task, run }: ScheduledTaskChange) => {
+    const statusRank = (status: string): number => {
+        if (status === 'pending') return 0;
+        if (status === 'claimed') return 1;
+        if (status === 'running' || status === 'waiting-for-input') return 2;
+        if (status === 'uncertain') return 3;
+        return 4;
+    };
+    const latestTaskVersion = new Map<string, number>();
+    const latestRunState = new Map<string, { updatedAt: number; reportSequence: number; statusRank: number; terminal: boolean }>();
+    const arm = ({ accountId, task, run, auditOnly }: ScheduledTaskChange) => {
+        if (auditOnly) return;
         const key = `${accountId}:${task.id}`;
-        timers.cancel(key);
-        if (!task.deleted && task.enabled && task.nextAt !== null) timers.schedule(key, task.nextAt, () => scheduledTaskStore.due(accountId, task.id, Date.now()));
+        const seenVersion = latestTaskVersion.get(key) ?? -1;
+        if (task.version >= seenVersion) {
+            latestTaskVersion.set(key, task.version);
+            timers.cancel(key);
+            if (!task.deleted && task.enabled && task.nextAt !== null) timers.schedule(key, task.nextAt, () => scheduledTaskStore.due(accountId, task.id, Date.now()));
+        }
         if (run) {
             const runTimer = `${key}:${run.id}`;
+            const terminal = isScheduledRunTerminal(run.status);
+            const rank = statusRank(run.status);
+            const prevRun = latestRunState.get(runTimer);
+            const isStaleRun = Boolean(
+                prevRun && (
+                    prevRun.terminal
+                    || run.reportSequence < prevRun.reportSequence
+                    || (run.reportSequence === prevRun.reportSequence && (
+                        rank < prevRun.statusRank
+                        || (rank === prevRun.statusRank && run.updatedAt < prevRun.updatedAt)
+                    ))
+                ),
+            );
+            if (isStaleRun) return;
+            latestRunState.set(runTimer, { updatedAt: run.updatedAt, reportSequence: run.reportSequence, statusRank: rank, terminal });
+            if (latestRunState.size > 4096) {
+                for (const [k, v] of latestRunState) {
+                    if (v.terminal) latestRunState.delete(k);
+                    if (latestRunState.size <= 2048) break;
+                }
+            }
             timers.cancel(runTimer);
             if (run.status === 'pending') wakeScheduledTasksForMachine(accountId, run.machineId);
-            else if (!isScheduledRunTerminal(run.status) && run.status !== 'uncertain') {
+            else if (!terminal && run.status !== 'uncertain') {
                 const deadline = scheduledRunDeadline(run);
                 if (deadline) timers.schedule(runTimer, deadline.at, () => scheduledTaskStore.report(accountId, task.id, run.id, {
                     claimId: run.claimId!, status: 'uncertain', reason: deadline.reason,

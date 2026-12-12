@@ -256,6 +256,7 @@ export function isAppServerAvailable(command: string): boolean {
             encoding: 'utf8',
             timeout: CODEX_VERSION_CHECK_TIMEOUT_MS,
             windowsHide: true,
+            killSignal: 'SIGKILL',
         });
         return isSupportedAppServerVersionOutput(version);
     } catch {

@@ -961,10 +961,11 @@ export class ApiMachineClient {
             this.advertiseDelegation();
             // Existing-machine registration returns its saved metadata. Publish
             // newly installed capabilities on connection, preserving user edits.
-            if (this.scheduledRunner && this.machine.metadata?.scheduledTasks !== 1) {
+            if (this.scheduledRunner && (this.machine.metadata?.scheduledTasks !== 1 || this.machine.metadata?.scheduledTasksGenericWebhook !== 1)) {
                 void this.updateMachineMetadata(metadata => ({
                     ...(metadata ?? this.machine.metadata),
                     scheduledTasks: 1,
+                    scheduledTasksGenericWebhook: 1,
                 })).catch(error => logger.debug('[API MACHINE] Failed to advertise scheduled tasks:', error));
             }
             void this.scheduledRunner?.wake().catch(() => logger.debug('[SCHEDULED TASKS] Work recovery deferred until the next connection or event'));

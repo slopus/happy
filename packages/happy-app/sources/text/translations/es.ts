@@ -210,6 +210,7 @@ export const es: TranslationStructure = {
         }
     },
     scheduledTasks: {
+        ...projectGoalsBase.scheduledTasks,
         audit: projectGoalsBase.scheduledTasks.audit,
         executionSettings: "Configuración de ejecución",
         selectMachine: "Elige una máquina de ejecución",

@@ -7,6 +7,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, relative } from 'node:path';
 import {
     parseTmuxSessionIdentifier,
     formatTmuxSessionIdentifier,
@@ -16,6 +19,7 @@ import {
     TmuxUtilities,
     type TmuxSessionIdentifier,
 } from './tmux';
+import { consumeLaunchEnvFile, LAUNCH_ENV_FILE_ENV, writeLaunchEnvFile } from './launchEnvFile';
 
 describe('tmux worker environment isolation', () => {
     it('unsets conflicting inherited tmux server credentials at actual worker execution', async () => {
@@ -37,6 +41,238 @@ describe('tmux worker environment isolation', () => {
         });
         expect(result.success).toBe(true);
         expect(JSON.parse(workerOutput)).toEqual({ home: '/private/grant-home' });
+    });
+
+    it('passes -e environment values directly without literal shell double quotes', async () => {
+        const tmux = new TmuxUtilities();
+        let capturedArgs: string[] = [];
+        vi.spyOn(tmux, 'executeTmuxCommand').mockImplementation(async args => {
+            if (args[0] === 'new-window') capturedArgs = args;
+            return { returncode: 0, stdout: '12345', stderr: '', command: args };
+        });
+        const token = 'a'.repeat(64);
+        const result = await tmux.spawnInTmux(['echo ok'], { sessionName: 'test' }, {
+            HAPPY_SCHEDULED_ATTESTATION_TOKEN: token,
+            TRAILING_SEMI: 'value;',
+        });
+        expect(result.success).toBe(true);
+        expect(capturedArgs).toContain(`HAPPY_SCHEDULED_ATTESTATION_TOKEN=${token}`);
+        expect(capturedArgs).not.toContain(`HAPPY_SCHEDULED_ATTESTATION_TOKEN="${token}"`);
+        expect(capturedArgs).toContain('TRAILING_SEMI=value\\;');
+    });
+
+    it('supports directExec without an intermediate shell, placing -t before flags and neutralizing inherited env before /usr/bin/env', async () => {
+        const tmux = new TmuxUtilities();
+        let capturedFullCmd: string[] = [];
+        vi.spyOn(tmux as any, 'executeCommand').mockImplementation(async (cmd: unknown) => {
+            const argv = cmd as string[];
+            if (argv[1] === 'new-window') capturedFullCmd = argv;
+            if (argv[1] === 'list-sessions') return { returncode: 0, stdout: 'test: 1 windows', stderr: '', command: argv };
+            return { returncode: 0, stdout: '12345', stderr: '', command: argv };
+        });
+        const result = await tmux.spawnInTmux(
+            [process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex'],
+            {
+                sessionName: 'test',
+                unsetEnvironmentVariables: ['NODE_OPTIONS', 'DYLD_INSERT_LIBRARIES'],
+                directExec: true,
+            },
+            { HAPPY_SCHEDULED_ATTESTATION_TOKEN: 'a'.repeat(64) },
+        );
+        expect(result.success).toBe(true);
+        // -t <session> MUST appear immediately after new-window (NEVER appended after directExec argv)
+        expect(capturedFullCmd.slice(0, 4)).toEqual(['tmux', 'new-window', '-t', 'test']);
+        // Inherited tmux-server injection vars are neutralized via -e KEY= before /usr/bin/env even loads
+        expect(capturedFullCmd).toContain('NODE_OPTIONS=');
+        expect(capturedFullCmd).toContain('DYLD_INSERT_LIBRARIES=');
+        const sepIdx = capturedFullCmd.indexOf('--');
+        const pIdx = capturedFullCmd.indexOf('-P');
+        const envIdx = capturedFullCmd.indexOf('/usr/bin/env');
+        expect(pIdx).toBeGreaterThan(3);
+        expect(sepIdx).toBeGreaterThan(pIdx);
+        expect(envIdx).toBe(sepIdx + 1);
+        expect(capturedFullCmd.slice(envIdx)).toEqual([
+            '/usr/bin/env', '-u', 'NODE_OPTIONS', '-u', 'DYLD_INSERT_LIBRARIES',
+            process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex',
+        ]);
+    });
+
+    it('supports cleanEnvironment directExec without mutating shared tmux env, refuses dirty tmux servers/configs, passes -E on new-session, and consumes 0600 launchEnvFile once', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'paws-launch-env-'));
+        const secretToken = 's'.repeat(64);
+        try {
+            // Passing a relative directory still returns an absolute path so workers in other cwds always find it
+            const relDir = relative(process.cwd(), dir) || '.';
+            const envFile = writeLaunchEnvFile(relDir, {
+                HAPPY_SCHEDULED_ATTESTATION_TOKEN: secretToken,
+                NODE_EXTRA_CA_CERTS: '/trusted/ca.pem',
+                CUSTOM_TEST_KEY: 'loaded-ok',
+            });
+            expect(isAbsolute(envFile)).toBe(true);
+            expect(statSync(envFile).mode & 0o777).toBe(0o600);
+
+            // 1. Clean warm server (existing session): runs new-window -- /usr/bin/env -i directly with ZERO set-environment mutations
+            const cleanWarmTmux = new TmuxUtilities();
+            const warmCmds: string[][] = [];
+            vi.spyOn(cleanWarmTmux as any, 'executeCommand').mockImplementation(async (cmd: unknown) => {
+                const argv = cmd as string[];
+                warmCmds.push(argv);
+                if (argv[1] === 'list-sessions') return { returncode: 0, stdout: 'test: 1 windows', stderr: '', command: argv };
+                if (argv[1] === 'show-environment') return { returncode: 0, stdout: 'PATH=/usr/bin\n', stderr: '', command: argv };
+                return { returncode: 0, stdout: '12345', stderr: '', command: argv };
+            });
+            const warmRes = await cleanWarmTmux.spawnInTmux(
+                [process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex'],
+                {
+                    sessionName: 'test',
+                    directExec: true,
+                    cleanEnvironment: true,
+                    directEnv: {
+                        [LAUNCH_ENV_FILE_ENV]: envFile,
+                        NODE_EXTRA_CA_CERTS: '/trusted/ca.pem',
+                    },
+                },
+            );
+            expect(warmRes.success).toBe(true);
+            expect(warmCmds.some(c => c.includes('set-environment'))).toBe(false);
+            const newWinCmd = warmCmds.find(c => c.includes('new-window'))!;
+            expect(newWinCmd.join(' ')).not.toContain(secretToken);
+            expect(newWinCmd.join(' ')).not.toContain('LD_TRACE_LOADED_OBJECTS=');
+            expect(newWinCmd.slice(0, 6)).toEqual(['tmux', '-f', '/dev/null', 'new-window', '-t', 'test']);
+            expect(newWinCmd.slice(newWinCmd.indexOf('--') + 1)).toEqual([
+                '/usr/bin/env', '-i',
+                `${LAUNCH_ENV_FILE_ENV}=${envFile}`,
+                'NODE_EXTRA_CA_CERTS=/trusted/ca.pem',
+                process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex',
+            ]);
+
+            // 2. Clean warm server (new session): passes `-f /dev/null` and `-E` on `new-session` so neither implicit server recreation nor update-environment can re-inject vars
+            const newSessTmux = new TmuxUtilities();
+            const newSessCmds: string[][] = [];
+            vi.spyOn(newSessTmux as any, 'executeCommand').mockImplementation(async (cmd: unknown) => {
+                const argv = cmd as string[];
+                newSessCmds.push(argv);
+                if (argv[1] === 'has-session') return { returncode: 1, stdout: '', stderr: 'no session', command: argv };
+                if (argv[1] === 'show-environment') return { returncode: 0, stdout: 'PATH=/usr/bin\n', stderr: '', command: argv };
+                return { returncode: 0, stdout: '54321', stderr: '', command: argv };
+            });
+            const newSessRes = await newSessTmux.spawnInTmux(
+                [process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex'],
+                {
+                    sessionName: 'brand-new',
+                    windowName: 'win-1',
+                    directExec: true,
+                    cleanEnvironment: true,
+                    directEnv: { [LAUNCH_ENV_FILE_ENV]: envFile },
+                },
+            );
+            expect(newSessRes.success).toBe(true);
+            expect(newSessCmds.some(c => c.includes('set-environment'))).toBe(false);
+            const directNewSess = newSessCmds.find(c => c.includes('new-session'))!;
+            expect(directNewSess.slice(0, 10)).toEqual(['tmux', '-f', '/dev/null', 'new-session', '-d', '-E', '-s', 'brand-new', '-n', 'win-1']);
+
+            // 3. Dirty warm server (loader var present): refuses cleanly so daemon falls back to direct spawn, ZERO set-environment mutations
+            const dirtyWarmTmux = new TmuxUtilities();
+            const dirtyWarmCmds: string[][] = [];
+            vi.spyOn(dirtyWarmTmux as any, 'executeCommand').mockImplementation(async (cmd: unknown) => {
+                const argv = cmd as string[];
+                dirtyWarmCmds.push(argv);
+                if (argv[1] === 'show-environment' && argv[2] === '-g') return { returncode: 0, stdout: 'LD_PRELOAD=/dirty.so\n', stderr: '', command: argv };
+                return { returncode: 0, stdout: 'test: 1 windows', stderr: '', command: argv };
+            });
+            const dirtyWarmRes = await dirtyWarmTmux.spawnInTmux(
+                [process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex'],
+                {
+                    sessionName: 'test',
+                    directExec: true,
+                    cleanEnvironment: true,
+                    directEnv: { [LAUNCH_ENV_FILE_ENV]: envFile },
+                },
+            );
+            expect(dirtyWarmRes.success).toBe(false);
+            expect(dirtyWarmCmds.some(c => c.includes('set-environment'))).toBe(false);
+            expect(dirtyWarmCmds.some(c => c.includes('new-window'))).toBe(false);
+
+            // 4. Cold start where ~/.tmux.conf injects a loader var: probes via start-server + show-environment -g,
+            //    kills the empty cold-started server without launching any pane or mutating tmux.conf env, and returns success:false
+            const dirtyColdTmux = new TmuxUtilities();
+            const dirtyColdCmds: string[][] = [];
+            vi.spyOn(dirtyColdTmux as any, 'executeCommand').mockImplementation(async (cmd: unknown) => {
+                const argv = cmd as string[];
+                dirtyColdCmds.push(argv);
+                if (argv[1] === 'list-sessions') return { returncode: 1, stdout: '', stderr: 'no server running', command: argv };
+                if (argv[1] === 'start-server') return { returncode: 0, stdout: 'LD_CUSTOM_CONF=1\n', stderr: '', command: argv };
+                if (argv[1] === 'has-session') return { returncode: 1, stdout: '', stderr: 'no session', command: argv };
+                return { returncode: 0, stdout: '', stderr: '', command: argv };
+            });
+            const dirtyColdRes = await dirtyColdTmux.spawnInTmux(
+                [process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex'],
+                {
+                    sessionName: 'cold-sess',
+                    windowName: 'win-1',
+                    directExec: true,
+                    cleanEnvironment: true,
+                    directEnv: { [LAUNCH_ENV_FILE_ENV]: envFile },
+                },
+            );
+            expect(dirtyColdRes.success).toBe(false);
+            expect(dirtyColdCmds.some(c => c.includes('set-environment'))).toBe(false);
+            expect(dirtyColdCmds.some(c => c.includes('new-session'))).toBe(false);
+            expect(dirtyColdCmds.some(c => c.includes('kill-server'))).toBe(true);
+
+            // 5. Clean cold start: probes start-server + show-environment -g, then creates session via new-session -d -E -- /usr/bin/env -i
+            const cleanColdTmux = new TmuxUtilities();
+            const cleanColdCmds: string[][] = [];
+            vi.spyOn(cleanColdTmux as any, 'executeCommand').mockImplementation(async (cmd: unknown) => {
+                const argv = cmd as string[];
+                cleanColdCmds.push(argv);
+                if (argv[1] === 'list-sessions') return { returncode: 1, stdout: '', stderr: 'no server running', command: argv };
+                if (argv[1] === 'start-server') return { returncode: 0, stdout: 'PATH=/usr/bin\n', stderr: '', command: argv };
+                if (argv[1] === 'has-session') return { returncode: 1, stdout: '', stderr: 'no session', command: argv };
+                return { returncode: 0, stdout: '65432', stderr: '', command: argv };
+            });
+            const cleanColdRes = await cleanColdTmux.spawnInTmux(
+                [process.execPath, '--no-warnings', '/abs/cli.mjs', 'codex'],
+                {
+                    sessionName: 'cold-clean',
+                    windowName: 'win-1',
+                    directExec: true,
+                    cleanEnvironment: true,
+                    directEnv: { [LAUNCH_ENV_FILE_ENV]: envFile },
+                },
+            );
+            expect(cleanColdRes.success).toBe(true);
+            const coldNewSess = cleanColdCmds.find(c => c.includes('new-session'))!;
+            expect(coldNewSess.slice(0, 10)).toEqual(['tmux', '-f', '/dev/null', 'new-session', '-d', '-E', '-s', 'cold-clean', '-n', 'win-1']);
+            expect(cleanColdCmds.some(c => c.includes('set-environment'))).toBe(false);
+
+            // Consume single-use file and confirm immediate deletion + env population
+            process.env[LAUNCH_ENV_FILE_ENV] = envFile;
+            try {
+                consumeLaunchEnvFile();
+                expect(process.env[LAUNCH_ENV_FILE_ENV]).toBeUndefined();
+                expect(process.env.HAPPY_SCHEDULED_ATTESTATION_TOKEN).toBe(secretToken);
+                expect(process.env.CUSTOM_TEST_KEY).toBe('loaded-ok');
+                expect(existsSync(envFile)).toBe(false);
+            } finally {
+                delete process.env.HAPPY_SCHEDULED_ATTESTATION_TOKEN;
+                delete process.env.CUSTOM_TEST_KEY;
+                delete process.env.NODE_EXTRA_CA_CERTS;
+            }
+
+            // Refuses symlinks and arbitrary filenames without unlinking them
+            const unrelated = join(dir, 'important.txt');
+            writeFileSync(unrelated, '{"BAD":"1"}', { mode: 0o600 });
+            const fakeLink = join(dir, `launch-${'a'.repeat(32)}.json`);
+            symlinkSync(unrelated, fakeLink);
+            process.env[LAUNCH_ENV_FILE_ENV] = fakeLink;
+            consumeLaunchEnvFile();
+            expect(process.env.BAD).toBeUndefined();
+            expect(existsSync(unrelated)).toBe(true);
+            expect(existsSync(fakeLink)).toBe(true);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
 

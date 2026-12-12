@@ -42,6 +42,7 @@ export function query(params: { prompt: QueryPrompt; options?: QueryOptions }): 
         fallbackModel: opts?.fallbackModel,
         maxTurns: opts?.maxTurns,
         permissionMode: opts?.permissionMode,
+        ...(opts?.permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
         allowedTools: opts?.allowedTools,
         disallowedTools: opts?.disallowedTools,
         mcpServers: opts?.mcpServers as Options['mcpServers'],

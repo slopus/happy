@@ -17,3 +17,40 @@ it('requires an explicit conversation reset for incompatible fixed-session chang
     expect(() => prepareScheduleDraft(draft, 1000, { config: previous, machineId: 'machine' })).toThrow('binding-reset-required');
     expect(prepareScheduleDraft({ ...draft, resetBinding: true }, 1000, { config: previous, machineId: 'machine' }).resetBinding).toBe(true);
 });
+
+it('supports minute intervals, webhook rules, verified agents, yolo permission, and existing session bindings', () => {
+    const now = Date.parse('2026-11-23T00:00:00Z');
+    const minuteDraft = {
+        ...createScheduleDraft(now),
+        title: 'PR monitor',
+        prompt: 'Check PR every 5 minutes',
+        machineId: 'machine',
+        directory: '/work',
+        agent: 'claude' as const,
+        permissionMode: 'yolo' as const,
+        repeat: 'interval' as const,
+        intervalUnit: 'minutes' as const,
+        minutes: '5',
+        conversationSessionId: 'session-cr-1',
+        timezone: 'Asia/Shanghai',
+    };
+    const preparedMinute = prepareScheduleDraft(minuteDraft, now);
+    expect(preparedMinute.rule).toEqual({ type: 'interval', minutes: 5, anchor: now + 300_000, timezone: 'Asia/Shanghai' });
+    expect(preparedMinute.config.agent).toBe('claude');
+    expect(preparedMinute.config.permissionMode).toBe('yolo');
+    expect(preparedMinute.conversationSessionId).toBe('session-cr-1');
+
+    const webhookDraft = {
+        ...createScheduleDraft(now),
+        title: 'Video card webhook',
+        prompt: 'Extract {{body.url}} into a card',
+        machineId: 'machine',
+        directory: '/work',
+        agent: 'codex' as const,
+        repeat: 'webhook' as const,
+        timezone: 'UTC',
+    };
+    const preparedWebhook = prepareScheduleDraft(webhookDraft, now);
+    expect(preparedWebhook.rule).toEqual({ type: 'webhook', timezone: 'UTC' });
+    expect(preparedWebhook.config.agent).toBe('codex');
+});

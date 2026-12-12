@@ -1,3 +1,4 @@
+import './utils/applyLaunchEnvFile'
 import { createWorkerSessionStartupLifecycleFromEnvironment } from './api/sessionStartupTrace'
 
 // Record entry before loading the command's authentication, UI or processor graph.

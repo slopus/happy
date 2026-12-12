@@ -13,7 +13,12 @@ const mocks = vi.hoisted(() => ({
     snapshot: null as unknown as ScheduledTasksSnapshot, listeners: new Set<() => void>(),
     runNow: vi.fn(), history: vi.fn().mockResolvedValue(undefined), refresh: vi.fn().mockResolvedValue(undefined),
     setVisible: vi.fn(), push: vi.fn(), setParams: vi.fn(),
-    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, homeDir: '/work', displayName: 'Test machine' } }],
+    toggle: vi.fn().mockResolvedValue(undefined),
+    configureWebhook: vi.fn().mockResolvedValue({ enabled: true, token: 'acc.tok', hookPath: '/v1/hooks/00000000-0000-4000-8000-000000000001', hasSecret: false, signature: null, filters: [], maxDeliveryAgeMinutes: null }),
+    getWebhook: vi.fn().mockResolvedValue({ enabled: true, hookPath: '/v1/hooks/00000000-0000-4000-8000-000000000001', hasSecret: false, signature: null, filters: [], maxDeliveryAgeMinutes: null }),
+    copy: vi.fn().mockResolvedValue(undefined),
+    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', displayName: 'Test machine' } }],
+    sessions: [] as Array<{ id: string; metadata?: { name?: string; summary?: { text: string } } }>,
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' }, View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
     useWindowDimensions: () => ({ width: 1440, height: 900 }), BackHandler: { addEventListener: () => ({ remove: () => {} }) } }));
@@ -30,15 +35,22 @@ vi.mock('expo-router', async () => {
 vi.mock('@/components/Item', () => ({ Item: 'Item' }));
 vi.mock('@/components/ItemList', () => ({ ItemList: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/ItemGroup', () => ({ ItemGroup: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('@/components/Switch', () => ({ Switch: 'Switch' }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: mocks.copy }));
+vi.mock('@/hooks/useWebPopoverDismiss', () => ({ useWebPopoverDismiss: () => {} }));
 vi.mock('./TaskEditor', () => ({ TaskEditor: () => null }));
+vi.mock('./WebhookDeliveriesDialog', () => ({ WebhookDeliveriesDialog: () => null }));
+vi.mock('./ScheduleChoice', () => ({ ScheduleChoice: 'ScheduleChoice' }));
 vi.mock('@/modal', () => ({ Modal: { confirm: vi.fn().mockResolvedValue(true) } }));
-vi.mock('@/text', () => ({ t: (key: string) => key }));
-vi.mock('@/sync/storage', () => ({ useAllMachines: () => mocks.machines }));
+vi.mock('@/text', () => ({ t: (key: string, params?: Record<string, unknown>) => params ? `${key}:${JSON.stringify(params)}` : key }));
+vi.mock('@/sync/storage', () => ({ useAllMachines: () => mocks.machines, useAllSessions: () => mocks.sessions }));
+vi.mock('@/utils/sessionUtils', () => ({ getSessionName: (session: { id: string; metadata?: { name?: string } }) => session.metadata?.name ?? session.id }));
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: (machine: { active: boolean }) => machine.active }));
 vi.mock('@/sync/sync', () => ({ sync: { scheduledTasks: {
     subscribe: (listener: () => void) => { mocks.listeners.add(listener); return () => mocks.listeners.delete(listener); },
     getSnapshot: () => mocks.snapshot, setVisible: mocks.setVisible, refresh: mocks.refresh, history: mocks.history,
-    runNow: mocks.runNow, toggle: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined), abandon: vi.fn().mockResolvedValue(undefined),
+    runNow: mocks.runNow, toggle: mocks.toggle, remove: vi.fn().mockResolvedValue(undefined), abandon: vi.fn().mockResolvedValue(undefined),
+    getWebhook: mocks.getWebhook, configureWebhook: mocks.configureWebhook,
 } } }));
 const taskId = '00000000-0000-4000-8000-000000000001'; const runId = '00000000-0000-4000-8000-000000000002';
 const task: DecryptedScheduledTask = { id: taskId, machineId: 'machine', rule: { type: 'daily', time: '09:00', timezone: 'UTC' },
@@ -59,6 +71,7 @@ function runButton() { return renderer!.root.findAllByType('Pressable').find((no
 beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks(); mocks.focused = true; mocks.params.taskId = taskId; mocks.params.runId = undefined;
+    mocks.sessions = [];
     mocks.snapshot = { tasks: [{ ...task }], loading: false, error: null, revision: 1, accountGeneration: 1, histories: { [taskId]: [] } };
     mocks.runNow.mockImplementation(async () => { const created = run(); stage(created); return created; });
 });
@@ -133,5 +146,54 @@ describe('scheduled task launch intent', () => {
         const alerts = renderer!.root.findAllByProps({ accessibilityRole: 'alert' });
         expect(alerts.some((node: { props: { children?: React.ReactNode } }) => node.props.children === 'scheduledTasks.startupFailed')).toBe(true);
         expect(runButton().props.accessibilityLabel).toBe('scheduledTasks.runNow');
+    });
+});
+
+describe('t3code card metadata, bound session link, and webhook panel', () => {
+    it('renders bound session link, status badge, and navigates when clicked', async () => {
+        mocks.sessions = [{ id: 'session-cr-1', metadata: { name: '帮我看下目前的 CR' } }];
+        mocks.snapshot = {
+            tasks: [{
+                ...task,
+                rule: { type: 'interval', minutes: 5, anchor: Date.now() + 300_000, timezone: 'UTC' },
+                nextAt: Date.now() + 300_000,
+                lastRunStatus: 'completed',
+                conversationSessionId: 'session-cr-1',
+            }],
+            loading: false, error: null, revision: 1, accountGeneration: 1, histories: { [taskId]: [] },
+        };
+        await render();
+        const link = renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === `scheduled-task-session-link-${taskId}`,
+        )!;
+        expect(link).toBeTruthy();
+        await act(async () => link.props.onPress({ stopPropagation: () => {} }));
+        expect(mocks.push).toHaveBeenCalledWith('/session/session-cr-1');
+    });
+
+    it('renders token-free webhook URL, disables copy-curl without live token, hides Run now for webhook-only tasks, and hides generic panel for local-handler', async () => {
+        mocks.snapshot = {
+            tasks: [{
+                ...task,
+                rule: { type: 'webhook', timezone: 'UTC' },
+                nextAt: null,
+                webhookEnabled: true,
+            }],
+            loading: false, error: null, revision: 1, accountGeneration: 1, histories: { [taskId]: [] },
+        };
+        await render();
+        const urlNode = renderer!.root.findAllByProps({ testID: 'scheduled-task-webhook-url' })[0];
+        expect(urlNode).toBeTruthy();
+        expect(String(urlNode.props.children)).not.toContain('<token>');
+        expect(renderer!.root.findAllByProps({ testID: 'scheduled-task-run-now' })).toHaveLength(0);
+        const copyCurlBtn = renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === 'scheduled-task-webhook-copy-curl',
+        )!;
+        expect(copyCurlBtn.props.disabled).toBe(true);
+        const copyBtn = renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === 'scheduled-task-webhook-copy-url',
+        )!;
+        await act(async () => copyBtn.props.onPress());
+        expect(mocks.copy).toHaveBeenCalledWith(`/v1/hooks/${taskId}`);
     });
 });

@@ -3,6 +3,7 @@
  * Used by CLI commands to interact with running daemon
  */
 
+import { randomUUID } from 'node:crypto';
 import { logger } from '@/ui/logger';
 import { clearDaemonState, readCredentials, readDaemonState } from '@/persistence';
 import { Metadata } from '@/api/types';
@@ -33,6 +34,9 @@ import { motionContextControlProof, motionContextToolError, type MotionProjectLo
 import { projectCanvasControlProof } from './projectCanvasLocal';
 import { sessionMailControlProof } from './sessionMailbox/auth';
 import { canvasToolError, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
+import { scheduledTaskControlProof } from './scheduledTasks/mcpControlHandler';
+import { scheduledTaskToolError, type ScheduledTaskMcpLocalRequest } from './scheduledTasks/mcpTools';
+import { SCHEDULED_ATTESTATION_ENV } from './scheduledTasks/attestation';
 
 export type SpawnDaemonSessionOptions = {
   directory: string;
@@ -116,8 +120,27 @@ export async function notifyDaemonMotionActivity(request: MotionProjectActivity)
   if (result?.updated !== true) throw new Error('Film task activity was not acknowledged');
 }
 
+export async function callDaemonScheduledTasksMcp(request: ScheduledTaskMcpLocalRequest, sessionControlProof?: string) {
+  let proof = sessionControlProof;
+  if (!proof) {
+    const credentials = await readCredentials();
+    if (!credentials) return scheduledTaskToolError(new Error('Sign in to the local Paws account first'));
+    proof = scheduledTaskControlProof(credentials.token);
+  }
+  const result = await daemonPost('/scheduled-tasks-mcp', request, 30_000, 'PawsSchedule ' + proof);
+  const parsed = CallToolResultSchema.safeParse(result);
+  return parsed.success ? parsed.data : scheduledTaskToolError(new Error(result?.error || 'Scheduled task daemon is unavailable'));
+}
+
 const SESSION_STARTED_RETRY_TIMEOUT_MS = 3000;
 const SESSION_STARTED_RETRY_INTERVAL_MS = 100;
+const WORKER_INSTANCE_ID = randomUUID();
+const WORKER_ATTESTATION_TOKEN = process.env[SCHEDULED_ATTESTATION_ENV] || undefined;
+delete process.env[SCHEDULED_ATTESTATION_ENV];
+
+export function getWorkerInstanceId(): string {
+  return WORKER_INSTANCE_ID;
+}
 
 export async function notifyDaemonSessionStarted(
   sessionId: string,
@@ -128,13 +151,35 @@ export async function notifyDaemonSessionStarted(
     seq: number;
     metadataVersion: number;
     agentStateVersion: number;
+  },
+  scheduledRuntime?: {
+    perTurnPermissions: 1;
+    sandboxEnabled: boolean;
+    metadataSynced?: boolean;
+    startupError?: string;
+    controlProof?: string;
   }
 ): Promise<{ error?: string } | any> {
   // Retry briefly — ensureDaemonRunning already waits for readiness, but we may
   // race a daemon that is mid-restart (version upgrade, crash recovery). Without
   // this, the session's encryption data never reaches the daemon and the mobile
   // app's resume-happy-session RPC fails with "not tracked by this daemon".
-  const payload = { sessionId, metadata, encryption };
+  const payload = {
+    sessionId,
+    metadata,
+    encryption,
+    ...(scheduledRuntime ? {
+      scheduledRuntime: {
+        perTurnPermissions: scheduledRuntime.perTurnPermissions,
+        instanceId: WORKER_INSTANCE_ID,
+        sandboxEnabled: scheduledRuntime.sandboxEnabled,
+        ...(scheduledRuntime.metadataSynced !== undefined ? { metadataSynced: scheduledRuntime.metadataSynced } : {}),
+        ...(scheduledRuntime.startupError ? { startupError: scheduledRuntime.startupError.slice(0, 500) } : {}),
+        ...(WORKER_ATTESTATION_TOKEN ? { attestationToken: WORKER_ATTESTATION_TOKEN } : {}),
+        ...(scheduledRuntime.controlProof ? { controlProof: scheduledRuntime.controlProof } : {}),
+      },
+    } : {}),
+  };
   const deadline = Date.now() + SESSION_STARTED_RETRY_TIMEOUT_MS;
   let result: { error?: string } | any;
 

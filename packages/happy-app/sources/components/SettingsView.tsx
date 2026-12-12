@@ -334,6 +334,8 @@ export const SettingsView = React.memo(function SettingsView() {
                     icon={<Ionicons name="code-slash-outline" size={29} color={theme.colors.accent} />} onPress={() => router.push('/settings/coding-agents')} />
                 <Item testID="settings-delegation-roles" title={t('delegation.settingsTitle')} subtitle={t('delegation.settingsSubtitle')}
                     icon={<Ionicons name="git-branch-outline" size={29} color={theme.colors.accent} />} onPress={() => router.push('/settings/delegation-roles' as any)} />
+                <Item testID="settings-scheduled-tasks" title={t('scheduledTasks.title')} subtitle={t('scheduledTasks.settingsSubtitle')}
+                    icon={<Ionicons name="time-outline" size={29} color={theme.colors.accent} />} onPress={() => router.push('/scheduled-tasks' as any)} />
                 <Item
                     title={t('sessionHistory.archiveTitle')}
                     icon={<Ionicons name="archive-outline" size={29} color={theme.colors.text} />}

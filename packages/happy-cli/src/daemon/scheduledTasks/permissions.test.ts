@@ -8,8 +8,15 @@ it('enforces a read-only Codex policy for scheduled plan mode instead of falling
     expect(isRemoteCodexPermissionMode(mode)).toBe(true);
     expect(resolveCodexExecutionPolicy(mode!, false)).toEqual({ approvalPolicy: 'never', sandbox: 'read-only' });
 });
-it('uses Claude plan mode for read-only work and refuses a runtime that forces bypass', () => {
+it('uses Claude plan mode for read-only work and refuses a sandbox that silently escalates non-yolo modes', () => {
     expect(mapToClaudeMode(scheduledLaunchPermission('claude', { HAPPY_SCHEDULED_PERMISSION_MODE: 'read-only' })!)).toBe('plan');
+    expect(() => assertScheduledRuntimeSupported(true, 'read-only')).toThrow('scheduled-sandbox-unsupported');
     expect(() => assertScheduledRuntimeSupported(true)).toThrow('scheduled-sandbox-unsupported');
-    expect(() => scheduledLaunchPermission('codex', { HAPPY_SCHEDULED_PERMISSION_MODE: 'yolo' })).toThrow();
+    expect(() => assertScheduledRuntimeSupported(true, 'yolo')).not.toThrow();
+    expect(() => scheduledLaunchPermission('codex', { HAPPY_SCHEDULED_PERMISSION_MODE: 'invalid-mode' })).toThrow();
+});
+it('maps explicit owner-selected yolo mode cleanly across verified agents', () => {
+    expect(scheduledLaunchPermission('codex', { HAPPY_SCHEDULED_PERMISSION_MODE: 'yolo' })).toBe('yolo');
+    expect(resolveCodexExecutionPolicy('yolo', false)).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access' });
+    expect(mapToClaudeMode(scheduledLaunchPermission('claude', { HAPPY_SCHEDULED_PERMISSION_MODE: 'yolo' })!)).toBe('bypassPermissions');
 });

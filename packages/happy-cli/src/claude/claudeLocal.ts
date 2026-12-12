@@ -269,7 +269,7 @@ export async function claudeLocal(opts: {
             }
 
             logger.debug(`[ClaudeLocal] Spawning launcher: ${claudeCliPath}`);
-            logger.debug(`[ClaudeLocal] Args: ${JSON.stringify(args)}`);
+            logger.debug(`[ClaudeLocal] Args: ${JSON.stringify(args).replace(/\/mcp\/[0-9a-f]{16,}/gi, '/mcp/[REDACTED]')}`);
 
             (async () => {
                 let cleanupSandbox: (() => Promise<void>) | null = null;

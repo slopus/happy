@@ -21,6 +21,8 @@ import {
 import type { createMotionContextControlHandler, createMotionActivityControlHandler } from '@/modules/motionWorkbench/contextTools';
 import type { createProjectCanvasControlHandler } from './projectCanvasLocal';
 import type { createSessionMailboxControlHandler } from './sessionMailbox/auth';
+import type { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
+import { hasUntrustedProcessInjectionEnv, ScheduledRuntimeIpcSchema, type ScheduledRuntimeIpcPayload } from './scheduledTasks/attestation';
 
 const codexEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
@@ -32,6 +34,7 @@ export function startDaemonControlServer({
   projectCanvas,
   motionProjectContext,
   motionProjectActivity,
+  scheduledTasksMcp,
   stopSession,
   spawnSession,
   requestShutdown,
@@ -44,10 +47,16 @@ export function startDaemonControlServer({
   projectCanvas?: ReturnType<typeof createProjectCanvasControlHandler>;
   motionProjectContext?: ReturnType<typeof createMotionContextControlHandler>;
   motionProjectActivity?: ReturnType<typeof createMotionActivityControlHandler>;
+  scheduledTasksMcp?: ReturnType<typeof createScheduledTaskMcpControlHandler>;
   stopSession: (sessionId: string) => boolean;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
-  onHappySessionWebhook: (sessionId: string, metadata: Metadata, encryption?: SessionEncryptionData) => void;
+  onHappySessionWebhook: (
+    sessionId: string,
+    metadata: Metadata,
+    encryption?: SessionEncryptionData,
+    scheduledRuntime?: ScheduledRuntimeIpcPayload,
+  ) => boolean | void;
 }): Promise<{ port: number; stop: () => Promise<void> }> {
   return new Promise((resolve) => {
     const app = fastify({
@@ -74,28 +83,37 @@ export function startDaemonControlServer({
       return reply.code(status).send(result);
     });
 
+    if (scheduledTasksMcp) app.post('/scheduled-tasks-mcp', { bodyLimit: 256 * 1024 }, async (request, reply) => {
+      const { status, result } = await scheduledTasksMcp(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
     // Session reports itself after creation
     typed.post('/session-started', {
       schema: {
         body: z.object({
-          sessionId: z.string(),
-          metadata: z.any(),
+          sessionId: z.string().trim().min(1),
+          metadata: z.object({ hostPid: z.number().int().positive().optional() }).passthrough(),
           encryption: z.object({
             encryptionKey: z.string(),
             encryptionVariant: z.enum(['legacy', 'dataKey']),
             seq: z.number(),
             metadataVersion: z.number(),
             agentStateVersion: z.number(),
-          }).optional()
+          }).optional(),
+          scheduledRuntime: ScheduledRuntimeIpcSchema.optional(),
         }),
         response: {
           200: z.object({
             status: z.literal('ok')
+          }),
+          403: z.object({
+            error: z.string()
           })
         }
       }
-    }, async (request) => {
-      const { sessionId, metadata, encryption } = request.body;
+    }, async (request, reply) => {
+      const { sessionId, metadata, encryption, scheduledRuntime } = request.body;
 
       logger.debug(`[CONTROL SERVER] Session started: ${sessionId}`);
 
@@ -110,7 +128,10 @@ export function startDaemonControlServer({
         };
       }
 
-      onHappySessionWebhook(sessionId, metadata, encryptionData);
+      const accepted = onHappySessionWebhook(sessionId, metadata as Metadata, encryptionData, scheduledRuntime);
+      if (accepted === false) {
+        return reply.code(403).send({ error: 'session-started-rejected' });
+      }
 
       return { status: 'ok' as const };
     });
@@ -241,6 +262,13 @@ export function startDaemonControlServer({
               code: 'custom',
               message: 'model and effort are supported only for Codex sessions',
               path: ['agent'],
+            });
+          }
+          if (hasUntrustedProcessInjectionEnv(input.environmentVariables)) {
+            context.addIssue({
+              code: 'custom',
+              message: 'process-injection environment variables are not allowed',
+              path: ['environmentVariables'],
             });
           }
         }),

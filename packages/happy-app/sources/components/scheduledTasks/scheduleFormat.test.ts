@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/text', () => ({ t: (key: string) => key }));
+
+import {
+    buildScheduledWebhookCurl,
+    formatRelativeNextRun,
+    formatScheduleRule,
+    formatScheduledWebhookUrl,
+    formatTaskScheduleLine,
+    getAgentDisplayName,
+    getTaskStatusBadge,
+    getWebhookDeliveryStatusInfo,
+} from './scheduleFormat';
+
+const zhMessages: Record<string, string | ((p: Record<string, unknown>) => string)> = {
+    'scheduledTasks.webhook': 'Webhook 触发',
+    'scheduledTasks.daily': '每天',
+    'scheduledTasks.weekdaysWorkdays': '工作日',
+    'scheduledTasks.weekdaysShort': '周日 周一 周二 周三 周四 周五 周六',
+    'scheduledTasks.everyMinutes': ({ count }) => `每 ${count} 分钟`,
+    'scheduledTasks.everyHours': ({ count }) => `每 ${count} 小时`,
+    'scheduledTasks.nextInLessThanMinute': '1 分钟内',
+    'scheduledTasks.nextInMinutes': ({ count }) => `${count} 分钟后`,
+    'scheduledTasks.nextInHours': ({ count }) => `${count} 小时后`,
+    'scheduledTasks.nextInDays': ({ count }) => `${count} 天后`,
+    'scheduledTasks.nextRunRelative': ({ relative }) => `下次运行 ${relative}`,
+    'scheduledTasks.nextShortRelative': ({ relative }) => `下次 ${relative}`,
+    'scheduledTasks.paused': '已暂停',
+    'scheduledTasks.noNext': '暂无后续运行',
+    'scheduledTasks.webhookListening': '监听中',
+    'scheduledTasks.webhookInactive': '未启用 Webhook',
+};
+
+function translate(key: string, params?: Record<string, unknown>): string {
+    const entry = zhMessages[key];
+    if (typeof entry === 'function') return entry(params ?? {});
+    return entry ?? key;
+}
+
+describe('scheduleFormat', () => {
+    it('formats minute intervals, hourly intervals, weekdays, and webhook rules', () => {
+        const t = translate as unknown as typeof import('@/text').t;
+        expect(formatScheduleRule({ type: 'interval', minutes: 5, anchor: 0, timezone: 'Asia/Shanghai' }, t)).toBe('每 5 分钟');
+        expect(formatScheduleRule({ type: 'interval', hours: 2, anchor: 0, timezone: 'Asia/Shanghai' }, t)).toBe('每 2 小时');
+        expect(formatScheduleRule({ type: 'daily', time: '09:30', timezone: 'Asia/Shanghai' }, t)).toBe('每天 09:30');
+        expect(formatScheduleRule({ type: 'weekly', weekdays: [1, 2, 3, 4, 5], time: '09:00', timezone: 'Asia/Shanghai' }, t)).toBe('工作日 09:00');
+        expect(formatScheduleRule({ type: 'webhook', timezone: 'UTC' }, t)).toBe('Webhook 触发');
+    });
+
+    it('formats live relative countdown and paused/listening states', () => {
+        const t = translate as unknown as typeof import('@/text').t;
+        const now = 1_000_000;
+        expect(formatRelativeNextRun(now + 20_000, now, t)).toBe('1 分钟内');
+        expect(formatRelativeNextRun(now + 350_000, now, t)).toBe('6 分钟后');
+        expect(formatRelativeNextRun(now + 7_200_000, now, t)).toBe('2 小时后');
+
+        expect(formatTaskScheduleLine({
+            rule: { type: 'interval', minutes: 5, anchor: now + 350_000, timezone: 'UTC' },
+            enabled: true,
+            nextAt: now + 350_000,
+        }, now, t, false)).toBe('每 5 分钟 · 下次运行 6 分钟后');
+
+        expect(formatTaskScheduleLine({
+            rule: { type: 'interval', minutes: 5, anchor: now + 350_000, timezone: 'UTC' },
+            enabled: true,
+            nextAt: now + 350_000,
+        }, now, t, true)).toBe('每 5 分钟 · 下次 6 分钟后');
+
+        expect(formatTaskScheduleLine({
+            rule: { type: 'interval', minutes: 5, anchor: now, timezone: 'UTC' },
+            enabled: false,
+            nextAt: null,
+        }, now, t, true)).toBe('每 5 分钟 · 已暂停');
+
+        expect(formatTaskScheduleLine({
+            rule: { type: 'webhook', timezone: 'UTC' },
+            enabled: true,
+            nextAt: null,
+            webhookEnabled: true,
+        }, now, t, true)).toBe('Webhook 触发 · 监听中');
+    });
+
+    it('maps task status badges, agent names, token-free webhook URLs, curl headers, and delivery outcomes', () => {
+        expect(getTaskStatusBadge({ activeRunId: 'run-1', lastRunStatus: 'completed', enabled: true })?.tone).toBe('running');
+        expect(getTaskStatusBadge({ activeRunId: null, lastRunStatus: 'completed', enabled: true })?.tone).toBe('success');
+        expect(getTaskStatusBadge({ activeRunId: null, lastRunStatus: 'failed', enabled: true })?.tone).toBe('error');
+        expect(getAgentDisplayName('claude')).toBe('Claude Code');
+        expect(getAgentDisplayName('codex')).toBe('Codex');
+        expect(getWebhookDeliveryStatusInfo('accepted').tone).toBe('success');
+        expect(getWebhookDeliveryStatusInfo('rejected_signature').tone).toBe('error');
+        const url = formatScheduledWebhookUrl('https://paws.example/', 'tid');
+        expect(url).toBe('https://paws.example/v1/hooks/tid');
+        const curl = buildScheduledWebhookCurl(url, 'acc.tok', { header: 'x-paws-sig', encoding: 'hex', prefix: 'sha256=' });
+        expect(curl).toContain('Authorization: Bearer acc.tok');
+        expect(curl).toContain('x-paws-sig: sha256=<hmac-sha256-hex>');
+    });
+});

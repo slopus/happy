@@ -150,7 +150,19 @@ export async function claudeRemote(opts: {
         fallbackModel: initial.mode.fallbackModel,
         customSystemPrompt: initial.mode.customSystemPrompt ? initial.mode.customSystemPrompt + '\n\n' + sessionSystemPrompt : undefined,
         appendSystemPrompt: initial.mode.appendSystemPrompt ? initial.mode.appendSystemPrompt + '\n\n' + sessionSystemPrompt : sessionSystemPrompt,
-        allowedTools: initial.mode.allowedTools ? initial.mode.allowedTools.concat(opts.allowedTools) : opts.allowedTools,
+        allowedTools: (() => {
+            const merged = initial.mode.allowedTools ? initial.mode.allowedTools.concat(opts.allowedTools) : opts.allowedTools;
+            if (!initial.mode.isScheduledRun) return merged;
+            const blocked = new Set([
+                'mcp__happy__schedule_task',
+                'mcp__happy__delete_scheduled_task',
+                'mcp__happy__run_scheduled_task_now',
+                'mcp__happy__start_session',
+                'mcp__happy__delegate_task',
+                'mcp__happy__agent_roles',
+            ]);
+            return merged.filter(tool => !blocked.has(tool));
+        })(),
         disallowedTools: initial.mode.disallowedTools,
         effort: initial.mode.effort,
         canCallTool: (toolName: string, input: unknown, options: { signal: AbortSignal; toolUseID: string }) => opts.canCallTool(toolName, input, mode, options),

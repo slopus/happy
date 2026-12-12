@@ -2,10 +2,11 @@
  * Programs run as the daemon OS user, NOT under an AI sandbox. The local registry is the explicit grant.
  * Persist intent before spawning and results before reporting. Unknown delivery is never replayed. */
 import { spawn } from 'node:child_process';
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
+import { existsSync, unlinkSync } from 'node:fs';
+import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { type ScheduledRun, type ScheduledRunReport, type ScheduledTaskConfig, ScheduledRunReportSchema } from '@slopus/happy-wire';
+import { isScheduledRunTerminal, type ScheduledRun, type ScheduledRunReport, type ScheduledTaskConfig, ScheduledRunReportSchema } from '@slopus/happy-wire';
 import { writeScheduleJournalFile } from './journal';
 
 const programSchema = z.object({ taskId: z.string().uuid(), directory: z.string(), executable: z.string(),
@@ -62,7 +63,19 @@ export function createLocalTaskHandler(directory: string, report: (run: Receipt[
                 if (executing.has(id)) continue;
                 // One corrupt, stale or offline receipt must not block unrelated work.
                 // Keep corrupt files in place: absence must never authorize a replay.
-                try { const receipt = await read(id); if (receipt) await recover(receipt); }
+                try {
+                    const receipt = await read(id);
+                    if (receipt) {
+                        await recover(receipt);
+                        if (receipt.acknowledged && isScheduledRunTerminal(receipt.report.status)) {
+                            const receiptPath = join(directory, name);
+                            const info = await stat(receiptPath).catch(() => null);
+                            if (info && Date.now() - info.mtimeMs > 24 * 60 * 60 * 1000 && existsSync(receiptPath)) {
+                                unlinkSync(receiptPath);
+                            }
+                        }
+                    }
+                }
                 catch { diagnose(id, 'receipt-recovery-failed'); }
             }
         },

@@ -16,7 +16,8 @@ import { hashObject } from '@/utils/deterministicJson';
 import { parseSpecialCommand } from '@/parsers/specialCommands';
 import { getEnvironmentInfo } from '@/ui/doctor';
 import { configuration } from '@/configuration';
-import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
+import { getWorkerInstanceId, notifyDaemonSessionStarted } from '@/daemon/controlClient';
+import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { initialMachineMetadata } from '@/daemon/machineMetadata';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
 import { startHookServer } from '@/claude/utils/startHookServer';
@@ -29,7 +30,8 @@ import { claudeLocal } from '@/claude/claudeLocal';
 import { createSessionScanner } from '@/claude/utils/sessionScanner';
 import { Session } from './session';
 import { applySandboxPermissionPolicy, resolveInitialClaudePermissionMode, resolveRemoteClaudePermissionMode } from './utils/permissionMode';
-import { scheduledLaunchPermission, assertScheduledRuntimeSupported } from '@/daemon/scheduledTasks/permissions';
+import { SCHEDULED_PERMISSION_ENV, scheduledLaunchPermission, assertScheduledRuntimeSupported } from '@/daemon/scheduledTasks/permissions';
+import { SCHEDULED_TASK_MCP_WRITE_TOOL_NAMES } from '@/daemon/scheduledTasks/mcpTools';
 import { decodeBase64, encodeBase64 } from '@/api/encryption';
 import type { Session as ApiSession } from '@/api/types';
 import { getProjectPath } from './utils/path';
@@ -123,7 +125,7 @@ export async function runClaude(
     const sandboxConfig = options.noSandbox ? undefined : settings?.sandboxConfig;
     const sandboxEnabled = Boolean(sandboxConfig?.enabled);
     const scheduledPermission = scheduledLaunchPermission('claude');
-    if (scheduledPermission) assertScheduledRuntimeSupported(sandboxEnabled);
+    if (scheduledPermission) assertScheduledRuntimeSupported(sandboxEnabled, process.env.HAPPY_SCHEDULED_PERMISSION_MODE);
     const initialPermissionMode = scheduledPermission ?? applySandboxPermissionPolicy(
         resolveInitialClaudePermissionMode(options.permissionMode ?? DEFAULT_CLAUDE_PERMISSION_MODE, options.claudeArgs),
         sandboxEnabled,
@@ -252,23 +254,33 @@ export async function runClaude(
 
     logger.debug(`Session created: ${response.id}`);
 
-    // Always report to daemon if it exists
-    try {
-        logger.debug(`[START] Reporting session ${response.id} to daemon`);
-        const result = await notifyDaemonSessionStarted(response.id, metadata, {
-            encryptionKey: encodeBase64(response.encryptionKey),
-            encryptionVariant: response.encryptionVariant,
-            seq: response.seq,
-            metadataVersion: response.metadataVersion,
-            agentStateVersion: response.agentStateVersion,
-        });
-        if (result.error) {
-            logger.debug(`[START] Failed to report to daemon (may not be running):`, result.error);
-        } else {
-            logger.debug(`[START] Reported session ${response.id} to daemon`);
+    // Always report to daemon if it exists (on reconnect, report after server metadata syncs hostPid/sandbox)
+    const reportClaudeSessionStarted = async (reportedMetadata: Metadata, metadataSynced = true) => {
+        try {
+            logger.debug(`[START] Reporting session ${response.id} to daemon`);
+            const result = await notifyDaemonSessionStarted(response.id, reportedMetadata, {
+                encryptionKey: encodeBase64(response.encryptionKey),
+                encryptionVariant: response.encryptionVariant,
+                seq: response.seq,
+                metadataVersion: response.metadataVersion,
+                agentStateVersion: response.agentStateVersion,
+            }, {
+                perTurnPermissions: 1,
+                sandboxEnabled: Boolean(sandboxConfig?.enabled),
+                metadataSynced,
+                controlProof: credentials.token ? scheduledTaskControlProof(credentials.token) : undefined,
+            });
+            if (result.error) {
+                logger.debug(`[START] Failed to report to daemon (may not be running):`, result.error);
+            } else {
+                logger.debug(`[START] Reported session ${response.id} to daemon`);
+            }
+        } catch (error) {
+            logger.debug('[START] Failed to report to daemon (may not be running):', error);
         }
-    } catch (error) {
-        logger.debug('[START] Failed to report to daemon (may not be running):', error);
+    };
+    if (!reconnectSessionId) {
+        await reportClaudeSessionStarted(metadata, true);
     }
 
     // SDK metadata (tools, slash commands) is now extracted from the
@@ -304,18 +316,28 @@ export async function runClaude(
             await discoverModels!();
             return { success: true };
         });
-        session.updateMetadata(current => ({ ...current, capabilities: { ...current.capabilities, claudeModelCatalogRefresh: true } }));
+        if (!reconnectSessionId) {
+            session.updateMetadata(current => ({ ...current, capabilities: { ...current.capabilities, claudeModelCatalogRefresh: true } }));
+        }
     }
 
-    // On reconnect, un-archive the session and skip replaying old messages.
+    // On reconnect, un-archive the session, sync current hostPid/sandbox to server, and skip replaying old messages.
     if (reconnectSessionId) {
         session.suppressNextArchiveSignal();
         session.skipExistingMessages();
-        session.updateMetadata((meta) => ({
+        const reconnectMetadataSynced = await session.updateMetadataAndVerify((meta) => ({
             ...meta,
+            hostPid: process.pid,
+            sandbox: metadata.sandbox,
+            capabilities: {
+                ...meta.capabilities,
+                conversationNativeResume: 1,
+                ...(!applicationPolicy ? { claudeModelCatalogRefresh: true } : {}),
+            },
             lifecycleState: 'running',
             archivedBy: undefined,
-        }));
+        }), { timeoutMs: 15_000 }).catch(() => false);
+        await reportClaudeSessionStarted({ ...(session.getMetadata() ?? metadata), hostPid: process.pid }, reconnectMetadataSynced);
     }
 
     // Fork backfill: when this Happy session was just spawned as a fork
@@ -453,7 +475,7 @@ export async function runClaude(
             return { success: true };
         },
     });
-    logger.debug(`[START] Happy MCP server started at ${happyServer.url}`);
+    logger.debug(`[START] Happy MCP server started on port ${new URL(happyServer.url).port}`);
 
     // Variable to track current session instance (updated via onSessionReady callback)
     // Used by hook server to notify Session when Claude changes session ID
@@ -595,7 +617,21 @@ export async function runClaude(
     // download from enqueueing behind a later /clear or /compact command.
     let userMessageProcessing: Promise<void> = Promise.resolve();
     session.onUserMessage((message) => {
-        if (applicationPolicy) message.meta = undefined;
+        const scheduledWorkerId = message.meta?.scheduledRun?.workerInstanceId;
+        if (scheduledWorkerId && scheduledWorkerId !== getWorkerInstanceId()) {
+            // Delivered scheduled prompt was bound to a different attested worker instance; reject without running.
+            if (message.localId) session.discardUserInputs([message.localId]);
+            return;
+        }
+        if (applicationPolicy) {
+            // Application-bound sessions ignore message.meta and enforce a locked native policy;
+            // never execute scheduled prompts under an application policy that cannot enforce the task ceiling.
+            if (message.meta?.scheduledRun) {
+                if (message.localId) session.discardUserInputs([message.localId]);
+                return;
+            }
+            message.meta = undefined;
+        }
 
         // Stamp the prompt so the remote-mode JSONL scanner can dedupe
         // it later — the SDK is about to write this same text to disk
@@ -611,7 +647,9 @@ export async function runClaude(
         const processing = userMessageProcessing.then(async () => {
             const attachmentsForThisMessage = await attachmentsForThisMessagePromise;
 
-            // Resolve permission mode from meta - pass through as-is, mapping happens at SDK boundary
+            const isScheduledMessage = Boolean(message.meta?.scheduledRun);
+            // Resolve permission mode from meta - pass through as-is, mapping happens at SDK boundary.
+            // Scheduled turns enforce their own task permission ceiling without mutating the user's interactive mode.
             let messagePermissionMode: PermissionMode | undefined = currentPermissionMode;
             if (message.meta?.permissionMode) {
                 const previousPermissionMode = currentPermissionMode;
@@ -619,18 +657,21 @@ export async function runClaude(
                     currentPermissionMode,
                     message.meta.permissionMode,
                     sandboxEnabled,
-                    message.meta.permissionModeExplicit === true,
+                    message.meta.permissionModeExplicit === true || isScheduledMessage,
                 );
-                currentPermissionMode = messagePermissionMode;
+                if (!isScheduledMessage) {
+                    currentPermissionMode = messagePermissionMode;
+                }
                 const ignoredDefaultDowngrade =
-                    (previousPermissionMode === 'bypassPermissions' || previousPermissionMode === 'yolo')
+                    !isScheduledMessage
+                    && (previousPermissionMode === 'bypassPermissions' || previousPermissionMode === 'yolo')
                     && message.meta.permissionMode === 'default'
                     && message.meta.permissionModeExplicit !== true
                     && currentPermissionMode === previousPermissionMode;
                 if (ignoredDefaultDowngrade) {
                     logger.debug(`[loop] Ignoring permission mode downgrade from ${previousPermissionMode} to default`);
                 } else {
-                    logger.debug(`[loop] Permission mode updated from user message to: ${currentPermissionMode}`);
+                    logger.debug(`[loop] Permission mode ${isScheduledMessage ? 'scoped for scheduled turn' : 'updated from user message'} to: ${messagePermissionMode}`);
                 }
             } else {
                 logger.debug(`[loop] User message received with no permission mode override, using current: ${currentPermissionMode}`);
@@ -640,8 +681,10 @@ export async function runClaude(
             let messageModel = currentModel;
             if (message.meta?.hasOwnProperty('model')) {
                 messageModel = message.meta.model || undefined; // null becomes undefined
-                currentModel = messageModel;
-                logger.debug(`[loop] Model updated from user message: ${messageModel || 'reset to default'}`);
+                if (!isScheduledMessage) {
+                    currentModel = messageModel;
+                }
+                logger.debug(`[loop] Model ${isScheduledMessage ? 'scoped for scheduled turn' : 'updated from user message'}: ${messageModel || 'reset to default'}`);
             } else {
                 logger.debug(`[loop] User message received with no model override, using current: ${currentModel || 'default'}`);
             }
@@ -719,8 +762,8 @@ export async function runClaude(
                     logger.debug(`[loop] Effort reset to default`);
                 } else if (!effortDiscoveryFailed && typeof incoming === 'string' && isClaudeEffortSupported(incoming, messageModel, effortModels)) {
                     messageEffort = incoming;
-                    currentEffort = messageEffort;
-                    logger.debug(`[loop] Effort updated from user message: ${messageEffort}`);
+                    if (!isScheduledMessage) currentEffort = messageEffort;
+                    logger.debug(`[loop] Effort ${isScheduledMessage ? 'scoped for scheduled turn' : 'updated from user message'}: ${messageEffort}`);
                 } else {
                     logger.debug(`[loop] Ignoring invalid effort from user message: ${String(incoming)}`);
                 }
@@ -817,6 +860,7 @@ export async function runClaude(
                 allowedTools: messageAllowedTools,
                 disallowedTools: messageDisallowedTools,
                 effort: messageEffort,
+                isScheduledRun: isScheduledMessage,
             };
             messageQueue.push(message.content.text, enhancedMode, attachmentsForThisMessage, message.localId, !!(message.meta?.scheduledRun || message.meta?.sessionMail));
             logger.debugLargeJson('User message pushed to queue:', message)
@@ -952,7 +996,10 @@ export async function runClaude(
         startingMode: options.startingMode,
         messageQueue,
         api,
-        allowedTools: happyServer.toolNames.map(toolName => `mcp__happy__${toolName}`),
+        allowedTools: happyServer.toolNames
+            // Never auto-approve scheduled-task write tools (prevents both untrusted scheduled turns and unprompted interactive mutations).
+            .filter(toolName => !(SCHEDULED_TASK_MCP_WRITE_TOOL_NAMES as readonly string[]).includes(toolName))
+            .map(toolName => `mcp__happy__${toolName}`),
         onModeChange: (newMode) => {
             currentRunMode = newMode;
             session.sendSessionEvent({ type: 'switch', mode: newMode });

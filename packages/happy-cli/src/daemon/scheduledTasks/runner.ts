@@ -3,12 +3,22 @@ import { isAbsolute } from 'node:path';
 import { ScheduledTaskConfigSchema, isScheduledRunTerminal, type ScheduledRun, type ScheduledRunClaim, type ScheduledRunReport, type ScheduledTaskConfig } from '@slopus/happy-wire';
 import { createScheduleJournal, type ScheduledSessionBinding } from './journal';
 
+export class ScheduledBindingUnavailableError extends Error {
+    constructor(message: string) { super(message); this.name = 'ScheduledBindingUnavailableError'; }
+}
+
+export class ScheduledPayloadTooLargeError extends Error {
+    constructor(message: string) { super(message); this.name = 'ScheduledPayloadTooLargeError'; }
+}
+
 export interface ScheduledRunnerDependencies {
     journal: ReturnType<typeof createScheduleJournal>;
     decrypt: (ciphertext: string) => unknown;
     validate?: (config: ScheduledTaskConfig) => Promise<void>;
     claim: () => Promise<ScheduledRunClaim[]>;
-    start: (config: ScheduledTaskConfig, binding: ScheduledSessionBinding | null) => Promise<ScheduledSessionBinding>;
+    /** Resolves an existing user session bound to this task when the local schedule journal has not recorded it yet. */
+    resolveExistingBinding?: (sessionId: string, config: ScheduledTaskConfig) => Promise<ScheduledSessionBinding | 'unavailable' | null>;
+    start: (config: ScheduledTaskConfig, binding: ScheduledSessionBinding | null, explicitBinding?: boolean) => Promise<ScheduledSessionBinding>;
     send: (binding: ScheduledSessionBinding, run: ScheduledRun, config: ScheduledTaskConfig) => Promise<void>;
     report: (run: ScheduledRun, report: ScheduledRunReport) => Promise<void>;
     attention?: (run: ScheduledRun) => void;
@@ -51,15 +61,31 @@ export function createScheduledTaskRunner(deps: ScheduledRunnerDependencies) {
             }
             if (config.localHandlerId) throw new Error('Local handler requires explicit execution kind');
             await deps.validate?.(config);
-            const saved = run.newChatEachRun ? null : deps.journal.readBinding(run.taskId, run.bindingVersion);
+            let saved = run.newChatEachRun ? null : deps.journal.readBinding(run.taskId, run.bindingVersion);
             if (!run.newChatEachRun && run.conversationSessionId && (!saved || saved.sessionId !== run.conversationSessionId)) {
-                await deps.report(run, { claimId: run.claimId, status: 'uncertain', reason: 'binding-unavailable' });
-                return;
+                const resolved = deps.resolveExistingBinding
+                    ? await deps.resolveExistingBinding(run.conversationSessionId, config)
+                    : null;
+                if (resolved === 'unavailable') {
+                    await deps.report(run, { claimId: run.claimId, status: 'failed', reason: 'binding-unavailable' });
+                    if (run.notificationPolicy !== 'none') deps.attention?.(run);
+                    return;
+                }
+                if (!resolved) {
+                    await deps.report(run, { claimId: run.claimId, status: 'uncertain', reason: 'binding-unavailable' });
+                    return;
+                }
+                saved = resolved;
+                deps.journal.writeBinding(run.taskId, run.bindingVersion, saved);
             }
-            if (saved && (saved.agent !== config.agent || saved.directory !== config.directory || (config.codexAccountProfileId && saved.profileId !== config.codexAccountProfileId))) throw new Error('Task conversation binding changed');
+            // When the user explicitly bound an existing session, follow that session's provider & checkout;
+            // daemon-created dedicated bindings still enforce strict agent/directory/profile checks on every run.
+            if (saved && !run.explicitConversationBinding && (saved.agent !== config.agent || saved.directory !== config.directory || (config.codexAccountProfileId && saved.profileId !== config.codexAccountProfileId))) {
+                throw new Error('Task conversation binding changed');
+            }
             existing = { runId: run.id, taskId: run.taskId, phase: 'starting' };
             deps.journal.writeRun(existing);
-            const binding = await deps.start(config, saved);
+            const binding = await deps.start(config, saved, Boolean(run.explicitConversationBinding));
             if (!run.newChatEachRun) deps.journal.writeBinding(run.taskId, run.bindingVersion, binding);
             existing = { ...existing, phase: 'bound', sessionId: binding.sessionId };
             deps.journal.writeRun(existing);
@@ -71,6 +97,27 @@ export function createScheduledTaskRunner(deps: ScheduledRunnerDependencies) {
             // The local executor owns its receipt. Do not overwrite a completed
             // result with a failed report merely because its network ACK was lost.
             if (localStarted) throw error;
+            if (error instanceof ScheduledBindingUnavailableError && (existing?.phase === 'starting' || existing?.phase === 'bound')) {
+                await deps.report(run, {
+                    claimId: run.claimId,
+                    status: 'failed',
+                    reason: 'binding-unavailable',
+                    ...(existing?.sessionId ? { sessionId: existing.sessionId } : {}),
+                });
+                if (run.notificationPolicy !== 'none') deps.attention?.(run);
+                return;
+            }
+            if (error instanceof ScheduledPayloadTooLargeError) {
+                // Report input-rejected (accepted without turnId on both v2 and legacy HEAD servers) so pre-deliver failures terminate cleanly.
+                await deps.report(run, {
+                    claimId: run.claimId,
+                    status: 'failed',
+                    reason: 'input-rejected',
+                    ...(existing?.sessionId ? { sessionId: existing.sessionId } : {}),
+                });
+                if (run.notificationPolicy !== 'none') deps.attention?.(run);
+                return;
+            }
             // Once launch began, a thrown error does not prove the child or prompt never existed.
             await deps.report(run, { claimId: run.claimId, status: existing || !journalRead ? 'uncertain' : 'failed', reason: existing || !journalRead ? 'delivery-uncertain' : 'configuration-invalid',
                 ...(existing?.sessionId ? { sessionId: existing.sessionId } : {}) });

@@ -2242,4 +2242,89 @@ describe('ApiSessionClient v3 messages API migration', () => {
 
         await client.close();
     });
+
+    it('bounds updateMetadataAndVerify with timeoutMs across missing ACK, offline socket, endless version-mismatch, and held lock', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+
+        // 0. Disconnected socket waits up to timeoutMs and never queues into Socket.IO sendBuffer
+        mockSocket.connected = false;
+        mockSocket.emitWithAck.mockClear();
+        const resOffline = await client.updateMetadataAndVerify(m => ({ ...m, hostPid: 1000 }), { timeoutMs: 50 });
+        expect(resOffline).toBe(false);
+        expect(mockSocket.emitWithAck).not.toHaveBeenCalled();
+        mockSocket.connected = true;
+
+        // 1. Missing ACK never hangs, splices unsent sendBuffer entry, and emits cancel-update-metadata
+        const fakeSendBuffer: Array<{ data: unknown[] }> = [];
+        mockSocket.sendBuffer = fakeSendBuffer;
+        const volatileEmit = vi.fn();
+        mockSocket.volatile = {
+            emit: volatileEmit,
+            emitWithAck: vi.fn((event: string, payload: unknown) => {
+                fakeSendBuffer.push({ data: [event, payload] });
+                return new Promise(() => {});
+            }),
+        };
+        const started1 = Date.now();
+        const res1 = await client.updateMetadataAndVerify(m => ({ ...m, hostPid: 1111 }), { timeoutMs: 60 });
+        expect(res1).toBe(false);
+        expect(Date.now() - started1).toBeLessThan(500);
+        expect(fakeSendBuffer).toHaveLength(0);
+        expect(volatileEmit).toHaveBeenCalledWith('cancel-update-metadata', expect.objectContaining({ sid: session.id }));
+        delete mockSocket.volatile;
+        delete mockSocket.sendBuffer;
+
+        // 2. Endless version-mismatch retries stop at timeoutMs
+        let version = 10;
+        mockSocket.emitWithAck.mockImplementation(async () => {
+            version++;
+            return {
+                result: 'version-mismatch',
+                version,
+                metadata: encryptContent(session, { ...session.metadata, hostPid: 2222 }),
+            };
+        });
+        const started2 = Date.now();
+        const res2 = await client.updateMetadataAndVerify(m => ({ ...m, hostPid: 3333 }), { timeoutMs: 80 });
+        expect(res2).toBe(false);
+        expect(Date.now() - started2).toBeLessThan(600);
+
+        // 3. Earlier hung updateMetadata holding metadataLock does not block updateMetadataAndVerify past timeoutMs
+        mockSocket.emitWithAck.mockImplementation(() => new Promise(() => {}));
+        client.updateMetadata(m => ({ ...m, hostPid: 4444 }));
+        const started3 = Date.now();
+        const res3 = await client.updateMetadataAndVerify(m => ({ ...m, hostPid: 5555 }), { timeoutMs: 60 });
+        expect(res3).toBe(false);
+        expect(Date.now() - started3).toBeLessThan(500);
+
+        await client.close();
+
+        // 4. Bounded updateMetadataAndVerify rejects mismatched clientRequestId, accepts upgraded matching clientRequestId,
+        //    and preserves rolling-upgrade compatibility with older servers that omit clientRequestId within the deadline
+        const client2 = new ApiSessionClient('fake-token', session);
+        mockSocket.connected = true;
+        mockSocket.emitWithAck.mockResolvedValueOnce({
+            result: 'success',
+            version: 11,
+            clientRequestId: 'wrong-request-id',
+            metadata: encryptContent(session, { ...session.metadata, hostPid: 6666 }),
+        });
+        expect(await client2.updateMetadataAndVerify(m => ({ ...m, hostPid: 6666 }), { timeoutMs: 200 })).toBe(false);
+
+        mockSocket.emitWithAck.mockResolvedValueOnce({
+            result: 'success',
+            version: 11,
+            metadata: encryptContent(session, { ...session.metadata, hostPid: 6667 }),
+        });
+        expect(await client2.updateMetadataAndVerify(m => ({ ...m, hostPid: 6667 }), { timeoutMs: 200 })).toBe(true);
+
+        mockSocket.emitWithAck.mockImplementationOnce(async (_event: string, payload: { clientRequestId?: string }) => ({
+            result: 'success',
+            version: 12,
+            clientRequestId: payload.clientRequestId,
+            metadata: encryptContent(session, { ...session.metadata, hostPid: 7777 }),
+        }));
+        expect(await client2.updateMetadataAndVerify(m => ({ ...m, hostPid: 7777 }), { timeoutMs: 200 })).toBe(true);
+        await client2.close();
+    });
 });

@@ -22,6 +22,7 @@
 import { spawn, SpawnOptions } from 'child_process';
 import { promisify } from 'util';
 import { logger } from '@/ui/logger';
+import { AsyncLock } from '@/utils/lock';
 
 export enum TmuxControlState {
     /** Normal text processing mode */
@@ -208,6 +209,12 @@ export interface TmuxSpawnOptions extends Omit<SpawnOptions, 'env'> {
     windowName?: string;
     /** Variables to remove at the worker boundary, including inherited server values. */
     unsetEnvironmentVariables?: readonly string[];
+    /** Execute argv directly via tmux `execvp` (no intermediate shell). */
+    directExec?: boolean;
+    /** In directExec mode, start with a clean environment (`/usr/bin/env -i`) so NO inherited tmux-server vars survive. */
+    cleanEnvironment?: boolean;
+    /** Non-secret bootstrap environment variables passed to `/usr/bin/env -i` in clean directExec mode. */
+    directEnv?: Record<string, string>;
     // Note: env is intentionally excluded from this interface.
     // It's passed as a separate parameter to spawnInTmux() for clarity
     // and efficiency - only variables that differ from the tmux server
@@ -355,6 +362,8 @@ const CONTROL_SEQUENCES: Set<TmuxControlSequence> = new Set([
     'C-s', 'C-t', 'C-v', 'C-x', 'C-y', 'C-z', 'C-\\', 'C-]', 'C-[', 'C-]'
 ]);
 
+const tmuxCleanSpawnLock = new AsyncLock();
+
 export class TmuxUtilities {
     /** Default session name to prevent interference */
     public static readonly DEFAULT_SESSION_NAME = "happy";
@@ -431,20 +440,23 @@ export class TmuxUtilities {
             baseCmd = ['tmux', '-S', socketPath];
         }
 
-        // Handle send-keys with proper target specification
-        if (cmd.length > 0 && cmd[0] === 'send-keys') {
+        // Commands whose trailing positional arguments are keys or direct-exec argv must receive -t immediately after the subcommand
+        if (cmd.length > 0 && (cmd[0] === 'send-keys' || cmd[0] === 'new-window')) {
             const fullCmd = [...baseCmd, cmd[0]];
 
-            // Add target specification immediately after send-keys
+            // Add target specification immediately after subcommand
             let target = targetSession;
             if (window) target += `:${window}`;
             if (pane) target += `.${pane}`;
             fullCmd.push('-t', target);
 
-            // Add keys and control sequences
+            // Add remaining options and positional arguments
             fullCmd.push(...cmd.slice(1));
 
             return this.executeCommand(fullCmd);
+        } else if (cmd.length > 0 && cmd[0] === 'new-session' && cmd.includes('-s')) {
+            // new-session with explicit -s already targets its session and may end with direct-exec argv
+            return this.executeCommand([...baseCmd, ...cmd]);
         } else {
             // Non-send-keys commands
             const fullCmd = [...baseCmd, ...cmd];
@@ -464,9 +476,9 @@ export class TmuxUtilities {
     /**
      * Execute command with subprocess and return result
      */
-    private async executeCommand(cmd: string[]): Promise<TmuxCommandResult | null> {
+    private async executeCommand(cmd: string[], spawnOptions: SpawnOptions = {}): Promise<TmuxCommandResult | null> {
         try {
-            const result = await this.runCommand(cmd);
+            const result = await this.runCommand(cmd, spawnOptions);
             return {
                 returncode: result.exitCode,
                 stdout: result.stdout || '',
@@ -781,6 +793,170 @@ export class TmuxUtilities {
 
             const windowName = options.windowName || `happy-${Date.now()}`;
 
+            // In clean directExec mode, NEVER mutate shared tmux `-g` / `-t` environment variables and NEVER pass
+            // empty `-e LD_*=` (which triggers glibc trace mode). Instead, serialize clean spawns with cleanSpawnLock,
+            // inspect the tmux server's effective global/session environment before launching any pane (including on
+            // cold start after `~/.tmux.conf` loads via `start-server ; set-option -g exit-empty off ; show-environment -g`),
+            // refuse & fall back to direct spawn if any loader variable is present, and pass `-E` on `new-session` so
+            // `update-environment` cannot re-inject variables before `/usr/bin/env -i` runs.
+            if (options.directExec && options.cleanEnvironment) {
+                return await tmuxCleanSpawnLock.inLock(async () => {
+                    const escapeSemicolon = (token: string) => (token.endsWith(';') ? `${token.slice(0, -1)}\\;` : token);
+                    const baseCmd = options.socketPath ? ['tmux', '-S', options.socketPath] : ['tmux'];
+                    const isLoaderKey = (key: string) => /^(LD_|DYLD_|GLIBC_|GCONV_|MALLOC_)/i.test(key);
+                    const sanitizedSpawnEnv: NodeJS.ProcessEnv = {};
+                    for (const [key, value] of Object.entries(process.env)) {
+                        if (value !== undefined && !isLoaderKey(key)) {
+                            sanitizedSpawnEnv[key] = value;
+                        }
+                    }
+                    type EnvEntryState = { state: 'removed' } | { state: 'set'; value: string };
+                    const parseEnvOutput = (output: string | undefined): Map<string, EnvEntryState> => {
+                        const map = new Map<string, EnvEntryState>();
+                        if (!output) return map;
+                        for (const line of output.split('\n')) {
+                            if (!line) continue;
+                            if (line.startsWith('-')) {
+                                const key = line.slice(1).trim();
+                                if (/^[A-Z_][A-Z0-9_]*$/i.test(key)) map.set(key, { state: 'removed' });
+                                continue;
+                            }
+                            const eq = line.indexOf('=');
+                            if (eq > 0) {
+                                const key = line.slice(0, eq);
+                                const value = line.slice(eq + 1);
+                                if (/^[A-Z_][A-Z0-9_]*$/i.test(key)) {
+                                    map.set(key, { state: 'set', value });
+                                }
+                            }
+                        }
+                        return map;
+                    };
+                    const hasActiveLoaderVars = (
+                        globalSnap: Map<string, EnvEntryState>,
+                        sessionSnap: Map<string, EnvEntryState>,
+                        isNewSession: boolean,
+                    ): boolean => {
+                        for (const [key, entry] of globalSnap.entries()) {
+                            if (entry.state === 'set' && isLoaderKey(key)) {
+                                if (isNewSession || sessionSnap.get(key)?.state !== 'removed') return true;
+                            }
+                        }
+                        for (const [key, entry] of sessionSnap.entries()) {
+                            if (entry.state === 'set' && isLoaderKey(key)) return true;
+                        }
+                        return false;
+                    };
+
+                    const directEnvArgs: string[] = [];
+                    if (options.directEnv) {
+                        for (const [key, value] of Object.entries(options.directEnv)) {
+                            if (value === undefined || value === null) continue;
+                            if (!/^[A-Z_][A-Z0-9_]*$/i.test(key)) {
+                                throw new Error(`Invalid direct environment variable name: ${key}`);
+                            }
+                            directEnvArgs.push(`${key}=${value}`);
+                        }
+                    }
+                    const directCommand = ['/usr/bin/env', '-i', ...directEnvArgs, ...args].map(escapeSemicolon);
+
+                    // Re-check server state inside cleanSpawnLock to avoid TOCTOU across concurrent spawns.
+                    const lockedList = await this.executeTmuxCommand(['list-sessions']);
+                    const serverRunning = Boolean(lockedList && lockedList.returncode === 0);
+
+                    let coldStartedServer = false;
+                    let globalSnap: Map<string, EnvEntryState>;
+                    let sessionSnap = new Map<string, EnvEntryState>();
+                    let createCleanNewSession: boolean;
+
+                    if (!serverRunning) {
+                        // Cold-start server without launching any pane/shell so `~/.tmux.conf` can be inspected first.
+                        const coldProbe = await this.executeCommand(
+                            [...baseCmd, 'start-server', ';', 'set-option', '-g', 'exit-empty', 'off', ';', 'show-environment', '-g'],
+                            { env: sanitizedSpawnEnv },
+                        );
+                        if (!coldProbe || coldProbe.returncode !== 0) {
+                            throw new Error(`Failed to initialize clean tmux server: ${coldProbe?.stderr}`);
+                        }
+                        coldStartedServer = true;
+                        globalSnap = parseEnvOutput(coldProbe.stdout);
+                        const postConfCheck = await this.executeTmuxCommand(['has-session', '-t', sessionName]);
+                        createCleanNewSession = !(postConfCheck && postConfCheck.returncode === 0);
+                        if (!createCleanNewSession) {
+                            sessionSnap = parseEnvOutput((await this.executeTmuxCommand(['show-environment', '-t', sessionName]))?.stdout);
+                        }
+                    } else {
+                        const sessionCheck = await this.executeTmuxCommand(['has-session', '-t', sessionName]);
+                        createCleanNewSession = !(sessionCheck && sessionCheck.returncode === 0);
+                        const globalProbe = await this.executeTmuxCommand(['show-environment', '-g']);
+                        if (!globalProbe || globalProbe.returncode !== 0) {
+                            throw new Error(`Failed to inspect tmux global environment: ${globalProbe?.stderr}`);
+                        }
+                        globalSnap = parseEnvOutput(globalProbe.stdout);
+                        if (!createCleanNewSession) {
+                            const sessionProbe = await this.executeTmuxCommand(['show-environment', '-t', sessionName]);
+                            if (!sessionProbe || sessionProbe.returncode !== 0) {
+                                throw new Error(`Failed to inspect tmux session environment: ${sessionProbe?.stderr}`);
+                            }
+                            sessionSnap = parseEnvOutput(sessionProbe.stdout);
+                        }
+                    }
+
+                    const cleanupColdServerIfEmpty = async () => {
+                        if (!coldStartedServer) return;
+                        const sessionsAfter = await this.executeTmuxCommand(['list-sessions']);
+                        if (!sessionsAfter || sessionsAfter.returncode !== 0) {
+                            await this.executeCommand([...baseCmd, 'kill-server']).catch(() => {});
+                        } else {
+                            await this.executeCommand([...baseCmd, 'set-option', '-gu', 'exit-empty']).catch(() => {});
+                        }
+                    };
+
+                    if (hasActiveLoaderVars(globalSnap, sessionSnap, createCleanNewSession)) {
+                        await cleanupColdServerIfEmpty();
+                        return {
+                            success: false,
+                            error: 'Tmux environment contains untrusted dynamic-linker variables; refusing to mutate shared tmux environment',
+                        };
+                    }
+
+                    // Pass `-E` on `new-session` so tmux never applies `update-environment` onto the new session.
+                    // Pass `-f /dev/null` alongside `sanitizedSpawnEnv` on the spawn invocation: tmux ignores `-f` when
+                    // attaching to an already-running server, and if the last session exited between probe and spawn it
+                    // prevents any implicitly recreated server from loading `~/.tmux.conf` or inheriting loader vars.
+                    const spawnCmd: string[] = createCleanNewSession
+                        ? ['new-session', '-d', '-E', '-s', sessionName, '-n', windowName]
+                        : ['new-window', '-t', sessionName, '-n', windowName];
+                    if (options.cwd) {
+                        const cwdPath = typeof options.cwd === 'string' ? options.cwd : options.cwd.pathname;
+                        spawnCmd.push('-c', cwdPath);
+                    }
+                    spawnCmd.push('-P', '-F', '#{pane_pid}', '--', ...directCommand);
+
+                    const spawnPrefix = [...baseCmd, '-f', '/dev/null'];
+                    const execArgs = coldStartedServer
+                        ? [...spawnPrefix, ...spawnCmd, ';', 'set-option', '-gu', 'exit-empty']
+                        : [...spawnPrefix, ...spawnCmd];
+                    const createResult = await this.executeCommand(execArgs, { env: sanitizedSpawnEnv });
+                    if (!createResult || createResult.returncode !== 0) {
+                        await cleanupColdServerIfEmpty();
+                        throw new Error(`Failed to create tmux window: ${createResult?.stderr}`);
+                    }
+                    const panePid = parseInt(createResult.stdout.trim(), 10);
+                    if (isNaN(panePid)) {
+                        await cleanupColdServerIfEmpty();
+                        throw new Error(`Failed to extract PID from tmux output: ${createResult.stdout}`);
+                    }
+                    logger.debug(`[TMUX] Spawned clean command in tmux session ${sessionName}, window ${windowName}, PID ${panePid}`);
+                    const sessionIdentifier: TmuxSessionIdentifier = { session: sessionName, window: windowName };
+                    return {
+                        success: true,
+                        sessionId: formatTmuxSessionIdentifier(sessionIdentifier),
+                        pid: panePid,
+                    };
+                });
+            }
+
             // Ensure session exists
             await this.ensureSessionExists(sessionName);
 
@@ -821,25 +997,39 @@ export class TmuxUtilities {
                         continue;
                     }
 
-                    // Escape value for shell safety
-                    // Must escape: backslashes, double quotes, dollar signs, backticks
-                    const escapedValue = value
-                        .replace(/\\/g, '\\\\')   // Backslash first!
-                        .replace(/"/g, '\\"')     // Double quotes
-                        .replace(/\$/g, '\\$')    // Dollar signs
-                        .replace(/`/g, '\\`');    // Backticks
-
-                    createWindowArgs.push('-e', `${key}="${escapedValue}"`);
+                    // runCommand executes tmux with shell: false, so pass raw KEY=VALUE without shell quotes
+                    // (otherwise tmux 3.x preserves literal surrounding double quotes inside the environment value).
+                    // Escape a trailing semicolon so tmux does not treat it as a command separator.
+                    const rawEnvArg = `${key}=${value}`;
+                    const tmuxEnvArg = rawEnvArg.endsWith(';') ? `${rawEnvArg.slice(0, -1)}\\;` : rawEnvArg;
+                    createWindowArgs.push('-e', tmuxEnvArg);
                 }
                 logger.debug(`[TMUX] Setting ${Object.keys(env).length} environment variables in tmux window`);
             }
 
             // Add the command to run in the window (runs immediately when window is created)
-            createWindowArgs.push(fullCommand);
+            if (options.directExec) {
+                const explicitEnvKeys = new Set(env ? Object.keys(env) : []);
+                for (const key of unsetVariables) {
+                    if (!explicitEnvKeys.has(key)) {
+                        createWindowArgs.push('-e', `${key}=`);
+                    }
+                }
+                createWindowArgs.push('-P', '-F', '#{pane_pid}', '--');
+                const directCommand = [
+                    ...(unsetVariables.length ? ['/usr/bin/env', ...unsetVariables.flatMap(key => ['-u', key])] : []),
+                    ...args,
+                ];
+                for (const token of directCommand) {
+                    createWindowArgs.push(token.endsWith(';') ? `${token.slice(0, -1)}\\;` : token);
+                }
+            } else {
+                createWindowArgs.push(fullCommand);
 
-            // Add -P flag to print the pane PID immediately
-            createWindowArgs.push('-P');
-            createWindowArgs.push('-F', '#{pane_pid}');
+                // Add -P flag to print the pane PID immediately
+                createWindowArgs.push('-P');
+                createWindowArgs.push('-F', '#{pane_pid}');
+            }
 
             // Create window with command and get PID immediately
             const createResult = await this.executeTmuxCommand(createWindowArgs, sessionName);

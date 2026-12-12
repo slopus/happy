@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import type { ScheduledRun, ScheduledRunReport, ScheduledRunClaim } from '@slopus/happy-wire';
 import { createScheduleJournal, type ScheduledSessionBinding } from './journal';
-import { createScheduledTaskRunner } from './runner';
+import { createScheduledTaskRunner, ScheduledBindingUnavailableError } from './runner';
 
 const directories: string[] = [];
 afterEach(() => { for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true }); });
@@ -83,4 +83,42 @@ it('coalesces simultaneous wake events instead of claiming and launching twice',
         claim: async () => [item], start: async () => { starts++; return binding; }, send: async () => {}, report: async () => {} });
     await Promise.all([runner.wake(), runner.wake(), runner.wake()]);
     expect(starts).toBe(1);
+});
+
+it('resolves an explicitly bound existing user session and persists it into the schedule journal', async () => {
+    const journal = createScheduleJournal(directory());
+    const item = { ...run(), conversationSessionId: 'existing-user-session', deliveryAuthorized: true };
+    const resolvedBinding: ScheduledSessionBinding = { ...binding, sessionId: 'existing-user-session' };
+    const startedWith: Array<ScheduledSessionBinding | null> = [];
+    const reports: ScheduledRunReport[] = [];
+    const runner = createScheduledTaskRunner({
+        journal,
+        decrypt: () => ({ title: 'Monitor PR', prompt: 'Check status', directory: '/work', agent: 'codex' }),
+        claim: async () => [item],
+        resolveExistingBinding: async () => resolvedBinding,
+        start: async (_config, saved) => { startedWith.push(saved); return saved!; },
+        send: async () => {},
+        report: async (_run, report) => { reports.push(report); },
+    });
+    await runner.wake();
+    expect(startedWith).toEqual([resolvedBinding]);
+    expect(journal.readBinding(item.taskId, item.bindingVersion)?.sessionId).toBe('existing-user-session');
+    expect(reports[0]).toMatchObject({ status: 'claimed', sessionId: 'existing-user-session' });
+});
+
+it('reports terminal failed binding-unavailable instead of uncertain deadlock when bound session is archived/deleted', async () => {
+    const journal = createScheduleJournal(directory());
+    const item = { ...run(), conversationSessionId: 'archived-session', deliveryAuthorized: true };
+    const reports: ScheduledRunReport[] = [];
+    const runner = createScheduledTaskRunner({
+        journal,
+        decrypt: () => ({ title: 'Monitor PR', prompt: 'Check status', directory: '/work', agent: 'codex' }),
+        claim: async () => [item],
+        resolveExistingBinding: async () => ({ ...binding, sessionId: 'archived-session' }),
+        start: async () => { throw new ScheduledBindingUnavailableError('Task conversation is archived'); },
+        send: async () => {},
+        report: async (_run, report) => { reports.push(report); },
+    });
+    await runner.wake();
+    expect(reports).toEqual([{ claimId: item.claimId, status: 'failed', reason: 'binding-unavailable' }]);
 });

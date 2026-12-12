@@ -83,6 +83,8 @@ export interface CodexEnhancedMode {
     effort?: ReasoningEffort;
     /** Uses Codex's Fast service tier for this session. */
     fast?: boolean;
+    /** True when this turn was triggered by a Paws scheduled/webhook automation. */
+    isScheduledRun?: boolean;
 }
 
 export function hashCodexEnhancedMode(mode: CodexEnhancedMode): string {

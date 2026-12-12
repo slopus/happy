@@ -8,6 +8,7 @@ import { registerMotionEditorHandlers } from '@/modules/motionWorkbench/editor';
 import { runArtifactTurn } from '@/modules/artifacts/turn';
 import { logger } from '@/ui/logger'
 import { createScheduledRunTracker } from './scheduledRun';
+import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { createDelegationReporter } from '@/daemon/delegation/journal';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { DelegationRoleSchema, DelegatedTaskSummarySchema, extractSessionHistoryDependencies } from '@slopus/happy-wire';
@@ -142,6 +143,7 @@ export class ApiSessionClient extends EventEmitter {
     private readonly delegationReporter: ReturnType<typeof createDelegationReporter> | null;
     private delegationRetiring = false;
     private readonly scheduledRunTracker: ReturnType<typeof createScheduledRunTracker>;
+    private scheduledTurnDispatchCount = 0;
     private readonly pendingUserInputIds = new Set<string>();
     private readonly acceptedDelegationInputs = new Set<string>();
     private activeRootTurnId: string | undefined;
@@ -477,7 +479,12 @@ export class ApiSessionClient extends EventEmitter {
             if (message.meta?.scheduledRun && message.localId) {
                 if (this.scheduledRunTracker.hasMessage(message.localId)) return;
                 this.scheduledRunTracker.acceptMessage(message);
-                if (this.activeRootTurnId || this.pendingUserInputIds.size || this.agentState?.turnStatus?.status === 'running' || Object.keys(this.agentState?.requests ?? {}).length) {
+                const taskId = typeof (message.meta.scheduledRun as { taskId?: unknown }).taskId === 'string'
+                    ? (message.meta.scheduledRun as { taskId: string }).taskId
+                    : undefined;
+                // Allow queuing behind an active user turn in a bound conversation, while avoiding
+                // stacking multiple unstarted occurrences of the exact same scheduled task.
+                if (taskId && this.scheduledRunTracker.hasQueuedTask(taskId, message.localId)) {
                     this.scheduledRunTracker.rejectMessage(message.localId); return;
                 }
             }
@@ -523,6 +530,24 @@ export class ApiSessionClient extends EventEmitter {
 
     hasPendingUserInputs(): boolean {
         return this.pendingUserInputIds.size > 0 || this.pendingInputMessages.length > 0;
+    }
+
+    isHandlingScheduledRun(): boolean {
+        return this.scheduledTurnDispatchCount > 0 || this.scheduledRunTracker.isActiveScheduledTurn();
+    }
+
+    beginScheduledTurnDispatch(): () => void {
+        this.scheduledTurnDispatchCount++;
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            this.scheduledTurnDispatchCount = Math.max(0, this.scheduledTurnDispatchCount - 1);
+        };
+    }
+
+    getScheduledTaskControlProof(): string {
+        return scheduledTaskControlProof(this.token);
     }
 
     discardUserInputs(localIds: readonly string[]) {
@@ -1385,27 +1410,175 @@ export class ApiSessionClient extends EventEmitter {
     }
 
     async updateMetadataAndAwait(handler: (metadata: Metadata) => Metadata): Promise<void> {
-        await this.metadataLock.inLock(async () => {
-            await backoff(async () => {
+        await this.updateMetadataAndVerify(handler);
+    }
+
+    async updateMetadataAndVerify(
+        handler: (metadata: Metadata) => Metadata,
+        options?: { timeoutMs?: number },
+    ): Promise<boolean> {
+        const timeoutMs = options?.timeoutMs;
+        if (timeoutMs === undefined) {
+            let synced = true;
+            await this.metadataLock.inLock(async () => {
+                await backoff(async () => {
+                    const updated = this.retainWorkerDelegationMetadata(handler(this.metadata!));
+                    if (updated === this.metadata) return;
+                    const answer = await this.socket.emitWithAck('update-metadata', {
+                        sid: this.sessionId,
+                        expectedVersion: this.metadataVersion,
+                        metadata: encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, updated)),
+                        historyDependencies: extractSessionHistoryDependencies(this.sessionId, updated),
+                    });
+                    if (answer.result === 'success') {
+                        // A newer live snapshot may have arrived while this ACK was in flight.
+                        this.acceptMetadata(answer.version, answer.metadata);
+                    } else if (answer.result === 'version-mismatch') {
+                        this.acceptMetadata(answer.version, answer.metadata);
+                        throw new Error('Metadata version mismatch');
+                    } else if (answer.result === 'error') {
+                        // Hard error - surface false so callers know server metadata was not updated.
+                        synced = false;
+                    }
+                });
+            });
+            return synced;
+        }
+
+        const deadline = Date.now() + Math.max(1, timeoutMs);
+        let timedOut = false;
+        let activeClientRequestId: string | null = null;
+        const raceDeadline = <T>(promise: Promise<T>): Promise<{ timedOut: true } | { timedOut: false; value: T }> => {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) return Promise.resolve({ timedOut: true });
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            return Promise.race([
+                promise.then(value => ({ timedOut: false as const, value })),
+                new Promise<{ timedOut: true }>(resolve => {
+                    timer = setTimeout(() => resolve({ timedOut: true }), remaining);
+                }),
+            ]).finally(() => { if (timer) clearTimeout(timer); });
+        };
+
+        const waitUntilConnected = async (): Promise<boolean> => {
+            if (this.socket.connected !== false) return true;
+            const remaining = deadline - Date.now();
+            if (timedOut || remaining <= 0) return false;
+            return new Promise<boolean>((resolve) => {
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                const onConnect = () => {
+                    if (timer) clearTimeout(timer);
+                    this.socket.off?.('connect', onConnect);
+                    resolve(true);
+                };
+                timer = setTimeout(() => {
+                    this.socket.off?.('connect', onConnect);
+                    resolve(false);
+                }, remaining);
+                this.socket.on?.('connect', onConnect);
+            });
+        };
+
+        const cancelPendingRequest = (clientRequestId: string | null) => {
+            if (!clientRequestId) return;
+            if (activeClientRequestId === clientRequestId) {
+                activeClientRequestId = null;
+            }
+            // Remove any unsent buffered packet from Socket.IO's sendBuffer so it can never be flushed on reconnect.
+            const sendBuffer = (this.socket as unknown as { sendBuffer?: Array<{ data?: unknown[] }> }).sendBuffer;
+            if (Array.isArray(sendBuffer)) {
+                for (let i = sendBuffer.length - 1; i >= 0; i--) {
+                    const entry = sendBuffer[i];
+                    if (Array.isArray(entry?.data) && entry.data[0] === 'update-metadata'
+                        && (entry.data[1] as { clientRequestId?: string } | undefined)?.clientRequestId === clientRequestId) {
+                        sendBuffer.splice(i, 1);
+                    }
+                }
+            }
+            // Notify the server best-effort so an already-in-flight request is also aborted before DB commit.
+            try {
+                this.socket.volatile?.emit?.('cancel-update-metadata', { sid: this.sessionId, clientRequestId });
+            } catch {
+                // Best effort only
+            }
+        };
+
+        const lockedWork = this.metadataLock.inLock(async (): Promise<boolean> => {
+            let attempt = 0;
+            while (!timedOut && Date.now() < deadline) {
+                if (!(await waitUntilConnected())) return false;
+                if (timedOut || Date.now() >= deadline) return false;
                 const updated = this.retainWorkerDelegationMetadata(handler(this.metadata!));
-                if (updated === this.metadata) return;
-                const answer = await this.socket.emitWithAck('update-metadata', {
+                if (updated === this.metadata) return true;
+                const clientRequestId = randomUUID();
+                activeClientRequestId = clientRequestId;
+                const emitter = this.socket.volatile ?? this.socket;
+                const ackPromise = emitter.emitWithAck('update-metadata', {
                     sid: this.sessionId,
                     expectedVersion: this.metadataVersion,
+                    clientRequestId,
+                    timeoutMs: Math.max(1, deadline - Date.now()),
                     metadata: encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, updated)),
                     historyDependencies: extractSessionHistoryDependencies(this.sessionId, updated),
                 });
-                if (answer.result === 'success') {
-                    // A newer live snapshot may have arrived while this ACK was in flight.
-                    this.acceptMetadata(answer.version, answer.metadata);
-                } else if (answer.result === 'version-mismatch') {
-                    this.acceptMetadata(answer.version, answer.metadata);
-                    throw new Error('Metadata version mismatch');
-                } else if (answer.result === 'error') {
-                    // Hard error - ignore
+                // Prevent unhandled rejection if the socket rejects after the deadline has already expired.
+                ackPromise.catch(() => {});
+                let answer: any;
+                try {
+                    const raced = await raceDeadline(ackPromise);
+                    if (raced.timedOut) {
+                        cancelPendingRequest(clientRequestId);
+                        return false;
+                    }
+                    if (activeClientRequestId === clientRequestId) activeClientRequestId = null;
+                    answer = raced.value;
+                } catch {
+                    cancelPendingRequest(clientRequestId);
+                    attempt++;
+                    const remaining = deadline - Date.now();
+                    if (timedOut || remaining <= 0) return false;
+                    await delay(Math.min(remaining, Math.max(50, Math.min(1000, attempt * 200))));
+                    continue;
                 }
-            });
+                if (answer.result === 'success') {
+                    if (timedOut || Date.now() >= deadline) {
+                        return false;
+                    }
+                    // Verify echoed clientRequestId when connected to an upgraded server; accept older servers
+                    // that omit clientRequestId while still enforcing the local deadline and Socket.IO per-call ackId.
+                    if (answer.clientRequestId !== undefined && answer.clientRequestId !== clientRequestId) {
+                        return false;
+                    }
+                    this.acceptMetadata(answer.version, answer.metadata);
+                    return true;
+                }
+                if (answer.result === 'version-mismatch') {
+                    this.acceptMetadata(answer.version, answer.metadata);
+                    attempt++;
+                    const remaining = deadline - Date.now();
+                    if (timedOut || remaining <= 0) return false;
+                    await delay(Math.min(remaining, Math.max(50, Math.min(1000, attempt * 200))));
+                    continue;
+                }
+                return false;
+            }
+            return false;
         });
+        lockedWork.catch(() => {});
+
+        let outerTimer: ReturnType<typeof setTimeout> | undefined;
+        const outer = await Promise.race([
+            lockedWork.then(synced => ({ timedOut: false as const, synced })),
+            new Promise<{ timedOut: true }>(resolve => {
+                outerTimer = setTimeout(() => {
+                    timedOut = true;
+                    cancelPendingRequest(activeClientRequestId);
+                    resolve({ timedOut: true });
+                }, Math.max(1, deadline - Date.now()));
+            }),
+        ]).finally(() => { if (outerTimer) clearTimeout(outerTimer); });
+
+        return outer.timedOut ? false : outer.synced;
     }
 
     /**

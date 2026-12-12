@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
-const state = vi.hoisted(() => ({ control: null as any, handlers: null as any, tmux: false, spawned: [] as any[], workerArgs: [] as any[], children: [] as any[], rejectGrant: false, api: null as any, sessionRpc: null as any, bundleMtime: 1, tmuxOptions: null as any, persisted: {} as Record<string, any> }));
+const state = vi.hoisted(() => ({ control: null as any, handlers: null as any, tmux: false, spawned: [] as any[], spawnedByPid: new Map<number, any>(), workerArgs: [] as any[], children: [] as any[], rejectGrant: false, api: null as any, sessionRpc: null as any, bundleMtime: 1, tmuxOptions: null as any, persisted: {} as Record<string, any> }));
 vi.mock('node:fs', async importOriginal => {
   const fs = await importOriginal<typeof import('node:fs')>();
   return { ...fs, statSync: (...args: any[]) => String(args[0]).endsWith('/dist/index.mjs') ? { mtimeMs: state.bundleMtime } : (fs.statSync as any)(...args) };
@@ -15,7 +15,25 @@ vi.mock('@/continuation/recoverToolResult', () => ({ readNativeToolResult: vi.fn
 vi.mock('@/ui/auth', () => ({ authAndSetupMachineIfNeeded: async () => ({ credentials: { token: 'fake', encryption: { type: 'legacy', secret: new Uint8Array(32) } }, machineId: 'machine-1' }) }));
 vi.mock('@/persistence', () => ({ writeDaemonState: vi.fn(), readDaemonState: async () => null, acquireDaemonLock: async () => ({}), releaseDaemonLock: async () => {}, readPersistedSessions: () => state.persisted, persistSession: vi.fn((id, saved) => { state.persisted[id] = saved; }) }));
 vi.mock('./controlClient', () => ({ cleanupDaemonState: async () => {}, isDaemonRunningCurrentlyInstalledHappyVersion: async () => false, stopDaemon: async () => {} }));
-vi.mock('./controlServer', () => ({ startDaemonControlServer: async (options: any) => { state.control = options; return { port: 45678, stop: async () => {} }; } }));
+vi.mock('./controlServer', () => ({
+  startDaemonControlServer: async (options: any) => {
+    state.control = {
+      ...options,
+      onHappySessionWebhook: (sessionId: string, metadata: any, encryption?: any, scheduledRuntime?: any) => {
+        const envForPid = typeof metadata?.hostPid === 'number' ? state.spawnedByPid.get(metadata.hostPid) : undefined;
+        const token = envForPid?.HAPPY_SCHEDULED_ATTESTATION_TOKEN;
+        const resolvedRuntime = scheduledRuntime ?? (token ? {
+          perTurnPermissions: 1,
+          instanceId: `test-worker-${metadata.hostPid}-${state.spawned.length}`,
+          sandboxEnabled: false,
+          attestationToken: token,
+        } : undefined);
+        return options.onHappySessionWebhook(sessionId, metadata, encryption, resolvedRuntime);
+      },
+    };
+    return { port: 45678, stop: async () => {} };
+  },
+}));
 vi.mock('@/utils/caffeinate', () => ({ startCaffeinate: () => false, stopCaffeinate: async () => {} }));
 vi.mock('@/ui/doctor', () => ({ getEnvironmentInfo: () => ({}) }));
 vi.mock('@/utils/detectCLI', () => ({ detectCLIAvailability: () => ({}) }));
@@ -23,12 +41,19 @@ vi.mock('@/resume/localHappyAgentAuth', () => ({ detectResumeSupport: () => ({})
 vi.mock('@/ui/logger', () => ({ logger: { debug: vi.fn(), debugLargeJson: vi.fn(), warn: vi.fn() } }));
 vi.mock('@/api/api', () => ({ ApiClient: { create: async () => state.api } }));
 vi.mock('@/utils/tmux', () => ({ isTmuxAvailable: async () => state.tmux,
-  getTmuxUtilities: () => ({ spawnInTmux: async (_args: any, options: any, env: any) => { state.tmuxOptions = options; state.spawned.push(env); return { success: true, pid: 987602, sessionId: 'test:1' }; } }),
+  getTmuxUtilities: () => ({ spawnInTmux: async (_args: any, options: any, env: any) => {
+    state.tmuxOptions = options;
+    const launchFile = options?.directEnv?.HAPPY_LAUNCH_ENV_FILE;
+    const resolvedEnv = launchFile ? JSON.parse(await readFile(launchFile, 'utf8')) : env;
+    state.spawned.push(resolvedEnv);
+    state.spawnedByPid.set(987602, resolvedEnv);
+    return { success: true, pid: 987602, sessionId: 'test:1' };
+  } }),
   parseTmuxSessionIdentifier: vi.fn(), formatTmuxSessionIdentifier: vi.fn(),
 }));
 vi.mock('@/utils/spawnHappyCLI', () => ({ resolveHappyCLIEntrypoint: () => '/fake/entry.mjs', spawnHappyCLI: (args: any, options: any) => {
   state.workerArgs.push(args);
-  const child = Object.assign(new EventEmitter(), { pid: 987601, kill: vi.fn() }); state.children.push(child); state.spawned.push(options.env); return child;
+  const child = Object.assign(new EventEmitter(), { pid: 987601, kill: vi.fn() }); state.children.push(child); state.spawned.push(options.env); state.spawnedByPid.set(987601, options.env); return child;
 } }));
 vi.mock('./stopDetachedCodexWorker', () => ({ stopDetachedCodexWorker: vi.fn(async () => {}) }));
 vi.mock('./nativeProcessGroup', () => ({ verifyNativeProcessGroup: vi.fn(async () => true), awaitNativeProcessGroupExit: vi.fn(async () => {}) }));
@@ -58,7 +83,7 @@ beforeEach(async () => {
   vi.spyOn(process, 'kill').mockImplementation(() => true);
   signalListeners = new Map(['SIGINT', 'SIGTERM', 'uncaughtException', 'unhandledRejection', 'exit', 'beforeExit'].map(s => [s, process.listeners(s as NodeJS.Signals)]));
   state.persisted = {};
-  state.control = null; state.handlers = null; state.spawned = []; state.workerArgs = []; state.children = []; state.rejectGrant = false; state.bundleMtime = 1; state.tmuxOptions = null;
+  state.control = null; state.handlers = null; state.spawned = []; state.spawnedByPid.clear(); state.workerArgs = []; state.children = []; state.rejectGrant = false; state.bundleMtime = 1; state.tmuxOptions = null;
   sourceHome = await mkdtemp(join(tmpdir(), 'daemon-codex-test-')); await writeFile(join(sourceHome, 'auth.json'), 'global-auth');
   (configuration as { happyHomeDir: string }).happyHomeDir = sourceHome;
   savedHome = process.env.CODEX_HOME; process.env.CODEX_HOME = sourceHome;
@@ -439,7 +464,13 @@ describe('real daemon Codex spawn paths', () => {
     const result = state.handlers.spawnSession({ directory: sourceHome, agent: 'codex', codexSessionGrant: 'g'.repeat(43), environmentVariables: { TMUX_SESSION_NAME: 'test', CODEX_HOME: sourceHome, OPENAI_API_KEY: 'caller-secret' } });
     await vi.waitFor(() => expect(state.spawned).toHaveLength(1));
     const env = state.spawned[0]; expect(env.CODEX_HOME).not.toBe(sourceHome); expect(env.OPENAI_API_KEY).toBeUndefined();
-    if (tmux) expect(state.tmuxOptions.unsetEnvironmentVariables).toEqual(expect.arrayContaining(['OPENAI_API_KEY', 'CODEX_API_KEY', 'HAPPY_CODEX_APP_SERVER_SOCKET']));
+    if (tmux) {
+      expect(state.tmuxOptions.cleanEnvironment).toBe(true);
+      expect(state.tmuxOptions.directExec).toBe(true);
+      expect(state.tmuxOptions.directEnv?.HAPPY_LAUNCH_ENV_FILE).toBeTruthy();
+      expect(env.CODEX_API_KEY).toBeUndefined();
+      expect(env.HAPPY_CODEX_APP_SERVER_SOCKET).toBeUndefined();
+    }
     const pid = tmux ? 987602 : 987601;
     state.control.onHappySessionWebhook('actual-session', { hostPid: pid, flavor: 'codex', startedBy: 'daemon' });
     expect(await result).toEqual({ type: 'success', sessionId: 'actual-session' });

@@ -213,6 +213,7 @@ export const ja: TranslationStructure = {
         }
     },
     scheduledTasks: {
+        ...projectGoalsBase.scheduledTasks,
         audit: projectGoalsBase.scheduledTasks.audit,
         executionSettings: "実行設定",
         selectMachine: "実行マシンを選択してください",

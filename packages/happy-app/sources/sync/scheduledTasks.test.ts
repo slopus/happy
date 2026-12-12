@@ -164,3 +164,65 @@ it('does not report save success when the account changes during its refresh', a
     await expect(result).rejects.toThrow('account-changed');
     expect(controller.getSnapshot().tasks).toEqual([]);
 });
+
+it('ref-counts multiple visible surfaces via retainVisible and configures/lists webhooks', async () => {
+    const credentials = { token: 'test', secret: 'test' };
+    const controller = createScheduledTasksController(() => credentials, () => undefined);
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/webhook') && init?.method === 'POST') {
+            return Promise.resolve(json({
+                enabled: true,
+                token: 'acc.secret-token',
+                hookPath: `/v1/hooks/${queuedRun.taskId}/acc.secret-token`,
+                hasSecret: false,
+                signature: null,
+                filters: [],
+                maxDeliveryAgeMinutes: null,
+            }));
+        }
+        if (url.endsWith('/webhook/deliveries')) {
+            return Promise.resolve(json({
+                deliveries: [{
+                    id: '00000000-0000-4000-8000-000000000088',
+                    taskId: queuedRun.taskId,
+                    receivedAt: 1234,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    bodyBytes: 32,
+                    bodyTruncated: false,
+                    outcome: 'accepted',
+                    signatureVerified: true,
+                    runId: queuedRun.id,
+                    error: null,
+                    query: '',
+                    headers: { 'content-type': 'application/json' },
+                    body: '{"url":"https://example.com"}',
+                }],
+            }));
+        }
+        return Promise.resolve(json({ tasks: [] }));
+    });
+    vi.stubGlobal('fetch', fetch);
+    controller.beginAccount();
+
+    const releaseWorkspace = controller.retainVisible();
+    const releaseRightPanel = controller.retainVisible();
+    await vi.waitFor(() => expect(controller.getSnapshot().revision).toBeGreaterThanOrEqual(1));
+    releaseWorkspace();
+    // Still visible because right panel holds a retainer
+    const beforeCalls = fetch.mock.calls.length;
+    await controller.refresh();
+    expect(fetch.mock.calls.length).toBe(beforeCalls + 1);
+    releaseRightPanel();
+    // Now invisible: non-forced refresh is a no-op
+    await controller.refresh();
+    expect(fetch.mock.calls.length).toBe(beforeCalls + 1);
+
+    const configured = await controller.configureWebhook(queuedRun.taskId, { enabled: true, rotate: true });
+    expect(configured.enabled).toBe(true);
+    expect(configured.token).toBe('acc.secret-token');
+
+    const deliveries = await controller.listWebhookDeliveries(queuedRun.taskId);
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0].outcome).toBe('accepted');
+});
