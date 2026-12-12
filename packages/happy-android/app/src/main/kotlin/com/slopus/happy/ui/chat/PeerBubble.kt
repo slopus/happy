@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.chat
 
+import androidx.compose.foundation.clickable
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -180,6 +182,13 @@ internal fun Modifier.peerWidth(max: Int): Modifier = layout { measurable, const
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
+/** A person's name or face that opens them when tapped ([PeerBubble.onOpen]); as it was where [onOpen] is null. */
+internal fun Modifier.opensPerson(onOpen: (() -> Unit)?): Modifier =
+    if (onOpen == null) this
+    else this.clickable(
+        interactionSource = null, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen,
+    )
+
 /** How one message between people stands in its run ([PeerSpec]). */
 @Immutable
 class PeerBubble(
@@ -202,6 +211,8 @@ class PeerBubble(
     val deleted: Boolean = false,
     /** Pictures and recordings with no words: they are the bubble. */
     val mediaOnly: Boolean = false,
+    /** Opens the author (their name or face tapped); null where nothing opens a person. */
+    val onOpen: (() -> Unit)? = null,
 ) {
     val shape: RoundedCornerShape get() = PeerSpec.shape(own, startsRun, endsRun)
 }
@@ -212,7 +223,7 @@ class PeerBubble(
  * above it, and the name takes all of that but [PeerSpec.nameGap].
  */
 @Composable
-internal fun PeerName(name: String, color: Color, tight: Boolean) {
+internal fun PeerName(name: String, color: Color, tight: Boolean, onOpen: (() -> Unit)? = null) {
     Text(
         name,
         style = PeerSpec.name,
@@ -225,6 +236,7 @@ internal fun PeerName(name: String, color: Color, tight: Boolean) {
                 val under = if (tight) (MarkdownSpec.textMarginTop - PeerSpec.nameGap).roundToPx() else -PeerSpec.nameGap.roundToPx()
                 layout(placeable.width, (placeable.height - under).coerceAtLeast(0)) { placeable.place(0, PeerSpec.nameDrop.roundToPx()) }
             }
+            .opensPerson(onOpen)
             .testTag(MessageTags.USER_AUTHOR),
     )
 }
@@ -289,6 +301,7 @@ internal fun PeerMediaBubble(
     shape: androidx.compose.ui.graphics.Shape,
     status: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenName: (() -> Unit)? = null,
     media: @Composable () -> Unit,
 ) {
     Layout(
@@ -297,7 +310,7 @@ internal fun PeerMediaBubble(
             {
                 if (name != null) {
                     Box(Modifier.padding(horizontal = PeerSpec.mediaNameHorizontal, vertical = PeerSpec.mediaNameVertical)) {
-                        Text(name, style = PeerSpec.name, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(PeerTags.MEDIA_NAME))
+                        Text(name, style = PeerSpec.name, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.opensPerson(onOpenName).testTag(PeerTags.MEDIA_NAME))
                     }
                 }
             },

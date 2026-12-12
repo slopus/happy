@@ -160,6 +160,7 @@ internal fun channelRows(
 internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameOf: (String) -> String): List<MarkdownBlock> {
     val blocks = parseMessageMarkdown(text)
     val names = ids.associate { "@${nameOf(it)}" to (if (it == me) SpanStyle.OwnMention else SpanStyle.Mention) }
+    val people = ids.associateBy { "@${nameOf(it)}" }
     if (names.isEmpty()) return blocks
     val pattern = Regex("(?<![\\p{L}\\p{N}_@])(?:${names.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}_])")
     fun spans(items: List<MarkdownSpan>) = items.flatMap { span ->
@@ -169,7 +170,8 @@ internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameO
             for (match in pattern.findAll(span.text)) {
                 val start = match.range.first
                 if (start > offset) add(span.copy(text = span.text.substring(offset, start)))
-                add(span.copy(text = match.value, styles = span.styles + names.getValue(match.value)))
+                // The person's own link: a tap opens them where the page opens people ([com.slopus.happy.ui.browser.LocalPersonOpener]).
+                add(span.copy(text = match.value, styles = span.styles + names.getValue(match.value), url = "happy://users/${people.getValue(match.value)}"))
                 offset = match.range.last + 1
             }
             if (offset < span.text.length) add(span.copy(text = span.text.substring(offset)))
@@ -297,7 +299,7 @@ internal fun ChannelTranscript(
         },
     )
     val days = rememberStickyDays()
-    CompositionLocalProvider(LocalStuckDay provides days.stuck) {
+    CompositionLocalProvider(LocalStuckDay provides days.stuck, com.slopus.happy.ui.browser.LocalPersonOpener provides actions.onOpenPerson) {
         ConversationTranscript(
             rows, view.hasOlder && placed, view.loadingOlder, view.olderFailed, listState, bubble, rowActions,
             { actions.onLoadOlder() }, bar, dock, glass, keyboard, flight, folded, place = null,

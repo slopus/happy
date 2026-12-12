@@ -284,7 +284,7 @@ fun UserMessage(
             // The foot stacks these: the name, the files, the words.
             val words = @Composable {
                 val name = peer?.name
-                if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text)
+                if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text, onOpen = peer.onOpen)
                 if (cards != null && !selectable) cards()
                 when {
                     deleted -> PeerDeleted()
@@ -353,7 +353,7 @@ fun UserMessage(
         ) {
             if (peer?.faced == true) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(PeerSpec.face).testTag(PeerTags.FACE_SLOT)) { peer.face?.invoke() }
+                    Box(Modifier.size(PeerSpec.face).opensPerson(peer.onOpen.takeIf { peer.face != null }).testTag(PeerTags.FACE_SLOT)) { peer.face?.invoke() }
                     Spacer(Modifier.size(PeerSpec.faceGap))
                     Column(Modifier.weight(1f), horizontalAlignment = alignment, content = content)
                 }

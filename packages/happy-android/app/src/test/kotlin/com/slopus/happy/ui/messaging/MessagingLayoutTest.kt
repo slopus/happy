@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.messaging
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
@@ -863,5 +864,52 @@ class MessagingLayoutTest {
         }
         val text = rule.onNodeWithText("Linus Torvalds left the server.", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
         assertEquals(0, text.getLinkAnnotations(0, text.length).size)
+    }
+
+    /** Grace mentions Linus, alone in her bubble, then the reader answers: what a person's taps are judged on. */
+    private val mentioning = MessagingFixtures.general.copy(
+        messages = listOf(
+            MessagingFixtures.line("c-general", 1, "u-grace", "@Linus Torvalds", 10).copy(mentions = listOf("u-linus")),
+            MessagingFixtures.line("c-general", 2, MessagingFixtures.ME, "On it.", 5),
+        ),
+        pending = emptyList(), dividerSeq = null,
+    )
+
+    @Test
+    fun anAuthorsNameFaceAndMentionsOpenThePerson() {
+        showChannel(mentioning)
+        openedPeople.clear()
+        inMessage("m1", MessageTags.USER_AUTHOR).assertHasClickAction().performClick()
+        assertEquals("the author's name opens them", listOf("u-grace"), openedPeople)
+        openedPeople.clear()
+        inMessage("m1", ChannelTags.FACE).performTouchInput { click(center) }
+        assertEquals("their face opens them", listOf("u-grace"), openedPeople)
+        openedPeople.clear()
+        // The mention is the whole of its words: a tap in their middle is on it.
+        inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT).performTouchInput { click(center) }
+        assertEquals("an @mention opens whom it names", listOf("u-linus"), openedPeople)
+        // The mention is a person's link, still drawn as a mention, never an address to open.
+        val text = inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+        val link = text.getLinkAnnotations(0, text.length).single()
+        assertEquals("@Linus Torvalds", text.substring(link.start, link.end))
+        assertEquals("happy://users/u-linus", (link.item as androidx.compose.ui.text.LinkAnnotation.Url).url)
+        // Taps beside them open nobody: the words of the reader's own message, and its bubble.
+        openedPeople.clear()
+        inMessage("m2", MessageTags.USER_BUBBLE).performTouchInput { click(center) }
+        assertEquals(emptyList<String>(), openedPeople)
+    }
+
+    @Test
+    fun withNobodyToOpenAuthorsAndMentionsAreOnlyWords() {
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+                ChannelScreen(mentioning, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions())
+            }
+        }
+        inMessage("m1", MessageTags.USER_AUTHOR).assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick))
+        rule.onNode(hasTestTag(com.slopus.happy.ui.chat.PeerTags.FACE_SLOT) and hasAnyAncestor(hasTestTag(ChannelTags.message("m1"))), useUnmergedTree = true)
+            .assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick))
+        inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT)
+            .assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.CustomActions))
     }
 }

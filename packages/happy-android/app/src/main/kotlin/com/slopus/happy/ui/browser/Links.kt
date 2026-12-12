@@ -168,6 +168,15 @@ class LinkOpener internal constructor(
     }
 }
 
+/**
+ * Opens a person by user ID, where a page opens people (a channel's: their member profile); null
+ * where nothing does, and a link to a person ([HappyReferences.mention]) is only words.
+ */
+val LocalPersonOpener = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** The person a link names, by user ID, where [LocalPersonOpener] opens them. */
+internal fun Link.person(): String? = target?.let { HappyReferences.reference(it) }?.first?.takeIf { it.kind == "user" }?.id
+
 /** The screen's [LinkOpener]; null where links keep Compose's default (the system's [UriHandler]). */
 val LocalLinkOpener = staticCompositionLocalOf<LinkOpener?> { null }
 
@@ -236,7 +245,9 @@ fun Modifier.webLinkGestures(text: AnnotatedString, layout: State<TextLayoutResu
  */
 @Composable
 internal fun Modifier.webLinkGestures(key: Any, find: (Offset) -> Link?): Modifier {
-    val opener = LocalLinkOpener.current ?: return this
+    val opener = LocalLinkOpener.current
+    val person = LocalPersonOpener.current
+    if (opener == null && person == null) return this
     val haptics = LocalHapticFeedback.current
     val handler by rememberUpdatedState(LocalUriHandler.current)
     val linkAt by rememberUpdatedState(find)
@@ -244,9 +255,12 @@ internal fun Modifier.webLinkGestures(key: Any, find: (Offset) -> Link?): Modifi
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val link = linkAt(down.position) ?: return@awaitEachGesture
+            // A person opens where the page opens people, on a tap, with no menu.
+            val someone = link.person()
+            if (someone != null && person == null) return@awaitEachGesture
             // The app's own links (a Happy URL, a share link) open on a tap and have no menu.
-            val url = link.url
-            if (url == null && link.target?.let(HappyReferences::opensInApp) != true) return@awaitEachGesture
+            val url = link.url.takeIf { someone == null }
+            if (someone == null && (opener == null || url == null && link.target?.let(HappyReferences::opensInApp) != true)) return@awaitEachGesture
             down.consume()
             val slop = viewConfiguration.touchSlop
             val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -262,9 +276,9 @@ internal fun Modifier.webLinkGestures(key: Any, find: (Offset) -> Link?): Modifi
                 @Suppress("UNREACHABLE_CODE") false
             }
             when (ended) {
-                true -> link.activate(handler)
+                true -> if (someone != null) person?.invoke(someone) else link.activate(handler)
                 false -> Unit
-                null -> if (url != null) {
+                null -> if (url != null && opener != null) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     opener.showMenu(url)
                     // The rest of this touch is the menu's: no click, copy menu or selection under it.
