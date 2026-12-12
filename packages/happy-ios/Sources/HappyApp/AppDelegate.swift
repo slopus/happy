@@ -2,6 +2,7 @@
 import HappyAnalytics
 import HappyCore
 import HappyUI
+import HappyWire
 import HappyGuest
 import HappyGuestUI
 import UIKit
@@ -100,13 +101,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// A universal link (the entitlements): a bot invitation on
     /// app.happy.engineering, a Happy Cloud invite (`/join` on the web
-    /// host, every variant), or a link.happy.page share link, which opens
-    /// as the instance link it carries. The web host's other pages aren't
+    /// host, every variant), a link.happy.page share link, which opens
+    /// as the instance link it carries, or Happy Desktop's pairing link
+    /// (`#1/direct?`), which pairs like its `happy://direct?` code. The web host's other pages aren't
     /// the app's (its site association lists `/join` only); one that
     /// arrives anyway opens nothing.
     private func open(_ activity: NSUserActivity) {
         guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
-              GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil else { return }
+              GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil
+                || PairingLink.isAgentConnection(url.absoluteString) else { return }
         open(url)
     }
 
