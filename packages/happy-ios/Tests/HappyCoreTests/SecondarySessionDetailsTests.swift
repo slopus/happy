@@ -196,6 +196,8 @@ final class SessionDetailsQuickActionTests: XCTestCase {
         XCTAssertEqual(SessionDetails.resumeAvailability(session(metadata: claude), machine: machine(active: false, metadata: resumable)), .machineOffline)
         XCTAssertEqual(SessionDetails.resumeAvailability(session(metadata: claude), machine: machine()), .hidden, "an older daemon")
         XCTAssertEqual(SessionDetails.resumeAvailability(session(metadata: claude), machine: machine(metadata: resumable)), .available)
+        let agy: [String: JSONValue] = ["machineId": .string("m1"), "path": .string("/w"), "flavor": .string("agy"), "acpSessionId": .string("a1")]
+        XCTAssertEqual(SessionDetails.resumeAvailability(session(metadata: agy), machine: machine(metadata: resumable)), .available)
     }
 
     func testForkSource() {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     buildSessionChildEnvironment,
+    consumeReconnectEnvironment,
     sanitizeSessionEnvironment,
     SESSION_SCOPED_ENV_KEYS,
     sessionEnvironmentKeysToUnset,
@@ -15,6 +16,24 @@ function contaminatedEnvironment(): NodeJS.ProcessEnv {
 }
 
 describe('sessionEnvironment', () => {
+    it('hands the reconnect values over once and removes them from the environment', () => {
+        const env = contaminatedEnvironment();
+
+        const taken = consumeReconnectEnvironment(env);
+
+        expect(taken).toEqual({
+            HAPPY_RECONNECT_SESSION_ID: 'stale-HAPPY_RECONNECT_SESSION_ID',
+            HAPPY_RECONNECT_ENCRYPTION_KEY: 'stale-HAPPY_RECONNECT_ENCRYPTION_KEY',
+            HAPPY_RECONNECT_ENCRYPTION_VARIANT: 'stale-HAPPY_RECONNECT_ENCRYPTION_VARIANT',
+            HAPPY_RECONNECT_SEQ: 'stale-HAPPY_RECONNECT_SEQ',
+            HAPPY_RECONNECT_METADATA_VERSION: 'stale-HAPPY_RECONNECT_METADATA_VERSION',
+            HAPPY_RECONNECT_AGENT_STATE_VERSION: 'stale-HAPPY_RECONNECT_AGENT_STATE_VERSION',
+        });
+        expect(Object.keys(env).filter((key) => key.startsWith('HAPPY_RECONNECT_'))).toEqual([]);
+        expect(env.KEEP_ME).toBe('safe');
+        expect(consumeReconnectEnvironment(env)).toEqual({});
+    });
+
     it('removes all inherited session-scoped values without mutating the source', () => {
         const source = contaminatedEnvironment();
 

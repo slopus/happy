@@ -18,6 +18,33 @@ export const SESSION_SCOPED_ENV_KEYS = [
     'CODEX_THREAD_ID',
 ] as const;
 
+/** The resume-in-place handoff the daemon (or `happy resume`) gives a child. */
+export const RECONNECT_ENV_KEYS = [
+    'HAPPY_RECONNECT_SESSION_ID',
+    'HAPPY_RECONNECT_ENCRYPTION_KEY',
+    'HAPPY_RECONNECT_ENCRYPTION_VARIANT',
+    'HAPPY_RECONNECT_SEQ',
+    'HAPPY_RECONNECT_METADATA_VERSION',
+    'HAPPY_RECONNECT_AGENT_STATE_VERSION',
+] as const satisfies readonly (typeof SESSION_SCOPED_ENV_KEYS)[number][];
+
+export type ReconnectEnvironment = Partial<Record<(typeof RECONNECT_ENV_KEYS)[number], string>>;
+
+/**
+ * Read the reconnect handoff and remove it from `env`. It is meant for this
+ * process alone: left in place, the agent, its shell commands and its MCP
+ * servers inherit it, and any `happy` started from there reattaches to this
+ * session as a second owner.
+ */
+export function consumeReconnectEnvironment(env: NodeJS.ProcessEnv = process.env): ReconnectEnvironment {
+    const taken: ReconnectEnvironment = {};
+    for (const key of RECONNECT_ENV_KEYS) {
+        if (env[key] !== undefined) taken[key] = env[key];
+        delete env[key];
+    }
+    return taken;
+}
+
 /**
  * Remove session-scoped state inherited from a parent process without
  * modifying the source environment.
