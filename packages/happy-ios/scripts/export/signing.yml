@@ -1,0 +1,11 @@
+include:
+  - path: project.yml
+targets:
+  Happy:
+    settings:
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          DEVELOPMENT_TEAM: 466DQWDR8C
+          PROVISIONING_PROFILE_SPECIFIER: $(HAPPY_DISTRIBUTION_PROFILE)

@@ -355,6 +355,9 @@ every file that holds the version), commit, push to `main`, and start Step 0
 again. `next` prints the version without writing anything. Never move or
 reuse an existing tag.
 
+For production iOS on headless Macs, use the [local Xcode export](../../../packages/happy-ios/scripts/export/README.md).
+Require `verified.json` before upload. Never hand-package an IPA.
+
 ### Debug symbols
 
 - **Android:** the AAB embeds the R8 mapping and any available native symbols
