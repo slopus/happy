@@ -72,6 +72,24 @@ describe('ACP changed-field result retention', () => {
     return messages.flatMap(message => mapper.mapMessage(message)).filter(envelope => envelope.ev.t === 'tool-call-end');
   };
 
+  it('reports changed output once, even after bookkeeping expires, without repeating the start or the output', () => {
+    const { ctx, messages } = context();
+    start(ctx);
+    const update = { toolCallId: 'first', status: 'in_progress' };
+    handleToolCallUpdate({ ...update, content: [{ text: 'first chunk' }] }, ctx);
+    vi.advanceTimersByTime(120_000);
+    expect(ctx.activeToolCalls.size).toBe(0);
+    handleToolCallUpdate(update, ctx);
+    handleToolCallUpdate({ ...update, content: [{ text: 'first chunk' }] }, ctx);
+    handleToolCallUpdate({ ...update, rawOutput: { text: 'next chunk' } }, ctx);
+    handleToolCallUpdate({ ...update, rawOutput: { text: 'next chunk' } }, ctx);
+    handleToolCallUpdate({ toolCallId: 'first', status: 'completed', content: [{ text: 'final' }] }, ctx);
+    handleToolCallUpdate({ ...update, content: [{ text: 'late' }] }, ctx);
+    expect(messages.filter(m => m.type === 'tool-call')).toHaveLength(1);
+    const progress = { type: 'event', name: 'tool_progress', payload: { toolCallId: 'first' } };
+    expect(messages.filter(m => m.type === 'event' && m.name === 'tool_progress')).toEqual([progress, progress]);
+  });
+
   it.each([undefined, 'in_progress'] as const)('retains original content before status-only completion (intermediate %s)', status => {
     const { ctx, messages } = context(); start(ctx);
     handleToolCallUpdate({ toolCallId: 'first', ...(status ? { status } : {}), content }, ctx);

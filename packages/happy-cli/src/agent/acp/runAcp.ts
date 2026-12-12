@@ -28,7 +28,7 @@ import { createDelegationRetireHandler, finishDelegationRetirement } from '@/dae
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import type { RoleSaveObserver } from '@/delegation/roleSaveReceipt';
-import { createPausableDeadline, type PausableDeadline } from './pausableDeadline';
+import { createTurnWatchdog } from './turnWatchdog';
 import { projectPath } from '@/projectPath';
 import { BasePermissionHandler, type PendingRequest, type PermissionResponse, type PermissionResult } from '@/utils/BasePermissionHandler';
 import { connectionState } from '@/utils/serverConnectionErrors';
@@ -45,7 +45,7 @@ import {
 import type { SessionConfigOption, SessionModeState, SessionModelState } from '@agentclientprotocol/sdk';
 import { registerSessionTitleWorker } from '@/title/sessionTitleWorker';
 
-const TURN_TIMEOUT_MS = 5 * 60 * 1000;
+const MODEL_CATALOG_TIMEOUT_MS = 5 * 60 * 1000;
 const ACP_EVENT_PREVIEW_CHARS = 240;
 const ACP_RAW_PREVIEW_CHARS = 2000;
 const ACP_COLOR_RESET = '\u001b[0m';
@@ -307,6 +307,8 @@ type AcpRootTurn = {
   cancelled: boolean;
   promptStarted: boolean;
   cancellation?: Promise<void>;
+  watchdog?: ReturnType<typeof createTurnWatchdog>;
+  stalled?: boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -468,7 +470,8 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
     'send_session_message',
   ];
 
-  constructor(session: ApiSessionClient, agentName: string, private readonly sessionCallId: (id: string) => string) {
+  constructor(session: ApiSessionClient, agentName: string, private readonly sessionCallId: (id: string) => string,
+    private readonly pauseForApproval: () => (() => void) | undefined) {
     super(session);
     this.logPrefix = `[${agentName}]`;
   }
@@ -528,6 +531,7 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
       return result;
     }
 
+    const resume = this.pauseForApproval();
     return new Promise<PermissionResult>((resolve, reject) => {
       this.pendingRequests.set(toolCallId, {
         resolve,
@@ -538,16 +542,9 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
       });
       this.addPendingRequestToState(toolCallId, toolName, input, permissionOptions);
       logger.debug(`${this.logPrefix} Permission request sent for tool: ${toolName} (${toolCallId})`);
-    });
+    }).finally(resume);
   }
 }
-
-type PendingTurn = {
-  resolve: () => void;
-  reject: (err: Error) => void;
-  deadline: PausableDeadline;
-  root: AcpRootTurn;
-};
 
 function resolveSessionFlavor(agentName: string): 'gemini' | 'opencode' | 'antigravity' | 'acp' {
   if (agentName === 'gemini') {
@@ -660,7 +657,9 @@ export async function runAcp(opts: {
   const delegationPrompt = createDelegationPromptLifecycle({
     delegatedChild: Boolean(delegatedLaunch || process.env.HAPPY_LINKED_CHILD_SESSION === '1') || opts.agentName !== 'antigravity',
   });
-  permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName, id => sessionManager.getSessionCallId(id));
+  let activeRoot: AcpRootTurn | null = null;
+  permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName,
+    id => sessionManager.getSessionCallId(id), () => activeRoot?.watchdog?.pause());
   // Drop any permission requests left in agent state from a previous CLI
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
@@ -745,8 +744,6 @@ export async function runAcp(opts: {
   let shouldExit = false;
   let delegationRetiring = false;
   let abortController = new AbortController();
-  let pendingTurn: PendingTurn | null = null;
-  let activeRoot: AcpRootTurn | null = null;
   let pendingInputCount = 0;
   let resolveBackendReady!: () => void;
   let rejectBackendReady!: (error: Error) => void;
@@ -764,43 +761,12 @@ export async function runAcp(opts: {
     }
   };
 
-  const clearPendingTurn = (error?: Error) => {
-    if (!pendingTurn) {
-      return;
-    }
-    pendingTurn.deadline.cancel();
-    const current = pendingTurn;
-    pendingTurn = null;
-    if (error) {
-      current.reject(error);
-      return;
-    }
-    current.resolve();
-  };
-
-  const waitForTurnEnd = (root: AcpRootTurn) => new Promise<void>((resolve, reject) => {
-    const current: PendingTurn = { resolve, reject, root, deadline: createPausableDeadline(TURN_TIMEOUT_MS, () => {
-      if (pendingTurn !== current) return;
-      pendingTurn = null;
-      reject(new Error(`Timed out waiting for ${opts.agentName} to finish the turn`));
-    }) };
-    pendingTurn = current;
-  });
   pauseDelegationWait = () => {
-    const current = pendingTurn;
     const root = activeRoot;
-    const parentSessionId = session.sessionId;
     if (opts.agentName !== 'antigravity' || delegatedLaunch || session.getMetadata?.()?.delegatedTask
-      || shouldExit || !current || !root || current.root !== root || root.cancelled
+      || shouldExit || !root?.watchdog || root.cancelled
       || !root.turnId || session.getCurrentRootTurnId?.() !== root.turnId) return () => {};
-    const release = current.deadline.pause();
-    return () => {
-      if (shouldExit || session.sessionId !== parentSessionId || pendingTurn !== current || activeRoot !== root || root.cancelled) {
-        current.deadline.cancel();
-        return;
-      }
-      release();
-    };
+    return root.watchdog.pause();
   };
 
   const stopRunnerFromBackendStatus = (status: 'error' | 'stopped', detail?: string) => {
@@ -811,7 +777,7 @@ export async function runAcp(opts: {
     shouldExit = true;
     rejectBackendReady(new Error(reason));
     messageQueue.close();
-    clearPendingTurn(new Error(reason));
+    activeRoot?.watchdog?.interrupt(new Error(reason));
   };
 
   const sendEnvelopes = (envelopes: SessionEnvelope[]) => {
@@ -980,7 +946,6 @@ export async function runAcp(opts: {
 
     if (msg.type === 'event' && msg.name === 'prompt_cancelled' && activeRoot) {
       activeRoot.cancelled = true;
-      clearPendingTurn();
     }
 
     if (msg.type === 'event' && msg.name === 'available_commands') {
@@ -1113,13 +1078,13 @@ export async function runAcp(opts: {
       const suffix = msg.detail ? `: ${msg.detail}` : '';
       const statusLine = `Status: ${msg.status}${suffix}`;
       logAcp('muted', statusLine);
+      // Text debounce, tool completion and tool bookkeeping expiry can all
+      // emit idle before session/prompt returns its actual stop reason.
+      if (msg.status === 'idle' && activeRoot) return;
       const nextThinking = msg.status === 'running';
       if (thinking !== nextThinking) {
         thinking = nextThinking;
         session.keepAlive(thinking, 'remote');
-      }
-      if (msg.status === 'idle') {
-        clearPendingTurn();
       }
       if (msg.status === 'error' || msg.status === 'stopped') {
         stopRunnerFromBackendStatus(msg.status, msg.detail);
@@ -1131,7 +1096,10 @@ export async function runAcp(opts: {
       logAcp(frontendMessage.kind, frontendMessage.text);
     }
 
-    sendEnvelopes(sessionManager.mapMessage(msg));
+    const envelopes = sessionManager.mapMessage(msg);
+    // The mapper already filters repeated plan snapshots.
+    if (msg.type !== 'event' || msg.name !== 'plan' || envelopes.length) activeRoot?.watchdog?.observe(msg);
+    sendEnvelopes(envelopes);
   };
 
   backend.onMessage(onBackendMessage);
@@ -1218,25 +1186,32 @@ export async function runAcp(opts: {
     const root = activeRoot;
     if (root?.cancellation) return root.cancellation;
     invalidateRoleSaveScope();
-    const cancellation = (async () => {
+    // Publish the shared promise before pausing timers. A pause can expire
+    // an overdue deadline synchronously and request the very same cancel.
+    let resumeOnFailure: (() => void) | undefined;
+    const cancellation = Promise.resolve().then(async () => {
+      resumeOnFailure = root?.watchdog?.beginCancellation();
+      permissionHandler.abortAll();
       if (acpSessionId) {
-        await backend.cancel(acpSessionId);
+        const cancel = backend.cancel(acpSessionId);
+        await (root?.watchdog ? root.watchdog.wait(cancel) : cancel);
       }
       // Once native work started, only its cancelled stop reason confirms a
       // cancellation. A concurrent natural end_turn must stay completed.
       if (root && activeRoot === root && !root.promptStarted) {
         root.cancelled = true;
-        clearPendingTurn();
       }
       permissionHandler.reset();
       abortController.abort();
       abortController = new AbortController();
-    })();
+    });
     if (root) root.cancellation = cancellation;
     try {
       await cancellation;
-    } finally {
-      if (root?.cancellation === cancellation) root.cancellation = undefined;
+    } catch (error) {
+      resumeOnFailure?.();
+      if (root) root.cancellation = undefined;
+      throw error;
     }
   }
 
@@ -1249,8 +1224,12 @@ export async function runAcp(opts: {
       shouldExit = true;
       rejectBackendReady(new Error('Session terminated'));
       messageQueue.close();
-      clearPendingTurn(new Error('Session terminated'));
-      await handleAbort();
+      try {
+        await handleAbort();
+      } catch (error) {
+        logger.debug('[acp] Cancel during archive failed', error);
+        activeRoot?.watchdog?.interrupt(new Error('Session terminated'));
+      }
     })();
     return sessionArchivePromise;
   }
@@ -1296,7 +1275,7 @@ export async function runAcp(opts: {
   };
   bindPermissionModeHandler();
   if (opts.agentName === 'antigravity') session.rpcHandlerManager.registerHandler('setAcpConfig', async (request: { model?: string; effort?: string | null }) => serializeConfig(async () => {
-    if (shouldExit || !acpSessionId || thinking || pendingTurn) throw new Error('Session must be idle to change configuration');
+    if (shouldExit || !acpSessionId || thinking || activeRoot) throw new Error('Session must be idle to change configuration');
     if (request.model !== undefined) {
       if (typeof request.model !== 'string' || !modelSelector?.options.some(option => option.code === request.model)) throw new Error('Unknown model');
       await switchModelIfRequested(request.model);
@@ -1339,7 +1318,7 @@ export async function runAcp(opts: {
       let timeout: NodeJS.Timeout | undefined;
       try {
         await Promise.race([backendReady, new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new Error('Timed out waiting for ACP model catalog')), TURN_TIMEOUT_MS);
+          timeout = setTimeout(() => reject(new Error('Timed out waiting for ACP model catalog')), MODEL_CATALOG_TIMEOUT_MS);
         })]);
       } finally {
         if (timeout) clearTimeout(timeout);
@@ -1347,7 +1326,7 @@ export async function runAcp(opts: {
       return serializeConfig(async () => {
         const requireIdle = () => {
           requireOwner();
-          if (shouldExit || !acpSessionId || thinking || pendingTurn || activeRoot || pendingInputCount || messageQueue.size() || session.hasPendingUserInputs?.() || session.getCurrentRootTurnId?.()
+          if (shouldExit || !acpSessionId || thinking || activeRoot || pendingInputCount || messageQueue.size() || session.hasPendingUserInputs?.() || session.getCurrentRootTurnId?.()
           ) throw new Error('Session must be idle to prepare delegation');
         };
         requireIdle();
@@ -1511,12 +1490,17 @@ export async function runAcp(opts: {
         activeRoot = null;
         continue;
       }
-      const turnEnded = waitForTurnEnd(root);
-      // Backend errors can settle the turn before sendPrompt rejects.
-      void turnEnded.catch(() => {});
-      let promptStarted = false;
+      const watchdog = createTurnWatchdog(tool => {
+        const subject = tool ? `${agentDisplayName} (${tool})` : agentDisplayName;
+        session.sendSessionEvent({ type: 'message', message: `${subject} 已有 2 分钟没有新进展。可检查执行设备上的权限弹窗，或点击停止。连续 5 分钟无进展将自动停止。` });
+      }, () => {
+        root.stalled = true;
+        session.sendSessionEvent({ type: 'message', message: `${agentDisplayName} 连续 5 分钟没有新进展，正在停止本轮任务。` });
+        void handleAbort().catch(error => watchdog.interrupt(error));
+      });
+      root.watchdog = watchdog;
       try {
-        await serializeConfig(async () => {
+        await watchdog.wait(serializeConfig(async () => {
           if (opts.agentName === 'antigravity' || (typeof batch.mode.permissionMode === 'string' && batch.mode.permissionMode.length > 0)) {
             await switchPermissionModeIfRequested(batch.mode.permissionMode ?? 'default');
           }
@@ -1525,10 +1509,9 @@ export async function runAcp(opts: {
             if (opts.agentName === 'antigravity' && modelSelector?.currentCode !== batch.mode.model) throw new Error('Model change was not confirmed');
           }
           if (opts.agentName === 'antigravity') await switchEffortIfRequested(batch.mode.effort);
-        });
-        await root.cancellation?.catch(() => {});
+        }));
+        if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
         if (!root.cancelled) {
-          promptStarted = true;
           root.promptStarted = true;
           const images = (batch.attachments ?? []).filter((a): a is ImageAttachment => !isMediaAttachment(a));
           const systemInstructions = !appendSystemPromptInjected && batch.mode.appendSystemPrompt?.trim()
@@ -1544,37 +1527,38 @@ export async function runAcp(opts: {
             promptParts.push(`<happy-delegation-discovery>\n${discovery}\n</happy-delegation-discovery>`);
           }
           const prompt = promptParts.join('\n\n');
-          if (images.length) await backend.sendPrompt(acpSessionId, prompt, images);
-          else await backend.sendPrompt(acpSessionId, prompt);
+          await watchdog.wait(backend.sendPrompt(acpSessionId, prompt, images));
           if (systemInstructions) appendSystemPromptInjected = true;
           delegationPrompt.markPromptSent();
         }
-        await turnEnded;
-        await root.cancellation?.catch(() => {});
-        sendEnvelopes(sessionManager.endTurn(root.cancelled ? 'cancelled' : 'completed'));
+        if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
+        sendEnvelopes(sessionManager.endTurn(root.cancelled ? (root.stalled ? 'failed' : 'cancelled') : 'completed'));
         session.sendSessionEvent({ type: 'ready' });
         if (verbose) {
           logAcp('muted', `Outgoing prompt completion from ${opts.agentName}`);
         }
       } catch (error) {
-        if (error instanceof AcpImagePromptError || !promptStarted) {
+        if (!shouldExit && !watchdog.failed && (error instanceof AcpImagePromptError || !root.promptStarted)) {
           sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: error instanceof Error ? error.message : String(error) }));
           sendEnvelopes(sessionManager.endTurn('failed'));
-          clearPendingTurn();
-          thinking = false;
-          session.keepAlive(false, 'remote');
           session.sendSessionEvent({ type: 'ready' });
           continue;
         }
-        if (batch.attachments?.length) {
+        if (watchdog.failed && !shouldExit) {
+          archiveReason = 'ACP worker unresponsive';
+          session.sendSessionEvent({ type: 'message', message: `${agentDisplayName} 未能确认停止，本次会话将关闭。请新建会话继续。` });
+        } else if (batch.attachments?.length) {
           sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: `${agentDisplayName} could not process this image message. Please retry.` }));
         }
         sendEnvelopes(sessionManager.endTurn('failed'));
-        session.sendSessionEvent({ type: 'ready' });
         logAcp('error', `Prompt error from ${opts.agentName}: ${error instanceof Error ? error.message : String(error)}`);
-        clearPendingTurn(error instanceof Error ? error : new Error(String(error)));
         throw error;
       } finally {
+        watchdog.close();
+        if (thinking) {
+          thinking = false;
+          session.keepAlive(false, 'remote');
+        }
         if (activeRoot === root) activeRoot = null;
       }
     }
@@ -1586,7 +1570,6 @@ export async function runAcp(opts: {
     pendingImages = [];
     clearInterval(keepAliveInterval);
     reconnectionHandle?.cancel();
-    clearPendingTurn(new Error('ACP runner shutting down'));
 
     try {
       permissionHandler.reset();
@@ -1610,7 +1593,12 @@ export async function runAcp(opts: {
       ], (step, error) => logger.debug(`[${opts.agentName}] Delegation retirement ${step} failed`, error));
       return process.exit(succeeded ? 0 : 1);
     }
-    await backend.dispose();
+    try {
+      await backend.dispose();
+    } catch (error) {
+      // Failure to confirm a child exit must not strand the failed turn in the outbox.
+      logger.debug(`[${opts.agentName}] Failed to dispose ACP backend:`, error);
+    }
 
     try {
       happyServer.stop();

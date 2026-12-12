@@ -75,6 +75,7 @@ const mocks = vi.hoisted(() => {
     onCancel: null as (() => Promise<void>) | null,
     cancelOutcome: 'cancelled' as 'cancelled' | 'end_turn',
     disposeCalls: 0,
+    disposeError: null as Error | null,
     constructorArgs: null as any,
     delegatedLaunch: null as null | { parentSessionId: string; taskId: string },
   };
@@ -238,6 +239,7 @@ vi.mock('./AcpBackend', async (importOriginal) => ({
 
     async dispose() {
       mocks.backendState.disposeCalls += 1;
+      if (mocks.backendState.disposeError) throw mocks.backendState.disposeError;
     }
   },
 }));
@@ -297,6 +299,7 @@ describe('runAcp', () => {
     mocks.backendState.onCancel = null;
     mocks.backendState.cancelOutcome = 'cancelled';
     mocks.backendState.disposeCalls = 0;
+    mocks.backendState.disposeError = null;
     mocks.backendState.constructorArgs = null;
     mocks.backendState.delegatedLaunch = null;
 
@@ -1384,7 +1387,7 @@ describe('runAcp', () => {
     }
   });
 
-  it('keeps the ordinary five minute deadline for a delegated child even if it attempts another delegation', async () => {
+  it('interrupts a stuck delegated prompt even after a tool idle and an unacknowledged cancel', async () => {
     let finishNative!: () => void;
     mocks.backendState.holdPrompt = new Promise(resolve => { finishNative = resolve; });
     const run = runDelegationWorker();
@@ -1395,14 +1398,141 @@ describe('runAcp', () => {
       mocks.getUserMessageHandler()!({ localId: 'delegation:task:v1', content: { text: 'busy' }, meta: { delegation: {} } });
       await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
       const release = mocks.mockStartHappyServer.mock.calls[0][1].onDelegationWait();
+      mocks.backendState.onCancel = () => mocks.backendState.holdPrompt!;
+      emitBackend({ type: 'status', status: 'running' });
+      emitBackend({ type: 'tool-call', toolName: 'read', args: {}, callId: 'stuck' });
+      await vi.advanceTimersByTimeAsync(120_000);
+      emitBackend({ type: 'status', status: 'idle' });
+      expect(mocks.mockSession.keepAlive).toHaveBeenLastCalledWith(true, 'remote');
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'message', message: expect.stringContaining('read') });
+      expect(endStatuses()).toEqual([]);
+      mocks.getUserMessageHandler()!({ content: { text: 'do not overlap' } });
+      mocks.backendState.disposeError = new Error('child did not exit');
+      mocks.mockSession.sendSessionEvent.mockClear();
       await vi.advanceTimersByTimeAsync(6 * 60_000);
+      expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
+      expect(mocks.backendState.disposeCalls).toBe(1);
+      await expect(run).rejects.toThrow(/Timed out/);
+      expect(endStatuses()).toEqual(['failed']);
+      expect(mocks.mockSession.sendSessionEvent).not.toHaveBeenCalledWith({ type: 'ready' });
+      expect(mocks.mockSession.sendSessionDeath).toHaveBeenCalledOnce();
+      expect(mocks.mockSession.flush).toHaveBeenCalledOnce();
+      expect(mocks.mockSession.close).toHaveBeenCalledOnce();
+      expect(mocks.backendState.prompts).toHaveLength(1);
       finishNative();
-      await expect(run).rejects.toThrow('Timed out waiting for antigravity');
+      await vi.advanceTimersByTimeAsync(0);
       expect(endStatuses()).toEqual(['failed']);
       release();
     } finally {
       finishNative();
       await mocks.getKillHandler()!(); await run.catch(() => {});
+      vi.clearAllTimers(); vi.useRealTimers();
+    }
+  });
+
+  it('counts changed tool content but ignores stale results and repeated plans while the native prompt is pending', async () => {
+    let finish!: () => void;
+    mocks.backendState.holdPrompt = new Promise(resolve => { finish = resolve; });
+    const run = runDelegationWorker(false);
+    void run.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      mocks.getUserMessageHandler()!({ content: { text: 'busy' } });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      const plan = { type: 'event', name: 'plan', payload: { entries: [{ content: 'work', status: 'in_progress' }] } };
+      emitBackend(plan);
+      emitBackend({ type: 'tool-call', toolName: 'execute', args: {}, callId: 'active' });
+      await vi.advanceTimersByTimeAsync(100_000);
+      emitBackend({ type: 'event', name: 'tool_progress', payload: { toolCallId: 'active' } });
+      await vi.advanceTimersByTimeAsync(100_000);
+      expect(mocks.mockSession.sendSessionEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'message' }));
+      emitBackend(plan);
+      emitBackend({ type: 'event', name: 'tool_progress', payload: { toolCallId: 'old' } });
+      emitBackend({ type: 'tool-result', toolName: 'other', result: {}, callId: 'old' });
+      emitBackend({ type: 'event', name: 'thinking', payload: { text: '' } });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'message', message: expect.stringContaining('execute') });
+      mocks.backendState.cancelError = new Error('cancel transport unavailable');
+      await vi.advanceTimersByTimeAsync(180_000);
+      await expect(run).rejects.toThrow('cancel transport unavailable');
+      expect(endStatuses()).toEqual(['failed']);
+      expect(mocks.backendState.disposeCalls).toBe(1);
+    } finally {
+      mocks.backendState.cancelError = null;
+      finish(); await mocks.getKillHandler()!(); await run.catch(() => {});
+      vi.clearAllTimers(); vi.useRealTimers();
+    }
+  });
+
+  it('allows sustained output beyond five minutes, then cancels a quiet turn and accepts the next input after ACK', async () => {
+    let finish!: () => void;
+    mocks.backendState.holdPrompt = new Promise(resolve => { finish = resolve; });
+    mocks.backendState.onCancel = () => mocks.backendState.holdPrompt!;
+    const run = runDelegationWorker(false);
+    void run.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      mocks.getUserMessageHandler()!({ content: { text: 'busy' } });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        emitBackend({ type: 'model-output', textDelta: 'more' });
+        emitBackend({ type: 'status', status: 'idle' });
+      }
+      expect(mocks.mockSession.sendSessionEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'message' }));
+      await vi.advanceTimersByTimeAsync(299_999);
+      expect(mocks.backendState.cancelCalls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
+      mocks.getUserMessageHandler()!({ content: { text: 'follow-up' } });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(endStatuses()).toEqual([]);
+      expect(mocks.backendState.prompts).toHaveLength(1);
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(endStatuses()).toEqual(['failed', 'completed']);
+      expect(mocks.backendState.prompts.map(p => p.prompt)).toEqual(['busy', 'follow-up']);
+      expect(mocks.backendState.disposeCalls).toBe(0);
+    } finally {
+      finish(); await mocks.getKillHandler()!(); await run.catch(() => {});
+      vi.clearAllTimers(); vi.useRealTimers();
+    }
+  });
+
+  it('bounds manual cancellation during a paused approval and never reports an unconfirmed cancellation', async () => {
+    let finish!: () => void;
+    mocks.backendState.holdPrompt = new Promise(resolve => { finish = resolve; });
+    mocks.backendState.onCancel = () => mocks.backendState.holdPrompt!;
+    const run = runDelegationWorker(false);
+    void run.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      mocks.getUserMessageHandler()!({ content: { text: 'busy' } });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      const approval = mocks.backendState.constructorArgs.permissionHandler.handleToolCall('approval', 'write', {});
+      void approval.catch(() => {});
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(mocks.backendState.cancelCalls).toEqual([]);
+      expect(mocks.mockSession.sendSessionEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'message' }));
+      const abort = mocks.sessionHandlers.get('abort')!({});
+      void abort.catch(() => {});
+      const again = mocks.sessionHandlers.get('abort')!({});
+      void again.catch(() => {});
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
+      expect(mocks.backendState.disposeCalls).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.backendState.disposeCalls).toBe(1);
+      await expect(approval).resolves.toMatchObject({ decision: 'abort' });
+      await expect(abort).rejects.toThrow(/Timed out/);
+      await expect(again).rejects.toThrow(/Timed out/);
+      await expect(run).rejects.toThrow(/Timed out/);
+      expect(endStatuses()).toEqual(['failed']);
+    } finally {
+      finish(); await mocks.getKillHandler()!().catch(() => {}); await run.catch(() => {});
       vi.clearAllTimers(); vi.useRealTimers();
     }
   });
@@ -1819,6 +1949,31 @@ describe('runAcp', () => {
       await vi.waitFor(() => expect(endStatuses()).toEqual(['completed']));
       expect(mocks.backendState.disposeCalls).toBe(0);
     } finally { release(); mocks.backendState.onCancel = null; await mocks.getKillHandler()!(); await run; }
+  });
+
+  it('bounds a stalled configuration even if cancel returns without unblocking the configuration call', async () => {
+    mocks.backendState.startSessionMessages = [delegationConfig()];
+    let configure!: () => void;
+    mocks.backendState.holdConfig = new Promise(resolve => { configure = resolve; });
+    const run = runDelegationWorker();
+    void run.catch(() => {});
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      mocks.getUserMessageHandler()!({ localId: 'delegation:task:v1', content: { text: 'must never run' }, meta: { model: 'gemini-4-neon', delegation: {} } });
+      await vi.waitFor(() => expect(mocks.backendState.setConfigOptionCalls).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(315_000);
+      await expect(run).rejects.toThrow(/Timed out/);
+      expect(mocks.backendState.cancelCalls).toEqual(['acp-session-1']);
+      expect(mocks.backendState.disposeCalls).toBe(1);
+      configure();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.backendState.prompts).toHaveLength(0);
+      expect(endStatuses()).toEqual(['failed']);
+    } finally {
+      configure(); await mocks.getKillHandler()!(); await run.catch(() => {});
+      vi.clearAllTimers(); vi.useRealTimers();
+    }
   });
 
   it('confirms cancellation before native prompting and never sends the cancelled input', async () => {

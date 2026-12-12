@@ -8,6 +8,7 @@
  * Extracted from AcpBackend to improve maintainability and testability.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import type { AgentMessage } from '../core';
 import type { TransportHandler } from '../transport';
 import { logger } from '@/ui/logger';
@@ -50,7 +51,7 @@ export interface SessionUpdate {
 /**
  * Context for session update handlers
  */
-export type ToolCallState = { kind?: string; content?: unknown; rawOutput?: unknown; terminal?: true };
+export type ToolCallState = { kind?: string; content?: unknown; rawOutput?: unknown; started?: true; terminal?: true };
 
 export interface HandlerContext {
   /** Transport handler for agent-specific behavior */
@@ -264,7 +265,9 @@ export function startToolCall(
   ctx: HandlerContext,
   source: 'tool_call' | 'tool_call_update'
 ): void {
-  retainToolCallUpdate(update, ctx);
+  // Expiring the idle bookkeeping must not turn a subsequent update into
+  // another tool start (or another opportunity for first-tool approval).
+  retainToolCallUpdate(update, ctx).started = true;
   const startTime = Date.now();
   const toolKindStr = typeof toolKind === 'string' ? toolKind : undefined;
   const isInvestigation = ctx.transport.isInvestigationTool?.(toolCallId, toolKindStr) ?? false;
@@ -478,13 +481,21 @@ export function handleToolCallUpdate(
     return { handled: false };
   }
 
+  const previous = ctx.toolCallStates.get(toolCallId);
+  // Content can advance without a status change. Do not count identical
+  // snapshots or include the potentially large tool output in the event.
+  if (previous && !previous.terminal && status !== 'completed' && status !== 'failed' && status !== 'cancelled'
+    && ((Object.hasOwn(update, 'content') && !isDeepStrictEqual(previous.content, update.content))
+      || (Object.hasOwn(update, 'rawOutput') && !isDeepStrictEqual(previous.rawOutput, update.rawOutput)))) {
+    ctx.emit({ type: 'event', name: 'tool_progress', payload: { toolCallId } });
+  }
   const state = retainToolCallUpdate(update, ctx);
   if (state.terminal) return { handled: true };
   const toolKind = state.kind || 'unknown';
   let toolCallCountSincePrompt = ctx.toolCallCountSincePrompt;
 
   if (status === 'in_progress' || status === 'pending') {
-    if (!ctx.activeToolCalls.has(toolCallId)) {
+    if (!state.started && !ctx.activeToolCalls.has(toolCallId)) {
       toolCallCountSincePrompt++;
       startToolCall(toolCallId, toolKind, update, ctx, 'tool_call_update');
     } else {
@@ -519,7 +530,8 @@ export function handleToolCall(
     return { handled: false };
   }
 
-  if (ctx.toolCallStates.get(toolCallId)?.terminal || ctx.activeToolCalls.has(toolCallId)) {
+  const state = ctx.toolCallStates.get(toolCallId);
+  if (state?.terminal || state?.started || ctx.activeToolCalls.has(toolCallId)) {
     logger.debug(`[AcpBackend] Tool call ${toolCallId} already in active set, skipping`);
     return { handled: true };
   }

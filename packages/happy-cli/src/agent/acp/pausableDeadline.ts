@@ -1,5 +1,6 @@
 export type PausableDeadline = {
   pause(): () => void;
+  reset(): void;
   cancel(): void;
 };
 
@@ -28,6 +29,12 @@ export function createPausableDeadline(budgetMs: number, onTimeout: () => void):
   resume();
 
   return {
+    reset() {
+      if (closed) return;
+      clearTimer();
+      remaining = budgetMs;
+      if (pauses === 0) resume();
+    },
     pause() {
       if (closed) return () => {};
       if (pauses === 0) {
