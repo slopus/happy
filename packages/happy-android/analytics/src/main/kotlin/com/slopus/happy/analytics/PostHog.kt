@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -62,8 +61,8 @@ internal class PostHog(http: OkHttpClient, private val apiKey: String, private v
         }
     }
 
-    /** `/flags?v=2` for [distinctId]: the flags that are on. Throws when PostHog didn't answer, or the ask was called off. */
-    suspend fun flags(distinctId: String, valid: () -> Boolean = { true }): Set<String> = withContext(Dispatchers.IO) {
+    /** `/flags?v=2` for [distinctId]: the flags that are on ([parseFlags]). Throws when PostHog didn't answer, or the ask was called off. */
+    suspend fun flags(distinctId: String, valid: () -> Boolean = { true }): Map<String, String?> = withContext(Dispatchers.IO) {
         val body = JsonObject(mapOf("api_key" to JsonPrimitive(apiKey), "distinct_id" to JsonPrimitive(distinctId)))
         val text = call(post("flags/?v=2", body), valid) { response ->
             if (!response.isSuccessful) throw IOException("PostHog flags: HTTP ${response.code}")
@@ -122,9 +121,18 @@ internal class PostHog(http: OkHttpClient, private val apiKey: String, private v
             ),
         )
 
-        fun parseFlags(response: JsonObject): Set<String> {
-            val flags = response["flags"] as? JsonObject ?: return emptySet()
-            return flags.filter { (_, flag) -> (flag as? JsonObject)?.get("enabled")?.jsonPrimitive?.booleanOrNull == true }.keys
+        /**
+         * v2's `flags`: each flag that is on, with its variant, null for a
+         * boolean flag. A multivariate flag is `enabled` in every variant,
+         * control included, so its variant is the answer.
+         */
+        fun parseFlags(response: JsonObject): Map<String, String?> {
+            val flags = response["flags"] as? JsonObject ?: return emptyMap()
+            return flags.mapNotNull { (key, flag) ->
+                val answer = flag as? JsonObject ?: return@mapNotNull null
+                if ((answer["enabled"] as? JsonPrimitive)?.booleanOrNull != true) return@mapNotNull null
+                key to (answer["variant"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }.toMap()
         }
     }
 }

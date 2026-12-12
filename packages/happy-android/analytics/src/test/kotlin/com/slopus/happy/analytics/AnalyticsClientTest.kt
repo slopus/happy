@@ -59,7 +59,7 @@ class AnalyticsClientTest {
     private val posted = mutableListOf<JsonObject>()
     private val urls = mutableListOf<String>()
     private var status = 200
-    private var flagsOn = """{"flags":{"direct-connection-migration-note":{"enabled":true},"other":{"enabled":false}}}"""
+    private var flagsOn = """{"flags":{"direct-connection-migration-note":{"enabled":true,"variant":null},"other":{"enabled":false}}}"""
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val url = chain.request().url.toString()
         synchronized(posted) {
@@ -79,7 +79,7 @@ class AnalyticsClientTest {
     private var crashAsked = 0
     private var launch = emptyList<AnalyticsEvent>()
     private val marks = mutableListOf<String?>()
-    private val flags = mutableListOf<Set<String>>()
+    private val flags = mutableListOf<Map<String, String?>>()
     private var onScreen: AnalyticsAccount = AnalyticsAccount.None
 
     private fun TestScope.client(
@@ -254,7 +254,7 @@ class AnalyticsClientTest {
         assertNull(prefs.getString("install_id", null))
         assertEquals(emptySet<String>(), prefs.all.keys)
         assertEquals(listOf("1.8.0", null), marks)
-        assertEquals(listOf(emptySet<String>()), flags)
+        assertEquals(listOf(emptyMap<String, String?>()), flags)
         // Off records nothing, and what waited is gone.
         client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.errorShown(ErrorArea.ConversationLoad, ErrorCode.Offline)
@@ -303,7 +303,7 @@ class AnalyticsClientTest {
             assertNull("off before the request is answered", client.live())
             assertEquals("deleted before the request is answered", emptySet<String>(), prefs.all.keys)
             assertEquals(listOf("1.8.0", null), marks)
-            assertEquals(listOf(emptySet<String>()), flags)
+            assertEquals(listOf(emptyMap<String, String?>()), flags)
             waitFor { sending.isCompleted }
 
             // [consent] is still true, as the setting behind the opt-out may not have reached it: still off.
@@ -631,7 +631,7 @@ class AnalyticsClientTest {
         consent.value = true
         runCurrent()
         waitFor { flags.isNotEmpty() }
-        assertEquals(listOf(setOf("direct-connection-migration-note")), flags)
+        assertEquals(listOf(mapOf("direct-connection-migration-note" to null)), flags)
         fun asks() = synchronized(posted) { urls.indices.filter { "/flags/" in urls[it] } }
         val ask = posted[asks().single()]
         assertEquals("http://127.0.0.1:9/flags/?v=2", urls[asks().single()])
@@ -640,7 +640,7 @@ class AnalyticsClientTest {
 
         consent.value = false
         runCurrent()
-        assertEquals(emptySet<String>(), flags.last())
+        assertEquals(emptyMap<String, String?>(), flags.last())
         foreground.value = false
         runCurrent()
         foreground.value = true
@@ -650,10 +650,26 @@ class AnalyticsClientTest {
 
     @Test
     fun anAnswerWithoutFlagsIsNothingOn() {
-        assertEquals(emptySet<String>(), PostHog.parseFlags(Json.parseToJsonElement("""{"errorsWhileComputingFlags":true}""").jsonObject))
+        assertEquals(emptyMap<String, String?>(), PostHog.parseFlags(Json.parseToJsonElement("""{"errorsWhileComputingFlags":true}""").jsonObject))
         assertEquals(
-            setOf("direct-connection-migration-note"),
+            mapOf("direct-connection-migration-note" to null),
             PostHog.parseFlags(Json.parseToJsonElement(flagsOn).jsonObject),
+        )
+    }
+
+    /** v2 says `enabled` for every variant of a multivariate flag, control too: the variant is the answer. */
+    @Test
+    fun aMultivariateFlagKeepsItsVariant() {
+        val answer = """{"flags":{
+            "mobile-cloud-desktop-first":{"key":"mobile-cloud-desktop-first","enabled":true,"variant":"control","reason":{"code":"condition_match"}},
+            "other-test":{"enabled":true,"variant":"test"},
+            "off":{"enabled":false,"variant":null},
+            "odd":{"enabled":true,"variant":3},
+            "broken":"yes"
+        }}"""
+        assertEquals(
+            mapOf("mobile-cloud-desktop-first" to "control", "other-test" to "test", "odd" to null),
+            PostHog.parseFlags(Json.parseToJsonElement(answer).jsonObject),
         )
     }
 

@@ -40,6 +40,9 @@ import com.slopus.happy.analytics.AnalyticsAccounts
 import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.analytics.OnboardingWalks
+import com.slopus.happy.analytics.Experiments
+import com.slopus.happy.analytics.ExperimentFlag
+import com.slopus.happy.analytics.ExperimentVariant
 import com.slopus.happy.analytics.ScreenViews
 import com.slopus.happy.analytics.OnboardingSteps
 import com.slopus.happy.analytics.SignInMethod
@@ -463,6 +466,12 @@ class AppGraph(
     )
     /** PostHog's flags for this install, as analytics last heard them; none in a build that doesn't ask. */
     val featureFlags = FeatureFlags()
+    /** The experiments on [featureFlags], local settings' overrides first. */
+    val experiments = Experiments(featureFlags, override = { flag ->
+        when (flag) {
+            ExperimentFlag.MobileCloudDesktopFirst -> ExperimentVariant.of(localSettings.values.value.cloudDesktopFirstOverride)
+        }
+    })
     /** This phone's own analytics switch, apart from each Happy account's (Settings › Data and Storage). */
     val analyticsSwitch = AnalyticsSwitch(context.getSharedPreferences(AnalyticsSwitch.PREFS_NAME, Context.MODE_PRIVATE))
 

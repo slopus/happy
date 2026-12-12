@@ -354,6 +354,16 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("product" to product.wire)
     }
 
+    // Experiments
+
+    /**
+     * PostHog's exposure, under its reserved name: the app acted on [flag]'s
+     * answer, [variant]. Once per launch per flag, and never without an answer.
+     */
+    data class FeatureFlagCalled(val flag: ExperimentFlag, val variant: ExperimentVariant) : AnalyticsEvent {
+        override val name get() = "\$feature_flag_called"
+        override val properties get() = mapOf("\$feature_flag" to flag.wire, "\$feature_flag_response" to variant.wire)
+    }
 }
 
 /** A value of one of the catalog's closed sets, as it is sent. */
@@ -531,6 +541,8 @@ enum class OnboardingWay(override val wire: String) : Wire {
 enum class OnboardingStep(override val wire: String) : Wire {
     Welcome("welcome"), InstallDesktop("install_desktop"), Pair("pair"), ServerSignIn("server_sign_in"),
     SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), CreateServer("create_server"), Waitlist("waitlist"),
+    /** mobile-cloud-desktop-first's test variant: starting Happy Cloud on a computer, before its sign-in. */
+    CloudDesktopFirst("cloud_desktop_first"),
 }
 
 /** How the Happy Cloud account was signed in to: a provider, or a code sent by email. */
@@ -668,5 +680,17 @@ enum class ModelFamily(override val wire: String) : Wire {
             val bare = modelId.substringAfter(':')
             return rules.firstOrNull { (prefix, _) -> bare.startsWith(prefix) }?.second ?: Other
         }
+    }
+}
+
+/** A multivariate PostHog flag an experiment runs on, by its key. */
+enum class ExperimentFlag(override val wire: String) : Wire { MobileCloudDesktopFirst("mobile-cloud-desktop-first") }
+
+/** An experiment's variants; any other answer is no answer. */
+enum class ExperimentVariant(override val wire: String) : Wire {
+    Control("control"), Test("test");
+
+    companion object {
+        fun of(wire: String?): ExperimentVariant? = entries.firstOrNull { it.wire == wire }
     }
 }

@@ -31,4 +31,9 @@
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
+    <!-- mobile-cloud-desktop-first's test variant: Happy Cloud on a computer first, before its sign-in. -->
+    <string name="start_cloud_desktop_title">Start Happy Cloud on your computer</string>
+    <string name="start_cloud_desktop_why">Agents need your Claude or Codex sign-in, which is easiest on a computer.</string>
+    <string name="start_cloud_desktop_steps">Get Happy Desktop, sign in to Happy Cloud there, then sign in here with the same account.</string>
+    <string name="start_cloud_desktop_continue">Continue on this phone</string>
 </resources>

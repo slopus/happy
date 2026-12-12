@@ -27,4 +27,8 @@
     <string name="start_computer_action">Parear meu computador</string>
     <string name="start_close">Fechar</string>
     <string name="start_or">ou</string>
+    <string name="start_cloud_desktop_title">Comece o Happy Cloud no seu computador</string>
+    <string name="start_cloud_desktop_why">Os agentes precisam do seu login no Claude ou Codex, e é mais fácil fazer isso num computador.</string>
+    <string name="start_cloud_desktop_steps">Baixe o Happy Desktop, entre no Happy Cloud por lá e depois entre aqui com a mesma conta.</string>
+    <string name="start_cloud_desktop_continue">Continuar neste telefone</string>
 </resources>

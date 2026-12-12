@@ -27,4 +27,8 @@
     <string name="start_computer_action">Abbina il mio computer</string>
     <string name="start_close">Chiudi</string>
     <string name="start_or">oppure</string>
+    <string name="start_cloud_desktop_title">Inizia Happy Cloud sul tuo computer</string>
+    <string name="start_cloud_desktop_why">Gli agenti hanno bisogno del tuo accesso a Claude o Codex, ed è più facile farlo su un computer.</string>
+    <string name="start_cloud_desktop_steps">Scarica Happy Desktop, accedi lì a Happy Cloud, poi accedi qui con lo stesso account.</string>
+    <string name="start_cloud_desktop_continue">Continua su questo telefono</string>
 </resources>

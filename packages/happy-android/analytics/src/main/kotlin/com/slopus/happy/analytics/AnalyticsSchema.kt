@@ -185,6 +185,7 @@ object AnalyticsSchema {
         "paywall_purchased" to mapOf("product" to product),
         "paywall_restored" to mapOf("product" to product),
         "paywall_cancelled" to mapOf("product" to product),
+        "\$feature_flag_called" to mapOf("\$feature_flag" to oneOf<ExperimentFlag>(), "\$feature_flag_response" to oneOf<ExperimentVariant>()),
     )
 
     private val version = Regex("^[0-9]+(\\.[0-9]+){0,3}$")

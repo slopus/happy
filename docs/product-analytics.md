@@ -554,7 +554,9 @@ can stay or go:
   or a return from the background tells nothing; another page over it and
   back, or the page changing step (or to none) and back, is a new arrival.
   `welcome` is Start (the first screen and Add), `install_desktop` Pair my
-  computer, `sign_in` Happy Cloud's welcome (`CloudRoute` signed out),
+  computer, `cloud_desktop_first` Happy Cloud on a computer first
+  (mobile-cloud-desktop-first's test variant, between Start and the
+  sign-in), `sign_in` Happy Cloud's welcome (`CloudRoute` signed out),
   `email` and `email_code` its email steps, `servers` Your servers once
   its list (or why it has none) shows, `create_server` Create your
   server, `waitlist` the waitlist page (the first server's Create in its
@@ -658,11 +660,27 @@ can stay or go:
 - PostHog's flags are asked for by `:analytics` alone, with the same
   install UUID as `distinct_id` and the same consent, each time the app
   comes to the front (the first screen included, before any account).
-  The app reads one: the migration card's
-  (`direct-connection-migration-note`); Happy Cloud is always offered and
-  reads no flag. The answer is kept in memory for the launch; the app's
+  `/flags?v=2` says `enabled` for every variant of a multivariate flag,
+  control included, so `PostHog.parseFlags` keeps each flag that is on
+  with its `variant` (null for a boolean flag). The app reads two: the
+  migration card's (`direct-connection-migration-note`, on or off), and
+  the experiment `mobile-cloud-desktop-first` (`control` or `test`). Happy
+  Cloud is always offered; the experiment only decides what follows Start
+  on Happy Cloud: `test` shows how to start Happy Cloud on a computer first
+  (`ui/start/CloudDesktopFirstScreen.kt`, step `cloud_desktop_first`), with
+  Continue on this phone to the sign-in, and `control` goes straight to the
+  sign-in. The answer is kept in memory for the launch; the app's
   `FeatureFlags` only holds it, and without the module every flag reads as
-  off: the card never shows.
+  off: the card never shows, and the experiment is control.
+  `app/…/analytics/Experiments.kt` reads a variant as Start acts on it and
+  then, once per launch per flag, records `$feature_flag_called`
+  (`$feature_flag`, `$feature_flag_response`), PostHog's exposure. No
+  answer (analytics off, opted out, not answered yet, or a variant the
+  build doesn't know) is control and records nothing. For QA, local
+  settings' `cloudDesktopFirstOverride` (`control` or `test`, unset for
+  none, as `voiceUpsellOverride`) wins over the answer and records
+  nothing; on a debug build it can be set with `run-as` in the
+  `local-settings` prefs' JSON.
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -694,7 +712,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
 
 1. Delete `analytics/`, `app/…/analytics/` (`AnalyticsReasons.kt`,
    `ChatAddress.kt`, `AccountsOptedOut.kt`, `AnalyticsAccounts.kt`,
-   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`),
+   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`,
+   `Experiments.kt`),
    `app/src/test/kotlin/com/slopus/happy/analytics/` and
    `app/src/test/kotlin/com/slopus/happy/ui/conversation/FailureShownTest.kt`.
 2. In `settings.gradle.kts`, remove `include(":analytics")` and its
@@ -702,7 +721,7 @@ app code calls `Analytics` and its typed events, and maps its own types in
    `implementation(project(":analytics"))` and its comment.
 3. Remove these lines, and each file's `import com.slopus.happy.analytics.…`
    lines.
-   - `AppGraph.kt`: `analyticsTarget`, `analyticsSwitch`,
+   - `AppGraph.kt`: `analyticsTarget`, `analyticsSwitch`, `experiments`,
      `analyticsOptOuts()`, the `init` block that calls `startAnalytics`,
      `startAnalytics`, `analyticsAgent` and `analyticsConfiguration`
      (with the `NotificationManagerCompat` import); `analyticsAccount`,
@@ -759,7 +778,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
    - `ui/home/AccountMenu.kt`: the `ScreenViewedOnce(…AccountSwitcher)`
      line.
    - `ui/start/StartRoutes.kt`: `Analytics.record(…OnboardingWayChosen…)`
-     with its comment in `onStart`, `surface`, `scanCode` and `pair` with
+     with its comment in `onStart`, the `graph.experiments.cloudDesktopFirst()`
+     branch with its comment (Happy Cloud straight to `cloud()`), `surface`, `scanCode` and `pair` with
      their comments, and `surface()` back to `if (onClose != null)
      StartSurface.AddAccount else StartSurface.FirstLaunch` (`onScan` back to `add::scan`, `onEnterLink` back to
      `{ add.enteringLink = true }`), and both `OnboardingStepShown(…)`
@@ -843,6 +863,9 @@ can stay or go:
 - `config/FeatureFlags.kt`, which holds the flag answers and, with nothing
   setting them, hides the migration card, and the deletion of the retired
   `feature-flags` prefs in `AppGraph`.
+- `ui/start/CloudDesktopFirstScreen.kt`, `CloudDesktopFirstRoute` and its
+  page, which nothing opens without the experiment, and local settings'
+  `cloudDesktopFirstOverride`.
 - `PrivacyScreen`'s `analytics` and `onAnalytics` parameters, its
   `PrivacyTags.ANALYTICS*` tags, and the `settings_analytics_not_saved`,
   `settings_analytics_not_turned_on` and `settings_privacy_analytics_*`

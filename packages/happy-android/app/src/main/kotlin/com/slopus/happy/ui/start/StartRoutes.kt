@@ -26,10 +26,15 @@ import kotlinx.serialization.Serializable
 /** The first screen's Pair my computer ([InstallDesktopScreen]). */
 @Serializable data object InstallDesktopRoute
 
+/** Happy Cloud on a computer first ([CloudDesktopFirstScreen]): mobile-cloud-desktop-first's test variant. */
+@Serializable data object CloudDesktopFirstRoute
+
 /**
  * The first screen: its toggle between Happy Cloud and Self Hosted, Start
- * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect])
- * or [InstallDesktopRoute], whose ⋮ has the other ways in; and under it
+ * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect]),
+ * or [CloudDesktopFirstRoute] before it in mobile-cloud-desktop-first's
+ * test variant ([com.slopus.happy.analytics.Experiments]), or
+ * [InstallDesktopRoute], whose ⋮ has the other ways in; and under it
  * Scan QR code, Add's scanner ([add]), either way. Connect's is the same
  * screen ([com.slopus.happy.ui.connection.Connect]). Its ⋮ is
  * [InstallDesktop]'s.
@@ -61,7 +66,8 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
                 AnalyticsEvent.OnboardingWayChosen(if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer, surface()),
             )
             when {
-                way == StartWay.Cloud && cloud != null -> cloud()
+                // Asked only now, as the answer decides the next screen: that is the exposure.
+                way == StartWay.Cloud && cloud != null -> if (graph.experiments.cloudDesktopFirst()) nav.navigate(CloudDesktopFirstRoute) else cloud()
                 else -> nav.navigate(InstallDesktopRoute)
             }
         },
@@ -100,6 +106,23 @@ fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
         onEnterLink = { pair { add.enteringLink = true } },
         onRestore = { nav.navigate(RestoreRoute) },
         onServer = { nav.navigate(ServerRoute) },
+    )
+}
+
+/**
+ * Happy Cloud on a computer first: Continue on this phone is Happy Cloud's
+ * sign-in ([LocalCloudConnect]), as Start's is without it; back is Start.
+ */
+@Composable
+fun CloudDesktopFirst(graph: AppGraph, nav: NavHostController) {
+    com.slopus.happy.ui.components.PortraitOnPhone()
+    val cloud = LocalCloudConnect.current
+    val uriHandler = LocalUriHandler.current
+    OnboardingStepShown(OnboardingStep.CloudDesktopFirst, surface = { graph.signInSurface() })
+    CloudDesktopFirstScreen(
+        onBack = { nav.popBackStack() },
+        onContinue = { cloud?.invoke() },
+        onOpenSite = { uriHandler.openUri(DESKTOP_URL) },
     )
 }
 

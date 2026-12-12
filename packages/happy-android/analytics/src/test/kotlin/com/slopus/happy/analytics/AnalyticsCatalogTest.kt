@@ -260,6 +260,7 @@ class AnalyticsCatalogTest {
             ConversationKind.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Conversation, conversationKind = it)) }
             ArtifactType.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Artifact, artifactType = it)) }
             AccountKind.entries.forEach { from -> AccountKind.entries.forEach { add(AnalyticsEvent.AccountSwitched(from, it)) } }
+            ExperimentFlag.entries.forEach { flag -> ExperimentVariant.entries.forEach { add(AnalyticsEvent.FeatureFlagCalled(flag, it)) } }
         }
         for (event in samples) {
             val checked = AnalyticsSchema.check(event.name, event.properties)

@@ -19,6 +19,8 @@ data class LocalSettingsValues(
     val devModeEnabled: Boolean = false,
     /** control, show-paywall-before-first-voice-chat or voice-onboarding-and-upsell. */
     val voiceUpsellOverride: String? = null,
+    /** QA's mobile-cloud-desktop-first variant, control or test, over PostHog's answer; null for none. Android's own. */
+    val cloudDesktopFirstOverride: String? = null,
     /** CMD+K command palette (web only). */
     val commandPaletteEnabled: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.Adaptive,
@@ -42,6 +44,7 @@ data class LocalSettingsValues(
             "debugMode" to JsonPrimitive(debugMode),
             "devModeEnabled" to JsonPrimitive(devModeEnabled),
             "voiceUpsellOverride" to voiceUpsellOverride.toJson(),
+            "cloudDesktopFirstOverride" to cloudDesktopFirstOverride.toJson(),
             "commandPaletteEnabled" to JsonPrimitive(commandPaletteEnabled),
             "themePreference" to JsonPrimitive(themePreference.wire),
             "markdownCopyV2" to JsonPrimitive(markdownCopyV2),
@@ -60,6 +63,7 @@ data class LocalSettingsValues(
         val Defaults = LocalSettingsValues()
 
         private val voiceUpsellValues = listOf("control", "show-paywall-before-first-voice-chat", "voice-onboarding-and-upsell")
+        private val experimentValues = listOf("control", "test")
         private val sidebarPanels = listOf("changes", "allFiles", "sideChat")
         private val knownKeys = Defaults.toJson().keys
 
@@ -85,6 +89,7 @@ data class LocalSettingsValues(
                     debugMode = bool("debugMode", false),
                     devModeEnabled = bool("devModeEnabled", false),
                     voiceUpsellOverride = json["voiceUpsellOverride"]?.orNull { asEnum(voiceUpsellValues) },
+                    cloudDesktopFirstOverride = json["cloudDesktopFirstOverride"]?.orNull { asEnum(experimentValues) },
                     commandPaletteEnabled = bool("commandPaletteEnabled", false),
                     themePreference = json["themePreference"]?.asEnum(ThemePreference.entries.map { it.wire })
                         ?.let { w -> ThemePreference.entries.first { it.wire == w } } ?: ThemePreference.Adaptive,

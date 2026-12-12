@@ -298,7 +298,11 @@ win:
   Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice
   isn't important), the Add flow's scanner either way. Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
-  hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
+  hides it. Only what follows Sign up is an experiment
+  (mobile-cloud-desktop-first): its test variant first shows how to start
+  Happy Cloud on a computer (`CloudDesktopFirstScreen`, Pair my computer's
+  frame, `StartStep`), whose Continue on this phone is the sign-in. The
+  next screen keeps the toggle's and the "or"'s room, unseen,
   so its Scan falls where Start is. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
@@ -1214,8 +1218,13 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
   no events. Flags (`config/FeatureFlags.kt`): asked by the `:analytics`
   module alone, `POST /flags/?v=2` with the install id as the distinct id,
   each foreground, only from a build that sends analytics to PostHog and
-  only while analytics may go; the answer is held in memory, and a failed
-  ask keeps the last one. Events: see "Analytics".
+  only while analytics may go; the answer (each flag on, with its variant:
+  v2 says `enabled` for every variant, control too) is held in memory, and
+  a failed ask keeps the last one. An experiment is read through
+  `analytics/Experiments` as the app acts on it, which records
+  `$feature_flag_called` once per launch; no answer is control and records
+  nothing, and local settings' override (`cloudDesktopFirstOverride`) wins
+  and records nothing. Events: see "Analytics".
 - A signed release or preview build without an explicit versionCode fails in
   `pre<Variant>Build`, before R8, rather than at the Play console.
 - Shipping goes through the `release` skill like every other release.

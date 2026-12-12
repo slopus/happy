@@ -27,4 +27,8 @@
     <string name="start_computer_action">Подключить компьютер</string>
     <string name="start_close">Закрыть</string>
     <string name="start_or">или</string>
+    <string name="start_cloud_desktop_title">Начните Happy Cloud на компьютере</string>
+    <string name="start_cloud_desktop_why">Агентам нужен ваш вход в Claude или Codex, а это проще сделать на компьютере.</string>
+    <string name="start_cloud_desktop_steps">Установите Happy Desktop, войдите там в Happy Cloud, затем войдите здесь с тем же аккаунтом.</string>
+    <string name="start_cloud_desktop_continue">Продолжить на телефоне</string>
 </resources>

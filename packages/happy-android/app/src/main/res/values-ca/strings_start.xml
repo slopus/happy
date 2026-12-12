@@ -27,4 +27,8 @@
     <string name="start_computer_action">Vincula el meu ordinador</string>
     <string name="start_close">Tanca</string>
     <string name="start_or">o</string>
+    <string name="start_cloud_desktop_title">Comença Happy Cloud a l’ordinador</string>
+    <string name="start_cloud_desktop_why">Els agents necessiten el teu inici de sessió de Claude o Codex, i és més fàcil fer-ho en un ordinador.</string>
+    <string name="start_cloud_desktop_steps">Baixa Happy Desktop, inicia-hi la sessió a Happy Cloud i després inicia la sessió aquí amb el mateix compte.</string>
+    <string name="start_cloud_desktop_continue">Continua en aquest telèfon</string>
 </resources>

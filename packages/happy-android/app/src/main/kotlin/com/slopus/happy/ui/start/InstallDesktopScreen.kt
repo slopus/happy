@@ -64,6 +64,8 @@ import com.slopus.happy.ui.onboarding.cappedScale
 import com.slopus.happy.ui.theme.HappyTheme
 
 object InstallDesktopTags {
+    /** [StartStep]'s tags' prefix. */
+    const val PREFIX = "installDesktop"
     const val BACKGROUND = "installDesktop.background"
     const val CONTENT = "installDesktop.content"
     const val ART = "installDesktop.art"
@@ -117,13 +119,60 @@ fun InstallDesktopScreen(
     onServer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    StartStep(
+        tags = InstallDesktopTags.PREFIX,
+        title = stringResource(R.string.onboarding_offline_open_step),
+        description = stringResource(R.string.start_install_choose) + "\n" + stringResource(R.string.start_install_settings),
+        onOpenSite = onOpenSite,
+        action = stringResource(R.string.onboarding_scan_button),
+        actionTag = InstallDesktopTags.SCAN,
+        onAction = onScan,
+        acting = scanning,
+        onBack = onBack,
+        modifier = modifier,
+    ) { text ->
+        StartMore(
+            tint = text,
+            modifier = Modifier.testTag(InstallDesktopTags.MORE),
+            enabled = !scanning,
+            customServerLabel = customServerLabel,
+            onEnterLink = onEnterLink,
+            onRestore = onRestore,
+            onServer = onServer,
+        )
+    }
+}
+
+/**
+ * The frame the first screen's next steps share ([InstallDesktopScreen],
+ * [CloudDesktopFirstScreen]), on its Grain Gradient: the TV in the slides'
+ * square, [title] and [description] in the slides' words' room, the site,
+ * and [action] where Start is. [tags] prefixes each part's test tag
+ * (`<tags>.art`, `.title`, `.description`, `.site`; the action's is
+ * [actionTag]). [actions] go in the clear bar after back, in the gradient's
+ * text colour.
+ */
+@Composable
+internal fun StartStep(
+    tags: String,
+    title: String,
+    description: String,
+    onOpenSite: () -> Unit,
+    action: String,
+    actionTag: String,
+    onAction: () -> Unit,
+    acting: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable (text: Color) -> Unit = {},
+) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
     val secondary = text.copy(alpha = StartSpec.SECONDARY_ALPHA)
     Box(modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
-            modifier = Modifier.fillMaxSize().testTag(InstallDesktopTags.BACKGROUND),
+            modifier = Modifier.fillMaxSize().testTag("$tags.background"),
         )
         // The first screen's frame (StartScreen): what is in it falls where that screen's is.
         BoxWithConstraints(
@@ -140,7 +189,7 @@ fun InstallDesktopScreen(
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = viewport)
                     .padding(bottom = StartSpec.cloudBottomPadding)
-                    .testTag(InstallDesktopTags.CONTENT),
+                    .testTag("$tags.content"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Under the bar, as the first screen's logo row.
@@ -148,7 +197,7 @@ fun InstallDesktopScreen(
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Spacer(Modifier.weight(1f))
                 var plays by rememberSaveable { mutableIntStateOf(1) }
-                Box(Modifier.testTag(InstallDesktopTags.ART)) {
+                Box(Modifier.testTag("$tags.art")) {
                     SceneAnimation(R.raw.state_tv, plays, { plays = it + 1 }, size = art)
                 }
                 Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
@@ -167,7 +216,7 @@ fun InstallDesktopScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = stringResource(R.string.onboarding_offline_open_step),
+                            text = title,
                             style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
                             color = text,
                             textAlign = TextAlign.Center,
@@ -175,17 +224,17 @@ fun InstallDesktopScreen(
                                 .fillMaxWidth()
                                 .padding(bottom = StartGallerySpec.titleGap)
                                 .semantics { heading() }
-                                .testTag(InstallDesktopTags.TITLE),
+                                .testTag("$tags.title"),
                         )
                         Text(
-                            text = stringResource(R.string.start_install_choose) + "\n" + stringResource(R.string.start_install_settings),
+                            text = description,
                             style = StartGallerySpec.body.copy(lineBreak = LineBreak.Paragraph),
                             color = secondary,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().testTag(InstallDesktopTags.DESCRIPTION),
+                            modifier = Modifier.fillMaxWidth().testTag("$tags.description"),
                         )
                         val domain = stringResource(R.string.onboarding_install_body_link)
-                        SiteLink(stringResource(R.string.start_install_download, domain), domain, text, onOpenSite, Modifier.padding(top = 4.dp))
+                        SiteLink(stringResource(R.string.start_install_download, domain), domain, text, onOpenSite, Modifier.padding(top = 4.dp), tag = "$tags.site")
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -193,10 +242,10 @@ fun InstallDesktopScreen(
                 Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
                     Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
                     RoundButton(
-                        title = stringResource(R.string.onboarding_scan_button),
-                        onClick = onScan,
-                        loading = scanning,
-                        modifier = Modifier.testTag(InstallDesktopTags.SCAN),
+                        title = action,
+                        onClick = onAction,
+                        loading = acting,
+                        modifier = Modifier.testTag(actionTag),
                     )
                     OrScan(text, {}, enabled = false, tagged = false, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
                 }
@@ -205,17 +254,7 @@ fun InstallDesktopScreen(
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
-                StackHeader(title = "", onBack = onBack, fullWidth = true) {
-                    StartMore(
-                        tint = text,
-                        modifier = Modifier.testTag(InstallDesktopTags.MORE),
-                        enabled = !scanning,
-                        customServerLabel = customServerLabel,
-                        onEnterLink = onEnterLink,
-                        onRestore = onRestore,
-                        onServer = onServer,
-                    )
-                }
+                StackHeader(title = "", onBack = onBack, fullWidth = true) { actions(text) }
             }
         }
     }

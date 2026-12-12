@@ -27,4 +27,8 @@
     <string name="start_computer_action">配对我的电脑</string>
     <string name="start_close">关闭</string>
     <string name="start_or">或</string>
+    <string name="start_cloud_desktop_title">在电脑上开始使用 Happy Cloud</string>
+    <string name="start_cloud_desktop_why">智能体需要你登录 Claude 或 Codex，在电脑上登录最方便。</string>
+    <string name="start_cloud_desktop_steps">下载 Happy Desktop，在其中登录 Happy Cloud，然后在这里用同一账号登录。</string>
+    <string name="start_cloud_desktop_continue">在这台手机上继续</string>
 </resources>
