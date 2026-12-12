@@ -45,6 +45,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case onboardingGateViewed(gate: OnboardingGate, part: OnboardingPart, requirement: GateRequirement)
     case onboardingGateCompleted(gate: OnboardingGate, part: OnboardingPart, outcome: GateOutcome, duration: DurationBucket, providerKind: ProviderKind?)
     case inviteCreated(method: InviteMethod, role: InviteRole, surface: InviteSurface)
+    case ratingLinkShown, ratingLinkClicked
     case screenViewed(Screen, conversationKind: ConversationKind? = nil, artifactType: ArtifactType? = nil)
     case accountSwitched(from: AccountKind, to: AccountKind)
 
@@ -85,6 +86,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .onboardingGateViewed: "onboarding_gate_viewed"
         case .onboardingGateCompleted: "onboarding_gate_completed"
         case .inviteCreated: "invite_created"
+        case .ratingLinkShown: "rating_link_shown"
+        case .ratingLinkClicked: "rating_link_clicked"
         case .screenViewed: "screen_viewed"
         case .accountSwitched: "account_switched"
         }
@@ -153,6 +156,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
                 .merging(gate == .inference && outcome == .done ? providerKind.map { ["provider_kind": .word($0)] } ?? [:] : [:]) { $1 }
         case .inviteCreated(let method, let role, let surface):
             ["method": .word(method), "role": .word(role), "surface": .word(surface)]
+        case .ratingLinkShown, .ratingLinkClicked: [:]
         case .screenViewed(let screen, let conversationKind, let artifactType):
             // Each only on its own screen; an artifact of another type says none.
             ["screen": .word(screen)]
