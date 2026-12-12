@@ -154,6 +154,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     nonisolated(unsafe) private var rootChange: NSObjectProtocol?
     /// Support Happy's boba, one for the page, so it plays once and holds.
     private lazy var boba = SupportBobaArt()
+    private let rating = RatingCardView { url in
+        UIApplication.shared.open(url) { opened in
+            if opened { ReviewRequests.shared.recordRequest() }
+        }
+    }
     /// What the Voice row and page say; tests give their own.
     var voiceStatus: () -> AgentVoiceStatus = { AgentVoiceStatus.current() }
 
@@ -191,6 +196,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         empty.textAlignment = .center
         empty.isHidden = true
         scroll.addSubview(empty)
+        scroll.addSubview(rating)
         setUpBar()
         // Support Happy's words follow the person's text size; the row grows.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.view.setNeedsLayout() }
@@ -1028,7 +1034,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         let width = scroll.readableColumn(width: view.bounds.width)
         let specs = SettingsCardView.specs(rows, width: width, traits: traitCollection)
         let picture = shown == nil ? nil : agentButton.intrinsicContentSize.width
-        let layout = SettingsLayout(width: width, nameHeight: ceil(name.font.lineHeight), subtitleHeight: ceil(subtitle.font.lineHeight), cards: specs, footers: SettingsCardView.footers(rows, width: width), headers: SettingsCardView.headers(rows), searching: searching, showsStrip: false, picture: picture)
+        let about = rows.firstIndex { $0.first?.id == SettingsIndex.whatsNew.id }
+        let ratingHeight = rating.sizeThatFits(CGSize(width: SettingsLayout.cardWidth(width), height: .greatestFiniteMagnitude)).height
+        let layout = SettingsLayout(width: width, nameHeight: ceil(name.font.lineHeight), subtitleHeight: ceil(subtitle.font.lineHeight), cards: specs, footers: SettingsCardView.footers(rows, width: width), headers: SettingsCardView.headers(rows), searching: searching, showsStrip: false, picture: picture, ratingBefore: about, ratingHeight: ratingHeight)
         settingsLayout = layout
         agentButton.frame = layout.picture
         name.frame = layout.name
@@ -1041,7 +1049,15 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         footers.show(rows.map { $0.last?.footer }, layout: layout.cards)
         headers.show(rows.map { $0.first?.header }, layout: layout.cards)
+        rating.isHidden = layout.rating == nil
+        rating.frame = layout.rating ?? .zero
+        rating.layoutIfNeeded()
         scroll.contentSize = CGSize(width: width, height: layout.contentHeight)
+        rating.updateVisibility(in: scroll)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        rating.updateVisibility(in: scrollView)
     }
 
     // MARK: Search

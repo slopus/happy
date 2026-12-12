@@ -781,6 +781,10 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if isMovingFromParent, let facts, let home = account.homeFeed.latest,
+           ReviewRequests.isComplete(facts, session: session, settings: AccountSettings(home.settings)) {
+            ReviewRequests.shared.leaving(self, session: "cli:\(chatId)")
+        }
         MessageLiftOverlay.putBack(from: self)
         if contentInstalled { keepStripOffset() }
         if ultraKeyboard?.isDriving == true { ultraKeyboard?.dismissImmediately() }
