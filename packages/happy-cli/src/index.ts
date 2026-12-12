@@ -367,6 +367,9 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       let verbose = false;
       const acpArgs: string[] = [];
       let customCommandMode = false;
+      let resumeSessionId: string | undefined;
+      // HAPPY_ACP_HIDE_TOOL_CALLS=1 makes hiding the default; --show-tool-calls overrides it.
+      let hideToolCalls = process.env.HAPPY_ACP_HIDE_TOOL_CALLS === '1';
       for (let i = 1; i < args.length; i++) {
         if (!customCommandMode && args[i] === '--started-by') {
           startedBy = args[++i] as 'daemon' | 'terminal';
@@ -374,6 +377,21 @@ Conversation history is preserved on the server, but in-flight tool calls are in
         }
         if (!customCommandMode && args[i] === '--verbose') {
           verbose = true;
+          continue;
+        }
+        if (!customCommandMode && args[i] === '--resume') {
+          resumeSessionId = args[++i];
+          if (!resumeSessionId) {
+            throw new Error('Missing session id after --resume. Usage: happy acp --resume <agent-session-id> <agent>');
+          }
+          continue;
+        }
+        if (!customCommandMode && args[i] === '--hide-tool-calls') {
+          hideToolCalls = true;
+          continue;
+        }
+        if (!customCommandMode && args[i] === '--show-tool-calls') {
+          hideToolCalls = false;
           continue;
         }
         if (args[i] === '--') {
@@ -393,6 +411,8 @@ Conversation history is preserved on the server, but in-flight tool calls are in
         agentName: resolved.agentName,
         command: resolved.command,
         args: resolved.args,
+        resumeSessionId,
+        hideToolCalls,
       });
     } catch (error) {
       console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
@@ -767,6 +787,11 @@ ${chalk.bold('Examples:')}
                            Start a custom ACP command
   happy acp opencode --verbose
                            Print raw ACP backend/envelope events
+  happy acp --resume <id> agy acp
+                           Resume an agent session (id printed at start)
+  happy acp --hide-tool-calls agy acp
+                           Don't show tool calls in the app
+                           (HAPPY_ACP_HIDE_TOOL_CALLS=1: the default)
   happy auth login --force Authenticate
   happy doctor             Run diagnostics
 
