@@ -673,8 +673,8 @@ split contract (v1, frozen 2026-11-15).
     Nothing in this flow removes it or revokes its grant: Happy Desktop's
     session is checked against the phone's when it is redeemed, so the
     phone stays signed in. Only Settings' Sign out revokes a server's
-    grant; the accounts session, let go when the flow closes as always,
-    is a different one.
+    grant. The accounts session is a different grant, and this flow
+    sends no revoke for it either: closing the flow signs nobody out.
   - `POST <server>/v0/desktop-signin/preview` then `/approve`, body
     `{requestId, qrSecret}`, with that server's own OAuth bearer; the
     address comes from the saved session, never from the code, and only

@@ -257,7 +257,7 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertFalse(connections.signedOut(kept.id))
         XCTAssertEqual(connections.credential(for: kept.id)?.signIn?.grant.refreshToken, "r-acme")
         let revoked = await cloud.requests.filter { $0.url.path == "/revoke" }.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
-        XCTAssertFalse(revoked.contains { $0.contains("r-acme") }, "the server's own session was revoked")
+        XCTAssertEqual(revoked, [], "approving and Done revoke nothing, the accounts session included")
     }
 
     /// Cancel after signing in on the way approves nothing, and the
@@ -283,7 +283,7 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertEqual(approvals, 0)
         XCTAssertEqual(connections.desktopSignInAccounts.count, 1)
         let revoked = await cloud.requests.filter { $0.url.path == "/revoke" }.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
-        XCTAssertFalse(revoked.contains { $0.contains("r-acme") })
+        XCTAssertEqual(revoked, [], "Cancel revokes nothing")
     }
 
     /// A code that is over says so and offers the scanner for a new one;
