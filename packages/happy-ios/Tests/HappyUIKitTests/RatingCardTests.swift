@@ -2,6 +2,7 @@
 import HappyCore
 import HappyLayout
 import HappyStore
+import Lottie
 @testable import HappyUI
 import UIKit
 import XCTest
@@ -87,16 +88,26 @@ final class RatingCardTests: XCTestCase {
         for _ in 0..<250 where !card.boba.isLoaded || card.boba.progress < 0.999 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(card.boba.isLoaded)
         XCTAssertEqual(card.boba.progress, 1, accuracy: 0.01)
+        // As in StateSceneShots, the Core Animation tree isn't available to an
+        // offscreen renderer. Rasterize the same file at the tested rest pose.
+        let art = LottieAnimationView(animation: try XCTUnwrap(StateSceneView.read(.boba)), configuration: LottieConfiguration(renderingEngine: .mainThread))
+        art.frame = card.boba.frame
+        art.contentMode = .scaleAspectFit
+        art.currentProgress = 1
+        card.addSubview(art)
+        card.boba.isHidden = true
         for style in [UIUserInterfaceStyle.light, .dark] {
             scroll.overrideUserInterfaceStyle = style
             scroll.backgroundColor = UIColor(Palette.settingsGround)
             scroll.layoutIfNeeded()
-            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { window.layer.render(in: $0.cgContext) }
             let shot = XCTAttachment(image: image)
             shot.name = style == .dark ? "Rating-dark" : "Rating-light"
             shot.lifetime = .keepAlways
             add(shot)
         }
+        art.removeFromSuperview()
+        card.boba.isHidden = false
         XCTAssertEqual(card.boba.accessibilityActivate(), !UIAccessibility.isReduceMotionEnabled)
     }
 }
