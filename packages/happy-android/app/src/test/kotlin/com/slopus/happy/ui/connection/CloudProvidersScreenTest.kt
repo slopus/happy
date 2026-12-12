@@ -244,6 +244,62 @@ class CloudProvidersScreenTest {
     }
 
     @Test
+    fun anEndpointsModelsAreReadOnceItsAddressAndKeyAreInAndPickedAsListed() {
+        val sent = mutableListOf<com.slopus.happy.agent.CustomProvider>()
+        val asked = mutableListOf<Pair<String, String>>()
+        rule.setHappyContent {
+            CloudCustomScreen(SecretPhase.Editing, onSubmit = { sent += it }, onRetry = {}, onBack = {}, readModels = { url, key ->
+                asked += url to key
+                com.slopus.happy.agent.EndpointModelList.Models(listOf(
+                    com.slopus.happy.agent.EndpointModel("GLM-5.3"),
+                    com.slopus.happy.agent.EndpointModel("moonshotai/Kimi-K3.1-Pro", 262_144),
+                ))
+            })
+        }
+        fun field(problem: com.slopus.happy.agent.CustomProvider.Problem) = rule.onNodeWithTag(CloudProvidersTags.customField(problem))
+        rule.onNodeWithText("Model name, sent exactly as typed").assertIsDisplayed()
+        rule.onNodeWithText("Only names this provider in Happy. Never sent to the endpoint.").assertIsDisplayed()
+        field(com.slopus.happy.agent.CustomProvider.Problem.Name).performTextInput("River AI")
+        field(com.slopus.happy.agent.CustomProvider.Problem.BaseUrl).performTextInput("https://api.river.ai/v1")
+        rule.onNodeWithTag(CloudProvidersTags.LOAD_MODELS).performClick()
+        assertEquals("nothing is read before the key is in", emptyList<Any>(), asked)
+        field(com.slopus.happy.agent.CustomProvider.Problem.ApiKey).performTextInput("rk-1")
+        assertEquals("nothing is read while typing", emptyList<Any>(), asked)
+        // Leaving the key reads the list once; leaving again unchanged doesn't.
+        field(com.slopus.happy.agent.CustomProvider.Problem.Models).performClick()
+        rule.waitForIdle()
+        field(com.slopus.happy.agent.CustomProvider.Problem.Name).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("https://api.river.ai/v1" to "rk-1"), asked)
+        rule.onNodeWithText("262,144 tokens of context").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.model("moonshotai/Kimi-K3.1-Pro")).performClick()
+        rule.onNodeWithTag(CloudProvidersTags.SUBMIT).performClick()
+        assertEquals(listOf("moonshotai/Kimi-K3.1-Pro"), sent.single().modelIds)
+        assertEquals(262_144L, sent.single().sent.single().contextWindow)
+        rule.onNodeWithTag(CloudProvidersTags.LOAD_MODELS).performClick()
+        assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun aListThatCantBeReadSaysWhyAndTypingStays() {
+        val sent = mutableListOf<com.slopus.happy.agent.CustomProvider>()
+        rule.setHappyContent {
+            CloudCustomScreen(SecretPhase.Editing, onSubmit = { sent += it }, onRetry = {}, onBack = {}, readModels = { _, _ ->
+                com.slopus.happy.agent.EndpointModelList.Refused("unauthorized", "The endpoint refused the API key (HTTP 401).")
+            })
+        }
+        fun field(problem: com.slopus.happy.agent.CustomProvider.Problem) = rule.onNodeWithTag(CloudProvidersTags.customField(problem))
+        field(com.slopus.happy.agent.CustomProvider.Problem.Name).performTextInput("River AI")
+        field(com.slopus.happy.agent.CustomProvider.Problem.BaseUrl).performTextInput("https://api.river.ai/v1")
+        field(com.slopus.happy.agent.CustomProvider.Problem.ApiKey).performTextInput("rk-bad")
+        rule.onNodeWithTag(CloudProvidersTags.LOAD_MODELS).performClick()
+        rule.onNodeWithText("The endpoint refused the API key (HTTP 401).").assertIsDisplayed()
+        field(com.slopus.happy.agent.CustomProvider.Problem.Models).performTextInput("moonshotai/Kimi-K3.1-Pro")
+        rule.onNodeWithTag(CloudProvidersTags.SUBMIT).performClick()
+        assertEquals(listOf("moonshotai/Kimi-K3.1-Pro"), sent.single().modelIds)
+    }
+
+    @Test
     fun aRefusedEndpointSaysWhyAndComesBackForAnotherTry() {
         var retries = 0
         rule.setHappyContent { CloudCustomScreen(SecretPhase.Failed("A provider with this ID already exists. Choose another ID."), onSubmit = {}, onRetry = { retries++ }, onBack = {}) }

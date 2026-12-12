@@ -118,4 +118,11 @@
     <string name="conversation_change_speed">Velocidade %1$s → %2$s</string>
     <string name="conversation_speed_default">Padrão</string>
     <string name="conversation_speed_fast">Rápida</string>
+    <string name="conversation_failure_details">Detalhes</string>
+    <string name="conversation_failure_endpoint_url">URL do endpoint</string>
+    <string name="conversation_failure_model_sent">Modelo enviado</string>
+    <string name="conversation_failure_http_status">Status HTTP</string>
+    <string name="conversation_failure_error_code">Código de erro</string>
+    <string name="conversation_failure_copy_details">Copiar detalhes</string>
+    <string name="conversation_failure_copied">Copiado</string>
 </resources>

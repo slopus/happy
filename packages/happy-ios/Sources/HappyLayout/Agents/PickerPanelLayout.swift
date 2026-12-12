@@ -26,6 +26,8 @@ public struct PickerPanelLayout: Equatable, Sendable {
         }
 
         public static let row = Item(height: Metrics.row)
+        /// A line with a quieter one under its name.
+        public static let detailedRow = Item(height: Metrics.detailedRow)
         public static let heading = Item(height: Metrics.heading, startsBlock: true)
         public static let separator = Item(height: 1, startsBlock: true)
         /// The line after a hairline, or the first of a new block.
@@ -165,6 +167,19 @@ public struct PickerLineLayout: Equatable, Sendable {
             x += widths[index]
         }
         self.leading = frames
+    }
+
+    /// A name with a quieter line under it, both from the line's leading
+    /// edge, `padding` in, the two `gap` apart and together centred in it;
+    /// each cut where it would pass `end` (the line's end less its padding
+    /// when nil).
+    public static func stacked(line: CGRect, padding: CGFloat = PickerMetrics.padding, title: CGSize, detail: CGSize,
+                               gap: CGFloat = PickerMetrics.detailGap, end: CGFloat? = nil) -> (title: CGRect, detail: CGRect) {
+        let x = line.minX + padding
+        let room = max(0, (end ?? line.maxX - padding) - x)
+        let top = line.midY - (title.height + gap + detail.height) / 2
+        return (CGRect(x: x, y: top, width: min(title.width, room), height: title.height),
+                CGRect(x: x, y: top + title.height + gap, width: min(detail.width, room), height: detail.height))
     }
 }
 

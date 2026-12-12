@@ -147,6 +147,11 @@ public enum PickerMetrics {
     /// A model, effort or account line, and a service's heading.
     public static let row: CGFloat = 44
     public static let heading: CGFloat = 32
+    /// A line with a quieter one under its name (a team endpoint's model
+    /// and the name it is sent as): 54 high, the two 1 apart, the second at 13.
+    public static let detailedRow: CGFloat = 54
+    public static let detailGap: CGFloat = 1
+    public static let detailSize: CGFloat = 13
     /// A line's text inset, and its highlight 2 inside it.
     public static let padding: CGFloat = 12
     public static let highlightInset: CGFloat = 2

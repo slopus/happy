@@ -66,6 +66,25 @@ final class CloudProvidersTests: XCTestCase {
         XCTAssertEqual(base.connections([]), base)
     }
 
+    func testATeamEndpointsModelsSayTheNameTheyAreSentAs() throws {
+        let config = #"""
+        {"config":{"defaults":{"providerId":"river-ai","modelId":"river-ai/moonshotai/Kimi-K3.1-Pro"},
+          "models":{"river-ai/moonshotai/Kimi-K3.1-Pro":{"name":"Kimi K3.1 Pro","efforts":["medium"],"wire":"moonshotai/Kimi-K3.1-Pro"},
+                    "openai/gpt-6.1-terra":{"name":"GPT-6.1 Terra","efforts":["medium"]}},
+          "providers":{"river-ai":{"type":"openai_compatible","name":"River AI","enabled":true,"protocol":"openai_responses",
+                       "models":[{"id":"river-ai/moonshotai/Kimi-K3.1-Pro","enabled":true,"wire":"moonshotai/Kimi-K3.1-Pro"}]},
+                       "openai":{"type":"openai","enabled":true,"models":[{"id":"openai/gpt-6.1-terra","enabled":true}]}}}}
+        """#
+        let catalog = try XCTUnwrap(ModelCatalog(response: Data(config.utf8)))
+        XCTAssertEqual(catalog.provider("river-ai")?.models.first?.wire, "moonshotai/Kimi-K3.1-Pro")
+        XCTAssertNil(catalog.provider("openai")?.models.first?.wire)
+        // The team's own endpoint stays beside the connections, its wire with it.
+        let cloud = catalog.connections([CloudProvider(id: "operator:openai", name: "Happy (free)", scope: .team, source: .operator, vendors: ["openai"], models: ["openai/gpt-6.1-terra"])])
+        let menus = ModelMenus(catalog: cloud, selection: cloud.defaultMode())
+        let river = menus.services.flatMap(\.accounts).first { $0.id == "river-ai" }
+        XCTAssertEqual(river?.models.map(\.wire), ["moonshotai/Kimi-K3.1-Pro"])
+    }
+
     func testDestinationsFollowTheRole() {
         let both = RoleGate.cloud(Permissions(granted: ["providers.own", "providers.manage"]))
         XCTAssertEqual(CloudProvider.destinations(both), [.mine, .team])

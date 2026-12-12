@@ -155,6 +155,14 @@ extension Strings {
     public static let handled = "Handled"
     public static func switchAndContinue(_ target: String) -> String { "Switch to \(target) and continue" }
     public static func switched(_ target: String) -> String { "Switched to \(target)" }
+    /// Its Details: what a team's own endpoint was sent, with Copy.
+    public static let failureDetails = "Details"
+    public static let endpointURL = "Endpoint URL"
+    public static let modelSent = "Model sent"
+    public static let httpStatus = "HTTP status"
+    public static let errorCode = "Error code"
+    public static let copyDetails = "Copy details"
+    public static let copiedDetails = "Copied"
     /// A message that doesn't match the protocol schema, in its place.
     public static let messageFailedToDisplay = "Hey, this message failed to display."
     public static let reportBug = "Report bug"
@@ -336,6 +344,8 @@ extension Strings {
     public static func chipLabel(_ kind: String, _ value: String) -> String { "\(kind): \(value)" }
     /// The lists' names, as desktop labels its panels.
     public static let selectModel = "Select model"
+    /// Under a team endpoint's model: the exact name it is sent as.
+    public static func sentAs(_ wire: String) -> String { "Sent as \(wire)" }
     public static let selectEffort = "Select effort"
     public static let selectSpeed = "Select speed"
     public static let selectEffortAndSpeed = "Select effort and speed"

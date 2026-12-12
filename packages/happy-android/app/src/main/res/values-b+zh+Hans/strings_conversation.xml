@@ -118,4 +118,11 @@
     <string name="conversation_change_speed">速度 %1$s → %2$s</string>
     <string name="conversation_speed_default">默认</string>
     <string name="conversation_speed_fast">快速</string>
+    <string name="conversation_failure_details">详细信息</string>
+    <string name="conversation_failure_endpoint_url">端点 URL</string>
+    <string name="conversation_failure_model_sent">发送的模型</string>
+    <string name="conversation_failure_http_status">HTTP 状态</string>
+    <string name="conversation_failure_error_code">错误代码</string>
+    <string name="conversation_failure_copy_details">复制详细信息</string>
+    <string name="conversation_failure_copied">已复制</string>
 </resources>

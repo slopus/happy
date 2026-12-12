@@ -253,6 +253,39 @@ class CloudProvidersTest {
     }
 
     @Test
+    fun pickedModelsGoAsTheEndpointListsThemWithTheirWindows() = runBlocking {
+        val draft = CustomProvider(
+            "River AI", "river-ai", "https://api.river.ai/v1", "GLM-5.3", "rk-1",
+            picked = listOf(EndpointModel("moonshotai/Kimi-K3.1-Pro", 262_144), EndpointModel("GLM-5.3")),
+        )
+        assertEquals(listOf("GLM-5.3", "moonshotai/Kimi-K3.1-Pro"), draft.modelIds)
+        assertEquals(null, CustomProvider("River AI", "river-ai", "https://api.river.ai/v1", "", "rk-1", picked = listOf(EndpointModel("GLM-5.3"))).problem())
+        val server = Server(mapOf("PUT /v0/providers/river-ai" to listOf(200 to """{"providerId":"river-ai"}""")))
+        CloudProviders.defineCustom(AgentClient(server, "t"), draft)
+        val body = server.asked.last().second!!
+        assertEquals("""[{"id":"GLM-5.3"},{"id":"moonshotai/Kimi-K3.1-Pro","contextWindow":262144}]""", body["models"].toString())
+    }
+
+    @Test
+    fun anEndpointsModelsAreReadByTheServerOrItSaysWhyNot() = runBlocking {
+        val server = Server(mapOf("POST /v0/providers/models" to listOf(
+            200 to """{"ok":true,"models":[{"id":"GLM-5.3"},{"id":"moonshotai/Kimi-K3.1-Pro","contextWindow":262144}]}""",
+            200 to """{"ok":false,"error":{"kind":"unauthorized","message":"The endpoint refused the API key (HTTP 401)."}}""",
+        )))
+        val client = AgentClient(server, "t")
+        assertEquals(
+            EndpointModelList.Models(listOf(EndpointModel("GLM-5.3"), EndpointModel("moonshotai/Kimi-K3.1-Pro", 262_144))),
+            CloudProviders.endpointModels(client, " https://api.river.ai/v1 ", "rk-1"),
+        )
+        assertEquals("""{"baseUrl":"https://api.river.ai/v1","apiKey":"rk-1"}""", server.asked.last().second.toString())
+        assertEquals(
+            EndpointModelList.Refused("unauthorized", "The endpoint refused the API key (HTTP 401)."),
+            CloudProviders.endpointModels(client, null, null, providerId = "river-ai"),
+        )
+        assertEquals("""{"providerId":"river-ai"}""", server.asked.last().second.toString())
+    }
+
+    @Test
     fun aDestinationNamedServerIsTheServersOwn() {
         // docs/teams.md §10: `server` is the cluster's newer word for `team`.
         assertEquals(CloudDestination.Team, CloudDestination.of("team"))

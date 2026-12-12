@@ -122,4 +122,11 @@
     <string name="conversation_change_speed">Speed %1$s → %2$s</string>
     <string name="conversation_speed_default">Default</string>
     <string name="conversation_speed_fast">Fast</string>
+    <string name="conversation_failure_details">Details</string>
+    <string name="conversation_failure_endpoint_url">Endpoint URL</string>
+    <string name="conversation_failure_model_sent">Model sent</string>
+    <string name="conversation_failure_http_status">HTTP status</string>
+    <string name="conversation_failure_error_code">Error code</string>
+    <string name="conversation_failure_copy_details">Copy details</string>
+    <string name="conversation_failure_copied">Copied</string>
 </resources>

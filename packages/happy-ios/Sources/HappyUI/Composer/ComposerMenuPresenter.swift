@@ -120,7 +120,7 @@ final class ComposerMenuPresenter {
     }
 
     private func tapped(_ line: PickerContent.Line) {
-        guard case .option(let key, _, _, let disabled, _) = line, !disabled, let page = pages.last else { return }
+        guard case .option(let key, _, _, _, let disabled, _) = line, !disabled, let page = pages.last else { return }
         if page.chip == nil {
             if !key.hasPrefix("chip:") { close(); onRootAction?(key); return }
             guard let index = Int(key.dropFirst("chip:".count)), chips.indices.contains(index) else { return }

@@ -93,6 +93,12 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                             },
                             onRetry = { phase = SecretPhase.Editing },
                             onBack = { nav.popBackStack() },
+                            // River AI's real list; a key starting "bad" is turned away.
+                            readModels = { _, key ->
+                                delay(600)
+                                if (key.startsWith("bad")) com.slopus.happy.agent.EndpointModelList.Refused("unauthorized", "The endpoint refused the API key (HTTP 401). Check the key and try again.")
+                                else com.slopus.happy.agent.EndpointModelList.Models(RIVER_MODELS.map { com.slopus.happy.agent.EndpointModel(it) })
+                            },
                         )
                     }
                 }
@@ -100,3 +106,9 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
         }
     }
 }
+
+/** River AI's endpoint's models, as `POST /v0/providers/models` read them (no windows). */
+internal val RIVER_MODELS = listOf(
+    "GLM-5.3", "Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B-FP8", "deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "moonshotai/Kimi-K3", "moonshotai/Kimi-K3.1-Pro", "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4", "zai-org/GLM-5.3-Flash",
+)

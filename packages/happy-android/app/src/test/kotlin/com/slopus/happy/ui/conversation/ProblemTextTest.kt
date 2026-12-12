@@ -98,6 +98,17 @@ class ProblemTextTest {
     }
 
     @Test
+    fun anEndpointsRefusalCarriesWhatWasSent() {
+        val json = """{"kind":"provider_error","status":404,"code":"model_not_found","message":"The endpoint has no model named \"Kimi-K3.1-Pro\" (HTTP 404, model_not_found). Check the model name in the provider's settings.",
+            "request":{"url":"https://api.river.ai/v1/responses","model":"Kimi-K3.1-Pro"},"provider":{"id":"river-ai","type":"openai_compatible","label":"River AI"}}"""
+        val row = ConversationRowBuilder.failureOf(Message("f1", "service", 1, emptyList(), failure = Json.parseToJsonElement(json).jsonObject))!!
+        assertEquals(FailureReason.Said("The endpoint has no model named \"Kimi-K3.1-Pro\" (HTTP 404, model_not_found). Check the model name in the provider's settings."), row.reason)
+        assertEquals(com.slopus.happy.conversation.FailureRequest("https://api.river.ai/v1/responses", "Kimi-K3.1-Pro", 404, "model_not_found"), row.request)
+        // Any other failure has no Details.
+        assertNull(ConversationRowBuilder.failureOf(Message("f2", "service", 1, emptyList(), failure = Json.parseToJsonElement("""{"kind":"rate_limited","request":{"url":"x"}}""").jsonObject))!!.request)
+    }
+
+    @Test
     fun failuresReadInThePersonsLanguage() {
         assertEquals("Claude usage limit reached.", english.failureText(FailureReason.UsageLimit("Claude")))
         assertEquals("Claude Code isn't signed in. Run `claude login`, then retry.", english.failureText(FailureReason.SignInMissing("Claude Code", "claude login")))

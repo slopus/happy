@@ -33,8 +33,11 @@ public struct ModelCatalog: Equatable, Sendable {
         /// The measured size at which the daemon compacts on its own, below
         /// the window; nil from an older daemon or a model without one.
         public var autoCompactWindow: Int?
+        /// The exact name sent to the endpoint, for a model of a team's own
+        /// provider (`wire`); nil for every other.
+        public var wire: String?
 
-        public init(id: String, name: String, efforts: [String], defaultEffort: String, serviceTiers: [String] = [], speeds: [Speed] = [], contextWindow: Int? = nil, autoCompactWindow: Int? = nil) {
+        public init(id: String, name: String, efforts: [String], defaultEffort: String, serviceTiers: [String] = [], speeds: [Speed] = [], contextWindow: Int? = nil, autoCompactWindow: Int? = nil, wire: String? = nil) {
             self.id = id
             self.name = name
             self.efforts = efforts
@@ -43,6 +46,7 @@ public struct ModelCatalog: Equatable, Sendable {
             self.speeds = speeds
             self.contextWindow = contextWindow
             self.autoCompactWindow = autoCompactWindow
+            self.wire = wire
         }
     }
 
@@ -116,7 +120,8 @@ public struct ModelCatalog: Equatable, Sendable {
                 speeds: speeds,
                 // The window is the model's own, whichever account serves it.
                 contextWindow: definition["contextWindow"]?.numberValue.map { Int($0) },
-                autoCompactWindow: definition["autoCompactWindow"]?.numberValue.map { Int($0) }
+                autoCompactWindow: definition["autoCompactWindow"]?.numberValue.map { Int($0) },
+                wire: (reference?["wire"] ?? definition["wire"])?.stringValue
             )
         }
         let modelOrder = JSONKeyOrder.keys(in: data, at: ["config", "models"])
@@ -215,6 +220,8 @@ public struct ModelMenus: Equatable, Sendable {
         /// None on an account that is switched off or gone.
         public var speeds: [ModelCatalog.Speed]
         public var disabled: Bool
+        /// The exact name a team's own endpoint is sent (`Model.wire`).
+        public var wire: String? = nil
     }
 
     public struct Account: Equatable, Sendable {
@@ -298,7 +305,7 @@ public struct ModelMenus: Equatable, Sendable {
     }
 
     static func choice(_ model: ModelCatalog.Model, disabled: Bool) -> Choice {
-        Choice(id: model.id, label: model.name, efforts: model.efforts, defaultEffort: model.defaultEffort, speeds: disabled ? [] : model.speeds, disabled: disabled)
+        Choice(id: model.id, label: model.name, efforts: model.efforts, defaultEffort: model.defaultEffort, speeds: disabled ? [] : model.speeds, disabled: disabled, wire: model.wire)
     }
 
     /// The selected service, and its account.

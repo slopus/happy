@@ -118,4 +118,11 @@
     <string name="conversation_change_speed">Velocitat %1$s → %2$s</string>
     <string name="conversation_speed_default">Predeterminada</string>
     <string name="conversation_speed_fast">Ràpida</string>
+    <string name="conversation_failure_details">Detalls</string>
+    <string name="conversation_failure_endpoint_url">URL de l’endpoint</string>
+    <string name="conversation_failure_model_sent">Model enviat</string>
+    <string name="conversation_failure_http_status">Estat HTTP</string>
+    <string name="conversation_failure_error_code">Codi d’error</string>
+    <string name="conversation_failure_copy_details">Copia els detalls</string>
+    <string name="conversation_failure_copied">Copiat</string>
 </resources>

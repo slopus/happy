@@ -100,6 +100,38 @@ class ModelPickerTest {
         File(dir, "$name-screen.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun `a team endpoint's model says the exact name it is sent as`() {
+        val river = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{
+                "defaults":{"providerId":"river-ai","modelId":"river-ai/moonshotai/Kimi-K3.1-Pro","permissionMode":"auto"},
+                "models":{
+                    "river-ai/moonshotai/Kimi-K3.1-Pro":{"name":"Kimi K3.1 Pro","efforts":["medium"],"wire":"moonshotai/Kimi-K3.1-Pro"},
+                    "opus":{"name":"Opus 5 1M","efforts":["high"],"defaultEffort":"high"}
+                },
+                "providers":{
+                    "river-ai":{"name":"River AI","type":"openai_compatible","enabled":true,"protocol":"openai_responses","models":[{"id":"river-ai/moonshotai/Kimi-K3.1-Pro","enabled":true,"wire":"moonshotai/Kimi-K3.1-Pro"}]},
+                    "claude":{"type":"claude","enabled":true,"models":[{"id":"opus","enabled":true}]}
+                }}}""",
+            ).jsonObject,
+        )
+        assertEquals("moonshotai/Kimi-K3.1-Pro", river.provider("river-ai")?.models?.single()?.wire)
+        assertEquals(null, river.provider("claude")?.models?.single()?.wire)
+        rule.setHappyContent {
+            ConversationScreen(
+                ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = Mode("river-ai", "river-ai/moonshotai/Kimi-K3.1-Pro", "medium", null, "auto"), catalog = river),
+                ConversationScreenActions(onModeChange = {}),
+            )
+        }
+        rule.node(ConversationComposerTags.INPUT).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sent as moonshotai/Kimi-K3.1-Pro").assertExists()
+        rule.node(ModelPickerTags.detail(PickerKeys.model("claude", "opus"))).assertDoesNotExist()
+        shot("model-picker-sent-as")
+    }
+
     @Test fun `the model list stands over its chip, services under headings, the hidden model out, and asks for fresh readings`() {
         val asked = ArrayList<List<String>>()
         show(asked = asked)

@@ -254,7 +254,7 @@ enum ModelPickers {
             block()
             let provider = chips(menus).provider
             lines.append(.heading(service: provider, account: nil, gauges: [], opens: nil, label: provider))
-            lines.append(.option(key: key(.model, "\(menus.selection.providerId)\n\(current.id)"), label: current.label, checked: true, disabled: true, gauge: nil))
+            lines.append(.option(key: key(.model, "\(menus.selection.providerId)\n\(current.id)"), label: current.label, detail: current.wire.map(Strings.sentAs), checked: true, disabled: true, gauge: nil))
         }
         for service in menus.services {
             block()
@@ -267,7 +267,7 @@ enum ModelPickers {
             lines.append(.heading(service: service.label, account: account?.label, gauges: gauges, opens: service.accounts.isEmpty ? nil : service.id, label: label))
             for model in account?.models ?? [] {
                 lines.append(.option(
-                    key: key(.model, "\(account?.id ?? service.account)\n\(model.id)"), label: model.label,
+                    key: key(.model, "\(account?.id ?? service.account)\n\(model.id)"), label: model.label, detail: model.wire.map(Strings.sentAs),
                     checked: account?.id == menus.selection.providerId && model.id == menus.selection.modelId,
                     disabled: model.disabled, gauge: nil
                 ))
@@ -569,7 +569,7 @@ final class PickerPresenter {
         switch line {
         case .heading(_, _, _, let opens?, _):
             openAccounts(opens)
-        case .option(let key, _, _, _, _):
+        case .option(let key, _, _, _, _, _):
             Haptics.play(.pick)
             if level > 0 {
                 // An account is not the last choice: the models stay, on

@@ -26,4 +26,5 @@
     <string name="conversation_usage_signed_out">Disconnesso</string>
     <string name="conversation_speed_chip">Velocità: %1$s</string>
     <string name="conversation_speed">Velocità</string>
+    <string name="conversation_model_sent_as">Inviato come %1$s</string>
 </resources>

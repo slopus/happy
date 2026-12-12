@@ -176,4 +176,15 @@ final class PickerPanelLayoutTests: XCTestCase {
         XCTAssertEqual(gauge.ring, CGRect(x: 34, y: 2.5, width: 13, height: 13))
         XCTAssertEqual(gauge.size, CGSize(width: 47, height: 18))
     }
+
+    func testANameWithALineUnderItIsCentredTogetherAndCutAtItsEnd() {
+        let line = CGRect(x: 0, y: 0, width: 200, height: PickerMetrics.detailedRow)
+        let placed = PickerLineLayout.stacked(line: line, title: CGSize(width: 90, height: 21), detail: CGSize(width: 260, height: 16))
+        // 21 + 1 + 16 = 38 tall, so 8 above and below in 54.
+        XCTAssertEqual(placed.title, CGRect(x: 12, y: 8, width: 90, height: 21))
+        XCTAssertEqual(placed.detail, CGRect(x: 12, y: 30, width: 176, height: 16), "a long name sent ends at the line's padding")
+        let short = PickerLineLayout.stacked(line: line, title: CGSize(width: 90, height: 21), detail: CGSize(width: 260, height: 16), end: 150)
+        XCTAssertEqual(short.detail.maxX, 150)
+        XCTAssertEqual(PickerPanelLayout.Item.detailedRow.height, 54)
+    }
 }

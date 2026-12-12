@@ -26,4 +26,5 @@
     <string name="conversation_usage_signed_out">Вход не выполнен</string>
     <string name="conversation_speed_chip">Скорость: %1$s</string>
     <string name="conversation_speed">Скорость</string>
+    <string name="conversation_model_sent_as">Отправляется как %1$s</string>
 </resources>

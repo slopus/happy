@@ -187,9 +187,12 @@ enum class CloudDestination(val id: String) {
 
 /**
  * A team's own endpoint as the add form holds it (desktop's custom provider
- * dialog, cut to one form): its [name], the [id] its models are named by,
- * an OpenAI Responses [baseUrl], the [models] it serves (IDs, comma
- * separated) and its key. [problem] is what the server would refuse.
+ * dialog, cut to one form): its [name], the [id] that names it in Happy
+ * only (never sent to the endpoint), an OpenAI Responses [baseUrl], the
+ * models it serves and its key. The models are the names [models] types
+ * (comma separated) and those [picked] from the endpoint's own list, each
+ * sent to the endpoint exactly as it reads. [problem] is what the server
+ * would refuse.
  */
 data class CustomProvider(
     val name: String = "",
@@ -197,10 +200,17 @@ data class CustomProvider(
     val baseUrl: String = "",
     val models: String = "",
     val apiKey: String = "",
+    val picked: List<EndpointModel> = emptyList(),
 ) {
     enum class Problem { Name, Id, BaseUrl, Models, ApiKey }
 
-    val modelIds: List<String> get() = models.split(',', ' ', '\n').map(String::trim).filter(String::isNotEmpty).distinct()
+    val modelIds: List<String> get() = sent.map { it.id }
+
+    /** What goes to the server: the typed names, then the picked ones, each once, a picked one's window with it. */
+    val sent: List<EndpointModel> get() = (models.split(',', ' ', '\n').map { EndpointModel(it.trim()) } + picked.map { it.copy(id = it.id.trim()) })
+        .filter { it.id.isNotEmpty() }
+        .groupBy { it.id }
+        .map { (_, same) -> same.firstOrNull { it.contextWindow != null } ?: same.first() }
 
     /** The first field the server would refuse, by its own rules; null when it may go. */
     fun problem(): Problem? = when {
@@ -220,12 +230,37 @@ data class CustomProvider(
         private val ID = Regex("^[a-z][a-z0-9-]{1,31}$")
         private val URL = Regex("^https://\\S+$")
 
+        /** An https address: enough to read the endpoint's models. */
+        fun isAddress(baseUrl: String): Boolean = URL.matches(baseUrl.trim())
+
         /** The ID [name] suggests: lower case, a-z, 0-9 and -, starting with a letter, at most 32. */
         fun idFor(name: String): String = name.lowercase()
             .replace(Regex("[^a-z0-9]+"), "-")
             .trimStart { it == '-' || it.isDigit() }
             .take(32)
             .trimEnd('-')
+    }
+}
+
+/** A model an endpoint serves, by the exact name it is sent as, with its window in tokens when the endpoint says. */
+data class EndpointModel(val id: String, val contextWindow: Long? = null)
+
+/** What an endpoint's model list said (`POST /v0/providers/models`): its models, sorted, or why it couldn't be read. */
+sealed interface EndpointModelList {
+    data class Models(val models: List<EndpointModel>) : EndpointModelList
+    /** [kind] is `unauthorized`, `not_found`, `unreachable` or `invalid`; [message] is the server's sentence, shown as it is. */
+    data class Refused(val kind: String, val message: String) : EndpointModelList
+
+    companion object {
+        fun parse(json: JsonObject): EndpointModelList? {
+            if (json["ok"].bool == true) {
+                return Models(json["models"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { model ->
+                    model["id"].str?.takeIf { it.isNotEmpty() }?.let { EndpointModel(it, model["contextWindow"].num?.toLong()) }
+                })
+            }
+            val error = json["error"].obj ?: return null
+            return Refused(error["kind"].str ?: "invalid", error["message"].str ?: return null)
+        }
     }
 }
 
@@ -396,13 +431,35 @@ object CloudProviders {
                     put("baseUrl", draft.baseUrl.trim())
                     put("protocol", CustomProvider.PROTOCOL)
                     put("models", kotlinx.serialization.json.buildJsonArray {
-                        for (model in draft.modelIds) add(buildJsonObject { put("id", model) })
+                        for (model in draft.sent) add(buildJsonObject {
+                            put("id", model.id)
+                            model.contextWindow?.let { put("contextWindow", it) }
+                        })
                     })
                     put("apiKey", draft.apiKey.trim())
                     put("mutationId", AgentClient.newId())
                 },
             )
         }
+    }
+
+    /**
+     * The models an endpoint serves, read by the server (providers.manage):
+     * an unsaved form's [baseUrl] and [apiKey], or saved provider
+     * [providerId]'s, where a typed address or key stands in for its own.
+     * The key goes only for this.
+     */
+    suspend fun endpointModels(client: AgentClient, baseUrl: String?, apiKey: String?, providerId: String? = null): EndpointModelList {
+        val answer = client.decode<JsonObject>(
+            "POST",
+            "/v0/providers/models",
+            buildJsonObject {
+                providerId?.let { put("providerId", it) }
+                baseUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { put("baseUrl", it) }
+                apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { put("apiKey", it) }
+            },
+        )
+        return EndpointModelList.parse(answer) ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
     }
 
     /** A refusal that names its kind, as a [CloudProviderException]; the rest as they are. */

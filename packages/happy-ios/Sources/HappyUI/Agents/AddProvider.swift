@@ -30,21 +30,48 @@ struct ProviderFlows {
     }
 
     /// The team's own provider: an endpoint speaking OpenAI's Responses
-    /// API, its model and the key, on a form pushed over `host`.
+    /// API, the key, and its models, on a form pushed over `host`. Once the
+    /// address and key are in, the endpoint's own list is read (as an edit
+    /// ends, or on Load models) to pick from; typing a name stays the way
+    /// in, and a name is sent exactly as it reads.
     func addCustom() {
+        host?.navigationController?.pushViewController(Self.customForm(client: client, added: added), animated: true)
+    }
+
+    static func customForm(client: AgentClient, added: @escaping () -> Void) -> FieldsFormViewController {
         typealias Text = Strings.Providers
-        let client = client
-        let added = added
-        let form = FieldsFormViewController(title: Text.custom, fields: [
+        /// The windows the last list said, by model, sent with a pick.
+        final class Listed { var windows: [String: Int] = [:] }
+        let listed = Listed()
+        let choices = FieldsFormViewController.Choices(
+            key: "model", header: Text.customModels, load: Text.loadModels, loading: Text.loadingModels, footer: Text.customModelsFooter,
+            needs: ["baseUrl", "apiKey"], readsOnEnd: ["baseUrl", "apiKey"]
+        ) { values in
+            do {
+                switch try await client.endpointModels(baseUrl: values["baseUrl"], apiKey: values["apiKey"]) {
+                case .models(let models) where models.isEmpty:
+                    return .refused(Text.noModels)
+                case .models(let models):
+                    listed.windows = Dictionary(models.compactMap { model in model.contextWindow.map { (model.id, $0) } }, uniquingKeysWith: { first, _ in first })
+                    return .choices(models.map { ($0.id, $0.contextWindow.map(Text.contextWindow)) })
+                case .refused(_, let message):
+                    return .refused(message)
+                }
+            } catch {
+                return .refused(words(error))
+            }
+        }
+        return FieldsFormViewController(title: Text.custom, fields: [
             .init(key: "name", label: Text.customName, placeholder: Text.customNamePlaceholder),
             .init(key: "baseUrl", label: Text.customBaseUrl, help: Text.customBaseUrlHelp, keyboard: .URL, placeholder: "https://api.example.com/v1"),
-            .init(key: "model", label: Text.customModel, placeholder: Text.customModelPlaceholder),
             .init(key: "apiKey", label: Text.apiKey, secret: true),
-        ], footer: Text.customFooter, action: Text.addAction, failure: Text.customFailed, words: Self.words) { values in
-            try await client.putCustomProvider(CustomProvider(name: values["name"] ?? "", baseUrl: values["baseUrl"] ?? "", model: values["model"] ?? "", apiKey: values["apiKey"] ?? ""))
+            .init(key: "model", label: Text.customModel, placeholder: Text.customModelPlaceholder),
+        ], footer: Text.customFooter, choices: choices, action: Text.addAction, failure: Text.customFailed, words: Self.words) { values in
+            // What was typed, then each pick, one a line.
+            let models = (values["model"] ?? "").split(separator: "\n").map { EndpointModel(id: String($0), contextWindow: listed.windows[String($0)]) }
+            try await client.putCustomProvider(CustomProvider(name: values["name"] ?? "", baseUrl: values["baseUrl"] ?? "", models: models, apiKey: values["apiKey"] ?? ""))
             added()
         }
-        host?.navigationController?.pushViewController(form, animated: true)
     }
 
     /// Claude's setup token, from `claude setup-token`.

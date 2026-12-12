@@ -31,7 +31,9 @@ struct PickerContent: Equatable {
         /// A service: its name, its account, its windows' gauges, and the
         /// service whose accounts it opens.
         case heading(service: String, account: String?, gauges: [Gauge], opens: String?, label: String)
-        case option(key: String, label: String, checked: Bool, disabled: Bool, gauge: Gauge?)
+        /// `detail`: a quieter line under its name (the exact name a team's
+        /// own endpoint is sent).
+        case option(key: String, label: String, detail: String? = nil, checked: Bool, disabled: Bool, gauge: Gauge?)
         case separator
         case link(key: String, label: String)
         case windows([Window])
@@ -48,7 +50,7 @@ struct PickerContent: Equatable {
     /// The checked line, which the panel opens on.
     var selected: Int? {
         lines.firstIndex { line in
-            if case .option(_, _, true, _, _) = line { true } else { false }
+            if case .option(_, _, _, true, _, _) = line { true } else { false }
         }
     }
 }
@@ -63,6 +65,7 @@ enum PickerType {
     static let link = Fonts.ui(.medium, size: M.linkSize)
     static let gauge = Fonts.tabular(Fonts.ui(.regular, size: M.gaugeSize))
     static let notice = Fonts.ui(.regular, size: M.linkSize)
+    static let detail = Fonts.ui(.regular, size: M.detailSize)
 
     static func size(_ text: String, _ font: UIFont) -> CGSize {
         let size = (text as NSString).size(withAttributes: [.font: font])
@@ -78,8 +81,9 @@ enum PickerType {
         // A name starts past the check's column, picked or not.
         let sides = 2 * M.inset + 2 * M.padding + M.checkColumn
         switch line {
-        case .option(_, let label, _, _, let gauge):
-            return sides + size(label, Self.label).width + (gauge.map { M.checkGap + gaugeSize($0).width } ?? 0)
+        case .option(_, let label, let detail, _, _, let gauge):
+            let name = max(size(label, Self.label).width, detail.map { size($0, Self.detail).width } ?? 0)
+            return sides + name + (gauge.map { M.checkGap + gaugeSize($0).width } ?? 0)
         case .link(_, let label):
             return sides + size(label, link).width
         // A heading and the windows keep to the line's leading edge.
@@ -109,7 +113,7 @@ enum PickerType {
 
     static func item(_ line: PickerContent.Line, width: CGFloat) -> PickerPanelLayout.Item {
         switch line {
-        case .option: .row
+        case .option(_, _, let detail, _, _, _): detail == nil ? .row : .detailedRow
         case .link: .block(M.row)
         case .heading: .heading
         case .separator: .separator
@@ -231,15 +235,19 @@ final class PickerLineView: UIControl {
     private func configure() {
         isAccessibilityElement = true
         switch line {
-        case .option(let key, let label, let checked, let disabled, let gauge):
+        case .option(let key, let label, let detailText, let checked, let disabled, let gauge):
             title.font = PickerType.label
             title.text = label
+            detail.font = PickerType.detail
+            detail.text = detailText
+            // The name sent ends in what tells models apart ("-Pro"): cut in the middle.
+            detail.lineBreakMode = .byTruncatingMiddle
             if checked { addSubview(check) }
             if let gauge { addGauge(gauge) }
             isEnabled = !disabled
             alpha = disabled ? 0.48 : 1
             accessibilityIdentifier = "picker-row:\(key)"
-            accessibilityLabel = [label, gauge.map { Strings.percentLeft($0.left) }].compactMap { $0 }.joined(separator: ", ")
+            accessibilityLabel = [label, detailText, gauge.map { Strings.percentLeft($0.left) }].compactMap { $0 }.joined(separator: ", ")
             accessibilityTraits = checked ? [.button, .selected] : .button
             if disabled { accessibilityTraits.insert(.notEnabled) }
         case .heading(let service, let account, let gauges, let opens, let label):
@@ -318,6 +326,7 @@ final class PickerLineView: UIControl {
         switch line {
         case .option:
             title.textColor = text
+            detail.textColor = secondary
             highlight.backgroundColor = isHighlighted ? UIColor(Palette.panelPressed) : nil
         case .heading:
             // Pressed, a heading reads in full ink.
@@ -348,9 +357,15 @@ final class PickerLineView: UIControl {
         highlight.frame = bounds.insetBy(dx: 0, dy: M.highlightInset)
         typealias Piece = PickerLineLayout.Piece
         switch line {
-        case .option(_, let label, let checked, _, let gauge):
+        case .option(_, let label, let detailText, let checked, _, let gauge):
             let line = PickerLineLayout(line: named, leading: [Piece(PickerType.size(label, PickerType.label), shrinks: true)], trailing: gauge.map { [Piece(PickerType.gaugeSize($0))] } ?? [])
             title.frame = line.leading[0]
+            if let detailText {
+                let stacked = PickerLineLayout.stacked(line: named, title: PickerType.size(label, PickerType.label), detail: PickerType.size(detailText, PickerType.detail),
+                                                       end: line.trailing.first.map { $0.minX - M.checkGap })
+                title.frame = stacked.title
+                detail.frame = stacked.detail
+            }
             if checked { check.frame = CGRect(x: M.padding, y: bounds.midY - M.check / 2, width: M.check, height: M.check) }
             if let first = line.trailing.first { gauges.first?.frame = first }
         case .heading(let service, let account, let gaugeModels, let opens, _):

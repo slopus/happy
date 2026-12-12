@@ -26,4 +26,5 @@
     <string name="conversation_usage_signed_out">Wylogowano</string>
     <string name="conversation_speed_chip">Szybkość: %1$s</string>
     <string name="conversation_speed">Szybkość</string>
+    <string name="conversation_model_sent_as">Wysyłany jako %1$s</string>
 </resources>

@@ -26,4 +26,5 @@
     <string name="conversation_usage_signed_out">已登出</string>
     <string name="conversation_speed_chip">速度：%1$s</string>
     <string name="conversation_speed">速度</string>
+    <string name="conversation_model_sent_as">傳送為 %1$s</string>
 </resources>

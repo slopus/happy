@@ -274,7 +274,7 @@ final class HostedContextLimitsTests: XCTestCase {
     // MARK: Hidden and disabled accounts
 
     private func optionLabels() -> [String] {
-        lines().compactMap { if case .option(_, let label, _, _, _) = $0.line { label } else { nil } }
+        lines().compactMap { if case .option(_, let label, _, _, _, _) = $0.line { label } else { nil } }
     }
 
     /// The lists leave out the hidden account, the hidden model and the
@@ -286,7 +286,7 @@ final class HostedContextLimitsTests: XCTestCase {
         let headings = lines().compactMap { if case .heading(let service, let account, _, _, _) = $0.line { "\(service)/\(account ?? "")" } else { nil } }
         XCTAssertEqual(headings, ["Claude/Current CLI", "Grok/grok"])
         XCTAssertEqual(optionLabels(), ["Opus 5 1M", "Sonnet 5", "Grok"])
-        let grok = try XCTUnwrap(lines().first { if case .option(_, "Grok", _, true, _) = $0.line { true } else { false } })
+        let grok = try XCTUnwrap(lines().first { if case .option(_, "Grok", _, _, true, _) = $0.line { true } else { false } })
         XCTAssertFalse(grok.isEnabled, "a switched-off account's model can't be picked")
         try await keep("model-list-filtered")
         // Claude has one listed account, the hidden one left out.
@@ -312,7 +312,7 @@ final class HostedContextLimitsTests: XCTestCase {
         try await open(modelId: "anthropic/haiku-5")
         try await openPicker()
         XCTAssertEqual(optionLabels(), ["Opus 5 1M", "Sonnet 5", "Haiku 5", "Grok"])
-        XCTAssertTrue(lines().contains { if case .option(_, "Haiku 5", true, false, _) = $0.line { true } else { false } })
+        XCTAssertTrue(lines().contains { if case .option(_, "Haiku 5", _, true, false, _) = $0.line { true } else { false } })
     }
 
     // MARK: Helpers
@@ -330,7 +330,7 @@ final class HostedContextLimitsTests: XCTestCase {
 
     /// The checked line again: the same mode, so nothing changes but the list closes.
     private func closePicker() async throws {
-        let checked = try XCTUnwrap(lines().first { if case .option(_, _, true, _, _) = $0.line { true } else { false } })
+        let checked = try XCTUnwrap(lines().first { if case .option(_, _, _, true, _, _) = $0.line { true } else { false } })
         checked.sendActions(for: .touchUpInside)
         try await wait { self.lines().isEmpty }
     }

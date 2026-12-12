@@ -23,6 +23,8 @@ data class ModelChoice(
     val serviceTiers: List<String>,
     /** The speed menu in the daemon's order (`serviceTierOptions`); empty from a daemon that sends none. */
     val serviceTierOptions: List<ServiceTierOption> = emptyList(),
+    /** The exact name sent to the endpoint, for a model of a team's own provider (`wire`); null for every other. */
+    val wire: String? = null,
 ) {
     /** [tier] is one of the speeds the menu offers (`null` is Regular when the menu has it). */
     fun offersTier(tier: String?): Boolean = serviceTierOptions.any { it.id == tier }
@@ -132,6 +134,7 @@ data class ModeCatalog(
                             else -> null
                         }
                     },
+                    wire = field("wire").str,
                 )
             }
             val providers = root["providers"].obj?.mapNotNull { (providerId, value) ->

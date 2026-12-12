@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
+import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.pipelines.PipelineRunNotice
@@ -240,6 +241,8 @@ sealed interface ConversationRow {
         val providerType: String? = null,
         val pool: Boolean = false,
         val createdAt: Long = 0,
+        /** What a team's own endpoint was sent and refused (`provider_error`'s `request`): the card's Details. */
+        val request: FailureRequest? = null,
     ) : ConversationRow
 
     /**
@@ -635,6 +638,16 @@ class ConversationRowBuilder(
                 providerType = failure?.get("provider").obj?.get("type").str,
                 pool = failure?.get("poolName").str != null,
                 createdAt = message.createdAt,
+                request = failure?.takeIf { it["kind"].str == "provider_error" }?.let { f ->
+                    f["request"].obj?.let { request ->
+                        FailureRequest(
+                            url = request["url"].str,
+                            model = request["model"].str,
+                            status = f["status"].num?.toInt() ?: f["status"].str?.toIntOrNull(),
+                            code = f["code"].str,
+                        )
+                    }
+                },
             )
         }
 
@@ -663,3 +676,10 @@ class ConversationRowBuilder(
         }
     }
 }
+
+/**
+ * What was sent to a team's own endpoint that refused a turn (desktop's
+ * failure Details): the address, the exact model name, and the endpoint's
+ * HTTP status and error code.
+ */
+data class FailureRequest(val url: String?, val model: String?, val status: Int?, val code: String?)

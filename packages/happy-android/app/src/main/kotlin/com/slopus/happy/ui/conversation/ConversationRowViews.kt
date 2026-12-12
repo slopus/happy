@@ -114,6 +114,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object ConversationRowTags {
@@ -129,6 +130,8 @@ object ConversationRowTags {
     const val COLLABORATOR = "conversation.collaborator"
     const val FAILURE = "conversation.failure"
     const val FAILURE_RETRY = "conversation.failure.retry"
+    const val FAILURE_DETAILS = "conversation.failure.details"
+    const val FAILURE_COPY = "conversation.failure.copy"
     const val NOTICE = "conversation.notice"
     /** A service message between people ([ServiceRow]). */
     const val SERVICE = "conversation.service"
@@ -1043,6 +1046,54 @@ private fun UndisplayableRow(row: ConversationRow.Undisplayable, actions: Conver
     }
 }
 
+/**
+ * A failure card's Details (desktop's): what a team's own endpoint was sent
+ * and how it answered, each value as it was, and Copy, which turns to
+ * Copied for 2 s.
+ */
+@Composable
+private fun FailureDetails(request: com.slopus.happy.conversation.FailureRequest) {
+    val colors = HappyTheme.colors
+    val lines = listOfNotNull(
+        request.url?.let { stringResource(R.string.conversation_failure_endpoint_url) to it },
+        request.model?.let { stringResource(R.string.conversation_failure_model_sent) to it },
+        request.status?.let { stringResource(R.string.conversation_failure_http_status) to it.toString() },
+        request.code?.let { stringResource(R.string.conversation_failure_error_code) to it },
+    )
+    if (lines.isEmpty()) return
+    var copied by remember(request) { mutableStateOf(false) }
+    if (copied) LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(2_000)
+        copied = false
+    }
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val text = lines.joinToString("\n") { (label, value) -> "$label: $value" }
+    Column(Modifier.fillMaxWidth().testTag(ConversationRowTags.FAILURE_DETAILS), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.conversation_failure_details), style = ConversationRowSpec.label, color = colors.textSecondary)
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for ((label, value) in lines) {
+                    Text(label, style = ConversationRowSpec.label, color = colors.textSecondary)
+                    Text(value, style = ConversationRowSpec.body.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = colors.text)
+                }
+            }
+        }
+        Text(
+            stringResource(if (copied) R.string.conversation_failure_copied else R.string.conversation_failure_copy_details),
+            style = ConversationRowSpec.label,
+            color = if (copied) colors.textSecondary else colors.textLink,
+            modifier = Modifier
+                .testTag(ConversationRowTags.FAILURE_COPY)
+                .clickable(role = Role.Button) {
+                    scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText(text, text))) }
+                    copied = true
+                }
+                .padding(vertical = 4.dp),
+        )
+    }
+}
+
 @Composable
 private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowActions, modifier: Modifier) {
     val colors = HappyTheme.colors
@@ -1062,6 +1113,7 @@ private fun FailureRow(row: ConversationRow.Failure, actions: ConversationRowAct
             Icon(Ionicon.AlertCircleOutline, 18.dp, colors.textDestructive)
             Text(failureText(row.reason), style = ConversationRowSpec.body, color = colors.textDestructive, modifier = Modifier.weight(1f))
         }
+        row.request?.let { FailureDetails(it) }
         when {
             row.resolved -> Text(stringResource(R.string.conversation_failure_resolved), style = ConversationRowSpec.label, color = colors.textSecondary)
             row.retryable -> Text(

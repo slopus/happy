@@ -26,4 +26,5 @@
     <string name="conversation_usage_signed_out">サインアウト済み</string>
     <string name="conversation_speed_chip">速度: %1$s</string>
     <string name="conversation_speed">速度</string>
+    <string name="conversation_model_sent_as">送信名: %1$s</string>
 </resources>

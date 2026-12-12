@@ -26,4 +26,5 @@
     <string name="conversation_usage_signed_out">Sesión cerrada</string>
     <string name="conversation_speed_chip">Velocidad: %1$s</string>
     <string name="conversation_speed">Velocidad</string>
+    <string name="conversation_model_sent_as">Se envía como %1$s</string>
 </resources>

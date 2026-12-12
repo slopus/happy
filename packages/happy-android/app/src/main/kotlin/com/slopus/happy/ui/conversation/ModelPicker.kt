@@ -104,6 +104,8 @@ object ModelPickerTags {
     /** A line: `option:<key>` or `heading:<service>`. */
     fun option(key: String) = "conversation.picker.option:$key"
     fun heading(service: String) = "conversation.picker.heading:$service"
+    /** An option's "Sent as …" line. */
+    fun detail(key: String) = "conversation.picker.detail:$key"
     const val NOTICE = "conversation.picker.notice"
     const val WINDOWS = "conversation.picker.windows"
 }
@@ -118,6 +120,8 @@ object ModelPickerSpec {
     val inset = 8.dp
     val gap = 5.dp
     val row = 44.dp
+    /** A line with a quieter one under its name (a team endpoint's model and the name it is sent as), as iOS's. */
+    val detailedRow = 54.dp
     val heading = 32.dp
     val padding = 12.dp
     val highlightInset = 2.dp
@@ -159,7 +163,8 @@ internal sealed interface PickerLine {
     data class Notice(val text: String, val warning: Boolean) : PickerLine
     /** A service: its name, its account, the window it runs low on, and the service whose accounts it opens. */
     data class Heading(val service: String, val account: String?, val gauges: List<PickerGauge>, val opens: String?, val label: String) : PickerLine
-    data class Option(val key: String, val label: String, val checked: Boolean, val disabled: Boolean, val gauge: PickerGauge? = null) : PickerLine
+    /** [detail]: a quieter line under its name, the exact name a team's own endpoint is sent. */
+    data class Option(val key: String, val label: String, val checked: Boolean, val disabled: Boolean, val gauge: PickerGauge? = null, val detail: String? = null) : PickerLine
     data object Separator : PickerLine
     data class Windows(val windows: List<PickerWindow>) : PickerLine
 }
@@ -266,7 +271,10 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
             if (service.accounts.size > 1) "${service.label} · ${menus.selectedAccount?.label ?: service.label}" else service.label
         } ?: menus.selection.providerId
         lines += PickerLine.Heading(provider, null, emptyList(), null, provider)
-        lines += PickerLine.Option(PickerKeys.model(menus.selection.providerId, current.modelId), current.name, checked = true, disabled = true)
+        lines += PickerLine.Option(
+            PickerKeys.model(menus.selection.providerId, current.modelId), current.name, checked = true, disabled = true,
+            detail = current.wire?.let { stringResource(R.string.conversation_model_sent_as, it) },
+        )
     }
     for (service in menus.services) {
         block()
@@ -285,6 +293,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
                 PickerKeys.model(account?.id ?: service.account, model.id), model.model.name,
                 checked = account?.id == menus.selection.providerId && model.id == menus.selection.modelId,
                 disabled = model.disabled,
+                detail = model.model.wire?.let { stringResource(R.string.conversation_model_sent_as, it) },
             )
         }
     }
@@ -569,15 +578,15 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
         is PickerLine.Option -> Box(
             modifier
                 .fillMaxWidth()
-                .height(ModelPickerSpec.row)
+                .height(if (line.detail == null) ModelPickerSpec.row else ModelPickerSpec.detailedRow)
                 .alpha(if (line.disabled) 0.48f else 1f)
                 .testTag(ModelPickerTags.option(line.key)),
         ) {
             Row(
-                press.height(ModelPickerSpec.row - ModelPickerSpec.highlightInset * 2)
+                press.height((if (line.detail == null) ModelPickerSpec.row else ModelPickerSpec.detailedRow) - ModelPickerSpec.highlightInset * 2)
                     .clickable(enabled = !line.disabled, role = Role.Button, onClick = onTap)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = listOfNotNull(line.label, line.gauge?.let { "${it.left}%" }).joinToString(", ")
+                        contentDescription = listOfNotNull(line.label, line.detail, line.gauge?.let { "${it.left}%" }).joinToString(", ")
                         selected = line.checked
                     }
                     .padding(horizontal = ModelPickerSpec.padding),
@@ -586,7 +595,14 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
                 Box(Modifier.width(ModelPickerSpec.checkColumn)) {
                     if (line.checked) Icon(MaterialSymbols.Check, null, Modifier.size(ModelPickerSpec.check), tint = colors.text)
                 }
-                Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (line.detail == null) {
+                    Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                } else {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(line.detail, style = small, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.testTag(ModelPickerTags.detail(line.key)))
+                    }
+                }
                 line.gauge?.let {
                     Spacer(Modifier.width(ModelPickerSpec.checkGap))
                     GaugeView(it)

@@ -234,7 +234,7 @@ actor ChatPlanner {
             return own(item, explanation: explanation, key: key, opened: opened, syntax: syntax)
         }
         switch item.role {
-        case .failure(let failure): return Self.failure(failure, id: item.id, key: key, syntax: syntax)
+        case .failure(let failure): return Self.failure(failure, id: item.id, key: key, syntax: syntax, copied: copied == Self.detailsCopy(item.id))
         case .unreadable(let unreadable): return Self.unreadable(unreadable, id: item.id, key: key, syntax: syntax)
         case .tool(let tool):
             if item.pieces.isEmpty { return Self.tool(tool, id: item.id, key: key) }
@@ -766,16 +766,45 @@ actor ChatPlanner {
         return .retry
     }
 
+    /// The copy button of a failure card's Details, as `ChatBlockCopies` names a message's buttons.
+    static func detailsCopy(_ id: String) -> String { "\(id)#details" }
+
+    /// What a failure card's Details say, one line each, as copied: what
+    /// was sent to the team's own endpoint that refused it.
+    static func details(_ request: Failure.Request) -> [String] {
+        [
+            request.url.map { "\(Strings.endpointURL): \($0)" },
+            request.model.map { "\(Strings.modelSent): \($0)" },
+            request.status.map { "\(Strings.httpStatus): \($0)" },
+            request.code.map { "\(Strings.errorCode): \($0)" },
+        ].compactMap { $0 }
+    }
+
     /// desktop's failure card (`ConversationErrorCard`): "Failure", the
-    /// reason, the daemon's steps, and Retry or a switch, which becomes
-    /// what was done once it is.
-    static func failure(_ failure: Failure, id: String, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+    /// reason, the daemon's steps, what a team's own endpoint was sent
+    /// (Details, with Copy), and Retry or a switch, which becomes what was
+    /// done once it is. `copied`: its Details were copied a moment ago.
+    static func failure(_ failure: Failure, id: String, key: Key, syntax: CodeSyntaxService, copied: Bool = false) -> ChatRowPlan {
         let environment = key.environment
         func piece(_ text: String, _ color: ColorToken, selectable: Bool = false) -> MarkdownPiece {
             MarkdownPiece(text, color: color, selectable: selectable, diagrams: ChatMermaidHeights(row: id), syntax: syntax, in: environment, body: ChatTextStyles.text, header: ChatTextStyles.header)
         }
         var pieces: [MarkdownPiece] = [piece("**\(Strings.failure)**", Palette.statusError), piece(failure.reason, Palette.text, selectable: true)]
         pieces += failure.steps.map { piece($0, Palette.textSecondary) }
+        let details = failure.request.map(Self.details) ?? []
+        let copyIndex: Int?
+        if !details.isEmpty {
+            // Each value in code, so a model's exact name reads as it was sent.
+            let lines = details.map { line -> String in
+                guard let colon = line.range(of: ": ") else { return line }
+                return "- \(line[..<colon.lowerBound]): `\(line[colon.upperBound...])`"
+            }
+            pieces.append(piece("**\(Strings.failureDetails)**\n\n" + lines.joined(separator: "\n"), Palette.text, selectable: true))
+            copyIndex = pieces.count
+            pieces.append(piece(copied ? Strings.copiedDetails : Strings.copyDetails, copied ? Palette.textSecondary : Palette.textLink))
+        } else {
+            copyIndex = nil
+        }
         let action = key.actionable ? Self.action(failure, target: key.switchTarget) : nil
         let actionText: String? = switch action {
         case .retry?: Strings.retry
@@ -802,7 +831,12 @@ actor ChatPlanner {
         if action != nil, case .markdown(let markdown, let origin)? = layout.parts.last {
             hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8), action: .retry(localId: failure.messageId)), at: 0)
         }
-        let spoken = [Strings.failure, failure.reason] + failure.steps + (actionText.map { [$0] } ?? [])
+        if let copyIndex, layout.parts.indices.contains(copyIndex), case .markdown(let markdown, let origin) = layout.parts[copyIndex] {
+            hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8),
+                                action: .copyMessage(id: Self.detailsCopy(id), text: details.joined(separator: "\n"))), at: 0)
+        }
+        let spoken = [Strings.failure, failure.reason] + failure.steps + (details.isEmpty ? [] : [Strings.failureDetails] + details + [Strings.copyDetails])
+            + (actionText.map { [$0] } ?? [])
         return ChatRowPlan(id: id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n\n"))
     }
 

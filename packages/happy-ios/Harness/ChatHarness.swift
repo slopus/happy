@@ -84,6 +84,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var viewers: ViewersHarness?
     private var mentions: MentionsHarness?
     private var providerSignIn: ProviderSignInHarness?
+    private var customProvider: CustomProviderHarness?
     private var realFeed: RealFeedHarness?
     private var realVault: RealVaultHarness?
     private var agentTools: AgentToolsHarness?
@@ -229,6 +230,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "mentions" {
             mentions = MentionsHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "customProvider" {
+            customProvider = CustomProviderHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "providerSignIn" {

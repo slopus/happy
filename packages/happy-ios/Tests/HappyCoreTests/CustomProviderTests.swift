@@ -38,4 +38,39 @@ final class CustomProviderTests: XCTestCase {
             "apiKey": .string("sk-1"),
         ]))
     }
+
+    func testEveryPickedModelGoesAsListedWithItsWindow() async throws {
+        let server = ProvidersServer()
+        await server.answer("PUT /v0/providers/river-ai", 200, #"{"providerId":"river-ai"}"#)
+        let models = [EndpointModel(id: "moonshotai/Kimi-K3.1-Pro", contextWindow: 262_144), EndpointModel(id: " GLM-5.3 "), EndpointModel(id: ""), EndpointModel(id: "GLM-5.3")]
+        let provider = CustomProvider(name: "River AI", baseUrl: "https://api.river.ai/v1", models: models, apiKey: "rk-1")
+        XCTAssertTrue(provider.isComplete)
+        try await AgentClient(transport: server, token: "t").putCustomProvider(provider)
+        let bodies = await server.rawBodies
+        XCTAssertEqual(bodies.last?["models"], .array([
+            .object(["id": .string("moonshotai/Kimi-K3.1-Pro"), "name": .string("moonshotai/Kimi-K3.1-Pro"), "inputTypes": .array([.string("text")]), "contextWindow": .number(262_144)]),
+            .object(["id": .string("GLM-5.3"), "name": .string("GLM-5.3"), "inputTypes": .array([.string("text")])]),
+        ]), "a model's name is sent as it reads, trimmed, once")
+        XCTAssertFalse(CustomProvider(name: "River AI", baseUrl: "https://api.river.ai/v1", models: [EndpointModel(id: " ")], apiKey: "rk-1").isComplete)
+    }
+
+    func testTheEndpointsModelsAreReadByTheServer() async throws {
+        let server = ProvidersServer()
+        await server.answer("POST /v0/providers/models", 200, #"""
+        {"ok":true,"models":[{"id":"GLM-5.3"},{"id":"moonshotai/Kimi-K3.1-Pro","contextWindow":262144}]}
+        """#)
+        let client = AgentClient(transport: server, token: "t")
+        let list = try await client.endpointModels(baseUrl: " https://api.river.ai/v1 ", apiKey: "rk-1")
+        XCTAssertEqual(list, .models([EndpointModel(id: "GLM-5.3"), EndpointModel(id: "moonshotai/Kimi-K3.1-Pro", contextWindow: 262_144)]))
+        var bodies = await server.rawBodies
+        XCTAssertEqual(bodies.last, .object(["baseUrl": .string("https://api.river.ai/v1"), "apiKey": .string("rk-1")]))
+
+        await server.answer("POST /v0/providers/models", 200, #"""
+        {"ok":false,"error":{"kind":"unauthorized","message":"The endpoint refused the key (HTTP 401)."}}
+        """#)
+        let refused = try await client.endpointModels(baseUrl: nil, apiKey: nil, providerId: "river-ai")
+        XCTAssertEqual(refused, .refused(kind: "unauthorized", message: "The endpoint refused the key (HTTP 401)."))
+        bodies = await server.rawBodies
+        XCTAssertEqual(bodies.last, .object(["providerId": .string("river-ai")]), "a saved provider's own address and key are used")
+    }
 }

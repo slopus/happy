@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,6 +57,8 @@ import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.agent.CustomProvider
+import com.slopus.happy.agent.EndpointModel
+import com.slopus.happy.agent.EndpointModelList
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.ui.components.ProviderIcon
 import com.slopus.happy.model.ProviderIconKind
@@ -118,6 +126,9 @@ object CloudProvidersTags {
     fun way(flow: CloudProviderFlow) = "cloudProviders.way." + if (flow is CloudProviderFlow.ApiKey) "key.${flow.vendor}" else flow.toString()
     fun customField(field: com.slopus.happy.agent.CustomProvider.Problem) = "cloudProviders.custom.${field.name}"
     fun customError(field: com.slopus.happy.agent.CustomProvider.Problem) = "cloudProviders.custom.${field.name}.error"
+    const val LOAD_MODELS = "cloudProviders.custom.loadModels"
+    const val MODELS_REFUSED = "cloudProviders.custom.modelsRefused"
+    fun model(id: String) = "cloudProviders.custom.model:$id"
 }
 
 fun NavGraphBuilder.cloudProviderRoutes(graph: AppGraph, nav: NavHostController) {
@@ -781,15 +792,29 @@ private fun CloudCustomPage(graph: AppGraph, nav: NavHostController, connectionI
         },
         onRetry = { phase = SecretPhase.Editing },
         onBack = { nav.popBackStack() },
+        readModels = { baseUrl, apiKey -> CloudProviders.endpointModels(session.client, baseUrl, apiKey) },
     )
 }
 
+/** The endpoint's own list as the form shows it. */
+internal sealed interface ModelsPhase {
+    data object Idle : ModelsPhase
+    data object Loading : ModelsPhase
+    data class Listed(val models: List<EndpointModel>) : ModelsPhase
+    /** Why there is no list: the server's sentence, or null for ours. */
+    data class Refused(val message: String?) : ModelsPhase
+}
+
 /**
- * The team's own endpoint in one form: its name, the ID its models are
- * named by (suggested from the name until edited), an https base URL, its
- * model IDs and its key. What the server would refuse is said under its
- * field before anything is sent; the server's own refusal ends the form
- * with Try again, which brings it back as it was but for the key.
+ * The team's own endpoint in one form: its name, the ID that names it in
+ * Happy only (suggested from the name until edited), an https base URL,
+ * its key, and the names of its models, sent exactly as typed. Once the
+ * address and key are in, the endpoint's own list is read ([readModels], as
+ * either field is left, or with Load models; never each keystroke) to pick
+ * one or more from; a list that can't be read says why and typing stays.
+ * What the server would refuse is said under its field before anything is
+ * sent; the server's own refusal ends the form with Try again, which brings
+ * it back as it was but for the key.
  */
 @Composable
 internal fun CloudCustomScreen(
@@ -797,64 +822,174 @@ internal fun CloudCustomScreen(
     onSubmit: (CustomProvider) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    readModels: (suspend (baseUrl: String, apiKey: String) -> EndpointModelList)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var id by rememberSaveable { mutableStateOf("") }
     var idEdited by rememberSaveable { mutableStateOf(false) }
     var baseUrl by rememberSaveable { mutableStateOf("") }
     var models by rememberSaveable { mutableStateOf("") }
+    var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
     // Held only while the page is up; never saved with its state.
     var apiKey by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf<CustomProvider.Problem?>(null) }
-    val draft = CustomProvider(name, if (idEdited) id else CustomProvider.idFor(name), baseUrl, models, apiKey)
+    var listing by remember { mutableStateOf<ModelsPhase>(ModelsPhase.Idle) }
+    var readWith by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val scope = rememberCoroutineScope()
+    val listed = (listing as? ModelsPhase.Listed)?.models.orEmpty()
+    val draft = CustomProvider(
+        name, if (idEdited) id else CustomProvider.idFor(name), baseUrl, models, apiKey,
+        picked = picked.map { pick -> listed.firstOrNull { it.id == pick } ?: EndpointModel(pick) },
+    )
     val busy = phase == SecretPhase.Checking || phase == SecretPhase.Done
+    val readable = readModels != null && CustomProvider.isAddress(baseUrl) && apiKey.isNotBlank()
     fun submit() {
         shown = draft.problem()
         if (shown == null && !busy) onSubmit(draft)
+    }
+    fun read(again: Boolean) {
+        val reader = readModels ?: return
+        val asked = baseUrl.trim() to apiKey.trim()
+        if (!readable || busy || listing == ModelsPhase.Loading || (!again && asked == readWith)) return
+        readWith = asked
+        listing = ModelsPhase.Loading
+        scope.launch {
+            listing = try {
+                when (val list = reader(asked.first, asked.second)) {
+                    is EndpointModelList.Models -> {
+                        // A pick the endpoint no longer lists goes.
+                        picked = picked.filter { pick -> list.models.any { it.id == pick } }
+                        if (list.models.isEmpty()) ModelsPhase.Refused(null) else ModelsPhase.Listed(list.models)
+                    }
+                    is EndpointModelList.Refused -> ModelsPhase.Refused(list.message)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudProviderException) {
+                ModelsPhase.Refused(e.message)
+            } catch (_: Exception) {
+                ModelsPhase.Refused(null)
+            }
+        }
     }
     Screen(header = { StackHeader(stringResource(R.string.cloud_custom_add), onBack) }, avoidKeyboard = true) {
         ItemList {
             when (phase) {
                 SecretPhase.Done -> Outcome(stringResource(R.string.cloud_custom_done), null, null)
                 is SecretPhase.Failed -> Outcome(stringResource(R.string.cloud_custom_failed), phase.message ?: stringResource(R.string.cloud_failed), onRetry)
-                else -> ItemGroup(footer = stringResource(R.string.cloud_custom_footer)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CustomField(
-                            CustomProvider.Problem.Name, stringResource(R.string.cloud_custom_name), name, { name = it }, "Acme vLLM",
-                            error = R.string.cloud_custom_name_error, shown = shown, enabled = !busy,
-                            keyboard = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                        )
-                        CustomField(
-                            CustomProvider.Problem.Id, stringResource(R.string.cloud_custom_id), draft.id, { id = it.lowercase(); idEdited = true }, "acme",
-                            error = R.string.cloud_custom_id_error, shown = shown, enabled = !busy, help = stringResource(R.string.cloud_custom_id_help),
-                            keyboard = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                        )
-                        CustomField(
-                            CustomProvider.Problem.BaseUrl, stringResource(R.string.cloud_custom_base_url), baseUrl, { baseUrl = it }, "https://llm.example.com/v1",
-                            error = R.string.cloud_custom_base_url_error, shown = shown, enabled = !busy,
-                            keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                        )
-                        CustomField(
-                            CustomProvider.Problem.Models, stringResource(R.string.cloud_custom_models), models, { models = it }, "llama-4-70b, qwen-3",
-                            error = R.string.cloud_custom_models_error, shown = shown, enabled = !busy, help = stringResource(R.string.cloud_custom_models_help),
-                            keyboard = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                        )
-                        CustomField(
-                            CustomProvider.Problem.ApiKey, stringResource(R.string.cloud_providers_key), apiKey, { apiKey = it }, stringResource(R.string.cloud_providers_key),
-                            error = R.string.cloud_custom_key_error, shown = shown, enabled = !busy, hidden = true,
-                            keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-                            onDone = ::submit,
-                        )
-                        RoundButton(
-                            title = stringResource(R.string.cloud_providers_add),
-                            onClick = ::submit,
-                            enabled = name.isNotBlank() && baseUrl.isNotBlank() && models.isNotBlank() && apiKey.isNotBlank(),
-                            loading = phase == SecretPhase.Checking,
-                            loadingTitle = stringResource(R.string.cloud_providers_checking),
-                            modifier = Modifier.fillMaxWidth().testTag(CloudProvidersTags.SUBMIT),
+                else -> {
+                    ItemGroup {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            CustomField(
+                                CustomProvider.Problem.Name, stringResource(R.string.cloud_custom_name), name, { name = it }, "River AI",
+                                error = R.string.cloud_custom_name_error, shown = shown, enabled = !busy,
+                                keyboard = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                            )
+                            CustomField(
+                                CustomProvider.Problem.Id, stringResource(R.string.cloud_custom_id), draft.id, { id = it.lowercase(); idEdited = true }, "river-ai",
+                                error = R.string.cloud_custom_id_error, shown = shown, enabled = !busy, help = stringResource(R.string.cloud_custom_id_help),
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                            )
+                            CustomField(
+                                CustomProvider.Problem.BaseUrl, stringResource(R.string.cloud_custom_base_url), baseUrl, { baseUrl = it }, "https://api.example.com/v1",
+                                error = R.string.cloud_custom_base_url_error, shown = shown, enabled = !busy,
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                                onLeave = { read(again = false) },
+                            )
+                            CustomField(
+                                CustomProvider.Problem.ApiKey, stringResource(R.string.cloud_providers_key), apiKey, { apiKey = it }, stringResource(R.string.cloud_providers_key),
+                                error = R.string.cloud_custom_key_error, shown = shown, enabled = !busy, hidden = true,
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                                onLeave = { read(again = false) },
+                            )
+                            CustomField(
+                                CustomProvider.Problem.Models, stringResource(R.string.cloud_custom_models), models, { models = it }, "moonshotai/Kimi-K3.1-Pro",
+                                error = R.string.cloud_custom_models_error, shown = shown, enabled = !busy, help = stringResource(R.string.cloud_custom_models_help),
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                                onDone = ::submit,
+                            )
+                        }
+                    }
+                    if (readModels != null) {
+                        EndpointModels(
+                            listing = listing, picked = picked, enabled = readable && !busy,
+                            onLoad = { read(again = true) },
+                            onToggle = { pick -> picked = if (pick in picked) picked - pick else picked + pick },
                         )
                     }
+                    ItemGroup(footer = stringResource(R.string.cloud_custom_footer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            RoundButton(
+                                title = stringResource(R.string.cloud_providers_add),
+                                onClick = ::submit,
+                                enabled = name.isNotBlank() && baseUrl.isNotBlank() && (models.isNotBlank() || picked.isNotEmpty()) && apiKey.isNotBlank(),
+                                loading = phase == SecretPhase.Checking,
+                                loadingTitle = stringResource(R.string.cloud_providers_checking),
+                                modifier = Modifier.fillMaxWidth().testTag(CloudProvidersTags.SUBMIT),
+                            )
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * "Models on the endpoint": Load models (its spinner while reading), then
+ * each model the endpoint lists by the exact name it is sent as, checked
+ * once picked, with its window when the endpoint says; or why there is none.
+ */
+@Composable
+private fun EndpointModels(listing: ModelsPhase, picked: List<String>, enabled: Boolean, onLoad: () -> Unit, onToggle: (String) -> Unit) {
+    val colors = HappyTheme.colors
+    val small = happyTextStyle(fontSize = 13, lineHeight = 18)
+    ItemGroup(title = stringResource(R.string.cloud_custom_endpoint_models), footer = stringResource(R.string.cloud_custom_pick_help)) {
+        Column(Modifier.fillMaxWidth()) {
+            val loading = listing == ModelsPhase.Loading
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onLoad)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag(CloudProvidersTags.LOAD_MODELS),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(if (loading) R.string.cloud_custom_loading_models else R.string.cloud_custom_load_models),
+                    style = happyTextStyle(fontSize = 16, lineHeight = 22),
+                    color = if (enabled && !loading) colors.textLink else colors.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.textSecondary)
+            }
+            when (listing) {
+                is ModelsPhase.Refused -> Text(
+                    listing.message ?: stringResource(R.string.cloud_custom_no_models), style = small, color = colors.textDestructive,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).testTag(CloudProvidersTags.MODELS_REFUSED),
+                )
+                is ModelsPhase.Listed -> for (model in listing.models) {
+                    val checked = model.id in picked
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Checkbox) { onToggle(model.id) }
+                            .semantics { selected = checked }
+                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                            .testTag(CloudProvidersTags.model(model.id)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(model.id, style = happyTextStyle(fontSize = 16, lineHeight = 22), color = colors.text, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            model.contextWindow?.let {
+                                Text(stringResource(R.string.cloud_custom_context, java.text.NumberFormat.getIntegerInstance().format(it)), style = small, color = colors.textSecondary)
+                            }
+                        }
+                        if (checked) com.slopus.happy.ui.components.Icon(com.slopus.happy.ui.components.Ionicon.Checkmark, 20.dp, colors.textLink)
+                    }
+                }
+                else -> Unit
             }
         }
     }
@@ -875,8 +1010,11 @@ private fun CustomField(
     help: String? = null,
     hidden: Boolean = false,
     onDone: (() -> Unit)? = null,
+    /** Told as focus leaves it: the endpoint's models are read then, not on each keystroke. */
+    onLeave: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
+    var focused by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
         HappyTextField(
@@ -892,7 +1030,12 @@ private fun CustomField(
             visualTransformation = if (hidden) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = keyboard,
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
-            modifier = Modifier.testTag(CloudProvidersTags.customField(field)),
+            modifier = Modifier
+                .onFocusChanged { state ->
+                    if (focused && !state.hasFocus) onLeave?.invoke()
+                    focused = state.hasFocus
+                }
+                .testTag(CloudProvidersTags.customField(field)),
         )
         if (shown == field) {
             Text(stringResource(error), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textDestructive, modifier = Modifier.testTag(CloudProvidersTags.customError(field)))

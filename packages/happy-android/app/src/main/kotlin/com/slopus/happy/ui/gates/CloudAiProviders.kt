@@ -973,7 +973,7 @@ private fun CustomForm(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: (
             label = stringResource(R.string.cloud_custom_base_url), keyboard = KeyboardType.Uri, error = problem(CustomProvider.Problem.BaseUrl, R.string.cloud_custom_base_url_error),
         )
         SheetField(
-            models, { models = it }, "llama-4-70b, qwen-3", AiProviderTags.field("models"), !busy,
+            models, { models = it }, "moonshotai/Kimi-K3.1-Pro", AiProviderTags.field("models"), !busy,
             label = stringResource(R.string.cloud_custom_models), hint = stringResource(R.string.cloud_custom_models_help), error = problem(CustomProvider.Problem.Models, R.string.cloud_custom_models_error),
         )
         SheetField(

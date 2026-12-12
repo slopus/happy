@@ -17,11 +17,33 @@ private struct AgentChatSockets: WebSocketConnector {
 /// answer, and nothing streaming. With `slash`, it offers slash commands
 /// (one with a picture), and its last turn is a `/compact`. With
 /// `unreadable`, its last turn holds the cluster's cancelled question card
-/// (`answers: null`) between the question and the answer.
+/// (`answers: null`) between the question and the answer. With
+/// `endpointFailure`, a last turn failed at a team's own endpoint that has
+/// no model by the name sent (River AI's `Kimi-K3.1-Pro`).
 private struct AgentChatComputer: AgentTransport {
     var slash = false
     var unreadable = false
     var ask = false
+    var endpointFailure = false
+
+    /// The turn River AI refused: the cluster's `provider_error` with what it sent.
+    private static let endpointRefusal: JSONValue = .object([
+        "id": .string("river"), "status": .string("failed"), "startedAt": .number(5_000), "endedAt": .number(5_400), "reason": .string("error"),
+        "messages": .array([
+            message("u-river", role: "user", [text("Summarize yesterday’s deploy log.")]),
+            .object([
+                "id": .string("s-river"), "role": .string("service"), "createdAt": .number(5_400), "metadata": .object([:]),
+                "content": .array([]),
+                "failure": .object([
+                    "kind": .string("provider_error"), "status": .number(404), "code": .string("model_not_found"),
+                    "message": .string("The endpoint has no model named \"Kimi-K3.1-Pro\" (HTTP 404, model_not_found). Check the model name in the provider's settings."),
+                    "request": .object(["url": .string("https://api.river.ai/v1/responses"), "model": .string("Kimi-K3.1-Pro")]),
+                    "provider": .object(["id": .string("river-ai"), "type": .string("openai_compatible"), "label": .string("River AI")]),
+                    "modelId": .string("river-ai/Kimi-K3.1-Pro"),
+                ]),
+            ]),
+        ]),
+    ])
 
     private static let cancelledCard: JSONValue = .object([
         "id": .string("cancelled-card"), "role": .string("agent"), "createdAt": .number(1), "metadata": .object([:]),
@@ -106,7 +128,7 @@ private struct AgentChatComputer: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         let value: JSONValue
         if path.contains("/agents/harness/messages?") {
-            value = .object(["hasMore": .bool(false), "runs": .array(history + (slash ? [Self.compaction] : []))])
+            value = .object(["hasMore": .bool(false), "runs": .array(history + (slash ? [Self.compaction] : []) + (endpointFailure ? [Self.endpointRefusal] : []))])
         } else if path.hasSuffix("/agents/harness/bootstrap") {
             var agent: [String: JSONValue] = ["id": .string("harness"), "workspaceId": .string("w"), "status": .string("idle")]
             if ask { agent["pendingQuestionId"] = .string("ask-migrate") }
@@ -135,7 +157,8 @@ private struct AgentChatComputer: AgentTransport {
 /// the same probe the sessions' chat has (`ChatScrollProbe`).
 /// `-hideKeyboardButton` and `-keyboard` work as they do there;
 /// `-unreadable` puts a message that fails the schema in the last turn;
-/// `-ask` leaves the agent waiting on a question.
+/// `-ask` leaves the agent waiting on a question; `-endpointFailure` ends
+/// it on a team endpoint's refusal, its Details under it.
 @MainActor
 final class AgentChatHarness {
     private var account: AccountController?
@@ -149,7 +172,7 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account

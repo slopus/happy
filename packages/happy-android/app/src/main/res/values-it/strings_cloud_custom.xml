@@ -3,17 +3,23 @@
     <string name="cloud_custom_add">Aggiungi un tuo endpoint</string>
     <string name="cloud_custom_name">Nome</string>
     <string name="cloud_custom_id">ID</string>
-    <string name="cloud_custom_id_help">Usato nei nomi dei modelli. Non si può cambiare in seguito.</string>
+    <string name="cloud_custom_id_help">Dà un nome a questo provider solo in Happy. Non viene mai inviato all’endpoint.</string>
     <string name="cloud_custom_base_url">URL di base</string>
-    <string name="cloud_custom_models">Modelli</string>
-    <string name="cloud_custom_models_help">Gli ID con cui l’endpoint conosce i suoi modelli, separati da virgole.</string>
+    <string name="cloud_custom_models">Nome del modello, inviato esattamente come scritto</string>
+    <string name="cloud_custom_models_help">Separane più di uno con virgole, oppure sceglili dall’elenco dell’endpoint.</string>
     <string name="cloud_custom_footer">L’endpoint deve supportare l’API OpenAI Responses. La chiave resta sul server e non viene più mostrata.</string>
     <string name="cloud_custom_name_error">Dagli un nome di massimo 80 caratteri.</string>
     <string name="cloud_custom_id_error">Usa da 2 a 32 caratteri a–z, 0–9 e -, iniziando con una lettera.</string>
     <string name="cloud_custom_base_url_error">Inserisci un indirizzo che inizi con https://.</string>
-    <string name="cloud_custom_models_error">Aggiungi almeno un ID modello.</string>
+    <string name="cloud_custom_models_error">Aggiungi almeno un nome di modello.</string>
     <string name="cloud_custom_key_error">Inserisci la chiave API dell’endpoint.</string>
     <string name="cloud_custom_done">Endpoint aggiunto</string>
     <string name="cloud_custom_failed">Impossibile aggiungere l’endpoint</string>
     <string name="cloud_custom_exists">Esiste già un provider con questo ID. Scegline un altro.</string>
+    <string name="cloud_custom_load_models">Carica modelli</string>
+    <string name="cloud_custom_loading_models">Caricamento dei modelli…</string>
+    <string name="cloud_custom_endpoint_models">Modelli dell’endpoint</string>
+    <string name="cloud_custom_pick_help">Scegline uno o più. Ognuno viene inviato all’endpoint esattamente come appare qui.</string>
+    <string name="cloud_custom_no_models">L’endpoint non elenca alcun modello. Scrivi sopra il nome del modello.</string>
+    <string name="cloud_custom_context">%1$s token di contesto</string>
 </resources>

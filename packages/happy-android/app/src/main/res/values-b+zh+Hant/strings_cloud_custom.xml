@@ -3,17 +3,23 @@
     <string name="cloud_custom_add">新增自己的端點</string>
     <string name="cloud_custom_name">名稱</string>
     <string name="cloud_custom_id">ID</string>
-    <string name="cloud_custom_id_help">用於模型名稱，之後無法變更。</string>
+    <string name="cloud_custom_id_help">僅在 Happy 中識別此提供者，絕不會傳送給端點。</string>
     <string name="cloud_custom_base_url">基礎 URL</string>
-    <string name="cloud_custom_models">模型</string>
-    <string name="cloud_custom_models_help">端點識別其模型所用的 ID，以逗號分隔。</string>
+    <string name="cloud_custom_models">模型名稱，依輸入原樣傳送</string>
+    <string name="cloud_custom_models_help">多個模型以逗號分隔，或從端點的清單中選擇。</string>
     <string name="cloud_custom_footer">端點必須支援 OpenAI Responses API。金鑰保存在伺服器上，不會再次顯示。</string>
     <string name="cloud_custom_name_error">請輸入不超過 80 個字元的名稱。</string>
     <string name="cloud_custom_id_error">使用 2 到 32 個 a–z、0–9 和 - 字元，並以字母開頭。</string>
     <string name="cloud_custom_base_url_error">請輸入以 https:// 開頭的位址。</string>
-    <string name="cloud_custom_models_error">請至少新增一個模型 ID。</string>
+    <string name="cloud_custom_models_error">請至少新增一個模型名稱。</string>
     <string name="cloud_custom_key_error">請輸入端點的 API 金鑰。</string>
     <string name="cloud_custom_done">已新增端點</string>
     <string name="cloud_custom_failed">無法新增端點</string>
     <string name="cloud_custom_exists">已有使用此 ID 的供應商。請換一個 ID。</string>
+    <string name="cloud_custom_load_models">載入模型</string>
+    <string name="cloud_custom_loading_models">正在載入模型…</string>
+    <string name="cloud_custom_endpoint_models">端點上的模型</string>
+    <string name="cloud_custom_pick_help">選擇一個或多個。每個都會依此處顯示的名稱原樣傳送給端點。</string>
+    <string name="cloud_custom_no_models">此端點未列出任何模型。請在上方輸入模型名稱。</string>
+    <string name="cloud_custom_context">%1$s 個 token 的上下文</string>
 </resources>

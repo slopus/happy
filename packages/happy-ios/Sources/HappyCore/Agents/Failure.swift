@@ -13,6 +13,20 @@ public struct Failure: Equatable, Sendable {
         case handled
     }
 
+    /// What was sent to a team's own endpoint that refused it
+    /// (`provider_error`'s `request`, with its `status` and `code`): the
+    /// card's Details, to check against the endpoint's own names.
+    public struct Request: Equatable, Sendable {
+        public var url: String?
+        public var model: String?
+        public var status: Int?
+        public var code: String?
+
+        public init(url: String? = nil, model: String? = nil, status: Int? = nil, code: String? = nil) {
+            self.url = url; self.model = model; self.status = status; self.code = code
+        }
+    }
+
     /// The service message, which retry and switch name.
     public var messageId: String
     /// The card's message line, written from the failure's kind.
@@ -33,6 +47,8 @@ public struct Failure: Equatable, Sendable {
     public var providerType: String?
     public var pool = false
     public var createdAt: Double = 0
+    /// The request a team's own endpoint refused; nil for any other failure.
+    public var request: Request?
 
     public init(messageId: String, reason: String, steps: [String] = [], providerId: String? = nil, modelId: String? = nil, resolution: Resolution? = nil, retryable: Bool = true) {
         self.messageId = messageId
@@ -76,6 +92,10 @@ public struct Failure: Equatable, Sendable {
         result.providerType = failure?["provider"]?["type"]?.stringValue
         result.pool = failure?["poolName"] != nil
         result.createdAt = message.createdAt
+        if failure?["kind"]?.stringValue == "provider_error", let request = failure?["request"], request.objectValue != nil {
+            result.request = Request(url: request["url"]?.stringValue, model: request["model"]?.stringValue,
+                                     status: failure?["status"]?.numberValue.map { Int($0) } ?? failure?["status"]?.stringValue.flatMap { Int($0) }, code: failure?["code"]?.stringValue)
+        }
         return result
     }
 
