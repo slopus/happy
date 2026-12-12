@@ -236,6 +236,8 @@ class AnalyticsCatalogTest {
             OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
             DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
             CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
+            add(AnalyticsEvent.RatingLinkShown)
+            add(AnalyticsEvent.RatingLinkClicked)
             add(AnalyticsEvent.CloudWaitlistNoticeShown)
             add(AnalyticsEvent.CloudWaitlistNoticeOpened)
             add(AnalyticsEvent.CloudWaitlistNoticeDismissed)

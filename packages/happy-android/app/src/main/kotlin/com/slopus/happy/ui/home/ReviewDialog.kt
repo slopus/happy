@@ -18,7 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -28,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -36,7 +40,12 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.ui.components.DialogWindowMotion
 import com.slopus.happy.ui.components.PageDialog
 import com.slopus.happy.ui.components.SceneAnimation
@@ -45,7 +54,12 @@ import com.slopus.happy.ui.theme.happyTextStyle
 
 /** 342dp card, 167dp illustration and a 54dp minimum action. Long translations wrap and the card scrolls. */
 @Composable
-internal fun ReviewDialog(onDismiss: () -> Unit, onRate: () -> Unit) {
+internal fun ReviewDialog(
+    onDismiss: () -> Unit,
+    onRate: () -> Unit,
+    generation: () -> Long? = Analytics::generation,
+    record: (AnalyticsEvent) -> Unit = { Analytics.record(it) },
+) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) Color(0xFFFFFAF3) else Color(0xFF271E2D)
     val muted = if (dark) Color(0xFFE1D8E1) else Color(0xFF5E5362)
@@ -54,8 +68,36 @@ internal fun ReviewDialog(onDismiss: () -> Unit, onRate: () -> Unit) {
     val blush = if (dark) Color(0xFF4D3049) else Color(0xFFFFDEE5)
     val purple = if (dark) Color(0xFFCDBAFF) else Color(0xFF6842D6)
     var plays by rememberSaveable { mutableIntStateOf(1) }
+    // A dialog is itself a tracked overlay, so the page's onSeen would always consider it hidden.
+    // A rotation keeps this presentation. A new consent generation cannot inherit its impression.
+    var seen by rememberSaveable { mutableStateOf<Long?>(null) }
+    var clicked by rememberSaveable { mutableStateOf(false) }
+    fun impression(active: Long) {
+        if (seen == active) return
+        seen = active
+        clicked = false
+        record(AnalyticsEvent.RatingLinkShown)
+    }
+    fun rate() {
+        generation()?.let { active ->
+            // A quick tap or an accessibility action can precede the visibility callback.
+            impression(active)
+            if (!clicked) {
+                clicked = true
+                record(AnalyticsEvent.RatingLinkClicked)
+            }
+        }
+        onRate()
+    }
     PageDialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         DialogWindowMotion()
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        var buttonVisible by remember { mutableStateOf(false) }
+        LaunchedEffect(lifecycle, buttonVisible) {
+            if (buttonVisible) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                generation()?.let(::impression)
+            }
+        }
         Column(
             Modifier.padding(20.dp).width(342.dp).testTag("review.card").clip(RoundedCornerShape(30.dp))
                 .background(surface).verticalScroll(rememberScrollState()),
@@ -76,7 +118,8 @@ internal fun ReviewDialog(onDismiss: () -> Unit, onRate: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.padding(horizontal = 22.dp).fillMaxWidth().heightIn(min = 54.dp).testTag("review.rate")
-                    .clip(RoundedCornerShape(50)).background(purple).clickable(role = Role.Button, onClick = onRate)
+                    .onVisibilityChanged(minFractionVisible = 0.5f) { buttonVisible = it }
+                    .clip(RoundedCornerShape(50)).background(purple).clickable(role = Role.Button, onClick = ::rate)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {

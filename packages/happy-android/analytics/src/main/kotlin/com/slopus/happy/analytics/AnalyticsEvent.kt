@@ -285,6 +285,9 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("via" to via.wire)
     }
 
+    data object RatingLinkShown : Bare("rating_link_shown")
+    data object RatingLinkClicked : Bare("rating_link_clicked")
+
     data object CloudWaitlistNoticeShown : Bare("cloud_waitlist_notice_shown")
     data object CloudWaitlistNoticeOpened : Bare("cloud_waitlist_notice_opened")
     data object CloudWaitlistNoticeDismissed : Bare("cloud_waitlist_notice_dismissed")

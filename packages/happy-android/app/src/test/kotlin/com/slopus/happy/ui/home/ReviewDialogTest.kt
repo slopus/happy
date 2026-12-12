@@ -1,14 +1,11 @@
 package com.slopus.happy.ui.home
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -21,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.chat.SessionRoute
 import com.slopus.happy.ui.conversation.ConversationRoute
+import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
@@ -68,6 +66,34 @@ class ReviewDialogTest {
         rule.runOnIdle { assertEquals(listOf("agent", "cli"), returns) }
     }
 
+    @Test fun oneImpressionAndOneFirstTapBeforeHandoff() {
+        val events = mutableListOf<String>()
+        rule.setHappyContent {
+            ReviewDialog({}, { events += "open" }, { 1L }) { events += it.name }
+        }
+        rule.runOnIdle { assertEquals(listOf("rating_link_shown"), events) }
+        repeat(2) { rule.node("review.rate").performClick() }
+        rule.runOnIdle {
+            assertEquals(listOf("rating_link_shown", "rating_link_clicked", "open", "open"), events)
+        }
+    }
+
+    @Test fun optOutAndNewConsentDoNotShareAnImpression() {
+        val events = mutableListOf<AnalyticsEvent>()
+        var generation: Long? = 1L
+        rule.setHappyContent { ReviewDialog({}, {}, { generation }) { events += it } }
+        rule.runOnIdle { generation = null }
+        rule.node("review.rate").performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(AnalyticsEvent.RatingLinkShown), events)
+            generation = 2L
+        }
+        rule.node("review.rate").performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(AnalyticsEvent.RatingLinkShown, AnalyticsEvent.RatingLinkShown, AnalyticsEvent.RatingLinkClicked), events)
+        }
+    }
+
     @Test fun showsBobaAndTwoIndependentActions() {
         var rate = 0
         var dismiss = 0
@@ -85,14 +111,21 @@ class ReviewDialogTest {
         rule.runOnIdle { assertEquals(1, rate); assertEquals(1, dismiss) }
     }
 
-    @Config(qualifiers = "w320dp-h460dp-xxhdpi")
+    @Config(qualifiers = "w320dp-h280dp-xxhdpi")
     @Test fun bothActionsRemainReachableAtDoubleTextSize() {
-        rule.setHappyContent(dark = true) {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                ReviewDialog({}, {})
+        val events = mutableListOf<AnalyticsEvent>()
+        // Dialogs have a separate window with their own density. Set the system font size.
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        try {
+            rule.setHappyContent(dark = true) {
+                ReviewDialog({}, {}, { 1L }) { events += it }
             }
+            rule.runOnIdle { assertEquals(emptyList<AnalyticsEvent>(), events) }
+            rule.node("review.rate").performScrollTo().assertIsDisplayed()
+            rule.runOnIdle { assertEquals(listOf(AnalyticsEvent.RatingLinkShown), events) }
+            rule.onNodeWithText("Not now").performScrollTo().assertIsDisplayed()
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
         }
-        rule.node("review.rate").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Not now").performScrollTo().assertIsDisplayed()
     }
 }

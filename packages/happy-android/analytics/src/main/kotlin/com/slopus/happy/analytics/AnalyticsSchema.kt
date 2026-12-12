@@ -156,6 +156,8 @@ object AnalyticsSchema {
         ),
         "cloud_server_created" to created + ("duration" to duration),
         "cloud_server_joined" to mapOf("via" to oneOf<CloudJoinVia>()),
+        "rating_link_shown" to emptyMap(),
+        "rating_link_clicked" to emptyMap(),
         "cloud_waitlist_notice_shown" to emptyMap(),
         "cloud_waitlist_notice_opened" to emptyMap(),
         "cloud_waitlist_notice_dismissed" to emptyMap(),

@@ -82,13 +82,14 @@ The rules every client follows:
 - **One event per step, named `<object>_<past-tense verb>`.** Each is sent
   when the step succeeds. Screens are recorded through `screen_viewed`:
   once when a listed screen becomes the top visible one, not again for the
-  same screen within 5 seconds, never on a re-render. The only exceptions
-  are onboarding's own steps: `onboarding_gate_viewed` (a server's gates)
+  same screen within 5 seconds, never on a re-render. Onboarding has its own
+  events, `onboarding_gate_viewed` (a server's gates)
   and `onboarding_step_viewed` (desktop's local setup, and getting in on
   every client: the welcome or Start, Happy Cloud's sign-in, email and
   code, the account's servers, create, the waitlist, and the phones'
-  install, scan and team server sign-in). No other event is sent for opening a screen,
-  viewing something or navigating, and
+  install, scan and team server sign-in). The mobile rating button also
+  has an impression event because it may be offscreen. Otherwise screen
+  visits and navigation have no extra events, and
   nothing is counted on the device to be sent later. Names already in
   PostHog are kept.
 - **Its own module, easy to switch off.** Analytics lives in its own
@@ -197,6 +198,13 @@ Usage:
   where the response lands the person and how long it took. On desktop it
   also still marks the end of local setup.
 - `invite_created`: an invite link was made or an email invite sent.
+- `rating_link_shown` and `rating_link_clicked` measure the boba rating
+  button. Count the first time at least half the button is visible during
+  an iOS Settings visit or an Android dialog presentation. The first tap
+  also establishes visibility and counts before handing off to the store.
+  Both events require analytics consent. They have no extra properties.
+  StoreKit decides whether to display its automatic prompt, so it is
+  excluded. Neither store reports individual submissions to these buttons.
 - `screen_viewed`: a listed screen became the top visible screen; the
   account switcher counts each time its menu or sheet opens.
 - `account_switched`: the person's own selection changed the open account,
@@ -848,3 +856,25 @@ can stay or go:
   `settings_analytics_not_turned_on` and `settings_privacy_analytics_*`
   strings in every language.
 - `AgentSessions.running` and `AgentSession.connection`.
+
+## Mobile rating click-through rate
+
+Run this query in PostHog. Read each platform separately because the
+Android dialog and iOS Settings card have different audiences. A missing
+row or a null rate means there were no measurable impressions. The
+standard flavor includes Android internal builds of the release app.
+Use store reports separately for aggregate rating volume.
+
+```sql
+SELECT properties.os AS platform,
+       countIf(event = 'rating_link_shown') AS impressions,
+       countIf(event = 'rating_link_clicked') AS clicks,
+       round(100.0 * countIf(event = 'rating_link_clicked') /
+             nullIf(countIf(event = 'rating_link_shown'), 0), 2) AS ctr_pct
+FROM events
+WHERE event IN ('rating_link_shown', 'rating_link_clicked')
+  AND properties.os IN ('ios', 'android')
+  AND properties.flavor = 'standard'
+  AND timestamp >= now() - INTERVAL 30 DAY
+GROUP BY properties.os
+```
