@@ -6,8 +6,8 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 
 | Screens | View controller | Layout (`Sources/HappyLayout`) | Template it should be |
 |---|---|---|---|
-| First screen (Happy Cloud / Self Hosted) | `StartViewController` | `StartLayout` | Hero |
-| Install desktop | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`) | Hero |
+| First screen (Connect with desktop over Sign in to Happy Cloud) | `StartViewController` | `StartLayout` | Hero |
+| Desktop setup (Scan QR code over Paste a link) | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`) | Hero |
 | Happy Cloud welcome | `CloudWelcomeViewController` | `StartLayout`, measured off a hidden first screen, + `CloudProviderButtonLayout` | Hero |
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
 | Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |
@@ -15,6 +15,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`, `keepsArt`) + `CloudWaitlistLayout` | Form, Letter variant |
 | Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
 | Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
+| Approve sign-in (Happy Desktop's Cloud code) | `DesktopSignInViewController` | `CloudStageLayout` (centered, `steadyBody`) + `DesktopSignInCardLayout` | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
 | Onboarding: notifications, notices | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised) | Status |
@@ -45,8 +46,8 @@ Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd
 | 4 | Scrolled text and art run under the status bar, back and ⋯ (waitlist with the keyboard up) | `placeFade` masks only `pinsActions` and raised steps; `keepsArt` scrolls the ticket up too | §4.5 |
 | 5 | Titles sit between ~140 and ~420 pt from the top across the flow | Five layouts, three header modes | §2 |
 | 6 | The last action's bottom ranges ~751–802 pt | `StartLayout` keeps 48 over the safe area, `CloudStageLayout` 16 over max(safe area, 16) | §2 bottom line |
-| 7 | Pair my computer → install desktop: the button drops ~70 pt and the art ~50 pt | `InstallDesktopLayout` re-centres its words when they need more room than the slides | §2 hero line |
-| 8 | ⋯ is a bare glyph on the first screen, a glass circle everywhere else | `StartLayout.controls` vs `StartMenu.helpButton` | §5 |
+| 7 | Fixed 2026-12-12: desktop setup keeps the first screen's art and button lines, and both screens have two buttons in the same places | `InstallDesktopLayout` takes the art's and Start's places from `StartLayout`; taller words extend the scrolled content | §2 hero line |
+| 8 | Fixed 2026-12-12: the first screen has the standard bar, clear over the gradient, with ⋯ (and Close where it is Connect's) as bar items | `StartViewController` no longer hides the bar; `StartLayout.more` and `close` are unused | §5 |
 | 9 | On an SE the waitlist's button and footnote start below the fold | Ticket + 5 lines + sign-off + field + status + pill + footnote exceed 667 pt | §4.4 |
 | 10 | The invalid-invite toast covers the art on an SE | Toasts sit over the content by design | §10 (acceptable for art only) |
 | 11 | Status line room: 2 lines on Create, 1 on the waitlist, none on email and code | Each step picks its own | §3 |
@@ -59,8 +60,8 @@ Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd
 1. Scrolled content tucks under the bar on every step, as chat detail's messages do under its glass bar; never fade or mask the text (Kirill, 2026-12-06; fixes 4). Small.
 2. A Form header mode in `CloudStageLayout`: a fixed form top line and the actions directly under the content. The keyboard lifts the block only as far as needed (fixes 1–3, and 9 together with art giving way). Medium.
 3. One bottom-line constant shared by `StartLayout`, `InstallDesktopLayout`, `MigrationScreenLayout` and `CloudStageLayout` (fixes 6). Small.
-4. Install desktop keeps the first screen's hero line, and extra words scroll (fixes 7). Small to medium.
-5. The first screen's ⋯ becomes the glass control (fixes 8). Small.
+4. Done: install desktop keeps the first screen's hero line, and extra words scroll (fixed 7).
+5. Done: the first screen's ⋯ is the bar's glass control (fixed 8).
 6. Replace the flags with the templates (`.hero`, `.form`, `.list`, `.status`, plus the letter alignment); move the pairing screen to Status and retire `OnboardingLayout` (fixes 5, 11, 12). Medium to large.
 7. Copy and doc fixes (13, 14). Trivial.
 
@@ -73,9 +74,12 @@ The debug harness (`HappyChatHarness`) opens every step without a server:
 ```sh
 # one step
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen <name>
-#   start | startComputer | startInstall | welcome | email | code | test
+#   start | startInstall | startWelcome | welcome | email | code | test
 #   waitlist | waitlistTyped | waitlistKeyboard | waitlistReserve | waitlistJoined
 #   create | servers | serversMany | connecting | profile | invite
+# Approve sign-in, in one state, asking no server
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen desktopSignIn -cloudName <state>
+#   loading | confirm | long | approving | approved | expired | invalid | forbidden | offline | busy
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
 #   profile:required | inference | teammates | mobileApp (shows notifications)

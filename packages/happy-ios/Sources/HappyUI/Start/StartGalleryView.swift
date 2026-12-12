@@ -36,7 +36,7 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
         let body: String
     }
 
-    /// The first screen's, on either side of its toggle: desktop's welcome
+    /// The first screen's: desktop's welcome
     /// deck, what Happy is. Its logo, then its scenes (👾, 🦙, 🪄).
     static let startSlides: [Slide] = zip(
         [Art.logo, .scene(.alienMonster), .scene(.llama), .scene(.wand)],
