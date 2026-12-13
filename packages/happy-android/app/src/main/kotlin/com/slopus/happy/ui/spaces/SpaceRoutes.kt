@@ -24,6 +24,8 @@ import com.slopus.happy.spaces.SpaceTarget
 import com.slopus.happy.spaces.SpacesClient
 import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.ui.artifacts.computerName
+import com.slopus.happy.ui.artifacts.openBrowser
+import com.slopus.happy.ui.connection.LocalHappyLinks
 import com.slopus.happy.ui.browser.BrowserPage
 import com.slopus.happy.ui.browser.BrowserView
 import com.slopus.happy.ui.browser.rememberBrowserState
@@ -51,9 +53,14 @@ internal fun NavHostController.openSpace(route: SpaceRoute) {
 fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SpaceRoute> { entry ->
         val route = entry.toRoute<SpaceRoute>()
+        val happyLinks = LocalHappyLinks.current
         SpaceWindow(back = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }) { insets ->
             SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
-                SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets, entry.savedStateHandle)
+                SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets, entry.savedStateHandle) { url ->
+                    if (nav.currentBackStackEntry == entry && happyLinks?.open(url, route.connectionId) != true) {
+                        nav.openBrowser(route.connectionId, url)
+                    }
+                }
             }
         }
     }
@@ -167,6 +174,7 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
 @Composable
 private fun SpaceEntry(
     route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, computer: String, insets: SpaceInsets, entry: SavedStateHandle,
+    onOpenElsewhere: (String) -> Unit,
 ) {
     val status by session.status.collectAsStateWithLifecycle()
     var state by remember(route) { mutableStateOf(SpaceReadState()) }
@@ -211,6 +219,7 @@ private fun SpaceEntry(
         }
         BrowserView(
             state = rememberBrowserState(), computer = computer, agentStatus = status, spaceInsets = insets,
+            onOpenElsewhere = onOpenElsewhere,
             prepare = {
                 BrowserPage.artifact({ authority -> BrowserProxy.Scope.Space(session.client, authority, shown) }, shown.space.id, "index.html")
             },

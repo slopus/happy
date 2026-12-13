@@ -54,9 +54,15 @@ class BrowserProxy(parent: CoroutineScope) {
     sealed interface Scope {
         val client: AgentClient
 
-        /** A bundled page. A Space uses the same relay with a separate, closed route policy. */
+        /** A bundled HTML page on its own synthetic origin. */
         sealed interface Bundle : Scope { val authority: BrowserPolicy.Authority }
 
+        /**
+         * Like a sourceless HTML artifact, with a viewer's own live or preview API. A WebView
+         * provider without MULTI_PROFILE (independent of Android OS version) cannot open one.
+         * The shared fallback uses one proxy credential and the newest page's network, which
+         * cannot guarantee separate viewer sessions. Document-start scripts are optional.
+         */
         class Space(
             override val client: AgentClient,
             override val authority: BrowserPolicy.Authority,
@@ -112,7 +118,8 @@ class BrowserProxy(parent: CoroutineScope) {
             val running = synchronized(this) {
                 resolved?.takeUnless { it.isCompleted && it.getCompletionExceptionOrNull() != null } ?: scopeJob.async {
                     when (scope) {
-                        is Scope.Space -> throw BrowserException(BrowserException.Kind.Forbidden)
+                        // A Space has no source agent. Resolve it like a sourceless HTML artifact.
+                        is Scope.Space -> scope.client.browserNetwork()
                         is Scope.Artifact -> scope.network?.invoke() ?: throw BrowserException(BrowserException.Kind.Unavailable)
                         is Scope.Live -> scope.network
                         is Scope.Web -> scope.network()
@@ -282,7 +289,7 @@ class BrowserProxy(parent: CoroutineScope) {
                     val owner = owner(authority, page)
                     refused = owner to authority
                     when (val scope = owner.scope) {
-                        is Scope.Artifact if scope.authority == authority -> {
+                        is Scope.Bundle if scope.authority == authority -> {
                             local.write(ESTABLISHED)
                             // CONNECT cannot already carry an HTTP request.
                             if (rest.isNotEmpty()) throw BrowserException(BrowserException.Kind.Malformed)
@@ -376,14 +383,7 @@ class BrowserProxy(parent: CoroutineScope) {
         initial: ByteArray,
         onStarted: () -> Unit,
     ) {
-        when (scope) {
-            is Scope.Artifact -> BrowserPolicy.checkArtifactOrigin(head, scope.authority)
-            is Scope.Space -> SpaceBridge.check(head, scope.page)?.let { preflight ->
-                onStarted()
-                local.write(preflight.bytes)
-                return
-            }
-        }
+        BrowserPolicy.checkArtifactOrigin(head, scope.authority)
         val (request, body) = BrowserRelay.requestBody(head, initial, local)
         val parts = request.line.split(' ')
         val method = parts.firstOrNull().orEmpty()
