@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">要舍弃“%1$s”的草稿吗？此操作无法撤销。</string>
     <string name="spaces_everyone">此服务器上的所有人</string>
     <string name="spaces_only_owner">仅所有者可以访问。</string>
+    <string name="spaces_memory">记忆访问权限</string>
+    <string name="spaces_memory_preview">预览版记忆访问权限</string>
+    <string name="spaces_memory_missing">此服务器未安装记忆功能。</string>
+    <string name="spaces_memory_granted">“%1$s”可以代表你读取和修改团队记忆。撤销写入权限后将恢复为只读。</string>
+    <string name="spaces_memory_read_only">“%1$s”只能读取团队记忆。</string>
+    <string name="spaces_memory_request">“%1$s”可以读取团队记忆。允许当前和未来版本代表你进行修改吗？</string>
+    <string name="spaces_memory_warning">在此预览中所做的更改会影响团队的真实记忆。</string>
+    <string name="spaces_memory_revoke">撤销写入权限</string>
+    <string name="spaces_memory_allow">允许写入</string>
 </resources>

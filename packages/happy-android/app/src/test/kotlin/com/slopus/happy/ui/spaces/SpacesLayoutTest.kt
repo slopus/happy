@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpaceMemoryAccess
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.spaces.SpaceResult
 import com.slopus.happy.spaces.SpacesPage
@@ -88,7 +89,7 @@ class SpacesLayoutTest {
         val owner = first.copy(sharing = Space.Sharing("users"), draftVersion = 2)
         var published = false
         rule.setHappyContent {
-            SpaceMenu(SpacePage(owner, true, 2, first.title, setOf("index.html")), emptyMap(), false, {}, {}, {}, { published = it }, {})
+            SpaceMenu(SpacePage(owner, true, 2, first.title, setOf("index.html")), emptyMap(), false, {}, {}, {}, { published = it }, {}, {})
         }
         rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Manage access").assertExists()
@@ -100,11 +101,59 @@ class SpacesLayoutTest {
 
     @Test fun sharedResultsNeverGrantManagement() {
         rule.setHappyContent {
-            SpaceMenu(SpacePage(first, false, 1, first.title, setOf("index.html")), emptyMap(), false, {}, {}, {}, {}, {})
+            SpaceMenu(SpacePage(first, false, 1, first.title, setOf("index.html")), emptyMap(), false, {}, {}, {}, {}, {}, {})
         }
         rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Fork as private draft").assertExists()
+        rule.onNodeWithText("Memory access").assertExists()
         rule.onNodeWithText("Manage access").assertDoesNotExist()
         rule.onNodeWithText("Publish draft").assertDoesNotExist()
+    }
+
+    @Test fun previewWritesNeedConsentWithARealDataWarning() {
+        val page = SpacePage(first, true, 2, first.title, setOf("index.html"))
+        var change: Boolean? = null
+        rule.setHappyContent {
+            SpaceMemoryDialog(page, read = { SpaceMemoryAccess(true, true, false) }, dismiss = {}, change = { change = it })
+        }
+        rule.onNodeWithText("Preview Memory access").assertIsDisplayed()
+        rule.onNodeWithText("this preview affect your team’s real Memory", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("this and future versions", substring = true).assertExists()
+        assertNull(change)
+        rule.onNodeWithText("Allow writes").performClick()
+        assertEquals(true, change)
+    }
+
+    @Test fun aMemberCanRevokeLiveWritesAndKeepReadAccess() {
+        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        var change: Boolean? = null
+        rule.setHappyContent {
+            SpaceMemoryDialog(page, read = { SpaceMemoryAccess(true, false, true) }, dismiss = {}, change = { change = it })
+        }
+        rule.onNodeWithText("restores read-only access", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("preview", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Allow writes").assertDoesNotExist()
+        assertNull(change)
+        rule.onNodeWithText("Revoke write access").performClick()
+        assertEquals(false, change)
+    }
+
+    @Test fun theMenuHonoursReadOnlyPolicyAndMissingMemory() {
+        var status by mutableStateOf(SpaceMemoryAccess(true, false, false))
+        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        rule.setHappyContent {
+            androidx.compose.runtime.key(status) {
+                SpaceMemoryDialog(page, read = { status }, dismiss = {}, change = { fail() })
+            }
+        }
+        rule.onNodeWithText("can only read team Memory", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Allow writes").assertDoesNotExist()
+        rule.runOnIdle { status = SpaceMemoryAccess(false, false, false) }
+        rule.onNodeWithText("Memory isn’t installed", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Allow writes").assertDoesNotExist()
+        rule.onNodeWithText("Revoke write access").assertDoesNotExist()
+        rule.runOnIdle { status = SpaceMemoryAccess(false, false, true) }
+        rule.onNodeWithText("Revoke write access").assertIsDisplayed()
+        rule.onNodeWithText("Allow writes").assertDoesNotExist()
     }
 }

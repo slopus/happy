@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">Vols descartar l’esborrany de «%1$s»? Aquesta acció no es pot desfer.</string>
     <string name="spaces_everyone">Tothom d’aquest servidor</string>
     <string name="spaces_only_owner">Només hi té accés el propietari.</string>
+    <string name="spaces_memory">Accés a la memòria</string>
+    <string name="spaces_memory_preview">Memòria de la previsualització</string>
+    <string name="spaces_memory_missing">La memòria no està instal·lada en aquest servidor.</string>
+    <string name="spaces_memory_granted">«%1$s» pot llegir i modificar la memòria de l’equip en nom teu. Revocar l’escriptura restaura l’accés de només lectura.</string>
+    <string name="spaces_memory_read_only">«%1$s» només pot llegir la memòria de l’equip.</string>
+    <string name="spaces_memory_request">«%1$s» pot llegir la memòria de l’equip. Vols permetre que aquesta versió i les següents facin canvis en nom teu?</string>
+    <string name="spaces_memory_warning">Els canvis en aquesta previsualització afecten la memòria real de l’equip.</string>
+    <string name="spaces_memory_revoke">Revoca l’escriptura</string>
+    <string name="spaces_memory_allow">Permet l’escriptura</string>
 </resources>

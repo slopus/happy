@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">Descartar o rascunho de “%1$s”? Esta ação não pode ser desfeita.</string>
     <string name="spaces_everyone">Todas as pessoas neste servidor</string>
     <string name="spaces_only_owner">Somente o proprietário tem acesso.</string>
+    <string name="spaces_memory">Acesso à memória</string>
+    <string name="spaces_memory_preview">Memória na prévia</string>
+    <string name="spaces_memory_missing">A memória não está instalada neste servidor.</string>
+    <string name="spaces_memory_granted">“%1$s” pode ler e alterar a memória da equipe em seu nome. Revogar a gravação restaura o acesso somente para leitura.</string>
+    <string name="spaces_memory_read_only">“%1$s” só pode ler a memória da equipe.</string>
+    <string name="spaces_memory_request">“%1$s” pode ler a memória da equipe. Permitir que esta versão e as próximas façam alterações em seu nome?</string>
+    <string name="spaces_memory_warning">As alterações nesta prévia afetam a memória real da equipe.</string>
+    <string name="spaces_memory_revoke">Revogar gravação</string>
+    <string name="spaces_memory_allow">Permitir gravação</string>
 </resources>

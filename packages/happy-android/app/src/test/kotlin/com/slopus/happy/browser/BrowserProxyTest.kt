@@ -312,6 +312,11 @@ class BrowserProxyTest {
         for (bad in listOf("$url/memory-access", "$url/api/other", "$url/publish", "$url/other.html", "$origin/index.html", "http://public.test/")) {
             get(bad).use { assertEquals(bad, 403, it.code) }
         }
+        // Native consent routes must stay outside the app-facing bridge, even for a null Origin.
+        for (grant in listOf("$url/memory-access", "$url/preview/memory-access", "$url/v0/spaces/$id/memory-access")) {
+            call(Request.Builder().url(grant).put("""{"access":"write"}""".toRequestBody()).header("Origin", "null")).use { assertEquals(403, it.code) }
+            call(Request.Builder().url(grant).delete().header("Origin", "null")).use { assertEquals(403, it.code) }
+        }
         call(Request.Builder().url(api).header("Origin", "https://example.org")).use { assertEquals(403, it.code) }
         assertEquals(2, daemon.heads.size)
         assertTrue(directs.isEmpty())

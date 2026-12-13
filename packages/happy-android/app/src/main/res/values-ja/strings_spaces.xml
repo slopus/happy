@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">「%1$s」の下書きを破棄しますか？この操作は元に戻せません。</string>
     <string name="spaces_everyone">このサーバーの全員</string>
     <string name="spaces_only_owner">所有者のみアクセスできます。</string>
+    <string name="spaces_memory">メモリへのアクセス</string>
+    <string name="spaces_memory_preview">プレビューのメモリ権限</string>
+    <string name="spaces_memory_missing">このサーバーにはメモリがインストールされていません。</string>
+    <string name="spaces_memory_granted">「%1$s」はあなたに代わってチームのメモリを読み書きできます。書き込み権限を取り消すと読み取り専用に戻ります。</string>
+    <string name="spaces_memory_read_only">「%1$s」はチームのメモリの読み取りのみ可能です。</string>
+    <string name="spaces_memory_request">「%1$s」はチームのメモリを読み取れます。現在と今後のバージョンで、あなたに代わって変更することを許可しますか？</string>
+    <string name="spaces_memory_warning">このプレビューでの変更は、チームの実際のメモリに反映されます。</string>
+    <string name="spaces_memory_revoke">書き込み権限を取り消す</string>
+    <string name="spaces_memory_allow">書き込みを許可</string>
 </resources>

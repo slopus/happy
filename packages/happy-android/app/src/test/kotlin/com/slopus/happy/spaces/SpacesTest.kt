@@ -121,4 +121,69 @@ class SpacesTest {
         assertTrue(client.fork(preview).previewOnly)
         assertEquals("""POST $base/fork - {"version":2}""", requests.last())
     }
+
+    @Test fun memoryWriteIsOptInPerMemberAndModeAcrossVersions() = runBlocking {
+        val entry = Space(id, "html", "Lunch ballot", "owner", revision, 1, 2)
+        val requests = mutableListOf<String>()
+        var installed = true
+        var saved = false
+        var maySeek = true
+        var forbidden = false
+        val transport = object : Transport by FakeAgent() {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                requests += "$method $path"
+                assertEquals("current-member", credential)
+                assertFalse(headers.keys.any { it.equals("If-Match", true) })
+                if (method != "PUT") assertNull(body)
+                fun answer(status: Int, json: String) = TransportResponse(status, mapOf("content-type" to "application/json"), json.toByteArray())
+                val grant = if (saved) """{"access":"write"}""" else "null"
+                return when {
+                    forbidden -> answer(403, """{"code":"forbidden"}""")
+                    method == "PUT" -> {
+                        assertEquals("""{"access":"write"}""", body?.decodeToString())
+                        saved = true
+                        answer(200, """{"grant":{"access":"write"}}""")
+                    }
+                    method == "DELETE" -> { saved = false; answer(204, "") }
+                    path.endsWith("/memory-access") -> answer(200, """{"grant":$grant}""")
+                    !installed -> answer(403, """{"code":"feature_not_installed"}""")
+                    else -> answer(200, """{"access":"${if (saved) "write" else "read"}","maySeekWrite":$maySeek,"grant":$grant}""")
+                }
+            }
+        }
+        val client = SpacesClient(AgentClient(transport, "current-member"))
+        for (preview in listOf(false, true)) {
+            val page = SpacePage(entry, preview, if (preview) 2 else 1, entry.title, setOf("index.html"))
+            val scope = "/v0/spaces/$id" + if (preview) "/preview" else ""
+            val effective = "GET $scope/api/v1/memory/access"
+            val native = "$scope/memory-access"
+            requests.clear()
+            installed = true
+            maySeek = false
+            forbidden = false
+            assertEquals(SpaceMemoryAccess(true, false, false), client.memoryAccess(page))
+            maySeek = true
+            assertEquals(SpaceMemoryAccess(true, true, false), client.memoryAccess(page))
+            assertEquals(listOf(effective, effective), requests)
+            client.setMemoryWrite(page, true)
+            assertEquals("PUT $native", requests.last())
+            val next = page.copy(number = page.number + 1)
+            assertTrue(client.memoryAccess(next).writeGranted)
+            assertEquals(effective, requests.last())
+            client.setMemoryWrite(next, false)
+            assertEquals("DELETE $native", requests.last())
+            assertFalse(client.memoryAccess(page).writeGranted)
+            installed = false
+            assertEquals(SpaceMemoryAccess(false, false, false), client.memoryAccess(page))
+            assertEquals(listOf(effective, "GET $native"), requests.takeLast(2))
+            saved = true
+            assertEquals(SpaceMemoryAccess(false, false, true), client.memoryAccess(page))
+            client.setMemoryWrite(next, false)
+            assertFalse(saved)
+            forbidden = true
+            requests.clear()
+            assertTrue(runCatching { client.memoryAccess(page) }.isFailure)
+            assertEquals(listOf(effective), requests)
+        }
+    }
 }

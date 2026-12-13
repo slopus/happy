@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">Odrzucić szkic „%1$s”? Tej czynności nie można cofnąć.</string>
     <string name="spaces_everyone">Wszyscy na tym serwerze</string>
     <string name="spaces_only_owner">Tylko właściciel ma dostęp.</string>
+    <string name="spaces_memory">Dostęp do pamięci</string>
+    <string name="spaces_memory_preview">Pamięć w podglądzie</string>
+    <string name="spaces_memory_missing">Na tym serwerze nie zainstalowano pamięci.</string>
+    <string name="spaces_memory_granted">„%1$s” może odczytywać i zmieniać pamięć zespołu w Twoim imieniu. Cofnięcie zapisu przywraca dostęp tylko do odczytu.</string>
+    <string name="spaces_memory_read_only">„%1$s” może tylko odczytywać pamięć zespołu.</string>
+    <string name="spaces_memory_request">„%1$s” może odczytywać pamięć zespołu. Zezwolić tej i kolejnym wersjom na wprowadzanie zmian w Twoim imieniu?</string>
+    <string name="spaces_memory_warning">Zmiany w tym podglądzie wpływają na rzeczywistą pamięć zespołu.</string>
+    <string name="spaces_memory_revoke">Cofnij prawo zapisu</string>
+    <string name="spaces_memory_allow">Zezwól na zapis</string>
 </resources>
