@@ -89,7 +89,7 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(http.requests(route).count, 1)
         let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
         XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("other-flag")]))
-        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note"])
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "desktop-local-one-qr", "desktop-cloud-qr-signin"])
     }
 
     /// Coming back to the app asks again; an ask on its way is the one
