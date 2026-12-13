@@ -1402,6 +1402,20 @@ export const ca: TranslationStructure = {
         switchMachinesHint: '• Canvia de màquina fent clic a la màquina de dalt',
     },
 
+    snooze: {
+        later: "Posposa",
+        due: "Recordatoris",
+        wake: "Recupera ara",
+        hour: "D’aquí a 1 hora",
+        threeHours: "D’aquí a 3 hores",
+        tomorrow: "Demà",
+        indefinite: "Indefinidament",
+        custom: "Personalitza…",
+        future: "Tria una data i hora futures.",
+        failed: "No s’ha pogut desar. Comprova la connexió i torna a obrir el menú.",
+        saving: "Desant…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: 'Historial de sessions',

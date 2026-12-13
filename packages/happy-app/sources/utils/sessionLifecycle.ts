@@ -29,8 +29,9 @@ export function isSessionArchived(session: ArchiveSession): boolean {
 }
 
 export function markSessionArchiveRequested(metadata: Metadata, now: number): Metadata {
+    const { sessionSnooze: _snooze, ...rest } = metadata;
     return {
-        ...metadata,
+        ...rest,
         lifecycleState: 'archiveRequested',
         lifecycleStateSince: now,
         archivedBy: 'app',
@@ -40,6 +41,7 @@ export function markSessionArchiveRequested(metadata: Metadata, now: number): Me
 
 export function markSessionRestored(metadata: Metadata, now: number, turn?: AgentState['turnStatus']): Metadata {
     const {
+        sessionSnooze: _snooze,
         archivedBy: _archivedBy,
         archiveReason: _archiveReason,
         ...rest

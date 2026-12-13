@@ -381,6 +381,14 @@ function InlineSessionRowActions({ session, statusLabel, visible, onDeleteConfir
                 onPress={handleAction(quickActions.togglePinSession)}
                 testID="session-row-pin-action"
             />
+            {quickActions.canSnooze ? (
+                <SessionRowActionButton
+                    icon="clock"
+                    label={t('snooze.later')}
+                    onPress={handleAction(quickActions.openSnooze)}
+                    testID="session-row-snooze-action"
+                />
+            ) : null}
             <SessionRowActionButton
                 disabled={quickActions.deletingSession}
                 icon="trash"

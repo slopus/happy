@@ -11,6 +11,7 @@ import { sync } from '@/sync/sync';
 const mocks = vi.hoisted(() => {
     (globalThis as any).__DEV__ = false;
     const state = {
+        onActive: undefined as undefined | ((state: string) => void),
         expansion: {} as Record<string, boolean>,
         renderExpansion: null as null | ((next: Record<string, boolean>) => void),
         setExpansion: vi.fn(),
@@ -33,6 +34,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('react-native', async () => {
     const ReactModule = await import('react');
     return {
+        AppState: { addEventListener: (_: string, listener: (state: string) => void) => {
+            mocks.onActive = listener;
+            return { remove: () => { mocks.onActive = undefined; } };
+        } },
         Platform: { OS: 'web', select: ({ default: value }: any) => value },
         Pressable: ({ children, ...props }: any) => ReactModule.createElement(
             'Pressable',
@@ -157,6 +162,60 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
         act(() => { renderer = TestRenderer.create(<SessionsList layoutMode={layoutMode} />); });
         const regularList = renderer.root.findByType('FlatList');
         expect(regularList.parent.parent.props.style[1].backgroundColor).toBe('#111');
+        act(() => renderer.unmount());
+    });
+
+    it.each(['projects', 'time'] as const)('defers even pinned rows and restores them on time in %s', layoutMode => {
+        vi.useFakeTimers();
+        let renderer: any;
+        try {
+            mocks.pinnedOrder = [session.id];
+            mocks.sessions = [{ ...session, snoozeUntil: Date.now() + 1000 }, { ...session, id: 'never', snoozeUntil: null }];
+            act(() => { renderer = TestRenderer.create(<SessionsList layoutMode={layoutMode} />); });
+            const data = () => renderer.root.findByType('FlatList').props.data;
+            const ids = () => data().filter((item: any) => item.session).map((item: any) => item.key);
+            expect(ids()).toEqual([]);
+            act(() => data().find((item: any) => item.key === 'later-header').element.props.toggle());
+            expect(ids()).toEqual(['later-session-1', 'later-never']);
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(ids()).toEqual(['later-never', 'session-session-1']);
+            expect(data().some((item: any) => item.key === 'due-session-1')).toBe(true);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            act(() => renderer?.unmount());
+            vi.useRealTimers();
+        }
+    });
+
+    it('reconciles missed deadlines on foreground and releases the active deadline on unmount', () => {
+        vi.useFakeTimers();
+        let renderer: any;
+        try {
+            mocks.sessions = [{ ...session, snoozeUntil: Date.now() + 60_000 }, { ...session, id: 'far', snoozeUntil: Date.now() + 3e9 }];
+            act(() => { renderer = TestRenderer.create(<SessionsList />); });
+            expect(vi.getTimerCount()).toBe(1);
+            vi.setSystemTime(Date.now() + 60_000);
+            act(() => mocks.onActive?.('active'));
+            expect(renderer.root.findByType('FlatList').props.data.some((item: any) => item.key === 'due-session-1')).toBe(true);
+            expect(vi.getTimerCount()).toBe(1);
+            act(() => renderer.unmount());
+            expect(vi.getTimerCount()).toBe(0);
+            expect(mocks.onActive).toBeUndefined();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps one normal row and opens its stable conversation from the reminder shortcut', () => {
+        let renderer: any;
+        const rows = [{ ...session, snoozeUntil: Date.now() - 1 }];
+        act(() => { renderer = TestRenderer.create(<ActiveSessionsGroupCompact sessions={rows} />); });
+        expect(renderer.root.findAllByType('SessionRowActions')).toHaveLength(1);
+        const reminder = () => renderer.root.findAllByProps({ testID: 'session-snooze-due-session-1' })[0];
+        act(() => reminder().props.onPress());
+        expect(mocks.navigateToSession).toHaveBeenCalledExactlyOnceWith(session.id);
+        act(() => renderer.update(<ActiveSessionsGroupCompact sessions={rows} selectionMode />));
+        expect(reminder()).toBeUndefined();
         act(() => renderer.unmount());
     });
 

@@ -310,6 +310,18 @@ describe('DesktopSidebarSessionsNavigation', () => {
         act(() => renderer.unmount());
     });
 
+    it('keeps the last snoozed session reachable outside its assigned List', () => {
+        mocks.sessions[0].snoozeUntil = null;
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<DesktopSidebarSessionsNavigation />); });
+        act(() => renderer.root.findByProps({ testID: 'desktop-sidebar-tab-lists' }).props.onPress());
+        expect(renderer.root.findAllByType('CompactSessionRow')).toHaveLength(0);
+        act(() => renderer.root.findByProps({ testID: 'session-snooze-toggle' }).props.onPress());
+        expect(renderer.root.findByType('CompactSessionRow').props.session.id).toBe('session-1');
+        expect(mocks.organization.sessions['session-1'].listId).toBe('happy');
+        act(() => renderer.unmount());
+    });
+
     it('renders sessions in a List through the shared session row and keeps organizing in its context action', () => {
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<DesktopSidebarSessionsNavigation />); });

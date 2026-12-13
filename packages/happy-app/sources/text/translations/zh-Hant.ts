@@ -1662,6 +1662,20 @@ export const zhHant: TranslationStructure = {
         switchMachinesHint: '• 點擊上方的裝置來切換裝置',
     },
 
+    snooze: {
+        later: "稍後處理",
+        due: "待處理提醒",
+        wake: "立即恢復",
+        hour: "1 小時後",
+        threeHours: "3 小時後",
+        tomorrow: "明天",
+        indefinite: "無限期",
+        custom: "自訂…",
+        future: "請選擇未來的日期和時間。",
+        failed: "儲存失敗，請檢查網路並重新開啟選單。",
+        saving: "儲存中…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: '工作階段歷史',

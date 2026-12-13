@@ -1951,6 +1951,20 @@ export const zhHans: TranslationStructure = {
         switchMachinesHint: '• 点击上方的设备来切换设备',
     },
 
+    snooze: {
+        later: "稍后处理",
+        due: "待处理提醒",
+        wake: "立即恢复",
+        hour: "1 小时后",
+        threeHours: "3 小时后",
+        tomorrow: "明天",
+        indefinite: "无限期",
+        custom: "自定义…",
+        future: "请选择未来的日期和时间。",
+        failed: "保存失败，请检查网络并重新打开菜单。",
+        saving: "保存中…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: '会话历史',

@@ -1419,6 +1419,20 @@ export const pl: TranslationStructure = {
         switchMachinesHint: '• Przełącz maszynę, klikając na nią powyżej',
     },
 
+    snooze: {
+        later: "Odłóż",
+        due: "Przypomnienia",
+        wake: "Przywróć teraz",
+        hour: "Za godzinę",
+        threeHours: "Za 3 godziny",
+        tomorrow: "Jutro",
+        indefinite: "Bezterminowo",
+        custom: "Wybierz termin…",
+        future: "Wybierz datę i godzinę w przyszłości.",
+        failed: "Nie udało się zapisać. Sprawdź połączenie i otwórz menu ponownie.",
+        saving: "Zapisywanie…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: 'Historia sesji',

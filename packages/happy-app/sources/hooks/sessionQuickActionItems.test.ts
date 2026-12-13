@@ -34,6 +34,20 @@ const callbacks = {
 };
 
 describe('buildSessionQuickActionItems', () => {
+    it('offers snooze next to pin only for active conversations', () => {
+        const openSnooze = vi.fn();
+        const actions = (active: boolean) => buildSessionQuickActionItems({
+            labels: { ...labels, snooze: 'Snooze' }, callbacks: { ...callbacks, openSnooze },
+            canShowResume: false, canRegenerateTitle: false, canFork: false, canCopySessionMetadata: false,
+            sessionPinned: false, sessionActive: active, sessionArchived: !active,
+        });
+        const item = actions(true)[1];
+        expect(item).toMatchObject({ id: 'snooze', icon: 'time-outline' });
+        item.onPress();
+        expect(openSnooze).toHaveBeenCalledOnce();
+        expect(actions(false).some(action => action.id === 'snooze')).toBe(false);
+    });
+
     it('offers pin, rename, archive, and delete for active unpinned sessions', () => {
         const items = buildSessionQuickActionItems({
             labels,

@@ -2385,3 +2385,39 @@ it('bounds tombstone pruning while an older writer overlaps an entire native rep
     expect(storage.getState().sessions['prune-499']).toBeUndefined();
     expect(subject.sessionDeletionMutationGenerations.size).toBe(0);
 });
+
+describe('conversation snooze writes', () => {
+    it('updates only the stable root and surfaces the active worker’s new approval on the same row', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const root = storage.getState().sessions['writer-session'];
+        const metadata = { ...root.metadata!, machineId: 'machine', path: '/project' };
+        const active = { ...root, id: 'worker', metadata: { ...metadata, conversationRootSessionId: root.id, continuationOfSessionId: root.id } };
+        storage.getState().applySessions([{ ...root, metadata: { ...metadata, conversationActiveSessionId: active.id } }, active]);
+        const row = () => storage.getState().sessionListViewData?.find(item => item.type === 'active-sessions')?.sessions[0];
+        await sync.setSessionSnooze(root.id, undefined, null);
+        expect(row()).toMatchObject({ id: root.id, executionSessionId: active.id, snoozeUntil: null });
+        expect(storage.getState().sessions[active.id].metadata?.sessionSnooze).toBeUndefined();
+        await sync.acknowledgeSessionSnooze(active.id);
+        expect(mocks.updateMetadata).toHaveBeenCalledTimes(1);
+        storage.getState().applySessions([{ ...active, agentState: { requests: { req: { tool: 'Bash', arguments: {} } } } }]);
+        expect(row()?.snoozeUntil).toBeTypeOf('number');
+        await sync.acknowledgeSessionSnooze(active.id);
+        expect(row()?.snoozeUntil).toBeUndefined();
+        expect(mocks.updateMetadata.mock.calls.map(call => call[0])).toEqual([root.id, root.id]);
+    });
+
+    it('does not hide a session on failed save, or let a stale cancellation overwrite a reschedule', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const id = 'writer-session';
+        const saved = () => storage.getState().sessions[id].metadata?.sessionSnooze;
+        mocks.updateMetadata.mockRejectedValueOnce(new Error('offline'));
+        await expect(sync.setSessionSnooze(id, undefined, null)).rejects.toThrow('offline');
+        expect(saved()).toBeUndefined();
+        await sync.setSessionSnooze(id, undefined, null);
+        const old = saved() as { at: number; until: null };
+        const later = Date.now() + 60000;
+        await sync.setSessionSnooze(id, old, later);
+        await expect(sync.setSessionSnooze(id, old, undefined)).rejects.toThrow();
+        expect(saved()).toMatchObject({ until: later });
+    });
+});

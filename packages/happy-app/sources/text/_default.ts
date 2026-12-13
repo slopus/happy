@@ -2073,6 +2073,20 @@ export const en = {
         switchMachinesHint: '• Switch machines by clicking on the machine above',
     },
 
+    snooze: {
+        later: "Snooze",
+        due: "Ready to revisit",
+        wake: "Return now",
+        hour: "In 1 hour",
+        threeHours: "In 3 hours",
+        tomorrow: "Tomorrow",
+        indefinite: "Indefinitely",
+        custom: "Custom…",
+        future: "Choose a future date and time.",
+        failed: "Couldn’t save. Check your connection and reopen the menu.",
+        saving: "Saving…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: 'Session History',

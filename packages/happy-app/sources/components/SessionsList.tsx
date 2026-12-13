@@ -164,7 +164,7 @@ export function SessionsList({ layoutMode = 'projects', transparentSidebar = fal
     }, [pathname]);
 
     const activeSessions = React.useMemo(() => data?.flatMap(item => item.type === 'active-sessions' ? item.sessions : []) ?? [], [data]);
-    const activeItems = useActiveSessionListItems({ sessions: activeSessions, layoutMode, selectedSessionId, desktopSections });
+    const activeItems = useActiveSessionListItems({ sessions: activeSessions, layoutMode, selectedSessionId, desktopSections, selectionMode });
     const listData = React.useMemo(() => desktopSections && data ? activeItems : data?.flatMap<SidebarListItem>(item => (
         item.type === 'active-sessions' ? activeItems : [item]
     )), [data, activeItems, desktopSections]);

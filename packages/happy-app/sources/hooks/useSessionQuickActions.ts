@@ -10,6 +10,7 @@ import { machineResumeSession, sessionRestoreMetadata, sessionRegenerateTitle, s
 import { maybeCleanupWorktree } from '@/hooks/useWorktreeCleanup';
 import { storage, useMachine, useSetting } from '@/sync/storage';
 import { Machine, Session } from '@/sync/storageTypes';
+import { canSnoozeSession, readSessionSnooze, sessionWakeTime } from '@/sync/sessionSnooze';
 import { sync } from '@/sync/sync';
 import { resolveMessageModeMeta } from '@/sync/messageMeta';
 import { t } from '@/text';
@@ -624,11 +625,32 @@ export function useSessionQuickActions(
     }, [canFork, session.id]);
 
     const canCopySessionMetadata = false;
+    const canSnooze = executionReady && !!rootSession?.metadata && canSnoozeSession(session);
+    const openSnooze = React.useCallback(() => {
+        const sessions = storage.getState().sessions;
+        const root = sessions[rootId];
+        const id = resolveConversationSessionId(sessions, rootId);
+        const active = id && sessions[id];
+        if (!root?.metadata || !active || !canSnoozeSession(active)) return;
+        const expected = readSessionSnooze(root.metadata);
+        const wake = expected && sessionWakeTime(expected, active);
+        // Native date pickers are only needed when the user opens this dialog.
+        const { SessionSnoozeDialog } = require('@/components/SessionSnoozeDialog') as typeof import('@/components/SessionSnoozeDialog');
+        Modal.show({
+            component: SessionSnoozeDialog,
+            accessibilityLabel: t('snooze.later'),
+            props: {
+                current: wake === null || (wake !== undefined && wake > Date.now()) ? wake : undefined,
+                onSave: (until: number | null | undefined) => sync.setSessionSnooze(rootId, expected, until),
+            },
+        });
+    }, [rootId]);
 
     const actionItems = React.useMemo<SessionActionItem[]>(() => {
         const sessionArchived = isSessionArchived(session);
         return buildSessionQuickActionItems({
             labels: {
+                snooze: t('snooze.later'),
                 pin: t('sessionInfo.pinSession'),
                 unpin: t('sessionInfo.unpinSession'),
                 details: t('profile.details'),
@@ -647,6 +669,7 @@ export function useSessionQuickActions(
                 select: t('sessionInfo.selectSession'),
             },
             callbacks: {
+                openSnooze: canSnooze ? openSnooze : undefined,
                 togglePinSession,
                 openDetails,
                 resumeSession,
@@ -675,6 +698,8 @@ export function useSessionQuickActions(
             canSelect: Boolean(onSelectSession),
         });
     }, [
+        canSnooze,
+        openSnooze,
         crossAgentTarget,
         continuingWithAgent,
         continueWithAgent,
@@ -716,6 +741,8 @@ export function useSessionQuickActions(
     }, [actionItems]);
 
     return {
+        canSnooze,
+        openSnooze,
         actionItems,
         groupActionFailure,
         canRetryConversationDelete,

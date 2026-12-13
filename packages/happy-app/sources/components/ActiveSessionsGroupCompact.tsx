@@ -20,6 +20,9 @@ import {
 import { hapticsLight } from './haptics';
 import { useRouter } from 'expo-router';
 import { useSessionManagementPreferences } from '@/hooks/useSessionManagementPreferences';
+import { sync } from '@/sync/sync';
+import { SessionSnoozeReminder, SessionSnoozeSection, useSessionSnoozeGroups } from './SessionSnoozeSection';
+import { wakeLabel } from '@/utils/sessionSnoozeTime';
 import { useLocalDayRollover } from '@/hooks/useLocalDayRollover';
 import { buildSessionNavigationGroups, buildSessionNavigationTimeGroups } from '@/utils/sessionNavigationGroups';
 import { ProjectSectionHeader } from './ProjectSectionHeader';
@@ -84,9 +87,11 @@ const MachineSeparator = React.memo(({ machineName, machineId }: { machineName: 
 export function useActiveSessionListItems({
     layoutMode = 'projects',
     desktopSections = false,
-    sessions,
+    sessions: allSessions,
+    selectionMode,
     selectedSessionId,
 }: ActiveSessionsGroupProps): CompactSessionListItem[] {
+    const { sessions, later, due, expanded, toggle } = useSessionSnoozeGroups(allSessions);
     const styles = stylesheet;
     const { theme } = useUnistyles();
     const router = useRouter();
@@ -167,7 +172,7 @@ export function useActiveSessionListItems({
     }, []);
 
     const items: CompactSessionListItem[] = [];
-    if (sessions.length === 0 && !desktopSections) return items;
+    if (allSessions.length === 0 && !desktopSections) return items;
     items.push({ type: 'compact-header', key: 'active-start', element: <View style={{ height: 12 }} /> });
     const appendSessions = (rows: SessionRowData[], showLocation: boolean, bottom: number, prefix = 'session') => {
         rows.forEach((session, index) => items.push({
@@ -195,6 +200,15 @@ export function useActiveSessionListItems({
         ) });
         return expanded;
     };
+    if (!selectionMode) due.forEach(session => items.push({
+        type: 'compact-header', key: `due-${session.id}`,
+        element: <SessionSnoozeReminder session={session} selected={selectedSessionId === session.id} />,
+    }));
+    if (later.length) {
+        items.push({ type: 'compact-header', key: 'later-header',
+            element: <SessionSnoozeSection count={later.length} expanded={expanded} toggle={toggle} /> });
+        if (expanded) appendSessions(later, true, 10, 'later');
+    }
     if (!desktopSections && partitionedSessions.pinned.length > 0) {
         items.push({
             type: 'compact-header', key: 'pinned-header',
@@ -336,8 +350,9 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
             onToggleSelection?.(session.id);
             return;
         }
+        if (selected && session.snoozeUntil != null) void sync.acknowledgeSessionSnooze(session.id);
         navigateToSession(session.id);
-    }, [navigateToSession, onToggleSelection, selectionMode, session.id]);
+    }, [navigateToSession, onToggleSelection, selectionMode, selected, session.id, session.snoozeUntil]);
 
     const handleContextMenu = React.useCallback((event: any) => {
         event.preventDefault?.();
@@ -390,6 +405,9 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
         );
     };
 
+    const wake = session.snoozeUntil;
+    const reminder = wake === null ? t('snooze.indefinite')
+        : wake !== undefined && wake > Date.now() ? wakeLabel(wake) : null;
     const itemContent = (
         <View
             style={[
@@ -402,7 +420,7 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
             ]}
         >
             <Pressable
-                accessibilityLabel={`${session.name}, ${getSessionStateLabel(session.state)}${session.isConnected ? '' : `, ${t('status.disconnected')}`}`}
+                accessibilityLabel={`${session.name}, ${reminder ? reminder + ', ' : ''}${getSessionStateLabel(session.state)}${session.isConnected ? '' : `, ${t('status.disconnected')}`}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: !!selected }}
                 aria-current={selected ? 'page' : undefined}
@@ -436,7 +454,12 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
                             </Text>
                         </View>
                     </View>
-                    {showLocation ? (
+                    {reminder ? (
+                        <View style={styles.timeLocationRow}>
+                            <Feather name="clock" color={theme.colors.textSecondary} size={13} />
+                            <Text numberOfLines={1} style={styles.timeLocationText}>{reminder}</Text>
+                        </View>
+                    ) : showLocation ? (
                         <View
                             accessibilityLabel={`${presentation.project} · ${presentation.machine}`}
                             style={styles.timeLocationRow}

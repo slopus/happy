@@ -34,6 +34,7 @@ import { isMutableTool } from "@/components/tools/knownTools";
 import { DecryptedArtifact } from "./artifactTypes";
 import { FeedItem } from "./feedTypes";
 import { selectAgentSpaceSessions } from '@/utils/agentSpaceIdentity';
+import { readSessionSnooze, sessionWakeTime } from './sessionSnooze';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
 import { compareSessionOrder, getSessionExecutionPriority } from '@/utils/sessionOrdering';
 import { getSessionActivityTime, mergeLastMessageAt, compareSessionActivity } from '@/utils/sessionActivity';
@@ -119,6 +120,7 @@ export interface SessionRowData {
     hasDraft: boolean;
     active: boolean;
     archived: boolean;
+    snoozeUntil?: number | null;
     machineId: string | null;
     path: string | null;
     homeDir: string | null;
@@ -298,7 +300,12 @@ function buildSessionListViewData(
 
     // Add active sessions as a single item at the top (if any)
     if (regularSessions.length > 0) {
-        listData.push({ type: 'active-sessions', sessions: regularSessions.map(s => buildSessionRowData(s, unreadSessionIds)) });
+        listData.push({ type: 'active-sessions', sessions: regularSessions.map(session => {
+            const row = buildSessionRowData(session, unreadSessionIds);
+            const snooze = readSessionSnooze(sessions[session.id].metadata);
+            if (snooze) row.snoozeUntil = sessionWakeTime(snooze, session);
+            return row;
+        }) });
     }
 
     // Group inactive sessions by date

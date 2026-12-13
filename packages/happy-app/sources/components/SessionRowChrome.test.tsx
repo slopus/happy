@@ -8,12 +8,12 @@ import { SessionActionsPopover } from './SessionActionsPopover';
 
 const mocks = vi.hoisted(() => ({
     os: 'android', width: 400,
-    actions: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
+    actions: vi.fn(), snooze: vi.fn(), pin: vi.fn(), archive: vi.fn(), remove: vi.fn(), confirmRemove: vi.fn(),
     session: { id: 'session-1', metadata: {} } as any,
 }));
 vi.mock('react-native', () => ({
     Platform: { get OS() { return mocks.os; } },
-    Pressable: 'Pressable', View: 'View', Text: 'Text', Modal: 'Modal',
+    ScrollView: 'ScrollView', Pressable: 'Pressable', View: 'View', Text: 'Text', Modal: 'Modal',
     useWindowDimensions: () => ({ width: mocks.width, height: 900 }),
 }));
 vi.mock('@expo/vector-icons', () => ({ Feather: 'Feather', Octicons: 'Octicons', Ionicons: 'Ionicons' }));
@@ -30,6 +30,7 @@ vi.mock('@/utils/sessionUtils', () => ({ formatLastSeen: () => '' }));
 vi.mock('@/hooks/useSessionQuickActions', () => ({ useSessionQuickActions: () => {
     mocks.actions();
     return {
+        canSnooze: true, openSnooze: mocks.snooze,
         togglePinSession: mocks.pin, archiveSession: mocks.archive, deleteSession: mocks.remove, confirmDeleteSession: mocks.confirmRemove,
         actionItems: [{ id: 'pin', label: 'Pin', icon: 'pin', onPress: mocks.pin }],
     };
@@ -87,6 +88,8 @@ describe('session row action initialization', () => {
         act(() => renderer.update(<SessionRowActions {...props} visible />));
         act(() => host('session-row-pin-action').props.onPress({ stopPropagation() {} }));
         expect(mocks.pin).toHaveBeenCalledOnce();
+        act(() => host('session-row-snooze-action').props.onPress({ stopPropagation() {} }));
+        expect(mocks.snooze).toHaveBeenCalledOnce();
         expect(host('session-row-delete-action')).toBeDefined();
         expect(host('session-row-archive-action')).toBeDefined();
     });

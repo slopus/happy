@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('react-native', () => ({
     Platform: { get OS() { return mocks.os; } },
-    Pressable: 'Pressable', View: 'View', Text: 'Text', Modal: 'Modal',
+    ScrollView: 'ScrollView', Pressable: 'Pressable', View: 'View', Text: 'Text', Modal: 'Modal',
     useWindowDimensions: () => ({ width: 400, height: 900 }),
 }));
 vi.mock('@expo/vector-icons', () => ({ Feather: 'Feather', Octicons: 'Octicons', Ionicons: 'Ionicons' }));

@@ -1403,6 +1403,20 @@ export const ja: TranslationStructure = {
         switchMachinesHint: '• 上のマシンをクリックしてマシンを切り替えてください',
     },
 
+    snooze: {
+        later: "後で対応",
+        due: "リマインダー",
+        wake: "今すぐ戻す",
+        hour: "1 時間後",
+        threeHours: "3 時間後",
+        tomorrow: "明日",
+        indefinite: "無期限",
+        custom: "日時を指定…",
+        future: "未来の日時を選択してください。",
+        failed: "保存できません。接続を確認してメニューを開き直してください。",
+        saving: "保存中…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: 'セッション履歴',

@@ -1,6 +1,7 @@
 import type { SessionActionItem } from './useSessionQuickActions';
 
 interface SessionQuickActionLabels {
+    snooze?: string;
     pin: string;
     unpin: string;
     details: string;
@@ -20,6 +21,7 @@ interface SessionQuickActionLabels {
 }
 
 interface SessionQuickActionCallbacks {
+    openSnooze?: () => void;
     togglePinSession: () => void;
     openDetails: () => void;
     resumeSession: () => void;
@@ -78,6 +80,10 @@ export function buildSessionQuickActionItems({
         label: sessionPinned ? labels.unpin : labels.pin,
         onPress: callbacks.togglePinSession,
     });
+
+    if (sessionActive && callbacks.openSnooze && labels.snooze) {
+        items.push({ id: 'snooze', icon: 'time-outline', label: labels.snooze, onPress: callbacks.openSnooze });
+    }
 
     items.push(
         { id: 'details', icon: 'information-circle-outline', label: labels.details, onPress: callbacks.openDetails },

@@ -1378,6 +1378,20 @@ export const ru: TranslationStructure = {
         switchMachinesHint: '• Переключите машину, нажав на неё выше',
     },
 
+    snooze: {
+        later: "Отложить",
+        due: "Напоминания",
+        wake: "Вернуть сейчас",
+        hour: "Через час",
+        threeHours: "Через 3 часа",
+        tomorrow: "Завтра",
+        indefinite: "Бессрочно",
+        custom: "Выбрать время…",
+        future: "Выберите дату и время в будущем.",
+        failed: "Не удалось сохранить. Проверьте подключение и снова откройте меню.",
+        saving: "Сохранение…",
+    },
+
     sessionHistory: {
         // Used by session history screen
         title: 'История сессий',

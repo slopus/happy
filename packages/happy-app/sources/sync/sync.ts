@@ -2,6 +2,7 @@ import { userInteractionPriority } from './userInteractionPriority';
 import { assertConversationSendAllowed } from './conversationSwitch';
 import { enrollConversationWriteFence } from './conversationWriteFence';
 import { StagedOutboxTransportSchema } from './stagedOutboxTransport';
+import { makeSessionSnooze, readSessionSnooze, sessionWakeTime, withSessionSnooze, type SessionSnooze } from './sessionSnooze';
 import { resolveConversationRootSessionId } from './conversationSession';
 import { observeRoleConfigurationRealtimeMessage, observeRoleConfigurationSavedMessages } from './roleConfigurationSavedMessages';
 import { isAgyConfigPending } from './agyConfigPending';
@@ -918,17 +919,56 @@ class Sync {
     };
 
     public recordMessageOptionResponse = async (id: string, key: string, response: MessageOptionResponse): Promise<void> => {
+        return this.editSessionMetadata(id, metadata => withMessageOptionResponse(metadata, key, response));
+    };
+
+    public setSessionSnooze = async (id: string, expected: SessionSnooze | undefined, until: number | null | undefined): Promise<void> => {
+        const sessions = storage.getState().sessions;
+        const root = sessions[id];
+        const activeId = root?.metadata?.conversationActiveSessionId ?? id;
+        if (!root?.metadata || resolveConversationRootSessionId(sessions, id) !== id || !sessions[activeId]) {
+            throw new Error('Conversation unavailable');
+        }
+        const next = until === undefined ? undefined : makeSessionSnooze(sessions[activeId], until, Date.now());
+        await this.editSessionMetadata(id, metadata => {
+            const active = storage.getState().sessions[activeId];
+            if ((metadata.conversationActiveSessionId ?? id) !== activeId || metadata.conversationSwitch
+                || metadata.conversationDeletePlan || !active
+                || (next && sessionWakeTime(next, activeId === id ? { ...active, metadata } : active) === next.at)) {
+                throw new Error('Conversation changed');
+            }
+            return withSessionSnooze(metadata, expected, next);
+        });
+    };
+
+    // A visit consumes only a reminder that already fired. A concurrent
+    // reschedule wins, and a failed acknowledgement leaves the reminder visible.
+    public acknowledgeSessionSnooze = async (sessionId: string): Promise<void> => {
+        const sessions = storage.getState().sessions;
+        const id = sessions[sessionId]?.metadata?.conversationRootSessionId ?? sessionId;
+        const root = sessions[id];
+        const snooze = readSessionSnooze(root?.metadata);
+        if (!snooze) return;
+        const active = sessions[root.metadata?.conversationActiveSessionId ?? id];
+        if (!active) return;
+        const wake = sessionWakeTime(snooze, active);
+        if (wake !== null && wake <= Date.now()) {
+            await this.setSessionSnooze(id, snooze, undefined).catch(() => {});
+        }
+    };
+
+    private editSessionMetadata = async (id: string, update: (metadata: Metadata) => Metadata): Promise<void> => {
         const session = storage.getState().sessions[id];
         const encryptionOwner = this.encryption;
         const encryption = encryptionOwner.getSessionEncryption(id);
-        if (!session?.metadata || !encryption) throw new Error('Question session is unavailable');
+        if (!session?.metadata || !encryption) throw new Error('Session is unavailable');
         const owner = this.captureHistoryOwner(id);
         const assertCurrent = () => {
             if (!owner.isCurrent() || !accountRuntimeCurrent() || this.encryption !== encryptionOwner
                 || encryptionOwner.getSessionEncryption(id) !== encryption) throw new SessionWriteCancelled();
         };
         const result = await updateEncryptedSessionMetadata(id, session.metadata, session.metadataVersion, encryption,
-            metadata => withMessageOptionResponse(metadata, key, response), 3, assertCurrent);
+            update, 3, assertCurrent);
         assertCurrent();
         const live = storage.getState().sessions[id];
         if (live && result.version >= live.metadataVersion) this.applySessions([{ ...live, metadata: result.metadata, metadataVersion: result.version }]);
@@ -1604,6 +1644,7 @@ class Sync {
         // Notify voice assistant about session visibility
         const session = storage.getState().sessions[sessionId];
         if (session) {
+            void this.acknowledgeSessionSnooze(sessionId);
             voiceHooks.onSessionFocus(sessionId, session.metadata || undefined);
         }
     }

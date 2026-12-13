@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Platform, Pressable, Modal as RNModal, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, Modal as RNModal, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Ionicons } from '@expo/vector-icons';
 import { SessionDeleteConfirmation } from './SessionDeleteConfirmation';
@@ -200,32 +200,35 @@ function VisibleSessionActionsPopover({
             } as any : {})}
             style={[styles.card, { backgroundColor: theme.colors.header.background }]}
         >
-            {actions.map((action, index) => {
-                const isLast = index === actions.length - 1;
-                const color = action.destructive ? theme.colors.status.error : theme.colors.text;
+            <ScrollView style={{ maxHeight: Math.max(WEB_MENU_ITEM_HEIGHT, windowHeight - WEB_MENU_MARGIN * 2) }}
+                keyboardShouldPersistTaps="handled">
+                {actions.map((action, index) => {
+                    const isLast = index === actions.length - 1;
+                    const color = action.destructive ? theme.colors.status.error : theme.colors.text;
 
-                return (
-                    <Pressable
-                        key={action.id}
-                        accessibilityRole="button"
-                        onPress={() => handleActionPress(action)}
-                        style={({ pressed }) => [
-                            styles.menuItem,
-                            !isLast && styles.menuItemDivider,
-                            pressed && styles.menuItemPressed,
-                        ]}
-                    >
-                        <Ionicons
-                            color={color}
-                            name={action.icon as keyof typeof Ionicons.glyphMap}
-                            size={18}
-                        />
-                        <Text numberOfLines={1} style={[styles.menuItemLabel, { color }]}>
-                            {action.label}
-                        </Text>
-                    </Pressable>
-                );
-            })}
+                    return (
+                        <Pressable
+                            key={action.id}
+                            accessibilityRole="button"
+                            onPress={() => handleActionPress(action)}
+                            style={({ pressed }) => [
+                                styles.menuItem,
+                                !isLast && styles.menuItemDivider,
+                                pressed && styles.menuItemPressed,
+                            ]}
+                        >
+                            <Ionicons
+                                color={color}
+                                name={action.icon as keyof typeof Ionicons.glyphMap}
+                                size={18}
+                            />
+                            <Text numberOfLines={1} style={[styles.menuItemLabel, { color }]}>
+                                {action.label}
+                            </Text>
+                        </Pressable>
+                    );
+                })}
+            </ScrollView>
         </View>
     );
 

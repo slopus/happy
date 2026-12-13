@@ -1140,6 +1140,8 @@ export const en: TranslationStructure = {
         switchMachinesHint: '• Switch machines by clicking on the machine above',
     },
 
+    snooze: baseEn.snooze,
+
     sessionHistory: {
         // Used by session history screen
         title: 'Session History',

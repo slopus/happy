@@ -30,6 +30,7 @@ import {
 } from '@/sync/storage';
 import type { NewSessionAgentType } from '@/sync/persistence';
 import { t } from '@/text';
+import { SessionSnoozeReminder, SessionSnoozeSection, useSessionSnoozeGroups } from './SessionSnoozeSection';
 import { MainView } from './MainView';
 import { SidebarScrollProvider, useSidebarScrollState } from './SidebarScrollState';
 import { DesktopDialogFrame } from './DesktopDialogFrame';
@@ -482,6 +483,8 @@ function SidebarSessionsNavigationContent({ transparentSidebar, desktopHeader, o
 }
 
 type SidebarVirtualRow =
+    | { key: string; type: 'later'; count: number }
+    | { key: string; type: 'due'; session: SessionRowData }
     | { key: string; type: 'section'; section: 'lists' | 'tags' }
     | { key: string; type: 'list'; list: SidebarList }
     | { key: string; type: 'unassigned' }
@@ -569,7 +572,7 @@ function SidebarListsView() {
         position: SidebarDropPosition | null;
     } | null>(null);
     const selectedSessionId = pathname.startsWith('/session/') ? pathname.split('/')[2] : null;
-    const sessions = React.useMemo(() => {
+    const allSessions = React.useMemo(() => {
         if (!data) return [];
         const byId = new Map<string, SessionRowData>();
         data.forEach((item) => {
@@ -578,6 +581,7 @@ function SidebarListsView() {
         });
         return Array.from(byId.values());
     }, [data]);
+    const { sessions, later, due, expanded, toggle } = useSessionSnoozeGroups(allSessions);
     const tagSessions = React.useMemo(() => {
         if (!tagData) return [];
         const byId = new Map<string, SessionRowData>();
@@ -742,6 +746,11 @@ function SidebarListsView() {
 
     const rows = React.useMemo<SidebarVirtualRow[]>(() => {
         const next: SidebarVirtualRow[] = [];
+        due.forEach(session => next.push({ key: `due-${session.id}`, type: 'due', session }));
+        if (later.length) {
+            next.push({ key: 'later', type: 'later', count: later.length });
+            if (expanded) later.forEach(session => next.push({ key: `later-${session.id}`, type: 'session', session, nested: false }));
+        }
         next.push({ key: 'lists-section', type: 'section', section: 'lists' });
         for (const list of organization.lists) {
             next.push({ key: `list-${list.id}`, type: 'list', list });
@@ -761,9 +770,11 @@ function SidebarListsView() {
         next.push({ key: 'tags-section', type: 'section', section: 'tags' });
         next.push({ key: 'tags', type: 'tags' });
         return next;
-    }, [organization.lists, sessionIndex, sidebarGroupExpansion]);
+    }, [due, later, expanded, organization.lists, sessionIndex, sidebarGroupExpansion]);
 
     const renderRow = React.useCallback(({ item }: { item: SidebarVirtualRow }) => {
+        if (item.type === 'due') return <SessionSnoozeReminder session={item.session} selected={item.session.id === selectedSessionId} />;
+        if (item.type === 'later') return <SessionSnoozeSection count={item.count} expanded={expanded} toggle={toggle} />;
         if (item.type === 'section') {
             const isLists = item.section === 'lists';
             return (
@@ -900,7 +911,7 @@ function SidebarListsView() {
                 {organization.tags.length === 0 ? <Text style={styles.empty}>{t('sidebarLists.noTags')}</Text> : null}
             </View>
         );
-    }, [addTag, changeDropTarget, createSession, deleteList, draggedListId, draggedSessionId, dropFeedback, dropOntoList, finishSidebarDrag, leaveDropTarget, listColors, openCreate, openEdit, openOrganizer, openTagActions, organization.lists.length, organization.sessions, organization.tags, selectedSessionId, selectedTagId, sessionIndex, sidebarGroupExpansion, startListDrag, startSessionDrag, styles, tagAssociationCounts, theme.colors]);
+    }, [expanded, toggle, addTag, changeDropTarget, createSession, deleteList, draggedListId, draggedSessionId, dropFeedback, dropOntoList, finishSidebarDrag, leaveDropTarget, listColors, openCreate, openEdit, openOrganizer, openTagActions, organization.lists.length, organization.sessions, organization.tags, selectedSessionId, selectedTagId, sessionIndex, sidebarGroupExpansion, startListDrag, startSessionDrag, styles, tagAssociationCounts, theme.colors]);
 
     return (
         <View style={styles.container} testID="sidebar-lists-view">
