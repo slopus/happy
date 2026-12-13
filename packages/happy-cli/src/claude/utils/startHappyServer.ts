@@ -209,7 +209,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
         } else {
             action = { ...DelegatedTaskTargetInputSchema.parse(args), action: name === 'read_delegated_task' ? 'read' : 'cancel' };
         }
-        return delegationToolResponse(await handlers.delegation({ ...action, protocolVersion: 3 }));
+        return delegationToolResponse(await handlers.delegation({ ...action, protocolVersion: 4 }));
     });
 
     registerSessionMailMcpTools(mcp, async (name, args) => {

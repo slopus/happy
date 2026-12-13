@@ -1388,7 +1388,7 @@ export async function startDaemon(): Promise<void> {
         : { status: 200, result: scheduledTaskToolError('Scheduled task runner is still starting') },
       delegation: (request, context) => {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
-        return delegationRuntime.handle(request, context);
+        return delegationRuntime.handle(request, context, { authority: 'agent-mcp' });
       },
       sessionMailbox: createSessionMailboxControlHandler(credentials.token, {
         listLinkedSessions: async request => sessionMailboxRuntime
@@ -2357,7 +2357,7 @@ export async function startDaemon(): Promise<void> {
       tailscaleDirect,
       resolveMotionSession: motionSessionResolver,
       getMotionSessionAuthority: motionSessionResolver.currentAuthority,
-      delegation: request => delegationRuntime!.handle(request),
+      delegation: request => delegationRuntime!.handle(request, undefined, { authority: 'human-app' }),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
       delegationConnected: () => delegationRuntime?.republish(),
       queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,

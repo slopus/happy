@@ -11,7 +11,7 @@ import { createScheduledRunTracker } from './scheduledRun';
 import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { createDelegationReporter } from '@/daemon/delegation/journal';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
-import { DelegationRoleSchema, DelegatedTaskSummarySchema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
+import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegationTaskGovernanceSummarySchema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { z } from 'zod';
 import { scheduleJournalDirectory } from '@/daemon/scheduledTasks/journal';
@@ -156,7 +156,7 @@ export class ApiSessionClient extends EventEmitter {
     private metadataVersion: number;
     private delegationSupport: 'codex' | 'antigravity' | null = null;
     private readonly delegatedBinding: Metadata['delegatedTask'];
-    private publishedDelegation: Pick<Metadata, 'delegationRoles' | 'delegatedTasks' | 'delegationV2'> | null = null;
+    private publishedDelegation: Pick<Metadata, 'delegationRoles' | 'delegatedTasks' | 'delegationV2' | 'delegationGovernanceV1'> | null = null;
     private delegationMetadataRepairQueued = false;
     private delegationMetadataRepairRequested = false;
     private agentState: AgentState | null;
@@ -350,21 +350,38 @@ export class ApiSessionClient extends EventEmitter {
         });
         this.artifactRuntime = createArtifactRuntime(artifactIdentity, this.metadata.machineId);
         this.rpcHandlerManager.registerHandler('delegation-publish', async (input: unknown) => {
-            const schema = z.object({ roles: z.array(DelegationRoleSchema).max(100), tasks: z.array(DelegatedTaskSummarySchema).max(100) }).strict();
+            const baseSchema = z.object({ roles: z.array(DelegationRoleSchema).max(100), tasks: z.array(DelegatedTaskSummarySchema).max(100) }).strict();
+            const schema = baseSchema.extend({
+                governance: z.array(DelegationTaskGovernanceSummarySchema).max(100).optional(),
+            }).strict();
             const snapshot = schema.parse(input);
             if (snapshot.tasks.some(task => task.parentSessionId !== this.sessionId)) throw new Error('Delegated task belongs to another parent session');
+            if (snapshot.governance?.some(item => item.parentSessionId !== this.sessionId)) throw new Error('Delegated governance record belongs to another parent session');
             const legacy = projectDelegationSnapshotV1(snapshot.roles, snapshot.tasks);
-            const delegationV2 = { version: 2 as const, ...snapshot };
-            await this.updateMetadataAndAwait(metadata => ({ ...metadata, delegationProtocol: 1,
-                delegationRoles: legacy.roles, delegatedTasks: legacy.tasks, delegationV2 }));
-            const saved = schema.safeParse({ roles: this.metadata?.delegationRoles, tasks: this.metadata?.delegatedTasks });
+            const delegationV2 = { version: 2 as const, roles: snapshot.roles, tasks: snapshot.tasks };
+            const delegationGovernanceV1 = snapshot.governance ? { version: 1 as const, tasks: snapshot.governance } : undefined;
+            await this.updateMetadataAndAwait(metadata => ({
+                ...metadata,
+                delegationProtocol: 1,
+                delegationRoles: legacy.roles,
+                delegatedTasks: legacy.tasks,
+                delegationV2,
+                ...(delegationGovernanceV1 ? { delegationGovernanceV1 } : {}),
+            }));
+            const saved = baseSchema.safeParse({ roles: this.metadata?.delegationRoles, tasks: this.metadata?.delegatedTasks });
             if (this.metadata?.delegationProtocol !== 1 || !saved.success || JSON.stringify(saved.data) !== JSON.stringify(legacy)
-                || JSON.stringify(this.metadata?.delegationV2) !== JSON.stringify(delegationV2)) {
+                || JSON.stringify(this.metadata?.delegationV2) !== JSON.stringify(delegationV2)
+                || (delegationGovernanceV1 && JSON.stringify(this.metadata?.delegationGovernanceV1) !== JSON.stringify(delegationGovernanceV1))) {
                 throw new Error('Delegation publication was not acknowledged');
             }
             // Learn publication authority only from an acknowledged coordinator
             // RPC, never from arbitrary session metadata received from clients.
-            this.publishedDelegation = { delegationRoles: legacy.roles, delegatedTasks: legacy.tasks, delegationV2 };
+            this.publishedDelegation = {
+                delegationRoles: legacy.roles,
+                delegatedTasks: legacy.tasks,
+                delegationV2,
+                ...(delegationGovernanceV1 ? { delegationGovernanceV1 } : {}),
+            };
             return { success: true };
         });
         registerArtifactHandlers(this.rpcHandlerManager, this.artifactRuntime.getStore, this.metadata.path);
@@ -1456,8 +1473,8 @@ export class ApiSessionClient extends EventEmitter {
             if (metadata.portableContext === undefined && descriptor) updated = { ...updated, portableContext: descriptor };
         }
         if (this.delegationSupport && metadata.flavor === this.delegationSupport
-            && (metadata.capabilities?.delegation !== 1 || metadata.capabilities?.delegationRoutes !== 1)) {
-            updated = { ...updated, capabilities: { ...updated.capabilities, delegation: 1, delegationRoutes: 1 } };
+            && (metadata.capabilities?.delegation !== 1 || metadata.capabilities?.delegationRoutes !== 1 || metadata.capabilities?.delegationGovernance !== 1)) {
+            updated = { ...updated, capabilities: { ...updated.capabilities, delegation: 1, delegationRoutes: 1, delegationGovernance: 1 } };
         }
         if (this.delegatedBinding && (metadata.parentSessionId !== this.delegatedBinding.parentSessionId
             || metadata.delegatedTask?.taskId !== this.delegatedBinding.taskId
@@ -1471,6 +1488,9 @@ export class ApiSessionClient extends EventEmitter {
             if (metadata.delegationRoles === undefined) updated = { ...updated, delegationRoles: this.publishedDelegation.delegationRoles };
             if (metadata.delegatedTasks === undefined) updated = { ...updated, delegatedTasks: this.publishedDelegation.delegatedTasks };
             if (metadata.delegationV2 === undefined) updated = { ...updated, delegationV2: this.publishedDelegation.delegationV2 };
+            if (metadata.delegationGovernanceV1 === undefined && this.publishedDelegation.delegationGovernanceV1 !== undefined) {
+                updated = { ...updated, delegationGovernanceV1: this.publishedDelegation.delegationGovernanceV1 };
+            }
         }
         return updated;
     }

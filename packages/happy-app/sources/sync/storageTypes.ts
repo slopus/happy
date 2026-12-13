@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema, PortableContextAttachmentsRetainedSchema } from '@slopus/happy-wire';
 import { messageOptionResponseSchema } from './messageOptionResponses';
-import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, SideChatMetadataSchema } from "@slopus/happy-wire";
+import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, DelegationGovernanceSnapshotV1Schema, SideChatMetadataSchema } from "@slopus/happy-wire";
 
 //
 // Agent states
@@ -14,6 +14,7 @@ export const MetadataSchema = z.object({
     delegationRoles: z.array(DelegationRoleV1Schema).max(100).optional(),
     delegatedTasks: z.array(DelegatedTaskSummaryV1Schema).max(100).optional(),
     delegationV2: DelegationSnapshotV2Schema.optional(),
+    delegationGovernanceV1: DelegationGovernanceSnapshotV1Schema.optional(),
     application: ApplicationSessionMetadataSchema.optional(),
     goalBoard: GoalBoardBindingSchema.optional(),
     goalAssociationRevision: z.number().int().nonnegative().optional(),
@@ -64,6 +65,7 @@ export const MetadataSchema = z.object({
     capabilities: z.object({
         delegation: z.literal(1).optional(),
         delegationRoutes: z.literal(1).optional(),
+        delegationGovernance: z.literal(1).optional(),
         acpPermissionPolicy: z.boolean().optional(),
         regenerateTitle: z.boolean().optional(),
         codexCredentialRecovery: z.boolean().optional(),
@@ -267,6 +269,7 @@ export const MachineMetadataSchema = z.object({
     motionWorkbench: MotionMachineCapabilitySchema.optional(),
     delegation: z.literal(1).optional(),
     delegationRoles: z.literal(1).optional(),
+    delegationGovernance: z.literal(1).optional(),
     scheduledTasks: z.literal(1).optional(),
     scheduledTasksGenericWebhook: z.literal(1).optional(),
     projectCanvas: z.object({ version: z.number().int().positive(), daemonStartedAt: z.number().int().positive(), previewReceipts: z.literal(true).optional() }).optional(),

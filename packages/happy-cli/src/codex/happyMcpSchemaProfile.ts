@@ -16,12 +16,15 @@ function record(value: unknown): Record<string, unknown> | undefined {
  *     budget even though Gemini tool declarations ignore them, and
  *  3) cap verbose top-level tool descriptions so all Happy tools (including
  *     delegation and session mail) fit comfortably inside AGY's eager budget. */
+/** Hard CI ceiling to keep the entire AGY STDIO catalog comfortably inside Antigravity's ~15-16 KB eager budget. */
+export const AGY_EAGER_CATALOG_BUDGET_BYTES = 14_800;
+
 const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescription: string }> = {
   delegate_task: {
     description:
       'Delegate work to a saved roleId, temporary route {agent,model?,effort?}, or taskId revision. Returns immediately; child wakes parent on completion.',
     payloadDescription:
-      'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation).',
+      'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation, maxRevisions, severityGate).',
   },
   agent_roles: {
     description:
@@ -43,7 +46,7 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
   },
 };
 
-const MAX_AGY_DESCRIPTION_CHARS = 240;
+const MAX_AGY_DESCRIPTION_CHARS = 200;
 const STRIPPED_SCHEMA_KEYS = new Set([
   '$schema',
   'format',

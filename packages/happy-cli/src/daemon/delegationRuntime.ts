@@ -14,6 +14,7 @@ import { delegationPermissionMode } from './delegationPermissions';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { cleanupUnusedDelegatedWorktree, provisionDelegatedWorkspace, verifyDelegatedWorkspaceBinding } from './delegation/worktree';
 import { buildFrozenParentArchive, mountFrozenArchiveToChild, readParentLocalPortableState } from './delegation/portableHistory';
+import { collectDelegatedDiffStats } from './delegation/diffStats';
 
 const runtimeContextSchema = z.object({ agent: z.enum(['codex', 'antigravity']), permissionMode: z.string(),
     appendSystemPrompt: z.string().optional(), hostPid: z.number().int().positive(), lifecycleState: z.string().optional() });
@@ -471,12 +472,33 @@ export async function createDaemonDelegationRuntime(input: {
                 return (error as NodeJS.ErrnoException).code === 'ESRCH' ? false : null;
             }
         },
+        async collectDiffStats(query) {
+            const directory = query.directory ?? input.findSession(query.parentSessionId)?.happySessionMetadataFromLocalWebhook?.path;
+            if (!directory || !isAbsolute(directory)) return undefined;
+            return collectDelegatedDiffStats({
+                directory,
+                baseCommit: query.baseCommit,
+                previousInsertions: query.previousInsertions,
+            });
+        },
         async publish(parentId, tasks, roles) {
             const parent = ownedSession(parentId);
             const snapshot = await input.fetchSnapshot(parentId, parent);
             const metadata = checkedSnapshot(parent, snapshot);
             if (parent.recovered) await nativeContext(parentId, parent, snapshot);
             const payload = metadata.capabilities?.delegationRoutes === 1 ? { tasks, roles } : projectDelegationSnapshotV1(roles, tasks);
+            await input.machineClient.callSessionRpc(parentId, parent.encryption, 'delegation-publish', payload);
+        },
+        async publishGovernance(parentId, tasks, roles, governance) {
+            const parent = ownedSession(parentId);
+            const snapshot = await input.fetchSnapshot(parentId, parent);
+            const metadata = checkedSnapshot(parent, snapshot);
+            if (parent.recovered) await nativeContext(parentId, parent, snapshot);
+            const payload = metadata.capabilities?.delegationGovernance === 1
+                ? { tasks, roles, governance }
+                : metadata.capabilities?.delegationRoutes === 1
+                    ? { tasks, roles }
+                    : projectDelegationSnapshotV1(roles, tasks);
             await input.machineClient.callSessionRpc(parentId, parent.encryption, 'delegation-publish', payload);
         },
     } });

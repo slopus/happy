@@ -402,7 +402,7 @@ describe('ApiSessionClient v3 messages API migration', () => {
     });
 
     it.each(['codex', 'antigravity'] as const)('repairs an old-schema writeback for a declared %s worker once and preserves normal edits', async flavor => {
-        const initial: Metadata = { ...session.metadata, hostPid: process.pid, flavor, capabilities: { delegation: 1, delegationRoutes: 1, regenerateTitle: true } };
+        const initial: Metadata = { ...session.metadata, hostPid: process.pid, flavor, capabilities: { delegation: 1, delegationRoutes: 1, delegationGovernance: 1, regenerateTitle: true } };
         session.metadata = initial;
         const client = new ApiSessionClient('fake-token', session);
         declareDelegation(client, flavor);
@@ -414,7 +414,7 @@ describe('ApiSessionClient v3 messages API migration', () => {
         receiveMetadata(projected, 1);
         await waitForCheck(() => expect(client.getMetadata()?.capabilities?.delegation).toBe(1));
         const restored = client.getMetadata()!;
-        expect(restored).toEqual({ ...projected, capabilities: { regenerateTitle: true, delegation: 1, delegationRoutes: 1 } });
+        expect(restored).toEqual({ ...projected, capabilities: { regenerateTitle: true, delegation: 1, delegationRoutes: 1, delegationGovernance: 1 } });
         expect(mockSocket.emitWithAck).toHaveBeenCalledOnce();
         expect(mockSocket.emitWithAck.mock.calls[0][1].expectedVersion).toBe(1);
         receiveMetadata(restored, 2);
@@ -435,11 +435,12 @@ describe('ApiSessionClient v3 messages API migration', () => {
         client.declareDelegationSupport('codex');
         await waitForCheck(() => expect(client.getMetadata()?.capabilities?.delegation).toBe(1));
         expect(client.getMetadata()?.capabilities?.delegationRoutes).toBe(1);
+        expect(client.getMetadata()?.capabilities?.delegationGovernance).toBe(1);
         expect(mockSocket.emitWithAck).toHaveBeenCalledOnce();
     });
 
     it('coalesces old-client events while repairing and follows a newer write that overtakes its ACK', async () => {
-        session.metadata = { ...session.metadata, hostPid: process.pid, flavor: 'codex', capabilities: { delegation: 1, delegationRoutes: 1 } };
+        session.metadata = { ...session.metadata, hostPid: process.pid, flavor: 'codex', capabilities: { delegation: 1, delegationRoutes: 1, delegationGovernance: 1 } };
         const client = new ApiSessionClient('fake-token', session);
         declareDelegation(client);
         let acknowledge!: (response: unknown) => void;
@@ -456,7 +457,7 @@ describe('ApiSessionClient v3 messages API migration', () => {
     });
 
     it('retains declared capabilities in an ordinary CAS retry after an old-client projection wins the race', async () => {
-        const initial: Metadata = { ...session.metadata, hostPid: process.pid, flavor: 'codex', capabilities: { delegation: 1, delegationRoutes: 1 } };
+        const initial: Metadata = { ...session.metadata, hostPid: process.pid, flavor: 'codex', capabilities: { delegation: 1, delegationRoutes: 1, delegationGovernance: 1 } };
         session.metadata = initial;
         const client = new ApiSessionClient('fake-token', session);
         declareDelegation(client);
@@ -465,7 +466,7 @@ describe('ApiSessionClient v3 messages API migration', () => {
             .mockImplementationOnce(async (_event: string, payload: any) => ({ result: 'success', version: 3, metadata: payload.metadata }));
         await client.updateMetadataAndAwait(metadata => ({ ...metadata, name: 'local title' }));
         expect(mockSocket.emitWithAck).toHaveBeenCalledTimes(2);
-        expect(client.getMetadata()).toEqual({ ...remote, name: 'local title', capabilities: { codexSteer: true, delegation: 1, delegationRoutes: 1 } });
+        expect(client.getMetadata()).toEqual({ ...remote, name: 'local title', capabilities: { codexSteer: true, delegation: 1, delegationRoutes: 1, delegationGovernance: 1 } });
     });
 
     it.each(['codex', 'antigravity', 'claude', 'gemini'])('does not infer local delegation authority from remote %s metadata', async flavor => {

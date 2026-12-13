@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { delegationRequest, listDelegationRoles, readDelegatedTask, saveDelegationRole } from './apiDelegation';
+import { delegationRequest, listDelegationRoles, readDelegatedTask, resolveDelegatedTaskGate, saveDelegationRole } from './apiDelegation';
 import { MachineMetadataSchema, MetadataSchema } from './storageTypes';
 
 const mocks = vi.hoisted(() => ({
@@ -159,7 +159,44 @@ describe('delegation metadata retention', () => {
         expect(metadata.capabilities?.delegation).toBe(1);
         expect(metadata.delegationRoles?.[0].model).toBe(role.model);
         expect(metadata.delegatedTasks?.[0]).toEqual(summary);
-        const machine = MachineMetadataSchema.parse({ host: 'test-host', platform: 'darwin', happyCliVersion: '1.0', happyHomeDir: '/app', homeDir: '/home', delegation: 1 });
+        const machine = MachineMetadataSchema.parse({ host: 'test-host', platform: 'darwin', happyCliVersion: '1.0', happyHomeDir: '/app', homeDir: '/home', delegation: 1, delegationGovernance: 1 });
         expect(machine.delegation).toBe(1);
+        expect(machine.delegationGovernance).toBe(1);
+    });
+
+    it('negotiates protocolVersion 4 and dispatches resolve-gate only on governance-capable daemons', async () => {
+        await expect(resolveDelegatedTaskGate('parent-a', 'task-a', 'gate-1', 'accept')).rejects.toThrow('delegation.protocolHint');
+        expect(mocks.rpc).not.toHaveBeenCalled();
+
+        mocks.state.machines['machine-a'].metadata.delegationGovernance = 1;
+        mocks.rpc.mockResolvedValue({ success: true, task });
+        await resolveDelegatedTaskGate('parent-a', 'task-a', 'gate-1', 'grant-revision', '  Fix only P1-1  ');
+        expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('machine-a', 'delegation', {
+            action: 'resolve-gate',
+            parentSessionId: 'parent-a',
+            protocolVersion: 4,
+            taskId: 'task-a',
+            gateId: 'gate-1',
+            decision: 'grant-revision',
+            note: 'Fix only P1-1',
+        });
+    });
+
+    it('retains delegationGovernanceV1 in session metadata without affecting strict delegationV2', () => {
+        const metadata = MetadataSchema.parse({
+            path: '/project', host: 'test-host', delegationProtocol: 1,
+            capabilities: { delegation: 1, delegationRoutes: 1, delegationGovernance: 1 },
+            delegationGovernanceV1: {
+                version: 1,
+                tasks: [{
+                    taskId: 'task-a', parentSessionId: 'parent-a', version: 3, maxVersions: 3,
+                    maxRevisions: 2, approvedExtraRevisions: 0, severityGate: 'p0-p1-block',
+                    awaitingDecision: true, gateId: 'gate-1', gateReason: 'revision-limit-reached',
+                    gateHeadline: 'Revision limit reached', recommendedAction: 'accept',
+                    verdictCounts: { p0: 0, p1: 1, p2: 0 }, updatedAt: 4000,
+                }],
+            },
+        });
+        expect(metadata.delegationGovernanceV1?.tasks[0].awaitingDecision).toBe(true);
     });
 });

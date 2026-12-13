@@ -3,6 +3,8 @@ import {
     AgentRolesInputSchema, DelegateTaskInputSchema, DelegationRequestSchema,
     DelegationRoleInputSchema, DelegatedTaskSchema, DelegatedTaskSummarySchema, isDelegatedTaskSettled,
     MachineDelegationRolesRequestSchema, DelegationRoleCreateInputSchema, DelegateTaskToolInputSchema,
+    DelegationGovernanceSnapshotV1Schema, DelegatedDecisionGateSchema, ReviewVerdictSchema,
+    effectiveDelegatedTaskMaxVersions, DELEGATION_ABSOLUTE_MAX_VERSIONS,
 } from './delegation';
 
 const role = { id: 'writer', name: 'Writer', description: 'Write grounded drafts', agent: 'antigravity', model: 'gemini-4-neon', autoDelegate: true };
@@ -29,7 +31,16 @@ describe('delegation contracts', () => {
         expect(DelegationRequestSchema.safeParse({ action: 'start', parentSessionId: 'parent', ...start, roleId: 'writer', protocolVersion: 3, wait: true }).success).toBe(true);
         expect(DelegationRequestSchema.safeParse({ action: 'roles-list', parentSessionId: 'parent', protocolVersion: 2 }).success).toBe(true);
         expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 3 }).success).toBe(true);
-        expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 4 }).success).toBe(false);
+        expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 4 }).success).toBe(true);
+        expect(DelegationRequestSchema.safeParse({ action: 'read', parentSessionId: 'parent', taskId: 'same-task', protocolVersion: 5 }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', maxRevisions: 2, severityGate: 'p0-p1-block' }).success).toBe(true);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', maxRevisions: 6 }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, taskId: 'same-task', intent: 'explicit', maxRevisions: 5 }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, taskId: 'same-task', intent: 'explicit', severityGate: 'advisory-only' }).success).toBe(false);
+        expect(DelegationRequestSchema.safeParse({
+            action: 'resolve-gate', parentSessionId: 'parent', protocolVersion: 4,
+            taskId: 'same-task', gateId: 'gate-1', decision: 'grant-revision', note: 'Fix only P1-1',
+        }).success).toBe(true);
         expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', protocolVersion: 2 }).success).toBe(false);
         expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', protocolVersion: 3 }).success).toBe(false);
         expect(DelegationRequestSchema.safeParse({ action: 'start', parentSessionId: 'parent', ...start, wait: true }).success).toBe(false);
@@ -76,5 +87,52 @@ describe('delegation contracts', () => {
             ...summary,
             workspace: { mode: 'shared', directory: '/repo', sourceDirectory: '/repo' },
         }).success).toBe(false);
+    });
+
+    it('validates task governance budgets, verdicts, decision gates, and enforces the absolute version ceiling', () => {
+        expect(effectiveDelegatedTaskMaxVersions()).toBe(3);
+        expect(effectiveDelegatedTaskMaxVersions({ maxRevisions: 0, approvedExtraRevisions: 0 })).toBe(1);
+        expect(effectiveDelegatedTaskMaxVersions({ maxRevisions: 2, approvedExtraRevisions: 1 })).toBe(4);
+        expect(effectiveDelegatedTaskMaxVersions({ maxRevisions: 5, approvedExtraRevisions: 7 })).toBe(DELEGATION_ABSOLUTE_MAX_VERSIONS);
+
+        const verdict = ReviewVerdictSchema.parse({
+            decision: 'request-changes',
+            summary: 'One edge case remaining',
+            checks: { build: 'pass', typecheck: 'pass', tests: 'pass', testSummary: '42/42 passed' },
+            findings: [{ id: 'P1-1', severity: 'P1', title: 'Reconnect dedupe window', impact: 'Brief duplicate card on flaky reconnect' }],
+        });
+        expect(verdict.findings).toHaveLength(1);
+
+        const gate = DelegatedDecisionGateSchema.parse({
+            gateId: 'gate-1',
+            reason: 'revision-limit-reached',
+            headline: 'Revision budget reached (2/2) with 1 P1 finding.',
+            checks: verdict.checks,
+            blockingFindings: verdict.findings,
+            recommendedAction: 'accept',
+            createdAt: 100,
+        });
+        expect(gate.recommendedAction).toBe('accept');
+
+        const snapshot = DelegationGovernanceSnapshotV1Schema.parse({
+            version: 1,
+            tasks: [{
+                taskId: 'task-1',
+                parentSessionId: 'parent-1',
+                version: 3,
+                maxVersions: 3,
+                maxRevisions: 2,
+                approvedExtraRevisions: 0,
+                severityGate: 'p0-p1-block',
+                awaitingDecision: true,
+                gateId: 'gate-1',
+                gateReason: 'revision-limit-reached',
+                gateHeadline: gate.headline,
+                recommendedAction: 'accept',
+                verdictCounts: { p0: 0, p1: 1, p2: 0 },
+                updatedAt: 100,
+            }],
+        });
+        expect(snapshot.tasks[0].awaitingDecision).toBe(true);
     });
 });

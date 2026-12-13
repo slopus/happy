@@ -9,27 +9,29 @@ import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
     session: { metadata: {} } as any,
-    list: vi.fn(), save: vi.fn(), remove: vi.fn(), read: vi.fn(), cancel: vi.fn(), compose: vi.fn(),
+    list: vi.fn(), save: vi.fn(), remove: vi.fn(), read: vi.fn(), cancel: vi.fn(), resolveGate: vi.fn(), compose: vi.fn(),
 }));
 vi.mock('react-native', () => ({
     ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', ScrollView: 'ScrollView', Switch: 'Switch',
-    Text: 'Text', TextInput: 'TextInput', View: 'View', Platform: { OS: 'web' },
+    Text: 'Text', TextInput: 'TextInput', View: 'View',
+    Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
 }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'new-role-id' }));
-vi.mock('react-native-unistyles', () => ({
-    StyleSheet: { hairlineWidth: 1, create: (factory: any) => factory({ colors: {
-        divider: 'divider', text: 'text', textLink: 'link', textSecondary: 'secondary', textDestructive: 'error',
-        surfaceHigh: 'high', surface: 'surface', surfacePressed: 'pressed', surfaceSelected: 'selected',
-    } }) },
-    useUnistyles: () => ({ theme: { colors: { text: 'text', textLink: 'link', textSecondary: 'secondary' } } }),
-}));
+vi.mock('react-native-unistyles', async () => {
+    const { appThemes } = await import('@/themePacks');
+    const dark = appThemes.ginghamDark;
+    return {
+        StyleSheet: { hairlineWidth: 1, create: (factory: any) => factory(dark) },
+        useUnistyles: () => ({ theme: dark }),
+    };
+});
 vi.mock('@/text', () => ({ t: (key: string, params?: unknown) => params ? `${key}:${JSON.stringify(params)}` : key }));
 vi.mock('@/modal', () => ({ Modal: { confirm: async () => true } }));
 vi.mock('@/sync/storage', () => ({ useSession: () => mocks.session, useMachine: () => null }));
 vi.mock('@/sync/apiDelegation', () => ({
     listDelegationRoles: mocks.list, saveDelegationRole: mocks.save, deleteDelegationRole: mocks.remove,
-    readDelegatedTask: mocks.read, cancelDelegatedTask: mocks.cancel,
+    readDelegatedTask: mocks.read, cancelDelegatedTask: mocks.cancel, resolveDelegatedTaskGate: mocks.resolveGate,
 }));
 vi.mock('../RightSwipePanelHost', () => ({ useRightSwipePanel: () => null }));
 vi.mock('../codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
@@ -226,5 +228,90 @@ describe('real delegation panels', () => {
         expect(inspector!.delegationRoles).toEqual([]);
         expect(input('delegation-role-name').props.value).toBe('');
         expect(mocks.session.metadata.delegatedTasks[0]).toEqual(task);
+    });
+
+    it('renders inline decision gate banner in DelegatedTaskGroup and resolves gate via human-app RPC under ginghamDark theme tokens', async () => {
+        const { appThemes } = await import('@/themePacks');
+        const dark = appThemes.ginghamDark;
+        mocks.session = {
+            metadata: {
+                flavor: 'antigravity',
+                capabilities: { delegation: 1, delegationRoutes: 1, delegationGovernance: 1 },
+                delegationRoles: [role],
+                delegatedTasks: [task],
+                delegationGovernanceV1: {
+                    version: 1,
+                    tasks: [{
+                        taskId: task.id,
+                        parentSessionId: 'parent-a',
+                        version: 3,
+                        maxVersions: 3,
+                        maxRevisions: 2,
+                        approvedExtraRevisions: 0,
+                        severityGate: 'p0-p1-block',
+                        awaitingDecision: true,
+                        gateId: 'gate-1',
+                        gateReason: 'revision-limit-reached',
+                        gateHeadline: 'Revision budget reached (v3/3) with 1 P1.',
+                        recommendedAction: 'accept',
+                        verdictCounts: { p0: 0, p1: 1, p2: 0 },
+                        updatedAt: 50,
+                    }],
+                },
+            },
+        };
+
+        await act(async () => {
+            renderer = TestRenderer.create(<SubagentInspectorProvider sessionId="parent-a"><Probe />
+                <DelegatedTaskGroup sessionId="parent-a" tasks={[task]} />
+            </SubagentInspectorProvider>);
+        });
+        const banner = renderer.root.findByProps({ testID: `delegation-gate-banner-${task.id}` });
+        expect(banner.props.style.backgroundColor).toBe(dark.colors.box.warning.background);
+        expect(banner.props.style.borderColor).toBe(dark.colors.box.warning.border);
+        await press(`delegation-gate-open-${task.id}`);
+        expect(inspector!.selection).toMatchObject({ kind: 'delegated-task', id: task.id, parentSessionId: 'parent-a' });
+        act(() => renderer.unmount());
+        renderer = undefined;
+
+        const gatedTask: DelegatedTask = {
+            ...task,
+            budget: { maxRevisions: 2, approvedExtraRevisions: 0, severityGate: 'p0-p1-block' },
+            effectiveMaxVersions: 3,
+            diffStats: { filesChanged: 2, insertions: 120, deletions: 15 },
+            decisionGate: {
+                gateId: 'gate-1',
+                reason: 'revision-limit-reached',
+                headline: 'Revision budget reached (v3/3) with 1 P1.',
+                checks: { build: 'pass', typecheck: 'pass', tests: 'pass', testSummary: '42/42 passed' },
+                blockingFindings: [{ id: 'P1-1', severity: 'P1', title: 'Reconnect dedupe', impact: 'Minor duplicate card on flaky network' }],
+                recommendedAction: 'accept',
+                createdAt: 50,
+            },
+        };
+        mocks.read.mockResolvedValueOnce(gatedTask);
+        mocks.resolveGate.mockResolvedValueOnce({
+            ...gatedTask,
+            effectiveMaxVersions: 4,
+            budget: { maxRevisions: 2, approvedExtraRevisions: 1, severityGate: 'p0-p1-block' },
+            decisionGate: {
+                ...gatedTask.decisionGate!,
+                resolvedAt: 60,
+                resolution: { action: 'grant-revision', note: 'Fix only P1-1', resolvedBy: 'human-app' },
+            },
+        });
+
+        await render(taskSelection);
+        expect(renderer.root.findByProps({ testID: 'delegation-task-budget' }).children.join('')).toBe('v3/3');
+        expect(renderer.root.findByProps({ testID: 'delegation-gate-headline' }).children.join('')).toBe('Revision budget reached (v3/3) with 1 P1.');
+        const acceptStyle = button('delegation-gate-accept').props.style({ pressed: false });
+        expect(acceptStyle).toContainEqual(expect.objectContaining({ backgroundColor: dark.colors.surfaceSelected }));
+
+        act(() => input('delegation-gate-note').props.onChangeText('Fix only P1-1'));
+        await press('delegation-gate-grant');
+        expect(mocks.resolveGate).toHaveBeenCalledExactlyOnceWith('parent-a', task.id, 'gate-1', 'grant-revision', 'Fix only P1-1');
+        expect(renderer.root.findByProps({ testID: 'delegation-task-budget' }).children.join('')).toBe('v3/4');
+        expect(renderer.root.findByProps({ testID: 'delegation-gate-resolved' })).toBeDefined();
+        expect(mocks.compose).not.toHaveBeenCalled();
     });
 });

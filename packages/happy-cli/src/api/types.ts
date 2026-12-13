@@ -1,5 +1,5 @@
 import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, SessionMailMetaSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
-import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
+import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
 import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
@@ -143,6 +143,7 @@ export const MachineMetadataSchema = z.object({
   conversationInputDispatch: z.literal(1).optional(),
   delegation: z.literal(1).optional(),
   delegationRoles: z.literal(1).optional(),
+  delegationGovernance: z.literal(1).optional(),
   goalAssociations: z.literal(1).optional(),
   motionAssociationCatalog: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
@@ -416,6 +417,7 @@ export type Metadata = {
   delegationRoles?: Array<DelegationRole & { model: string }>;
   delegatedTasks?: Array<DelegatedTaskSummary & { roleId: string; model: string }>;
   delegationV2?: DelegationSnapshotV2;
+  delegationGovernanceV1?: DelegationGovernanceSnapshotV1;
   delegatedTask?: { taskId: string; parentSessionId: string };
   codexAsyncQuestionResponses?: Record<string, AsyncQuestionResponse>;
   goalBoard?: GoalBoardBinding;
@@ -452,6 +454,7 @@ export type Metadata = {
     conversationNativeResume?: 1
     delegation?: 1
     delegationRoutes?: 1
+    delegationGovernance?: 1
     acpPermissionPolicy?: boolean
     regenerateTitle?: boolean
     codexCredentialRecovery?: boolean

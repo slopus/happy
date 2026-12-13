@@ -1075,11 +1075,11 @@ export class ApiMachineClient {
     }
 
     private advertiseDelegation(): void {
-        if ((this.delegationAvailable && this.machine.metadata?.delegation !== 1)
+        if ((this.delegationAvailable && (this.machine.metadata?.delegation !== 1 || this.machine.metadata?.delegationGovernance !== 1))
             || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)
             || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
             void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
-                ...(this.delegationAvailable ? { delegation: 1 as const } : {}),
+                ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
                 ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
                 conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
             }))

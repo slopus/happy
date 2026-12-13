@@ -3,15 +3,16 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, Switch, Text, TextI
 import { Ionicons } from '@expo/vector-icons';
 import { randomUUID } from 'expo-crypto';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { DelegationRoleInputSchema, type DelegationRole, type DelegationRoleInput, type DelegatedTask, type DelegatedTaskStatus, type DelegatedTaskSummary, type DelegatedTaskVersion } from '@slopus/happy-wire';
+import { DelegationRoleInputSchema, type DecisionGateAction, type DelegationRole, type DelegationRoleInput, type DelegatedTask, type DelegatedTaskStatus, type DelegatedTaskSummary, type DelegatedTaskVersion } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 import { Modal } from '@/modal';
 import { useSession } from '@/sync/storage';
-import { listDelegationRoles, saveDelegationRole, deleteDelegationRole, readDelegatedTask, cancelDelegatedTask } from '@/sync/apiDelegation';
+import { listDelegationRoles, saveDelegationRole, deleteDelegationRole, readDelegatedTask, cancelDelegatedTask, resolveDelegatedTaskGate } from '@/sync/apiDelegation';
 import { useRightSwipePanel } from '../RightSwipePanelHost';
 import { PanelTabs, type PanelTab } from '../PanelTabs';
 import { useSubagentInspector, type SubagentInspectorSelection } from '../subagent/SubagentInspectorContext';
+import { DelegationDecisionGateCard } from './DelegationDecisionGateCard';
 
 const EMPTY_ROLES: DelegationRole[] = [];
 function roleInput(role: DelegationRole): DelegationRoleInput {
@@ -172,12 +173,14 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
     const inspector = useSubagentInspector();
     const { theme } = useUnistyles();
     const live = (session?.metadata?.delegationV2?.tasks ?? session?.metadata?.delegatedTasks)?.find(item => item.id === taskId && item.parentSessionId === sessionId);
+    const liveGovernance = session?.metadata?.delegationGovernanceV1?.tasks?.find(item => item.taskId === taskId && item.parentSessionId === sessionId);
     const preferences = inspector?.taskViews?.current.get(taskId);
     const [tab, setTab] = React.useState<'task' | 'context' | 'result'>(preferences?.tab ?? 'task');
     const [version, setVersion] = React.useState<number | undefined>(preferences?.version);
     const [task, setTask] = React.useState<DelegatedTask | null>(null);
     const [loading, setLoading] = React.useState(false);
     const [cancelling, setCancelling] = React.useState(false);
+    const [resolvingGate, setResolvingGate] = React.useState(false);
     const [cancelRequested, setCancelRequested] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
     const alive = React.useRef(true);
@@ -191,6 +194,7 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
     React.useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; generation.current += 1; }; }, [load]);
     const summary = task ?? live;
     const currentSummary = live && (!task || live.version > task.version || (live.version === task.version && live.updatedAt >= task.updatedAt)) ? live : task;
+    const effectiveMaxVersions = task?.effectiveMaxVersions ?? liveGovernance?.maxVersions;
     const isActive = currentSummary ? ['starting', 'running', 'waiting-for-input'].includes(currentSummary.status) : false;
     const versions = new Map<number, DelegatedTaskVersion>((task?.history ?? []).map(item => [item.version, item]));
     if (task) versions.set(task.version, { version: task.version, prompt: task.prompt, context: task.context, status: task.status, startedAt: task.startedAt, updatedAt: task.updatedAt, finishedAt: task.finishedAt, error: task.error, result: task.result ?? versions.get(task.version)?.result });
@@ -203,21 +207,52 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
         catch (failure) { if (alive.current) setError(errorMessage(failure)); }
         finally { if (alive.current) setCancelling(false); }
     };
+    const resolveGate = async (decision: DecisionGateAction, note?: string) => {
+        const activeGate = task?.decisionGate && !task.decisionGate.resolvedAt ? task.decisionGate : undefined;
+        if (readOnly || !activeGate || session?.metadata?.capabilities?.delegation !== 1) return;
+        setResolvingGate(true); setError(null);
+        try {
+            const updated = await resolveDelegatedTaskGate(sessionId, taskId, activeGate.gateId, decision, note);
+            if (alive.current) {
+                setTask(updated);
+                setCancelRequested(updated.cancelRequested === true);
+            }
+        } catch (failure) {
+            if (alive.current) setError(errorMessage(failure));
+        } finally {
+            if (alive.current) setResolvingGate(false);
+        }
+    };
+    const versionBadge = summary
+        ? effectiveMaxVersions ? `v${summary.version}/${effectiveMaxVersions}` : `v${summary.version}`
+        : undefined;
     const tabs: PanelTab[] = [
         { key: 'task', label: t('delegation.task'), icon: 'document-text-outline' },
         { key: 'context', label: t('delegation.context'), icon: 'layers-outline' },
         { key: 'result', label: t('delegation.result'), icon: 'checkmark-circle-outline' },
     ];
-    return <View style={[styles.panel, surfaceColor !== undefined && { backgroundColor: surfaceColor }]} testID="delegation-task-inspector"><Header title={summary?.title ?? taskId} subtitle={summary ? `${summary.roleName} · ${agentLabel(summary.agent)} / ${summary.model || t('delegation.nativeDefault')} · v${summary.version}` : taskId} onBack={onBack} />
+    return <View style={[styles.panel, surfaceColor !== undefined && { backgroundColor: surfaceColor }]} testID="delegation-task-inspector"><Header title={summary?.title ?? taskId} subtitle={summary ? `${summary.roleName} · ${agentLabel(summary.agent)} / ${summary.model || t('delegation.nativeDefault')} · ${versionBadge}` : taskId} onBack={onBack} />
         <View style={styles.tabs}><PanelTabs activeTab={tab} tabs={tabs} testIDPrefix="delegation" touchTarget={Platform.OS !== 'web'} onTabChange={key => { const value = key as typeof tab; setTab(value); remember(value); }} /></View>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.panelBody}>
             <View style={styles.toolbar}>
-                {currentSummary ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-status">{delegatedStatusLabel(currentSummary.status)}</Text></View> : null}
+                <View style={styles.actions}>
+                    {currentSummary ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-status">{delegatedStatusLabel(currentSummary.status)}</Text></View> : null}
+                    {versionBadge ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-budget">{versionBadge}</Text></View> : null}
+                </View>
                 <View style={styles.actions}>{loading ? <ActivityIndicator size="small" color={theme.colors.textLink} /> : null}<Button label={t('delegation.refresh')} onPress={() => { void load(); }} disabled={loading} testID="delegation-task-refresh" /></View>
             </View>
             {error ? <Text style={styles.error} accessibilityRole="alert" testID="delegation-task-error">{error}</Text> : null}
             {live && task && (live.updatedAt > task.updatedAt || live.version !== task.version) ? <Text style={styles.caption}>{t('delegation.updateAvailable')}</Text> : null}
             {tab === 'task' ? <>
+                <DelegationDecisionGateCard
+                    gate={task?.decisionGate}
+                    verdict={task?.verdict}
+                    diffStats={task?.diffStats}
+                    effectiveMaxVersions={effectiveMaxVersions}
+                    readOnly={readOnly || session?.metadata?.capabilities?.delegation !== 1}
+                    busy={resolvingGate || loading}
+                    onResolve={(decision, note) => { void resolveGate(decision, note); }}
+                />
                 {task ? <View style={styles.taskBlock}><Field label={t('delegation.originalPrompt')}><Text selectable style={styles.body}>{task.prompt}</Text></Field></View> : null}
                 {live?.error || task?.error ? <Text selectable style={styles.error}>{live?.error ?? task?.error}</Text> : null}
                 <View style={styles.metadataCard} testID="delegation-task-metadata">

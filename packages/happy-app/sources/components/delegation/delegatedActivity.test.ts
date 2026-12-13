@@ -15,4 +15,29 @@ describe('linked subagent presentation', () => {
         expect(delegatedActivity({ ...task, status: 'waiting-for-input', model: 'Neon', effort: 'High' }, 0).currentAction).toContain('delegation.waiting');
         expect(delegatedActivity({ ...task, status: 'interrupted', error: 'Worker exited', finishedAt: 15 }, 0)).toMatchObject({ status: 'failed', failureSummary: 'Worker exited', completedAt: 15 });
     });
+    it('surfaces revision budget, verdict severity counts, and awaiting-decision status from governance snapshots', () => {
+        const activity = delegatedActivity(
+            { ...task, status: 'completed', version: 3 },
+            0,
+            {
+                taskId: task.id,
+                parentSessionId: task.parentSessionId,
+                version: 3,
+                maxVersions: 3,
+                maxRevisions: 2,
+                approvedExtraRevisions: 0,
+                severityGate: 'p0-p1-block',
+                awaitingDecision: true,
+                gateId: 'gate-1',
+                gateReason: 'revision-limit-reached',
+                gateHeadline: 'Revision budget reached',
+                recommendedAction: 'accept',
+                verdictCounts: { p0: 0, p1: 1, p2: 2 },
+                updatedAt: 20,
+            },
+        );
+        expect(activity.currentAction).toContain('v3/3');
+        expect(activity.currentAction).toContain('delegation.awaitingDecision');
+        expect(activity.currentAction).toContain('0 P0 · 1 P1');
+    });
 });

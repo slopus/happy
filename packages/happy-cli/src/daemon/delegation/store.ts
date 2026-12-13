@@ -5,8 +5,9 @@ import { z } from 'zod';
 import {
     DelegationRoleSchema, DelegatedTaskSummarySchema, DelegatedTaskVersionSchema,
     DelegatedTaskWorkspaceSchema, DelegationWorkspaceIsolationSchema,
+    DelegatedTaskBudgetSchema, DelegatedDecisionGateSchema,
     type DelegationRole, type DelegatedTaskVersion, type DelegatedTaskWorkspace,
-    type DelegationWorkspaceIsolation,
+    type DelegationWorkspaceIsolation, type DelegatedTaskBudget, type DelegatedDecisionGate,
 } from '@slopus/happy-wire';
 import { logger } from '@/ui/logger';
 
@@ -35,6 +36,9 @@ export interface StoredDelegationTask {
     workspaceIsolation?: DelegationWorkspaceIsolation;
     workspace?: DelegatedTaskWorkspace;
     workspaceCreatedByTask?: boolean;
+    budget?: DelegatedTaskBudget;
+    decisionGate?: DelegatedDecisionGate;
+    gateHistory?: DelegatedDecisionGate[];
     nonce: string;
     createdAt: number;
     versions: StoredDelegationVersion[];
@@ -61,6 +65,9 @@ const storedTaskSchema = DelegatedTaskSummarySchema.pick({ id: true, parentSessi
     workspaceIsolation: DelegationWorkspaceIsolationSchema.optional(),
     workspace: DelegatedTaskWorkspaceSchema.optional(),
     workspaceCreatedByTask: z.boolean().optional(),
+    budget: DelegatedTaskBudgetSchema.optional(),
+    decisionGate: DelegatedDecisionGateSchema.optional(),
+    gateHistory: z.array(DelegatedDecisionGateSchema).max(20).optional(),
     nonce: z.string().regex(/^[a-f0-9]{64}$/),
     createdAt: DelegationRoleSchema.shape.createdAt,
     versions: z.array(storedVersionSchema).min(1).max(100),
@@ -117,6 +124,8 @@ export function publicDelegationVersion(value: StoredDelegationVersion): Delegat
         status: value.status, startedAt: value.startedAt, updatedAt: value.updatedAt,
         finishedAt: value.finishedAt, error: value.error, result: value.result,
         ...(value.attachedHistory ? { attachedHistory: value.attachedHistory } : {}),
+        ...(value.verdict ? { verdict: value.verdict } : {}),
+        ...(value.diffStats ? { diffStats: value.diffStats } : {}),
     });
 }
 export function createDelegationStore(directory: string) {

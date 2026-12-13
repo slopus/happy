@@ -1,20 +1,25 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import {
-    DelegationRequestSchema, DelegatedTaskSchema, DelegationRoleSchema, MachineDelegationRolesRequestSchema, isDelegatedTaskSettled,
+    DELEGATION_ABSOLUTE_MAX_VERSIONS, DELEGATION_DEFAULT_MAX_REVISIONS,
+    DelegationRequestSchema, DelegatedTaskSchema, DelegationRoleSchema, MachineDelegationRolesRequestSchema,
+    effectiveDelegatedTaskMaxVersions, isDelegatedTaskSettled,
     type DelegationRequest, type DelegationResponse, type DelegationRole, type DelegatedTask,
     type DelegatedTaskStatus, type DelegatedTaskSummary, type AgentRolesInput, type MachineDelegationRolesRequest,
     type DelegatedTaskWorkspace, type DelegatedTaskAttachedHistory, type DelegationWorkspaceIsolation, type PortableContextArchive,
+    type DelegatedTaskBudget, type DelegatedDecisionGate, type DelegatedDiffStats, type DelegationErrorCode,
+    type DelegationTaskGovernanceSummary, type ReviewVerdict,
 } from '@slopus/happy-wire';
 import { createDelegationStore, delegationInputHash, publicDelegationVersion, type StoredDelegationTask, type StoredDelegationVersion } from './store';
 import { DELEGATION_REPORTER_ENV, DELEGATION_RESULT_TEXT_LIMIT, delegationLocalId, readDelegationReport, readDelegationReports, writeDelegationBinding,
     type DelegationJournalReport, type DelegationMessageBinding } from './journal';
 import type { FrozenParentAuthority, PreparedDelegatedHistory } from './portableHistory';
 import type { CleanupDelegatedWorktreeResult } from './worktree';
-import { projectDelegationResponseV1, projectDelegationResponseV2 } from '@/delegation/compatibility';
+import { projectDelegationResponseV1, projectDelegationResponseV2, projectDelegationResponseV3 } from '@/delegation/compatibility';
 import { buildChildSessionMailPrompt } from '@/delegation/delegationPrompt';
 import { createIdleSleepManager, DEFAULT_IDLE_SLEEP_MS, type IdleSleepManager } from '@/daemon/sessionMailbox/idleSleep';
 import { delegationRevisionContext } from './revisionContext';
+import { buildBudgetExhaustedGate, countVerdictSeverities, evaluateTaskConvergence, parseReviewVerdict } from './verdict';
 import { logger } from '@/ui/logger';
 
 export interface DelegationParent {
@@ -76,7 +81,24 @@ export interface DelegationDependencies {
     retire(childSessionId: string, binding: DelegationMessageBinding, expectedTurnId?: string): Promise<void | { archived: true }>;
     /** false confirms disappearance; null is an unverified identity, never a stop. */
     isChildAlive(childSessionId: string): boolean | null | Promise<boolean | null>;
+    /** Best-effort read-only diff stat inspection for anti-bloat convergence checks. */
+    collectDiffStats?(input: {
+        parentSessionId: string;
+        directory?: string;
+        baseCommit?: string;
+        previousInsertions?: number;
+    }): Promise<DelegatedDiffStats | undefined>;
     publish(parentSessionId: string, tasks: DelegatedTaskSummary[], roles: DelegationRole[]): Promise<void>;
+    publishGovernance?(
+        parentSessionId: string,
+        tasks: DelegatedTaskSummary[],
+        roles: DelegationRole[],
+        governance: DelegationTaskGovernanceSummary[],
+    ): Promise<void>;
+}
+export interface DelegationHandleOptions {
+    /** Only authenticated App machine RPCs carry human-app authority for decision gate resolution. */
+    authority?: 'human-app' | 'agent-mcp';
 }
 export interface DelegationLifecycleHooks {
     onChildBound?(info: {
@@ -100,6 +122,17 @@ export interface DelegationLifecycleHooks {
 }
 export class DelegationDeliveryError extends Error {
     constructor(message: string, readonly notDispatched = true) { super(message); this.name = 'DelegationDeliveryError'; }
+}
+export class DelegationCircuitBreakerError extends Error {
+    constructor(
+        readonly errorCode: DelegationErrorCode,
+        message: string,
+        readonly decisionGateId?: string,
+        readonly nextAction?: 'yield_to_user',
+    ) {
+        super(message);
+        this.name = 'DelegationCircuitBreakerError';
+    }
 }
 class DelegationCancelledBeforeDeliveryError extends DelegationDeliveryError {
     constructor() { super('Delegated task was cancelled before its input was dispatched'); }
@@ -156,8 +189,21 @@ export async function createDelegationService(options: {
         return result;
     };
     const latest = (task: StoredDelegationTask) => task.versions.at(-1)!;
+    const resolveBudget = (task: StoredDelegationTask): DelegatedTaskBudget => ({
+        maxRevisions: task.budget?.maxRevisions ?? DELEGATION_DEFAULT_MAX_REVISIONS,
+        approvedExtraRevisions: task.budget?.approvedExtraRevisions ?? 0,
+        severityGate: task.budget?.severityGate ?? 'p0-p1-block',
+    });
+    const recordGate = (task: StoredDelegationTask, gate: DelegatedDecisionGate) => {
+        task.decisionGate = gate;
+        const history = [...(task.gateHistory ?? []).filter(item => item.gateId !== gate.gateId), gate];
+        task.gateHistory = history.slice(-20);
+    };
+    const isGateActive = (gate?: DelegatedDecisionGate): gate is DelegatedDecisionGate => Boolean(gate && !gate.resolvedAt);
     function view(task: StoredDelegationTask, versionNumber = latest(task).version): DelegatedTask {
         const version = task.versions.find(item => item.version === versionNumber)!;
+        const budget = resolveBudget(task);
+        const effectiveMaxVersions = effectiveDelegatedTaskMaxVersions(budget);
         return DelegatedTaskSchema.parse({
             id: task.id, parentSessionId: task.parentSessionId, childSessionId: version.childSessionId,
             title: task.title, roleId: task.temporaryRoute ? undefined : task.role.id, roleName: task.role.name, agent: task.role.agent,
@@ -167,19 +213,68 @@ export async function createDelegationService(options: {
             cancelRequested: version.cancelRequested,
             ...(task.workspace ? { workspace: task.workspace } : {}),
             ...(version.attachedHistory ? { attachedHistory: version.attachedHistory } : {}),
+            budget,
+            effectiveMaxVersions,
+            ...(version.verdict ? { verdict: version.verdict } : {}),
+            ...(version.diffStats ? { diffStats: version.diffStats } : {}),
+            ...(task.decisionGate ? { decisionGate: task.decisionGate } : {}),
+            ...(task.gateHistory?.length ? { gateHistory: task.gateHistory } : {}),
             prompt: version.prompt, context: version.context,
             history: task.versions.map(publicDelegationVersion), result: version.result,
         });
     }
     function summaries(parentId: string): DelegatedTaskSummary[] {
         return [...tasks.values()].filter(task => task.parentSessionId === parentId).sort((a, b) => a.createdAt - b.createdAt).slice(-100).map(task => {
-            const { prompt: _prompt, context: _context, history: _history, result: _result, workspace: _workspace, attachedHistory: _attachedHistory, ...summary } = view(task);
+            const {
+                prompt: _prompt, context: _context, history: _history, result: _result,
+                workspace: _workspace, attachedHistory: _attachedHistory,
+                budget: _budget, effectiveMaxVersions: _maxVersions, verdict: _verdict,
+                diffStats: _diffStats, decisionGate: _gate, gateHistory: _gateHistory,
+                ...summary
+            } = view(task);
             return summary;
+        });
+    }
+    function governanceSummaries(parentId: string): DelegationTaskGovernanceSummary[] {
+        return [...tasks.values()].filter(task => task.parentSessionId === parentId).sort((a, b) => a.createdAt - b.createdAt).slice(-100).map(task => {
+            const version = latest(task);
+            const budget = resolveBudget(task);
+            const activeGate = isGateActive(task.decisionGate) ? task.decisionGate : undefined;
+            const verdict = version.verdict;
+            const verdictCounts = verdict ? countVerdictSeverities(verdict) : undefined;
+            return {
+                taskId: task.id,
+                parentSessionId: task.parentSessionId,
+                version: version.version,
+                maxVersions: effectiveDelegatedTaskMaxVersions(budget),
+                maxRevisions: budget.maxRevisions,
+                approvedExtraRevisions: budget.approvedExtraRevisions,
+                severityGate: budget.severityGate,
+                awaitingDecision: Boolean(activeGate),
+                ...(activeGate ? {
+                    gateId: activeGate.gateId,
+                    gateReason: activeGate.reason,
+                    gateHeadline: activeGate.headline,
+                    recommendedAction: activeGate.recommendedAction,
+                } : {}),
+                ...(verdictCounts ? { verdictCounts } : {}),
+                ...(verdict?.p2OnlyAutoApproved ? { p2OnlyAutoApproved: true } : {}),
+                ...(version.diffStats?.bloatWarning ? { bloatWarning: version.diffStats.bloatWarning } : {}),
+                updatedAt: Math.max(version.updatedAt, activeGate?.createdAt ?? 0, task.decisionGate?.resolvedAt ?? 0),
+            };
         });
     }
     function publish(parentId: string): void {
         const previous = publishes.get(parentId) ?? Promise.resolve();
-        const next = previous.catch(() => {}).then(() => disposed ? undefined : deps.publish(parentId, summaries(parentId), [...roles.values()].map(clone))).catch(() => {});
+        const next = previous.catch(() => {}).then(() => {
+            if (disposed) return undefined;
+            const taskList = summaries(parentId);
+            const roleList = [...roles.values()].map(clone);
+            if (deps.publishGovernance) {
+                return deps.publishGovernance(parentId, taskList, roleList, governanceSummaries(parentId));
+            }
+            return deps.publish(parentId, taskList, roleList);
+        }).catch(() => {});
         publishes.set(parentId, next);
     }
     function notify(task: StoredDelegationTask, version: StoredDelegationVersion): void {
@@ -399,6 +494,45 @@ export async function createDelegationService(options: {
         cancellationAttempts.set(key, attempt);
         return attempt.promise;
     }
+    function inspectCompletedVersionDiff(task: StoredDelegationTask, version: StoredDelegationVersion): void {
+        if (disposed || !deps.collectDiffStats || version.status !== 'completed') return;
+        const previousInsertions = [...task.versions]
+            .reverse()
+            .find(item => item.version < version.version && item.diffStats !== undefined)?.diffStats?.insertions;
+        void deps.collectDiffStats({
+            parentSessionId: task.parentSessionId,
+            directory: task.workspace?.directory,
+            baseCommit: task.workspace?.baseCommit,
+            previousInsertions,
+        }).then(async diffStats => {
+            if (!diffStats || disposed) return;
+            await serialize(() => {
+                if (disposed || latest(task) !== version || version.status !== 'completed') return;
+                version.diffStats = diffStats;
+                const budget = resolveBudget(task);
+                if (isGateActive(task.decisionGate)) {
+                    task.decisionGate = { ...task.decisionGate, diffStats };
+                    recordGate(task, task.decisionGate);
+                } else {
+                    const previousVerdicts = task.versions
+                        .filter(item => item.version < version.version && item.verdict)
+                        .map(item => item.verdict!);
+                    const evaluated = evaluateTaskConvergence({
+                        verdict: version.verdict,
+                        previousVerdicts,
+                        severityGate: budget.severityGate,
+                        versionCount: task.versions.length,
+                        effectiveMaxVersions: effectiveDelegatedTaskMaxVersions(budget),
+                        diffStats,
+                    });
+                    if (evaluated.normalizedVerdict) version.verdict = evaluated.normalizedVerdict;
+                    if (evaluated.gate) recordGate(task, evaluated.gate);
+                }
+                save(task);
+                publish(task.parentSessionId);
+            });
+        }).catch(() => { /* Best-effort diff inspection never disrupts completed task results. */ });
+    }
     function applyReport(report: DelegationJournalReport): void {
         if (disposed) return;
         const task = tasks.get(report.taskId);
@@ -422,10 +556,31 @@ export async function createDelegationService(options: {
         if (final(report.status)) {
             version.finishedAt = version.updatedAt;
             if (report.status === 'completed' || report.text) version.result = { text: report.text, truncated: report.truncated === true, turnId: report.turnId };
+            if (report.status === 'completed') {
+                const budget = resolveBudget(task);
+                const parsedVerdict = parseReviewVerdict(version.result?.text);
+                const previousVerdicts = task.versions
+                    .filter(item => item.version < version.version && item.verdict)
+                    .map(item => item.verdict!);
+                const evaluated = evaluateTaskConvergence({
+                    verdict: parsedVerdict,
+                    previousVerdicts,
+                    severityGate: budget.severityGate,
+                    versionCount: task.versions.length,
+                    effectiveMaxVersions: effectiveDelegatedTaskMaxVersions(budget),
+                    diffStats: version.diffStats,
+                    now: version.updatedAt,
+                });
+                if (evaluated.normalizedVerdict) version.verdict = evaluated.normalizedVerdict;
+                if (evaluated.gate) recordGate(task, evaluated.gate);
+            }
         }
         save(task); notify(task, version);
         if (final(version.status)) {
             emitSettled(task, version);
+            if (version.status === 'completed' && latest(task) === version) {
+                inspectCompletedVersionDiff(task, version);
+            }
             scheduleIdleRetirement(task, version);
         } else if (version.status === 'interrupted' && previousStatus !== 'interrupted') {
             emitSettled(task, version);
@@ -848,6 +1003,8 @@ export async function createDelegationService(options: {
             ...(request.attachParentHistory !== undefined ? { attachParentHistory: request.attachParentHistory } : {}),
             ...(request.pinnedItemIds !== undefined ? { pinnedItemIds: request.pinnedItemIds } : {}),
             ...(request.workspaceIsolation !== undefined ? { workspaceIsolation: request.workspaceIsolation } : {}),
+            ...(request.maxRevisions !== undefined ? { maxRevisions: request.maxRevisions } : {}),
+            ...(request.severityGate !== undefined ? { severityGate: request.severityGate } : {}),
         });
         const protocolVersion = request.protocolVersion ?? 1;
         const usesPhase1Capabilities = request.attachParentHistory === true || (request.workspaceIsolation !== undefined && request.workspaceIsolation !== 'shared');
@@ -884,6 +1041,7 @@ export async function createDelegationService(options: {
                 if (request.route && !parent.delegationRoutes) throw new Error('Temporary routes require an updated parent worker');
                 if (request.pinnedItemIds?.length && !request.attachParentHistory) throw new Error('pinnedItemIds requires attachParentHistory: true');
                 if (request.taskId && request.workspaceIsolation !== undefined) throw new Error('workspaceIsolation cannot be changed on a task revision');
+                if (request.taskId && (request.maxRevisions !== undefined || request.severityGate !== undefined)) throw new Error('maxRevisions and severityGate cannot be changed on a task revision');
                 if (usesPhase1Capabilities && request.intent !== 'explicit') throw new Error('Parent history attachment and isolated worktrees require explicit delegation intent');
                 if (usesPhase1Capabilities && protocolVersion < 3) throw new Error('Parent history attachment and isolated worktrees require delegation protocolVersion 3');
                 if (usesPhase1Capabilities && !parent.delegationRoutes) throw new Error('Parent history attachment and isolated worktrees require an updated parent worker');
@@ -894,7 +1052,38 @@ export async function createDelegationService(options: {
                     if (protocolVersion < 2 && (task.temporaryRoute || !task.role.model)) throw new Error('This task requires delegation protocolVersion 2');
                     const previousVersion = latest(task);
                     if (!final(previousVersion.status)) throw new Error('Wait for this task to finish or confirm its cancellation before revising it');
-                    if (task.versions.length >= 100) throw new Error('Delegation revision limit reached');
+                    const budget = resolveBudget(task);
+                    task.budget = budget;
+                    if (isGateActive(task.decisionGate)) {
+                        throw new DelegationCircuitBreakerError(
+                            'AWAITING_DECISION',
+                            `Delegated task is awaiting human decision (${task.decisionGate.reason}). Summarize current status and wait for the user in Paws UI; do not bypass via shell commands.`,
+                            task.decisionGate.gateId,
+                            'yield_to_user',
+                        );
+                    }
+                    const effectiveMaxVersions = effectiveDelegatedTaskMaxVersions(budget);
+                    if (task.versions.length >= effectiveMaxVersions) {
+                        const gate = buildBudgetExhaustedGate({
+                            versionCount: task.versions.length,
+                            effectiveMaxVersions,
+                            verdict: previousVersion.verdict,
+                            diffStats: previousVersion.diffStats,
+                            severityGate: budget.severityGate,
+                        });
+                        recordGate(task, gate);
+                        save(task);
+                        publish(task.parentSessionId);
+                        const atCeiling = task.versions.length >= DELEGATION_ABSOLUTE_MAX_VERSIONS;
+                        throw new DelegationCircuitBreakerError(
+                            atCeiling ? 'ABSOLUTE_REVISION_CEILING' : 'REVISION_LIMIT_REACHED',
+                            atCeiling
+                                ? `Absolute delegation revision ceiling reached (v${task.versions.length}/${DELEGATION_ABSOLUTE_MAX_VERSIONS}). Summarize current status and wait for human decision; do not bypass via shell commands.`
+                                : `Revision budget exhausted (v${task.versions.length}/${effectiveMaxVersions}). Task is awaiting human decision in Paws UI; do not bypass via shell commands.`,
+                            gate.gateId,
+                            'yield_to_user',
+                        );
+                    }
                     const prevChildId = previousVersion.childSessionId;
                     // Cancel idle sleep before awaiting isChildAlive so an idle timeout cannot fire mid-check.
                     if (prevChildId) idleSleep.cancel(prevChildId);
@@ -943,9 +1132,15 @@ export async function createDelegationService(options: {
                         description: 'One-off task route. Follow only the supplied task requirements and context.',
                         ...request.route!, autoDelegate: false, createdAt: now, updatedAt: now,
                     };
+                    const budget: DelegatedTaskBudget = {
+                        maxRevisions: request.maxRevisions ?? DELEGATION_DEFAULT_MAX_REVISIONS,
+                        approvedExtraRevisions: 0,
+                        severityGate: request.severityGate ?? 'p0-p1-block',
+                    };
                     task = { id: taskId, parentSessionId: parent.id, title: request.title ?? role.name,
                         role, ...(request.route ? { temporaryRoute: true } : {}),
                         ...(request.workspaceIsolation ? { workspaceIsolation: request.workspaceIsolation } : {}),
+                        budget,
                         nonce: randomBytes(32).toString('hex'), createdAt: now, versions: [] };
                     tasks.set(task.id, task);
                 }
@@ -1097,25 +1292,29 @@ export async function createDelegationService(options: {
             try { return await roleAction(MachineDelegationRolesRequestSchema.parse(raw)); }
             catch (error) { return { success: false, error: (error instanceof Error ? error.message : 'Role management failed').slice(0, 4000) }; }
         },
-        async handle(raw: DelegationRequest, context?: { appendSystemPrompt?: string }): Promise<DelegationResponse> {
+        async handle(raw: DelegationRequest, context?: { appendSystemPrompt?: string }, handleOptions?: DelegationHandleOptions): Promise<DelegationResponse> {
             const deadline = Date.now() + waitTimeoutMs;
+            let protocolVersion = 1;
+            const respondForVersion = (value: DelegationResponse) => protocolVersion >= 4
+                ? value
+                : protocolVersion === 3
+                    ? projectDelegationResponseV3(value)
+                    : protocolVersion === 2
+                        ? projectDelegationResponseV2(value)
+                        : projectDelegationResponseV1(value);
             try {
                 if (disposed) throw new Error('Delegation coordinator is stopping');
                 const request = DelegationRequestSchema.parse(raw);
-                const protocolVersion = request.protocolVersion ?? 1;
+                protocolVersion = request.protocolVersion ?? 1;
                 const parent = request.action === 'read'
                     ? await deps.resolveParent(request.parentSessionId, { inspection: true })
                     : await deps.resolveParent(request.parentSessionId);
                 if (parent.id !== request.parentSessionId || !['codex', 'antigravity'].includes(parent.agent)) throw new Error('Unsupported delegation parent');
                 if (parent.inspectionOnly && request.action !== 'read') throw new Error('Inspection authorization only permits reading this parent task');
                 if (parent.application || parent.sandbox) throw new Error('Delegation is unavailable for application-bound or sandboxed sessions');
-                if (parent.delegated && ['start', 'roles-create', 'roles-update', 'roles-save', 'roles-delete'].includes(request.action)) throw new Error('Recursive delegation is disabled for delegated workers');
+                if (parent.delegated && ['start', 'resolve-gate', 'roles-create', 'roles-update', 'roles-save', 'roles-delete'].includes(request.action)) throw new Error('Recursive delegation is disabled for delegated workers');
                 knownParents.add(parent.id);
-                const respond = (value: DelegationResponse) => protocolVersion >= 3
-                    ? value
-                    : protocolVersion === 2
-                        ? projectDelegationResponseV2(value)
-                        : projectDelegationResponseV1(value);
+                const respond = respondForVersion;
                 if (protocolVersion < 2 && (request.action === 'roles-create' || request.action === 'roles-update'
                     || (request.action === 'roles-save' && !request.role.model))) throw new Error('This role operation requires delegation protocolVersion 2 or machine role settings');
                 if (request.action === 'roles-list') { publish(parent.id); return respond(await roleAction({ action: 'list' })); }
@@ -1129,6 +1328,60 @@ export async function createDelegationService(options: {
                     return respond({ success: true, taskId: started.task.id, task: view(started.task, started.version), ...(waitTimedOut ? { waitTimedOut: true } : {}) });
                 }
                 const task = getTask(parent.id, request.taskId);
+                if (request.action === 'resolve-gate') {
+                    if (handleOptions?.authority !== 'human-app') {
+                        throw new DelegationCircuitBreakerError(
+                            'HUMAN_AUTHORITY_REQUIRED',
+                            'Decision gate actions require human confirmation in the Paws App; agents cannot self-approve revisions.',
+                            task.decisionGate?.gateId,
+                            'yield_to_user',
+                        );
+                    }
+                    let cancelVersion: StoredDelegationVersion | undefined;
+                    await serialize(() => {
+                        if (disposed) throw new Error('Delegation coordinator is stopping');
+                        const gate = task.decisionGate;
+                        if (!isGateActive(gate) || gate.gateId !== request.gateId) {
+                            throw new Error('This decision gate is no longer active or does not match the task');
+                        }
+                        const budget = resolveBudget(task);
+                        task.budget = budget;
+                        if (request.decision === 'grant-revision') {
+                            const currentMax = effectiveDelegatedTaskMaxVersions(budget);
+                            if (currentMax >= DELEGATION_ABSOLUTE_MAX_VERSIONS || task.versions.length >= DELEGATION_ABSOLUTE_MAX_VERSIONS) {
+                                throw new DelegationCircuitBreakerError(
+                                    'ABSOLUTE_REVISION_CEILING',
+                                    `Absolute delegation revision ceiling reached (v${task.versions.length}/${DELEGATION_ABSOLUTE_MAX_VERSIONS}).`,
+                                    gate.gateId,
+                                    'yield_to_user',
+                                );
+                            }
+                            budget.approvedExtraRevisions = Math.min(DELEGATION_ABSOLUTE_MAX_VERSIONS - 1, budget.approvedExtraRevisions + 1);
+                        }
+                        const resolvedAt = Date.now();
+                        const resolvedGate: DelegatedDecisionGate = {
+                            ...gate,
+                            resolvedAt,
+                            resolution: {
+                                action: request.decision,
+                                ...(request.note ? { note: request.note } : {}),
+                                resolvedBy: 'human-app',
+                            },
+                        };
+                        recordGate(task, resolvedGate);
+                        if (request.decision === 'cancel' && !final(latest(task).status)) {
+                            cancelVersion = latest(task);
+                            cancelVersion.cancelRequested = true;
+                            cancelVersion.updatedAt = resolvedAt;
+                        }
+                        save(task);
+                        notify(task, latest(task));
+                    });
+                    if (cancelVersion) {
+                        await requestCancellation(task, cancelVersion, true);
+                    }
+                    return respond({ success: true, taskId: task.id, task: view(task) });
+                }
                 if (request.action === 'cancel' && protocolVersion < 2 && (task.temporaryRoute || !task.role.model)) {
                     throw new Error('This task requires delegation protocolVersion 2');
                 }
@@ -1149,6 +1402,15 @@ export async function createDelegationService(options: {
                 if (request.action === 'read' && !parent.inspectionOnly) publish(parent.id);
                 return respond({ success: true, taskId: task.id, task: view(task) });
             } catch (error) {
+                if (error instanceof DelegationCircuitBreakerError) {
+                    return respondForVersion({
+                        success: false,
+                        error: error.message.slice(0, 4000),
+                        errorCode: error.errorCode,
+                        ...(error.decisionGateId ? { decisionGateId: error.decisionGateId } : {}),
+                        ...(error.nextAction ? { nextAction: error.nextAction } : {}),
+                    });
+                }
                 return { success: false, error: (error instanceof Error ? error.message : 'Delegation failed').slice(0, 4000) };
             }
         },

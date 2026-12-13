@@ -43,7 +43,7 @@ describe('parent-bound delegation and session mail MCP tools', () => {
         vi.mocked(sendDaemonSessionMessage).mockReset();
     });
 
-    it('discovers first-party delegation and session mail tools over real HTTP and dispatches delegate_task asynchronously (protocolVersion 3)', async () => {
+    it('discovers first-party delegation and session mail tools over real HTTP and dispatches delegate_task asynchronously (protocolVersion 4)', async () => {
         vi.mocked(launchDelegationDaemonSession).mockResolvedValue(completed);
         const context = { permissionMode: 'read-only' as const, appendSystemPrompt: 'Keep role and model separate' };
         const server = await startHappyServer({ sessionId: 'parent-one' } as ApiSessionClient, { delegationContext: () => context });
@@ -60,7 +60,7 @@ describe('parent-bound delegation and session mail MCP tools', () => {
             }
             const args = { requestId: 'write-request', roleId: 'writer', intent: 'explicit', prompt: 'Write the README', context: 'Verified facts' };
             const response = await client.callTool({ name: 'delegate_task', arguments: args });
-            expect(launchDelegationDaemonSession).toHaveBeenCalledWith('parent-one', { ...args, protocolVersion: 3, action: 'start', wait: false }, context);
+            expect(launchDelegationDaemonSession).toHaveBeenCalledWith('parent-one', { ...args, protocolVersion: 4, action: 'start', wait: false }, context);
             expect(response.isError).toBe(false);
             const text = JSON.stringify(response.content);
             expect(text).toContain('Actual revised draft');
@@ -84,11 +84,11 @@ describe('parent-bound delegation and session mail MCP tools', () => {
             await client.callTool({ name: 'agent_roles', arguments: { action: 'delete', roleId: 'writer' } });
             await client.callTool({ name: 'read_delegated_task', arguments: { taskId: 'task-one' } });
             await client.callTool({ name: 'cancel_delegated_task', arguments: { taskId: 'task-one' } });
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { protocolVersion: 3, action: 'roles-list' }, undefined);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-one', { protocolVersion: 3, action: 'roles-save', role: inputRole }, undefined);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(3, 'parent-one', { protocolVersion: 3, action: 'roles-delete', roleId: 'writer' }, undefined);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(4, 'parent-one', { protocolVersion: 3, action: 'read', taskId: 'task-one' }, undefined);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(5, 'parent-one', { protocolVersion: 3, action: 'cancel', taskId: 'task-one' }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { protocolVersion: 4, action: 'roles-list' }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-one', { protocolVersion: 4, action: 'roles-save', role: inputRole }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(3, 'parent-one', { protocolVersion: 4, action: 'roles-delete', roleId: 'writer' }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(4, 'parent-one', { protocolVersion: 4, action: 'read', taskId: 'task-one' }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(5, 'parent-one', { protocolVersion: 4, action: 'cancel', taskId: 'task-one' }, undefined);
             for (const input of [
                 { name: 'agent_roles', arguments: { action: 'list', parentSessionId: 'other-parent' } },
                 { name: 'agent_roles', arguments: { action: 'save', role: { ...inputRole, apiKey: 'forbidden' } } },
@@ -103,21 +103,21 @@ describe('parent-bound delegation and session mail MCP tools', () => {
         } finally { await client.close(); server.stop(); }
     });
 
-    it('maps stable-ID create/update and temporary routes through protocolVersion 3 with explicit intent and non-blocking start', async () => {
+    it('maps stable-ID create/update and temporary routes through protocolVersion 4 with explicit intent and non-blocking start', async () => {
         vi.mocked(launchDelegationDaemonSession).mockResolvedValue({ success: true, roles: [role] });
         const onDelegationWait = vi.fn(() => vi.fn());
         const server = await startHappyServer({ sessionId: 'parent-one' } as ApiSessionClient, { onDelegationWait });
-        const client = new Client({ name: 'delegation-contract-v3-test', version: '3' });
+        const client = new Client({ name: 'delegation-contract-v4-test', version: '4' });
         try {
             await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
             const draft = { name: 'New writer', description: 'Write supplied facts', agent: 'antigravity' };
             expect((await client.callTool({ name: 'agent_roles', arguments: { action: 'create', role: draft } })).isError).toBe(false);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { protocolVersion: 3, action: 'roles-create', role: { ...draft, autoDelegate: false } }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { protocolVersion: 4, action: 'roles-create', role: { ...draft, autoDelegate: false } }, undefined);
             await client.callTool({ name: 'agent_roles', arguments: { action: 'update', roleId: 'writer', patch: { name: 'Renamed', effort: null } } });
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-one', { protocolVersion: 3, action: 'roles-update', roleId: 'writer', patch: { name: 'Renamed', effort: null } }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-one', { protocolVersion: 4, action: 'roles-update', roleId: 'writer', patch: { name: 'Renamed', effort: null } }, undefined);
             const oneOff = { requestId: 'temporary-route', route: { agent: 'antigravity', model: 'Neon', effort: 'High' }, intent: 'explicit', prompt: 'Write once' };
             await client.callTool({ name: 'delegate_task', arguments: oneOff });
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(3, 'parent-one', { ...oneOff, protocolVersion: 3, action: 'start', wait: false }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(3, 'parent-one', { ...oneOff, protocolVersion: 4, action: 'start', wait: false }, undefined);
             expect(onDelegationWait).not.toHaveBeenCalled();
             expect((await client.callTool({ name: 'delegate_task', arguments: { requestId: 'no-intent', roleId: 'writer', prompt: 'Choose' } })).isError).toBe(true);
             expect((await client.callTool({ name: 'delegate_task', arguments: { ...oneOff, intent: 'automatic' } })).isError).toBe(true);
@@ -143,8 +143,8 @@ describe('parent-bound delegation and session mail MCP tools', () => {
             expect((await client.callTool({ name: 'delegate_task', arguments: first })).isError).toBe(false);
             currentParent = 'parent-two';
             expect((await client.callTool({ name: 'delegate_task', arguments: second })).isError).toBe(false);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { ...first, protocolVersion: 3, action: 'start', wait: false }, undefined);
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-two', { ...second, protocolVersion: 3, action: 'start', wait: false }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { ...first, protocolVersion: 4, action: 'start', wait: false }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-two', { ...second, protocolVersion: 4, action: 'start', wait: false }, undefined);
 
             expect((await client.callTool({ name: 'list_linked_sessions', arguments: {} })).isError).toBe(false);
             expect(listLinkedDaemonSessions).toHaveBeenCalledWith('parent-two');
@@ -196,7 +196,7 @@ describe('parent-bound delegation and session mail MCP tools', () => {
         } finally { await client.close(); server.stop(); }
     });
 
-    it('forwards revisions cleanly with taskId and async protocolVersion 3', async () => {
+    it('forwards revisions cleanly with taskId and async protocolVersion 4', async () => {
         vi.mocked(launchDelegationDaemonSession).mockResolvedValue({
             ...completed,
             task: { ...completed.task!, status: 'starting', resultAvailable: false, result: undefined, finishedAt: undefined },
@@ -207,7 +207,7 @@ describe('parent-bound delegation and session mail MCP tools', () => {
             await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
             const args = { requestId: 'same-revision-request', taskId: 'task-one', intent: 'explicit', prompt: 'Shorten the introduction' };
             const response = await client.callTool({ name: 'delegate_task', arguments: args });
-            expect(launchDelegationDaemonSession).toHaveBeenCalledWith('parent-one', { ...args, protocolVersion: 3, action: 'start', wait: false }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenCalledWith('parent-one', { ...args, protocolVersion: 4, action: 'start', wait: false }, undefined);
             expect(launchDelegationDaemonSession).toHaveBeenCalledTimes(1);
             const text = JSON.stringify(response.content);
             expect(text).toContain('task-one');
@@ -234,7 +234,7 @@ describe('parent-bound delegation and session mail MCP tools', () => {
             expect(tools.map(tool => tool.name)).toEqual(server.toolNames);
             const args = { requestId: 'stdio-request', roleId: 'writer', intent: 'explicit', prompt: 'Write a grounded README' };
             const response = await client.callTool({ name: 'delegate_task', arguments: args });
-            expect(launchDelegationDaemonSession).toHaveBeenCalledWith('parent-one', { ...args, protocolVersion: 3, action: 'start', wait: false }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenCalledWith('parent-one', { ...args, protocolVersion: 4, action: 'start', wait: false }, undefined);
             expect(JSON.stringify(response.content)).toContain('Actual revised draft');
 
             const mailRes = await client.callTool({

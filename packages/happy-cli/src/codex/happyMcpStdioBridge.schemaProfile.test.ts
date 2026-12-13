@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { AGY_EAGER_CATALOG_BUDGET_BYTES } from './happyMcpSchemaProfile';
 
 const cliRoot = fileURLToPath(new URL('../..', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -48,10 +49,10 @@ describe('Happy MCP schema profiles through real STDIO', () => {
     expect(otherTools(compatible).map(tool => tool.name)).toEqual(otherTools(original).map(tool => tool.name));
     for (const tool of otherTools(compatible)) {
       expect(tool.inputSchema).not.toHaveProperty('$schema');
-      expect((tool.description ?? '').length).toBeLessThanOrEqual(240);
+      expect((tool.description ?? '').length).toBeLessThanOrEqual(200);
     }
     const totalAgyBytes = compatible.tools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-    expect(totalAgyBytes).toBeLessThan(15_000);
+    expect(totalAgyBytes).toBeLessThanOrEqual(AGY_EAGER_CATALOG_BUDGET_BYTES);
   });
 
   it.each([{ args: ['--schema-profile', 'unknown'] }, { args: ['--schema-profile'] }])('rejects an unsupported or missing profile before accepting a connection: %j', async ({ args }) => {

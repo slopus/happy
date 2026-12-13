@@ -1,7 +1,7 @@
 import { DelegationRequestSchema, DelegationResponseSchema, type DelegationRequest, type DelegationResponse,
     MachineDelegationRolesRequestSchema, MachineDelegationRolesResponseSchema,
     type MachineDelegationRolesRequest, type DelegationRoleCreateInput, type DelegationRolePatch,
-    type DelegationRole, type DelegationRoleInput, type DelegatedTask } from '@slopus/happy-wire';
+    type DelegationRole, type DelegationRoleInput, type DelegatedTask, type DecisionGateAction } from '@slopus/happy-wire';
 import { assertAccountRuntime, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { t } from '@/text';
 import { apiSocket } from './apiSocket';
@@ -36,10 +36,17 @@ export async function delegationRequest(sessionId: string, input: AppDelegationR
     const assertCurrent = () => {
         if (owner() !== account || storage.getState().sessions[sessionId]?.metadata?.machineId !== machineId) throw new Error(t('delegation.ownerChanged'));
     };
-    // This machine capability is installed with the V2 response protocol.
-    // Older daemons use a strict V1 request schema and must not receive new fields.
+    // Negotiate protocolVersion from machine capabilities so older daemons never receive newer fields.
+    if (input.action === 'resolve-gate' && machine.metadata?.delegationGovernance !== 1) {
+        throw new Error(t('delegation.protocolHint'));
+    }
+    const protocolVersion = machine.metadata?.delegationGovernance === 1
+        ? 4 as const
+        : machine.metadata?.delegationRoles === 1
+            ? 2 as const
+            : undefined;
     const request = DelegationRequestSchema.parse({ ...input, parentSessionId: sessionId,
-        ...(machine.metadata?.delegationRoles === 1 ? { protocolVersion: 2 } : {}),
+        ...(protocolVersion ? { protocolVersion } : {}),
     });
     assertCurrent();
     const raw = await apiSocket.machineRPC<unknown, DelegationRequest>(machineId, 'delegation', request);
@@ -72,6 +79,24 @@ export async function readDelegatedTask(sessionId: string, taskId: string): Prom
 }
 export async function cancelDelegatedTask(sessionId: string, taskId: string): Promise<DelegatedTask | undefined> {
     return (await delegationRequest(sessionId, { action: 'cancel', taskId })).task;
+}
+export async function resolveDelegatedTaskGate(
+    sessionId: string,
+    taskId: string,
+    gateId: string,
+    decision: DecisionGateAction,
+    note?: string,
+): Promise<DelegatedTask> {
+    const trimmed = note?.trim();
+    const response = await delegationRequest(sessionId, {
+        action: 'resolve-gate',
+        taskId,
+        gateId,
+        decision,
+        ...(trimmed ? { note: trimmed } : {}),
+    });
+    if (!response.task) throw new Error(t('delegation.invalidResponse'));
+    return response.task;
 }
 
 type MachineRolesInput = Exclude<MachineDelegationRolesRequest, { action: 'create' }>

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { registerHappyBridgeTools } from './happyMcpBridgeTools';
-import { withHappyMcpSchemaProfile, type HappyMcpSchemaProfile } from './happyMcpSchemaProfile';
+import { AGY_EAGER_CATALOG_BUDGET_BYTES, withHappyMcpSchemaProfile, type HappyMcpSchemaProfile } from './happyMcpSchemaProfile';
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
@@ -99,7 +99,7 @@ describe('AGY MCP schema profile through the real SDK', () => {
         properties: {
           payload: {
             type: 'string',
-            description: 'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation).',
+            description: 'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation, maxRevisions, severityGate).',
           },
         },
         required: ['payload'],
@@ -120,9 +120,9 @@ describe('AGY MCP schema profile through the real SDK', () => {
       expect(JSON.stringify(comp).length).toBeLessThan(600);
     }
 
-    // Keep total AGY catalog compact so AGY's eager per-server budget does not drop tools.
+    // Hard CI ceiling: keep total AGY catalog well inside Antigravity's eager per-server budget.
     const totalAgyBytes = agyTools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-    expect(totalAgyBytes).toBeLessThan(15_500);
+    expect(totalAgyBytes).toBeLessThanOrEqual(AGY_EAGER_CATALOG_BUDGET_BYTES);
   });
 
   it('unwraps the exact payload and preserves request identity and metadata before the original validator', async () => {

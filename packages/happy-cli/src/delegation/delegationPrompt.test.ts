@@ -13,6 +13,8 @@ describe('delegation discovery and child session mail prompt', () => {
         expect(prompt).toContain('returned taskId for revisions');
         expect(prompt).toContain('<paws-session-mail>');
         expect(prompt).toContain('send_session_message');
+        expect(prompt).toContain('REVISION_LIMIT_REACHED');
+        expect(prompt).toContain('NEVER bypass the limit via terminal codex exec');
         expect(prompt).not.toContain('the delegation call waits for an outcome');
         expect(lifecycle.getPrompt()).toBe(prompt);
         lifecycle.markPromptSent();

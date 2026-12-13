@@ -1106,4 +1106,182 @@ describe('persistent delegation coordinator', () => {
         expect(prepareCalls).toBe(2);
         expect(rev2Sent.options.workspace).toEqual(ws2);
     });
+
+    it('enforces default maxRevisions=2 circuit breaker, requires human-app authority to grant +1, and respects absolute ceiling 8', async () => {
+        const f = await fixture();
+        const governanceSnapshots: unknown[] = [];
+        f.deps.publishGovernance = vi.fn(async (_parentId, _tasks, _roles, governance) => {
+            governanceSnapshots.push(governance);
+        });
+        await f.service.handle({ action: 'roles-save', parentSessionId: f.parent.id, role });
+
+        const completeVersion = async (taskId: string, versionNumber: number, text: string) => {
+            const sent = await f.nextSent(versionNumber - 1);
+            finish(sent, text);
+            const read = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, protocolVersion: 4, taskId });
+            expect(read.task?.status).toBe('completed');
+            return read.task!;
+        };
+
+        // v1 (initial) + v2 (rev 1) + v3 (rev 2) succeed under default maxRevisions=2
+        const v1 = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'cb-1',
+            intent: 'explicit', roleId: role.id, prompt: 'Implement feature',
+        });
+        expect(v1.success).toBe(true);
+        expect(v1.task?.effectiveMaxVersions).toBe(3);
+        const taskId = v1.taskId!;
+        await completeVersion(taskId, 1, 'v1 done');
+
+        const v2 = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'cb-2',
+            intent: 'explicit', taskId, prompt: 'Revise once',
+        });
+        expect(v2.success).toBe(true);
+        await completeVersion(taskId, 2, 'v2 done');
+
+        const v3 = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'cb-3',
+            intent: 'explicit', taskId, prompt: 'Revise twice',
+        });
+        expect(v3.success).toBe(true);
+        await completeVersion(taskId, 3, 'v3 done');
+
+        // v4 must be rejected by backend circuit breaker and open a Decision Gate
+        const blocked = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'cb-4',
+            intent: 'explicit', taskId, prompt: 'Unapproved 4th round',
+        });
+        expect(blocked.success).toBe(false);
+        expect(blocked.errorCode).toBe('REVISION_LIMIT_REACHED');
+        expect(blocked.nextAction).toBe('yield_to_user');
+        expect(blocked.decisionGateId).toBeTruthy();
+
+        // Older protocolVersion 3 strips V4 fields while still rejecting the revision
+        const blockedV3 = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 3, requestId: 'cb-4-v3',
+            intent: 'explicit', taskId, prompt: 'Retry on V3',
+        });
+        expect(blockedV3.success).toBe(false);
+        expect(blockedV3.errorCode).toBeUndefined();
+
+        // Agent MCP cannot self-approve resolve-gate
+        const agentResolve = await f.service.handle({
+            action: 'resolve-gate', parentSessionId: f.parent.id, protocolVersion: 4,
+            taskId, gateId: blocked.decisionGateId!, decision: 'grant-revision',
+        }, undefined, { authority: 'agent-mcp' });
+        expect(agentResolve.success).toBe(false);
+        expect(agentResolve.errorCode).toBe('HUMAN_AUTHORITY_REQUIRED');
+
+        // Human App grants +1 revision -> v4 now succeeds
+        const granted = await f.service.handle({
+            action: 'resolve-gate', parentSessionId: f.parent.id, protocolVersion: 4,
+            taskId, gateId: blocked.decisionGateId!, decision: 'grant-revision', note: 'Fix only P1-1',
+        }, undefined, { authority: 'human-app' });
+        expect(granted.success).toBe(true);
+        expect(granted.task?.effectiveMaxVersions).toBe(4);
+        expect(granted.task?.decisionGate?.resolution).toEqual({ action: 'grant-revision', note: 'Fix only P1-1', resolvedBy: 'human-app' });
+
+        const v4 = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'cb-4-granted',
+            intent: 'explicit', taskId, prompt: 'Targeted fix for P1-1',
+        });
+        expect(v4.success).toBe(true);
+        expect(v4.task?.version).toBe(4);
+        await completeVersion(taskId, 4, 'v4 done');
+
+        // Reaching absolute ceiling 8 prevents even human grants
+        for (let nextVer = 5; nextVer <= 8; nextVer += 1) {
+            const hit = await f.service.handle({
+                action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: `cb-hit-${nextVer}`,
+                intent: 'explicit', taskId, prompt: `Trigger gate before v${nextVer}`,
+            });
+            expect(hit.errorCode).toBe('REVISION_LIMIT_REACHED');
+            const grantNext = await f.service.handle({
+                action: 'resolve-gate', parentSessionId: f.parent.id, protocolVersion: 4,
+                taskId, gateId: hit.decisionGateId!, decision: 'grant-revision',
+            }, undefined, { authority: 'human-app' });
+            expect(grantNext.success).toBe(true);
+            const runNext = await f.service.handle({
+                action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: `cb-run-${nextVer}`,
+                intent: 'explicit', taskId, prompt: `Run v${nextVer}`,
+            });
+            expect(runNext.success).toBe(true);
+            await completeVersion(taskId, nextVer, `v${nextVer} done`);
+        }
+
+        const hitCeiling = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'cb-9',
+            intent: 'explicit', taskId, prompt: 'Try v9',
+        });
+        expect(hitCeiling.success).toBe(false);
+        expect(hitCeiling.errorCode).toBe('ABSOLUTE_REVISION_CEILING');
+        const grantOverCeiling = await f.service.handle({
+            action: 'resolve-gate', parentSessionId: f.parent.id, protocolVersion: 4,
+            taskId, gateId: hitCeiling.decisionGateId!, decision: 'grant-revision',
+        }, undefined, { authority: 'human-app' });
+        expect(grantOverCeiling.success).toBe(false);
+        expect(grantOverCeiling.errorCode).toBe('ABSOLUTE_REVISION_CEILING');
+        expect(governanceSnapshots.length).toBeGreaterThan(0);
+    });
+
+    it('auto-approves P2-only reviewer findings and triggers Decision Gate on bloat warning until human accepts', async () => {
+        const f = await fixture();
+        f.deps.collectDiffStats = vi.fn(async () => ({
+            filesChanged: 2,
+            insertions: 620,
+            deletions: 10,
+            maxSingleFileNetGrowth: 610,
+            testInsertions: 0,
+            nonTestInsertions: 620,
+            bloatWarning: 'single file src/core.ts grew by +610 net lines (>500)',
+        }));
+        await f.service.handle({ action: 'roles-save', parentSessionId: f.parent.id, role });
+
+        const started = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'p2-bloat-1',
+            intent: 'explicit', roleId: role.id, prompt: 'Review implementation',
+        });
+        const taskId = started.taskId!;
+        const sent = await f.nextSent(0);
+        finish(sent, [
+            'Reviewed.',
+            '```paws-verdict',
+            JSON.stringify({
+                decision: 'request-changes',
+                summary: 'Only minor P2 style nits',
+                checks: { build: 'pass', typecheck: 'pass', tests: 'pass', testSummary: '18/18 passed' },
+                findings: [{ id: 'P2-1', severity: 'P2', title: 'Naming nit', impact: 'Minor style preference' }],
+            }),
+            '```',
+        ].join('\n'));
+
+        await new Promise<void>(resolve => setTimeout(resolve, 30));
+        const inspected = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, protocolVersion: 4, taskId });
+        expect(inspected.task?.verdict?.p2OnlyAutoApproved).toBe(true);
+        expect(inspected.task?.verdict?.effectiveDecision).toBe('approve-with-notes');
+        expect(inspected.task?.diffStats?.bloatWarning).toMatch(/single file src\/core\.ts/);
+        expect(inspected.task?.decisionGate?.reason).toBe('bloat-warning');
+
+        // Active gate blocks further agent revisions until resolved by human
+        const blocked = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'p2-bloat-2',
+            intent: 'explicit', taskId, prompt: 'Ignore bloat and keep looping',
+        });
+        expect(blocked.success).toBe(false);
+        expect(blocked.errorCode).toBe('AWAITING_DECISION');
+
+        const accepted = await f.service.handle({
+            action: 'resolve-gate', parentSessionId: f.parent.id, protocolVersion: 4,
+            taskId, gateId: inspected.task!.decisionGate!.gateId, decision: 'accept', note: 'Growth is expected for new module',
+        }, undefined, { authority: 'human-app' });
+        expect(accepted.success).toBe(true);
+        expect(accepted.task?.decisionGate?.resolution?.action).toBe('accept');
+
+        // Protocol V2 strips governance fields cleanly
+        const v2Read = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, protocolVersion: 2, taskId });
+        expect(v2Read.success).toBe(true);
+        expect(v2Read.task?.decisionGate).toBeUndefined();
+        expect(v2Read.task?.budget).toBeUndefined();
+    });
 });

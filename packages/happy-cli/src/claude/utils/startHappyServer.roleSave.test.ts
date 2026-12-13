@@ -38,7 +38,7 @@ describe('real first-party MCP save observer', () => {
             const response = await connection.client.callTool({ name: 'agent_roles', arguments: request });
             expect(response.isError).toBe(false);
             expect(observer).toHaveBeenCalledWith('parent', request);
-            expect(launchDelegationDaemonSession).toHaveBeenCalledExactlyOnceWith('parent', { action: 'roles-create', role: draft, protocolVersion: 3 }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenCalledExactlyOnceWith('parent', { action: 'roles-create', role: draft, protocolVersion: 4 }, undefined);
             events.push(...mapper.mapMessage({ type: 'tool-result', toolName: 'other', callId: 'native', result: undefined }));
             const receipts = events.filter(event => event.ev.t === 'tool-call-end' && event.ev.mcpAppResult);
             expect(receipts).toHaveLength(1);
