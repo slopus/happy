@@ -1361,7 +1361,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 items[index].role = .question(ask)
             }
         }
-        return TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections)
+        return TurnFold.shown(items, working: chat.working, queued: chat.queued, grouped: groupsToolCalls, expanded: expandedTurns, memory: &sections, spaces: references.servesSpaces)
     }
 
     /// The question waiting on the person, with what is ticked.
@@ -2414,6 +2414,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// call runs (`apply`).
     private func openTool(_ itemId: String) {
         guard !previewing, let item = chat.items.first(where: { $0.id == itemId }), case .tool(let tool) = item.role else { return }
+        if session.snapshot.references.servesSpaces, let space = tool.spaceResult {
+            card.blur()
+            navigationController?.pushViewController(SpaceViewController(session: session, id: space.id, preview: space.preview, title: space.title), animated: true)
+            return
+        }
         if let preview = tool.serverPreview {
             openPreview(preview, itemId: itemId)
             return

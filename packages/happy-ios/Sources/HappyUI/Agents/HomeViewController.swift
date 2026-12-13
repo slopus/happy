@@ -479,7 +479,8 @@ final class HomeViewController: UIViewController {
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
         let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, query: query).prefix(HappyCore.Search.foundLimit))
         let names = searchNames()
-        let remote = (answer ?? []).compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
+        let servesSpaces = searchRows.contains { $0.targetKind == "spaces" }
+        let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
         let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { ($0.result.key, $0.result.rank) })
         var rows: [Row] = []
         var runs: [String: () -> Void] = [:]
@@ -587,6 +588,8 @@ final class HomeViewController: UIViewController {
             show(ChatViewController(session: session, agentId: agentId, title: title.isEmpty ? Strings.untitledSession : title, spaceId: nil, intro: nil), for: row)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
+        case .space(let id, let preview, let title):
+            show(SpaceViewController(session: session, id: id, preview: preview, title: title), for: row)
         case .artifact(let id, let type, let title):
             openArtifact(id: id, type: type, title: title, row: row)
         case .vaultItem(let surfaceId, let id, let folder, let vaultName):
@@ -753,6 +756,7 @@ final class HomeViewController: UIViewController {
         if let chat = shown as? ChatViewController, !chat.shownAgentId.isEmpty {
             return rows.first { ($0.kind == .space || $0.kind == .session) && $0.targetKind != "surface" && $0.agentId == chat.shownAgentId }?.id
         }
+        if shown is SpacesViewController || shown is SpaceViewController { return rows.first { $0.targetKind == "spaces" }?.id }
         if shown is ArtifactsViewController { return rows.first { $0.targetKind == "artifacts" }?.id }
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
@@ -912,6 +916,7 @@ final class HomeViewController: UIViewController {
         guard let session else { return nil }
         switch row.targetKind {
         case "artifacts": return ArtifactsViewController(session: session)
+        case "spaces": return SpacesViewController(session: session)
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)

@@ -136,7 +136,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// Back and forward, then reload and share, at the header's right in
     /// two glass groups; the system back button keeps the left.
     private func installHeader() {
-        guard !isApp else { return }
+        guard !isApp, page?.isSpace != true else { return }
         let item = header.navigationItem
         item.rightBarButtonItems = [shareItem, reloadItem, .fixedSpace(0), forwardItem, backItem]
         updateHeader()
@@ -207,6 +207,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     private func makePage(_ web: WKWebView) {
         web.allowsBackForwardNavigationGestures = true
+        if page?.isSpace == true { web.allowsLinkPreview = false }
         // Until the page paints, the screen's own surface shows through:
         // no white flash in dark mode.
         web.isOpaque = false
@@ -581,6 +582,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private func policy(for action: WKNavigationAction, in webView: WKWebView) -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame != false
+        if let page, page.isSpace {
+            // A Space cannot escape into the system, a workspace browser,
+            // another Space, or a data: document without the file sandbox.
+            guard action.targetFrame != nil else { return .cancel }
+            if !mainFrame, BrowserPolicy.isInPage(url) { return .allow }
+            guard url.scheme == page.url.scheme, BrowserPolicy.Authority(url: url) == BrowserPolicy.Authority(url: page.url) else { return .cancel }
+            if mainFrame { pendingURL = url }
+            return .allow
+        }
         // A Happy Cloud invite is never a page here: its token would be in
         // the web view's address and its history. Wherever the page was
         // going with it (a tap, a redirect, a script), the invite opens in
@@ -630,6 +640,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard page?.isSpace != true else { return nil }
         if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID) }
         return nil
     }

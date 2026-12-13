@@ -106,6 +106,7 @@ public actor SyncEngine {
     /// The server runs pipelines (`capabilities.pipelines`, cloud only):
     /// home lists them under Plugins. Kept beside `plugins`.
     private var pipelines = false
+    private var servesSpaces = false
     /// What is available to the person's whole account, by its feature
     /// plugins (cloud only): read on every connect and on coming back to
     /// the foreground, replaced by each `features.updated`, kept for the
@@ -559,6 +560,7 @@ public actor SyncEngine {
                 cursor = cached.cursor
             }
             if let kept = try await database.checkpoint("capabilities") {
+                servesSpaces = kept.value["spaces"]?.boolValue == true
                 plugins = kept.value["plugins"]?.boolValue == true
                 pipelines = kept.value["pipelines"]?.boolValue == true
             }
@@ -977,14 +979,15 @@ public actor SyncEngine {
         try await takeTeammates(value["teammates"])
         let served = try await client.health()
         await spaces.externalCapabilities(served.capabilities)
-        if cloud {
-            let plugins = served.capabilities?.plugins == true
-            let pipelines = served.capabilities?.pipelines == true
-            if plugins != self.plugins || pipelines != self.pipelines {
-                self.plugins = plugins
-                self.pipelines = pipelines
-                try? await database.commit(.init(value: .object(["plugins": .bool(plugins), "pipelines": .bool(pipelines)]), cursor: nil), named: "capabilities")
-            }
+        let servesSpaces = served.capabilities?.spaces == true
+        let plugins = cloud && served.capabilities?.plugins == true
+        let pipelines = cloud && served.capabilities?.pipelines == true
+        if plugins != self.plugins || pipelines != self.pipelines || servesSpaces != self.servesSpaces {
+            self.plugins = plugins
+            self.pipelines = pipelines
+            self.servesSpaces = servesSpaces
+            let value: JSONValue = .object(["plugins": .bool(plugins), "pipelines": .bool(pipelines), "spaces": .bool(servesSpaces)])
+            try? await database.commit(.init(value: value, cursor: nil), named: "capabilities")
         }
         guard current(generation) else { throw CancellationError() }
         // A device token is paired to one owner. A replacement daemon must
@@ -1232,7 +1235,7 @@ public actor SyncEngine {
             var returned = self.returned
             desktop.taskPins = overlay.pins(desktop.taskPins, returned: &returned)
             snapshot.taskPins = desktop.taskPins
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, spaces: servesSpaces, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]

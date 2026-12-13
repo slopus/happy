@@ -1,4 +1,5 @@
 import Foundation
+import HappyWire
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -137,6 +138,11 @@ public enum BrowserPolicy {
             if path.hasPrefix("/api/") { return prefix + target }
             guard path != "/api", path != "/" else { throw BrowserError.forbidden }
             return "\(prefix)/versions/\(version)/files\(target)"
+        case .space(let id, let version, let preview):
+            let base = "/v0/spaces/\(id)"
+            if path.hasPrefix("/api/v1/") { return base + (preview ? "/preview" : "") + target }
+            guard path != "/", path != "/api", !path.hasPrefix("/api/") else { throw BrowserError.forbidden }
+            return "\(base)/versions/\(version)/files\(target)"
         case .vault(let surfaceId, let entryId, let version):
             guard path != "/" else { throw BrowserError.forbidden }
             return "/v0/surfaces/vault/\(surfaceId)/files/\(entryId)/versions/\(version)/artifact\(target)"
@@ -168,18 +174,22 @@ public enum BrowserPolicy {
 public enum BrowserFiles: Equatable, Sendable {
     /// An artifact version: its files, and its `/api/*` data bridge.
     case artifact(id: String, version: Int)
+    /// One Space edition. The files are immutable, while live and preview
+    /// have different stores, subscriptions and Memory grants.
+    case space(id: String, version: Int, preview: Bool)
     /// One version of a vault's artifact entry: its files only.
     case vault(surfaceId: String, entryId: String, version: Int)
 
     var valid: Bool {
         switch self {
         case .artifact(let id, let version): BrowserPolicy.validID(id) && version > 0
+        case .space(let id, let version, _): HappyLink.isInstanceID(id) && version > 0
         case .vault(let surfaceId, let entryId, let version): BrowserPolicy.validID(surfaceId) && BrowserPolicy.validID(entryId) && version > 0
         }
     }
 
     /// Whether a page's `/api/*` reaches the artifact data bridge.
-    var bridges: Bool { if case .artifact = self { return true } else { return false } }
+    var bridges: Bool { if case .vault = self { return false } else { return true } }
 }
 
 public enum BrowserError: Error, Equatable, Sendable {
@@ -238,6 +248,10 @@ public struct BrowserHTTPHead: Sendable {
         let target = try BrowserPolicy.path(target: String(parts[1]), files: files)
         let stripped: Set<String> = ["host", "authorization", "proxy-authorization", "proxy-connection", "connection", "x-happy-proxy-route", "expect"]
         var fields = self.fields.filter { !stripped.contains($0.0.lowercased()) }
+        if case .space = files {
+            try checkSpaceMethod(String(parts[0]), path: String(parts[1]))
+            fields = fields.filter { Self.spaceHeaders.contains($0.0.lowercased()) }
+        }
         fields += [("Host", authority), ("Authorization", "Bearer \(credential)"), ("Connection", value("upgrade") == nil ? (keepAlive ? "keep-alive" : "close") : "Upgrade")]
         return BrowserHTTPHead(line: "\(parts[0]) \(target) HTTP/1.1", fields: fields)
     }

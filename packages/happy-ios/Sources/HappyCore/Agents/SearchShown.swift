@@ -1,4 +1,5 @@
 import Foundation
+import HappyWire
 
 /// How search's results read and where each goes, as desktop's ⌘K palette
 /// draws them (happy-desktop `commandPaletteResults.ts`: `remoteRow`,
@@ -16,6 +17,7 @@ extension Search {
         case conversation(agentId: String, title: String)
         case surface(id: String, type: String, name: String)
         case artifact(id: String, type: String, title: String)
+        case space(id: String, preview: Bool, title: String)
         case vaultItem(surfaceId: String, itemId: String, folder: Bool, vaultName: String?)
     }
 
@@ -176,6 +178,10 @@ extension Search {
             let when = result.createdAt.map { day($0, time: false, timeZone: names.timeZone, locale: names.locale) }
             shown = Shown(title: snippet(result) ?? "", detail: joined([conversation ?? "Chat", result.role == "agent" ? "Agent" : nil, when]),
                           glyph: "chatbubbles-outline", opens: .conversation(agentId: agentId, title: conversation ?? ""))
+        case "space":
+            guard let id = result.spaceId, HappyLink.isInstanceID(id), result.spaceType == "html", let title = result.title else { return nil }
+            shown = Shown(title: title, detail: result.joined == true ? "Space · Joined" : "Space", glyph: "layers",
+                          opens: .space(id: id, preview: result.publishedVersion == nil, title: title))
         case "artifact":
             guard let artifactId = result.artifactId else { return nil }
             let title = result.title ?? ""

@@ -20,6 +20,9 @@ extension UIViewController {
         switch ChatLinks.kind(text, references: references) {
         case .here(_, _):
             switch link.target {
+            case .reference(let named) where named.kind == .space:
+                navigationController?.pushViewController(SpaceViewController(session: session, id: named.id, preview: named.preview), animated: true)
+                return true
             case .reference(let named):
                 openReference(.init(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId), references: references, rows: rows, session: session)
                 return true

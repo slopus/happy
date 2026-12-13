@@ -16,7 +16,7 @@ extension Search {
     /// order (API.md "Result types"). The phone asks for all of them, as
     /// desktop does, and leaves out at showing what it has no screen for
     /// (`shown`); a type it doesn't know is passed over.
-    public static let resultTypes = ["vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "surface", "agent", "project", "workspace", "user", "skill"]
+    public static let resultTypes = ["vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user", "skill"]
 
     /// `POST /v0/search`'s body for `query`, as desktop's palette sends it:
     /// no `types`, so every type is searched.
@@ -38,6 +38,10 @@ extension Search {
         public var todoId: String?
         public var eventId: String?
         public var artifactId: String?
+        public var spaceId: String?
+        public var spaceType: String?
+        public var joined: Bool?
+        public var publishedVersion: Int?
         public var agentId: String?
         /// A person's (`user`), found on a Happy Cloud server.
         public var userId: String?

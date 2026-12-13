@@ -85,6 +85,7 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    public var servesSpaces = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

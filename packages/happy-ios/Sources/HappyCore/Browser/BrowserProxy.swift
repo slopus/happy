@@ -8,6 +8,7 @@ import OSLog
 public actor BrowserProxy {
     public enum Scope: Sendable {
         case artifact(id: String, version: Int, authority: BrowserPolicy.Authority, workspaceID: String?)
+        case space(id: String, version: Int, preview: Bool, authority: BrowserPolicy.Authority)
         case workspace(id: String)
         /// A page opened from an agent's chat: the network its commands
         /// run in, read again when the computer stops serving it.
@@ -114,6 +115,16 @@ public actor BrowserProxy {
                 let request = try await BrowserRelay.head(local)
                 try BrowserPolicy.checkArtifactOrigin(request.0, authority: authority)
                 try await artifact(local, client: client, upstream: upstream, files: .artifact(id: id, version: version), initial: request)
+            case .space(let id, let version, let preview, let allowed) where allowed == authority:
+                try await local.write(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+                guard rest.isEmpty else { throw BrowserError.malformed }
+                let request = try await BrowserRelay.head(local)
+                let files = BrowserFiles.space(id: id, version: version, preview: preview)
+                if let answer = try request.0.spacePreflight(files: files, authority: allowed) {
+                    try await local.write(answer.data)
+                    return
+                }
+                try await artifact(local, client: client, upstream: upstream, files: files, initial: request, spaceHost: allowed.host)
             case .vaultArtifact(let surfaceId, let entryId, let version, let allowed) where allowed == authority:
                 try await local.write(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
                 guard rest.isEmpty else { throw BrowserError.malformed }
@@ -129,6 +140,7 @@ public actor BrowserProxy {
                 case .liveArtifact(let id): network = .artifact(id)
                 case .workspace(let workspace): network = .workspace(workspace)
                 case .agent(let agent): network = try await agent.current()
+                case .space: throw BrowserError.forbidden
                 case .vaultArtifact: throw BrowserError.unavailable
                 }
                 // Even public CDNs, redirects and WebSockets are resolved and
@@ -182,7 +194,7 @@ public actor BrowserProxy {
         }
     }
 
-    private nonisolated static func artifact(_ local: any BrowserStream, client: AgentClient, upstream: BrowserConnectionPool, files: BrowserFiles, initial: (BrowserHTTPHead, Data)? = nil) async throws {
+    private nonisolated static func artifact(_ local: any BrowserStream, client: AgentClient, upstream: BrowserConnectionPool, files: BrowserFiles, initial: (BrowserHTTPHead, Data)? = nil, spaceHost: String? = nil) async throws {
         let (head, initialBody): (BrowserHTTPHead, Data)
         if let initial { (head, initialBody) = initial }
         else { (head, initialBody) = try await BrowserRelay.head(local) }
@@ -218,14 +230,20 @@ public actor BrowserProxy {
                 interimCount += 1
                 guard interimCount <= 8 else { throw BrowserError.malformed }
                 responseStarted = true
+                if case .space = files { throw BrowserError.forbidden }
                 try await writeResponse(response.data, to: local)
                 (response, bytes) = try await BrowserRelay.head(remote, initial: bytes)
             }
             metrics?.request(.browser, status: Int(response.line.split(separator: " ").dropFirst().first ?? ""), duration: ConnectionMetrics.uptime() - start)
             answered = true
+            let outgoing: BrowserHTTPHead
+            if case .space = files {
+                guard let spaceHost else { throw BrowserError.forbidden }
+                outgoing = try response.spaceResponse(host: spaceHost)
+            } else { outgoing = response.artifactResponse() }
             if response.line.split(separator: " ").dropFirst().first == "101" {
                 responseStarted = true
-                try await writeResponse(response.artifactResponse().data, to: local)
+                try await writeResponse(outgoing.data, to: local)
                 if !bytes.isEmpty { try await writeResponse(bytes, to: local) }
                 try await BrowserRelay.duplex(local, remote)
                 await upstream.release(lease, reusable: false)
@@ -233,7 +251,7 @@ public actor BrowserProxy {
                 let framing = try BrowserResponseBody(head: response, method: String(parts[0]))
                 let initialBytes = bytes
                 responseStarted = true
-                try await writeResponse(response.artifactResponse().data, to: local)
+                try await writeResponse(outgoing.data, to: local)
                 // Watch disconnect concurrently so an EventSource stops upstream
                 // when the page closes, even while it has no events to send.
                 let reusable = try await withThrowingTaskGroup(of: Bool.self) { group in

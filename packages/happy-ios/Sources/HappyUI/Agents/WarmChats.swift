@@ -375,7 +375,7 @@ final class WarmChats {
         references.instanceId = instanceId
         // As its screen opens it: runs of calls grouped, every finished turn folded.
         var memory = ToolSections.Memory()
-        let items = TurnFold.shown(chat.snapshot.items, working: chat.snapshot.working, queued: chat.snapshot.queued, grouped: groupsToolCalls(), expanded: [], memory: &memory)
+        let items = TurnFold.shown(chat.snapshot.items, working: chat.snapshot.working, queued: chat.snapshot.queued, grouped: groupsToolCalls(), expanded: [], memory: &memory, spaces: references.servesSpaces)
         // Only the work of what its messages link, as its screen narrows it.
         if chat.linked?.items != items || chat.linked?.agents != references.agents {
             chat.linked = (items, references.agents, items.reduce(into: Set<String>()) { $0.formUnion(references.agents(in: $1.text)) })

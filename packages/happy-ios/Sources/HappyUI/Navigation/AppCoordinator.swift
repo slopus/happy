@@ -416,6 +416,8 @@ public final class AppCoordinator {
         }
         guard case .reference(let reference) = target.link.target, let navigation = shell.topViewController?.navigationController else { return }
         switch reference.kind {
+        case .space:
+            navigation.pushViewController(SpaceViewController(session: session, id: reference.id, preview: reference.preview), animated: true)
         case .artifact:
             var artifact = Artifact(id: reference.id, version: reference.version ?? 1, type: "", title: "", followsLatest: reference.version == nil)
             artifact.pinned = reference.version != nil

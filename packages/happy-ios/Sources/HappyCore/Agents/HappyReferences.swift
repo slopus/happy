@@ -119,7 +119,7 @@ public enum HappyReferences {
     /// a link was written with (`keepingLabels`): only an empty `[]` reads
     /// as the name or the placeholder.
     public static func markdown(_ text: String, instanceId: String? = nil, keepingLabels: Bool = false, view: (Reference) -> References.View) -> String {
-        let linked = HappyMarkdownLinks.replace(text) { match in
+        let linked = HappyMarkdownLinks.replace(HappyShareLink.spaceLinks(text)) { match in
             guard !match.source.hasPrefix("!") else { return nil }
             let title = match.button ? " \"button\"" : ""
             return "[\(label(words(match, instanceId: instanceId, keepingLabels: keepingLabels, view: view)))](\(match.url)\(title))"
@@ -156,6 +156,7 @@ public enum HappyReferences {
     /// tag that opens, or names a person, under its live name; any other
     /// tag its words. Joined, the runs read exactly as `plain` does.
     public static func segments(_ text: String, instanceId: String? = nil, view: (Reference) -> References.View) -> [PlainSegment] {
+        let text = HappyShareLink.spaceLinks(text)
         var out: [PlainSegment] = []
         func add(_ words: String) {
             guard !words.isEmpty else { return }
@@ -214,6 +215,7 @@ public enum HappyReferences {
             let reference = Reference(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId)
             // Another installation's isn't looked up here.
             if let other = link.instanceId, other != instanceId { return placeholder(reference) }
+            if named.kind == .space { return written.isEmpty ? (named.preview ? "Space preview" : "Space") : written }
             let name = view(reference).label.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? placeholder(reference) : name
         }

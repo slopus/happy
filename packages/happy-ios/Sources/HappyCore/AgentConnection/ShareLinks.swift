@@ -1,4 +1,5 @@
 import Foundation
+import HappyWire
 
 /// Share links: a Happy instance link carried in the fragment of an https
 /// URL on link.happy.page, so it can be pasted to anyone with access to the
@@ -81,6 +82,21 @@ public enum HappyShareLink {
             }
         }
     }
+
+    /// Space links are also sent without a Markdown label. Make just the
+    /// complete addresses outside code into links, never a prefix of an
+    /// invalid query, the label of a link or an existing destination.
+    static func spaceLinks(_ markdown: String) -> String {
+        guard markdown.contains("happy://"), markdown.contains("spaces/") else { return markdown }
+        return outsideCode(markdown) { text in
+            replacing(spaceAddress, in: text) { match, whole in
+                let url = whole.substring(with: match.range)
+                guard let parsed = HappyLink(url), case .reference(let target) = parsed.target, target.kind == .space else { return nil }
+                return "[\(url)](\(url))"
+            }
+        }
+    }
+    private static let spaceAddress = regex(#"(?<![^\s])happy://(?:[a-z][a-z0-9]{23}/)?spaces/[a-z][a-z0-9]{23}(?:\?preview=true)?(?=$|[\s]|[.,!:;](?:\s|$))"#)
 
     /// Each share link written out bare in `text`, not as a Markdown
     /// link's destination or words: its UTF-16 range, less the sentence's

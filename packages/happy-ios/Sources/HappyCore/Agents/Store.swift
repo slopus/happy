@@ -204,6 +204,10 @@ public actor Store {
     /// Nil: it picked up where it left off and replays what they missed.
     public func externalOpened(missedBefore cursor: String?) {
         if let cursor { resync(from: cursor) }
+        else {
+            // Some feeds also recheck access after a gapless resume.
+            for listener in typeListeners.values where listener.onResume { listener.continuation.yield(.resync(from: nil)) }
+        }
         snapshot.live = true
         publish()
     }
@@ -378,7 +382,7 @@ public actor Store {
         }
     }
 
-    private var typeListeners: [UUID: (prefixes: [String], wanted: (@Sendable (JSONValue) -> Bool)?, continuation: AsyncStream<ConversationEvent>.Continuation)] = [:]
+    private var typeListeners: [UUID: (prefixes: [String], onResume: Bool, wanted: (@Sendable (JSONValue) -> Bool)?, continuation: AsyncStream<ConversationEvent>.Continuation)] = [:]
 
     /// Every event whose type starts with one of `prefixes`, for what no
     /// conversation or Surface key names. A prefix ends at a dot
@@ -386,10 +390,10 @@ public actor Store {
     /// found by key (`prefixes(of:)`). `wanted`, when given, picks among
     /// them here, so what isn't wanted isn't handed over at all. `resync`
     /// as above.
-    public func events(matching prefixes: [String], wanted: (@Sendable (JSONValue) -> Bool)? = nil) -> AsyncStream<ConversationEvent> {
+    public func events(matching prefixes: [String], onResume: Bool = false, wanted: (@Sendable (JSONValue) -> Bool)? = nil) -> AsyncStream<ConversationEvent> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: ConversationEvent.self)
-        typeListeners[id] = (prefixes, wanted, continuation)
+        typeListeners[id] = (prefixes, onResume, wanted, continuation)
         for prefix in prefixes { prefixed[prefix, default: []].insert(id) }
         continuation.onTermination = { [weak self] _ in Task { await self?.unlisten(id) } }
         return stream
@@ -869,6 +873,7 @@ public actor Store {
         references.apps = artifactApps
         references.previews = artifactPreviews
         references.genUIServed = GenUIServed(capabilities)
+        references.servesSpaces = capabilities.spaces == true
         references.users = userNames
         references.me = me
         references.missingUsers = usersMissing

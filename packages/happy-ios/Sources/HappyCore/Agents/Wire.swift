@@ -120,6 +120,8 @@ extension AgentWire {
     public struct Health: Equatable, Sendable, Codable {
         public struct Capabilities: Equatable, Sendable, Codable {
             public var sidebarProposals: Bool?
+            /// Shared HTML apps (`/v0/spaces`). Absent on older servers.
+            public var spaces: Bool?
             public var sidebarAttachments: Bool?
             /// `PUT /v0/environment` and `deviceId` on sends (API.md, "User environment").
             public var userEnvironment: Bool?

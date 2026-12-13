@@ -165,6 +165,12 @@ final class Session {
     func stop() {
         following?.cancel()
         following = nil
+        // An isolated app might still be on screen during the transition
+        // away from this account. Revoke its browser and controls at once.
+        if snapshot.references.servesSpaces {
+            snapshot.references.servesSpaces = false
+            for watcher in watchers.values { watcher(snapshot) }
+        }
         cloudFollowing?.cancel()
         cloudFollowing = nil
         connectionFollowing?.cancel()

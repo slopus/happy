@@ -9,6 +9,7 @@ import WebKit
 final class BrowserPage {
     let configuration: WKWebViewConfiguration
     let url: URL
+    private(set) var isSpace = false
     private let proxy: BrowserProxy
     /// Why the proxy refused tunnels, for the error page.
     var refusals: BrowserRefusals { proxy.refusals }
@@ -30,6 +31,15 @@ final class BrowserPage {
         guard let url = URL(string: "http://\(host)/\(path)"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
         let workspaceID = try? await client.browserWorkspace(artifactID: id)
         return try await start(url: url, proxy: BrowserProxy(client: client, scope: .artifact(id: id, version: version, authority: authority, workspaceID: workspaceID)))
+    }
+
+    static func space(client: AgentClient, edition: SpaceApp.Edition, preview: Bool) async throws -> BrowserPage {
+        let host = "s\(UUID().uuidString.lowercased()).happy-artifact.invalid"
+        guard let url = URL(string: "http://\(host)/index.html"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
+        let scope = BrowserProxy.Scope.space(id: edition.space.id, version: edition.version.number, preview: preview, authority: authority)
+        let page = try await start(url: url, proxy: BrowserProxy(client: client, scope: scope))
+        page.isSpace = true
+        return page
     }
 
     /// A vault's artifact entry at one version, on an origin of its own
