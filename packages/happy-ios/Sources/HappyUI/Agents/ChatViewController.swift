@@ -2416,7 +2416,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard !previewing, let item = chat.items.first(where: { $0.id == itemId }), case .tool(let tool) = item.role else { return }
         if session.snapshot.references.servesSpaces, let space = tool.spaceResult {
             card.blur()
-            navigationController?.pushViewController(SpaceViewController(session: session, id: space.id, preview: space.preview, title: space.title), animated: true)
+            present(SpaceViewController(session: session, id: space.id, preview: space.preview, title: space.title), animated: true)
             return
         }
         if let preview = tool.serverPreview {

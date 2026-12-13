@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import HappyWire
 import UIKit
 
 final class SpacesViewController: UIViewController, UISearchResultsUpdating {
@@ -16,6 +17,10 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private var reading: Task<Void, Never>?
     private var changing = Set<String>()
     private var access: Watch?
+    private var memoryOperation: Task<Void, Never>?
+    private weak var memoryPrompt: UIAlertController?
+    private var memorySpace: SpaceApp?
+    private var writing = false
 
     init(session: Session) {
         self.session = session
@@ -27,6 +32,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     deinit {
         following?.cancel()
         reading?.cancel()
+        memoryOperation?.cancel()
         pipeline?.cancel()
     }
 
@@ -38,7 +44,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         list.accessibilityIdentifier = "spaces-list"
         view.addSubview(list)
         list.onSelect = { [weak self] id in self?.select(id) }
-        list.makeOverlay = { [weak self] _, id in self?.joinButton(id) }
+        list.makeOverlay = { [weak self] overlay, id in self?.controls(id, join: overlay.kind == "join") }
         list.menu = { [weak self] id in self?.menu(id) }
         list.accessibilityActions = { [weak self] id in
             guard let joined = self?.apps[id]?.joined else { return [] }
@@ -46,6 +52,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         }
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
             guard let self, output.input.width == self.list.contentWidth else { return false }
+            if let pending = memorySpace, output.apps[pending.id] != pending { cancelMemory() }
             self.apps = output.apps
             self.list.apply(output.items, animated: true) { width in
                 var input = output.input
@@ -63,6 +70,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             if enabled { self?.refresh() }
             else {
                 self?.reading?.cancel()
+                self?.cancelMemory()
                 self?.replace(note: W.removed)
             }
         }
@@ -84,6 +92,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        cancelMemory()
         following?.cancel()
         reading?.cancel()
     }
@@ -177,7 +186,22 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         if id == SpaceListInput.joinedMore { return refresh(more: true) }
         if id == SpaceListInput.discoverMore { return refresh(more: false) }
         guard let space = apps[id] else { return }
-        navigationController?.pushViewController(SpaceViewController(session: session, id: id, preview: space.publishedVersion == nil, title: space.title), animated: true)
+        present(SpaceViewController(session: session, id: id, preview: space.publishedVersion == nil, title: space.title), animated: true)
+    }
+
+    private func controls(_ id: String, join: Bool) -> UIView {
+        let more = UIButton(type: .system)
+        more.setImage(Glyphs.image("more", size: 19), for: .normal)
+        more.accessibilityIdentifier = "space-options-" + id
+        more.accessibilityLabel = W.controls
+        more.showsMenuAsPrimaryAction = true
+        more.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] complete in complete(self?.menu(id)?.children ?? []) }])
+        guard join else { return more }
+        let controls = UIStackView(arrangedSubviews: [joinButton(id), more])
+        controls.distribution = .fill
+        controls.alignment = .center
+        more.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return controls
     }
 
     private func joinButton(_ id: String) -> UIButton {
@@ -186,15 +210,48 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         config.buttonSize = .small
         config.title = W.join
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.change(id) })
+        button.setContentHuggingPriority(.required, for: .horizontal)
         button.accessibilityIdentifier = "space-join-" + id
         return button
     }
 
     private func menu(_ id: String) -> UIMenu? {
-        guard let app = apps[id] else { return nil }
-        let open = UIAction(title: Strings.Artifacts.open) { [weak self] _ in self?.select(id) }
-        let change = UIAction(title: app.joined == true ? W.leave : W.join) { [weak self] _ in self?.change(id) }
-        return UIMenu(children: [open, change])
+        guard let space = apps[id] else { return nil }
+        var options: [UIMenuElement] = []
+        for preview in [false, true] {
+            guard let number = preview ? space.draftVersion : space.publishedVersion else { continue }
+            var group: [UIMenuElement] = [UIAction(title: preview ? W.preview : W.live, identifier: .init(preview ? "space-preview" : "space-live")) { [weak self] _ in
+                guard let self, apps[id] == space else { return }
+                present(SpaceViewController(session: session, id: id, preview: preview, title: space.title), animated: true)
+            }]
+            if let link = HappyLink(.reference(.init(kind: .space, id: id, preview: preview)), instanceId: session.instanceId).url {
+                group.append(UIAction(title: W.copyLink, image: Glyphs.image("link-outline")) { _ in CopyLinkItem.copy(link) })
+            }
+            if let member = memoryMember, space.joined != nil {
+                group.append(UIAction(title: W.memory(preview), identifier: .init(preview ? "space-memory-preview" : "space-memory-live")) { [weak self] _ in
+                    self?.manageMemory(space, preview: preview, member: member)
+                })
+            }
+            group.append(action(space, .fork(version: number), W.fork, W.forkPrompt))
+            options.append(UIMenu(title: W.version(number, preview: preview), options: .displayInline, children: group))
+        }
+        if let joined = space.joined {
+            options.append(UIAction(title: joined ? W.leave : W.join) { [weak self] _ in self?.change(id) })
+        }
+        if let source = space.forkedFrom, HappyLink.isInstanceID(source.spaceId) {
+            options.append(UIAction(title: W.upstream) { [weak self] _ in
+                guard let self else { return }
+                present(SpaceViewController(session: session, id: source.spaceId, preview: false), animated: true)
+            })
+        }
+        if let sharing = space.sharing {
+            options.append(shareMenu(space, sharing: sharing))
+            if space.draftVersion != nil {
+                options.append(action(space, .publish, W.publish, W.publishPrompt))
+                if space.publishedVersion != nil { options.append(action(space, .discard, W.discard, W.discardPrompt, destructive: true)) }
+            }
+        }
+        return UIMenu(title: space.title, children: options)
     }
 
     private func change(_ id: String) {
@@ -204,6 +261,113 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             do { try await client.setSpaceJoined(id, joined: app.joined != true) }
             catch { if let self { Alerts.show(W.changeFailed, on: self) } }
             self?.refresh()
+        }
+    }
+
+    private var memoryMember: String? {
+        guard session.client.signsIn, session.snapshot.references.servesSpaces else { return nil }
+        return session.context?.account.agentConnections.userId(for: session.accountID) ?? session.home.userId
+    }
+
+    private func cancelMemory() {
+        memoryOperation?.cancel()
+        memoryOperation = nil
+        memoryPrompt?.dismiss(animated: false)
+        memoryPrompt = nil
+        memorySpace = nil
+    }
+
+    /// Consent is valid only for this exact catalog row, account and scope.
+    private func manageMemory(_ space: SpaceApp, preview: Bool, member: String, allow: Bool? = nil) {
+        guard !writing, memoryOperation == nil, space.joined != nil, apps[space.id] == space,
+              memoryMember == member, viewIfLoaded?.window != nil, allow == nil || memorySpace == space else { return }
+        memorySpace = space
+        memoryOperation = Task { [client = session.client, id = space.id, weak self] in
+            defer { if !Task.isCancelled { self?.memoryOperation = nil } }
+            do {
+                if let allow {
+                    try await client.setSpaceMemoryWrite(id, preview: preview, enabled: allow)
+                    guard !Task.isCancelled, let self, apps[id] == space, memoryMember == member else { return }
+                    memorySpace = nil
+                    refresh()
+                } else {
+                    let status = try await client.spaceMemory(id, preview: preview)
+                    guard !Task.isCancelled, let self, apps[id] == space, memoryMember == member,
+                          viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+                    showMemory(status, space: space, preview: preview, member: member)
+                }
+            } catch {
+                guard !Task.isCancelled, let self, memoryMember == member, viewIfLoaded?.window != nil else { return }
+                Alerts.show(allow == nil ? W.memoryUnavailable : W.changeFailed, on: self)
+                refresh()
+            }
+        }
+    }
+
+    private func showMemory(_ status: SpaceApp.Memory, space: SpaceApp, preview: Bool, member: String) {
+        let message = W.memoryPrompt(status, preview: preview)
+        let alert = UIAlertController(title: W.memory(preview), message: space.title + "\n\n" + message, preferredStyle: .alert)
+        if status.maySeekWrite || status.canRevoke {
+            let allow = status.maySeekWrite
+            alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+            alert.addAction(UIAlertAction(title: allow ? W.memoryAllow : W.memoryRevoke, style: allow ? .default : .destructive) { [weak self] _ in
+                self?.manageMemory(space, preview: preview, member: member, allow: allow)
+            })
+        } else {
+            alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
+        }
+        memoryPrompt = alert
+        present(alert, animated: true)
+    }
+
+    /// User grants change one at a time, keeping every other recipient,
+    /// including anyone the directory didn't return. A menu is rebuilt
+    /// against the new revision after every write.
+    private func shareMenu(_ space: SpaceApp, sharing: SpaceApp.Sharing) -> UIMenu {
+        let everyone = action(space, .shareWithServer, W.everyone, W.serverPrompt)
+        let onlyMe = action(space, .shareWithUsers([]), W.privateSpace, W.privatePrompt)
+        everyone.state = sharing.kind == .server ? .on : .off
+        onlyMe.state = sharing.kind == .users && sharing.userIds?.isEmpty == true ? .on : .off
+        let people = UIDeferredMenuElement.uncached { [weak self, client = session.client] complete in
+            Task { @MainActor in
+                guard let members = try? await client.members(), let self else {
+                    complete([UIAction(title: W.membersUnavailable, attributes: .disabled) { _ in }]); return
+                }
+                let selected = Set(sharing.userIds ?? [])
+                let actions = members.compactMap { member -> UIAction? in
+                    guard let user = member.userId, user != space.ownerUserId else { return nil }
+                    let included = selected.contains(user)
+                    let name = member.name ?? user
+                    let next = selected.symmetricDifference([user]).sorted()
+                    let change = self.action(space, .shareWithUsers(next), name, W.memberPrompt(name, remove: included, replacesServer: sharing.kind == .server))
+                    change.state = included ? .on : .off
+                    return change
+                }
+                complete(actions)
+            }
+        }
+        return UIMenu(title: W.sharing, children: [onlyMe, everyone, UIMenu(title: W.selected, children: [people])])
+    }
+
+    private func action(_ space: SpaceApp, _ change: SpaceApp.Change, _ title: String, _ message: String, destructive: Bool = false) -> UIAction {
+        UIAction(title: title, attributes: destructive ? .destructive : []) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, !writing, await Alerts.confirm(title, message, confirmTitle: title, destructive: destructive, on: self) else { return }
+                guard apps[space.id] == space, session.snapshot.references.servesSpaces else { return Alerts.show(W.conflict, on: self) }
+                writing = true
+                defer { writing = false }
+                do {
+                    let next = try await session.client.changeSpace(space, change)
+                    refresh()
+                    if case .fork = change, viewIfLoaded?.window != nil {
+                        present(SpaceViewController(session: session, id: next.id, preview: true, title: next.title), animated: true)
+                    }
+                } catch {
+                    let status = (error as? AgentClientError)?.status
+                    Alerts.show(status == 409 || status == 412 ? W.conflict : W.changeFailed, on: self)
+                    refresh()
+                }
+            }
         }
     }
 }

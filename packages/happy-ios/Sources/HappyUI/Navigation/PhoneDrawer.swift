@@ -133,13 +133,7 @@ final class PhoneDrawer: NSObject {
         list.images = images
         list.accessibilityIdentifier = "drawer-list"
         list.onSelect = { [weak self] row in self?.select(row) }
-        list.menu = { [weak self] row in
-            self?.agentHome?.openSpaceMenu(row) { [weak self] in
-                guard let self, shownId == row.id else { return }
-                if let artifacts = agentHome?.rows.first(where: { $0.targetKind == "artifacts" }) { select(artifacts) }
-                else { showHome() }
-            }
-        }
+        list.menu = { [weak self] row in self?.agentHome?.openSpaceMenu(row) }
         foot.images = images
         foot.accessibilityIdentifier = "drawer-foot"
         foot.onSelect = { [weak self] row in self?.select(row) }
@@ -331,6 +325,12 @@ final class PhoneDrawer: NSObject {
     // MARK: Picking
 
     func select(_ row: Row) {
+        if row.openSpace != nil {
+            guard let viewer = agentHome?.place(row) else { return }
+            close(animated: false)
+            navigation?.present(viewer, animated: true)
+            return
+        }
         switch row.id {
         case shownId where (navigation?.viewControllers.count ?? 1) == 1:
             close()

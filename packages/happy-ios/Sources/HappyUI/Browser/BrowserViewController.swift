@@ -28,6 +28,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let artifactID: String?
     private var page: BrowserPage?
     private(set) var web: WKWebView?
+    private var spaceInsets: LayoutInsets?
     private var loading: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private let progressView = BrowserProgressView()
@@ -111,7 +112,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         shareItem.accessibilityLabel = Strings.Browser.share
         shareItem.accessibilityIdentifier = "browser-share"
         for child in [failureView, progressView] { view.addSubview(child) }
-        progressView.isHidden = isApp
+        progressView.isHidden = isApp || page?.isSpace == true
         installHeader()
         if let session {
             linkWatch = session.watchHeader { [weak self] state in self?.linkChanged(state) }
@@ -206,14 +207,50 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func makePage(_ web: WKWebView) {
-        web.allowsBackForwardNavigationGestures = true
-        if page?.isSpace == true { web.allowsLinkPreview = false }
+        web.allowsBackForwardNavigationGestures = page?.isSpace != true
+        if page?.isSpace == true {
+            web.allowsLinkPreview = false
+            web.scrollView.contentInsetAdjustmentBehavior = .never
+            web.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
+        }
         // Until the page paints, the screen's own surface shows through:
         // no white flash in dark mode.
         web.isOpaque = false
         web.backgroundColor = UIColor(Palette.surface)
         web.scrollView.backgroundColor = UIColor(Palette.surface)
-        HeaderBar.edge(web.scrollView, in: header)
+        if page?.isSpace != true { HeaderBar.edge(web.scrollView, in: header) }
+    }
+
+    /// Only the main frame of this private Space gets numeric offsets. No
+    /// script message handler or grant channel is exposed to the page.
+    /// A new document needs the current values before its first script.
+    func setSpaceInsets(_ insets: LayoutInsets) {
+        guard let page, page.isSpace, spaceInsets != insets else { return }
+        spaceInsets = insets
+        let script = Self.spaceInsetScript(insets)
+        let controller = page.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private static func spaceInsetScript(_ insets: LayoutInsets) -> String {
+        func px(_ n: CGFloat) -> String { String(Double(n.isFinite ? max(0, n) : 0)) }
+        return """
+        (() => {
+            const detail = {top:\(px(insets.top)),right:\(px(insets.right)),bottom:\(px(insets.bottom)),left:\(px(insets.left))};
+            const style = document.documentElement?.style;
+            if (!style) return;
+            let changed = false;
+            for (const [side, value] of Object.entries(detail)) {
+                const name = '--happy-inset-' + side;
+                if (style.getPropertyValue(name) === value + 'px') continue;
+                style.setProperty(name, value + 'px');
+                changed = true;
+            }
+            if (changed) window.dispatchEvent(new CustomEvent('happy:insetschange', {detail}));
+        })();
+        """
     }
 
     /// Nothing of the browser's: no swipe back or forward, no link
@@ -489,7 +526,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top)
         web?.frame = layout.web
         // An app has no header: its page runs under nothing.
-        if !isApp { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }
+        if !isApp && page?.isSpace != true { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }
         progressView.frame = layout.progress
         if isApp, let scrollView = web?.scrollView, !scrollView.isScrollEnabled {
             // WebKit gives the pinch back with each new page.
@@ -524,6 +561,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A rotation may have overlapped a provisional navigation.
+        if let spaceInsets { webView.evaluateJavaScript(Self.spaceInsetScript(spaceInsets), completionHandler: nil) }
         // A page arrived: whatever failed before it is behind it now.
         if problem != nil { clearFailure() }
         reopenRetry.end()

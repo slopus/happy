@@ -33,6 +33,22 @@ public struct BrowserLayout: Equatable, Sendable {
     }
 }
 
+/// Spaces fill the whole window. The page can paint beneath the host's
+/// Back button, with an inset for content that needs to stay clear of it.
+public struct SpacePageLayout: Equatable, Sendable {
+    public let back: CGRect
+    public let insets: LayoutInsets
+
+    public init(width: CGFloat, safe: LayoutInsets, rightToLeft: Bool) {
+        func positive(_ n: CGFloat) -> CGFloat { n.isFinite ? max(0, n) : 0 }
+        let left = positive(safe.left), right = positive(safe.right)
+        let size: CGFloat = 44, margin: CGFloat = 8, side: CGFloat = 16
+        let x = rightToLeft ? width - right - side - size : left + side
+        back = CGRect(x: positive(x), y: positive(safe.top) + margin, width: size, height: size)
+        insets = LayoutInsets(top: back.maxY + margin, left: left, bottom: positive(safe.bottom), right: right)
+    }
+}
+
 /// The error page's glyph, title, words and button, one under another,
 /// centred across and a little above the middle of the area the header
 /// and the home indicator leave. A block taller than that area starts at

@@ -52,7 +52,7 @@ struct SpaceListInput: Sendable {
             width: width, maxWidth: maxWidth, place: place, leading: app == nil ? nil : ArtifactListMetrics.slot,
             title: CardText.measurable(title, font: font, maxLines: 1, scale: displayScale),
             subtitle: detail.map { CardText.measurable($0, font: small, maxLines: 1, scale: displayScale) },
-            trailing: join ? CGSize(width: 66, height: 34) : nil,
+            trailing: app == nil ? nil : CGSize(width: join ? 104 : 44, height: 44),
             titleLine: CardText.line(font, scale: displayScale), hairline: 1 / max(1, displayScale), scale: displayScale
         )
         var drawing = CardDrawing(dark: dark, displayScale: displayScale)
@@ -65,7 +65,7 @@ struct SpaceListInput: Sendable {
         if let detail, let frame = layout.subtitle { drawing.text(detail, small, Palette.settingsSecondary, frame) }
         drawing.rule(layout.separator)
         var item = CardItem(id: id, kind: .row, size: layout.size, card: layout.card, place: place, drawing: drawing, opens: true)
-        if let frame = layout.trailing { item.overlays = [CardOverlay(kind: "join", key: "join-" + id, frame: frame)] }
+        if let frame = layout.trailing { item.overlays = [CardOverlay(kind: join ? "join" : "more", key: (join ? "join-" : "more-") + id, frame: frame)] }
         item.accessibilityLabel = title
         item.accessibilityValue = detail
         return item

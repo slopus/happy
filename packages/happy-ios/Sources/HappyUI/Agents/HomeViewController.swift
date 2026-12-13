@@ -589,7 +589,7 @@ final class HomeViewController: UIViewController {
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
-            show(SpaceViewController(session: session, id: id, preview: preview, title: title), for: row)
+            present(SpaceViewController(session: session, id: id, preview: preview, title: title), animated: true)
         case .artifact(let id, let type, let title):
             openArtifact(id: id, type: type, title: title, row: row)
         case .vaultItem(let surfaceId, let id, let folder, let vaultName):
@@ -756,7 +756,6 @@ final class HomeViewController: UIViewController {
         if let chat = shown as? ChatViewController, !chat.shownAgentId.isEmpty {
             return rows.first { ($0.kind == .space || $0.kind == .session) && $0.targetKind != "surface" && $0.agentId == chat.shownAgentId }?.id
         }
-        if let viewer = shown as? SpaceViewController { return rows.first { $0.openSpace?.id == viewer.id }?.id }
         if shown is ArtifactsViewController { return rows.first { $0.targetKind == "artifacts" }?.id }
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
@@ -798,7 +797,10 @@ final class HomeViewController: UIViewController {
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
                 show(controller, for: row, animated: animated)
             }
-        case .space where row.openSpace != nil || Drawer.placeKinds.contains(row.targetKind ?? ""):
+        case .space where row.openSpace != nil:
+            guard let viewer = place(row) else { return }
+            present(viewer, animated: animated)
+        case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
@@ -927,15 +929,11 @@ final class HomeViewController: UIViewController {
         }
     }
 
-    func openSpaceMenu(_ row: Row, closed: (() -> Void)? = nil) -> [[MenuItem]]? {
+    func openSpaceMenu(_ row: Row) -> [[MenuItem]]? {
         guard let item = row.openSpace, let session else { return nil }
         return [[MenuItem(title: Strings.Spaces.close, icon: "close") { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
             Task { await session.engine.closeSpace(item.id) }
-            if let closed { closed() }
-            else if (shownBeside as? SpaceViewController)?.id == item.id, let artifacts = rows.first(where: { $0.targetKind == "artifacts" }) {
-                open(artifacts, animated: false)
-            }
         }]]
     }
 

@@ -87,7 +87,7 @@ final class HostedSpaceTests: XCTestCase {
         let context = AppContext(account: account, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
         await session.store.externalCapabilities(try await session.client.health().capabilities)
-        let screen = SpaceViewController(session: session, id: SpaceTestServer.id, preview: true)
+        let screen = ArtifactsViewController(session: session)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: screen))
         defer {
             window.isHidden = true
@@ -101,10 +101,43 @@ final class HostedSpaceTests: XCTestCase {
             }
             throw BrowserError.timeout
         }
+        try await until { screen.navigationItem.titleView is UISegmentedControl }
+        let sections = try XCTUnwrap(screen.navigationItem.titleView as? UISegmentedControl)
+        sections.selectedSegmentIndex = 1
+        sections.sendActions(for: .valueChanged)
+        let panel = try XCTUnwrap(screen.children.compactMap { $0 as? SpacesViewController }.first)
+        func rowActions() -> [UIAction] {
+            let menu = panel.list.menu?(SpaceTestServer.id)
+            return menu?.children.compactMap { $0 as? UIMenu }.flatMap { $0.children.compactMap { $0 as? UIAction } } ?? []
+        }
+        try await until { !rowActions().isEmpty }
+        let preview = try XCTUnwrap(rowActions().first { $0.identifier.rawValue == "space-preview" })
+        preview.performWithSender(nil, target: nil)
+        try await until { screen.presentedViewController is SpaceViewController && screen.presentedViewController?.transitionCoordinator == nil }
+        let viewer = try XCTUnwrap(screen.presentedViewController as? SpaceViewController)
+        XCTAssertEqual(viewer.modalPresentationStyle, .fullScreen)
+        XCTAssertNil(viewer.navigationController)
+        XCTAssertNil(viewer.navigationItem.rightBarButtonItems)
+        let back = try XCTUnwrap(viewer.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "space-back" })
+        try await until { viewer.children.first != nil }
+        let browser = try XCTUnwrap(viewer.children.first as? BrowserViewController)
+        try await until { browser.web?.title == "finished" }
+        let web = try XCTUnwrap(browser.web)
+        let initial = try await web.evaluateJavaScript("window.firstInsets") as? [Double]
+        XCTAssertEqual(initial, [Double(back.frame.maxY + 8), Double(viewer.view.safeAreaInsets.right), Double(viewer.view.safeAreaInsets.bottom), Double(viewer.view.safeAreaInsets.left)])
+        viewer.additionalSafeAreaInsets = UIEdgeInsets(top: 20, left: 7, bottom: 9, right: 8)
+        viewer.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        let updated = try await web.evaluateJavaScript("window.insetChanges.at(-1)") as? [Double]
+        XCTAssertEqual(updated, [Double(back.frame.maxY + 8), Double(viewer.view.safeAreaInsets.right), Double(viewer.view.safeAreaInsets.bottom), Double(viewer.view.safeAreaInsets.left)])
+        let unchanged = try await web.evaluateJavaScript("window.firstInsets") as? [Double]
+        XCTAssertEqual(unchanged, initial)
+        back.sendActions(for: .touchUpInside)
+        try await until { screen.presentedViewController == nil && screen.view.window != nil && !rowActions().isEmpty }
+        XCTAssertEqual(sections.selectedSegmentIndex, 1)
         func prompt() async throws -> UIAlertController {
-            try await until { screen.navigationItem.rightBarButtonItem?.menu != nil && screen.presentedViewController == nil }
-            let actions = screen.navigationItem.rightBarButtonItem?.menu?.children.compactMap { $0 as? UIAction }
-            let manage = try XCTUnwrap(actions?.first { $0.identifier.rawValue == "space-memory" })
+            try await until { !rowActions().isEmpty && screen.presentedViewController == nil }
+            let manage = try XCTUnwrap(rowActions().first { $0.identifier.rawValue == "space-memory-preview" })
             manage.performWithSender(nil, target: nil)
             try await until { screen.presentedViewController is UIAlertController && screen.presentedViewController?.transitionCoordinator == nil }
             return try XCTUnwrap(screen.presentedViewController as? UIAlertController)
@@ -119,11 +152,10 @@ final class HostedSpaceTests: XCTestCase {
             let alert = try await prompt()
             XCTAssertEqual(alert.title, Strings.Spaces.memory(true))
             if enabled { XCTAssertTrue(alert.message?.contains("team’s real Memory") == true) }
-            let prior = try XCTUnwrap(screen.children.first)
             let action = try XCTUnwrap(alert.actions.first { $0.title == (enabled ? Strings.Spaces.memoryAllow : Strings.Spaces.memoryRevoke) })
             alert.dismiss(animated: false)
             try select(action)
-            try await until { screen.children.first != nil && screen.children.first !== prior }
+            try await Task.sleep(for: .milliseconds(150))
         }
         await server.setMayWrite(false)
         let denied = try await prompt()
@@ -134,7 +166,7 @@ final class HostedSpaceTests: XCTestCase {
         let allow = try XCTUnwrap(stale.actions.first { $0.title == Strings.Spaces.memoryAllow })
         await server.setAllowed(false)
         await session.store.externalEvent(.object(["type": .string("spaces.changed"), "payload": .object([:])]))
-        try await until { screen.children.isEmpty && screen.presentedViewController == nil }
+        try await until { rowActions().isEmpty && screen.presentedViewController == nil }
         try select(allow)
         try await Task.sleep(for: .milliseconds(150))
         let writes = await server.memoryChanges
@@ -176,7 +208,7 @@ private actor SpaceTestServer: AgentTransport {
         if path == "/v0/health" { return HTTP1Response(status: 200, body: Data(#"{"capabilities":{"spaces":true}}"#.utf8)) }
         if path.hasPrefix("/v0/spaces?joined=") {
             let joined = path.contains("joined=true")
-            let space = #"{"id":"\#(joined ? Self.id : Self.other)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"joined":\#(joined)}"#
+            let space = #"{"id":"\#(joined ? Self.id : Self.other)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":3,"joined":\#(joined)}"#
             let answer = #"{"spaces":[\#(allowed ? space : "")],"nextPageCursor":null}"#
             return HTTP1Response(status: 200, body: Data(answer.utf8))
         }
@@ -207,7 +239,10 @@ private actor SpaceTestServer: AgentTransport {
     private func answer(_ head: BrowserHTTPHead) -> Data {
         requests.append(head)
         let html = #"""
-        <!doctype html><title>waiting</title><script>
+        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>waiting</title><script>
+        window.firstInsets = ['top','right','bottom','left'].map(k=>parseFloat(document.documentElement.style.getPropertyValue('--happy-inset-' + k)) || 0);
+        window.insetChanges = [];
+        addEventListener('happy:insetschange', ({detail:d}) => window.insetChanges.push([d.top,d.right,d.bottom,d.left]));
         (async function() {
           if (!(await fetch('/api/v1/kv/test')).ok) throw Error('GET failed');
           if (self.origin !== 'null') throw Error('expected opaque sandbox');
