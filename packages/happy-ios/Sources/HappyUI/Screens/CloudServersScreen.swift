@@ -929,6 +929,20 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// A letter's art and title top, where the screen before had its own
     /// (`CloudStageLayout`'s `letter`); nil: under the bar.
     var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
+    /// The first screen, measured and never shown, for `heroAnchors`.
+    private let startReference = StartViewController.Reference()
+    /// Whether the step's scene and title sit where the first screen's
+    /// mark and title are, at its size, so the mark never moves through
+    /// onboarding (Kirill, 2026-12-13): every step with a scene but a list
+    /// (Your servers), a field (the keyboard moves those) or a letter.
+    var anchorsToStart: Bool {
+        art != nil && !pinsActions && typingField == nil && (header == .centered || header == .raised)
+    }
+    /// The first screen's art square and title top in this view, when
+    /// `anchorsToStart`.
+    var heroAnchors: (art: CGRect, title: CGFloat)? {
+        anchorsToStart ? startReference.hero(in: view, bar: navigationController?.navigationBar) : nil
+    }
 
     /// `play`: how the scene plays (`StateSceneView.Play`); a still one never moves.
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
@@ -973,6 +987,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        startReference.install(in: view)
         // Every step's ⋯ with Get help, as the welcome's, where the step has
         // nothing there already (onboarding's Exit); a step with its own replaces it.
         if navigationItem.rightBarButtonItem == nil {
@@ -1158,7 +1173,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     // MARK: Layout
 
     /// The art's side: the scene's, or a step's own art's.
-    var artSide: CGFloat { art == nil ? 0 : CloudStageLayout.Metrics.scene }
+    var artSide: CGFloat { art == nil ? 0 : heroAnchors?.art.width ?? CloudStageLayout.Metrics.scene }
     /// A line under the art, as measured; zero without one.
     var captionSize: CGSize { .zero }
     /// Places a step's own art and the line under it, faded out while not
@@ -1198,6 +1213,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // Dragged down, the step goes down from where it rests by as much.
         let keyboardLine = keyboardAnchor.map { $0 + (keyboardDrop ?? 0) }
         let accessoryRoom = typingField == nil ? 0 : CloudStageLayout.Metrics.keyboardAccessoryRoom
+        let hero = heroAnchors
         let layout = CloudStageLayout(
             size: size, safeArea: safeArea, keyboardTop: keyboardLine.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
             art: artSide, caption: captionSize,
@@ -1213,6 +1229,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             artHeld: keyboardDrop == nil ? nil : restingArtShown,
             letterArt: letterAnchors?.art,
             letterTitle: letterAnchors?.title,
+            heroArt: hero?.art,
+            heroTitle: hero?.title,
             scrollsHeader: scrollsHeader,
             actions: actions
         )

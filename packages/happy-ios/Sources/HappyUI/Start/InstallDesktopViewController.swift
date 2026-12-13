@@ -15,8 +15,8 @@ final class InstallDesktopViewController: UIViewController {
     private let context: AppContext
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     private let scroll = UIScrollView()
-    /// The first screen's slides, measured and never shown, so this one lines up with it.
-    private let slides = StartGalleryView.Measure()
+    /// The first screen, measured and never shown, so this one lines up with it.
+    private let reference = StartViewController.Reference()
     private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
     /// A slide's title and line, as the first screen draws them.
     private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
@@ -102,10 +102,7 @@ final class InstallDesktopViewController: UIViewController {
         for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, paste] {
             scroll.addSubview(subview)
         }
-        for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
-            label.isHidden = true
-            view.addSubview(label)
-        }
+        reference.install(in: view)
     }
 
     override func viewDidLayoutSubviews() {
@@ -121,8 +118,9 @@ final class InstallDesktopViewController: UIViewController {
             size: view.bounds.size,
             safeArea: safeArea,
             barBottom: view.safeAreaInsets.top,
-            start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button,
-                               cloud: paste.layout(width: StartLayout.Metrics.buttonMinWidth).size, slides: slides.slides, dots: slides.dotsSize),
+            // The first screen's own, toggle included: the TV where its
+            // mark is, Scan QR code and Paste a link where its two buttons are.
+            start: reference.layout(size: view.bounds.size, safeArea: safeArea),
             title: titleLabel.measurable,
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
@@ -161,26 +159,16 @@ final class InstallDesktopViewController: UIViewController {
     /// place: the pairing's Link your computer, and Continue setup on your
     /// computer. Its measuring labels are never shown (`attach`).
     @MainActor final class Anchor {
-        private let slides = StartGalleryView.Measure()
-        private let scan = RoundButton(title: Strings.Onboarding.scanButton)
-        private let paste = RoundButton(title: Strings.Start.paste)
+        private let reference = StartViewController.Reference()
 
-        /// Puts the measuring labels in `view`, hidden, so they follow its text size.
-        func attach(to view: UIView) {
-            for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
-                label.isHidden = true
-                view.addSubview(label)
-            }
-        }
+        /// Puts the measuring pieces in `view`, hidden, so they follow its text size.
+        func attach(to view: UIView) { reference.install(in: view) }
 
         /// The TV's square and the title's top in `view`, in its scrolled
-        /// content, under the same bar as this screen's.
+        /// content, under the same bar as this screen's: the first
+        /// screen's mark and title.
         func place(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
-            var insets = view.safeAreaInsets
-            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
-            let start = StartLayout(size: view.bounds.size, safeArea: LayoutInsets(insets), button: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                                    cloud: paste.layout(width: StartLayout.Metrics.buttonMinWidth).size, slides: slides.slides, dots: slides.dotsSize)
-            return InstallDesktopLayout.hero(start)
+            reference.hero(in: view, bar: bar)
         }
     }
 
