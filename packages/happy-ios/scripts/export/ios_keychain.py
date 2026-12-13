@@ -50,6 +50,8 @@ def signing_identity(p12, password, intermediate):
         try:
             security(f'create-keychain -p {gateway} {keychain}')
             security(f'unlock-keychain -p {gateway} {keychain}')
+            # No -t: the default 300 s auto-lock expires during the ~8 min archive.
+            security(f'set-keychain-settings {keychain}')
             security(f'import {private} -k {keychain} -x -T /usr/bin/codesign -P "{password}"')
             private.unlink()
             security(f'set-key-partition-list -S apple-tool:,apple: -s -k {gateway} {keychain}')

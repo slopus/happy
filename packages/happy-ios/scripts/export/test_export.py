@@ -54,6 +54,25 @@ class ExportTests(unittest.TestCase):
                     self.fail('Would sign with missing default identity')
             self.assertEqual(run.call_args.args[0][1], 'delete-keychain')
 
+    def test_temporary_keychain_does_not_auto_lock_during_archive(self):
+        # The default 300 s lock-on-sleep timeout expires mid-archive and the
+        # final framework codesign fails with errSecInternalComponent.
+        with patch.object(ios_keychain, 'G3_SHA256', ios_keychain.hashlib.sha256(b'g3').hexdigest()), \
+                patch.object(ios_keychain, 'state', return_value=(b'system', b'')), \
+                patch.object(ios_keychain, 'security') as security, \
+                patch.object(ios_keychain, 'identities', return_value=['cert']), \
+                patch.object(ios_keychain.subprocess, 'run'):
+            def fake(command):
+                if command.startswith('create-keychain '):
+                    Path(command.split()[-1]).touch()
+            security.side_effect = fake
+            with ios_keychain.signing_identity(b'p12', 'dummy', b'g3'):
+                pass
+            commands = [call.args[0] for call in security.call_args_list]
+            unlock = next(i for i, c in enumerate(commands) if c.startswith('unlock-keychain '))
+            keychain = commands[unlock].split()[-1]
+            self.assertEqual(commands[unlock + 1], f'set-keychain-settings {keychain}')
+
     def test_export_requires_nonempty_matching_symbols(self):
         xcarchive = self.root / 'Happy.xcarchive'
         (xcarchive / 'Products/Applications/Happy.app').mkdir(parents=True)
