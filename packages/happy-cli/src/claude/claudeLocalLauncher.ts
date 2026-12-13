@@ -167,7 +167,7 @@ export async function claudeLocalLauncher(session: Session): Promise<LauncherRes
 
             // Launch
             logger.debug('[local]: launch');
-            const attemptStartedAt = Date.now();
+            const attemptStartedAt = performance.now();
             try {
                 await claudeLocal({
                     path: session.path,
@@ -221,7 +221,7 @@ export async function claudeLocalLauncher(session: Session): Promise<LauncherRes
                     break;
                 }
                 // A crash after Claude ran for a while is not a failed start; only back-to-back start failures count.
-                consecutiveLaunchFailures = Date.now() - attemptStartedAt >= LAUNCH_STARTED_AFTER_MS ? 1 : consecutiveLaunchFailures + 1;
+                consecutiveLaunchFailures = performance.now() - attemptStartedAt >= LAUNCH_STARTED_AFTER_MS ? 0 : consecutiveLaunchFailures + 1;
                 session.client.sendSessionEvent({ type: 'message', message: launchFailureMessage(e) });
                 if (consecutiveLaunchFailures >= MAX_CONSECUTIVE_LAUNCH_FAILURES) {
                     session.client.sendSessionEvent({
@@ -232,7 +232,7 @@ export async function claudeLocalLauncher(session: Session): Promise<LauncherRes
                     exitReason = { type: 'exit', code: 1 };
                     break;
                 }
-                await waitBeforeRetry(consecutiveLaunchFailures * LAUNCH_RETRY_DELAY_MS, processAbortController.signal);
+                await waitBeforeRetry(Math.max(1, consecutiveLaunchFailures) * LAUNCH_RETRY_DELAY_MS, processAbortController.signal);
                 if (!exitReason && (switchRequested || session.queue.size() > 0)) {
                     session.client.closeClaudeSessionTurn('failed');
                     exitReason = { type: 'switch' };

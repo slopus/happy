@@ -515,6 +515,31 @@ describe('claudeLocalLauncher', () => {
         expect(calls).toBe(5);
     });
 
+    it('allows the full retry budget for start failures right after a long run', async () => {
+        let calls = 0;
+        mockClaudeLocal.mockImplementation(async () => {
+            calls++;
+            if (calls === 1) {
+                await new Promise((resolve) => setTimeout(resolve, 20_000));
+            }
+            if (calls === 4) {
+                return;
+            }
+            throw new Error('Process terminated with signal: SIGKILL');
+        });
+        const session = failingLaunchSession();
+        vi.useFakeTimers();
+        try {
+            const launcher = claudeLocalLauncher(session as any);
+            await vi.advanceTimersByTimeAsync(60_000);
+            await expect(launcher).resolves.toEqual({ type: 'exit', code: 0 });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(calls).toBe(4);
+    });
+
     it('hands control to the app when a launch fails after the app asked for it', async () => {
         const session = failingLaunchSession();
         let queueHandler: QueueHandler | undefined;
