@@ -456,6 +456,13 @@ function stripNewSessionDiscriminator(
     return snapshot;
 }
 
+// Heartbeats and metadata/messages have independent clocks. An offline receipt
+// closes its heartbeat timestamp; only a newer heartbeat can reopen it.
+function latestPresence<T extends { active: boolean; activeAt: number }>(current: T, incoming: T): T {
+    return incoming.activeAt > current.activeAt || (incoming.activeAt === current.activeAt && !incoming.active)
+        ? incoming : current;
+}
+
 function deduplicateSessionSnapshots(snapshots: ApiSessionSnapshot[]): ApiSessionSnapshot[] {
     const byId = new Map<string, ApiSessionSnapshot>();
     for (const snapshot of snapshots) {
@@ -472,8 +479,11 @@ function deduplicateSessionSnapshots(snapshots: ApiSessionSnapshot[]): ApiSessio
         const older = newest === snapshot ? existing : snapshot;
         const newestMetadata = snapshot.metadataVersion >= existing.metadataVersion ? snapshot : existing;
         const newestAgentState = snapshot.agentStateVersion >= existing.agentStateVersion ? snapshot : existing;
+        const presence = latestPresence(existing, snapshot);
         byId.set(snapshot.id, {
             ...newest,
+            active: presence.active,
+            activeAt: presence.activeAt,
             metadata: newestMetadata.metadata,
             metadataVersion: newestMetadata.metadataVersion,
             agentState: newestAgentState.agentState,
@@ -501,7 +511,10 @@ function mergeHydratedSessions(sessions: HydratedSession[]): HydratedSession {
             : merged;
         const lastMessageAt = mergeLastMessageAt(candidate.lastMessageAt, merged.lastMessageAt);
         const lastUserMessageAt = mergeLastMessageAt(candidate.lastUserMessageAt, merged.lastUserMessageAt);
+        const presence = latestPresence(merged, candidate);
+        const thinking = candidate.thinkingAt >= merged.thinkingAt ? candidate : merged;
         if (base === merged
+            && presence === merged && thinking === merged
             && metadataWinner === merged
             && agentStateWinner === merged
             && lastMessageAt === merged.lastMessageAt
@@ -510,6 +523,10 @@ function mergeHydratedSessions(sessions: HydratedSession[]): HydratedSession {
         }
         merged = {
             ...base,
+            active: presence.active,
+            activeAt: presence.activeAt,
+            thinking: merged.active && !presence.active ? false : thinking.thinking,
+            thinkingAt: thinking.thinkingAt,
             lastMessageAt,
             lastUserMessageAt,
             seq: Math.max(candidate.seq, merged.seq),
@@ -536,6 +553,9 @@ class SessionNotFoundError extends Error {
 }
 
 class Sync {
+    // Executing CLI sessions normally emit every 2s. Allow for suspension,
+    // packet loss and batching, independent of how long the task is silent.
+    private static readonly SESSION_PRESENCE_TIMEOUT_MS = 120_000;
     private static readonly BACKGROUND_SEND_TIMEOUT_MS = 30_000;
     private static readonly PORTABLE_CONTEXT_CACHE_MAX_SEGMENTS = 32;
     private static readonly PORTABLE_CONTEXT_CACHE_MAX_BYTES = 16 * 1024 * 1024;
@@ -659,6 +679,10 @@ class Sync {
     private pluginCatalogSync: InvalidateSync;
     private pluginCatalogStore = new PluginCatalogStore();
     private activityAccumulator: ActivityUpdateAccumulator;
+    private presenceEpoch = 0;
+    private readonly presenceDeadlines = new Map<string, {
+        activeAt: number; expires: number; timer: ReturnType<typeof setTimeout>;
+    }>();
     private initialPendingSessionPinnedState = loadPendingSessionPinnedState();
     private pendingSettings: Partial<Settings> = recoverPendingSettingsWithPinnedState(
         loadPendingSettings(),
@@ -720,6 +744,7 @@ class Sync {
             apiSocket.sendAppState(getCurrentAppState());
 
             if (nextAppState === 'active') {
+                this.expireOverduePresence();
                 this.requestHistoryReconciliation();
                 const shouldFailAfterResume = this.backgroundSendStartedAt !== null
                     && this.hasPendingOutboxMessages()
@@ -759,6 +784,7 @@ class Sync {
         // the user is actually looking at this client.
         if (Platform.OS === 'web' && typeof document !== 'undefined') {
             const broadcast = () => {
+                if (document.visibilityState === 'visible') this.expireOverduePresence();
                 apiSocket.sendAppState(getCurrentAppState());
             };
             document.addEventListener('visibilitychange', broadcast);
@@ -812,6 +838,7 @@ class Sync {
     }
 
     private initializeLocalHistory = async (): Promise<void> => {
+        this.resetPresence();
         this.historyPrefetch.stop();
         this.resetSessionListOwner();
         const previous = this.localHistory;
@@ -834,9 +861,9 @@ class Sync {
         const id = typeof window !== 'undefined' ? window.location.pathname.match(/\/session\/([^/]+)/)?.[1] : undefined;
         if (id) {
             const snapshot = await history.readSnapshot(decodeURIComponent(id));
-            if (snapshot) await this.writeSessionSnapshots(async () => [snapshot], { replace: false }, undefined, false);
+            if (snapshot) await this.writeSessionSnapshots(async () => ({ cached: [snapshot] }));
         }
-        void this.writeSessionSnapshots(() => history.listSnapshots(), { replace: false }, undefined, false).then(snapshots => {
+        void this.writeSessionSnapshots(async () => ({ cached: await history.listSnapshots() })).then(snapshots => {
             if (this.localHistory === history && snapshots.length) storage.getState().applyReady();
         }).catch(() => undefined);
     };
@@ -1501,7 +1528,7 @@ class Sync {
         // for every cached session in one uninterrupted microtask chain.
         let restored: HydratedSession[];
         try {
-            restored = await this.writeSessionSnapshots(async () => warmCache.snapshots, { replace: false }, undefined, false);
+            restored = await this.writeSessionSnapshots(async () => ({ cached: warmCache.snapshots }));
         } catch {
             // Warm state is optional. Let normal network bootstrap recover from
             // a store/cache failure instead of failing authenticated startup.
@@ -3548,12 +3575,12 @@ class Sync {
     /** Every async snapshot source prepares privately, then commits encryption
      * and store in the same synchronous turn under one deletion generation. */
     private writeSessionSnapshots = async (
-        load: () => Promise<ApiSessionSnapshot[]>,
+        load: () => Promise<ApiSessionSnapshot[] | { cached: ApiSessionSnapshot[] }>,
         options: SessionApplyOptions = { replace: false },
         operation?: SessionRouteOperation,
-        persist = true,
     ): Promise<HydratedSession[]> => {
         const write = { mutationGeneration: this.sessionMutationGeneration };
+        const presenceEpoch = this.presenceEpoch;
         const encryptionOwner = this.encryption;
         const historyOwner = this.localHistory;
         const warmAccount = this.sessionWarmCacheAccountKey;
@@ -3562,7 +3589,9 @@ class Sync {
         const committed: HydratedSession[] = [];
         const committedWireSnapshots: ApiSessionSnapshot[] = [];
         try {
-            const snapshots = deduplicateSessionSnapshots(await load());
+            const result = await load();
+            const fromNetwork = Array.isArray(result);
+            const snapshots = deduplicateSessionSnapshots(fromNetwork ? result : result.cached);
             for (let offset = 0; offset < snapshots.length; offset += 10) {
                 if (offset > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
                 if (!scopeOwner.isCurrent()) break;
@@ -3605,6 +3634,13 @@ class Sync {
                             continue;
                         }
                         if (!prepared.commitEncryption()) { pending.push(snapshot); continue; }
+                        // Disk history proves nothing about the current worker. A
+                        // heartbeat may have arrived while this batch decrypted.
+                        if (!fromNetwork || presenceEpoch !== this.presenceEpoch) {
+                            const live = storage.getState().sessions[snapshot.id];
+                            prepared.session.active = live?.active ?? false;
+                            prepared.session.activeAt = live?.activeAt ?? snapshot.activeAt;
+                        }
                         batch.push(prepared.session);
                         committedWireSnapshots.push(snapshot);
                     }
@@ -3614,7 +3650,7 @@ class Sync {
             }
             const current = scopeOwner.isCurrent();
             if (options.replace && current) this.applySessions(committed, options, write.mutationGeneration);
-            if (persist && current && warmAccount && this.sessionWarmCacheAccountKey === warmAccount && committedWireSnapshots.length > 0) {
+            if (fromNetwork && current && warmAccount && this.sessionWarmCacheAccountKey === warmAccount && committedWireSnapshots.length > 0) {
                 const survivingSnapshots = committedWireSnapshots.filter(snapshot =>
                     (this.sessionDeletionMutationGenerations.get(snapshot.id) ?? 0) <= write.mutationGeneration);
                 saveSessionWarmSnapshots(warmAccount, survivingSnapshots);
@@ -3656,7 +3692,7 @@ class Sync {
         try {
             await this.writeSessionSnapshots(async () => {
                 const cached = await this.localHistory?.readSnapshot(sessionId);
-                if (cached) { usedCache = true; return [cached]; }
+                if (cached) { usedCache = true; return { cached: [cached] }; }
                 const raw = await fetchSessionSnapshot(this.credentials, sessionId);
                 return raw ? [raw] : [];
             }, { replace: false }, operation);
@@ -5704,7 +5740,10 @@ class Sync {
         apiSocket.onMessage('session-stream', this.handleSessionTextStream);
         this.stopTextStreamStatus?.();
         this.stopTextStreamStatus = apiSocket.onStatusChange(status => {
-            if (status !== 'connected') interruptAllSessionTextStreams();
+            if (status !== 'connected') {
+                this.resetPresence();
+                interruptAllSessionTextStreams();
+            }
         });
 
         // Subscribe to connection state changes
@@ -6370,6 +6409,47 @@ class Sync {
         }
     }
 
+    private clearPresenceDeadline(id: string) {
+        const deadline = this.presenceDeadlines.get(id);
+        if (deadline) clearTimeout(deadline.timer);
+        this.presenceDeadlines.delete(id);
+    }
+
+    private resetPresence() {
+        this.presenceEpoch++;
+        this.activityAccumulator.reset();
+        for (const id of this.presenceDeadlines.keys()) this.clearPresenceDeadline(id);
+    }
+
+    // Expire only the local online indication. The relay can miss a disconnect
+    // or report a batched database timestamp older than the last live event.
+    // No network requests, turn mutations, worker restarts or message retries.
+    private trackPresence({ id, active, activeAt }: HydratedSession) {
+        if (active && this.presenceDeadlines.get(id)?.activeAt === activeAt) return;
+        this.clearPresenceDeadline(id);
+        if (!active) return;
+        const timeout = Sync.SESSION_PRESENCE_TIMEOUT_MS;
+        const expires = Date.now() + timeout;
+        const timer = setTimeout(() => this.expirePresence(id, activeAt), timeout);
+        this.presenceDeadlines.set(id, { activeAt, expires, timer });
+    }
+
+    private expireOverduePresence() {
+        const now = Date.now();
+        for (const [id, deadline] of this.presenceDeadlines) {
+            if (deadline.expires <= now) this.expirePresence(id, deadline.activeAt);
+        }
+    }
+
+    private expirePresence(id: string, activeAt: number) {
+        if (this.presenceDeadlines.get(id)?.activeAt !== activeAt) return;
+        this.clearPresenceDeadline(id);
+        const session = storage.getState().sessions[id];
+        if (session?.active && session.activeAt === activeAt && accountRuntimeCurrent()) {
+            this.applySessions([{ ...session, active: false, thinking: false }]);
+        }
+    }
+
     private flushActivityUpdates = (updates: Map<string, ApiEphemeralActivityUpdate>) => {
         // log.log(`🔄 Flushing activity updates for ${updates.size} sessions - acquiring lock`);
 
@@ -6379,6 +6459,8 @@ class Sync {
         for (const [sessionId, update] of updates) {
             const session = storage.getState().sessions[sessionId];
             if (session) {
+                if (update.activeAt < session.activeAt
+                    || (update.activeAt === session.activeAt && update.active && !session.active)) continue;
                 const terminal = session.agentState?.turnStatus;
                 const terminalAt = terminal && (terminal.status === 'completed' || terminal.status === 'failed')
                     ? terminal.updatedAt : 0;
@@ -6386,8 +6468,8 @@ class Sync {
                     || (update.thinking === true && update.activeAt <= terminalAt);
                 sessions.push({
                     ...session,
-                    active: update.activeAt >= session.activeAt ? update.active : session.active,
-                    activeAt: Math.max(update.activeAt, session.activeAt),
+                    active: update.active,
+                    activeAt: update.activeAt,
                     thinking: staleThinking ? session.thinking : update.thinking ?? false,
                     thinkingAt: staleThinking ? session.thinkingAt : update.activeAt
                 });
@@ -6557,6 +6639,7 @@ class Sync {
             ? this.getSessionIdsMissingFromSnapshot(mergedSessions)
             : [];
         const active = storage.getState().getActiveSessions();
+        for (const session of mergedSessions) this.trackPresence(session);
         storage.getState().applySessions(mergedSessions, options);
         for (const session of mergedSessions) this.persistSessionUserTime(session.id);
         for (const sessionId of removedSessionIds) {
@@ -6587,6 +6670,7 @@ class Sync {
     }
 
     private clearSessionRuntimeState(sessionId: string) {
+        this.clearPresenceDeadline(sessionId);
         const owner = this.sessionRouteOwnership.current();
         if (owner?.sessionId === sessionId) this.leaveSessionRoute(owner);
         // The loaded component's later cleanup no longer owns a deleted route.

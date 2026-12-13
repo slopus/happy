@@ -10,13 +10,15 @@ vi.mock('react-native-unistyles', () => ({ StyleSheet: { create: (f: any) => f({
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('./SubmittedAttachmentPreview', () => ({ SubmittedAttachmentPreview: 'SubmittedAttachmentPreview' }));
 
-it('explains that a disconnected queue is retained and keeps Send now disabled', () => {
+it.each(['completed', 'running', 'permission_required'] as const)('retains a disconnected %s queue without offering an interruption', state => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     let renderer: any;
-    act(() => { renderer = TestRenderer.create(<MessageStagingQueueView messages={[{ id: 'm', sessionId: 's', text: 'queued', modeMeta: {}, status: 'queued' }]} session={{ connected: false, state: 'completed' }} onEdit={vi.fn()} onSteer={vi.fn()} onRemove={vi.fn()} />); });
+    act(() => { renderer = TestRenderer.create(<MessageStagingQueueView messages={[{ id: 'm', sessionId: 's', text: 'queued', modeMeta: {}, status: 'queued' }]} session={{ connected: false, state }} onEdit={vi.fn()} onSteer={vi.fn()} onRemove={vi.fn()} />); });
     const text = renderer.root.findAllByType('Text').map((node: any) => node.props.children);
     expect(text).toContain('messageQueue.waitingForConnection');
     expect(text).not.toContain('messageQueue.hint');
+    expect(text).not.toContain('messageQueue.steerUnavailable');
+    expect(text).not.toContain('messageQueue.steerDuringTurn');
     expect(renderer.root.findAllByType('Pressable')[0].props.disabled).toBe(true);
     act(() => renderer.unmount());
 });

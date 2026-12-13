@@ -1092,7 +1092,7 @@ export const storage = create<StorageState>()((set, get) => {
                 for (const session of Object.values(state.sessions)) {
                     if (session.presence !== 'online') continue;
                     if (sessions === state.sessions) sessions = { ...state.sessions };
-                    sessions[session.id] = { ...session, presence: session.activeAt };
+                    sessions[session.id] = { ...session, active: false, thinking: false, presence: session.activeAt };
                 }
                 if (sessions !== state.sessions) {
                     updates.sessions = sessions;

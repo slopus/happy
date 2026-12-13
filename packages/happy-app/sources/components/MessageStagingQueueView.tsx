@@ -20,8 +20,9 @@ export function MessageStagingQueueView(props: {
 }) {
     const { theme } = useUnistyles();
     if (!props.messages.length) return null;
-    const busy = props.session.state === 'running' || props.session.state === 'permission_required';
-    const unavailableHint = busy && !props.session.supportsSteer ? t('messageQueue.steerUnavailable') : t('messageQueue.steerHint');
+    const busy = props.session.connected && (props.session.state === 'running' || props.session.state === 'permission_required');
+    const unavailableHint = !props.session.connected ? t('messageQueue.waitingForConnection')
+        : busy && !props.session.supportsSteer ? t('messageQueue.steerUnavailable') : t('messageQueue.steerHint');
     const sendNowLabel = busy ? t('messageQueue.steerDuringTurn') : t('messageQueue.steer');
     const sending = props.submissionSending || props.messages.some(m => m.status === 'sending' && !m.manualRecovery);
     const canSteer = (message: StagedMessage) => !sending

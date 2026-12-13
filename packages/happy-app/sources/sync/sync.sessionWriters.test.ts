@@ -481,6 +481,76 @@ describe('real session writer composition', () => {
             expect(storage.getState().sessions['writer-session'].thinking).toBe(expected);
         });
 
+    it('expires a silent worker even when its timeout carries an older database timestamp', async () => {
+        vi.useFakeTimers();
+        try {
+            const at = Date.now();
+            const id = 'writer-session';
+            const current = () => storage.getState().sessions[id];
+            const beat = (activeAt: number, active = true) =>
+                subject.flushActivityUpdates(new Map([[id, { active, activeAt, thinking: active }]]));
+            await sync.ensureSessionHydrated(id);
+            storage.getState().applySessions([{ ...current(), agentStateVersion: 4, agentState: {
+                requests: {}, completedRequests: {}, turnStatus: { status: 'running', updatedAt: at, turnId: 'original' },
+            } }]);
+            beat(at);
+            vi.advanceTimersByTime(90_000);
+            beat(at + 90_000);
+            beat(at + 70_000, false); // old disconnect cannot cut off a live replacement
+            vi.advanceTimersByTime(90_000);
+            expect(current().presence).toBe('online');
+            // Local changes and an older HTTP header must not renew the heartbeat.
+            await subject.writeSessionSnapshots(async () => [snapshot({ active: true,
+                activeAt: at + 70_000, updatedAt: at + 180_000, metadataVersion: 2 })]);
+            expect(current()).toMatchObject({ activeAt: at + 90_000, thinking: true, metadataVersion: 2 });
+            vi.advanceTimersByTime(30_001);
+            expect(current()).toMatchObject({ presence: at + 90_000, active: false, thinking: false,
+                agentState: { turnStatus: { status: 'running', turnId: 'original' } } });
+            beat(at + 90_000);
+            expect(current().presence).not.toBe('online');
+            beat(Date.now());
+            expect(current().presence).toBe('online');
+            beat(Date.now(), false);
+            expect(current().presence).not.toBe('online');
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('restores history without letting disk snapshots reconnect or disconnect a worker', async () => {
+        const id = 'writer-session';
+        const at = Date.now();
+        const cached = () => subject.writeSessionSnapshots(async () => ({ cached: [snapshot({ active: true,
+            activeAt: at, updatedAt: at })] }));
+        await cached();
+        expect(storage.getState().sessions[id]).toMatchObject({ active: false, presence: at });
+        subject.flushActivityUpdates(new Map([[id, { active: true, activeAt: at + 1, thinking: true }]]));
+        await cached();
+        expect(storage.getState().sessions[id]).toMatchObject({ active: true, presence: 'online', thinking: true });
+        await subject.writeSessionSnapshots(async () => [snapshot({ active: false, activeAt: at + 1, updatedAt: at - 1 })]);
+        expect(storage.getState().sessions[id]).toMatchObject({ active: false, presence: at + 1, thinking: false });
+        await subject.writeSessionSnapshots(async () => [snapshot({ active: true, activeAt: at + 1, updatedAt: at + 2 })]);
+        expect(storage.getState().sessions[id].presence).not.toBe('online');
+    });
+
+    it('fences a delayed online response from the disconnected transport and expires on foreground', async () => {
+        vi.useFakeTimers();
+        try {
+            const at = Date.now();
+            const id = 'writer-session';
+            const response = deferred<ApiSessionSnapshot[]>();
+            const write = subject.writeSessionSnapshots(() => response.promise);
+            subject.resetPresence();
+            response.resolve([snapshot({ active: true, activeAt: at })]);
+            await write;
+            expect(storage.getState().sessions[id].presence).toBe(at);
+            subject.flushActivityUpdates(new Map([[id, { active: true, activeAt: at + 1, thinking: true }]]));
+            expect(storage.getState().sessions[id].presence).toBe('online');
+            vi.setSystemTime(at + 130_000);
+            subject.expireOverduePresence();
+            expect(storage.getState().sessions[id].presence).toBe(at + 1);
+            expect(subject.presenceDeadlines.has(id)).toBe(false);
+        } finally { vi.useRealTimers(); }
+    });
+
     it('rejects stale running activity after completion but permits a later turn', async () => {
         await sync.ensureSessionHydrated('writer-session');
         storage.getState().applySessions([{ ...storage.getState().sessions['writer-session'],
@@ -724,11 +794,11 @@ describe('real session writer composition', () => {
         let between = 0;
         const timer = setTimeout(() => { between = Object.keys(storage.getState().sessions).length; }, 0);
         try {
-            await subject.writeSessionSnapshots(async () => rows, { replace: false }, undefined, false);
+            await subject.writeSessionSnapshots(async () => ({ cached: rows }));
             expect(publications).toEqual([10, 20, 25]);
             expect(between).toBe(10);
             expect(Object.keys(storage.getState().sessions)).toHaveLength(25);
-            await subject.writeSessionSnapshots(async () => rows, { replace: false }, undefined, false);
+            await subject.writeSessionSnapshots(async () => ({ cached: rows }));
             expect(publications).toEqual([10, 20, 25]);
         } finally { clearTimeout(timer); unsubscribe(); }
     });

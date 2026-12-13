@@ -13,6 +13,9 @@ export class ActivityUpdateAccumulator {
     addUpdate(update: ApiEphemeralActivityUpdate): void {
         const sessionId = update.id;
         const lastState = this.lastEmittedStates.get(sessionId);
+        // Do not let an older disconnect overwrite a newer, still batched heartbeat.
+        const pending = this.pendingUpdates.get(sessionId);
+        if (pending && update.activeAt < pending.activeAt) return;
 
         // Check if this is a critical timestamp update (more than half of disconnect timeout old)
         const timeSinceLastUpdate = lastState ? update.activeAt - lastState.activeAt : 0;

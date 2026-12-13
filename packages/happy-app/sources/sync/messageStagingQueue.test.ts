@@ -293,6 +293,25 @@ describe('message staging queue', () => {
         expect(t.send).toHaveBeenCalledTimes(2);
     });
 
+    it('keeps the queued follow-up through worker expiry and sends it only once after recovery', async () => {
+        const t = setup();
+        t.update({ supportsSteer: false });
+        t.add('follow-up');
+        t.update({ connected: false, state: 'idle' });
+        await t.queue.steer('follow-up');
+        await tick();
+        expect(t.send).not.toHaveBeenCalled();
+        expect(t.steer).not.toHaveBeenCalled();
+        expect(t.queue.getSnapshot().messages).toMatchObject([{ id: 'follow-up', status: 'queued' }]);
+        t.update({ connected: true, state: 'running' });
+        expect(t.send).not.toHaveBeenCalled();
+        t.update({ state: 'completed', terminal: true });
+        t.queue.refresh();
+        await tick();
+        expect(t.send).toHaveBeenCalledTimes(1);
+        expect(t.queue.getSnapshot().messages).toHaveLength(0);
+    });
+
     it('waits through disconnection, permissions and failures', async () => {
         const t = setup();
         t.add('a');

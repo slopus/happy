@@ -12,6 +12,15 @@ describe('ActivityUpdateAccumulator Smart Debounce', () => {
         accumulator = new ActivityUpdateAccumulator(mockFlushHandler, 500);
     });
 
+    it('keeps a pending heartbeat newer than a delayed disconnect', () => {
+        const beat = { type: 'activity' as const, id: 'worker', active: true, activeAt: 10, thinking: true };
+        accumulator.addUpdate(beat);
+        accumulator.addUpdate({ ...beat, activeAt: 30 });
+        accumulator.addUpdate({ ...beat, activeAt: 20, active: false, thinking: false });
+        accumulator.flush();
+        expect(mockFlushHandler).toHaveBeenLastCalledWith(new Map([['worker', { ...beat, activeAt: 30 }]]));
+    });
+
     afterEach(() => {
         vi.useRealTimers();
     });
