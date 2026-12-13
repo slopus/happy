@@ -20,6 +20,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.foundation.layout.Arrangement
+import kotlin.math.ceil
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDecoration
@@ -38,12 +45,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -75,9 +76,8 @@ object InstallDesktopTags {
 }
 
 /**
- * After the first screen's Start: open Happy on the computer, which offers
- * this phone a code (in its onboarding, or later in its settings), or get
- * it first; then scan the code. Kirill's words, laid out as iOS's
+ * After the first screen's Start: get Happy on the computer and follow its
+ * setup to the QR code; then scan the code. Kirill's words, laid out as iOS's
  * InstallDesktopViewController (InstallDesktopLayout), on the first
  * screen's Grain Gradient and in its frame, so the two read as one: the
  * art in the slides' square at the slides' place, Scan QR code where Start
@@ -85,17 +85,20 @@ object InstallDesktopTags {
  * kept, unseen: [SlideWordsRoom]; words that need more move it all up, as
  * the first screen centres its slides):
  *
- *   TV scene           the slides' square: plays once on arrival,
- *                      a tap plays it again (res/raw/state_tv.json, the
+ *   TV scene           the slides' square, still: it doesn't play on
+ *                      arrival or on a tap (res/raw/state_tv.json, the
  *                      📺 sticker Kirill supplied: happy-ios
  *                      Resources/Animations/PROVENANCE.md)
  *   title              "Open Happy on your computer", 24 under it, in a
  *                      slide's title type
- *   description        "Choose Link Mobile App during onboarding." and
- *                      "Or go to Settings › Mobile access.", 8 under, in
- *                      a slide's line type
- *   the site           4 under: "Download from happy.engineering", the
- *                      domain underlined, a 40 tall target opening it
+ *   the two steps      14 under, in a slide's line type: "1." and "2." in
+ *                      one column, each step's words starting on one
+ *                      line and wrapping under themselves, the block as
+ *                      wide as its longest line and centred
+ *                      ([InstallSteps]). "Download Happy from
+ *                      happy.engineering", the domain underlined in the
+ *                      title's colour, opens the site; "Follow setup
+ *                      until you see a QR code."
  *   Scan QR code       as wide as its label (at least 280), where Start is:
  *                      the toggle's room over it and the "or" and quiet
  *                      Scan's under it ([SecondaryWay]) kept, unseen; the app's
@@ -147,9 +150,9 @@ fun InstallDesktopScreen(
                 Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Spacer(Modifier.weight(1f))
-                var plays by rememberSaveable { mutableIntStateOf(1) }
                 Box(Modifier.testTag(InstallDesktopTags.ART)) {
-                    SceneAnimation(R.raw.state_tv, plays, { plays = it + 1 }, size = art)
+                    // Still: it never plays here, on arrival or on a tap.
+                    SceneAnimation(R.raw.state_tv, requested = 0, onReplay = null, size = art)
                 }
                 Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
                 // The slides' words and dots, unseen, keep their room: these words take it.
@@ -177,15 +180,7 @@ fun InstallDesktopScreen(
                                 .semantics { heading() }
                                 .testTag(InstallDesktopTags.TITLE),
                         )
-                        Text(
-                            text = stringResource(R.string.start_install_choose) + "\n" + stringResource(R.string.start_install_settings),
-                            style = StartGallerySpec.body.copy(lineBreak = LineBreak.Paragraph),
-                            color = secondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().testTag(InstallDesktopTags.DESCRIPTION),
-                        )
-                        val domain = stringResource(R.string.onboarding_install_body_link)
-                        SiteLink(stringResource(R.string.start_install_download, domain), domain, text, onOpenSite, Modifier.padding(top = 4.dp))
+                        InstallSteps(text, secondary, onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap))
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -215,6 +210,66 @@ fun InstallDesktopScreen(
                         onRestore = onRestore,
                         onServer = onServer,
                     )
+                }
+            }
+        }
+    }
+}
+
+/** The two steps under the title. */
+internal object InstallStepsSpec {
+    /** Under the title's own 8. */
+    val titleGap = 6.dp
+    val numberGap = 8.dp
+    val stepGap = 6.dp
+    /** A step's words wrap at this, so the block stays a block. */
+    val textMaxWidth = 320.dp
+}
+
+/**
+ * "1." and "2." in one column, each step's words starting on one line down
+ * the block and wrapping under themselves: as wide as its longest line, so
+ * the block sits centred under the title. The first step opens the site
+ * (the domain underlined, in the title's colour).
+ */
+@Composable
+private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier) {
+    val domain = stringResource(R.string.onboarding_install_body_link)
+    val first = stringResource(R.string.start_install_step_download, domain)
+    val second = stringResource(R.string.start_install_step_setup)
+    val steps = listOf(
+        buildAnnotatedString {
+            append(first)
+            val start = first.indexOf(domain)
+            if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline), start, start + domain.length)
+        },
+        AnnotatedString(second),
+    )
+    val numbers = listOf("1.", "2.")
+    val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.fillMaxWidth().testTag(InstallDesktopTags.DESCRIPTION), contentAlignment = Alignment.TopCenter) {
+        val numberWidth = numbers.maxOf { measurer.measure(it, style).size.width }
+        val gap = with(density) { InstallStepsSpec.numberGap.roundToPx() }
+        val room = minOf(constraints.maxWidth - numberWidth - gap, with(density) { InstallStepsSpec.textMaxWidth.roundToPx() }).coerceAtLeast(1)
+        val textWidth = steps.maxOf { step ->
+            val laid = measurer.measure(step, style, constraints = Constraints(maxWidth = room))
+            (0 until laid.lineCount).maxOf { ceil(laid.getLineRight(it) - laid.getLineLeft(it)).toInt() }
+        }.plus(1).coerceAtMost(room)
+        Column(verticalArrangement = Arrangement.spacedBy(InstallStepsSpec.stepGap)) {
+            steps.forEachIndexed { index, step ->
+                Row(
+                    if (index == 0) {
+                        Modifier
+                            .testTag(InstallDesktopTags.SITE)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClick = onOpenSite)
+                    } else Modifier,
+                ) {
+                    Text(numbers[index], style = style, color = secondary, modifier = Modifier.width(with(density) { numberWidth.toDp() }))
+                    Spacer(Modifier.width(InstallStepsSpec.numberGap))
+                    Text(step, style = style, color = secondary, modifier = Modifier.width(with(density) { textWidth.toDp() }))
                 }
             }
         }

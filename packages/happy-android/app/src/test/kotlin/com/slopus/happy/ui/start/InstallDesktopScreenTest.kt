@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -59,28 +61,72 @@ class InstallDesktopScreenTest {
         show()
         rule.node(HeaderTags.BAR).assertExists()
         rule.onNodeWithText("Open Happy on your computer").assertExists()
-        rule.onNodeWithText("Choose Link\u00A0Mobile\u00A0App during onboarding.\nOr go to Settings\u00A0›\u00A0Mobile\u00A0access.").assertExists()
-        rule.onNodeWithContentDescription("Download from happy.engineering").assertExists()
+        rule.onNodeWithText("Download Happy from happy.engineering").assertExists()
+        rule.onNodeWithText("Follow setup until you see a\u00A0QR\u00A0code.").assertExists()
+        // The two steps are all the words under the title: nothing about Link Mobile App or Settings.
+        rule.onNodeWithText("Link\u00A0Mobile\u00A0App", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Mobile\u00A0access", substring = true).assertDoesNotExist()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV 96, the title 24 under it, the two lines 8 under that, the site 4 under; Scan where Start is, over the first screen's "or" (44) and Scan (50), 24 above the bottom.
+        // The TV 96, the title 24 under it, the steps 14 under that; Scan where Start is, over the first screen's "or" (44) and Scan (50), 24 above the bottom.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
-        val description = rule.node(InstallDesktopTags.DESCRIPTION).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        val site = rule.node(InstallDesktopTags.SITE).bounds
         assertDp("art", 96, art.width)
         assertDp("art square", 96, art.height)
         assertDp("title 24 under the art", art.bottom + 24.dp, title.top)
-        assertDp("description 8 under the title", title.bottom + 8.dp, description.top)
-        assertDp("site 4 under the description", description.bottom + 4.dp, site.top)
-        assertDp("site a 40 target", 40, site.height)
         assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
         assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
-        for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "site" to site)) {
+        for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
         }
+        assertSteps(title, lines = listOf(1, 1))
         rule.assertActionsLabelled()
+    }
+
+    /**
+     * "1." and "2." start on one line down the block and so do the steps' words, a step's lines one under another;
+     * the block is as wide as its longest line and centred, and each step has [lines] lines of 24.
+     */
+    private fun assertSteps(title: DpRect, lines: List<Int>, width: Int = PHONE_WIDTH) {
+        val numbers = listOf("1.", "2.").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
+        val words = listOf("Download Happy from happy.engineering", "Follow setup until you see a\u00A0QR\u00A0code.")
+            .map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
+        assertDp("the steps 14 under the title", title.bottom + 14.dp, numbers[0].top)
+        assertDp("the numbers in one column", numbers[0].left, numbers[1].left)
+        assertDp("the numbers as wide as each other", numbers[0].width, numbers[1].width)
+        assertDp("the words start on one line", words[0].left, words[1].left)
+        assertDp("the words 8 after their number", numbers[0].right + 8.dp, words[0].left)
+        assertDp("the second step 6 under the first", words[0].bottom + 6.dp, words[1].top)
+        for (index in words.indices) {
+            assertDp("step ${index + 1} has ${lines[index]} lines", 24 * lines[index], words[index].height)
+            assertDp("step ${index + 1}'s number is on its first line", words[index].top, numbers[index].top)
+        }
+        assertDp("the block centred", (width / 2f).dp, (numbers[0].left + words[0].right) / 2)
+        assertTrue("the block inside the 24 side padding", numbers[0].left >= 24.dp - 0.34.dp && words.maxOf { it.right } <= width.dp - 24.dp + 0.34.dp)
+    }
+
+    /** On a 360 wide phone the first step breaks before the site, which stays whole, and both wrap under their own first word. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun onASmallPhoneTheStepsWrapUnderThemselves() {
+        show()
+        val title = rule.node(InstallDesktopTags.TITLE).bounds
+        assertSteps(title, lines = listOf(2, 1), width = 360)
+        val scan = rule.node(InstallDesktopTags.SCAN).bounds
+        val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
+        assertTrue("the steps end over Scan QR code", steps.bottom <= scan.top)
+        rule.node(InstallDesktopTags.SITE).performClick()
+        assertEquals(listOf("site"), taps)
+    }
+
+    /** The TV is a picture here: it has no tap of its own, and nothing replays it. */
+    @Test
+    fun theTvIsStill() {
+        show()
+        rule.onNodeWithContentDescription("Play again").assertDoesNotExist()
+        rule.node(InstallDesktopTags.ART).performClick()
+        assertEquals(emptyList<String>(), taps)
     }
 
     /** The TV is where the first screen's slides have their art, and Scan where Start is. */
@@ -128,7 +174,7 @@ class InstallDesktopScreenTest {
     fun scanTheSiteAndBack() {
         show()
         rule.onNodeWithText("Scan QR code").performClick()
-        rule.onNodeWithContentDescription("Download from happy.engineering").performClick()
+        rule.node(InstallDesktopTags.SITE).performClick()
         rule.node(HeaderTags.LEFT).performClick()
         assertEquals(listOf("scan", "site", "back"), taps)
     }
