@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { TokenStorage } from '@/auth/tokenStorage';
 import { assertAccountRuntime, accountRuntimeCurrent } from '@/auth/accountRuntime';
 import { Encryption } from './encryption/encryption';
+import { decodeBinaryRpcFrame, normalizeBinaryPayload } from './binaryRpcFrame';
 import { storage } from './storage';
 
 export function getHappyClientId(): string {
@@ -64,6 +65,7 @@ export interface RpcCallOptions {
 interface RawEncryption {
     encryptRaw(data: unknown): Promise<string>;
     decryptRaw(encrypted: string): Promise<unknown>;
+    decryptBinaryRaw?(encrypted: Uint8Array): Promise<Uint8Array | null>;
 }
 
 const STARTUP_TRACE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -367,11 +369,30 @@ export class ApiSocket {
             result !== null
             && typeof result === 'object'
             && (result as { ok?: unknown }).ok === true
-            && typeof (result as { result?: unknown }).result === 'string'
         ) {
-            return await withinOverallDeadline(
-                encryption.decryptRaw((result as { result: string }).result),
-            ) as R;
+            const payload = (result as { result?: unknown }).result;
+            if (typeof payload === 'string') {
+                return await withinOverallDeadline(
+                    encryption.decryptRaw(payload),
+                ) as R;
+            }
+            const binaryPayload = normalizeBinaryPayload(payload);
+            if (binaryPayload !== null) {
+                if (!encryption.decryptBinaryRaw) {
+                    throw new Error('Binary RPC decryption not supported');
+                }
+                const plaintext = await withinOverallDeadline(
+                    encryption.decryptBinaryRaw(binaryPayload),
+                );
+                if (!plaintext) {
+                    throw new Error('Failed to decrypt binary RPC response');
+                }
+                const decoded = decodeBinaryRpcFrame(plaintext);
+                if (!decoded) {
+                    throw new Error('Invalid binary RPC frame');
+                }
+                return decoded as R;
+            }
         }
 
         if (result !== null && typeof result === 'object' && (result as { ok?: unknown }).ok === false) {

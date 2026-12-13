@@ -89,7 +89,7 @@ function traceIdFromParams(value: unknown): string | undefined {
 interface ServerToDaemonEvents {
     ephemeral: (data: {type?:string;machineId?:string}|null) => void;
     update: (data: Update) => void;
-    'rpc-request': (data: { method: string, params: string }, callback: (response: string) => void) => void;
+    'rpc-request': (data: { method: string, params: string }, callback: (response: string | Uint8Array) => void) => void;
     'rpc-registered': (data: { method: string }) => void;
     'rpc-unregistered': (data: { method: string }) => void;
     'rpc-error': (data: { type: string, error: string }) => void;
@@ -1009,12 +1009,20 @@ export class ApiMachineClient {
 
             this.rpcHandlerManager.onSocketConnect(this.socket);
             // Registration returns saved metadata for existing machines. Announce the
-            // installed catalog only after its RPC registrations have been emitted.
-            if (this.rpcHandlerManager.hasHandler('antigravity-model-catalog') && this.machine.metadata?.antigravityModelCatalog !== 1) {
+            // installed capabilities only after their RPC registrations have been emitted.
+            const advertiseAntigravity = this.rpcHandlerManager.hasHandler('antigravity-model-catalog')
+                && this.machine.metadata?.antigravityModelCatalog !== 1;
+            const advertiseMachineWorkspaceFiles = this.rpcHandlerManager.hasHandler('machineWorkspaceReadFile')
+                && this.rpcHandlerManager.hasHandler('machineWorkspaceListDirectory')
+                && this.rpcHandlerManager.hasHandler('machineWorkspaceWriteFile')
+                && this.rpcHandlerManager.hasHandler('machineRipgrep')
+                && this.machine.metadata?.machineWorkspaceFiles !== 1;
+            if (advertiseAntigravity || advertiseMachineWorkspaceFiles) {
                 void this.updateMachineMetadata(metadata => ({
                     ...(metadata ?? this.machine.metadata),
-                    antigravityModelCatalog: 1,
-                })).catch(error => logger.debug('[API MACHINE] Failed to advertise Antigravity catalog:', error));
+                    ...(advertiseAntigravity ? { antigravityModelCatalog: 1 as const } : {}),
+                    ...(advertiseMachineWorkspaceFiles ? { machineWorkspaceFiles: 1 as const } : {}),
+                })).catch(error => logger.debug('[API MACHINE] Failed to advertise machine capabilities:', error));
             }
             this.delegationConnected?.();
             this.conversationInputConnected?.();
@@ -1032,7 +1040,7 @@ export class ApiMachineClient {
         });
 
         // Single consolidated RPC handler
-        this.socket.on('rpc-request', async (data: { method: string, params: string, traceId?: string }, callback: (response: string) => void) => {
+        this.socket.on('rpc-request', async (data: { method: string, params: string, traceId?: string }, callback: (response: string | Uint8Array) => void) => {
             callback(await this.rpcHandlerManager.handleRequest(data));
         });
 

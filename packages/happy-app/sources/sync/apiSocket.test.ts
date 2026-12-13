@@ -45,15 +45,18 @@ vi.mock('./storage', () => ({
 }));
 
 import { ApiSocket, DEFAULT_RPC_ACK_TIMEOUT_MS } from './apiSocket';
+import { encodeBinaryRpcFrame } from './binaryRpcFrame';
 
 function createEncryption() {
     const sessionEncryption = {
         encryptRaw: vi.fn().mockResolvedValue('encrypted-session-params'),
         decryptRaw: vi.fn().mockResolvedValue({ stopped: true }),
+        decryptBinaryRaw: vi.fn(),
     };
     const machineEncryption = {
         encryptRaw: vi.fn().mockResolvedValue('encrypted-machine-params'),
         decryptRaw: vi.fn().mockResolvedValue({ restarted: true }),
+        decryptBinaryRaw: vi.fn(),
     };
     const encryption = {
         getSessionEncryption: vi.fn(() => sessionEncryption),
@@ -338,5 +341,33 @@ describe('ApiSocket connection events', () => {
             params: 'encrypted-session-params',
             reconnectGraceMs: 0,
         });
+    });
+
+    it('decrypts zero-Base64 binary RPC responses via decryptBinaryRaw and HPB1 frame decoding', async () => {
+        mocks.socket.connected = true;
+        const rawChunk = Uint8Array.from([10, 20, 30, 40]);
+        const plainFrame = encodeBinaryRpcFrame({ success: true, offset: 0, totalSize: 4, revision: 'r1' }, rawChunk);
+        const wireBytes = Uint8Array.from([9, 8, 7, 6]);
+        mocks.rpcEmitWithAck.mockResolvedValueOnce({ ok: true, result: wireBytes.buffer });
+
+        const { encryption, sessionEncryption } = createEncryption();
+        sessionEncryption.decryptBinaryRaw.mockResolvedValueOnce(plainFrame);
+        const socket = createApiSocket(encryption);
+
+        const decoded = await socket.sessionRPC<{ success: boolean; bytes: Uint8Array; totalSize: number }, Record<string, unknown>>(
+            'session-1',
+            'readFileChunk',
+            { path: 'a.txt', offset: 0, length: 4, binary: true },
+        );
+        expect(sessionEncryption.decryptRaw).not.toHaveBeenCalled();
+        expect(sessionEncryption.decryptBinaryRaw).toHaveBeenCalledWith(wireBytes);
+        expect(decoded).toMatchObject({ success: true, offset: 0, totalSize: 4, revision: 'r1' });
+        expect(decoded.bytes).toEqual(rawChunk);
+
+        // Corrupted/undecryptable binary response rejects cleanly
+        mocks.rpcEmitWithAck.mockResolvedValueOnce({ ok: true, result: wireBytes });
+        sessionEncryption.decryptBinaryRaw.mockResolvedValueOnce(null);
+        await expect(socket.sessionRPC('session-1', 'readFileChunk', { path: 'a.txt' }))
+            .rejects.toThrow('Failed to decrypt binary RPC response');
     });
 });

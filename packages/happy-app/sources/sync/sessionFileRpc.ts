@@ -7,11 +7,14 @@ export interface SessionReadFileChunkRequest {
     length: number;
     revision?: string;
     scopeRoot?: string;
+    maxBytes?: number;
+    binary?: boolean;
 }
 
 export interface SessionReadFileChunkResponse {
     success: boolean;
     content?: string;
+    bytes?: Uint8Array;
     offset?: number;
     totalSize?: number;
     revision?: string;
@@ -100,6 +103,10 @@ export function isRpcTimeoutError(error: unknown): boolean {
     return error.name === 'TimeoutError'
         || error.message === 'RPC call timed out'
         || error.message === 'operation has timed out';
+}
+
+export function isRpcTargetDisconnectedError(error: unknown): boolean {
+    return error instanceof Error && error.message === 'RPC target disconnected';
 }
 
 async function readStorageState(): Promise<{
@@ -196,7 +203,10 @@ export async function callSessionFileRPC<R>(input: {
                 fastFailOptions,
             );
         } catch (error) {
-            if (isSessionRpcUnavailableError(error) || (input.idempotentRead && isRpcTimeoutError(error))) {
+            if (
+                isSessionRpcUnavailableError(error)
+                || (input.idempotentRead && (isRpcTimeoutError(error) || isRpcTargetDisconnectedError(error)))
+            ) {
                 return machineCall.options
                     ? apiSocket.machineRPC<R, unknown>(ctx.machineId, machineCall.method, machineCall.params, machineCall.options)
                     : apiSocket.machineRPC<R, unknown>(ctx.machineId, machineCall.method, machineCall.params);
@@ -228,24 +238,28 @@ export async function sessionReadFileChunk(
     sessionId: string,
     request: SessionReadFileChunkRequest,
 ): Promise<SessionReadFileChunkResponse> {
+    const chunkRequest: SessionReadFileChunkRequest = {
+        ...request,
+        binary: request.binary ?? true,
+    };
     return callSessionFileRPC<SessionReadFileChunkResponse>({
         sessionId,
         sessionMethod: 'readFileChunk',
-        sessionParams: request,
+        sessionParams: chunkRequest,
         idempotentRead: true,
         buildMachineCall: ({ sessionRoot, homeDir }) => {
-            const resolvedPath = resolveSessionRelativePath(request.path, sessionRoot, homeDir);
+            const resolvedPath = resolveSessionRelativePath(chunkRequest.path, sessionRoot, homeDir);
             if (!resolvedPath) return null;
             let resolvedScopeRoot: string | undefined;
-            if (request.scopeRoot !== undefined) {
-                const resolved = resolveSessionRelativePath(request.scopeRoot, sessionRoot, homeDir);
+            if (chunkRequest.scopeRoot !== undefined) {
+                const resolved = resolveSessionRelativePath(chunkRequest.scopeRoot, sessionRoot, homeDir);
                 if (!resolved) return null;
                 resolvedScopeRoot = resolved;
             }
             return {
                 method: 'readFileChunk',
                 params: {
-                    ...request,
+                    ...chunkRequest,
                     path: resolvedPath,
                     ...(resolvedScopeRoot !== undefined ? { scopeRoot: resolvedScopeRoot } : {}),
                 },

@@ -15,6 +15,29 @@ export interface Encryptor {
 
 export interface Decryptor {
     decrypt(data: Uint8Array[]): Promise<(any | null)[]>;
+    /** Decrypt a raw NaCl crypto_secretbox binary blob (zero JSON / zero Base64). */
+    decryptBytes?(data: Uint8Array): Promise<Uint8Array | null>;
+}
+
+async function decryptSecretBoxBinary(bundle: Uint8Array, key: Uint8Array): Promise<Uint8Array | null> {
+    const maybeReady = (sodium as { ready?: Promise<void> }).ready;
+    if (maybeReady) {
+        await maybeReady;
+    }
+    const nonceBytes = sodium.crypto_secretbox_NONCEBYTES ?? 24;
+    if (bundle.length < nonceBytes + 16) {
+        return null;
+    }
+    const nonce = bundle.slice(0, nonceBytes);
+    const ciphertext = bundle.slice(nonceBytes);
+    const keyStandalone = key.byteOffset === 0 && key.buffer.byteLength === key.length ? key : key.slice();
+    try {
+        const opened = sodium.crypto_secretbox_open_easy(ciphertext, nonce, keyStandalone);
+        if (!opened) return null;
+        return opened instanceof Uint8Array ? opened : new Uint8Array(opened);
+    } catch {
+        return null;
+    }
 }
 
 export class SecretBoxEncryption implements Encryptor, Decryptor {
@@ -31,6 +54,10 @@ export class SecretBoxEncryption implements Encryptor, Decryptor {
             results.push(decryptSecretBox(item, this.secretKey));
         }
         return results;
+    }
+
+    async decryptBytes(data: Uint8Array): Promise<Uint8Array | null> {
+        return decryptSecretBoxBinary(data, this.secretKey);
     }
 
     async encrypt(data: any[]): Promise<Uint8Array[]> {
@@ -124,5 +151,9 @@ export class AES256Encryption implements Encryptor, Decryptor {
                 return null;
             }
         }));
+    }
+
+    async decryptBytes(data: Uint8Array): Promise<Uint8Array | null> {
+        return decryptSecretBoxBinary(data, this.secretKey);
     }
 }

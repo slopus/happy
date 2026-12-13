@@ -190,7 +190,8 @@ function makeMachine(): Machine {
             homeDir: '/home/user',
             happyHomeDir: '/home/user/.happy',
             happyLibDir: '/home/user/.happy/lib',
-            antigravityModelCatalog: 1
+            antigravityModelCatalog: 1,
+            machineWorkspaceFiles: 1
         },
         metadataVersion: 0,
         daemonState: null,
@@ -373,6 +374,64 @@ describe('ApiMachineClient socket reconnection', () => {
             emitSocketEvent('connect');
             expect(update).not.toHaveBeenCalled();
             expect(machine.metadata.antigravityModelCatalog).toBeUndefined();
+        } finally {
+            client.shutdown();
+        }
+    });
+
+    it('advertises machineWorkspaceFiles on connect for existing machines after registering workspace RPCs', () => {
+        const machine = makeMachine();
+        delete machine.metadata.machineWorkspaceFiles;
+        const saved = { ...machine.metadata, displayName: 'Existing Mac' };
+        machine.metadata = saved;
+        machine.metadataVersion = 4;
+        const sent: Array<{ expectedVersion: number; metadata: unknown }> = [];
+        mockSocket.emitWithAck.mockImplementation(
+            async (event: string, payload: { expectedVersion: number; metadata: string }) => {
+                expect(event).toBe('machine-update-metadata');
+                for (const method of [
+                    'machineWorkspaceReadFile',
+                    'machineWorkspaceListDirectory',
+                    'machineWorkspaceWriteFile',
+                    'machineRipgrep',
+                ]) {
+                    expect(
+                        mockSocket.emit.mock.calls.some(
+                            ([name, value]: [string, { method?: string }]) =>
+                                name === 'rpc-register' && value.method === `test-machine-id:${method}`,
+                        ),
+                    ).toBe(true);
+                }
+                sent.push({
+                    expectedVersion: payload.expectedVersion,
+                    metadata: decrypt(machine.encryptionKey, machine.encryptionVariant, decodeBase64(payload.metadata)),
+                });
+                return { result: 'success', version: 5, metadata: payload.metadata };
+            },
+        );
+        const client = new ApiMachineClient('fake-token', machine);
+        vi.spyOn(client, 'updateDaemonState').mockResolvedValue(undefined);
+        client.connect();
+        try {
+            emitSocketEvent('connect');
+            expect(sent).toEqual([{ expectedVersion: 4, metadata: { ...saved, machineWorkspaceFiles: 1 } }]);
+        } finally {
+            client.shutdown();
+        }
+    });
+
+    it('does not advertise machineWorkspaceFiles without all workspace handlers installed', () => {
+        const machine = makeMachine();
+        delete machine.metadata.machineWorkspaceFiles;
+        const client = new ApiMachineClient('fake-token', machine);
+        (client as any).rpcHandlerManager.unregisterHandler('machineRipgrep');
+        const update = vi.spyOn(client, 'updateMachineMetadata');
+        vi.spyOn(client, 'updateDaemonState').mockResolvedValue(undefined);
+        client.connect();
+        try {
+            emitSocketEvent('connect');
+            expect(update).not.toHaveBeenCalled();
+            expect(machine.metadata.machineWorkspaceFiles).toBeUndefined();
         } finally {
             client.shutdown();
         }

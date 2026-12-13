@@ -101,6 +101,7 @@ describe('session file RPC daemon fallback & fast-fail routing', () => {
             scopeRoot: '/Volumes/SSD/repo',
             offset: 0,
             length: 1024,
+            binary: true,
         });
     });
 
@@ -265,5 +266,43 @@ describe('session file RPC daemon fallback & fast-fail routing', () => {
             { path: 'doc.md' },
             { timeoutMs: 10_000, overallTimeoutMs: 10_000, reconnectGraceMs: 0 },
         );
+    });
+
+    it('falls back to daemon on RPC target disconnected for idempotent reads but never replays writes', async () => {
+        mocks.state.sessions['s-drop'] = {
+            id: 's-drop',
+            active: true,
+            presence: 'online',
+            metadata: { machineId: 'm1', path: '/project' },
+        };
+        mocks.state.machines['m1'] = {
+            id: 'm1',
+            active: true,
+            metadata: { machineWorkspaceFiles: 1 },
+        };
+
+        const rawBytes = Uint8Array.from([1, 2, 3]);
+        mocks.sessionRPC.mockRejectedValueOnce(new Error('RPC target disconnected'));
+        mocks.machineRPC.mockResolvedValueOnce({
+            success: true,
+            bytes: rawBytes,
+            offset: 0,
+            totalSize: 3,
+            revision: 'rev-1',
+        });
+
+        const chunk = await sessionReadFileChunk('s-drop', { path: 'pnpm-lock.yaml', scopeRoot: '.', offset: 0, length: 256 * 1024 });
+        expect(chunk).toMatchObject({ success: true, bytes: rawBytes, totalSize: 3 });
+        expect(mocks.machineRPC).toHaveBeenCalledWith('m1', 'readFileChunk', {
+            path: '/project/pnpm-lock.yaml',
+            scopeRoot: '/project',
+            offset: 0,
+            length: 256 * 1024,
+            binary: true,
+        });
+
+        mocks.sessionRPC.mockRejectedValueOnce(new Error('RPC target disconnected'));
+        await expect(sessionWorkspaceWriteFile('s-drop', 'README.md', 'aGk=', VALID_HASH)).rejects.toThrow('RPC target disconnected');
+        expect(mocks.machineRPC).toHaveBeenCalledTimes(1);
     });
 });

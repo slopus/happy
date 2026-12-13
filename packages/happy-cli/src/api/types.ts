@@ -48,7 +48,7 @@ export type Usage = z.infer<typeof UsageSchema>
  */
 export interface ServerToClientEvents {
   update: (data: Update) => void
-  'rpc-request': (data: { method: string, params: string }, callback: (response: string) => void) => void
+  'rpc-request': (data: { method: string, params: string }, callback: (response: string | Uint8Array) => void) => void
   'rpc-registered': (data: { method: string }) => void
   'rpc-unregistered': (data: { method: string }) => void
   'rpc-error': (data: { type: string, error: string }) => void

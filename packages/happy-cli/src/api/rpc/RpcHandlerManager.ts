@@ -4,7 +4,8 @@
  */
 
 import { logger as defaultLogger } from '@/ui/logger';
-import { decodeBase64, encodeBase64, encrypt, decrypt } from '@/api/encryption';
+import { decodeBase64, encodeBase64, encrypt, encryptBlob, decrypt } from '@/api/encryption';
+import { BINARY_RPC_RESPONSE_SYMBOL, isBinaryRpcResponse } from './binaryRpcFrame';
 import {
     RpcHandler,
     RpcHandlerMap,
@@ -81,6 +82,15 @@ export class RpcHandlerManager {
             this.logger('[RPC] Calling handler', { method: request.method });
             const result = await handler(decryptedParams);
             this.logger('[RPC] Handler returned', { method: request.method, hasResult: result !== undefined });
+
+            if (isBinaryRpcResponse(result)) {
+                const encryptedBinary = encryptBlob(result[BINARY_RPC_RESPONSE_SYMBOL], this.encryptionKey);
+                this.logger('[RPC] Sending encrypted binary response', {
+                    method: request.method,
+                    responseBytes: encryptedBinary.byteLength,
+                });
+                return Buffer.from(encryptedBinary.buffer, encryptedBinary.byteOffset, encryptedBinary.byteLength);
+            }
 
             // Encrypt and return the response
             const encryptedResponse = encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, result));

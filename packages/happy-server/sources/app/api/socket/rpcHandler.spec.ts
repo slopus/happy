@@ -415,4 +415,25 @@ describe('rpcHandler', () => {
             vi.useRealTimers();
         }
     });
+
+    it('forwards opaque binary Buffer RPC responses without string coercion', async () => {
+        const binaryResponse = Buffer.from([0x48, 0x50, 0x42, 0x31, 0, 1, 2, 255]);
+        const target = new FakeTargetSocket();
+        target.ack = async () => binaryResponse as any;
+        const caller = new FakeCallerSocket();
+        const io = createIo(target);
+        rpcHandler('user-1', caller as any, io as any);
+        const acknowledge = vi.fn();
+
+        await caller.receive('rpc-call', {
+            method: 'machine-1:readFileChunk',
+            params: 'encrypted-params',
+            reconnectGraceMs: 0,
+        }, acknowledge);
+
+        expect(acknowledge).toHaveBeenCalledWith({ ok: true, result: binaryResponse });
+        const returned = acknowledge.mock.calls[0]?.[0]?.result;
+        expect(Buffer.isBuffer(returned)).toBe(true);
+        expect(returned.equals(binaryResponse)).toBe(true);
+    });
 });

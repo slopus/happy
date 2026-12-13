@@ -82,7 +82,7 @@ it('uses bounded media RPCs with the selected external preview scope', async () 
     await act(async () => { renderer = TestRenderer.create(<HtmlFilePreview sessionId="s" path="/Volumes/SSD/demo/index.html" root="/home/task" content="<h1>External</h1>" />); });
     const read = vi.mocked(buildHtmlFilePreview).mock.calls.at(-1)![3];
     expect(await read('/Volumes/SSD/demo/film.mp4')).toEqual(new TextEncoder().encode('video'));
-    expect(apiSocket.sessionRPC).toHaveBeenLastCalledWith('s', 'readFileChunk', { path: '/Volumes/SSD/demo/film.mp4', scopeRoot: '/Volumes/SSD/demo', offset: 0, length: 256 * 1024 });
+    expect(apiSocket.sessionRPC).toHaveBeenLastCalledWith('s', 'readFileChunk', { path: '/Volumes/SSD/demo/film.mp4', scopeRoot: '/Volumes/SSD/demo', offset: 0, length: 256 * 1024, binary: true });
     await act(async () => { renderer.unmount(); });
 });
 it('keeps archive media on its bound reader without using the session media RPC', async () => {

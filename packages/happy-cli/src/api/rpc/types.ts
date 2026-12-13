@@ -27,7 +27,7 @@ export interface RpcRequest {
 /**
  * RPC response callback
  */
-export type RpcResponseCallback = (response: string) => void;
+export type RpcResponseCallback = (response: string | Uint8Array) => void;
 
 /**
  * Configuration for RPC handler manager

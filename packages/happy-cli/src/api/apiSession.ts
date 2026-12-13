@@ -443,7 +443,7 @@ export class ApiSessionClient extends EventEmitter {
         })
 
         // Set up global RPC request handler
-        this.socket.on('rpc-request', async (data: { method: string, params: string }, callback: (response: string) => void) => {
+        this.socket.on('rpc-request', async (data: { method: string, params: string }, callback: (response: string | Uint8Array) => void) => {
             callback(await this.rpcHandlerManager.handleRequest(data));
         })
 

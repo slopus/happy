@@ -27,12 +27,32 @@ export function resolveWorkspaceMediaMime(path: string): { mime: string; kind: '
     return null;
 }
 
-export async function readWorkspaceBytes(sessionId: string, path: string, limit = 10 * 1024 * 1024, externalReadOnly = false): Promise<Uint8Array> {
+function isTimeoutError(error: unknown): boolean {
+    return error instanceof Error && (
+        error.name === 'TimeoutError'
+        || error.message === 'operation has timed out'
+        || error.message === 'RPC call timed out'
+    );
+}
+
+function isChunkMethodUnavailableError(error: unknown): boolean {
+    return error instanceof Error && (
+        error.message === 'Method not found'
+        || error.message === 'RPC method not available'
+    );
+}
+
+async function readWorkspaceBytesSingleShot(
+    sessionId: string,
+    path: string,
+    limit: number,
+    externalReadOnly: boolean,
+): Promise<Uint8Array> {
     let response;
     try {
         response = await (externalReadOnly ? sessionReadFile : sessionWorkspaceReadFile)(sessionId, path);
     } catch (error) {
-        if (error instanceof Error && (error.name === 'TimeoutError' || error.message === 'operation has timed out' || error.message === 'RPC call timed out')) {
+        if (isTimeoutError(error)) {
             throw new Error(t('fileWorkspace.readTimeout'));
         }
         throw error;
@@ -48,6 +68,46 @@ export async function readWorkspaceBytes(sessionId: string, path: string, limit 
     const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
     if (bytes.byteLength > limit) throw new Error(t('fileWorkspace.tooLarge'));
     return bytes;
+}
+
+export async function readWorkspaceBytes(
+    sessionId: string,
+    path: string,
+    limit = 10 * 1024 * 1024,
+    externalReadOnly = false,
+    options?: { root?: string; signal?: AbortSignal },
+): Promise<Uint8Array> {
+    try {
+        const { sessionReadFileChunk } = await import('@/sync/sessionFileRpc');
+        return await readChunkedBytes(
+            (offset, length, revision) => sessionReadFileChunk(sessionId, {
+                path,
+                ...(!externalReadOnly ? { scopeRoot: options?.root || '.' } : {}),
+                offset,
+                length,
+                maxBytes: limit,
+                binary: true,
+                ...(revision ? { revision } : {}),
+            }),
+            { signal: options?.signal, maxBytes: limit },
+        );
+    } catch (error) {
+        if (isChunkMethodUnavailableError(error)) {
+            return readWorkspaceBytesSingleShot(sessionId, path, limit, externalReadOnly);
+        }
+        if (isTimeoutError(error)) {
+            throw new Error(t('fileWorkspace.readTimeout'));
+        }
+        if (error instanceof Error) {
+            if (/^(ENOENT|ENOTDIR):/.test(error.message)) {
+                throw new Error(t('fileWorkspace.fileNotFound', { path }));
+            }
+            if (/File exceeds size limit|Invalid media range|tooLarge/i.test(error.message)) {
+                throw new Error(t('fileWorkspace.tooLarge'));
+            }
+        }
+        throw error;
+    }
 }
 
 export async function readWorkspaceText(
@@ -108,7 +168,7 @@ export async function readWorkspaceText(
                 },
             };
         } catch (error) {
-            if (error instanceof Error && /Invalid media range|tooLarge/i.test(error.message)) {
+            if (error instanceof Error && /File exceeds size limit|Invalid media range|tooLarge/i.test(error.message)) {
                 throw new Error(t('fileWorkspace.tooLarge'));
             }
             throw error;
@@ -145,11 +205,22 @@ export async function readWorkspaceText(
     const mime = mediaInfo?.kind === 'image' ? mediaInfo.mime : undefined;
     let bytes: Uint8Array;
     try {
-        bytes = await readWorkspaceBytes(sessionId, path, mime ? 10 * 1024 * 1024 : TEXT_MAX_BYTES, externalReadOnly);
+        bytes = await readWorkspaceBytes(
+            sessionId,
+            path,
+            mime ? 10 * 1024 * 1024 : TEXT_MAX_BYTES,
+            externalReadOnly,
+            { root: options?.root, signal: options?.signal },
+        );
     } catch (error) {
         // Current and older CLI sessions report directories differently. Confirm
         // with the existing listing RPC, retaining the original read's scope.
-        if (!(error instanceof Error) || !(/^(EISDIR):/.test(error.message) || error.message === 'Not a regular file')) throw error;
+        if (
+            !(error instanceof Error)
+            || !(/^(EISDIR):/.test(error.message) || error.message === 'Not a regular file' || error.message === 'Invalid file range')
+        ) {
+            throw error;
+        }
         const listing = await (externalReadOnly ? sessionListDirectory : sessionWorkspaceListDirectory)(sessionId, path);
         if (!listing.success || !Array.isArray(listing.entries)) throw new Error(listing.error || t('fileWorkspace.readError'));
         return { content: '', hash: '', directory: listing.entries };

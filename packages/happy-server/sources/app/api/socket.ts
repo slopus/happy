@@ -19,6 +19,11 @@ import { accessKeyHandler } from "./socket/accessKeyHandler";
 import { relationshipAdvisorHandler } from "./socket/relationshipAdvisorHandler";
 import { voiceAsrHandler } from "./socket/voiceAsrHandler";
 
+// Socket.IO defaults maxHttpBufferSize to 1 MB (~560 KB raw file after double Base64).
+// 16 MB protects legacy single-shot RPCs, 2 MB file saves, and large ripgrep/diff payloads
+// from triggering abrupt transport disconnects while still bounding per-frame memory.
+export const SOCKET_MAX_HTTP_BUFFER_SIZE = 16 * 1024 * 1024;
+
 export function startSocket(app: Fastify) {
     const io = new Server(app.server, {
         cors: {
@@ -28,6 +33,7 @@ export function startSocket(app: Fastify) {
             allowedHeaders: ["*"]
         },
         transports: ['websocket', 'polling'],
+        maxHttpBufferSize: SOCKET_MAX_HTTP_BUFFER_SIZE,
         pingTimeout: 45000,
         pingInterval: 15000,
         path: '/v1/updates',

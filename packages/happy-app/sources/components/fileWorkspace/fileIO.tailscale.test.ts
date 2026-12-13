@@ -96,10 +96,13 @@ describe('fileIO Tailscale direct streaming with automatic cloud relay fallback'
 
     it('keeps image cloud relay fallback working when Tailscale is off', async () => {
         mockTryResolveDirectFileGrant.mockResolvedValue(null);
-        const png = Buffer.from([137, 80, 78, 71]);
-        mockSessionWorkspaceReadFile.mockResolvedValue({
+        const png = Uint8Array.from([137, 80, 78, 71]);
+        mockSessionRPC.mockResolvedValue({
             success: true,
-            content: png.toString('base64'),
+            bytes: png,
+            offset: 0,
+            totalSize: png.byteLength,
+            revision: 'rev-img',
         });
 
         const result = await readWorkspaceText('s1', '/project/pic.png', false, {
@@ -107,10 +110,10 @@ describe('fileIO Tailscale direct streaming with automatic cloud relay fallback'
             root: '/project',
         });
 
-        expect(mockSessionWorkspaceReadFile).toHaveBeenCalledWith('s1', '/project/pic.png');
+        expect(mockSessionRPC).toHaveBeenCalledTimes(1);
         expect(result.media?.transport).toBe('relay');
         expect(result.media?.mime).toBe('image/png');
-        expect(Buffer.from(result.media?.bytes ?? [])).toEqual(png);
+        expect(Buffer.from(result.media?.bytes ?? [])).toEqual(Buffer.from(png));
     });
 
     it('reads text/code files directly over Tailscale without calling cloud relay RPCs', async () => {
@@ -177,11 +180,15 @@ describe('fileIO Tailscale direct streaming with automatic cloud relay fallback'
         expect(mockSessionWorkspaceReadFile).not.toHaveBeenCalled();
     });
 
-    it('falls back seamlessly to cloud relay for text files when Tailscale direct is unavailable', async () => {
+    it('falls back seamlessly to binary chunked cloud relay for text files when Tailscale direct is unavailable', async () => {
         mockTryFetchDirectFileResult.mockResolvedValueOnce({ kind: 'fallback' });
-        mockSessionWorkspaceReadFile.mockResolvedValueOnce({
+        const relayBytes = new TextEncoder().encode('relay fallback');
+        mockSessionRPC.mockResolvedValueOnce({
             success: true,
-            content: Buffer.from('relay fallback').toString('base64'),
+            bytes: relayBytes,
+            offset: 0,
+            totalSize: relayBytes.byteLength,
+            revision: 'rev-txt',
         });
 
         const result = await readWorkspaceText('s1', '/project/notes.md', false, {
@@ -189,6 +196,6 @@ describe('fileIO Tailscale direct streaming with automatic cloud relay fallback'
             root: '/project',
         });
         expect(result.content).toBe('relay fallback');
-        expect(mockSessionWorkspaceReadFile).toHaveBeenCalledWith('s1', '/project/notes.md');
+        expect(mockSessionRPC).toHaveBeenCalledTimes(1);
     });
 });

@@ -119,4 +119,15 @@ export class MachineEncryption {
             return null;
         }
     }
+
+    /**
+     * Decrypt a binary RPC payload using machine-specific key (zero Base64)
+     */
+    async decryptBinaryRaw(encrypted: Uint8Array): Promise<Uint8Array | null> {
+        try {
+            return (await this.encryptor.decryptBytes?.(encrypted)) ?? null;
+        } catch {
+            return null;
+        }
+    }
 }
