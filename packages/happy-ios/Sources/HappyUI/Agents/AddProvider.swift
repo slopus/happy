@@ -23,7 +23,7 @@ struct ProviderFlows {
 
     /// An API key for `vendor` (`openai`, `anthropic`, `grok`).
     func addKey(vendor: String) {
-        let name = ProvidersViewController.vendorName(vendor)
+        let name = CloudVendor.name(vendor)
         ask(title: Strings.Providers.addAPIKey, message: name, placeholder: Strings.Providers.apiKey) { secret in
             store(vendor: vendor, kind: "api_key", secret: secret, done: Strings.Providers.keyAdded) { addKey(vendor: vendor) }
         }
