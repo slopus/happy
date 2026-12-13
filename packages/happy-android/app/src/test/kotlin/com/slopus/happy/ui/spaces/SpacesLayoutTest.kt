@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
@@ -69,7 +70,7 @@ class SpacesLayoutTest {
         val originalB = SavedStateHandle()
         val reopenedA = SavedStateHandle()
         fun order(vararg ids: String) {
-            val wanted = ids.toList() + baseline
+            val wanted = baseline + ids.toList()
             assertEquals(wanted, places().map { it.panelKey() })
             assertEquals(wanted, feed().rows.mapNotNull { it.panelKey() })
         }
@@ -82,11 +83,11 @@ class SpacesLayoutTest {
         order(keyB, keyA)
         shortcuts.opened(reopenedA, preview)
         order(keyA, keyB)
-        assertTrue((places().first() as AgentFeedRow.OpenSpace).preview)
+        assertTrue((places()[baseline.size] as AgentFeedRow.OpenSpace).preview)
         assertEquals(baseline, AgentDrawerItems.of(feed("other")).places.map { it.panelKey() })
         assertEquals(baseline, AgentDrawerItems.of(feed(available = false)).places.map { it.panelKey() })
         shortcuts.refresh { if (it == first.id) first.copy(title = "New title") else other }
-        assertEquals(AgentFeedRow.OpenSpace(first.id, "New title", false), places().first())
+        assertEquals(AgentFeedRow.OpenSpace(first.id, "New title", false), places()[baseline.size])
         shortcuts.opened(originalB, b)
         order(keyA, keyB)
         shortcuts.refresh { id ->
@@ -101,6 +102,35 @@ class SpacesLayoutTest {
         order(keyA, keyB)
         shortcuts.refresh { if (it == first.id) throw AgentApiException(404, null, null) else other }
         order(keyB)
+    }
+
+    @Test fun sidebarFollowsAllBotsAndPrecedesTasksEvenWhenThereAreNoBots() {
+        for (withBots in listOf(true, false)) {
+            val bots = if (!withBots) emptyList() else listOf(
+                Wire.bot("b1", "Happy", Wire.agent("ab1")), Wire.bot("b2", "Helper", Wire.agent("ab2")),
+            )
+            val catalog = AgentHomeLayoutTest.catalog(Wire.bootstrap(
+                bots = bots,
+                tasks = listOf(Wire.task("t1", "Plan lunch", Wire.agent("at1"))),
+                memberships = listOf(Wire.membership("t1", "1")),
+            ))
+            val home = AgentFeed.derive(catalog, spaces = true, feedUnread = 2)
+            val shortcuts = OpenedSpaces("c1")
+            val original = home.rows.mapNotNull { it.panelKey() }
+            val before = listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS) + if (withBots) {
+                listOf(MainPanelKey.conversation("ab1"), MainPanelKey.conversation("ab2"))
+            } else emptyList()
+            assertEquals(before + MainPanelKey.conversation("at1"), original)
+            assertSame(home, shortcuts.attach(home, "c1"))
+            shortcuts.opened(SavedStateHandle(), SpacePage(first, false, 1, first.title, setOf("index.html")))
+            val listed = shortcuts.attach(home, "c1")
+            assertEquals(before + MainPanelKey.space(first.id) + MainPanelKey.conversation("at1"), listed.rows.mapNotNull { it.panelKey() })
+            val sections = listed.rows.filterIsInstance<AgentFeedRow.Section>().map { it.section }
+            assertEquals(if (withBots) AgentFeedSection.Bots else AgentFeedSection.Places, sections[sections.indexOf(AgentFeedSection.Spaces) - 1])
+            assertEquals(AgentFeedSection.Tasks, sections[sections.indexOf(AgentFeedSection.Spaces) + 1])
+            shortcuts.remove(first.id)
+            assertSame(home, shortcuts.attach(home, "c1"))
+        }
     }
 
     @Test fun accessibleRemovalOnlyRemovesTheChosenShortcut() {
@@ -124,7 +154,7 @@ class SpacesLayoutTest {
         assertTrue(heading.bounds.top < remove.bounds.top)
         remove.assertHasClickAction().assertIsDisplayed()
         assertTrue(remove.bounds.top < rule.onNodeWithText("Reading list").bounds.top)
-        assertTrue(rule.onNodeWithText("Reading list").bounds.top < rule.onNodeWithText("Home").bounds.top)
+        assertTrue(rule.onNodeWithText("Artifacts").bounds.bottom <= heading.bounds.top)
         remove.performClick()
         rule.onNodeWithText("Lunch ballot").assertDoesNotExist()
         rule.onNodeWithText("Reading list").assertIsDisplayed()
