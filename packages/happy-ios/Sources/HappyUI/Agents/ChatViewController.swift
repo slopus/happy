@@ -175,6 +175,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         var known = references
         known.subagents = chat.subagentTitles
         known.instanceId = session.instanceId
+        known.server = HappyCloud.serverName(session.server)
         known.closedFiles = closedFiles
         // Only the work of what the messages link shows: another agent
         // starting or stopping plans nothing again.

@@ -847,8 +847,9 @@ identical and checks the variant keys:
 - ATS: local networking everywhere, arbitrary loads outside production.
 
 Every variant asks for push (`aps-environment`) and claims Happy Cloud's
-invite links (`applinks:happybases.com`; docs/SERVER-SIGN-IN.md, "Invite
-links"). Every variant also requests Sign in with Apple for Happy Cloud.
+invite links (`applinks:join.happy.engineering`, `applinks:happybases.com`;
+docs/SERVER-SIGN-IN.md, "Invite links") and its servers' links
+(`applinks:*.happybases.com`; "Server links"). Every variant also requests Sign in with Apple for Happy Cloud.
 Production adds its other associated domains.
 Each variant has its own Google iOS client for Continue with Google:
 `HAPPY_GOOGLE_CLIENT` in `project.yml`'s Happy target, which the plists

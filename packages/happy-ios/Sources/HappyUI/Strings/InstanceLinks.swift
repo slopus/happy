@@ -7,6 +7,11 @@ extension Strings {
     enum InstanceLinks {
         static let unknownTitle = "Can’t Open Link"
         static let unknown = "This link belongs to a Happy server you’re not connected to."
+        /// A Happy Cloud server's web link, `@acme`'s, on a phone not signed in to it.
+        static func unknownServer(_ handle: String) -> String {
+            "This link belongs to \(handle) on Happy Cloud, which you’re not signed in to on this phone."
+        }
+        static let signIn = "Sign In"
         static let notOpenedTitle = "Can’t Open Link"
         static let notOpened = "This link doesn’t say which Happy server it belongs to, so it can’t be opened from outside Happy."
         static let copyLink = "Copy Link"

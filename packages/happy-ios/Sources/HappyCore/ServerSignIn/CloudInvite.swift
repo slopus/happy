@@ -25,10 +25,12 @@ public struct CloudInvite: Equatable, Sendable, CustomStringConvertible, CustomD
     public var debugDescription: String { description }
 }
 
-/// A link to an invite, in either of its two forms:
+/// A link to an invite, in any of its forms:
 ///
-/// - `https://<web>/join#<token>`, the link people are sent (a universal
-///   link; `<web>` is `HappyCloud.web`);
+/// - `https://<join>/#<token>`, the link people are sent (a universal
+///   link; `<join>` is `HappyCloud.join`), its path `/` or none;
+/// - `https://<web>/join#<token>`, the link people were sent before it,
+///   still taken (`<web>` is `HappyCloud.web`);
 /// - `happy://cloud/join#<token>`, what the web page's Open in Happy opens.
 ///
 /// One grammar, the same on every Happy client, read off the link as it
@@ -36,8 +38,8 @@ public struct CloudInvite: Equatable, Sendable, CustomStringConvertible, CustomD
 ///
 /// - the scheme and the host in any case; nothing else in the authority
 ///   (userinfo or a port, even an empty one, makes it another link);
-/// - the path exactly `/join`: not `/join/`, not `/Join`, not a
-///   percent-encoded spelling of it;
+/// - the path exactly `/join` (on the join host `/` or empty): not
+///   `/join/`, not `/Join`, not a percent-encoded spelling of it;
 /// - the token is the fragment and only ever the fragment. A query is
 ///   ignored (links pick up `?utm_source=…` on their way), and a token in
 ///   one is never read.
@@ -58,9 +60,12 @@ public enum CloudInviteLink: Equatable, Sendable {
 
     /// The invite link `text` is; nil for anything else.
     public init?(_ text: String) {
-        guard let parts = CloudLinkText(text), parts.path.utf8.elementsEqual("/join".utf8) else { return nil }
+        guard let parts = CloudLinkText(text) else { return nil }
         switch (parts.scheme, parts.authority) {
-        case ("https", HappyCloud.web.lowercased()), ("happy", "cloud"): break
+        case ("https", HappyCloud.join.lowercased()):
+            guard parts.path.isEmpty || parts.path == "/" else { return nil }
+        case ("https", HappyCloud.web.lowercased()), ("happy", "cloud"):
+            guard parts.path.utf8.elementsEqual("/join".utf8) else { return nil }
         default: return nil
         }
         // Everything after the first `#`: a second one is in no token.

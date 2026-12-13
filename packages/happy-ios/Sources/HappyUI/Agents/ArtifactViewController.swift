@@ -142,7 +142,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         // opened inside it has no link of its own.
         if opened == nil, vault == nil {
             let target = HappyLink.Target.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil))
-            navigationItem.rightBarButtonItem = CopyLinkItem.make(target, instanceId: session.instanceId, identifier: "artifact-copy-link")
+            navigationItem.rightBarButtonItem = CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link")
         }
         loading = Task { [weak self] in await self?.load() }
     }
@@ -258,6 +258,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         rows = snapshot.allRows
         known = snapshot.references
         known.instanceId = session.instanceId
+        known.server = HappyCloud.serverName(session.server)
         referencesChanged()
     }
 
@@ -392,7 +393,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         let plan = await Task.detached(priority: .userInitiated) {
             // Its Happy links read as a message's, but keep the words they
             // were written with: only an empty `[]` reads as the live name.
-            let resolved = HappyReferences.markdown(text, instanceId: references.instanceId, keepingLabels: true, view: references.view)
+            let resolved = HappyReferences.markdown(text, instanceId: references.instanceId, server: references.server, keepingLabels: true, view: references.view)
             return Self.plan(resolved, id: id, key: key, syntax: syntax, document: MarkdownDocument(pictures: shown), references: references)
         }.value
         // Only the newest plan is drawn.

@@ -101,7 +101,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// A universal link (the entitlements): a bot invitation on
     /// app.happy.engineering, a Happy Cloud invite (`/join` on the web
-    /// host, every variant), a link.happy.page share link, which opens
+    /// host or join.happy.engineering, every variant), a Happy Cloud
+    /// server's web link (`https://<name>.happybases.com/…`), which opens
+    /// on that server alone, a link.happy.page share link, which opens
     /// as the instance link it carries, or Happy Desktop's pairing link
     /// (`#1/direct?`), which pairs like its `happy://direct?` code. The web host's other pages aren't
     /// the app's (its site association lists `/join` only); one that
@@ -109,6 +111,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func open(_ activity: NSUserActivity) {
         guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
               GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil
+                || CloudWebLink.parse(url.absoluteString) != nil
                 || PairingLink.isAgentConnection(url.absoluteString) || DesktopSignInLink(url.absoluteString) != nil else { return }
         open(url)
     }

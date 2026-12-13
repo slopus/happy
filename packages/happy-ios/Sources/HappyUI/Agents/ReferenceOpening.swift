@@ -4,8 +4,8 @@ import HappyWire
 import UIKit
 
 extension UIViewController {
-    /// A Happy link tapped in a message or a document, `happy://` or a
-    /// share link: what this conversation's installation holds opens here
+    /// A Happy link tapped in a message or a document, `happy://`, a share
+    /// link or a Happy Cloud server's web link: what this conversation's installation holds opens here
     /// (a file through `file`, when given); anything else goes through
     /// instance-link routing, which opens it on its connection or says it
     /// can't. False for a link that is no Happy link.
@@ -37,6 +37,8 @@ extension UIViewController {
         case .elsewhere, .web:
             break
         }
+        // A server web link names its server: routed as written.
+        if link.server != nil { openHappyLink(text); return true }
         // A link naming no installation is this conversation's.
         let instanceId = link.instanceId ?? session.instanceId
         openHappyLink(instanceId.flatMap { HappyLink(link.target, instanceId: $0).url } ?? text)

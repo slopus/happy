@@ -256,7 +256,7 @@ actor ChatPlanner {
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
         typealias M = MessageLayout.Metrics
-        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, view: key.references.view)
+        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         switch item.role {
         case .agent:
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true, copied: copied) {
@@ -279,7 +279,7 @@ actor ChatPlanner {
             }
             let written = ([text] + named).filter { !$0.isEmpty }.joined(separator: "\n\n")
             // Its links read as desktop's: under what they name now.
-            var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, view: key.references.view)
+            var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
             if !named.isEmpty { segments.append(.text((text.isEmpty ? "" : "\n\n") + named.joined(separator: "\n\n"))) }
             // In a channel or a team's conversation another person's message is at the left on the
             // quieter bubble, as Telegram draws a group's: their name
@@ -575,7 +575,7 @@ actor ChatPlanner {
     /// were presented.
     static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], revealable: Bool = false, copied: String? = nil, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
-        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, view: key.references.view)
+        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         var parts: [MessageLayout.Part] = []
         enum Draft {
             case markdown(MarkdownPiece)
@@ -593,7 +593,7 @@ actor ChatPlanner {
         for (index, piece) in item.pieces.enumerated() {
             switch piece {
             case .text(let text):
-                let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, view: key.references.view)
+                let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
                 let markdown = MarkdownPiece(
                     resolved, color: Palette.text, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
                     body: ChatTextStyles.text, header: ChatTextStyles.header, links: key.references, server: key.server, copied: text, chatMath: .cluster,
@@ -719,7 +719,7 @@ actor ChatPlanner {
             body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader
         )
         let body = MarkdownPiece(
-            HappyReferences.markdown(text, instanceId: key.references.instanceId, view: key.references.view), color: Palette.textSecondary,
+            HappyReferences.markdown(text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view), color: Palette.textSecondary,
             diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
             body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader, links: key.references, server: key.server, copied: text
         )
@@ -896,7 +896,7 @@ actor ChatPlanner {
         default: name
         }
         // Desktop names a bare ID in the line by its agent's title.
-        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, view: key.references.view).replacingOccurrences(of: agentId, with: name) }
+        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view).replacingOccurrences(of: agentId, with: name) }
             ?? Strings.agentMessageFrom(name)
         return activity(item, glyph: Glyphs.icon("agents"), verb: verb, line: line, key: key, opened: opened, syntax: syntax)
     }
@@ -904,7 +904,7 @@ actor ChatPlanner {
     /// The agent's message to itself (desktop #156's `self`): its own one
     /// line on what it is, or "Message to itself", the message behind it.
     static func own(_ item: ChatItem, explanation: String?, key: Key, opened: Bool, syntax: CodeSyntaxService) -> ChatRowPlan {
-        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, view: key.references.view) } ?? Strings.agentMessageToItself
+        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view) } ?? Strings.agentMessageToItself
         return activity(item, glyph: Glyphs.icon("agents"), verb: explanation == nil ? Strings.agentMessage : nil, line: line, key: key, opened: opened, syntax: syntax)
     }
 
@@ -917,7 +917,7 @@ actor ChatPlanner {
         let verbText = verb.map { ChatTextStyles.activityVerb.string($0, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment) }
         let lineText = ChatTextStyles.activityText.string(line, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
         let markdown = opened && opens ? MarkdownPiece(
-            Markdown.joiningSoftBreaks(HappyReferences.markdown(body, instanceId: key.references.instanceId, view: key.references.view)), color: Palette.textSecondary,
+            Markdown.joiningSoftBreaks(HappyReferences.markdown(body, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)), color: Palette.textSecondary,
             diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
             body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader, links: key.references, server: key.server, copied: body
         ) : nil
@@ -941,7 +941,7 @@ actor ChatPlanner {
         }
         // The whole line opens and closes it, a finger's room above and below.
         if opens { hits.insert(ChatHit(frame: layout.header.insetBy(dx: 0, dy: -AgentMessageLayout.Metrics.paddingV), action: .toggleTool(item.id)), at: 0) }
-        let spoken = [verb, line].compactMap { $0 }.joined(separator: " ") + (opened && opens ? "\n\n" + HappyReferences.plain(body, instanceId: key.references.instanceId, view: key.references.view) : "")
+        let spoken = [verb, line].compactMap { $0 }.joined(separator: " ") + (opened && opens ? "\n\n" + HappyReferences.plain(body, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view) : "")
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken)
     }
 
