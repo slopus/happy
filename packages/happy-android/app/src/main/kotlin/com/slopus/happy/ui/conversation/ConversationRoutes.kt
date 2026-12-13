@@ -560,6 +560,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val draft by remember(session, conversation) { session.catalog.map { it.isDraft(conversation.agentId) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(session.catalog.value.isDraft(conversation.agentId))
     // Pipelines uninstalled for the account: a run's card is only read, opening nothing.
+    val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
     val pipelinesOff by session.pipelinesTurnedOff.collectAsStateWithLifecycle()
     // Opened from anywhere, its task takes the person in (TaskAccess): one they left joins them again, an
     // archived one theirs to restore comes back and joins them, one being archived is asked again once that ends.
@@ -583,7 +584,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             usage = usage,
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
-            actions = remember(conversation, nav, kept, pipelinesOff) {
+            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable) {
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
                     onCompose = { nav.composeConversation(route.connectionId) },
@@ -602,6 +603,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onAnswer = conversation::answer,
                     onLoadOlder = { retry -> conversation.loadOlder(retry) },
                     onOpenArtifact = { row -> nav.openArtifact(route.connectionId, row.ref) },
+                    onOpenSpace = if (!spacesAvailable) null else { result ->
+                        nav.navigate(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))
+                    },
                     genUi = GenUiInline(
                         session.client, conversation.agentId,
                         onMessage = { words -> conversation.send(words) },

@@ -1,6 +1,8 @@
 package com.slopus.happy.browser
 
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -131,6 +133,11 @@ class BrowserProxyTest {
                         val answer = "site:$target"
                         output.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
                     }
+                    target.startsWith("/v0/spaces/") -> {
+                        val answer = "space:" + body.decodeToString()
+                        output.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Security-Policy: sandbox allow-scripts; connect-src 'self'\r\n" +
+                            "Set-Cookie: session=private\r\nContent-Length: ${answer.length}\r\nETag: v2\r\n\r\n$answer").toByteArray())
+                    }
                     target.startsWith("/v0/artifacts/a1/api/echo") -> {
                         val answer = "echo:" + body.decodeToString()
                         output.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
@@ -250,6 +257,56 @@ class BrowserProxyTest {
     private fun through(page: BrowserProxy.Page) = http.newBuilder()
         .proxyAuthenticator { _, response -> response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(page.username, page.password)).build() }
         .build()
+
+    @Test fun aSpaceKeepsItsOpaqueOriginAndHasNoRouteToTheNetworkOrAnotherApp() {
+        val url = "http://aspace.happy-artifact.invalid"
+        val id = "lunchballot0000000000001"
+        val space = Space(id, "html", "Test", "u1", "revision", 1, 2)
+        val draft = SpacePage(space, true, 2, "Draft", setOf("index.html", "two words.png"))
+        val route = BrowserProxy.Scope.Space(client, BrowserPolicy.Authority.of(url)!!, draft)
+        assertTrue(runCatching { proxy.open(route) }.isFailure)
+        val profile = proxy.open(route, webView = true, isolated = true)
+        val browser = through(profile)
+        fun call(request: Request.Builder) = browser.newCall(request.build()).execute()
+        fun get(url: String) = call(Request.Builder().url(url))
+        get("$url/index.html").use {
+            assertEquals(200, it.code)
+            assertTrue(it.headers("Content-Security-Policy").contains("sandbox allow-scripts; connect-src 'self'"))
+            assertFalse(it.headers("Content-Security-Policy").any { csp -> "allow-same-origin" in csp })
+            assertEquals("null", it.header("Access-Control-Allow-Origin"))
+            assertEquals(null, it.header("Set-Cookie"))
+        }
+        assertTrue(daemon.heads.single().startsWith("GET /v0/spaces/$id/versions/2/files/index.html "))
+        val api = "$url/api/v1/kv/ballot"
+        call(Request.Builder().url(api).method("OPTIONS", null).header("Origin", "null")
+            .header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", "if-match,content-type")).use {
+            assertEquals(204, it.code)
+            assertEquals("null", it.header("Access-Control-Allow-Origin"))
+        }
+        assertEquals(1, daemon.heads.size)
+        call(Request.Builder().url(api).put("vote".toRequestBody()).header("Origin", "null").header("Cookie", "private")
+            .header("If-Match", "v1").header("Authorization", "Bearer bogus").header("Content-Type", "application/json")).use {
+            assertEquals("space:vote", it.body.string())
+            assertEquals("v2", it.header("ETag"))
+        }
+        val request = daemon.heads.last()
+        assertTrue(request.startsWith("PUT /v0/spaces/$id/preview/api/v1/kv/ballot "))
+        assertTrue(request.contains("Authorization: Bearer device-token"))
+        assertTrue(request.contains("If-Match: v1"))
+        assertFalse(request.contains("bogus") || request.contains("private"))
+        for (bad in listOf("$url/memory-access", "$url/api/other", "$url/publish", "$url/other.html", "$origin/index.html", "http://public.test/")) {
+            get(bad).use { assertEquals(bad, 403, it.code) }
+        }
+        call(Request.Builder().url(api).header("Origin", "https://example.org")).use { assertEquals(403, it.code) }
+        assertEquals(2, daemon.heads.size)
+        assertTrue(directs.isEmpty())
+        assertEquals("/v0/spaces/$id/api/v1/kv", SpaceBridge.path("/api/v1/kv", draft.copy(preview = false, number = 1)))
+        for (path in listOf("/api/v1/../publish", "/api/v1/%2e%2e/other", "/api/v1/%252F", "/api/v1/%5c", "//host/file")) {
+            assertTrue(path, runCatching { SpaceBridge.path(path, draft) }.isFailure)
+        }
+        assertTrue(runCatching { SpaceBridge.response(HttpHead("HTTP/1.1 302 Found", listOf("Location" to "https://example.org"))) }.isFailure)
+        profile.close()
+    }
 
     @Test fun anIsolatedPageCannotReachAnotherPagesOrigin() {
         // A WebView in a profile of its own, as with MULTI_PROFILE: its credential, its workspace.

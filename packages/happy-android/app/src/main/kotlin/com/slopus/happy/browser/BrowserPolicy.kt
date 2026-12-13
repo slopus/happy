@@ -158,7 +158,21 @@ object BrowserPolicy {
      * path is one of its version's files.
      */
     fun artifactPath(target: String, artifactId: String, version: Int, vault: String? = null): String {
-        if (!validId(artifactId) || version <= 0 || !target.startsWith("/") || target.startsWith("//") ||
+        if (!validId(artifactId) || version <= 0) throw BrowserException(BrowserException.Kind.Forbidden)
+        val path = bundlePath(target)
+        if (vault != null) {
+            if (path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
+            return "$vault/versions/$version/artifact$target"
+        }
+        val prefix = "/v0/artifacts/$artifactId"
+        if (path.startsWith("/api/")) return prefix + target
+        if (path == "/api" || path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
+        return "$prefix/versions/$version/files$target"
+    }
+
+    /** Check each path segment before either kind of bundled page borrows a token. */
+    internal fun bundlePath(target: String): String {
+        if (!target.startsWith("/") || target.startsWith("//") ||
             target.any { it.code < 33 || it.code == 127 } || '#' in target
         ) throw BrowserException(BrowserException.Kind.Forbidden)
         val path = target.substringBefore('?')
@@ -168,14 +182,7 @@ object BrowserPolicy {
                 decoded.any { it.code < 32 || it.code == 127 }
             ) throw BrowserException(BrowserException.Kind.Forbidden)
         }
-        if (vault != null) {
-            if (path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
-            return "$vault/versions/$version/artifact$target"
-        }
-        val prefix = "/v0/artifacts/$artifactId"
-        if (path.startsWith("/api/")) return prefix + target
-        if (path == "/api" || path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
-        return "$prefix/versions/$version/files$target"
+        return path
     }
 
     /** A `networkId` (happy-agent API.md): 1 to 128 lowercase letters and digits, plus `-` and `_` after the first. Opaque: never parsed. */

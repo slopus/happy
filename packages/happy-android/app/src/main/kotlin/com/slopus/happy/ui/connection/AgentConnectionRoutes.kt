@@ -37,6 +37,7 @@ import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.connection.server
 import com.slopus.happy.ui.artifacts.artifactRoutes
+import com.slopus.happy.ui.spaces.spaceRoutes
 import com.slopus.happy.ui.feed.feedRoutes
 import com.slopus.happy.ui.monitor.systemMonitorRoutes
 import com.slopus.happy.ui.pipelines.pipelineRoutes
@@ -82,6 +83,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     page<CloudWaitlistRoute> { entry -> CloudWaitlistPage(graph, nav, entry.toRoute<CloudWaitlistRoute>()) }
     cloudRoutes(graph, nav)
     artifactRoutes(graph, nav)
+    spaceRoutes(graph, nav)
     pluginRoutes(graph, nav)
     pipelineRoutes(graph, nav)
     messagingRoutes(graph, nav)

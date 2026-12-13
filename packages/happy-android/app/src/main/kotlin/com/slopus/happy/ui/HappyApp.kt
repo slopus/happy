@@ -229,6 +229,8 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                 onSettings = { go.open(MainPanelKey.SETTINGS) { nav.navigate(SettingsRoute()) } },
                                 onSettingsRow = { row -> go.open(null) { nav.openAgentSettingsRow(account.id, row) } },
                                 onOpenArtifacts = { go.open(MainPanelKey.ARTIFACTS) { nav.navigate(AgentArtifactsRoute(account.id)) } },
+                                onOpenSpaces = { go.open(MainPanelKey.SPACES) { nav.navigate(com.slopus.happy.ui.spaces.SpacesRoute(account.id)) } },
+                                onOpenSpace = { id, preview -> go.open(null) { nav.navigate(com.slopus.happy.ui.spaces.SpaceRoute(account.id, id, preview)) } },
                                 onOpenSurface = { go.open(MainPanelKey.surface(it.id)) { nav.openSurface(graph, account.id, it.id) } },
                                 onOpenPlugins = { go.open(MainPanelKey.PLUGINS) { nav.navigate(com.slopus.happy.ui.plugins.PluginsRoute(account.id)) } },
                                 onOpenPipelines = { go.open(MainPanelKey.PIPELINES) { nav.navigate(com.slopus.happy.ui.pipelines.PipelinesRoute(account.id)) } },
@@ -342,6 +344,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
 private fun agentPlaceRoute(connectionId: String, row: AgentFeedRow): Any? = when (row) {
     is AgentFeedRow.Feed -> AgentFeedRoute(connectionId)
     AgentFeedRow.Artifacts -> AgentArtifactsRoute(connectionId)
+    AgentFeedRow.Spaces -> com.slopus.happy.ui.spaces.SpacesRoute(connectionId)
     AgentFeedRow.Plugins -> com.slopus.happy.ui.plugins.PluginsRoute(connectionId)
     AgentFeedRow.Pipelines -> com.slopus.happy.ui.pipelines.PipelinesRoute(connectionId)
     else -> null

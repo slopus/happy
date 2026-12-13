@@ -43,7 +43,7 @@ sealed interface MarkdownBlock {
 }
 
 private val SPAN_PATTERN = Regex("""(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]*)\](?:\(((?:[^()]|\([^()]*\))+)\))?)|(`(.*?)(?:`|$))""")
-private val URL_PATTERN = Regex("""https?://[^\s<]+""")
+private val URL_PATTERN = Regex("""(?:https?://|happy://spaces/)[^\s<]+""")
 private val TRAILING_PUNCTUATION = Regex("""[),.;:!?]$""")
 private val TABLE_SEPARATOR = Regex("""^[|\s\-:=]*$""")
 private val OPTION = Regex("""<option>(.*?)</option>""")
@@ -180,7 +180,7 @@ private fun MutableList<MarkdownSpan>.pushTextWithAutoLinks(text: String, styles
             trailing = url.last() + trailing
             url = url.dropLast(1)
         }
-        if (url.isNotEmpty()) add(MarkdownSpan(styles, url, url))
+        if (url.isNotEmpty()) add(MarkdownSpan(styles, url, url.takeUnless { it.startsWith("happy:") && HappyUrls.parse(it) == null }))
         if (trailing.isNotEmpty()) add(MarkdownSpan(styles, trailing))
         lastIndex = match.range.last + 1
     }

@@ -1,0 +1,23 @@
+<resources>
+    <string name="spaces_title">Espaços</string>
+    <string name="spaces_space">Espaço</string>
+    <string name="spaces_left">Você saiu</string>
+    <string name="spaces_joined">Meus espaços</string>
+    <string name="spaces_draft_version">Rascunho v%1$d</string>
+    <string name="spaces_live_version">Publicado v%1$d</string>
+    <string name="spaces_search">Buscar espaços</string>
+    <string name="spaces_no_matches">Nenhum espaço encontrado.</string>
+    <string name="spaces_joined_empty">Os espaços em que você entrar aparecerão aqui.</string>
+    <string name="spaces_discover_empty">Não há outros espaços para descobrir.</string>
+    <string name="spaces_unavailable">Os espaços estão indisponíveis. Verifique sua conexão e suas permissões.</string>
+    <string name="spaces_conflict">Este espaço mudou. Confira a versão mais recente e tente novamente.</string>
+    <string name="spaces_open_live">Abrir versão publicada</string>
+    <string name="spaces_open_draft">Visualizar rascunho</string>
+    <string name="spaces_fork">Criar uma cópia privada</string>
+    <string name="spaces_sharing">Gerenciar acesso</string>
+    <string name="spaces_publish">Publicar rascunho</string>
+    <string name="spaces_confirm_publish">Todas as pessoas com acesso a “%1$s” verão esta versão.</string>
+    <string name="spaces_confirm_discard">Descartar o rascunho de “%1$s”? Esta ação não pode ser desfeita.</string>
+    <string name="spaces_everyone">Todas as pessoas neste servidor</string>
+    <string name="spaces_only_owner">Somente o proprietário tem acesso.</string>
+</resources>

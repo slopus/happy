@@ -1,0 +1,23 @@
+<resources>
+    <string name="spaces_title">Пространства</string>
+    <string name="spaces_space">Пространство</string>
+    <string name="spaces_left">Вы вышли</string>
+    <string name="spaces_joined">Мои пространства</string>
+    <string name="spaces_draft_version">Черновик v%1$d</string>
+    <string name="spaces_live_version">Опубликовано v%1$d</string>
+    <string name="spaces_search">Поиск пространств</string>
+    <string name="spaces_no_matches">Подходящих пространств нет.</string>
+    <string name="spaces_joined_empty">Здесь появятся пространства, в которые вы вступите.</string>
+    <string name="spaces_discover_empty">Других доступных пространств нет.</string>
+    <string name="spaces_unavailable">Пространства недоступны. Проверьте подключение и права доступа.</string>
+    <string name="spaces_conflict">Пространство изменилось. Проверьте последнюю версию и повторите попытку.</string>
+    <string name="spaces_open_live">Открыть опубликованную версию</string>
+    <string name="spaces_open_draft">Просмотреть черновик</string>
+    <string name="spaces_fork">Создать личную копию черновика</string>
+    <string name="spaces_sharing">Управление доступом</string>
+    <string name="spaces_publish">Опубликовать черновик</string>
+    <string name="spaces_confirm_publish">Все, у кого есть доступ к «%1$s», увидят эту версию.</string>
+    <string name="spaces_confirm_discard">Удалить черновик «%1$s»? Это действие нельзя отменить.</string>
+    <string name="spaces_everyone">Все на этом сервере</string>
+    <string name="spaces_only_owner">Доступ есть только у владельца.</string>
+</resources>
