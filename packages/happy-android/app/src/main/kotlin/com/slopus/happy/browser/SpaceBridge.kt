@@ -25,7 +25,7 @@ internal object SpaceBridge {
         val raw = BrowserPolicy.bundlePath(target)
         val base = "/v0/spaces/$id"
         if (raw.startsWith("/api/v1/") && raw.length > 8) {
-            return base + (if (page.preview) "/preview" else "") + target
+            return page.dataPath + target
         }
         val file = raw.drop(1).split('/').joinToString("/") { BrowserPolicy.percentDecode(it) ?: deny() }
         if (file !in page.files || file.substringBefore('/') in setOf("api", "memory-access")) deny()

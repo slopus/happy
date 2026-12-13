@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">Discard the draft of “%1$s”? This cannot be undone.</string>
     <string name="spaces_everyone">Everyone on this server</string>
     <string name="spaces_only_owner">Only the owner has access.</string>
+    <string name="spaces_memory">Memory access</string>
+    <string name="spaces_memory_preview">Preview Memory access</string>
+    <string name="spaces_memory_missing">Memory isn’t installed on this server.</string>
+    <string name="spaces_memory_granted">“%1$s” can read and change team Memory on your behalf. Revoking write access restores read-only access.</string>
+    <string name="spaces_memory_read_only">“%1$s” can only read team Memory.</string>
+    <string name="spaces_memory_request">“%1$s” can read team Memory. Allow this and future versions to make changes on your behalf?</string>
+    <string name="spaces_memory_warning">Changes made in this preview affect your team’s real Memory.</string>
+    <string name="spaces_memory_revoke">Revoke write access</string>
+    <string name="spaces_memory_allow">Allow writes</string>
 </resources>

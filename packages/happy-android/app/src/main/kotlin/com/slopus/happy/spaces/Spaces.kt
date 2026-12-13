@@ -1,6 +1,7 @@
 package com.slopus.happy.spaces
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.decode
@@ -75,7 +76,17 @@ data class SpaceResult(val id: String, val title: String, val preview: Boolean, 
 data class SpacesPage(val spaces: List<Space>, val nextPageCursor: String? = null)
 
 /** A single immutable version and the paths the proxy is allowed to serve from it. */
-data class SpacePage(val space: Space, val preview: Boolean, val number: Int, val title: String, val files: Set<String>)
+data class SpacePage(val space: Space, val preview: Boolean, val number: Int, val title: String, val files: Set<String>) {
+    /** App data and the native grants for it share a scope, independent of the file version. */
+    val dataPath: String get() {
+        require(Space.validId(space.id))
+        return "/v0/spaces/${space.id}" + if (preview) "/preview" else ""
+    }
+}
+
+/** The server decides the viewer's effective access, independently of ownership or sharing. */
+@Immutable
+data class SpaceMemoryAccess(val enabled: Boolean, val maySeekWrite: Boolean, val writeGranted: Boolean)
 
 /** All management calls are native. Never retry an edit against a newer draft or a different audience. */
 class SpacesClient(private val client: AgentClient) {
@@ -108,6 +119,35 @@ class SpacesClient(private val client: AgentClient) {
         require("index.html" in files)
         return SpacePage(space, preview, number, version["title"].str ?: space.title, files)
     }
+
+    /** The app-facing answer also says whether Memory is installed and the viewer can opt into writes. */
+    suspend fun memoryAccess(page: SpacePage): SpaceMemoryAccess {
+        val access = try {
+            client.decode<JsonObject>("GET", "${page.dataPath}/api/v1/memory/access")
+        } catch (e: AgentApiException) {
+            if (e.status != 403 || e.code != "feature_not_installed") throw e
+            // Even with Memory uninstalled, a viewer can remove an earlier grant.
+            val saved = client.decode<JsonObject>("GET", "${page.dataPath}/memory-access")
+            return SpaceMemoryAccess(enabled = false, maySeekWrite = false, writeGranted = saved.hasWriteGrant())
+        }
+        val level = access["access"].str
+        require(level == "read" || level == "write")
+        return SpaceMemoryAccess(enabled = true, maySeekWrite = access["maySeekWrite"].bool == true,
+            writeGranted = level == "write" || access.hasWriteGrant())
+    }
+
+    /** Native UI only. The bearer identifies the current member. Removing the grant restores default read access. */
+    suspend fun setMemoryWrite(page: SpacePage, allow: Boolean) {
+        val path = "${page.dataPath}/memory-access"
+        if (allow) {
+            val answer = client.decode<JsonObject>("PUT", path, buildJsonObject { put("access", "write") })
+            require(answer.hasWriteGrant())
+        } else {
+            client.send("DELETE", path)
+        }
+    }
+
+    private fun JsonObject.hasWriteGrant() = this["grant"].obj?.get("access").str == "write"
 
     suspend fun join(id: String, join: Boolean) {
         val answer = client.decode<JsonObject>("POST", "${base(id)}/${if (join) "join" else "leave"}", JsonObject(emptyMap()))

@@ -68,7 +68,7 @@ private fun SpaceHost(
         }
         return
     }
-    key(session) {
+    key(session, accounts.firstOrNull { it.id == connectionId }?.userId) {
         val client = remember { SpacesClient(session.client) }
         var revision by remember { mutableIntStateOf(0) }
         StartedEffect(session) {
@@ -142,6 +142,7 @@ private fun SpaceEntry(
     val status by session.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var preview by rememberSaveable { mutableStateOf(route.preview) }
+    var accessChange by remember { mutableIntStateOf(0) }
     var page by remember(preview) { mutableStateOf<SpacePage?>(null) }
     var failed by remember(preview) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -176,8 +177,10 @@ private fun SpaceEntry(
         title = shown?.title ?: stringResource(R.string.spaces_space),
         subtitle = shown?.let { spaceVersion(it.preview, it.number) }, onBack = { nav.popBackStack() }, tag = "space.viewer",
         actions = {
-            if (shown != null) key(shown.space.version) {
+            if (shown != null) key(shown.space.version, shown.preview) {
+                var showingMemory by remember { mutableStateOf(false) }
                 SpaceMenu(shown, people, busy,
+                    memory = { showingMemory = true },
                     switch = { preview = !preview },
                     join = { write { client.join(route.id, it) } },
                     share = { write { client.share(shown.space, it) } },
@@ -190,13 +193,21 @@ private fun SpaceEntry(
                         nav.navigate(SpaceRoute(route.connectionId, fork.id, preview = true))
                     } },
                 )
+                if (showingMemory) SpaceMemoryDialog(
+                    shown, read = { client.memoryAccess(shown) }, dismiss = { showingMemory = false },
+                    change = { allow -> write {
+                        client.setMemoryWrite(shown, allow)
+                        // Start the app again so its SDK and any open streams see the new access.
+                        accessChange++
+                    } },
+                )
             }
         },
     ) {
         when {
             failed -> RetryNote(refresh)
             shown == null -> CardNote(stringResource(R.string.messaging_loading))
-            else -> key(shown.space.id, shown.preview, shown.number) {
+            else -> key(shown.space.id, shown.preview, shown.number, accessChange) {
                 BrowserView(
                     state = rememberBrowserState(), computer = computer, agentStatus = status,
                     prepare = {

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpaceMemoryAccess
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
@@ -24,13 +25,16 @@ import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.StartedEffect
 import com.slopus.happy.ui.connection.BarIconButton
+import kotlinx.coroutines.CancellationException
 
 /** The viewer's standard 48 overflow target. Only the server's own management policy enables edits. */
 @Composable
 internal fun SpaceMenu(
     page: SpacePage, people: Map<String, TeamUser>, busy: Boolean,
     switch: () -> Unit, join: (Boolean) -> Unit, share: (Set<String>?) -> Unit, draft: (Boolean) -> Unit, fork: () -> Unit,
+    memory: () -> Unit,
 ) {
     val space = page.space
     var menu by remember { mutableStateOf(false) }
@@ -45,6 +49,7 @@ internal fun SpaceMenu(
             if (space.publishedVersion != null && space.joined != null) {
                 HappyMenuItem(stringResource(if (space.joined) R.string.surface_leave else R.string.messaging_join), { menu = false; join(!space.joined) })
             }
+            HappyMenuItem(stringResource(R.string.spaces_memory), { menu = false; memory() })
             HappyMenuItem(stringResource(R.string.spaces_fork), { menu = false; fork() })
             if (space.managed) {
                 HappyMenuItem(stringResource(R.string.spaces_sharing), { menu = false; sharing = true })
@@ -98,4 +103,50 @@ private fun SharingDialog(space: Space, people: Map<String, TeamUser>, close: ()
         confirmButton = { TextButton({ save(if (server) null else selected) }) { Text(stringResource(R.string.common_save)) } },
         dismissButton = { TextButton(close) { Text(stringResource(R.string.common_cancel)) } },
     )
+}
+
+/** The native viewer's Memory alert, rechecked each time it opens. A preview can write to the real team Memory. */
+@Composable
+internal fun SpaceMemoryDialog(page: SpacePage, read: suspend () -> SpaceMemoryAccess, dismiss: () -> Unit, change: (Boolean) -> Unit) {
+    var access by remember(page.dataPath) { mutableStateOf<SpaceMemoryAccess?>(null) }
+    var failed by remember(page.dataPath) { mutableStateOf(false) }
+    StartedEffect(page.dataPath) {
+        access = null
+        failed = false
+        try {
+            access = read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    val current = access
+    val name = page.title.lineSequence().first().take(64)
+    val detail = when {
+        failed -> stringResource(R.string.cloud_failed)
+        current == null -> stringResource(R.string.messaging_loading)
+        !current.enabled -> stringResource(R.string.spaces_memory_missing)
+        current.writeGranted -> stringResource(R.string.spaces_memory_granted, name)
+        !current.maySeekWrite -> stringResource(R.string.spaces_memory_read_only, name)
+        else -> stringResource(R.string.spaces_memory_request, name)
+    }
+    val message = if (page.preview && current?.enabled == true && (current.maySeekWrite || current.writeGranted)) {
+        stringResource(R.string.spaces_memory_warning) + "\n\n" + detail
+    } else detail
+    val buttons = buildList {
+        when {
+            current?.writeGranted == true -> {
+                add(AlertButton(stringResource(R.string.common_cancel)))
+                add(AlertButton(stringResource(R.string.spaces_memory_revoke), destructive = true) { change(false) })
+            }
+            current?.enabled == true && current.maySeekWrite -> {
+                add(AlertButton(stringResource(R.string.common_cancel)))
+                add(AlertButton(stringResource(R.string.spaces_memory_allow)) { change(true) })
+            }
+            else -> add(AlertButton(stringResource(R.string.common_ok)))
+        }
+    }
+    val title = stringResource(if (page.preview) R.string.spaces_memory_preview else R.string.spaces_memory)
+    HappyAlert(Alert(title, message, buttons), onDismiss = dismiss)
 }

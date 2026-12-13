@@ -20,4 +20,13 @@
     <string name="spaces_confirm_discard">Удалить черновик «%1$s»? Это действие нельзя отменить.</string>
     <string name="spaces_everyone">Все на этом сервере</string>
     <string name="spaces_only_owner">Доступ есть только у владельца.</string>
+    <string name="spaces_memory">Доступ к памяти</string>
+    <string name="spaces_memory_preview">Память в предпросмотре</string>
+    <string name="spaces_memory_missing">На этом сервере не установлена память.</string>
+    <string name="spaces_memory_granted">«%1$s» может читать и изменять память команды от вашего имени. После отзыва права на запись останется только чтение.</string>
+    <string name="spaces_memory_read_only">«%1$s» может только читать память команды.</string>
+    <string name="spaces_memory_request">«%1$s» может читать память команды. Разрешить этой и будущим версиям вносить изменения от вашего имени?</string>
+    <string name="spaces_memory_warning">Изменения в предпросмотре затрагивают настоящую память команды.</string>
+    <string name="spaces_memory_revoke">Отозвать запись</string>
+    <string name="spaces_memory_allow">Разрешить запись</string>
 </resources>
