@@ -66,7 +66,8 @@ object GenUiMessage {
         }
         if (obj.toString().toByteArray(Charsets.UTF_8).size > 4 * 1024 * 1024) return RenderDocument(fallback, null, emptyMap(), emptyMap())
         val document = GenUi.document(obj).copy(fallback = fallback)
-        val files = document.elements.values.filterIsInstance<Element.Image>().map { it.file } + document.viewers.values.flatten().map { it.file }
+        val files = document.elements.values.filterIsInstance<Element.Image>().map { it.file } + document.viewers.values.flatten().map { it.file } +
+            document.elements.values.filterIsInstance<Element.Input>().flatMap { input -> input.options.mapNotNull { it.image?.file } }
         if (files.any { it !in pictures }) {
             return RenderDocument(fallback, null, emptyMap(), emptyMap())
         }

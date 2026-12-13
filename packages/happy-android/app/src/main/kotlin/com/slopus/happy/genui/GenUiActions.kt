@@ -65,7 +65,8 @@ object GenUiActions {
         is Action.Billing -> true
         is Action.Secret -> origin && host == GenUiHostKind.HappyAgent && capabilities.secretActions
         is Action.ClusterSecret -> origin && host == GenUiHostKind.Cluster && capabilities.secretActions
-        is Action.Tool, is Action.Unsupported -> false
+        // Forms live in tool calls only (FORMS.md "Not in this version"); their host runs `submit`.
+        is Action.Tool, is Action.Submit, is Action.Unsupported -> false
     }
 
     /** `secret`'s prefill, or null when it breaks the catalog. */

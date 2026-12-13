@@ -19,6 +19,15 @@ import com.slopus.happy.genui.GenUiCard
 import com.slopus.happy.genui.GenUiMessage
 import com.slopus.happy.genui.GenUiPicture
 import com.slopus.happy.genui.RenderDocument
+import com.slopus.happy.genui.GenUiForm
+import com.slopus.happy.genui.GenUiForms
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.home.copyToClipboard
 
 /**
@@ -48,6 +57,7 @@ fun GenUiMessageBlock(
     pictures: Map<String, GenUiPicture> = emptyMap(),
     recorded: Boolean = false,
     ownerOnly: Boolean = false,
+    form: GenUiForm? = null,
     loadMedia: (suspend (MediaRef) -> ByteArray)? = null,
 ) {
     val context = LocalContext.current
@@ -62,7 +72,8 @@ fun GenUiMessageBlock(
     val results = if (card != null) rememberGenUiResults(inline?.actions, card, card.agentId) else null
     val secrets = if (card != null) rememberGenUiSecretForm(inline?.secrets, card, state, results, ownerOnly) else null
     val load by rememberUpdatedState(loadMedia)
-    val host = remember(context, inline, plugins, card, results, secrets, callId, pictures) {
+    val forms = rememberFormHost(document, inline, callId, form)
+    val host = remember(context, inline, plugins, card, results, secrets, callId, pictures, forms) {
         GenUiHost(
             supports = { action ->
                 when (action) {
@@ -98,10 +109,47 @@ fun GenUiMessageBlock(
             mark = { key -> results?.mark(key) },
             usesLocalSave = { action -> action is Action.ClusterSecret && results?.on != true },
             repeatChoice = { action -> results?.on == true && (action is Action.Plugin || action is Action.ClusterSecret) },
+            form = forms,
         )
     }
-    GenUiView(document, modifier.testTag("genui.message"), host, state, framed = true)
+    val note = if (forms != null) formNote(shownForm(form, state.form), state.form) else null
+    if (note == null) {
+        GenUiView(document, modifier.testTag("genui.message"), host, state, framed = true)
+    } else {
+        Column(modifier) {
+            GenUiView(document, Modifier.testTag("genui.message"), host, state, framed = true)
+            Text(
+                note, Modifier.padding(start = GenUiSpec.chatInset, end = GenUiSpec.chatInset, top = 6.dp).testTag(GenUiFormTags.NOTE),
+                style = happyTextStyle(13, 18), color = HappyTheme.colors.textSecondary,
+            )
+        }
+    }
     secrets?.Sheet()
+}
+
+/**
+ * The form of [document] where it is one shown by call [callId] and the
+ * call carries its [form]: kept current from the call (sync updates the
+ * row), submitted through [inline]'s computer once its health says
+ * `capabilities.forms`. Null where the card is no form, or nothing here
+ * can send it: its inputs are then read-only and its `submit` disabled.
+ */
+@Composable
+private fun rememberFormHost(document: RenderDocument, inline: GenUiInline?, callId: String?, form: GenUiForm?): GenUiFormHost? {
+    val isForm = remember(document) { GenUiForms.isForm(document) }
+    if (!isForm || inline == null || callId == null || form == null) return null
+    val api = inline.forms
+    LaunchedEffect(api) { api.check() }
+    val current = rememberUpdatedState(form)
+    val couldNotSend = stringResource(com.slopus.happy.R.string.genui_form_send_failed)
+    val order = remember(document) { GenUiForms.inputs(document).map { it.second.name } }
+    return remember(api, inline.agentId, callId, couldNotSend, order) {
+        GenUiFormHost(
+            form = { current.value },
+            served = { api.served },
+            send = { element, values, draft -> api.send(inline.agentId, callId, element, values, draft, order, couldNotSend) },
+        )
+    }
 }
 
 /** The call's media item a card's picture is, as the conversation's media store reads it. */

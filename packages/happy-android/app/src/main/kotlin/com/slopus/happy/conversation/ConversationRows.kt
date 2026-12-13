@@ -195,6 +195,8 @@ sealed interface ConversationRow {
         val pictures: Map<String, com.slopus.happy.genui.GenUiPicture> = emptyMap(),
         val recorded: Boolean = false,
         val ownerOnly: Boolean = false,
+        /** The call's form state where its card is a form the server keeps (`form`), else null. */
+        val form: com.slopus.happy.genui.GenUiForm? = null,
     ) : ConversationRow
 
     /**
@@ -229,6 +231,8 @@ sealed interface ConversationRow {
         val pipeline: PipelineRunNotice?,
         /** A Gen UI action's result this person's message tells the agent of: drawn as one outcome line in place of its words. */
         val action: GenUiActionResult? = null,
+        /** The person's answer to a Gen UI form (`metadata.genUiForm`): "Form answered", its words under it when opened. */
+        val formAnswer: Boolean = false,
     ) : ConversationRow
 
     /** Another agent writing to this one: a collaborator or subtask reporting. */
@@ -515,6 +519,10 @@ class ConversationRowBuilder(
             if (message.role == "user") GenUiActionResult.parse(message.genUiAction)?.takeIf { it.mark != null }?.let { action ->
                 return listOf(ConversationRow.SelfNote("$id:action", id, null, message.text.trim(), null, action))
             }
+            // A form's answer reads as one quiet line; what it said opens under it.
+            if (message.role == "user" && message.genUiForm != null) {
+                return listOf(ConversationRow.SelfNote("$id:form", id, null, message.text.trim(), null, formAnswer = true))
+            }
             if (message.role == "user" && sender != null && sender == agentId) {
                 val pipeline = PipelineRunNotice.parse(message.pipelineRun)
                 // A run's result is unseen until a turn takes it, and may be withdrawn before: never drawn waiting.
@@ -592,6 +600,7 @@ class ConversationRowBuilder(
                         key, com.slopus.happy.genui.GenUiMessage.document(p.document, p.pictures.keys), tool, p.pictures,
                         recorded = call.name == com.slopus.happy.genui.GenUiMessage.REQUEST_SECRET && call.id != null,
                         ownerOnly = ((call.arguments as? JsonObject)?.get("changeOwner") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { !it.isString }?.content == "true",
+                        form = com.slopus.happy.genui.GenUiForm.parse(call.form),
                     ),
                 )
                 is Presentation.Media -> if (call.id == null || p.items.isEmpty()) {

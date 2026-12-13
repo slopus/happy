@@ -98,4 +98,26 @@
     <string name="genui_cluster_moved">%1$s movido</string>
     <string name="genui_cluster_moved_told">Os valores não mudaram. O agente que pediu foi avisado.</string>
     <string name="genui_cluster_move_already">Já está aí.</string>
+    <!-- Gen UI forms (ui/genui/GenUiInput) -->
+    <string name="genui_form_answered">Formulário respondido</string>
+    <string name="genui_form_expired">Este formulário expirou.</string>
+    <string name="genui_form_cancelled">Este formulário foi cancelado.</string>
+    <string name="genui_form_closed">Este formulário está fechado.</string>
+    <string name="genui_form_send_failed">Não foi possível enviar. Tente novamente.</string>
+    <string name="genui_form_choose">Escolha…</string>
+    <string name="genui_form_pick_date">Escolha uma data</string>
+    <string name="genui_form_clear">Limpar</string>
+    <string name="genui_form_required">Obrigatório</string>
+    <string name="genui_form_required_on">Ative para continuar</string>
+    <string name="genui_form_too_short">Pelo menos %1$d caracteres</string>
+    <string name="genui_form_too_long">No máximo %1$d caracteres</string>
+    <string name="genui_form_email">Digite um endereço de e-mail</string>
+    <string name="genui_form_url">Digite um endereço web que comece com https://</string>
+    <string name="genui_form_number">Digite um número</string>
+    <string name="genui_form_below_min">Pelo menos %1$s</string>
+    <string name="genui_form_above_max">No máximo %1$s</string>
+    <string name="genui_form_date">Digite uma data como AAAA-MM-DD</string>
+    <string name="genui_form_too_few">Escolha pelo menos %1$d</string>
+    <string name="genui_form_too_many">Escolha no máximo %1$d</string>
+    <string name="genui_form_other_empty">Digite sua resposta</string>
 </resources>

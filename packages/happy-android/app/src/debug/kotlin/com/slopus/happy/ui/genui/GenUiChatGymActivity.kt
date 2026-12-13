@@ -40,8 +40,11 @@ import com.slopus.happy.ui.theme.ThemePreference
  * bundled fixture. For scrolling and frame timing on a device; `message`
  * and `open` are only logged (tag `GenUiChatGym`).
  * ```
- * adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.genui.GenUiChatGymActivity [-e genui.theme dark] [--ez genui.plain true] [--ef genui.window 1]
+ * adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.genui.GenUiChatGymActivity [-e genui.theme dark] [--ez genui.plain true] [--ef genui.window 1] [-e genui.only form]
  * ```
+ * `genui.only` keeps the fixtures whose names hold it. A form fixture is
+ * open and submits to an in-memory computer that records it (logged), and
+ * is followed by a "Form answered" row.
  * `genui.plain` draws the same rows with each result as an artifact's card
  * and its document's fallback as the answer's words: the control for timing.
  */
@@ -51,11 +54,20 @@ class GenUiChatGymActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val dark = intent.getStringExtra("genui.theme") == "dark"
-        val fixtures = assets.list("genui/fixtures").orEmpty().map { it.removeSuffix(".json") }.sorted()
-        // Nothing a block draws asks the computer for anything.
+        val only = intent.getStringExtra("genui.only")
+        val fixtures = assets.list("genui/fixtures").orEmpty().map { it.removeSuffix(".json") }.filter { only == null || only in it }.sorted()
+        // Only a form asks the computer anything: health says it takes forms, and every submission is recorded.
         val computer = object : Transport {
-            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse =
-                TransportResponse(404, body = "{}".toByteArray())
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                if (path == "/v0/health") return TransportResponse(200, mapOf("content-type" to "application/json"), """{"status":"ok","capabilities":{"forms":true}}""".toByteArray())
+                if (path.endsWith("/form") && body != null) {
+                    Log.i("GenUiChatGym", "submit $path ${String(body)}")
+                    val sent = kotlinx.serialization.json.Json.parseToJsonElement(String(body)) as kotlinx.serialization.json.JsonObject
+                    val form = """{"form":{"mode":"background","state":"submitted","expiresAt":null,"submission":{"element":${sent["element"]},"values":${sent["values"]},"userId":"gym","at":1}}}"""
+                    return TransportResponse(200, mapOf("content-type" to "application/json"), form.toByteArray())
+                }
+                return TransportResponse(404, body = "{}".toByteArray())
+            }
 
             override suspend fun close() {}
         }
@@ -70,9 +82,14 @@ class GenUiChatGymActivity : ComponentActivity() {
             val result = if (plain) {
                 ConversationRow.Artifact("a$i", fixture, fixture, "gen_ui", 1, "latest")
             } else {
-                ConversationRow.GenUi("a$i", document, ToolUse("gen_ui", "completed", Presentation.GenUi(null)))
+                // A form is drawn as its call holds it, open, and sends through the computer above.
+                val form = com.slopus.happy.genui.GenUiForm("background", com.slopus.happy.genui.FormState.Open, null, null).takeIf { com.slopus.happy.genui.GenUiForms.isForm(document) }
+                ConversationRow.GenUi("a$i", document, ToolUse("gen_ui", "completed", Presentation.GenUi(null), id = "call$i"), form = form)
             }
-            listOf(ConversationRow.Text("t$i", words, parseMarkdown(words)), result)
+            val answered = if (result is ConversationRow.GenUi && result.form != null) {
+                listOf(ConversationRow.SelfNote("f$i", "f$i", null, "Where?: Lisbon (lisbon)\nStart date: 2027-03-02", null, formAnswer = true))
+            } else emptyList()
+            listOf(ConversationRow.Text("t$i", words, parseMarkdown(words)), result) + answered
         }
         setContent {
             HappyTheme(if (dark) ThemePreference.Dark else ThemePreference.Light) {

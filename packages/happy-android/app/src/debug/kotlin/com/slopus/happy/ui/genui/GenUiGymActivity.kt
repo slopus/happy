@@ -23,6 +23,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import android.util.Log
 import com.slopus.happy.genui.GenUi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.Text
+import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +57,13 @@ import java.io.File
  * `--ez genui.capture true` also writes the whole block, however tall, as
  * `files/genui-shot.png` once its pictures have had time to load; the
  * screen alone would cut a long document off.
+ *
+ * A form (FORMS.md) is drawn as its tool call would hold it: `-e genui.form`
+ * `open` (the default), `submitted` (its first `submit` pressed with its
+ * first values), `expired`, `cancelled`, or `none` (no form host: read-only).
+ * A submit answers after a moment as `-e genui.reply` says: `200` (the
+ * default), `409` (already expired), `422` (its first input refused) or
+ * `fail` (no answer).
  */
 class GenUiGymActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,10 +78,12 @@ class GenUiGymActivity : ComponentActivity() {
         val document = GenUi.parse(readDocument())
         val capture = intent.getBooleanExtra("genui.capture", false)
         val shot = File(filesDir, "genui-shot.png").apply { delete() }
+        val form = GymForm.of(document, intent.getStringExtra("genui.form") ?: "open", intent.getStringExtra("genui.reply") ?: "200")
         val host = GenUiHost(
             onAction = { key, action -> Log.i("GenUiGym", "action $key $action") },
             onView = { key, viewer -> Log.i("GenUiGym", "view $key ${viewer.group}[${viewer.index}]") },
             cached = { file -> "file:///android_asset/genui/$file" },
+            form = form?.host,
         )
         setContent {
             HappyTheme(if (dark) ThemePreference.Dark else ThemePreference.Light) {
@@ -86,8 +100,14 @@ class GenUiGymActivity : ComponentActivity() {
                         }
                     }
                 }
-                Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface).verticalScroll(rememberScrollState())) {
-                    GenUiView(
+                Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface).imePadding().verticalScroll(rememberScrollState())) {
+                    if (form != null) Column(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }.background(HappyTheme.colors.surface)) {
+                        GenUiView(document, Modifier.padding(top = 24.dp), host = host, state = form.state)
+                        formNote(shownForm(form.form.value, form.state.form), form.state.form)?.let {
+                            Text(it, Modifier.padding(start = GenUiSpec.chatInset, top = 6.dp, end = GenUiSpec.chatInset), style = happyTextStyle(13, 18), color = HappyTheme.colors.textSecondary)
+                        }
+                        Box(Modifier.height(24.dp))
+                    } else GenUiView(
                         document,
                         Modifier
                             .drawWithContent {

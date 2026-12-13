@@ -98,4 +98,26 @@
     <string name="genui_cluster_moved">%1$s spostato</string>
     <string name="genui_cluster_moved_told">I suoi valori sono invariati. L’agente che l’ha chiesto è stato avvisato.</string>
     <string name="genui_cluster_move_already">È già lì.</string>
+    <!-- Gen UI forms (ui/genui/GenUiInput) -->
+    <string name="genui_form_answered">Modulo compilato</string>
+    <string name="genui_form_expired">Questo modulo è scaduto.</string>
+    <string name="genui_form_cancelled">Questo modulo è stato annullato.</string>
+    <string name="genui_form_closed">Questo modulo è chiuso.</string>
+    <string name="genui_form_send_failed">Invio non riuscito. Riprova.</string>
+    <string name="genui_form_choose">Scegli…</string>
+    <string name="genui_form_pick_date">Scegli una data</string>
+    <string name="genui_form_clear">Cancella</string>
+    <string name="genui_form_required">Obbligatorio</string>
+    <string name="genui_form_required_on">Attivalo per continuare</string>
+    <string name="genui_form_too_short">Almeno %1$d caratteri</string>
+    <string name="genui_form_too_long">Al massimo %1$d caratteri</string>
+    <string name="genui_form_email">Inserisci un indirizzo email</string>
+    <string name="genui_form_url">Inserisci un indirizzo web che inizia con https://</string>
+    <string name="genui_form_number">Inserisci un numero</string>
+    <string name="genui_form_below_min">Almeno %1$s</string>
+    <string name="genui_form_above_max">Al massimo %1$s</string>
+    <string name="genui_form_date">Inserisci una data come AAAA-MM-GG</string>
+    <string name="genui_form_too_few">Scegline almeno %1$d</string>
+    <string name="genui_form_too_many">Scegline al massimo %1$d</string>
+    <string name="genui_form_other_empty">Scrivi la tua risposta</string>
 </resources>

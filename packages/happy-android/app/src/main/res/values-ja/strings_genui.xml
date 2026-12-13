@@ -98,4 +98,26 @@
     <string name="genui_cluster_moved">%1$s を移しました</string>
     <string name="genui_cluster_moved_told">値は変わっていません。依頼したエージェントに伝えました。</string>
     <string name="genui_cluster_move_already">すでにそこにあります。</string>
+    <!-- Gen UI forms (ui/genui/GenUiInput) -->
+    <string name="genui_form_answered">フォームに回答済み</string>
+    <string name="genui_form_expired">このフォームは期限切れです。</string>
+    <string name="genui_form_cancelled">このフォームはキャンセルされました。</string>
+    <string name="genui_form_closed">このフォームは締め切られました。</string>
+    <string name="genui_form_send_failed">送信できませんでした。もう一度お試しください。</string>
+    <string name="genui_form_choose">選択…</string>
+    <string name="genui_form_pick_date">日付を選択</string>
+    <string name="genui_form_clear">クリア</string>
+    <string name="genui_form_required">必須</string>
+    <string name="genui_form_required_on">続行するにはオンにしてください</string>
+    <string name="genui_form_too_short">%1$d文字以上</string>
+    <string name="genui_form_too_long">%1$d文字以内</string>
+    <string name="genui_form_email">メールアドレスを入力してください</string>
+    <string name="genui_form_url">https:// で始まるウェブアドレスを入力してください</string>
+    <string name="genui_form_number">数値を入力してください</string>
+    <string name="genui_form_below_min">%1$s以上</string>
+    <string name="genui_form_above_max">%1$s以下</string>
+    <string name="genui_form_date">日付を YYYY-MM-DD の形式で入力してください</string>
+    <string name="genui_form_too_few">%1$d個以上選んでください</string>
+    <string name="genui_form_too_many">%1$d個まで選んでください</string>
+    <string name="genui_form_other_empty">回答を入力してください</string>
 </resources>

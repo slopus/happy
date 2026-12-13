@@ -91,6 +91,12 @@ sealed interface Action {
     /** Opens the connection's Billing page, or its Settings where Billing isn't offered; the tap changes nothing. */
     data object Billing : Action
 
+    /**
+     * Sends the card's form (FORMS.md): every input's answer, checked here
+     * first. [values] are fixed answers the server merges in; never sent.
+     */
+    data class Submit(val values: JsonObject) : Action
+
     /** An action this build can't run, or one written wrong: its button is drawn, disabled. */
     data class Unsupported(val type: String?) : Action
 }
@@ -192,7 +198,44 @@ sealed interface Element {
     ) : Element
 
     data class Code(val text: String, val language: String?, val title: String?) : Element
+
+    /**
+     * One answer of the document's form (FORMS.md "Render document"): its
+     * [name] keys the answer. [default] is as written (a string, a boolean,
+     * or a select's value or values); [layout] is resolved for a select.
+     */
+    data class Input(
+        val name: String,
+        val label: String,
+        val kind: InputKind,
+        val help: String? = null,
+        val required: Boolean = false,
+        val placeholder: String? = null,
+        val default: JsonElement? = null,
+        val minLength: Int? = null,
+        val maxLength: Int? = null,
+        val min: Double? = null,
+        val max: Double? = null,
+        val description: String? = null,
+        val options: List<InputOption> = emptyList(),
+        val multiple: Boolean = false,
+        val layout: SelectLayout = SelectLayout.List,
+        val other: OtherOption? = null,
+        val submitOnPick: Boolean = false,
+    ) : Element
 }
+
+enum class InputKind { Text, Multiline, Email, Url, Number, Date, Toggle, Select }
+
+enum class SelectLayout { List, Chips, Dropdown, Cards }
+
+/** A select's option; [image] is a render image, drawn as a cover in `cards` and a thumb elsewhere. */
+@Immutable
+data class InputOption(val value: String, val label: String, val description: String? = null, val icon: IconName? = null, val image: Element.Image? = null)
+
+/** A select's free-form answer: one more option that opens a text field. */
+@Immutable
+data class OtherOption(val label: String, val placeholder: String?)
 
 @Immutable
 data class RenderDocument(
@@ -288,7 +331,49 @@ object GenUi {
         }
         "plot" -> plot(p)
         "code" -> p.string("text")?.let { Element.Code(it, p.string("language"), p.string("title")) }
+        "input" -> input(p)
         else -> null
+    }
+
+    /** A form input name: `^[a-z][a-z0-9_]{0,63}$`. */
+    private val INPUT_NAME = Regex("[a-z][a-z0-9_]{0,63}")
+
+    /** An input, or null without a valid name and label, a kind this build knows, or (a select) any option. */
+    private fun input(p: JsonObject): Element.Input? {
+        val name = p.string("name")?.takeIf { INPUT_NAME.matches(it) } ?: return null
+        val label = p.string("label") ?: return null
+        val kind = p.enumOrNull<InputKind>("kind") ?: return null
+        val options = p.objects("options").mapNotNull { o ->
+            val value = o.string("value") ?: return@mapNotNull null
+            InputOption(
+                value, o.string("label") ?: value, o.string("description"), IconName.of(o.string("icon")),
+                o.obj("image")?.let { image(it, ImageRole.Thumb) },
+            )
+        }.distinctBy { it.value }
+        if (kind == InputKind.Select && options.isEmpty()) return null
+        val multiple = kind == InputKind.Select && p.bool("multiple")
+        // The compiler resolves it; an unknown one (or a multiple dropdown) is a list, an absent one resolved as authored.
+        val layout = when {
+            p.string("layout") != null -> p.enumOrNull<SelectLayout>("layout")?.takeIf { !(multiple && it == SelectLayout.Dropdown) } ?: SelectLayout.List
+            options.size > 8 && !multiple -> SelectLayout.Dropdown
+            else -> SelectLayout.List
+        }
+        val other = p.obj("other")?.let { OtherOption(it.string("label") ?: "Other", it.string("placeholder")) }
+        return Element.Input(
+            name, label, kind, p.string("help"), p.bool("required"), p.string("placeholder"), p["default"]?.takeIf { it !is JsonNull },
+            p.number("minLength")?.toInt(), p.number("maxLength")?.toInt(), p.number("min"), p.number("max"), p.string("description"),
+            options, multiple, layout, other, kind == InputKind.Select && !multiple && other == null && p.bool("submitOnPick"),
+        )
+    }
+
+    /** A render image's props (`file`, `width`, `height`, `thumbhash`, `alt`), or null when one is missing. */
+    private fun image(p: JsonObject, role: ImageRole): Element.Image? {
+        val file = p.string("file") ?: return null
+        val width = p.number("width") ?: return null
+        val height = p.number("height") ?: return null
+        val thumbhash = p.string("thumbhash") ?: return null
+        val alt = p.string("alt") ?: return null
+        return Element.Image(file, width.toInt(), height.toInt(), thumbhash, alt, p.enum("shape", Shape.Landscape), p.enum("role", role), null, null)
     }
 
     private fun plot(p: JsonObject): Element.Plot? {
@@ -401,6 +486,11 @@ object GenUi {
             "cluster_secret" -> GenUiActions.clusterSecret(a.obj("secret"))
             "plugin" -> GenUiActions.plugin(a.obj("plugin"))
             "billing" -> GenUiActions.billing(a)
+            "submit" -> when (val values = a["values"]) {
+                null -> Action.Submit(JsonObject(emptyMap()))
+                is JsonObject -> Action.Submit(values)
+                else -> null
+            }
             else -> null
         } ?: Action.Unsupported(type)
     }
