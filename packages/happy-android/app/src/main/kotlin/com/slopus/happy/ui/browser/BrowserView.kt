@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -254,7 +255,7 @@ fun BrowserView(
     spaceInsets: SpaceInsets? = null,
 ) {
     val embedded = app == null && spaceInsets == null
-    if (spaceInsets != null) SpaceLoadRecovery(state, spaceInsets)
+    val recoveringSpace = spaceInsets != null && SpaceLoadRecovery(state, spaceInsets)
     state.artifactLink = artifactLink
     val colors = HappyTheme.colors
     var pageSession by remember { mutableStateOf<BrowserProxy.Page?>(null) }
@@ -452,9 +453,8 @@ fun BrowserView(
         ) {
             failure[0]?.let {
                 if (spaceInsets != null) {
-                    val recovering = it.recoverSpaceDocument(state.failedUrl, state.page?.url)
                     Box(Modifier.fillMaxSize().background(colors.surface), contentAlignment = Alignment.Center) {
-                        com.slopus.happy.ui.artifacts.PlaceMessage(stringResource(if (recovering) R.string.spaces_retrying else R.string.spaces_unavailable))
+                        com.slopus.happy.ui.artifacts.PlaceMessage(stringResource(if (recoveringSpace) R.string.spaces_retrying else R.string.spaces_unavailable))
                     }
                 } else BrowserFailurePage(
                     problem = it,
@@ -473,29 +473,59 @@ fun BrowserView(
     }
 }
 
-/** Retry a failed Space document GET only while that failure is current. Never replay an SDK request. */
+/** An entry that immediately navigates away is not proof that the broken secondary page recovered. */
+internal class SpaceRecoveryBudget {
+    private var entryFailures by mutableIntStateOf(0)
+    private var secondaryFailures by mutableIntStateOf(0)
+
+    // An identical failure may arrive again before Compose draws the intervening load.
+    val attempts get() = entryFailures + secondaryFailures
+
+    fun nextDelay(secondary: Boolean): Long? = when {
+        !secondary -> visibleRetryDelay(entryFailures)
+        secondaryFailures < 2 -> visibleRetryDelay(secondaryFailures)
+        else -> null
+    }
+
+    fun retried(secondary: Boolean) {
+        if (secondary) secondaryFailures++ else entryFailures++
+    }
+
+    /** The caller cancels this wait on navigation, another failure, or leaving the foreground. */
+    suspend fun loaded() {
+        entryFailures = 0
+        if (secondaryFailures == 0) return
+        delay(10_000)
+        secondaryFailures = 0
+    }
+}
+
+/** Retry only while the exact failed document is current. Never replay an SDK request. */
 @Composable
-private fun SpaceLoadRecovery(state: BrowserState, insets: SpaceInsets) {
-    var attempts by remember(state) { androidx.compose.runtime.mutableIntStateOf(0) }
+private fun SpaceLoadRecovery(state: BrowserState, insets: SpaceInsets): Boolean {
+    val budget = remember(state) { SpaceRecoveryBudget() }
     val problem = state.problem
     val address = state.failedUrl
     val generation = state.generation
     val view = state.web
     val entry = state.page?.url
-    StartedEffect(state, problem, address, generation, view, state.loading, entry) {
-        if (problem == null && !state.loading && view != null) attempts = 0
+    val secondary = address != null && entry != null && address != entry
+    val wait = if (problem?.recoverSpaceDocument(address, entry) == true) budget.nextDelay(secondary) else null
+    StartedEffect(state, problem, address, generation, view, state.loading, entry, state.currentUrl, budget.attempts) {
+        if (problem == null && !state.loading && view != null) budget.loaded()
         if (problem is BrowserProblem.Http && problem.status in setOf(401, 403, 404, 410) && address == entry) {
             insets.documentRefused(problem.status)
             return@StartedEffect
         }
-        if (problem == null || !problem.recoverSpaceDocument(address, entry)) return@StartedEffect
-        delay(visibleRetryDelay(attempts))
+        if (wait == null) return@StartedEffect
+        delay(wait)
         if (state.web === view && state.problem == problem && state.failedUrl == address && state.generation == generation &&
             state.page?.url == entry && !state.loading) {
-            attempts++
+            budget.retried(secondary)
             state.retry()
         }
     }
+    return wait != null
 }
 
 /** A missing secondary page is recoverable via the known entry. An unavailable entry is terminal. */
