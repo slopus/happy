@@ -94,12 +94,43 @@ class BrowserWebViewDeviceTest {
                     method == "CONNECT" -> output.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()).also { output.flush() }
                     target.startsWith("/v0/spaces/") && target.endsWith("/files/index.html") -> answer(
                         "text/html",
-                        """<html><title>loading</title><script>
-                        fetch('/api/v1/kv/ballot',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'version'},body:'{}'})
-                            .then(r=>r.text()).then(t=>document.title=self.origin+':'+t).catch(()=>document.title='failed')
+                        """<html><meta charset="UTF-8"><title>loading</title><script>
+                        (async () => {
+                            const put = await fetch('/api/v1/kv/entry?key=ballot', {method:'PUT',
+                                headers:{'Content-Type':'application/json','If-None-Match':'*'},
+                                body:JSON.stringify({value:'🍜',writeId:'test'})});
+                            const post = await fetch('/api/v1/memory/assert', {method:'POST',
+                                headers:{'Content-Type':'application/json'},
+                                body:JSON.stringify({entityId:'lunch',predicate:'core/note',value:'café'})});
+                            const stream = await fetch('/api/v1/kv/events?since=7',{headers:{accept:'text/event-stream'}});
+                            const reader = stream.body.getReader();
+                            const decoder = new TextDecoder();
+                            let events = '';
+                            while (!events.includes('\n\n')) {
+                                const {value,done} = await reader.read();
+                                if (done) throw Error('incomplete event');
+                                events += decoder.decode(value,{stream:true});
+                            }
+                            reader.cancel();
+                            document.title = [self.origin,await put.text(),await post.text(),events.trim()].join(':');
+                        })().catch(()=>document.title='failed');
                         </script></html>""",
                     )
-                    target.endsWith("/api/v1/kv/ballot") -> answer("text/plain", if ("/preview/" in target) "draft" else "published")
+                    target.endsWith("/api/v1/kv/entry?key=ballot") && method == "PUT" -> {
+                        val valid = body.decodeToString() == """{"value":"🍜","writeId":"test"}""" && text.contains("If-None-Match: *", true)
+                        answer("text/plain", if (!valid) "wrong body" else if ("/preview/" in target) "draft" else "published")
+                    }
+                    target.endsWith("/api/v1/memory/assert") && method == "POST" -> {
+                        val valid = body.decodeToString() == """{"entityId":"lunch","predicate":"core/note","value":"café"}"""
+                        answer("text/plain", if (valid) "saved" else "wrong body")
+                    }
+                    target.endsWith("/api/v1/kv/events?since=7") -> {
+                        // Keep the stream open until the page has consumed the first event and cancels.
+                        output.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: 8\n\n".toByteArray())
+                        output.flush()
+                        input.read()
+                        return
+                    }
                     file != null -> answer(
                         "text/html",
                         "<html><head><title>loading</title></head><body><script>" +
@@ -194,9 +225,11 @@ class BrowserWebViewDeviceTest {
         }
         assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
         opened.forEachIndexed { index, (page, session) -> show(index.toString(), page, session) }
-        await("0", "null:published")
-        await("1", "null:draft")
+        await("0", "null:published:saved:data: 8")
+        await("1", "null:draft:saved:data: 8")
         assertEquals(2, daemon.heads.count { it.startsWith("PUT ") })
+        assertEquals(2, daemon.heads.count { it.startsWith("POST ") })
+        assertEquals(2, daemon.heads.count { it.contains("/kv/events?since=7 ") })
         assertTrue(daemon.heads.all { it.contains("Authorization: Bearer device-token") && !it.startsWith("OPTIONS ") })
         opened.forEach { it.second.close() }
     }
