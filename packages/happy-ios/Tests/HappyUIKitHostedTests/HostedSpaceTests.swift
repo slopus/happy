@@ -11,14 +11,29 @@ import XCTest
 /// end of the authenticated transport is fake. The HTML sees no credential.
 @MainActor
 final class HostedSpaceTests: XCTestCase {
-    func testOpenedRowsMoveToFrontAndTrailingControlRemovesOnlyTheShortcut() async throws {
+    func testOpenedRowsMoveToFrontAndSwipeRemovesOnlyTheShortcut() async throws {
+        try XCTSkipUnless(HostedFinger.available, "Touch simulation unavailable")
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[{"id":"first","name":"Helper","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}},{"id":"second","name":"Planner","status":"active","agent":{"id":"b","workspaceId":"w","status":"idle"}}],"tasks":[{"id":"t","name":"Work","status":"active","agent":{"id":"c","workspaceId":"w","status":"idle"}}],"taskMemberships":[{"taskId":"t"}],"surfaces":[]}"#.utf8))
         let controller = UIViewController()
-        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: controller)
+        let navigation = UINavigationController(rootViewController: controller)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
         defer { window.isHidden = true }
-        let list = SidebarList()
-        controller.view.addSubview(list)
-        list.frame = controller.view.bounds
+        let drawer: PhoneDrawer?
+        let list: SidebarList
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "space-drawer",
+                credentialStore: InMemoryCredentialStore(), storeDirectory: nil, agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore())
+            let context = AppContext(account: account, variant: .preview, version: "test")
+            let phone = PhoneDrawer.attach(home: controller, context: context, id: "test", to: navigation)
+            phone.open(animated: false)
+            list = phone.list
+            drawer = phone
+        } else {
+            drawer = nil
+            list = SidebarList()
+            controller.view.addSubview(list)
+            list.frame = controller.view.bounds
+        }
         let a = SpaceApp.Opened(id: SpaceTestServer.id, title: "Ballot", preview: false)
         let b = SpaceApp.Opened(id: SpaceTestServer.other, title: "Check-in", preview: false)
         var opened = OpenedSpaces()
@@ -30,7 +45,7 @@ final class HostedSpaceTests: XCTestCase {
         list.onSelect = { row in if let item = row.openSpace { opened.open(item) } }
         list.spaceRemoval = { row in
             guard let item = row.openSpace else { return nil }
-            return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "close") { opened.close(item.id) }
+            return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "remove-circle-outline") { opened.close(item.id) }
         }
         apply()
         let original = list.rows
@@ -47,13 +62,35 @@ final class HostedSpaceTests: XCTestCase {
         }
         let second = try await waitForRow(a, position: 1)
         XCTAssertEqual(list.rows.compactMap(\.openSpace), [b, a])
-        list.tap(second, at: CGPoint(x: second.box.midX, y: second.box.midY))
+        func point(_ view: SidebarItemView, dx: CGFloat = 0, dy: CGFloat = 0) -> CGPoint {
+            view.convert(CGPoint(x: view.box.maxX - 32 + dx, y: view.box.midY + dy), to: window)
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(second.frames.trailing)
+        try await HostedFinger.tap(at: point(second), in: window)
         apply()
         let first = try await waitForRow(a, position: 0)
+        try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(list.rows.compactMap(\.openSpace), [a, b])
         XCTAssertEqual(first.accessibilityCustomActions?.map(\.name), [Strings.Spaces.removeFromSidebar])
-        let mark = try XCTUnwrap(first.frames.trailing)
-        list.tap(first, at: CGPoint(x: mark.midX, y: mark.midY))
+        // An interrupted drag never executes even when it crossed the full-swipe threshold.
+        try await HostedFinger.drag(from: point(first), to: point(first, dx: -first.box.width * 0.8), in: window, cancelled: true)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(first.reveal, 0)
+        XCTAssertEqual(opened.items, [a, b])
+        for cancel in [true, false] {
+            try await HostedFinger.drag(from: point(first), to: point(first, dx: -95), in: window)
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(first.reveal, 84)
+            XCTAssertTrue(drawer?.isOut ?? true)
+            XCTAssertEqual(opened.items, [a, b])
+            try await HostedFinger.tap(at: point(first, dx: cancel ? -125 : 0), in: window)
+            try await Task.sleep(for: .milliseconds(550))
+            if cancel {
+                XCTAssertEqual(first.reveal, 0)
+                XCTAssertEqual(opened.items, [a, b])
+            }
+        }
         apply()
         let last = try await waitForRow(b, position: 0)
         let index = try XCTUnwrap(list.rows.firstIndex(where: { $0.label == "Spaces" }))
@@ -65,11 +102,30 @@ final class HostedSpaceTests: XCTestCase {
             XCTAssertTrue(list.rows[(index + 2)...].contains { $0.targetKind == "task" })
         }
         XCTAssertEqual(list.rows.compactMap(\.openSpace), [b])
-        let lastMark = try XCTUnwrap(last.frames.trailing)
-        list.tap(last, at: CGPoint(x: lastMark.midX, y: lastMark.midY))
+        try await Task.sleep(for: .milliseconds(500))
+        try await HostedFinger.drag(from: point(last), to: point(last, dx: -last.box.width * 0.8), in: window)
+        try await Task.sleep(for: .milliseconds(550))
         apply()
         XCTAssertEqual(list.rows.first?.targetKind, UIDevice.current.userInterfaceIdiom == .phone ? "home" : "artifacts")
         XCTAssertEqual(list.rows, original)
+        // With enough content to scroll, vertical movement over a shortcut
+        // scrolls the list and a leftward gesture elsewhere closes the drawer.
+        for i in 0..<40 { opened.open(.init(id: "example-\(i)", title: "Space \(i)", preview: false)) }
+        opened.open(a)
+        apply()
+        let scrollRow = try await waitForRow(a, position: 0)
+        try await Task.sleep(for: .milliseconds(550))
+        let offset = list.contentOffsetY
+        try await HostedFinger.drag(from: point(scrollRow), to: point(scrollRow, dy: -85), in: window)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertGreaterThan(list.contentOffsetY, offset)
+        XCTAssertEqual(scrollRow.reveal, 0)
+        if let drawer {
+            XCTAssertTrue(drawer.isOut)
+            try await HostedFinger.drag(from: CGPoint(x: 290, y: 100), to: CGPoint(x: 24, y: 100), in: window)
+            try await Task.sleep(for: .milliseconds(550))
+            XCTAssertFalse(drawer.isOut)
+        }
     }
 
     func testViewerRechecksAccessOnChangeAndResumeAndClosesWhenCapabilityGoesAway() async throws {

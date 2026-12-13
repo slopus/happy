@@ -185,7 +185,7 @@ public struct Row: Equatable, Sendable, Identifiable {
 
     /// Something stands in the trailing square: a question, a wait, or a new
     /// row's dot.
-    public var hasTrailingMark: Bool { openSpace != nil || (status != .working && (status == .waiting || status == .awaitingInput || isNew || badge == .dot)) }
+    public var hasTrailingMark: Bool { status != .working && (status == .waiting || status == .awaitingInput || isNew || badge == .dot) }
 }
 
 /// The document as the rows the sidebar draws.

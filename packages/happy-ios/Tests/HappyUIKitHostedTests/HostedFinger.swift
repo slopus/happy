@@ -9,7 +9,7 @@ import UIKit
 /// and UITouch's setters are private, found at run time.
 @MainActor
 enum HostedFinger {
-    private enum Phase { case began, ended }
+    private typealias Phase = UITouch.Phase
 
     private typealias CreateHand = @convention(c) (CFAllocator?, UInt64, UInt32, UInt32, UInt32, UInt32, UInt32,
                                                    Double, Double, Double, Double, Double, UInt8, UInt8, UInt32) -> OpaquePointer?
@@ -53,11 +53,29 @@ enum HostedFinger {
         send(touch, .ended, at: point)
     }
 
+    /// Like the harness's SyntheticTouch, run a drag through the window's
+    /// real recognizers, including the enclosing drawer and list pans.
+    static func drag(from start: CGPoint, to end: CGPoint, in window: UIWindow, cancelled: Bool = false) async throws {
+        let touch = UITouch()
+        touch.setValue(window, forKey: "window")
+        touch.setValue(window.hitTest(start, with: nil), forKey: "view")
+        call(touch, "setTapCount:", int: 1)
+        call(touch, "_setIsFirstTouchForView:", bool: true)
+        send(touch, .began, at: start)
+        for step in 1...14 {
+            try await Task.sleep(for: .milliseconds(16))
+            let t = CGFloat(step) / 14
+            send(touch, .moved, at: CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+        }
+        try await Task.sleep(for: .milliseconds(40))
+        send(touch, cancelled ? .cancelled : .ended, at: end)
+    }
+
     private static func hidEvent(_ phase: Phase, at point: CGPoint) -> AnyObject? {
         guard let createHand, let createFinger, let append, let setInteger, let setSender else { return nil }
         let time = mach_absolute_time()
-        let touching: UInt8 = phase == .ended ? 0 : 1
-        let mask = range | touch
+        let touching: UInt8 = phase == .ended || phase == .cancelled ? 0 : 1
+        let mask: UInt32 = phase == .moved ? 4 : range | touch
         guard let handEvent = createHand(kCFAllocatorDefault, time, hand, 0, 0, mask, 0, 0, 0, 0, 0, 0, 0, touching, 0),
               let fingerEvent = createFinger(kCFAllocatorDefault, time, 1, 2, mask, Double(point.x), Double(point.y), 0, 0, 0,
                                              5, 5, 1, 1, 1, touching, touching, 0) else { return nil }
@@ -71,7 +89,7 @@ enum HostedFinger {
     private static func send(_ touch: UITouch, _ phase: Phase, at point: CGPoint) {
         guard let hid = hidEvent(phase, at: point) else { return }
         call(touch, "_setLocationInWindow:resetPrevious:", point: point, bool: phase == .began)
-        call(touch, "setPhase:", int: phase == .began ? UITouch.Phase.began.rawValue : UITouch.Phase.ended.rawValue)
+        call(touch, "setPhase:", int: phase.rawValue)
         call(touch, "setTimestamp:", double: ProcessInfo.processInfo.systemUptime)
         touch.perform(NSSelectorFromString("_setHidEvent:"), with: hid)
         guard let event = UIApplication.shared.perform(NSSelectorFromString("_touchesEvent"))?.takeUnretainedValue() as? UIEvent else { return }

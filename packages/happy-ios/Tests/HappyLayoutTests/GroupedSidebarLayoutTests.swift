@@ -8,12 +8,6 @@ import XCTest
 /// Exact frames for home's grouped sidebar: iOS's inset grouped cards in
 /// Settings' measures, a heading over each.
 final class GroupedSidebarLayoutTests: XCTestCase {
-    func testTrailingActionCentersItsHitAreaOnTheGlyph() {
-        let mark = CGRect(x: 278, y: 12, width: 20, height: 20)
-        XCTAssertEqual(SidebarLayout.Frame(box: .zero, trailing: mark).trailingHit, CGRect(x: 266, y: 0, width: 44, height: 44))
-        XCTAssertNil(SidebarLayout.Frame(box: .zero).trailingHit)
-    }
-
     /// A third of a point: lanes and glyphs sit on 3x pixels.
     private let third: CGFloat = 1.0 / 3
 

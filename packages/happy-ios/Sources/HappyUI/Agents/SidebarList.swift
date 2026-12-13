@@ -41,7 +41,7 @@ final class SidebarList: UIView {
     var onIntent: ((Row) -> Void)?
     /// What a hold on the row offers, in groups; nil for a row that has nothing.
     var menu: ((Row) -> [[MenuItem]]?)?
-    /// One action behind the shortcut's ×, its menu and VoiceOver.
+    /// One action behind the shortcut’s swipe, its menu and VoiceOver.
     var spaceRemoval: ((Row) -> MenuItem?)?
 
     private func menuGroups(_ row: Row) -> [[MenuItem]] {
@@ -656,15 +656,10 @@ final class SidebarList: UIView {
         // A row stands swiped open: a tap on its action does it, any other
         // tap only puts it back.
         if let open = swiped {
-            if open === view, view.isOnAction(point) { archive(view) } else { closeSwipe() }
+            if open === view, view.isOnAction(point) { performSwipeAction(view) } else { closeSwipe() }
             return
         }
         let row = view.row
-        if row.openSpace != nil, view.frames.trailingHit?.contains(point) == true {
-            // The same action as a hold or VoiceOver's action rotor.
-            spaceRemoval?(row)?.run()
-            return
-        }
         switch row.kind {
         case .section:
             // Only a pin group's heading folds, and the server keeps it.
@@ -725,7 +720,7 @@ final class SidebarList: UIView {
             }
         }
         let row = view.row
-        if swipes(row) {
+        if row.openSpace == nil, swipes(row) {
             actions.append(UIAccessibilityCustomAction(name: Strings.archive) { [weak self] _ in
                 self?.onArchive?(row)
                 return true
@@ -736,10 +731,12 @@ final class SidebarList: UIView {
 
     // MARK: Swipe
 
-    /// Whether `row` swipes to Archive: a bot or task the person may archive,
-    /// on a list that archives.
+    /// A Space only exposes local shortcut removal. Archive belongs to
+    /// tasks and bots on a list with permission to archive them.
     func swipes(_ row: Row) -> Bool {
-        onArchive != nil && row.canArchive && SidebarReorder.archivable(row) && hold == nil && carry == nil
+        guard hold == nil, carry == nil else { return false }
+        if row.openSpace != nil { return spaceRemoval != nil }
+        return onArchive != nil && row.canArchive && SidebarReorder.archivable(row)
     }
 
     /// A swipe began on `view`: any other row standing open closes.
@@ -758,19 +755,21 @@ final class SidebarList: UIView {
             view.setReveal(SidebarSwipeLayout.reveal(.open, width: view.box.width), full: false, animated: true)
             swiped = view
         case .full:
-            archive(view)
+            performSwipeAction(view)
         }
     }
 
-    /// Archives `view`'s row: its action fills it, then it goes as the
+    /// Acts on `view`'s row: its action fills it, then it goes as the
     /// list loses it. One the list still has a moment later (the phone
     /// could not keep the archive) closes again.
-    private func archive(_ view: SidebarItemView) {
+    private func performSwipeAction(_ view: SidebarItemView) {
         let row = view.row
+        let remove = row.openSpace == nil ? nil : spaceRemoval?(row)
         if swiped === view { swiped = nil }
         Haptics.play(.putAway)
         view.setReveal(view.box.width, full: true, animated: true) { [weak self, weak view] in
-            self?.onArchive?(row)
+            if row.openSpace != nil { remove?.run() }
+            else { self?.onArchive?(row) }
             Task { @MainActor [weak self, weak view] in
                 try? await Task.sleep(for: .seconds(1.5))
                 guard let self, let view, view.row.id == row.id, view.reveal > 0, rows.contains(where: { $0.id == row.id }) else { return }

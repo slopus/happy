@@ -37,7 +37,7 @@ final class SpaceAppTests: XCTestCase {
         XCTAssertEqual(rows.compactMap(\.targetKind), ["home", "artifacts", "plugins", "openSpace", "openSpace"])
         XCTAssertEqual(rows[3].label, "Spaces")
         XCTAssertEqual(rows.suffix(3).map(\.kind), [.section, .space, .space])
-        XCTAssertTrue(rows.suffix(2).allSatisfy(\.hasTrailingMark))
+        XCTAssertFalse(rows.suffix(2).contains(where: \.hasTrailingMark))
         XCTAssertEqual(rows.compactMap(\.openSpace), [draft, other])
         let empty = drawer(OpenedSpaces())
         XCTAssertEqual(empty.compactMap(\.targetKind), ["home", "artifacts", "plugins"])

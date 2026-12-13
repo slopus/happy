@@ -3,7 +3,7 @@ import HappyLayout
 import UIKit
 
 /// The red action a home row's swipe uncovers inside its card: the
-/// archive glyph over its title, in white. Where it and its label stand is
+/// action glyph over its title, in white. Where it and its label stand is
 /// `SidebarSwipeLayout`'s.
 @MainActor
 final class SidebarSwipeActionView: UIView {
@@ -28,6 +28,13 @@ final class SidebarSwipeActionView: UIView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func configure(removesShortcut: Bool) {
+        let label = removesShortcut ? Strings.Spaces.remove : Strings.archive
+        guard title.text != label else { return }
+        title.text = label
+        icon.image = UIImage.icon(.ionicons(removesShortcut ? "remove-circle-outline" : "archive-outline"), size: 20).withRenderingMode(.alwaysTemplate)
+    }
 
     /// The title's size.
     var titleSize: CGSize {

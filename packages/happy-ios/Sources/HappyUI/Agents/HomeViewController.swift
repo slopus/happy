@@ -932,7 +932,7 @@ final class HomeViewController: UIViewController {
 
     func spaceRemoval(_ row: Row) -> MenuItem? {
         guard let item = row.openSpace, let session else { return nil }
-        return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "close") { [weak self, weak session] in
+        return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "remove-circle-outline") { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
             Task { await session.engine.closeSpace(item.id) }
         }
