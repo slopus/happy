@@ -118,7 +118,7 @@ class SpacesTest {
         assertTrue(runCatching { client.join("bad/id", true) }.isFailure)
         assertEquals(count, requests.size)
         answer = """{"space":${space.replace(id, "lunchballot0000000000002").replace("\"publishedVersion\":1", "\"publishedVersion\":null")}}"""
-        assertTrue(client.fork(preview).previewOnly)
+        assertTrue(client.fork(SpaceTarget(preview.space, true)).previewOnly)
         assertEquals("""POST $base/fork - {"version":2}""", requests.last())
     }
 
@@ -153,7 +153,7 @@ class SpacesTest {
         }
         val client = SpacesClient(AgentClient(transport, "current-member"))
         for (preview in listOf(false, true)) {
-            val page = SpacePage(entry, preview, if (preview) 2 else 1, entry.title, setOf("index.html"))
+            val page = SpaceTarget(entry, preview)
             val scope = "/v0/spaces/$id" + if (preview) "/preview" else ""
             val effective = "GET $scope/api/v1/memory/access"
             val native = "$scope/memory-access"
@@ -167,7 +167,7 @@ class SpacesTest {
             assertEquals(listOf(effective, effective), requests)
             client.setMemoryWrite(page, true)
             assertEquals("PUT $native", requests.last())
-            val next = page.copy(number = page.number + 1)
+            val next = page.copy(space = entry.copy(publishedVersion = 2, draftVersion = 3))
             assertTrue(client.memoryAccess(next).writeGranted)
             assertEquals(effective, requests.last())
             client.setMemoryWrite(next, false)

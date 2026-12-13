@@ -18,7 +18,7 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpaceMemoryAccess
-import com.slopus.happy.spaces.SpacePage
+import com.slopus.happy.spaces.SpaceTarget
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -29,31 +29,34 @@ import com.slopus.happy.ui.components.StartedEffect
 import com.slopus.happy.ui.connection.BarIconButton
 import kotlinx.coroutines.CancellationException
 
-/** The viewer's standard 48 overflow target. Only the server's own management policy enables edits. */
+/** The catalog's overflow keeps all management and permission changes outside the full-screen app. */
 @Composable
 internal fun SpaceMenu(
-    page: SpacePage, people: Map<String, TeamUser>, busy: Boolean,
-    switch: () -> Unit, join: (Boolean) -> Unit, share: (Set<String>?) -> Unit, draft: (Boolean) -> Unit, fork: () -> Unit,
-    memory: () -> Unit,
+    space: Space, people: Map<String, TeamUser>, busy: Boolean,
+    preview: () -> Unit, share: (Set<String>?) -> Unit, draft: (Boolean) -> Unit,
+    fork: (SpaceTarget) -> Unit, memory: (SpaceTarget) -> Unit,
 ) {
-    val space = page.space
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var publish by remember { mutableStateOf<Boolean?>(null) }
+    val hasLive = space.publishedVersion != null
+    val hasDraft = space.draftVersion != null
     Box {
         BarIconButton(Ionicon.EllipsisVertical, stringResource(R.string.cloud_team_more), { if (!busy) menu = true })
         HappyDropdownMenu(menu, { menu = false }) {
-            if (space.publishedVersion != null && space.draftVersion != null) {
-                HappyMenuItem(stringResource(if (page.preview) R.string.spaces_open_live else R.string.spaces_open_draft), { menu = false; switch() })
+            if (hasDraft) HappyMenuItem(stringResource(R.string.spaces_open_draft), { menu = false; preview() })
+            if (hasLive) HappyMenuItem(stringResource(R.string.spaces_memory), { menu = false; memory(SpaceTarget(space, false)) })
+            if (hasDraft) HappyMenuItem(stringResource(R.string.spaces_memory_preview), { menu = false; memory(SpaceTarget(space, true)) })
+            if (hasLive || hasDraft) {
+                HappyMenuItem(stringResource(R.string.spaces_fork), { menu = false; fork(SpaceTarget(space, space.previewOnly)) })
             }
-            if (space.publishedVersion != null && space.joined != null) {
-                HappyMenuItem(stringResource(if (space.joined) R.string.surface_leave else R.string.messaging_join), { menu = false; join(!space.joined) })
+            if (hasLive && hasDraft) {
+                HappyMenuItem(stringResource(R.string.spaces_fork) + " · " + spaceVersion(true, requireNotNull(space.draftVersion)),
+                    { menu = false; fork(SpaceTarget(space, true)) })
             }
-            HappyMenuItem(stringResource(R.string.spaces_memory), { menu = false; memory() })
-            HappyMenuItem(stringResource(R.string.spaces_fork), { menu = false; fork() })
             if (space.managed) {
                 HappyMenuItem(stringResource(R.string.spaces_sharing), { menu = false; sharing = true })
-                if (page.preview && space.draftVersion != null) {
+                if (hasDraft) {
                     HappyMenuItem(stringResource(R.string.spaces_publish), { menu = false; publish = true })
                     HappyMenuItem(stringResource(R.string.pins_discard_draft), { menu = false; publish = false }, destructive = true)
                 }
@@ -62,7 +65,7 @@ internal fun SpaceMenu(
     }
     publish?.let { action ->
         val title = stringResource(if (action) R.string.spaces_publish else R.string.pins_discard_draft)
-        HappyAlert(Alert(title, stringResource(if (action) R.string.spaces_confirm_publish else R.string.spaces_confirm_discard, page.title),
+        HappyAlert(Alert(title, stringResource(if (action) R.string.spaces_confirm_publish else R.string.spaces_confirm_discard, space.title),
             listOf(AlertButton(stringResource(R.string.common_cancel)), AlertButton(title, destructive = !action) { draft(action) })),
             onDismiss = { publish = null })
     }
@@ -105,9 +108,9 @@ private fun SharingDialog(space: Space, people: Map<String, TeamUser>, close: ()
     )
 }
 
-/** The native viewer's Memory alert, rechecked each time it opens. A preview can write to the real team Memory. */
+/** The catalog’s native Memory alert, rechecked each time it opens. A preview can write to the real team Memory. */
 @Composable
-internal fun SpaceMemoryDialog(page: SpacePage, read: suspend () -> SpaceMemoryAccess, dismiss: () -> Unit, change: (Boolean) -> Unit) {
+internal fun SpaceMemoryDialog(page: SpaceTarget, read: suspend () -> SpaceMemoryAccess, dismiss: () -> Unit, change: (Boolean) -> Unit) {
     var access by remember(page.dataPath) { mutableStateOf<SpaceMemoryAccess?>(null) }
     var failed by remember(page.dataPath) { mutableStateOf(false) }
     StartedEffect(page.dataPath) {
@@ -122,7 +125,7 @@ internal fun SpaceMemoryDialog(page: SpacePage, read: suspend () -> SpaceMemoryA
         }
     }
     val current = access
-    val name = page.title.lineSequence().first().take(64)
+    val name = page.space.title.lineSequence().first().take(64)
     val detail = when {
         failed -> stringResource(R.string.cloud_failed)
         current == null -> stringResource(R.string.messaging_loading)

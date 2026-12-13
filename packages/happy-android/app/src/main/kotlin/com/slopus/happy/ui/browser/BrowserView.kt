@@ -248,7 +248,10 @@ fun BrowserView(
     app: BrowserAppMode? = null,
     /** An agent's page: closed while its compute is gone, opened again when it is back. */
     compute: BrowserComputeWatch? = null,
+    /** A Space fills its own window with only its host's Back button. */
+    spaceInsets: SpaceInsets? = null,
 ) {
+    val embedded = app == null && spaceInsets == null
     state.artifactLink = artifactLink
     val colors = HappyTheme.colors
     var pageSession by remember { mutableStateOf<BrowserProxy.Page?>(null) }
@@ -369,7 +372,7 @@ fun BrowserView(
         onDispose { view?.onPause() }
     }
 
-    PageBackHandler(enabled = app == null && state.takesBack && started) { state.goBack() }
+    PageBackHandler(enabled = embedded && state.takesBack && started) { state.goBack() }
 
     // The WebView is see-through: WebView takes its background only once, so what is under the page is drawn here.
     Box(modifier.fillMaxSize().background(if (state.bare) Color.White else colors.surface).testTag(BrowserTags.BROWSER)) {
@@ -398,13 +401,15 @@ fun BrowserView(
                                 credentials = if (session.isolated) session.username to session.password else Browser.proxy.webUsername to Browser.proxy.webPassword,
                                 onElsewhere = { elsewhere(it) },
                                 app = app,
+                                spaceInsets = spaceInsets,
                             )
                             app?.prepare(this, shown.url)
+                            if (shown.scope is BrowserProxy.Scope.Space) spaceInsets?.prepare(this, shown.url)
                         }
                         SwipeRefreshLayout(ctx).apply {
                             setColorSchemeColors(colors.text.toArgb())
                             setProgressBackgroundColorSchemeColor(colors.surfaceHigh.toArgb())
-                            isEnabled = app == null
+                            isEnabled = embedded
                             setOnRefreshListener {
                                 state.refreshing = true
                                 state.pulled()
@@ -423,11 +428,12 @@ fun BrowserView(
                             val profile = WebViewProfiles.of(view)
                             if (state.web === view) state.web = null
                             app?.released(view)
+                            spaceInsets?.released(view)
                             view.destroy()
                             profile?.let(WebViewProfiles::delete)
                         }
                     },
-                    modifier = Modifier.fillMaxSize().then(if (app == null) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier).testTag(BrowserTags.WEB),
+                    modifier = Modifier.fillMaxSize().then(if (embedded) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier).testTag(BrowserTags.WEB),
                 )
             }
         }
@@ -440,7 +446,9 @@ fun BrowserView(
             exit = ExitTransition.None,
         ) {
             failure[0]?.let {
-                BrowserFailurePage(
+                if (spaceInsets != null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.slopus.happy.ui.artifacts.PlaceMessage(stringResource(R.string.spaces_unavailable)) }
+                } else BrowserFailurePage(
                     problem = it,
                     computer = computer,
                     host = BrowserState.address(state.failedUrl),
@@ -449,7 +457,7 @@ fun BrowserView(
                 )
             }
         }
-        BrowserProgressBar(state.progress, onFaded = state::faded, modifier = Modifier.align(Alignment.TopStart))
+        if (spaceInsets == null) BrowserProgressBar(state.progress, onFaded = state::faded, modifier = Modifier.align(Alignment.TopStart))
         state.cantOpen?.let { refused ->
             val (title, message) = browserProblemWords(refused, computer, null)
             HappyAlert(Alert(title, message, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = { state.cantOpen = null })
@@ -518,6 +526,7 @@ private class BrowserClient(
     private val credentials: Pair<String, String>,
     private val onElsewhere: (String) -> Unit,
     private val app: BrowserAppMode? = null,
+    private val spaceInsets: SpaceInsets? = null,
 ) : WebViewClient() {
     private var answered = 0
 
@@ -574,6 +583,7 @@ private class BrowserClient(
     /** Once the page's first frame is up: what shows under it ([ground]). */
     override fun onPageCommitVisible(view: WebView, url: String?) {
         app?.loaded(view)
+        spaceInsets?.loaded(view)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
             WebViewCompat.postVisualStateCallback(view, 0) { ground(view) }
         } else {
@@ -585,6 +595,7 @@ private class BrowserClient(
 
     override fun onPageFinished(view: WebView, url: String?) {
         app?.loaded(view)
+        spaceInsets?.loaded(view)
         state.finished()
         ground(view)
     }

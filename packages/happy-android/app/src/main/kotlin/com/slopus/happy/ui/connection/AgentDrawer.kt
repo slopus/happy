@@ -289,7 +289,9 @@ fun AgentDrawerHost(
         onHome = { close(); panel.showHome() },
         onPlace = { row ->
             close()
-            panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
+            // A full-screen Space keeps the exact surface under it for Back.
+            if (row is AgentFeedRow.OpenSpace) route(row)?.let { nav.navigate(it) }
+            else panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
     )
