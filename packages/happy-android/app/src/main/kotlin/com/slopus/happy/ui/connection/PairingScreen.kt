@@ -47,7 +47,8 @@ object PairingTags {
  * rejects an unfinished pairing), then by [state] a spinner while the keys
  * are exchanged, the four emoji at 40 with "They match" and "They don't
  * match", a spinner under the emoji while the agent confirms, the paired
- * agent with Done, or why it failed with Done. Centred column, 24 in
+ * agent's name over a spinner while it opens (by itself: there is no Done
+ * to press), or why it failed with Done. Centred column, 24 in
  * from the sides, 16 between parts.
  */
 @Composable
@@ -130,10 +131,9 @@ fun PairingScreen(
                     Line(stringResource(R.string.pairing_confirming, state.agentName), body)
                 }
                 is PairingState.Paired -> {
+                    // Nothing to press: confirmed on both sides, the connection opens by itself (PairingFlow's onPaired).
                     Line(stringResource(R.string.pairing_paired, state.account.name), title)
-                    Line(stringResource(R.string.pairing_paired_detail), body, secondary = true)
-                    Spacer(Modifier.height(8.dp))
-                    RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE))
+                    Spinner()
                 }
                 is PairingState.Failed -> {
                     Line(stringResource(R.string.pairing_failed), title)

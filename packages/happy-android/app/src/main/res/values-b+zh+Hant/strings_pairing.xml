@@ -15,6 +15,9 @@
     <string name="pairing_paired_detail">在你於此處或電腦上的 Happy 中移除之前，它會保持連線。</string>
     <string name="pairing_failed">無法連線</string>
     <string name="pairing_done">完成</string>
+    <string name="pairing_setup_title">請在電腦上繼續設定</string>
+    <string name="pairing_setup_body">設定完成後，Happy 會在這裡開啟。</string>
+    <string name="pairing_setup_open">仍要開啟</string>
     <string name="pairing_error_invalid_code">此代碼無效。請在電腦上的 Happy 中產生新代碼。</string>
     <string name="pairing_error_update_required">請更新 Happy 以使用此代碼。</string>
     <string name="pairing_error_expired">此代碼已過期。請在電腦上的 Happy 中產生新代碼。</string>

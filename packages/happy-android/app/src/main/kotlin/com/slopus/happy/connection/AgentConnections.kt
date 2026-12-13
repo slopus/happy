@@ -65,6 +65,14 @@ data class AgentConnection(
     val waitlistNotice: Boolean = false,
     /** This installation has dismissed the notice or already continued into onboarding. */
     val waitlistNoticeSeen: Boolean = false,
+    /**
+     * Paired on this phone ([PairingFlow]) and the computer hasn't yet said
+     * that its own setup is done: its home waits for that
+     * ([com.slopus.happy.agent.AgentSession.setupCompleted]). Cleared for
+     * good by any answer but an explicit "not completed", and by the
+     * person's Open anyway; never set for a connection kept another way.
+     */
+    val awaitsSetup: Boolean = false,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows
@@ -184,7 +192,7 @@ class AgentConnections(
      * updates its entry; a fresh pairing has its own device ID and account.
      * An agent that refuses the new token is not kept.
      */
-    suspend fun add(credentials: AgentConnectionCredentials, fallbackName: String): AgentConnection = lock.withLock {
+    suspend fun add(credentials: AgentConnectionCredentials, fallbackName: String, fresh: Boolean = false): AgentConnection = lock.withLock {
         withContext(Dispatchers.IO) {
             val id = state.value.firstOrNull { existing ->
                 read(existing.id)?.let { it.address == credentials.address && it.deviceId == credentials.deviceId && it.deviceToken == credentials.deviceToken } == true
@@ -223,6 +231,7 @@ class AgentConnections(
                     protocol = agent?.protocol ?: previous?.protocol,
                     pushRegistrations = agent?.pushRegistrations ?: previous?.pushRegistrations ?: false,
                     memberRead = previous?.memberRead ?: false,
+                    awaitsSetup = previous?.awaitsSetup ?: fresh,
                 ),
                 agent?.avatar ?: NodeAvatar.Unchanged,
             )

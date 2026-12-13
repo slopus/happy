@@ -475,6 +475,60 @@ class AgentSession internal constructor(
         scope = scope,
     )
 
+    private val setupState = MutableStateFlow<Boolean?>(null)
+
+    /**
+     * What a freshly paired computer ([com.slopus.happy.connection.AgentConnection.awaitsSetup])
+     * last said of its own setup: false while it is still under way there,
+     * null until it says. Nothing to do with a Happy Cloud server's
+     * [onboarding], and the phone never completes it.
+     */
+    val setupCompleted: StateFlow<Boolean?> = setupState.asStateFlow()
+
+    private fun awaitsSetup() = connections.accounts.value.any { it.id == connectionId && it.awaitsSetup }
+
+    /**
+     * The computer's word on its setup, [said] (`completed`): home waits
+     * only on an explicit false. Anything else (done, or a computer that
+     * doesn't say: an older one, or one set up long ago) ends the wait for
+     * good.
+     */
+    private suspend fun setupSaid(said: Boolean?) {
+        if (!awaitsSetup()) return
+        if (said == false) {
+            setupState.value = false
+        } else {
+            setupState.value = true
+            connections.update(connectionId) { it.copy(awaitsSetup = false) }
+        }
+    }
+
+    /**
+     * Asks a freshly paired computer whether its setup is done
+     * (`GET /v0/onboarding`): nothing tells the phone when it is, so the
+     * waiting home asks while it shows. A computer without the route has
+     * nothing to wait for; one that couldn't be asked just now is asked again.
+     */
+    suspend fun checkSetup() {
+        if (!awaitsSetup()) return
+        val answer = try {
+            client.decode<JsonObject>("GET", "/v0/onboarding")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AgentApiException) {
+            if (e.status != 404) return
+            null
+        } catch (_: Exception) {
+            return
+        }
+        setupSaid(answer.setupCompleted())
+    }
+
+    /** The person's Open anyway: home opens, whatever the computer says of its setup. */
+    suspend fun openWithoutSetup() {
+        connections.update(connectionId) { it.copy(awaitsSetup = false) }
+    }
+
     /**
      * A Happy Cloud server's onboarding for this person, the flow over its
      * home, from what it last answered on this phone until read; null on
@@ -1388,6 +1442,11 @@ class AgentSession internal constructor(
                 throw AgentConnectionException(AgentConnectionException.Reason.SignInRequired)
             }
             bootstrapIdentity(bootstrap)
+            if (awaitsSetup()) {
+                // Its own word decides; a bootstrap that says nothing of it is asked outright before the wait is given up.
+                val said = bootstrap.onboarding.setupCompleted()
+                if (said != null) setupSaid(said) else scope.launch { checkSetup() }
+            }
             team.bootstrap(bootstrap.teammates, bootstrap.profile)
             catalogLock.withLock {
                 snapshotWindows.removeAll { it === window }
@@ -1793,3 +1852,7 @@ private data class FeedExtras(
     val channels: com.slopus.happy.messaging.MessagingList?,
     val spaces: Boolean,
 )
+
+/** `completed` of a computer's onboarding answer when it is a JSON boolean; null when it isn't there or is anything else. */
+internal fun JsonObject?.setupCompleted(): Boolean? =
+    (this?.get("completed") as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()

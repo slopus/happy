@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +46,7 @@ class PairingScreenTest {
         rule.onNodeWithText("Connect Happy Agent").assertExists()
         rule.node(PairingTags.SPINNER).assertExists()
         rule.onNodeWithText("Steve's Mac", substring = true).assertExists()
+        val idle = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
 
         state = PairingState.Compare("Steve's Mac", emoji)
         rule.node(PairingTags.EMOJI).assertContentDescriptionEquals("🌀 👗 ⏳ 👟")
@@ -59,14 +61,19 @@ class PairingScreenTest {
         rule.node(PairingTags.SPINNER).assertExists()
         rule.node(PairingTags.MATCH).assertDoesNotExist()
 
+        // Paired: it opens by itself, so there is nothing to press. No Done, no Connect.
         state = PairingState.Paired(AgentConnection(id = "c1", name = "Studio", addedAt = 0))
-        rule.onNodeWithText("Studio", substring = true).assertExists()
-        rule.node(PairingTags.DONE).performClick()
+        rule.onNodeWithText("Connected to Studio").assertExists()
+        rule.node(PairingTags.SPINNER).assertExists()
+        rule.node(PairingTags.DONE).assertDoesNotExist()
+        rule.node(PairingTags.MATCH).assertDoesNotExist()
+        assertEquals("only Back can be pressed, as while connecting", idle, rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals(0, done)
 
         state = PairingState.Failed("Steve's Mac", "This pairing code has expired.")
         rule.onNodeWithText("This pairing code has expired.").assertExists()
         rule.node(PairingTags.DONE).performClick()
-        assertEquals(2, done)
+        assertEquals(1, done)
         assertEquals(0, back)
     }
 }

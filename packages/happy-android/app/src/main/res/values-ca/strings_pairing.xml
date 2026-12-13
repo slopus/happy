@@ -15,6 +15,9 @@
     <string name="pairing_paired_detail">Es manté connectat fins que l\'eliminis aquí o a Happy a l\'ordinador.</string>
     <string name="pairing_failed">No s\'ha pogut connectar</string>
     <string name="pairing_done">Fet</string>
+    <string name="pairing_setup_title">Continua la configuració a l’ordinador</string>
+    <string name="pairing_setup_body">Happy s’obrirà aquí quan acabi la configuració.</string>
+    <string name="pairing_setup_open">Obre igualment</string>
     <string name="pairing_error_invalid_code">Aquest codi no és vàlid. Genera\'n un de nou a Happy a l\'ordinador.</string>
     <string name="pairing_error_update_required">Actualitza Happy per fer servir aquest codi.</string>
     <string name="pairing_error_expired">Aquest codi ha caducat. Genera\'n un de nou a Happy a l\'ordinador.</string>

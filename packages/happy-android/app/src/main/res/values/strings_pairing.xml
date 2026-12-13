@@ -15,6 +15,10 @@
     <string name="pairing_paired_detail">It stays connected until you remove it here or in Happy on your computer.</string>
     <string name="pairing_failed">Couldn\'t connect</string>
     <string name="pairing_done">Done</string>
+    <!-- Home for a computer paired just now that is still being set up (ui/connection/SetupWaitHome.kt); iOS's words. -->
+    <string name="pairing_setup_title">Continue setup on your computer</string>
+    <string name="pairing_setup_body">Happy will open here when setup is complete.</string>
+    <string name="pairing_setup_open">Open anyway</string>
     <!-- Why pairing or a paired agent failed (connection/PairingLink.kt's AgentConnectionException.Reason). -->
     <string name="pairing_error_invalid_code">This code is invalid. Generate a new one in Happy on your computer.</string>
     <string name="pairing_error_update_required">Update Happy to use this code.</string>

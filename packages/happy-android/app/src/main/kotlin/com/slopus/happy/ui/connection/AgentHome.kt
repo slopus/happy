@@ -827,6 +827,30 @@ fun AgentHome(
         )
         return
     }
+    // Paired just now with a computer still being set up: its home waits for that, and opens by itself once it is.
+    if (connection.awaitsSetup) {
+        val session = remember(id) { graph.agentSessions.session(id) }
+        val status = session?.status?.collectAsStateWithLifecycle()?.value
+        // Removed, too new or signed out comes first: home says that itself.
+        if (session != null && status != null && !status.needsAction) {
+            val said by session.setupCompleted.collectAsStateWithLifecycle()
+            val updating by session.homeUpdating.collectAsStateWithLifecycle()
+            val draining by session.draining.collectAsStateWithLifecycle()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            AgentSetupWaitHome(
+                name = connection.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
+                link = rememberShownLinkState(status.linkState(updating, rememberNetworkPath(), draining)),
+                waiting = said == false,
+                accounts = rememberAccountMenu(graph),
+                onSwitchAccount = rememberHomeAccountSwitch(graph),
+                onAdd = com.slopus.happy.ui.home.rememberConnectAction(),
+                // Asked only of a computer that is answering; one being reached says so in the bar.
+                onCheck = { if (session.status.value == AgentLinkStatus.Connected) session.checkSetup() },
+                onOpen = { scope.launch { session.openWithoutSetup() } },
+            )
+            return
+        }
+    }
     SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
 }
 

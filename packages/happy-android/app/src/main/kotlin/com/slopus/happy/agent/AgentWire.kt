@@ -178,6 +178,8 @@ data class WireDesktopBootstrap(
     val feedUnread: Int? = null,
     /** The person's pinned tasks (happy-cluster docs/pinned-tasks.md); null from a server without them. */
     val taskPins: JsonObject? = null,
+    /** A computer's own setup (`completed`), as `GET /v0/onboarding` says it; null from one that doesn't say. */
+    val onboarding: JsonObject? = null,
 )
 
 /** `x` of [o] when it is a JSON string. */

@@ -3130,9 +3130,29 @@ is `packages/happy-ios`. The wire keeps its own names
   `PairingLink` validates the code (a malformed `happy://direct?`
   never falls back to relay approval); `PairingService` commits,
   reveals, returns the emoji and on confirm waits for the agent and
-  checks its MAC before anything is kept; `AgentIdentity` reads health
+  checks its MAC before anything is kept; `PairingFlow` is the one state
+  machine over it (Connecting, Compare, Confirming, Paired, Failed), and a
+  pairing is one "They match" on each device: once both confirmed and the
+  connection is kept, the flow opens it itself (`onPaired`, `AppGraph.open`).
+  The Paired page has nothing to press; never add a Done or Connect there,
+  or a way back to the screen the code was scanned from. `AgentIdentity` reads health
   (protocol 27 or later) and `config.node`; `AgentConnections` keeps each
   connection's credentials Keystore-encrypted, apart from relay credentials.
+- **A computer still being set up.** `PairingFlow` keeps its connection as
+  freshly paired (`AgentConnection.awaitsSetup`, kept with it, so a relaunch
+  waits too; no other way of keeping a connection sets it). The session
+  reads the computer's own word: the bootstrap's `onboarding.completed`,
+  else `GET /v0/onboarding` (`AgentSession.setupCompleted`, `checkSetup`).
+  Only an explicit `false` waits: home is `AgentSetupWaitHome`, "Continue
+  setup on your computer" (iOS's words), asked again while it shows and on
+  each resume (`PollWhileShown`; no event says it), and home takes its place
+  by itself on `true`. `true`, no flag, a flag that isn't a boolean or a 404
+  (an older computer) end the wait for good; a failed ask changes nothing.
+  Until the computer has said anything the page only says it is connecting.
+  Open anyway always ends the wait. Removed, update required and signed out
+  come first (home says those), and the bar shows the link's status as
+  home's does. This is not Happy Cloud's onboarding (`OnboardingFlow`): no
+  gates, no walk, and the phone never posts `complete`.
 - **Transport** (`TailcatTransport`): tailcat-kotlin, with iOS's `IdleFlows`
   per client: four newest idle TCP connections, kept for 50 s and watched
   for peer data or EOF. Only exact, self-delimited HTTP/1.1 answers without
