@@ -12,6 +12,21 @@ import XCTest
 @MainActor
 final class HostedSpaceTests: XCTestCase {
     func testViewerRechecksAccessOnChangeAndResumeAndClosesWhenCapabilityGoesAway() async throws {
+        try await exerciseAccessChanges(make: { SpaceViewController(session: $0, id: SpaceTestServer.id, preview: true) }) { screen, visible in
+            !screen.children.isEmpty == visible && (visible || screen.contentUnavailableConfiguration != nil)
+        }
+    }
+
+    func testJoinedAndDiscoverReconcileWithoutManualRefresh() async throws {
+        try await exerciseAccessChanges(make: SpacesViewController.init(session:)) { screen, visible in
+            guard let list = screen.view.subviews.compactMap({ $0 as? CardListView }).first else { return false }
+            let ids = list.items.map(\.id)
+            if !visible { return ids == ["spaces:note"] }
+            return ids.filter { !$0.hasPrefix("spaces:") } == [SpaceTestServer.id, SpaceTestServer.other]
+        }
+    }
+
+    private func exerciseAccessChanges(make: (Session) -> UIViewController, matches: (UIViewController, Bool) -> Bool) async throws {
         let server = SpaceTestServer()
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "spaces-test", credentialStore: InMemoryCredentialStore(), storeDirectory: nil, agentTransport: { _ in server })
         await account.agentConnections.setForeground(false)
@@ -20,29 +35,29 @@ final class HostedSpaceTests: XCTestCase {
         let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
         let served = try await session.client.health()
         await session.store.externalCapabilities(served.capabilities)
-        let screen = SpaceViewController(session: session, id: SpaceTestServer.id, preview: true)
+        let screen = make(session)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: screen))
         defer {
             window.isHidden = true
             Session.forget(connection.id)
             Task { try? await account.agentConnections.remove(connection.id) }
         }
-        func expectViewer(_ visible: Bool) async throws {
+        func expectAccess(_ visible: Bool) async throws {
             for _ in 0..<100 {
-                if !screen.children.isEmpty == visible && (visible || screen.contentUnavailableConfiguration != nil) { return }
+                if matches(screen, visible) { return }
                 try await Task.sleep(for: .milliseconds(50))
             }
-            XCTFail("Viewer visibility should be \(visible)")
+            XCTFail("\(type(of: screen)) should show Space content: \(visible)")
         }
-        try await expectViewer(true)
+        try await expectAccess(true)
         await server.setAllowed(false)
         await session.store.externalEvent(.object(["type": .string("spaces.changed"), "payload": .object([:])]))
-        try await expectViewer(false)
+        try await expectAccess(false)
         await server.setAllowed(true)
         await session.store.externalOpened(missedBefore: nil)
-        try await expectViewer(true)
+        try await expectAccess(true)
         await session.store.externalCapabilities(nil)
-        try await expectViewer(false)
+        try await expectAccess(false)
     }
 
     func testOpaquePreviewCanWriteOnlyItsOwnAppAPI() async throws {
@@ -68,12 +83,19 @@ final class HostedSpaceTests: XCTestCase {
 
 private actor SpaceTestServer: AgentTransport {
     static let id = "testspace123456789012345"
+    static let other = "testspace123456789012346"
     private var allowed = true
     func setAllowed(_ allowed: Bool) { self.allowed = allowed }
     private(set) var requests: [BrowserHTTPHead] = []
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         if path == "/v0/health" { return HTTP1Response(status: 200, body: Data(#"{"capabilities":{"spaces":true}}"#.utf8)) }
+        if path.hasPrefix("/v0/spaces?joined=") {
+            let joined = path.contains("joined=true")
+            let space = #"{"id":"\#(joined ? Self.id : Self.other)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"joined":\#(joined)}"#
+            let answer = #"{"spaces":[\#(allowed ? space : "")],"nextPageCursor":null}"#
+            return HTTP1Response(status: 200, body: Data(answer.utf8))
+        }
         guard path == "/v0/spaces/\(Self.id)/versions/preview" else { throw BrowserError.forbidden }
         if !allowed { return HTTP1Response(status: 403, body: Data()) }
         let answer = #"""
