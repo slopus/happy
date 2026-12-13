@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Usage on Happy Cloud: each person's activity (ui/connection/TeamActivity.kt), desktop's team activity. -->
+    <string name="team_activity_this_week">Esta semana</string>
+    <string name="team_activity_active_days">Días activos</string>
+    <string name="team_activity_active_this_week">Activos esta semana</string>
+    <string name="team_activity_of">%1$s de %2$s</string>
+    <string name="team_activity_everyone">Todos</string>
+    <string name="team_activity_messages">Mensajes</string>
+    <string name="team_activity_empty_title">Aún no hay actividad</string>
+    <string name="team_activity_empty_detail">Cada día que alguien del equipo habla con un agente se marca aquí.</string>
+    <string name="team_activity_failed">No se pudo leer la actividad del equipo.</string>
+    <string name="team_activity_day">%1$s · %2$s: %3$s</string>
+</resources>

@@ -48,6 +48,8 @@ data class CloudConnection(
     val credentials: List<CloudCredential>,
     /** Whether it serves at all; a server that doesn't say yet goes by whether it has models. */
     val enabled: Boolean,
+    /** The server listed [credentials]: false where only those who manage its providers see them. */
+    val credentialsListed: Boolean = true,
 ) {
     val included: Boolean get() = source == "operator"
     val private: Boolean get() = scope == "private"
@@ -78,6 +80,7 @@ data class CloudConnection(
                 },
                 // #8: the server will always send it; until then, a connection with nothing to run is off.
                 enabled = json["enabled"].bool ?: models.isNotEmpty(),
+                credentialsListed = json["credentials"] is kotlinx.serialization.json.JsonArray,
             )
         }
     }

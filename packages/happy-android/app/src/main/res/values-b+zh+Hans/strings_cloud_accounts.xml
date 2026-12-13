@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">团队</string>
+    <string name="cloud_accounts_personal">个人</string>
+    <string name="cloud_accounts_team_meta">团队的所有智能体都会使用</string>
+    <string name="cloud_accounts_personal_meta">只有你的智能体会使用</string>
+    <string name="cloud_accounts_team_empty">还没有团队账户</string>
+    <string name="cloud_accounts_personal_empty">你还没有设置个人账户</string>
+    <string name="cloud_accounts_hidden">只有管理服务器提供商的人才能看到这些账户。</string>
+    <string name="cloud_accounts_signed_out_count">%1$d 个已退出</string>
+    <string name="cloud_accounts_paused_count">%1$d 个已暂停</string>
+    <string name="cloud_accounts_unlabeled">未命名</string>
+    <string name="cloud_accounts_api_key">API 密钥</string>
+    <string name="cloud_accounts_aws_keys">AWS 密钥</string>
+    <string name="cloud_accounts_sign_in">登录</string>
+    <string name="cloud_accounts_paused">已暂停</string>
+    <string name="cloud_accounts_window_weekly">每周</string>
+    <string name="cloud_accounts_window_session">会话</string>
+    <string name="cloud_accounts_window_fable">Fable 每周</string>
+    <string name="cloud_accounts_window_monthly">每月</string>
+    <string name="cloud_accounts_resetting">正在重置</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="other">%1$d 个账户</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="other">%1$d 个账户的平均值</item>
+    </plurals>
+</resources>

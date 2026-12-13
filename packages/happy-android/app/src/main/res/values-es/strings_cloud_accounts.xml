@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Equipo</string>
+    <string name="cloud_accounts_personal">Personal</string>
+    <string name="cloud_accounts_team_meta">Los usan todos los agentes del equipo</string>
+    <string name="cloud_accounts_personal_meta">Solo los usan tus agentes</string>
+    <string name="cloud_accounts_team_empty">Aún no hay cuentas del equipo</string>
+    <string name="cloud_accounts_personal_empty">No tienes cuentas personales configuradas</string>
+    <string name="cloud_accounts_hidden">Solo quienes gestionan los proveedores del servidor ven sus cuentas.</string>
+    <string name="cloud_accounts_signed_out_count">%1$d sin sesión</string>
+    <string name="cloud_accounts_paused_count">%1$d en pausa</string>
+    <string name="cloud_accounts_unlabeled">Sin nombre</string>
+    <string name="cloud_accounts_api_key">Clave de API</string>
+    <string name="cloud_accounts_aws_keys">Claves de AWS</string>
+    <string name="cloud_accounts_sign_in">Inicio de sesión</string>
+    <string name="cloud_accounts_paused">En pausa</string>
+    <string name="cloud_accounts_window_weekly">Semanal</string>
+    <string name="cloud_accounts_window_session">Sesión</string>
+    <string name="cloud_accounts_window_fable">Fable semanal</string>
+    <string name="cloud_accounts_window_monthly">Mensual</string>
+    <string name="cloud_accounts_resetting">Reiniciándose</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d cuenta</item>
+        <item quantity="many">%1$d cuentas</item>
+        <item quantity="other">%1$d cuentas</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Media de %1$d cuenta</item>
+        <item quantity="many">Media de %1$d cuentas</item>
+        <item quantity="other">Media de %1$d cuentas</item>
+    </plurals>
+</resources>

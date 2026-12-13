@@ -508,6 +508,27 @@ win:
   put into words: no error text, and an account with no windows, no
   model tokens and no history is left out (`usageVendors`).
   `UsageFixtures` is the test and shot data (`UsageShots`).
+  On a Happy Cloud server whose health says `capabilities.memberActivity`
+  (desktop a33049c), Usage is the team's activity instead
+  (`ui/connection/TeamActivity.kt`, `agent/MemberActivity.kt`), and the
+  provider reads above don't start: `GET
+  /v0/usage/members?days=70&tz=<zone>` now and every 10 s while open,
+  each person named from `/v0/members`. People chips (Everyone first) for
+  a reader with `usage.view_server`, Messages or Tokens, four numbers
+  (today, this week, active days this month, last active or active this
+  week), then last month and this one as calendars from Monday, shaded by
+  the quartiles of the days shown; a tapped day says its amount under its
+  month. Kept simple on purpose: no provider filter or shade key.
+- **Settings › Inference on Happy Cloud** (`ui/connection/CloudProviders.kt`,
+  `agent/CloudAccountUsage.kt`) is desktop's cloud accounts, **read only**:
+  Team and Personal groups (Happy (free) is none), each a table per vendor
+  with its pool's tightest window left, and every account by its own name
+  (`CloudAccountUsage.accountName`, desktop's: "Claude Code Steve" is
+  "Steve"), its plan and how it signs in, then each window's share left
+  and when it resets, or Signed out / Paused. `GET
+  /v0/account-usage/{connectionId}` for each connection whose credentials
+  are listed, as the list loads and every minute. No reordering, moving,
+  renaming or members' groups on the phone. Add stays.
 - **Settings › Billing** (`ui/connection/AgentBilling.kt`, `agent/Payments.kt`,
   `agent/PaymentsSource.kt`) is desktop's Payments
   (HappyAgentPaymentsSettings) over happy-cluster's `/v0/payments`, **read
@@ -2871,6 +2892,16 @@ low, under 10 % or blocked critical) and reads the warning out.
 chat shows, and again on `provider.usage.*`, `config.updated` and each
 reconnect. It keeps following for 30 s after the last chat goes. Words
 are in `strings_context_meter.xml`.
+
+On Happy Cloud the same source also reads each connection's
+`/v0/account-usage` (`AccountUsage.cloud`, desktop's
+`happyAgentComposerModelCloudProject`): a provider's week and session are
+its pool's, each resetting with the next counted account, and
+`AccountUsage.accounts` lists the accounts it routes through. The model
+list's heading always shows a pool's week left (desktop's dial), and the
+accounts panel lists each account under the windows, "Steve · Max" with
+its week left, or Signed out / Paused. Picking one account to pin a chat
+to is not offered on the phone.
 
 ### One-row composer
 

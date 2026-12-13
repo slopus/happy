@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">チーム</string>
+    <string name="cloud_accounts_personal">個人</string>
+    <string name="cloud_accounts_team_meta">チームのすべてのエージェントが使用します</string>
+    <string name="cloud_accounts_personal_meta">あなたのエージェントだけが使用します</string>
+    <string name="cloud_accounts_team_empty">チームのアカウントはまだありません</string>
+    <string name="cloud_accounts_personal_empty">個人用のアカウントは設定されていません</string>
+    <string name="cloud_accounts_hidden">アカウントを見られるのはサーバーのプロバイダーを管理する人だけです。</string>
+    <string name="cloud_accounts_signed_out_count">サインアウト %1$d</string>
+    <string name="cloud_accounts_paused_count">一時停止 %1$d</string>
+    <string name="cloud_accounts_unlabeled">名前なし</string>
+    <string name="cloud_accounts_api_key">API キー</string>
+    <string name="cloud_accounts_aws_keys">AWS キー</string>
+    <string name="cloud_accounts_sign_in">サインイン</string>
+    <string name="cloud_accounts_paused">一時停止中</string>
+    <string name="cloud_accounts_window_weekly">週間</string>
+    <string name="cloud_accounts_window_session">セッション</string>
+    <string name="cloud_accounts_window_fable">Fable 週間</string>
+    <string name="cloud_accounts_window_monthly">月間</string>
+    <string name="cloud_accounts_resetting">リセット中</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="other">%1$d 件のアカウント</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="other">%1$d 件のアカウントの平均</item>
+    </plurals>
+</resources>

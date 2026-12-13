@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Usage on Happy Cloud: each person's activity (ui/connection/TeamActivity.kt), desktop's team activity. -->
+    <string name="team_activity_this_week">本週</string>
+    <string name="team_activity_active_days">活躍天數</string>
+    <string name="team_activity_active_this_week">本週活躍</string>
+    <string name="team_activity_of">%1$s / %2$s</string>
+    <string name="team_activity_everyone">所有人</string>
+    <string name="team_activity_messages">訊息</string>
+    <string name="team_activity_empty_title">還沒有活動</string>
+    <string name="team_activity_empty_detail">團隊中有人與代理對話的每一天都會顯示在這裡。</string>
+    <string name="team_activity_failed">無法讀取團隊的活動。</string>
+    <string name="team_activity_day">%1$s · %2$s：%3$s</string>
+</resources>

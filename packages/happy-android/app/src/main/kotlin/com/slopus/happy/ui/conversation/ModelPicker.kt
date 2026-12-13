@@ -280,11 +280,14 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
         block()
         val account = service.shown
         // `HeaderUsage`: the one window running low, as the chip warns of it; nothing while there is room.
-        val warning = account?.let { usage[it.id]?.warning }
+        val reading = account?.let { usage[it.id] }
+        val warning = reading?.warning
+        // A Happy Cloud pool always says what it has left, as desktop's dial in its header does.
+        val pool = reading?.takeIf { it.accounts.isNotEmpty() }?.let { it.week ?: it.session }
         val spoken = listOfNotNull(stringResource(R.string.conversation_heading_label, service.label, account?.label ?: service.account), warning?.let { usageWarningText(it, now) }).joinToString(", ")
         lines += PickerLine.Heading(
             service.label, account?.label,
-            listOfNotNull(warning?.let { gauge(it.window, it.window.blocking) }),
+            listOfNotNull((warning?.window ?: pool)?.let { gauge(it, it.blocking) }),
             opens = service.id.takeIf { service.accounts.isNotEmpty() },
             label = spoken,
         )
@@ -347,8 +350,35 @@ internal fun accountLines(service: ModelMenus.Service, menus: ModelMenus, usage:
     service.shown?.let { shown ->
         lines += PickerLine.Separator
         lines += PickerLine.Windows(usageDetails(usage[shown.id], now))
+        // A Happy Cloud connection's own accounts, each "Steve · Max" with what its week has left.
+        val members = usage[shown.id]?.accounts.orEmpty()
+        if (members.isNotEmpty()) {
+            lines += PickerLine.Separator
+            lines += PickerLine.Windows(members.map { memberWindow(it) })
+        }
     }
     return lines
+}
+
+/** One account of a Happy Cloud pool: its name and plan or kind, then its week (else session) left, or why it counts for nothing. */
+@Composable
+private fun memberWindow(member: AccountUsage.Member): PickerWindow {
+    val label = listOfNotNull(member.name ?: stringResource(R.string.cloud_accounts_unlabeled), cloudAccountKind(member.plan, member.kind)).joinToString(" · ")
+    val window = member.week ?: member.session
+    val gauge = when {
+        member.signedOut -> PickerGauge(stringResource(R.string.conversation_usage_signed_out), 0, AccountUsage.Tone.Critical, ring = false)
+        member.paused -> PickerGauge(stringResource(R.string.cloud_accounts_paused), 0, AccountUsage.Tone.Ample, ring = false)
+        else -> window?.let { gauge(it, false) }
+    }
+    return PickerWindow(label, gauge = gauge)
+}
+
+/** What an account is, said after its name: the plan its vendor reported, else that it is a key; nothing for a sign-in not read yet. */
+@Composable
+internal fun cloudAccountKind(plan: String?, kind: String): String? = plan ?: when (kind) {
+    "api_key" -> stringResource(R.string.cloud_accounts_api_key)
+    "aws_keys" -> stringResource(R.string.cloud_accounts_aws_keys)
+    else -> null
 }
 
 /**

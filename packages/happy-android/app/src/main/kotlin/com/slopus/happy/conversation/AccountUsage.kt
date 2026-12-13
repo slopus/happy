@@ -27,7 +27,29 @@ data class AccountUsage(
     val limitResets: Long? = null,
     /** Its sign-in is missing or was refused, so nothing can be sent to it. */
     val signedOut: Boolean = false,
+    /**
+     * A Happy Cloud connection's own accounts, in its order, each with its
+     * windows (desktop's pool members); then [week] and [session] are the
+     * pool's, the plain mean of the accounts counted. Empty elsewhere.
+     */
+    val accounts: List<Member> = emptyList(),
 ) {
+    /** One account a Happy Cloud connection routes through: "Steve · Max", and what it has left. */
+    @Immutable
+    data class Member(
+        val id: String,
+        /** Its own name ([com.slopus.happy.agent.CloudAccountUsage.accountName]); null where its label names nothing more. */
+        val name: String?,
+        /** The plan its vendor reported ("Max"); null where none was. */
+        val plan: String? = null,
+        /** The credential's kind: `oauth`, `oauth_token`, `api_key` or `aws_keys`. */
+        val kind: String = "oauth",
+        val week: Window? = null,
+        val session: Window? = null,
+        val signedOut: Boolean = false,
+        val paused: Boolean = false,
+    )
+
     @Immutable
     data class Window(
         val kind: Kind,
@@ -66,6 +88,46 @@ data class AccountUsage(
         }
 
     companion object {
+        /**
+         * A Happy Cloud connection as the model picker reads it (desktop's
+         * `happyAgentComposerModelCloudProject`): its pool's week and session,
+         * each resetting when the next counted account's does, and every
+         * account it routes through with its own.
+         */
+        fun cloud(connection: com.slopus.happy.agent.CloudConnection, usage: com.slopus.happy.agent.CloudAccountUsage?, now: Long): AccountUsage {
+            val reads = usage?.accounts.orEmpty().associateBy { it.id }
+            fun window(kind: Window.Kind, read: com.slopus.happy.agent.CloudAccountUsage.Window?) =
+                read?.let { Window(kind, it.utilization, it.resetsAt?.takeIf { at -> at > now }) }
+            val members = connection.credentials.map { credential ->
+                val read = reads[credential.id]
+                val signedOut = credential.needsAttention
+                Member(
+                    id = credential.id,
+                    name = com.slopus.happy.agent.CloudAccountUsage.accountName(credential.label ?: read?.label.orEmpty(), credential.vendor),
+                    plan = read?.plan?.let(com.slopus.happy.agent.CloudAccountUsage::planName),
+                    kind = credential.kind,
+                    week = window(Window.Kind.Week, read?.window(com.slopus.happy.agent.CloudAccountUsage.WEEKLY)),
+                    session = window(Window.Kind.Session, read?.window(com.slopus.happy.agent.CloudAccountUsage.SESSION)),
+                    signedOut = signedOut,
+                    paused = !signedOut && (!credential.enabled || credential.state == "disabled"),
+                )
+            }
+            val pool = usage?.pool
+            val counted = connection.credentials.mapNotNull { credential ->
+                reads[credential.id]?.takeIf { it.active && it.metered && !credential.needsAttention }
+            }
+            fun poolWindow(kind: Window.Kind, id: String) = pool?.windows?.firstOrNull { it.id == id }?.let { w ->
+                val next = counted.mapNotNull { it.window(id)?.resetsAt }.filter { it > now }.minOrNull()
+                Window(kind, w.utilization, next)
+            }
+            return AccountUsage(
+                week = poolWindow(Window.Kind.Week, com.slopus.happy.agent.CloudAccountUsage.WEEKLY),
+                session = poolWindow(Window.Kind.Session, com.slopus.happy.agent.CloudAccountUsage.SESSION),
+                updatedAt = usage?.sampledAt,
+                accounts = members,
+            )
+        }
+
         fun tone(left: Int, blocked: Boolean): Tone = when {
             blocked || left < 10 -> Tone.Critical
             left < 25 -> Tone.Low

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.CloudAccountUsage
 import com.slopus.happy.agent.CloudConnection
 import com.slopus.happy.agent.CloudCredential
 import com.slopus.happy.agent.CloudCapabilities
@@ -39,22 +40,35 @@ class CloudProvidersScreenTest {
         CloudConnection(id, name, scope, source, vendors, listOf("m"), credentials.size, credentials, enabled)
 
     @Test
-    fun theListGroupsIncludedTeamAndMine() {
+    fun theAccountsAreTeamAndPersonalByVendorWithWhatEachHasLeft() {
         var adds = 0
+        val now = 1_765_000_000_000L
         val loaded = CloudProvidersSource.State.Loaded(
             listOf(
                 connection("operator:openai", "Happy (free)", "team", "operator", listOf("openai")),
+                connection("claude-code", "Claude", "team", "tenant", listOf("claude-code"), listOf(CloudCredential("c1", "claude-code", "oauth", "Claude Code Steve", true, "ready"))),
                 connection("private", "My account", "private", "tenant", listOf("codex", "anthropic"), listOf(CloudCredential("k1", "anthropic", "api_key", "Old key", true, "invalid"))),
             ),
         )
-        rule.setHappyContent { CloudProvidersScreen(loaded, canAdd = true, onAdd = { adds++ }, onRetry = {}, onBack = {}) }
-        rule.onNodeWithText("INCLUDED").assertIsDisplayed()
-        rule.onNodeWithText("Happy (free)").assertIsDisplayed()
-        // No team connection yet.
-        rule.onNodeWithText("Nothing added yet").assertIsDisplayed()
-        rule.onNodeWithText("ChatGPT · Anthropic").assertIsDisplayed()
-        rule.onNodeWithText("1 credential").assertIsDisplayed()
-        rule.onNodeWithText("Needs attention").assertIsDisplayed()
+        val usage = mapOf(
+            "claude-code" to CloudAccountUsage(
+                "claude-code", now,
+                CloudAccountUsage.Pool(1, 40.0, listOf(CloudAccountUsage.Window("weekly", 40.0))),
+                listOf(CloudAccountUsage.Account("c1", "Claude Code Steve", "claude-code", "max", active = true, metered = true, windows = listOf(CloudAccountUsage.Window("weekly", 40.0, now + 86_400_000L)))),
+            ),
+        )
+        rule.setHappyContent { CloudProvidersScreen(loaded, canAdd = true, onAdd = { adds++ }, onRetry = {}, onBack = {}, usage = usage, now = now) }
+        // Happy (free) is no group of its own.
+        assertEquals(0, rule.onAllNodesWithText("Happy (free)").fetchSemanticsNodes().size)
+        rule.onNodeWithText("TEAM").assertIsDisplayed()
+        rule.onNodeWithText("PERSONAL").assertIsDisplayed()
+        // "Claude Code Steve" goes by his own name, with his plan and how he signs in, and what his week has left.
+        rule.onNodeWithText("Steve").assertIsDisplayed()
+        rule.onNodeWithText("Max · Sign-in").assertIsDisplayed()
+        rule.onNodeWithText("Weekly").assertIsDisplayed()
+        assertEquals(2, rule.onAllNodesWithText("60% left").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Old key").assertExists()
+        rule.onNodeWithText("Signed out").assertExists()
         rule.onNodeWithTag(CloudProvidersTags.ADD).performClick()
         assertEquals(1, adds)
     }

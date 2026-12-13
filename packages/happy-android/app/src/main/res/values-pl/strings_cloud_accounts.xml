@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Zespół</string>
+    <string name="cloud_accounts_personal">Osobiste</string>
+    <string name="cloud_accounts_team_meta">Używają ich wszyscy agenci zespołu</string>
+    <string name="cloud_accounts_personal_meta">Używają ich tylko twoi agenci</string>
+    <string name="cloud_accounts_team_empty">Brak kont zespołu</string>
+    <string name="cloud_accounts_personal_empty">Nie masz żadnych kont osobistych</string>
+    <string name="cloud_accounts_hidden">Konta widzą tylko osoby zarządzające dostawcami serwera.</string>
+    <string name="cloud_accounts_signed_out_count">wylogowane: %1$d</string>
+    <string name="cloud_accounts_paused_count">wstrzymane: %1$d</string>
+    <string name="cloud_accounts_unlabeled">Bez nazwy</string>
+    <string name="cloud_accounts_api_key">Klucz API</string>
+    <string name="cloud_accounts_aws_keys">Klucze AWS</string>
+    <string name="cloud_accounts_sign_in">Logowanie</string>
+    <string name="cloud_accounts_paused">Wstrzymane</string>
+    <string name="cloud_accounts_window_weekly">Tydzień</string>
+    <string name="cloud_accounts_window_session">Sesja</string>
+    <string name="cloud_accounts_window_fable">Tydzień Fable</string>
+    <string name="cloud_accounts_window_monthly">Miesiąc</string>
+    <string name="cloud_accounts_resetting">Odnawia się</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d konto</item>
+        <item quantity="few">%1$d konta</item>
+        <item quantity="many">%1$d kont</item>
+        <item quantity="other">%1$d konta</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Średnia z %1$d konta</item>
+        <item quantity="few">Średnia z %1$d kont</item>
+        <item quantity="many">Średnia z %1$d kont</item>
+        <item quantity="other">Średnia z %1$d konta</item>
+    </plurals>
+</resources>

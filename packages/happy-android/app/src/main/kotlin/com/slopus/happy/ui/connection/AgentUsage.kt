@@ -68,6 +68,7 @@ import com.slopus.happy.agent.ActivityDay
 import com.slopus.happy.agent.DailyUsage
 import com.slopus.happy.agent.DailyUsageSource
 import com.slopus.happy.agent.LiveDailyUsageSource
+import com.slopus.happy.agent.MemberActivitySource
 import com.slopus.happy.agent.ModelTokens
 import com.slopus.happy.agent.UsageAccount
 import com.slopus.happy.agent.activityLevels
@@ -210,10 +211,29 @@ fun usageTokens(count: Long, locale: Locale = Locale.getDefault()): String {
     return "$whole$decimal${units[at].first}"
 }
 
-/** Agent connection [connectionId]'s Usage, read now and every minute it stays open. */
+/**
+ * Agent connection [connectionId]'s Usage: on a Happy Cloud server whose
+ * health says `memberActivity`, each person's activity ([TeamActivityPage],
+ * desktop a33049c); anywhere else, or where health can't be read, what the
+ * provider accounts spent ([ProviderUsagePage]), which reads nothing while
+ * the team's stands in for it.
+ */
 @Composable
 internal fun AgentUsagePage(graph: AppGraph, nav: NavHostController, connectionId: String) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
+    val members = remember(session) { session?.client?.takeIf { it.cloud }?.let(::MemberActivitySource) }
+    var team by remember { mutableStateOf(if (members == null) false else null) }
+    LaunchedEffect(members) { if (members != null) team = members.offered() == true }
+    when (team) {
+        null -> AgentUsageScreen(AgentUsageState.Loading, onBack = { nav.popBackStack() })
+        true -> TeamActivityPage(session!!, members!!, nav)
+        false -> ProviderUsagePage(session, nav)
+    }
+}
+
+/** What the connection's provider accounts spent, read now and every minute it stays open. */
+@Composable
+private fun ProviderUsagePage(session: com.slopus.happy.agent.AgentSession?, nav: NavHostController) {
     val daily: DailyUsageSource? = remember(session) { session?.client?.let(::LiveDailyUsageSource) }
     var state by remember { mutableStateOf<AgentUsageState>(AgentUsageState.Loading) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }

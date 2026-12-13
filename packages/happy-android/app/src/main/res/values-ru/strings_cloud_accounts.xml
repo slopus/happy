@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Команда</string>
+    <string name="cloud_accounts_personal">Личные</string>
+    <string name="cloud_accounts_team_meta">Их используют все агенты команды</string>
+    <string name="cloud_accounts_personal_meta">Их используют только ваши агенты</string>
+    <string name="cloud_accounts_team_empty">Пока нет аккаунтов команды</string>
+    <string name="cloud_accounts_personal_empty">У вас нет личных аккаунтов</string>
+    <string name="cloud_accounts_hidden">Аккаунты видят только те, кто управляет провайдерами сервера.</string>
+    <string name="cloud_accounts_signed_out_count">без входа: %1$d</string>
+    <string name="cloud_accounts_paused_count">приостановлено: %1$d</string>
+    <string name="cloud_accounts_unlabeled">Без названия</string>
+    <string name="cloud_accounts_api_key">API-ключ</string>
+    <string name="cloud_accounts_aws_keys">Ключи AWS</string>
+    <string name="cloud_accounts_sign_in">Вход</string>
+    <string name="cloud_accounts_paused">Приостановлен</string>
+    <string name="cloud_accounts_window_weekly">Неделя</string>
+    <string name="cloud_accounts_window_session">Сессия</string>
+    <string name="cloud_accounts_window_fable">Неделя Fable</string>
+    <string name="cloud_accounts_window_monthly">Месяц</string>
+    <string name="cloud_accounts_resetting">Обновляется</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d аккаунт</item>
+        <item quantity="few">%1$d аккаунта</item>
+        <item quantity="many">%1$d аккаунтов</item>
+        <item quantity="other">%1$d аккаунта</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Среднее по %1$d аккаунту</item>
+        <item quantity="few">Среднее по %1$d аккаунтам</item>
+        <item quantity="many">Среднее по %1$d аккаунтам</item>
+        <item quantity="other">Среднее по %1$d аккаунта</item>
+    </plurals>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Equipe</string>
+    <string name="cloud_accounts_personal">Pessoal</string>
+    <string name="cloud_accounts_team_meta">Todos os agentes da equipe usam estas</string>
+    <string name="cloud_accounts_personal_meta">Só os seus agentes usam estas</string>
+    <string name="cloud_accounts_team_empty">Nenhuma conta da equipe ainda</string>
+    <string name="cloud_accounts_personal_empty">Você não tem contas pessoais configuradas</string>
+    <string name="cloud_accounts_hidden">Só quem gerencia os provedores do servidor vê as contas.</string>
+    <string name="cloud_accounts_signed_out_count">%1$d desconectadas</string>
+    <string name="cloud_accounts_paused_count">%1$d pausadas</string>
+    <string name="cloud_accounts_unlabeled">Sem nome</string>
+    <string name="cloud_accounts_api_key">Chave de API</string>
+    <string name="cloud_accounts_aws_keys">Chaves da AWS</string>
+    <string name="cloud_accounts_sign_in">Login</string>
+    <string name="cloud_accounts_paused">Pausada</string>
+    <string name="cloud_accounts_window_weekly">Semanal</string>
+    <string name="cloud_accounts_window_session">Sessão</string>
+    <string name="cloud_accounts_window_fable">Fable semanal</string>
+    <string name="cloud_accounts_window_monthly">Mensal</string>
+    <string name="cloud_accounts_resetting">Reiniciando</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d conta</item>
+        <item quantity="many">%1$d contas</item>
+        <item quantity="other">%1$d contas</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Média de %1$d conta</item>
+        <item quantity="many">Média de %1$d contas</item>
+        <item quantity="other">Média de %1$d contas</item>
+    </plurals>
+</resources>

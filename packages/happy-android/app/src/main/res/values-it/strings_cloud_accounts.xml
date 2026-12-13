@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Team</string>
+    <string name="cloud_accounts_personal">Personali</string>
+    <string name="cloud_accounts_team_meta">Li usano tutti gli agenti del team</string>
+    <string name="cloud_accounts_personal_meta">Li usano solo i tuoi agenti</string>
+    <string name="cloud_accounts_team_empty">Ancora nessun account del team</string>
+    <string name="cloud_accounts_personal_empty">Non hai account personali configurati</string>
+    <string name="cloud_accounts_hidden">Solo chi gestisce i provider del server ne vede gli account.</string>
+    <string name="cloud_accounts_signed_out_count">%1$d disconnessi</string>
+    <string name="cloud_accounts_paused_count">%1$d in pausa</string>
+    <string name="cloud_accounts_unlabeled">Senza nome</string>
+    <string name="cloud_accounts_api_key">Chiave API</string>
+    <string name="cloud_accounts_aws_keys">Chiavi AWS</string>
+    <string name="cloud_accounts_sign_in">Accesso</string>
+    <string name="cloud_accounts_paused">In pausa</string>
+    <string name="cloud_accounts_window_weekly">Settimanale</string>
+    <string name="cloud_accounts_window_session">Sessione</string>
+    <string name="cloud_accounts_window_fable">Fable settimanale</string>
+    <string name="cloud_accounts_window_monthly">Mensile</string>
+    <string name="cloud_accounts_resetting">In azzeramento</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="many">%1$d account</item>
+        <item quantity="other">%1$d account</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Media di %1$d account</item>
+        <item quantity="many">Media di %1$d account</item>
+        <item quantity="other">Media di %1$d account</item>
+    </plurals>
+</resources>

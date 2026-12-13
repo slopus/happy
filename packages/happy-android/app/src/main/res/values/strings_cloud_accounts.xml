@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Team</string>
+    <string name="cloud_accounts_personal">Personal</string>
+    <string name="cloud_accounts_team_meta">Every agent on the team uses these</string>
+    <string name="cloud_accounts_personal_meta">Only your agents use these</string>
+    <string name="cloud_accounts_team_empty">No team accounts yet</string>
+    <string name="cloud_accounts_personal_empty">You don\'t have any personal-only accounts set up</string>
+    <string name="cloud_accounts_hidden">Only those who manage the server\'s providers see its accounts.</string>
+    <string name="cloud_accounts_signed_out_count">%1$d signed out</string>
+    <string name="cloud_accounts_paused_count">%1$d paused</string>
+    <string name="cloud_accounts_unlabeled">Unlabeled</string>
+    <string name="cloud_accounts_api_key">API key</string>
+    <string name="cloud_accounts_aws_keys">AWS keys</string>
+    <string name="cloud_accounts_sign_in">Sign-in</string>
+    <string name="cloud_accounts_paused">Paused</string>
+    <string name="cloud_accounts_window_weekly">Weekly</string>
+    <string name="cloud_accounts_window_session">Session</string>
+    <string name="cloud_accounts_window_fable">Weekly Fable</string>
+    <string name="cloud_accounts_window_monthly">Monthly</string>
+    <string name="cloud_accounts_resetting">Resetting</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Average of %1$d account</item>
+        <item quantity="other">Average of %1$d accounts</item>
+    </plurals>
+</resources>

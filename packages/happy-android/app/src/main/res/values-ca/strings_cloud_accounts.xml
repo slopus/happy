@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Happy Cloud's accounts in Settings › Inference and the model picker (ui/connection/CloudProviders.kt, ui/conversation/ModelPicker.kt), desktop's cloud accounts. -->
+    <string name="cloud_accounts_team">Equip</string>
+    <string name="cloud_accounts_personal">Personal</string>
+    <string name="cloud_accounts_team_meta">Els fan servir tots els agents de l\'equip</string>
+    <string name="cloud_accounts_personal_meta">Només els fan servir els teus agents</string>
+    <string name="cloud_accounts_team_empty">Encara no hi ha comptes de l\'equip</string>
+    <string name="cloud_accounts_personal_empty">No tens cap compte personal configurat</string>
+    <string name="cloud_accounts_hidden">Només qui gestiona els proveïdors del servidor en veu els comptes.</string>
+    <string name="cloud_accounts_signed_out_count">%1$d sense sessió</string>
+    <string name="cloud_accounts_paused_count">%1$d en pausa</string>
+    <string name="cloud_accounts_unlabeled">Sense nom</string>
+    <string name="cloud_accounts_api_key">Clau d\'API</string>
+    <string name="cloud_accounts_aws_keys">Claus d\'AWS</string>
+    <string name="cloud_accounts_sign_in">Inici de sessió</string>
+    <string name="cloud_accounts_paused">En pausa</string>
+    <string name="cloud_accounts_window_weekly">Setmanal</string>
+    <string name="cloud_accounts_window_session">Sessió</string>
+    <string name="cloud_accounts_window_fable">Fable setmanal</string>
+    <string name="cloud_accounts_window_monthly">Mensual</string>
+    <string name="cloud_accounts_resetting">Reiniciant-se</string>
+    <plurals name="cloud_accounts_count">
+        <item quantity="one">%1$d compte</item>
+        <item quantity="many">%1$d comptes</item>
+        <item quantity="other">%1$d comptes</item>
+    </plurals>
+    <plurals name="cloud_accounts_average">
+        <item quantity="one">Mitjana de %1$d compte</item>
+        <item quantity="many">Mitjana de %1$d comptes</item>
+        <item quantity="other">Mitjana de %1$d comptes</item>
+    </plurals>
+</resources>

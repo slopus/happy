@@ -7,6 +7,7 @@ import com.slopus.happy.connection.AgentIdentity
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.Transport
+import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelPreferences
@@ -777,9 +778,22 @@ class AgentSession internal constructor(
 
     /** The computer's accounts' plan usage, followed while a composer shows ([AgentUsageSource.follow]). */
     val usage: AgentUsageSource by lazy {
-        AgentUsageSource({ awaitBootstrap(); client.decode<JsonObject>("GET", "/v0/usage") }, events, scope) { accounts ->
-            client.send("POST", "/v0/usage/refresh", buildJsonObject { put("providerIds", JsonArray(accounts.map(::JsonPrimitive))) })
-        }
+        AgentUsageSource(
+            { awaitBootstrap(); client.decode<JsonObject>("GET", "/v0/usage") },
+            events,
+            scope,
+            askAgain = { accounts ->
+                client.send("POST", "/v0/usage/refresh", buildJsonObject { put("providerIds", JsonArray(accounts.map(::JsonPrimitive))) })
+            },
+            // Happy Cloud: each connection's accounts and their pool, as desktop's picker reads them.
+            readCloud = if (!client.cloud) null else ({
+                awaitBootstrap()
+                val connections = CloudProviders.list(client).filter { !it.included && it.credentialsListed && it.credentials.isNotEmpty() }
+                val usage = CloudAccountUsage.readAll(client, connections)
+                val now = System.currentTimeMillis()
+                connections.associate { it.id to AccountUsage.cloud(it, usage[it.id], now) }
+            }),
+        )
     }
 
     /**
