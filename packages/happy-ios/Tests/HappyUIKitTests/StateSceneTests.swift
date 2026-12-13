@@ -225,6 +225,28 @@ final class StateSceneTests: XCTestCase {
         window.isHidden = true
     }
 
+    /// `still` is a picture: the held frame from the start, and neither a
+    /// tap nor VoiceOver's activation moves it or is offered (Open Happy on
+    /// your computer's TV, beside its instructions).
+    func testStillNeverMovesOnArrivalOrWhenAsked() async throws {
+        let view = StateSceneView(scene: .tv, size: 128, play: .still, replayLabel: "Play again")
+        let window = shown(view)
+        try await loaded(view)
+        XCTAssertFalse(view.isAnimating, "it moved on arrival")
+        XCTAssertEqual(view.progress, 1, accuracy: 0.001, "the last frame, not a blank first one")
+        view.replay()
+        XCTAssertFalse(view.isAnimating, "a tap played it")
+        XCTAssertFalse(view.accessibilityActivate())
+        XCTAssertFalse(view.isAnimating)
+        XCTAssertEqual(view.progress, 1, accuracy: 0.001)
+        XCTAssertFalse(view.isAccessibilityElement, "nothing to offer: it has no action")
+        XCTAssertFalse(view.isUserInteractionEnabled)
+        view.isHidden = true
+        view.isHidden = false
+        XCTAssertFalse(view.isAnimating, "appearing again moved it")
+        window.isHidden = true
+    }
+
     /// The magic wand rests on its first frame, whether it appears on its
     /// own or on demand; a tap plays
     /// it once through and shows the first frame again.

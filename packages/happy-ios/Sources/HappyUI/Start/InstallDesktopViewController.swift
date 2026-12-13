@@ -5,18 +5,29 @@ import HappyLayout
 import UIKit
 
 /// Desktop has already chosen Local or Cloud. Both show a QR code this
-/// scanner can read. The download link and manual entry stay in reach.
+/// scanner can read. Two numbered steps say how to get to it, the first a
+/// link to the download; manual entry stays in reach. Its picture is still:
+/// nothing here moves beside the instructions, on arrival or under a tap.
 final class InstallDesktopViewController: UIViewController {
     private let context: AppContext
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     private let scroll = UIScrollView()
     /// The first screen's slides, measured and never shown, so this one lines up with it.
     private let slides = StartGalleryView.Measure()
-    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
+    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
     /// A slide's title and line, as the first screen draws them.
     private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
-    private let site = SiteLink()
-    private let descriptionLabel = StartGalleryView.bodyLabel(Strings.Start.desktopInstructions)
+    private let numbers = [InstallDesktopViewController.stepLabel("1."), InstallDesktopViewController.stepLabel("2.")]
+    /// The first step, all of it the site's link.
+    private let site = SiteLink(prefix: Strings.Start.stepDownloadPrefix, label: InstallDesktopViewController.stepLabel(""), linkColor: Palette.startText)
+    private let follow = InstallDesktopViewController.stepLabel(Strings.Start.stepFollow)
+
+    /// A step's number or words: a slide's line, from the left.
+    private static func stepLabel(_ string: String) -> StyledLabel {
+        let label = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startTextSecondary, alignment: .left)
+        label.string = string
+        return label
+    }
     private let paste = RoundButton(title: Strings.Start.paste)
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
     private lazy var more = UIBarButtonItem(
@@ -68,7 +79,7 @@ final class InstallDesktopViewController: UIViewController {
             guard let self else { return }
             AccountAdding.enterLink(context: context, from: self, message: Strings.Start.pasteMessage) { [weak self] in self?.busy = $0 }
         }
-        for subview in [art, titleLabel, site, descriptionLabel, scan, paste] {
+        for subview in [art, titleLabel] + numbers + [site, follow, scan, paste] {
             scroll.addSubview(subview)
         }
         for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
@@ -92,17 +103,18 @@ final class InstallDesktopViewController: UIViewController {
             start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button,
                                cloud: paste.layout(width: StartLayout.Metrics.buttonMinWidth).size, slides: slides.slides, dots: slides.dotsSize),
             title: titleLabel.measurable,
-            link: site.label.measurable,
-            description: descriptionLabel.measurable,
+            numbers: numbers.map(\.measurable),
+            steps: [site.label.measurable, follow.measurable],
             button: button
         )
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
         art.setLayoutFrame(layout.art)
         titleLabel.setLayoutFrame(layout.title)
+        for (number, step) in zip(numbers, layout.steps) { number.setLayoutFrame(step.number) }
         site.setLayoutFrame(layout.link)
         site.apply(layout)
-        descriptionLabel.setLayoutFrame(layout.description)
+        if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
         paste.setLayoutFrame(layout.secondary)
     }
@@ -135,17 +147,21 @@ final class InstallDesktopViewController: UIViewController {
 /// target in the gradient's text colour (the link colour is under AA on
 /// its light tints), read out as it reads, a link. The migration screen
 /// uses it too, for the site and for Learn more (`prefix` empty, all of it
-/// underlined).
+/// underlined). Open Happy on your computer's first step is one in a
+/// step's type (`label`), the domain in the title's ink (`linkColor`).
 final class SiteLink: UIControl {
-    let label = StyledLabel(style: TextStyles.secondaryAction, color: Palette.startText, lines: 1)
+    let label: StyledLabel
     var onTap: (() -> Void)?
 
-    init(prefix: String = Strings.Start.installDownloadPrefix, linked: String = Strings.Onboarding.installBodyLink, identifier: String = "install-desktop-site") {
+    init(prefix: String = Strings.Start.installDownloadPrefix, linked: String = Strings.Onboarding.installBodyLink, identifier: String = "install-desktop-site",
+         label: StyledLabel = StyledLabel(style: TextStyles.secondaryAction, color: Palette.startText, lines: 1), linkColor: ColorToken? = nil) {
+        self.label = label
         super.init(frame: .zero)
         label.string = prefix + linked
         label.decoration = { text in
             let domain = NSRange(location: (prefix as NSString).length, length: text.length - (prefix as NSString).length)
             text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: domain)
+            if let linkColor { text.addAttribute(.foregroundColor, value: UIColor(linkColor), range: domain) }
         }
         label.isUserInteractionEnabled = false
         addSubview(label)

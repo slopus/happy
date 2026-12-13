@@ -7,7 +7,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Screens | View controller | Layout (`Sources/HappyLayout`) | Template it should be |
 |---|---|---|---|
 | First screen (Connect with desktop over Sign in to Happy Cloud) | `StartViewController` | `StartLayout` | Hero |
-| Desktop setup (Scan QR code over Paste a link) | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`) | Hero |
+| Desktop setup (two numbered steps, the first the download link; Scan QR code over Paste a link; its TV is still, `StateSceneView.Play.still`) | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`; the steps one centred block, numbers and words in columns) | Hero |
 | Happy Cloud welcome | `CloudWelcomeViewController` | `StartLayout`, measured off a hidden first screen, + `CloudProviderButtonLayout` | Hero |
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
 | Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |

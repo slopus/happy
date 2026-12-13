@@ -96,9 +96,13 @@ public final class StateSceneView: UIView {
     /// to appears. `onDemand` skips that first play and shows the same held
     /// frame from the start — the right choice for a surface that should
     /// not move on its own.
+    /// `still` never moves at all: the same held frame from the start, and
+    /// neither a tap nor the accessibility action plays it. For a picture
+    /// beside instructions, which should not draw the eye from them.
     public enum Play: Sendable {
         case onAppear
         case onDemand
+        case still
     }
 
     /// The square the view draws in, whatever it is offered.
@@ -260,7 +264,7 @@ public final class StateSceneView: UIView {
     /// Plays it again, if it is not already playing and motion is allowed.
     /// This is what a tap and the accessibility action do.
     public func replay() {
-        guard !UIAccessibility.isReduceMotionEnabled, animationView.animation != nil, !isPlaying else { return }
+        guard play != .still, !UIAccessibility.isReduceMotionEnabled, animationView.animation != nil, !isPlaying else { return }
         animationView.currentProgress = 0
         guard scene.restsOnFirstFrame else {
             start()
@@ -333,7 +337,7 @@ public final class StateSceneView: UIView {
     /// frames should be moving at all.
     private func apply() {
         guard animationView.animation != nil else { return }
-        guard !UIAccessibility.isReduceMotionEnabled else {
+        guard !UIAccessibility.isReduceMotionEnabled, play != .still else {
             // The pose it was drawn to return to, held, for good.
             isPlaying = false
             animationView.pause()
@@ -358,6 +362,8 @@ public final class StateSceneView: UIView {
         switch play {
         case .onDemand where !hasPlayed:
             // Never played on its own: the held frame from the start.
+            hold()
+        case .still:
             hold()
         case .onDemand, .onAppear:
             // Mid-play and interrupted, or appearing for the first time.
@@ -384,7 +390,7 @@ public final class StateSceneView: UIView {
     /// about is the one action: play it again. With motion reduced there is
     /// no action, so there is nothing to tell.
     private func applyAccessibility() {
-        let offered = !UIAccessibility.isReduceMotionEnabled
+        let offered = !UIAccessibility.isReduceMotionEnabled && play != .still
         isAccessibilityElement = offered
         accessibilityTraits = offered ? .button : .none
         isUserInteractionEnabled = offered || onTap != nil
