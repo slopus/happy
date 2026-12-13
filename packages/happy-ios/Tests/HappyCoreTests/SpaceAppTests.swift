@@ -8,6 +8,35 @@ final class SpaceAppTests: XCTestCase {
     static let revision = "42a9e04d-42be-4c15-88ed-dc466cb11ccc"
     static let object = #"{"id":"\#(id)","type":"html","title":"Ballot","version":"\#(revision)","ownerUserId":"user","publishedVersion":1,"draftVersion":2,"sharing":{"kind":"users","userIds":[]}}"#
 
+    func testPreviewShortcutBecomesLiveInPlaceOnlyAfterMetadataConfirmsPublication() throws {
+        let draft = SpaceApp.Opened(id: Self.id, title: "Draft", preview: true)
+        let other = SpaceApp.Opened(id: "testspace123456789012346", title: "Check-in", preview: false)
+        let published = Self.object.replacingOccurrences(of: "\"draftVersion\":2", with: "\"draftVersion\":null")
+        let live = try JSONDecoder().decode(SpaceApp.self, from: Data(published.utf8))
+        var opened = OpenedSpaces()
+        opened.open(draft)
+        opened.open(other)
+        opened.reconcile(draft, with: live)
+        XCTAssertEqual(opened.items, [other, .init(id: Self.id, title: "Ballot", preview: false)])
+        opened.close(Self.id)
+        opened.reconcile(draft, with: live)
+        XCTAssertEqual(opened.items, [other])
+        opened.open(draft)
+        let empty = published.replacingOccurrences(of: "\"publishedVersion\":1", with: "\"publishedVersion\":null")
+        opened.reconcile(draft, with: try JSONDecoder().decode(SpaceApp.self, from: Data(empty.utf8)))
+        XCTAssertEqual(opened.items, [other])
+    }
+
+    func testOnlyConfirmedDenialOrDisappearanceClosesARunningApp() {
+        for code in [401, 403, 404, 410, 429, 500, 503] {
+            XCTAssertEqual(SpaceApp.lostAccess(AgentClientError.status(code, code: nil, message: nil)), code <= 410)
+        }
+        XCTAssertTrue(SpaceApp.lostAccess(AgentClientError.revoked))
+        XCTAssertFalse(SpaceApp.lostAccess(URLError(.timedOut)))
+        XCTAssertFalse(SpaceApp.lostAccess(AgentClientError.invalidResponse))
+        XCTAssertEqual([0, 1, 2, 5, 500].map(SpaceApp.retryDelay), [1, 2, 4, 30, 30].map { .seconds($0) })
+    }
+
     func testDrawerOnlyListsIndividuallyOpenedSpacesAndReusesTheRowAcrossScopes() throws {
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#.utf8))
         let live = SpaceApp.Opened(id: Self.id, title: "Live", preview: false)
@@ -146,10 +175,10 @@ private actor SpaceTransport: AgentTransport {
     private var grants = Set<String>()
     func setPolicy(_ next: Policy) { policy = next }
 
-    init(enabled: Bool = true) { self.enabled = enabled }
+    let object: String
+    init(enabled: Bool = true, object: String = SpaceAppTests.object) { self.enabled = enabled; self.object = object }
     func close() {}
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
-        let object = SpaceAppTests.object
         if method == "GET" { reads.append(path) }
         else { writes.append((method, path, headers["If-Match"], try body.map { try JSONValue.decode($0) })) }
         let answer: String
@@ -182,6 +211,25 @@ private actor SpaceTransport: AgentTransport {
 }
 
 extension SpaceAppTests {
+    func testCatalogSkipsUnsupportedEntriesAndIndividualReadsStayStrict() async throws {
+        let unknown = [Self.object.replacingOccurrences(of: "html", with: "future"),
+                       Self.object.replacingOccurrences(of: Self.revision, with: "unknown"),
+                       Self.object.replacingOccurrences(of: "users", with: "organization"), "null", "{}"]
+        let mixed = (unknown + [Self.object]).joined(separator: ",")
+        let client = AgentClient(transport: SpaceTransport(object: mixed), token: "test")
+        let first = try await client.spacePages(query: "", joined: true, through: 1)
+        XCTAssertEqual(first.items.map(\.id), [Self.id])
+        XCTAssertEqual(first.cursor, "more")
+        let pages = try await client.spacePages(query: "", joined: true, through: 5, startingWith: first)
+        XCTAssertEqual(pages.count, 2)
+        XCTAssertNil(pages.cursor, "A repeated cursor must not offer Show more forever")
+        for bad in unknown {
+            let strict = AgentClient(transport: SpaceTransport(object: bad), token: "test")
+            do { _ = try await strict.spaceApp(Self.id); XCTFail("Accepted unsupported metadata") } catch {}
+            do { _ = try await strict.spaceEdition(Self.id, preview: false); XCTFail("Accepted unsupported edition") } catch {}
+        }
+    }
+
     func testMemberMemoryGrantsAreSeparateByViewerSpaceAndScopeAndRevocableWhenAbsent() async throws {
         let server = SpaceTransport()
         let client = AgentClient(transport: server, token: "me", signsIn: true)
@@ -273,12 +321,17 @@ extension SpaceAppTests {
 
     func testSpaceInvalidationsIncludeEventsGapsAndGaplessResumes() async throws {
         let store = Store(client: AgentClient(transport: SpaceTransport(), token: "test"))
-        let stream = await store.events(matching: ["spaces.changed"], onResume: true)
-        await store.externalEvent(.object(["type": .string("spaces.changed"), "payload": .object([:])]))
+        let stream = await store.events(matching: SpaceApp.refreshEvents, onResume: true)
+        let changes = ["spaces.changed", "policies.changed", "member.joined", "member.removed", "team.updated", "role.updated", "features.updated"]
+        for change in changes { await store.externalEvent(.object(["type": .string(change), "payload": .object([:])])) }
         await store.externalOpened(missedBefore: nil)
         await store.externalOpened(missedBefore: "c")
         var iterator = stream.makeAsyncIterator()
-        guard case .event? = await iterator.next(), case .resync(let start, _, _)? = await iterator.next(),
+        for change in changes {
+            guard case .event(let event)? = await iterator.next() else { return XCTFail("Missing change: \(change)") }
+            XCTAssertEqual(event["type"]?.stringValue, change)
+        }
+        guard case .resync(let start, _, _)? = await iterator.next(),
               case .resync(let missed, _, _)? = await iterator.next() else { return XCTFail("Missing update") }
         XCTAssertNil(start)
         XCTAssertEqual(missed, "c")

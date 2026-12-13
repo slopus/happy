@@ -11,6 +11,183 @@ import XCTest
 /// end of the authenticated transport is fake. The HTML sees no credential.
 @MainActor
 final class HostedSpaceTests: XCTestCase {
+    private func waitFor(_ label: String, _ condition: () async -> Bool) async throws {
+        for _ in 0..<140 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Timed out waiting for \(label)")
+        throw BrowserError.timeout
+    }
+
+    private func connection(_ server: SpaceTestServer) async throws -> (AppContext, Session) {
+        let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "space-ui",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in server })
+        await account.agentConnections.setForeground(false)
+        let connection = try await account.agentConnections.add(AgentConnectionCredentials(address: "space-test", port: 1, deviceID: UUID().uuidString, deviceToken: "test-session"), name: "Test")
+        let context = AppContext(account: account, variant: .development, version: "test")
+        let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
+        addTeardownBlock { @MainActor [context] in
+            await session.engine.stop()
+            Session.forget(connection.id)
+            try? await context.account.agentConnections.remove(connection.id)
+        }
+        await session.store.externalCapabilities(try await session.client.health().capabilities)
+        try await waitFor("Spaces capability") { session.snapshot.references.servesSpaces }
+        return (context, session)
+    }
+
+    func testRecheckKeepsUnsavedWebInputRetriesAndNeverFallsBackToLive() async throws {
+        let server = SpaceTestServer()
+        let (_, session) = try await connection(server)
+        let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: true)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: viewer)
+        defer { window.isHidden = true }
+        func change() async { await session.store.externalEvent(.object(["type": .string("policies.changed"), "payload": .object([:])])) }
+        func web() -> WKWebView? { (viewer.children.first as? BrowserViewController)?.web }
+        try await waitFor("working preview") { web()?.title == "finished" }
+        let original = try XCTUnwrap(web())
+        _ = try await original.evaluateJavaScript("document.body.appendChild(document.createElement('input')).value='unsaved'")
+        let initial = await server.editionReads.count
+        await server.failReads([0, 503])
+        await change()
+        try await waitFor("retry after a timeout") { await server.editionReads.count >= initial + 2 }
+        XCTAssertTrue(web() === original)
+        try await waitFor("automatic recovery after 503") { await server.editionReads.count >= initial + 3 }
+        XCTAssertTrue(web() === original)
+        let text = try await original.evaluateJavaScript("document.querySelector('input').value") as? String
+        XCTAssertEqual(text, "unsaved")
+        await server.failReads([500])
+        await change()
+        try await waitFor("temporary failure") { await server.editionReads.count == initial + 4 }
+        await server.finishDraft()
+        await change()
+        try await waitFor("draft removed") { viewer.children.isEmpty && viewer.contentUnavailableConfiguration != nil }
+        XCTAssertEqual((viewer.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)?.text, Strings.Spaces.draftGone)
+        try await Task.sleep(for: .milliseconds(1200))
+        let reads = await server.editionReads
+        XCTAssertEqual(reads.count, initial + 5, "The old retry should have been cancelled")
+        XCTAssertTrue(reads.allSatisfy { $0.hasSuffix("/versions/preview") })
+        XCTAssertEqual(viewer.view.subviews.compactMap { ($0 as? UIButton)?.accessibilityIdentifier }, ["space-back"])
+    }
+
+    func testShowMoreWaitsForNewCursorsAndRefreshKeepsBothLoadedPages() async throws {
+        let server = SpaceTestServer()
+        await server.setCatalogGeneration(1)
+        let (_, session) = try await connection(server)
+        let catalog = SpacesViewController(session: session)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: catalog)
+        defer { window.isHidden = true }
+        func ids() -> [String] { catalog.list.items.map(\.id).filter { !$0.hasPrefix("spaces:") } }
+        try await waitFor("first 50 in each group") { ids().count == 100 }
+        await server.setCatalogGeneration(2)
+        await session.store.externalEvent(.object(["type": .string("policies.changed")]))
+        try await waitFor("policy refresh started") { await server.catalogReads.count == 4 }
+        for _ in 0..<2 { catalog.list.onSelect?(SpaceListInput.joinedMore) }
+        catalog.list.onSelect?(SpaceListInput.discoverMore)
+        try await waitFor("second pages") { ids().count == 102 }
+        let paths = await server.catalogReads
+        XCTAssertFalse(paths.contains { $0.contains("pageCursor=g1") })
+        XCTAssertEqual(paths.filter { $0.contains("pageCursor=g2") }.count, 2)
+        await server.setCatalogGeneration(3)
+        await session.store.externalOpened(missedBefore: nil)
+        try await waitFor("fresh pages after reconnect") { ids().count == 102 && ids().allSatisfy { $0.suffix(3).first == "3" } }
+        XCTAssertEqual(Set(ids()).count, 102)
+    }
+
+    /// Exercise the real shell and engine even on a system that does not
+    /// allow synthetic finger events. No sidebar callbacks are replaced.
+    func testProductionSidebarSelectionAccessibilityHoldAndPolicyEvents() async throws {
+        let server = SpaceTestServer()
+        let (context, session) = try await connection(server)
+        let home = AgentHomeViewController(context: context, id: session.accountID)
+        let navigation = UINavigationController(rootViewController: home)
+        let shell = ShellViewController(context: context, phone: navigation)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: shell)
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        await session.engine.start()
+        try await waitFor("the account's task list") { session.home.live && home.rows.contains { $0.targetKind == "task" } }
+        let drawer: PhoneDrawer?
+        let list: SidebarList
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            drawer = nil
+            XCTAssertTrue(home.traitCollection.isSidebarColumn)
+            list = try XCTUnwrap(home.children.compactMap { $0 as? HomeViewController }.first?.homeList)
+        } else {
+            drawer = try XCTUnwrap(PhoneDrawer.of(navigation))
+            drawer?.open(animated: false)
+            list = try XCTUnwrap(drawer?.list)
+        }
+        let original = list.rows.map(\.id)
+        let a = SpaceTestServer.id, b = SpaceTestServer.other
+        func open(_ id: String, preview: Bool) async throws {
+            let edition = try await session.client.spaceEdition(id, preview: preview)
+            await session.engine.openedSpace(edition, preview: preview)
+        }
+        func ids() -> [String] { list.rows.compactMap { $0.openSpace?.id } }
+        func shortcut(_ id: String) async throws -> SidebarItemView {
+            try await waitFor("mounted Space shortcut") { list.view(for: "open-space:" + id) != nil }
+            return try XCTUnwrap(list.view(for: "open-space:" + id))
+        }
+        try await open(a, preview: false)
+        try await open(b, preview: false)
+        try await waitFor("two most recent Spaces") { ids() == [b, a] }
+        let heading = try XCTUnwrap(list.rows.firstIndex { $0.label == "Spaces" })
+        XCTAssertEqual(list.rows[heading].kind, .section)
+        XCTAssertEqual(list.rows[(heading - 2)..<heading].map(\.label), ["Helper", "Planner"])
+        XCTAssertTrue(list.rows[..<heading].contains { $0.targetKind == "artifacts" })
+        if drawer == nil { XCTAssertTrue(list.rows[(heading + 3)...].contains { $0.targetKind == "task" }) }
+        let second = try await shortcut(a)
+        XCTAssertTrue(second.accessibilityActivate())
+        try await waitFor("shortcut opens the Space full-screen") {
+            shell.presentedViewController is SpaceViewController && shell.presentedViewController?.transitionCoordinator == nil && ids() == [a, b]
+        }
+        let viewer = try XCTUnwrap(shell.presentedViewController as? SpaceViewController)
+        XCTAssertEqual(viewer.modalPresentationStyle, .fullScreen)
+        let back = try XCTUnwrap(viewer.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "space-back" })
+        let beforeBack = await server.editionReads.count
+        await server.failReads([503])
+        await session.store.externalEvent(.object(["type": .string("spaces.changed")]))
+        try await waitFor("viewer waiting to retry") { await server.editionReads.count == beforeBack + 1 }
+        back.sendActions(for: .touchUpInside)
+        try await waitFor("Back returns to home") { shell.presentedViewController == nil && home.view.window != nil }
+        try await Task.sleep(for: .milliseconds(1100))
+        let afterBack = await server.editionReads.count
+        XCTAssertEqual(afterBack, beforeBack + 1, "Back must stop retries even while the controller is retained")
+        XCTAssertTrue(viewer.children.isEmpty)
+        drawer?.open(animated: false)
+        XCTAssertEqual(ids(), [a, b])
+        try await open(a, preview: true)
+        try await waitFor("a preview reuses the live shortcut") { ids() == [a, b] && list.rows.compactMap(\.openSpace).first?.preview == true }
+        await server.finishDraft()
+        await server.emit("spaces.changed")
+        try await waitFor("published version remains available") { ids() == [a, b] && list.rows.compactMap(\.openSpace).first?.preview == false }
+        let first = try await shortcut(a)
+        let action = try XCTUnwrap(first.accessibilityCustomActions?.first)
+        XCTAssertEqual(action.name, Strings.Spaces.removeFromSidebar)
+        XCTAssertTrue(action.actionHandler?(action) == true)
+        try await waitFor("VoiceOver removes only the first shortcut") { ids() == [b] }
+        let last = try await shortcut(b)
+        list.openHold(last)
+        func removeControl(_ view: UIView) -> UIControl? {
+            if let control = view as? UIControl, control.accessibilityLabel == Strings.Spaces.removeFromSidebar { return control }
+            for child in view.subviews { if let control = removeControl(child) { return control } }
+            return nil
+        }
+        let remove = try XCTUnwrap(removeControl(window))
+        remove.sendActions(for: .touchUpInside)
+        try await waitFor("last removal restores the original sidebar") { list.rows.map(\.id) == original }
+        let changes = await server.membershipChanges
+        XCTAssertEqual(changes, 0)
+        try await open(b, preview: false)
+        try await waitFor("reopened shortcut") { ids() == [b] }
+        await server.setAllowed(false)
+        await server.emit("policies.changed")
+        try await waitFor("lost access retires the shortcut") { list.rows.map(\.id) == original }
+    }
+
     func testOpenedRowsMoveToFrontAndSwipeRemovesOnlyTheShortcut() async throws {
         try XCTSkipUnless(HostedFinger.available, "Touch simulation unavailable")
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[{"id":"first","name":"Helper","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}},{"id":"second","name":"Planner","status":"active","agent":{"id":"b","workspaceId":"w","status":"idle"}}],"tasks":[{"id":"t","name":"Work","status":"active","agent":{"id":"c","workspaceId":"w","status":"idle"}}],"taskMemberships":[{"taskId":"t"}],"surfaces":[]}"#.utf8))
@@ -42,7 +219,8 @@ final class HostedSpaceTests: XCTestCase {
             list.apply(UIDevice.current.userInterfaceIdiom == .phone ? Drawer.items(rows, home: Drawer.homeRow(label: "Home")) : rows)
             window.layoutIfNeeded()
         }
-        list.onSelect = { row in if let item = row.openSpace { opened.open(item) } }
+        var selections: [String] = []
+        list.onSelect = { row in if let item = row.openSpace { selections.append(item.id); opened.open(item) } }
         list.spaceRemoval = { row in
             guard let item = row.openSpace else { return nil }
             return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "remove-circle-outline") { opened.close(item.id) }
@@ -105,6 +283,17 @@ final class HostedSpaceTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         try await HostedFinger.drag(from: point(last), to: point(last, dx: -last.box.width * 0.8), in: window)
         try await Task.sleep(for: .milliseconds(550))
+        XCTAssertEqual(last.reveal, 84)
+        XCTAssertFalse(last.revealFull)
+        XCTAssertEqual(opened.items, [b])
+        let remove = point(last)
+        try await HostedFinger.tap(at: remove, in: window)
+        try await HostedFinger.tap(at: remove, in: window)
+        _ = last.accessibilityActivate()
+        XCTAssertEqual(last.accessibilityCustomActions?.count, 0)
+        XCTAssertFalse(list.swipes(last.row))
+        try await Task.sleep(for: .milliseconds(550))
+        XCTAssertEqual(selections, [a.id])
         apply()
         XCTAssertEqual(list.rows.first?.targetKind, UIDevice.current.userInterfaceIdiom == .phone ? "home" : "artifacts")
         XCTAssertEqual(list.rows, original)
@@ -122,7 +311,8 @@ final class HostedSpaceTests: XCTestCase {
         XCTAssertEqual(scrollRow.reveal, 0)
         if let drawer {
             XCTAssertTrue(drawer.isOut)
-            try await HostedFinger.drag(from: CGPoint(x: 290, y: 100), to: CGPoint(x: 24, y: 100), in: window)
+            let foot = try XCTUnwrap(drawer.foot.mountedViews.first)
+            try await HostedFinger.drag(from: point(foot), to: point(foot, dx: -foot.box.width * 0.8), in: window)
             try await Task.sleep(for: .milliseconds(550))
             XCTAssertFalse(drawer.isOut)
         }
@@ -186,6 +376,12 @@ final class HostedSpaceTests: XCTestCase {
         try await expectAccess(false)
         await server.setAllowed(true)
         await session.store.externalOpened(missedBefore: nil)
+        try await expectAccess(true)
+        await server.setAllowed(false)
+        await session.store.externalEvent(.object(["type": .string("policies.changed")]))
+        try await expectAccess(false)
+        await server.setAllowed(true)
+        await session.store.externalEvent(.object(["type": .string("member.joined")]))
         try await expectAccess(true)
         await session.store.externalCapabilities(nil)
         try await expectAccess(false)
@@ -316,20 +512,71 @@ private actor SpaceTestServer: AgentTransport {
     static let other = "testspace123456789012346"
     private var allowed = true
     func setAllowed(_ allowed: Bool) { self.allowed = allowed }
+    private var hasDraft = true
+    func finishDraft() { hasDraft = false }
+    private var failures: [Int] = []
+    func failReads(_ codes: [Int]) { failures = codes }
+    private(set) var editionReads: [String] = []
+    private(set) var membershipChanges = 0
+    private var catalogGeneration = 0
+    private(set) var catalogReads: [String] = []
+    func setCatalogGeneration(_ generation: Int) { catalogGeneration = generation }
+    private var stream: AsyncThrowingStream<Data, Error>.Continuation?
+    private var eventID = 1
+    func emit(_ event: String) {
+        eventID += 1
+        stream?.yield(Data("id: cursor-\(eventID)\nevent: event\ndata: {\"type\":\"\(event)\",\"payload\":{}}\n\n".utf8))
+    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
+        let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+        stream = continuation
+        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":false,\"gap\":false}\n\n".utf8))
+        return HTTP1Stream(status: 200, body: body)
+    }
+    func reset() async {}
     private var mayWrite = true
     func setMayWrite(_ value: Bool) { mayWrite = value }
     private(set) var memoryChanges: [String] = []
     private(set) var requests: [BrowserHTTPHead] = []
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if path == "/v0/bootstrap/desktop" {
+            return HTTP1Response(status: 200, body: Data(#"""
+            {"cursor":"cursor-1","health":{"capabilities":{"spaces":true}},"projects":[],"workspaces":[],"surfaces":[],
+             "bots":[{"id":"first","name":"Helper","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}},
+                     {"id":"second","name":"Planner","status":"active","agent":{"id":"b","workspaceId":"w","status":"idle"}}],
+             "tasks":[{"id":"t","name":"Work","status":"active","agent":{"id":"c","workspaceId":"w","status":"idle"}}],"taskMemberships":[{"taskId":"t"}]}
+            """#.utf8))
+        }
         if path == "/v0/health" { return HTTP1Response(status: 200, body: Data(#"{"capabilities":{"spaces":true}}"#.utf8)) }
+        if path.hasSuffix("/join") || path.hasSuffix("/leave") { membershipChanges += 1 }
+        func app(_ id: String, joined: Bool) -> String {
+            #"{"id":"\#(id)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":\#(hasDraft ? "3" : "null"),"joined":\#(joined)}"#
+        }
         if path.hasPrefix("/v0/spaces?joined=") {
             let joined = path.contains("joined=true")
-            let space = #"{"id":"\#(joined ? Self.id : Self.other)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":3,"joined":\#(joined)}"#
+            catalogReads.append(path)
+            if catalogGeneration != 0 {
+                let generation = catalogGeneration
+                let more = path.contains("pageCursor=")
+                if generation == 2 { try await Task.sleep(for: .milliseconds(250)) }
+                if more && !path.hasSuffix("pageCursor=g\(generation)") { return HTTP1Response(status: 400) }
+                let prefix = joined ? "j" : "d"
+                let ids = (0..<(more ? 1 : 50)).map { prefix + String(format: "%023d", generation * 100 + (more ? 50 : $0)) }
+                let apps = ids.map { app($0, joined: joined) }.joined(separator: ",")
+                let cursor = more ? "null" : "\"g\(generation)\""
+                return HTTP1Response(status: 200, body: Data(#"{"spaces":[\#(apps)],"nextPageCursor":\#(cursor)}"#.utf8))
+            }
+            let space = app(joined ? Self.id : Self.other, joined: joined)
             let answer = #"{"spaces":[\#(allowed ? space : "")],"nextPageCursor":null}"#
             return HTTP1Response(status: 200, body: Data(answer.utf8))
         }
-        let base = "/v0/spaces/\(Self.id)"
+        let id = path.contains(Self.other) ? Self.other : Self.id
+        let base = "/v0/spaces/\(id)"
+        if path == base {
+            guard allowed else { return HTTP1Response(status: 403) }
+            return HTTP1Response(status: 200, body: Data(#"{"space":\#(app(id, joined: false))}"#.utf8))
+        }
         if path == base + "/preview/api/v1/memory/access", method == "GET" {
             let write = memoryChanges.last == "PUT"
             let grant = write ? #"{"access":"write"}"# : "null"
@@ -341,17 +588,25 @@ private actor SpaceTestServer: AgentTransport {
             if method == "DELETE" { return HTTP1Response(status: 204) }
             return HTTP1Response(status: 200, body: Data(#"{"grant":{"access":"write"}}"#.utf8))
         }
-        guard path == base + "/versions/preview" else { throw BrowserError.forbidden }
+        let preview = path.hasSuffix("/preview")
+        guard path == base + "/versions/preview" || path == base + "/versions/latest" else { return HTTP1Response(status: 404) }
+        editionReads.append(path)
+        if !failures.isEmpty {
+            let code = failures.removeFirst()
+            if code == 0 { throw URLError(.timedOut) }
+            return HTTP1Response(status: code)
+        }
         if !allowed { return HTTP1Response(status: 403, body: Data()) }
+        if preview && !hasDraft { return HTTP1Response(status: 404) }
         let answer = #"""
-        {"space":{"id":"\#(Self.id)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":3,"joined":false},
-         "version":{"number":3,"title":"Test","spaceId":"\#(Self.id)","entryPath":"index.html","files":[{"path":"index.html","mimeType":"text/html","size":500}]}}
+        {"space":\#(app(id, joined: false)),
+         "version":{"number":\#(preview ? 3 : 2),"title":"Test","spaceId":"\#(id)","entryPath":"index.html","files":[{"path":"index.html","mimeType":"text/html","size":500}]}}
         """#
         return HTTP1Response(status: 200, body: Data(answer.utf8))
     }
 
     func browserConnection() async throws -> any BrowserStream { Socket(server: self) }
-    func close() async {}
+    func close() async { stream?.finish(); stream = nil }
 
     private func answer(_ head: BrowserHTTPHead) -> Data {
         requests.append(head)

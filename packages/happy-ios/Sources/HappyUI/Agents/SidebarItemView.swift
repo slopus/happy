@@ -383,7 +383,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             swipeStart = reveal
             pressed = false
         case .changed:
-            let shown = SidebarSwipeLayout.shown(swipeStart - gesture.translation(in: self).x, width: width)
+            let shown = SidebarSwipeLayout.shown(swipeStart - gesture.translation(in: self).x, width: width, revealOnly: row.openSpace != nil)
             let full = SidebarSwipeLayout.isFull(shown, width: width)
             if full, !revealFull { Haptics.play(.armed) }
             // The label crosses to the content's edge on a spring; the rest follows the finger.

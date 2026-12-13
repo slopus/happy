@@ -7,12 +7,8 @@ import UIKit
 /// same grouped cards, type sizes and leading slots as Artifacts.
 struct SpaceListInput: Sendable {
     typealias W = Strings.Spaces
-    struct Group: Sendable {
-        var items: [SpaceApp] = []
-        var cursor: String?
-    }
-    var joined = Group()
-    var discover = Group()
+    var joined = SpaceApp.Pages()
+    var discover = SpaceApp.Pages()
     var note: String? = W.loading
     var width: CGFloat = 0
     var maxWidth: CGFloat = .greatestFiniteMagnitude

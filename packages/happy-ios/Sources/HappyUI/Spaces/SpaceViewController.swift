@@ -61,7 +61,7 @@ final class SpaceViewController: UIViewController {
             }
         }
         following = Task { [store = session.store, weak self] in
-            let events = await store.events(matching: ["spaces.changed"] + Permissions.refreshEvents, onResume: true)
+            let events = await store.events(matching: SpaceApp.refreshEvents, onResume: true)
             guard !Task.isCancelled else { return }
             self?.read()
             for await _ in events {
@@ -74,6 +74,7 @@ final class SpaceViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {
+            access = nil
             following?.cancel()
             reading?.cancel()
             close()
@@ -128,34 +129,54 @@ final class SpaceViewController: UIViewController {
 
     private func read() {
         reading?.cancel()
+        guard session.snapshot.references.servesSpaces else { return unavailable(W.removed) }
         if edition == nil { contentUnavailableConfiguration = nil; spinner.startAnimating() }
         reading = Task { [client = session.client, id, preview, weak self] in
-            do {
-                let edition = try await client.spaceEdition(id, preview: preview)
-                guard !Task.isCancelled, let self else { return }
-                if self.edition?.version.number != edition.version.number {
-                    let page = try await BrowserPage.space(client: client, edition: edition, preview: preview)
-                    try Task.checkCancellation()
-                    close()
-                    let browser = BrowserViewController(url: page.url, session: session, page: page)
-                    addChild(browser)
-                    browser.setSpaceInsets(layout.insets)
-                    browser.view.frame = view.bounds
-                    view.insertSubview(browser.view, belowSubview: back)
-                    browser.didMove(toParent: self)
-                    self.browser = browser
-                    view.setNeedsLayout()
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    let edition = try await client.spaceEdition(id, preview: preview)
+                    guard !Task.isCancelled, let self else { return }
+                    try await show(edition)
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    if SpaceApp.lostAccess(error) {
+                        let missingDraft = preview && (error as? AgentClientError)?.status == 404
+                        self?.unavailable(missingDraft ? W.draftGone : W.removed)
+                        await self?.session.engine.recheckOpenedSpace(id)
+                        return
+                    }
+                    // Keep the authorized page and any unsaved input alive.
+                    // A change, reconnect, dismissal or revocation cancels
+                    // this sleep and supersedes the whole attempt.
+                    if self?.edition == nil { self?.unavailable(W.retrying) }
+                    try? await Task.sleep(for: SpaceApp.retryDelay(attempt))
+                    attempt += 1
                 }
-                self.edition = edition
-                remember()
-                title = edition.version.title
-                spinner.stopAnimating()
-            } catch {
-                guard !Task.isCancelled else { return }
-                let status = (error as? AgentClientError)?.status
-                self?.unavailable([403, 404, 410].contains(status) ? W.removed : W.loadFailed)
             }
         }
+    }
+
+    private func show(_ edition: SpaceApp.Edition) async throws {
+        if self.edition?.version.number != edition.version.number {
+            let page = try await BrowserPage.space(client: session.client, edition: edition, preview: preview)
+            try Task.checkCancellation()
+            close()
+            let browser = BrowserViewController(url: page.url, session: session, page: page)
+            addChild(browser)
+            browser.setSpaceInsets(layout.insets)
+            browser.view.frame = view.bounds
+            view.insertSubview(browser.view, belowSubview: back)
+            browser.didMove(toParent: self)
+            self.browser = browser
+            view.setNeedsLayout()
+        }
+        self.edition = edition
+        contentUnavailableConfiguration = nil
+        remember()
+        title = edition.version.title
+        spinner.stopAnimating()
     }
 }
 #endif

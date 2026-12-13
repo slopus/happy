@@ -15,6 +15,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private var query = ""
     private var following: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private var pendingMore = Set<Bool>()
     private var changing = Set<String>()
     private var access: Watch?
     private var memoryOperation: Task<Void, Never>?
@@ -70,6 +71,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             if enabled { self?.refresh() }
             else {
                 self?.reading?.cancel()
+                self?.reading = nil
                 self?.cancelMemory()
                 self?.replace(note: W.removed)
             }
@@ -80,7 +82,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         super.viewWillAppear(animated)
         following?.cancel()
         following = Task { [store = session.store, weak self] in
-            let events = await store.events(matching: ["spaces.changed"] + Permissions.refreshEvents, onResume: true)
+            let events = await store.events(matching: SpaceApp.refreshEvents, onResume: true)
             guard !Task.isCancelled else { return }
             self?.refresh()
             for await _ in events {
@@ -94,7 +96,9 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         super.viewDidDisappear(animated)
         cancelMemory()
         following?.cancel()
+        following = nil
         reading?.cancel()
+        reading = nil
     }
 
     override func viewDidLayoutSubviews() {
@@ -145,6 +149,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     }
 
     private func replace(note: String) {
+        pendingMore.removeAll()
         input.joined = .init()
         input.discover = .init()
         input.note = note
@@ -152,32 +157,52 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     }
 
     private func refresh(debounce: Bool = false, more: Bool? = nil) {
+        guard session.snapshot.references.servesSpaces, following != nil else { return }
+        if let more {
+            // Wait for a fresh cursor if a refresh is already in flight.
+            pendingMore.insert(more)
+            guard reading == nil else { return }
+        }
+        load(restart: more == nil, debounce: debounce)
+    }
+
+    private func load(restart: Bool, debounce: Bool = false) {
         reading?.cancel()
-        let cursor = more == true ? input.joined.cursor : input.discover.cursor
+        let more = pendingMore
+        let joinedCount = max(1, input.joined.count + (more.contains(true) ? 1 : 0))
+        let discoverCount = max(1, input.discover.count + (more.contains(false) ? 1 : 0))
+        let previousJoined = restart ? SpaceApp.Pages() : input.joined
+        let previousDiscover = restart ? SpaceApp.Pages() : input.discover
         reading = Task { [client = session.client, query, weak self] in
-            do {
-                if debounce { try await Task.sleep(for: .milliseconds(220)) }
-                if let more, let cursor {
-                    let page = try await client.spaceApps(query: query, joined: more, cursor: cursor)
-                    guard !Task.isCancelled, let self else { return }
-                    var group = more ? input.joined : input.discover
-                    group.items.append(contentsOf: page.spaces)
-                    group.cursor = page.nextPageCursor == cursor ? nil : page.nextPageCursor
-                    if more { input.joined = group } else { input.discover = group }
-                } else {
-                    async let joined = client.spaceApps(query: query, joined: true)
-                    async let discover = client.spaceApps(query: query, joined: false)
+            if debounce { try? await Task.sleep(for: .milliseconds(220)) }
+            var attempt = 0
+            while !Task.isCancelled {
+                do {
+                    async let joined = client.spacePages(query: query, joined: true, through: joinedCount, startingWith: previousJoined)
+                    async let discover = client.spacePages(query: query, joined: false, through: discoverCount, startingWith: previousDiscover)
                     let (first, second) = try await (joined, discover)
                     guard !Task.isCancelled, let self else { return }
-                    input.joined = .init(items: first.spaces, cursor: first.nextPageCursor)
-                    input.discover = .init(items: second.spaces, cursor: second.nextPageCursor)
+                    input.joined = first
+                    input.discover = second
+                    let empty = first.items.isEmpty && first.cursor == nil && second.items.isEmpty && second.cursor == nil
+                    input.note = empty ? (query.isEmpty ? W.empty : W.noMatches) : nil
+                    reading = nil
+                    pendingMore.subtract(more)
+                    update()
+                    if !pendingMore.isEmpty { load(restart: false) }
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    if SpaceApp.lostAccess(error) {
+                        self?.reading = nil
+                        self?.cancelMemory()
+                        self?.replace(note: W.removed)
+                        return
+                    }
+                    if self?.input.joined.count == 0 { self?.replace(note: W.unavailable) }
+                    try? await Task.sleep(for: SpaceApp.retryDelay(attempt))
+                    attempt += 1
                 }
-                guard let self else { return }
-                input.note = input.joined.items.isEmpty && input.discover.items.isEmpty ? (query.isEmpty ? W.empty : W.noMatches) : nil
-                update()
-            } catch {
-                guard !Task.isCancelled else { return }
-                self?.replace(note: W.unavailable)
             }
         }
     }
@@ -358,6 +383,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
                 defer { writing = false }
                 do {
                     let next = try await session.client.changeSpace(space, change)
+                    await session.engine.recheckOpenedSpace(next.id)
                     refresh()
                     if case .fork = change, viewIfLoaded?.window != nil {
                         present(SpaceViewController(session: session, id: next.id, preview: true, title: next.title), animated: true)

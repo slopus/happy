@@ -4,6 +4,24 @@ import HappyWire
 /// A shared HTML app. The older `AgentWire.Space` is the sidebar document.
 /// Membership pins a Space to Joined. Only the server can grant access.
 public struct SpaceApp: Decodable, Equatable, Sendable {
+    /// Cluster broadcasts policy, role and team changes as policies.changed.
+    /// Keep the more specific membership events for servers that send them.
+    public static let refreshEvents = ["spaces.changed", "policies.changed", "team.", "role.", "member.", AccountFeatures.updated]
+
+    /// Signed-in transport has already tried renewing a refused token.
+    /// Unreachable servers and malformed responses don't establish a loss of access.
+    public static func lostAccess(_ error: Error) -> Bool {
+        switch error {
+        case AgentClientError.revoked: true
+        case AgentClientError.status(let status, _, _): [401, 403, 404, 410].contains(status)
+        default: false
+        }
+    }
+
+    public static func retryDelay(_ attempt: Int) -> Duration {
+        .seconds(AgentConnections.retryDelay(attempt))
+    }
+
     public struct Sharing: Decodable, Equatable, Sendable {
         public enum Kind: String, Decodable, Sendable { case server, users }
         public let kind: Kind
@@ -33,6 +51,30 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
     public struct Page: Decodable, Equatable, Sendable {
         public let spaces: [SpaceApp]
         public let nextPageCursor: String?
+
+        /// Only a listing tolerates an unsupported or malformed app. An
+        /// individual read, edition or mutation must always validate in full.
+        private struct Entry: Decodable {
+            let space: SpaceApp?
+            init(from decoder: Decoder) { space = try? SpaceApp(from: decoder) }
+        }
+        private enum CodingKeys: CodingKey { case spaces, nextPageCursor }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            spaces = try container.decode([Entry].self, forKey: .spaces).compactMap(\.space).filter(\.valid)
+            nextPageCursor = try container.decodeIfPresent(String.self, forKey: .nextPageCursor)
+        }
+    }
+
+    /// A single search and membership filter. A new snapshot is read back
+    /// through the same depth, following its own cursors from the beginning.
+    public struct Pages: Sendable {
+        public fileprivate(set) var items: [SpaceApp] = []
+        public fileprivate(set) var cursor: String?
+        public fileprivate(set) var count = 0
+        fileprivate var visited = Set<String>()
+        public init() {}
     }
     public struct Edition: Decodable, Equatable, Sendable {
         public struct Version: Decodable, Equatable, Sendable {
@@ -91,11 +133,12 @@ struct OpenedSpaces: Equatable, Sendable {
 
     mutating func reconcile(_ item: SpaceApp.Opened, with space: SpaceApp?) {
         guard let index = items.firstIndex(of: item) else { return }
-        guard let space, space.id == item.id, (item.preview ? space.draftVersion : space.publishedVersion) != nil else {
-            return close(item.id)
-        }
-        // A metadata refresh is not an explicit open. Update in place.
-        items[index] = .init(id: item.id, title: space.title, preview: item.preview)
+        guard let space, space.id == item.id else { return close(item.id) }
+        // Publish and discard both clear the draft. Only the shortcut may
+        // retarget an authorized live edition, in its original position.
+        let preview = item.preview && space.draftVersion != nil
+        guard preview || space.publishedVersion != nil else { return close(item.id) }
+        items[index] = .init(id: item.id, title: space.title, preview: preview)
     }
 }
 
@@ -114,9 +157,21 @@ extension AgentClient {
         var path = try await spacePath() + "?joined=\(joined)&limit=50"
         if !query.isEmpty { path += "&q=" + Self.escape(query) }
         if let cursor { path += "&pageCursor=" + Self.escape(cursor) }
-        let page = try await decode(SpaceApp.Page.self, "GET", path)
-        guard page.spaces.allSatisfy(\.valid) else { throw AgentClientError.invalidResponse }
-        return page
+        return try await decode(SpaceApp.Page.self, "GET", path)
+    }
+
+    public func spacePages(query: String, joined: Bool, through count: Int, startingWith pages: SpaceApp.Pages = .init()) async throws -> SpaceApp.Pages {
+        var result = pages
+        while result.count < count, result.count == 0 || result.cursor != nil {
+            try Task.checkCancellation()
+            let page = try await spaceApps(query: query, joined: joined, cursor: result.cursor)
+            result.items.append(contentsOf: page.spaces)
+            result.count += 1
+            if let cursor = page.nextPageCursor, !cursor.isEmpty, result.visited.insert(cursor).inserted {
+                result.cursor = cursor
+            } else { result.cursor = nil }
+        }
+        return result
     }
 
     private struct SpaceAnswer: Decodable { let space: SpaceApp }

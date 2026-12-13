@@ -45,7 +45,15 @@ final class SidebarList: UIView {
     var spaceRemoval: ((Row) -> MenuItem?)?
 
     private func menuGroups(_ row: Row) -> [[MenuItem]] {
-        if let remove = spaceRemoval?(row) { return [[remove]] }
+        if row.openSpace != nil {
+            guard !inactive(row), let remove = spaceRemoval?(row) else { return [] }
+            return [[MenuItem(title: remove.title, icon: remove.icon) { [weak self] in
+                guard let self, !inactive(row) else { return }
+                removing.insert(row.id)
+                closeSwipe()
+                remove.run()
+            }]]
+        }
         return menu?(row) ?? []
     }
     /// What a hold shows of the row over its menu: its conversation, read
@@ -116,6 +124,13 @@ final class SidebarList: UIView {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// The row standing swiped open, if one is.
     private weak var swiped: SidebarItemView?
+    /// The swipe closes before the exit animation finishes. A second tap,
+    /// hold or accessibility activation must not reopen a departing Space.
+    private var removing = Set<String>()
+
+    private func inactive(_ row: Row) -> Bool {
+        row.openSpace != nil && (removing.contains(row.id) || !rows.contains { $0.id == row.id })
+    }
     /// The row a finger carries, and the one being set down after it.
     private var carry: Carry?
     private var landing: String?
@@ -278,6 +293,7 @@ final class SidebarList: UIView {
             return
         }
         self.rows = rows
+        if !removing.isEmpty { removing.formIntersection(rows.map(\.id)) }
         update()
     }
 
@@ -639,20 +655,20 @@ final class SidebarList: UIView {
 
     /// A press began on `view`'s row.
     func pressed(_ view: SidebarItemView) {
-        guard onSelect != nil, hold == nil, swiped == nil, carry == nil else { return }
+        guard onSelect != nil, hold == nil, swiped == nil, carry == nil, !inactive(view.row) else { return }
         onIntent?(view.row)
     }
 
     /// Whether a press lights `row`: it opens something.
     func lightsOnPress(_ row: Row) -> Bool {
-        guard hold == nil, swiped == nil, carry == nil else { return false }
+        guard hold == nil, swiped == nil, carry == nil, !inactive(row) else { return false }
         return row.kind == .section ? false : onSelect != nil
     }
 
     /// A tap on `view` at `point`, in the view.
     func tap(_ view: SidebarItemView, at point: CGPoint) {
         // The touch that opened a hold, let go: the hold stays and that is all.
-        guard hold == nil, carry == nil, CACurrentMediaTime() - carriedAt > 0.3 else { return }
+        guard hold == nil, carry == nil, !inactive(view.row), CACurrentMediaTime() - carriedAt > 0.3 else { return }
         // A row stands swiped open: a tap on its action does it, any other
         // tap only puts it back.
         if let open = swiped {
@@ -679,7 +695,7 @@ final class SidebarList: UIView {
     /// under the finger at `point`, in this view.
     func openHold(_ view: SidebarItemView, at point: CGPoint? = nil) {
         closeSwipe()
-        guard hold == nil, carry == nil, let window else { return }
+        guard hold == nil, carry == nil, !inactive(view.row), let window else { return }
         let row = view.row
         // A pinned task or a group shows its menu first: moving the held
         // finger lifts it then.
@@ -735,7 +751,7 @@ final class SidebarList: UIView {
     /// tasks and bots on a list with permission to archive them.
     func swipes(_ row: Row) -> Bool {
         guard hold == nil, carry == nil else { return false }
-        if row.openSpace != nil { return spaceRemoval != nil }
+        if row.openSpace != nil { return !inactive(row) && spaceRemoval != nil }
         return onArchive != nil && row.canArchive && SidebarReorder.archivable(row)
     }
 
@@ -747,7 +763,7 @@ final class SidebarList: UIView {
 
     /// The finger let go of `view`'s swipe.
     func swipeEnded(_ view: SidebarItemView, outcome: SidebarSwipeLayout.Outcome) {
-        switch outcome {
+        switch view.row.openSpace != nil && outcome == .full ? .open : outcome {
         case .closed:
             view.setReveal(0, full: false, animated: true)
             if swiped === view { swiped = nil }
@@ -765,11 +781,23 @@ final class SidebarList: UIView {
     private func performSwipeAction(_ view: SidebarItemView) {
         let row = view.row
         let remove = row.openSpace == nil ? nil : spaceRemoval?(row)
+        if row.openSpace != nil {
+            guard remove != nil, !inactive(row) else { return closeSwipe() }
+            removing.insert(row.id)
+        }
         if swiped === view { swiped = nil }
         Haptics.play(.putAway)
+        if let remove {
+            // Keep this row alive through its exit, even if it scrolls out
+            // of view. Only the ensuing list change unlocks this shortcut.
+            view.setReveal(view.box.width, full: true, animated: true) { [view] in
+                guard view.row.id == row.id else { return }
+                remove.run()
+            }
+            return
+        }
         view.setReveal(view.box.width, full: true, animated: true) { [weak self, weak view] in
-            if row.openSpace != nil { remove?.run() }
-            else { self?.onArchive?(row) }
+            self?.onArchive?(row)
             Task { @MainActor [weak self, weak view] in
                 try? await Task.sleep(for: .seconds(1.5))
                 guard let self, let view, view.row.id == row.id, view.reveal > 0, rows.contains(where: { $0.id == row.id }) else { return }

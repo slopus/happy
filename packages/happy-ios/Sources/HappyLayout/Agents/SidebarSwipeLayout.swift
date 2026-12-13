@@ -41,9 +41,10 @@ public enum SidebarSwipeLayout {
 
     /// What a finger `proposed` points toward the leading edge shows: as
     /// far as the finger went, never past the card's width, never back past
-    /// closed.
-    public static func shown(_ proposed: CGFloat, width: CGFloat) -> CGFloat {
-        min(max(0, proposed), max(0, width))
+    /// closed. A reveal-only action must be tapped to commit it, even on
+    /// a long flick intended to close the surrounding drawer.
+    public static func shown(_ proposed: CGFloat, width: CGFloat, revealOnly: Bool = false) -> CGFloat {
+        min(max(0, proposed), max(0, revealOnly ? min(width, actionWidth) : width))
     }
 
     /// Whether the row shows `reveal` filled by its action.

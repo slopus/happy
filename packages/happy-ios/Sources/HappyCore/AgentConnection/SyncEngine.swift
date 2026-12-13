@@ -442,6 +442,7 @@ public actor SyncEngine {
         gitWatcher = nil; gitInterest = []
         taskLinesRead = nil; taskLinesAgain = false
         runner = nil; refresh = nil; delivery = nil; messageDelivery = nil
+        refreshingSpaces?.cancel(); refreshingSpaces = nil
         deriving?.cancel(); deriving = nil
         tasks.forEach { $0.cancel() }
         await events?.close()
@@ -724,7 +725,7 @@ public actor SyncEngine {
                     }
                     await spaces.externalEvent(event)
                     guard current(generation) else { return }
-                    if let type = event["type"]?.stringValue, type == "spaces.changed" || Permissions.refreshEvents.contains(where: type.hasPrefix) {
+                    if let type = event["type"]?.stringValue, SpaceApp.refreshEvents.contains(where: type.hasPrefix) {
                         recheckOpenedSpaces()
                     }
                     if cloud, event["type"]?.stringValue?.hasPrefix(MessagingRules.eventPrefix) == true {
@@ -1244,40 +1245,61 @@ public actor SyncEngine {
         guard servesSpaces, !stopped, edition.version.number == (preview ? edition.space.draftVersion : edition.space.publishedVersion) else { return }
         let old = openedSpaces
         openedSpaces.open(.init(id: edition.space.id, title: edition.version.title, preview: preview))
+        // An in-flight answer may predate this new authorization, even if
+        // the label and scope of the shortcut are unchanged.
+        if refreshingSpaces != nil { recheckOpenedSpaces() }
         if openedSpaces != old { derive() }
     }
 
     public func closeSpace(_ id: String) {
         guard !stopped, openedSpaces.items.contains(where: { $0.id == id }) else { return }
         openedSpaces.close(id)
+        if refreshingSpaces != nil { recheckOpenedSpaces() }
         derive()
+    }
+
+    /// A viewer lost its edition, or a mutation changed the available
+    /// editions. Don't depend on receiving our own change over the stream.
+    public func recheckOpenedSpace(_ id: String) {
+        guard openedSpaces.items.contains(where: { $0.id == id }) else { return }
+        recheckOpenedSpaces()
     }
 
     /// Also retire inaccessible shortcuts while the viewer is closed. A
     /// transient network failure leaves the shortcut available to retry.
     private func recheckOpenedSpaces() {
         refreshingSpaces?.cancel()
-        guard !openedSpaces.items.isEmpty else { return }
+        guard !stopped, servesSpaces, !openedSpaces.items.isEmpty else { refreshingSpaces = nil; return }
         refreshingSpaces = Task { [weak self, client, items = openedSpaces.items] in
             try? await Task.sleep(for: .milliseconds(220))
-            var checked: [(SpaceApp.Opened, SpaceApp?)] = []
-            for item in items {
+            var pending = items, attempt = 0
+            while !Task.isCancelled {
+                var checked: [(SpaceApp.Opened, SpaceApp?)] = [], retry: [SpaceApp.Opened] = []
+                for item in pending {
+                    guard !Task.isCancelled else { return }
+                    do { checked.append((item, try await client.spaceApp(item.id))) }
+                    catch {
+                        if SpaceApp.lostAccess(error) { checked.append((item, nil)) }
+                        else { retry.append(item) }
+                    }
+                }
                 guard !Task.isCancelled else { return }
-                do { checked.append((item, try await client.spaceApp(item.id))) }
-                catch AgentClientError.revoked { checked.append((item, nil)) }
-                catch AgentClientError.status(let status, _, _) where [403, 404, 410].contains(status) { checked.append((item, nil)) }
-                catch { continue }
+                pending = await self?.applyCheckedSpaces(checked, retry: retry) ?? []
+                guard !pending.isEmpty else { return }
+                try? await Task.sleep(for: SpaceApp.retryDelay(attempt))
+                attempt += 1
             }
-            guard !Task.isCancelled else { return }
-            await self?.applyCheckedSpaces(checked)
         }
     }
 
-    private func applyCheckedSpaces(_ checked: [(SpaceApp.Opened, SpaceApp?)]) {
-        guard !Task.isCancelled, !stopped, servesSpaces else { return }
+    private func applyCheckedSpaces(_ checked: [(SpaceApp.Opened, SpaceApp?)], retry: [SpaceApp.Opened]) -> [SpaceApp.Opened] {
+        guard !Task.isCancelled, !stopped, servesSpaces else { return [] }
         let old = openedSpaces
         for (item, space) in checked { openedSpaces.reconcile(item, with: space) }
         if old != openedSpaces { derive() }
+        let pending = retry.filter { openedSpaces.items.contains($0) }
+        if pending.isEmpty { refreshingSpaces = nil }
+        return pending
     }
 
     private func derive(publishing: Bool = true) {
