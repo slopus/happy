@@ -24,7 +24,9 @@ final class Session {
     /// What it set up for, kept so a screen inside a conversation can
     /// open Settings.
     private(set) weak var context: AppContext?
-    lazy var onboarding = OnboardingDriver(client: client, id: accountID, server: server)
+    lazy var onboarding = OnboardingDriver(client: client, id: accountID, server: server, setup: setup)
+    /// A pairing's wait for its computer's setup; nil for a server signed in to.
+    private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
     /// read, and kept nil if the read fails, so `gate` shows nothing it
@@ -190,6 +192,11 @@ final class Session {
         placeholderSeed = account.agentConnections.placeholderSeed(for: accountID) ?? accountID
         server = account.agentConnections.server(for: accountID)
         isCloud = HappyCloud.isCloud(server)
+        setup = server != nil ? nil : OnboardingDriver.Setup(
+            wait: { [weak account] in account?.agentConnections.accounts.first { $0.id == accountID }?.setup },
+            heard: { [weak account] in account?.agentConnections.heardSetup($0, for: accountID) },
+            end: { [weak account] in account?.agentConnections.endSetupWait(accountID) }
+        )
         self.engine = engine
         self.localSettings = account.localSettings
         let client = engine.client

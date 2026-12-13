@@ -239,6 +239,7 @@ extension Strings {
             case .mobileApp: "Phone"
             case .paymentMethod: "Payment"
             case .payment: "Credit"
+            case .setup: "Setup"
             case .unknown: "More"
             }
         }

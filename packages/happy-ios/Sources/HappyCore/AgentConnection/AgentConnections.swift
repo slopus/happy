@@ -82,7 +82,23 @@ public final class AgentConnections {
         Task { try? await storage.update(account) }
     }
 
-    /// Each computer's traffic recorder, in memory while it is paired.
+    /// Takes what `id`'s computer said of its setup (`SetupWait`) and keeps
+    /// what that makes of its mark; nil once it has none. A revoked
+    /// pairing has none: only its own notice shows.
+    @discardableResult
+    public func heardSetup(_ answer: SetupWait.Answer, for id: String) -> SetupWait? {
+        guard let index = accounts.firstIndex(where: { $0.id == id }), let wait = accounts[index].setup else { return nil }
+        let next = accounts[index].revoked ? nil : wait.heard(answer)
+        guard next != wait else { return wait }
+        accounts[index].setup = next
+        let account = accounts[index]
+        Task { try? await storage.update(account) }
+        return next
+    }
+
+    /// Open anyway: `id` is no longer held for its computer's setup.
+    public func endSetupWait(_ id: String) { heardSetup(.unsaid, for: id) }
+
     private var meters: [String: ConnectionMetrics] = [:]
 
     /// The computer `id`'s recorder, nil once it is no longer paired.
@@ -393,7 +409,10 @@ public final class AgentConnections {
         startup?.keep(foreground ? accounts.first { $0.id == activeID && !$0.revoked }?.id : nil)
     }
 
-    public func add(_ value: AgentConnectionCredentials, name: String) async throws -> AgentConnection {
+    /// `awaitsSetup`: paired just now, so the computer is asked whether its
+    /// setup is over before the connection opens (`SetupWait`), and it
+    /// opens on what it said; not said in time, it is asked again once open.
+    public func add(_ value: AgentConnectionCredentials, name: String, awaitsSetup: Bool = false) async throws -> AgentConnection {
         if !loaded { try await restore() }
         // Re-reading the same completed handshake updates its entry. A fresh
         // pairing has a new device ID and account, even on the same phone.
@@ -405,6 +424,10 @@ public final class AgentConnections {
         do { account = try await AgentIdentity.refresh(account, transport: transport, token: value.deviceToken) }
         catch PairingError.revoked { await transport.close(); throw PairingError.revoked }
         catch { }
+        if awaitsSetup {
+            let token = value.deviceToken
+            account.setup = SetupWait.checking.heard(await SetupWait.Answer.ask { try await transport.request("/v0/onboarding", credential: token) })
+        }
         await transport.close()
         try Task.checkCancellation()
         // Re-reading the same completed handshake must not roll back a newer
@@ -769,6 +792,8 @@ public final class AgentConnections {
         // Whether it waits on the waitlist is this list's own, never a
         // check's that began before it changed.
         account.waitlisted = previous.waitlisted
+        // So is a pairing's wait for its computer's setup, which ends with it.
+        account.setup = account.revoked ? nil : previous.setup
         guard previous != account else { return }
         accounts[index] = account
         if account.revoked { keepStartup() }
@@ -777,7 +802,8 @@ public final class AgentConnections {
         // The installation and the member are what a tapped push that
         // launches the app is matched against, before anything is read.
         if previous.name != account.name || previous.avatar != account.avatar || previous.avatarETag != account.avatarETag || previous.thumbhash != account.thumbhash || previous.revoked != account.revoked
-            || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown {
+            || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown
+            || previous.setup != account.setup {
             try? await storage.update(account)
         }
     }

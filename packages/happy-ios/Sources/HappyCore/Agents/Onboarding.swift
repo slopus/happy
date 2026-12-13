@@ -103,6 +103,9 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case mobileApp(MobileApp)
         case paymentMethod
         case payment
+        /// A computer paired a moment ago is still being set up there
+        /// (`SetupWait`): made on the phone, never read from a server.
+        case setup
         case unknown
     }
 

@@ -101,7 +101,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var switcher: AccountSwitcher?
     private var headerWatch: Watch?
     private var accessWatch: Watch?
-    /// A cloud server's onboarding, over home while it isn't complete.
+    /// A cloud server's onboarding, over home while it isn't complete; or a
+    /// pairing's wait for its computer's setup (`SetupWait`).
     private var onboardingFlow: OnboardingPresenter?
     /// What home announces at its top (`HomeAnnouncements`).
     private var announcement: HomeAnnouncementSlot?
@@ -175,7 +176,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             guard let self, shownMayWrite != mayWrite else { return }
             applyChrome()
         }
-        if let session = Session.session(for: id, context: context), session.isCloud {
+        if let session = Session.session(for: id, context: context), session.isCloud || session.onboarding.awaitsSetup {
             onboardingFlow = OnboardingPresenter(session: session, context: context, id: id, home: self)
         }
         updateTitle()

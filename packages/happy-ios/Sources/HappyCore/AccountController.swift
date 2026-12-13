@@ -1090,11 +1090,12 @@ public final class AccountController {
         scheduleProfilePersistence()
     }
 
-    public func addAgentConnection(_ credentials: AgentConnectionCredentials, name: String) async throws {
+    /// `awaitsSetup`: a pairing made just now (`AgentConnections.add`).
+    public func addAgentConnection(_ credentials: AgentConnectionCredentials, name: String, awaitsSetup: Bool = false) async throws {
         guard !busy else { throw AccountSwitchError.operationInProgress }
         busy = true; defer { finishOperation() }
         _ = await prepareStorageDirectory()
-        let account = try await agentConnections.add(credentials, name: name)
+        let account = try await agentConnections.add(credentials, name: name, awaitsSetup: awaitsSetup)
         isAddingAccount = false
         try await activateAgentConnection(account.id)
     }
