@@ -8,6 +8,9 @@ import UIKit
 /// scanner can read. Two numbered steps say how to get to it, the first a
 /// link to the download; manual entry stays in reach. Its picture is still:
 /// nothing here moves beside the instructions, on arrival or under a tap.
+/// Two more of Happy's pictures fill what room is left, tilted and as still
+/// (`InstallDesktopLayout.Filler`): decoration only, so they take no touch
+/// and assistive technology is told nothing of them.
 final class InstallDesktopViewController: UIViewController {
     private let context: AppContext
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
@@ -17,6 +20,22 @@ final class InstallDesktopViewController: UIViewController {
     private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
     /// A slide's title and line, as the first screen draws them.
     private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
+    /// The fillers: the robot at the upper left, the sparkles at the lower
+    /// right, each held on its resting frame.
+    private(set) lazy var upperFiller = Self.filler(.robot)
+    private(set) lazy var lowerFiller = Self.filler(.sparkles)
+
+    /// The frames last applied; a test reads them.
+    private(set) var layout: InstallDesktopLayout?
+
+    private static func filler(_ scene: StateScene) -> StateSceneView {
+        let view = StateSceneView(scene: scene, size: InstallDesktopLayout.Metrics.fillerMaxSide, play: .still, replayLabel: "")
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
+        return view
+    }
+
     private let numbers = [InstallDesktopViewController.stepLabel("1."), InstallDesktopViewController.stepLabel("2.")]
     /// The first step, all of it the site's link.
     private let site = SiteLink(prefix: Strings.Start.stepDownloadPrefix, label: InstallDesktopViewController.stepLabel(""), linkColor: Palette.startText)
@@ -79,7 +98,8 @@ final class InstallDesktopViewController: UIViewController {
             guard let self else { return }
             AccountAdding.enterLink(context: context, from: self, message: Strings.Start.pasteMessage) { [weak self] in self?.busy = $0 }
         }
-        for subview in [art, titleLabel] + numbers + [site, follow, scan, paste] {
+        // Under everything else: a filler never covers a word or a control.
+        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, paste] {
             scroll.addSubview(subview)
         }
         for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
@@ -100,6 +120,7 @@ final class InstallDesktopViewController: UIViewController {
         let layout = InstallDesktopLayout(
             size: view.bounds.size,
             safeArea: safeArea,
+            barBottom: view.safeAreaInsets.top,
             start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button,
                                cloud: paste.layout(width: StartLayout.Metrics.buttonMinWidth).size, slides: slides.slides, dots: slides.dotsSize),
             title: titleLabel.measurable,
@@ -107,6 +128,7 @@ final class InstallDesktopViewController: UIViewController {
             steps: [site.label.measurable, follow.measurable],
             button: button
         )
+        self.layout = layout
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
         art.setLayoutFrame(layout.art)
@@ -117,6 +139,18 @@ final class InstallDesktopViewController: UIViewController {
         if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
         paste.setLayoutFrame(layout.secondary)
+        place(upperFiller, layout.upper)
+        place(lowerFiller, layout.lower)
+    }
+
+    /// A filler where the layout has it, turned; hidden where it has none.
+    private func place(_ view: StateSceneView, _ filler: InstallDesktopLayout.Filler?) {
+        view.isHidden = filler == nil
+        guard let filler else { return }
+        view.transform = .identity
+        view.bounds = CGRect(x: 0, y: 0, width: filler.side, height: filler.side)
+        view.center = filler.center
+        view.transform = CGAffineTransform(rotationAngle: filler.degrees * .pi / 180)
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
