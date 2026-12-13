@@ -186,35 +186,36 @@ final class SpaceAppTests: XCTestCase {
             XCTAssertEqual(try BrowserPolicy.path(target: "/img/logo.png", files: files), base + "/versions/3/files/img/logo.png")
             XCTAssertEqual(try BrowserPolicy.path(target: "/memory-access", files: files), base + "/versions/3/files/memory-access")
             for method in ["PUT", "DELETE"] {
-                let grant = BrowserHTTPHead(line: "\(method) /memory-access HTTP/1.1", fields: [("Host", "page.invalid"), ("Origin", "null")])
-                let host = try XCTUnwrap(BrowserPolicy.Authority(url: URL(string: "http://page.invalid/")!))
-                XCTAssertThrowsError(try grant.spacePreflight(files: files, authority: host))
+                let grant = BrowserHTTPHead(line: "\(method) /memory-access HTTP/1.1", fields: [("Host", "page.invalid")])
+                XCTAssertEqual(try grant.filesRequest(files, credential: "native").line, "\(method) \(base)/versions/3/files/memory-access HTTP/1.1")
             }
             for target in ["/api", "/api/v0/foo", "//other", "/api/v1/%2e%2e/owner", "/api/v1/%252e%252e", "/api/v1/a%2fb", "/a\\b"] {
                 XCTAssertThrowsError(try BrowserPolicy.path(target: target, files: files), target)
             }
-            let head = BrowserHTTPHead(line: "POST /api/v1/kv HTTP/1.1", fields: [("Cookie", "page"), ("Origin", "null"), ("X-Happy-Dev-User", "other"), ("Authorization", "page"), ("If-Match", "rev")])
+            let head = BrowserHTTPHead(line: "POST /api/v1/kv HTTP/1.1", fields: [("Origin", "http://page.invalid"), ("X-Happy-Dev-User", "other"), ("Authorization", "page"), ("If-Match", "rev"), ("X-App-Field", "value")])
             let request = try head.filesRequest(files, credential: "native")
             XCTAssertEqual(request.value("authorization"), "Bearer native")
             XCTAssertEqual(request.value("if-match"), "rev")
-            for field in ["cookie", "x-happy-dev-user", "origin"] { XCTAssertNil(request.value(field)) }
+            XCTAssertNil(request.value("x-happy-dev-user"))
+            XCTAssertEqual(request.value("x-app-field"), "value")
+            let artifact = try head.artifactRequest(artifactID: "art1", version: 3, credential: "native")
+            XCTAssertEqual(request.fields.map(\.0), artifact.fields.map(\.0))
+            XCTAssertEqual(request.fields.map(\.1), artifact.fields.map(\.1))
         }
     }
 
-    func testNoWidenedFilePolicyAndNoRedirectsOrGenericCORS() throws {
-        let policy = "sandbox allow-scripts; connect-src 'self'"
-        let head = BrowserHTTPHead(line: "HTTP/1.1 200 OK", fields: [("Set-Cookie", "page"), ("Content-Security-Policy", policy), ("Access-Control-Allow-Origin", "*")])
-        let response = try head.spaceResponse(host: "s.happy-artifact.invalid")
-        XCTAssertEqual(response.value("Content-Security-Policy"), "sandbox allow-scripts; connect-src http://s.happy-artifact.invalid")
-        XCTAssertEqual(response.value("Access-Control-Allow-Origin"), "null")
-        XCTAssertNil(response.value("Set-Cookie"))
-        XCTAssertThrowsError(try BrowserHTTPHead(line: "HTTP/1.1 302 Found", fields: []).spaceResponse(host: "s.happy-artifact.invalid"))
+    func testSharedHTMLSandboxPreservesServerPolicyWithoutNullOriginAccess() throws {
+        let policy = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
+        let head = BrowserHTTPHead(line: "HTTP/1.1 200 OK", fields: [("Cache-Control", "private, no-store"), ("Content-Security-Policy", policy), ("Authorization", "native"), ("Proxy-Authorization", "local")])
+        let response = head.artifactResponse()
+        XCTAssertEqual(response.fields.filter { $0.0 == "Content-Security-Policy" }.map(\.1), [policy + " allow-same-origin"])
+        XCTAssertEqual(response.value("Cache-Control"), "private, no-store")
+        for header in ["Access-Control-Allow-Origin", "Authorization", "Proxy-Authorization"] { XCTAssertNil(response.value(header)) }
         let allowed = try XCTUnwrap(BrowserPolicy.Authority(url: URL(string: "http://sample.invalid/")!))
-        let files = BrowserFiles.space(id: Self.id, version: 1, preview: false)
-        var preflight = BrowserHTTPHead(line: "OPTIONS /api/v1/kv/test HTTP/1.1", fields: [("Host", "sample.invalid"), ("Origin", "null"), ("Access-Control-Request-Method", "PUT"), ("Access-Control-Request-Headers", "if-match,content-type")])
-        XCTAssertEqual(try preflight.spacePreflight(files: files, authority: allowed)?.value("Access-Control-Allow-Origin"), "null")
-        preflight.fields[1].1 = "https://another.invalid"
-        XCTAssertThrowsError(try preflight.spacePreflight(files: files, authority: allowed))
+        for origin in ["null", "http://another.invalid"] {
+            let request = BrowserHTTPHead(line: "OPTIONS /api/v1/kv/test HTTP/1.1", fields: [("Origin", origin)])
+            XCTAssertThrowsError(try BrowserPolicy.checkArtifactOrigin(request, authority: allowed))
+        }
     }
 }
 

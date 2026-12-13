@@ -246,12 +246,8 @@ public struct BrowserHTTPHead: Sendable {
               parts[0].utf8.allSatisfy({ (65...90).contains($0) }),
               !credential.contains("\r"), !credential.contains("\n") else { throw BrowserError.malformed }
         let target = try BrowserPolicy.path(target: String(parts[1]), files: files)
-        let stripped: Set<String> = ["host", "authorization", "proxy-authorization", "proxy-connection", "connection", "x-happy-proxy-route", "expect"]
+        let stripped: Set<String> = ["host", "authorization", "proxy-authorization", "proxy-connection", "connection", "x-happy-proxy-route", "x-happy-dev-user", "expect"]
         var fields = self.fields.filter { !stripped.contains($0.0.lowercased()) }
-        if case .space = files {
-            try checkSpaceMethod(String(parts[0]), path: String(parts[1]))
-            fields = fields.filter { Self.spaceHeaders.contains($0.0.lowercased()) }
-        }
         fields += [("Host", authority), ("Authorization", "Bearer \(credential)"), ("Connection", value("upgrade") == nil ? (keepAlive ? "keep-alive" : "close") : "Upgrade")]
         return BrowserHTTPHead(line: "\(parts[0]) \(target) HTTP/1.1", fields: fields)
     }
@@ -281,7 +277,7 @@ public struct BrowserHTTPHead: Sendable {
         var result = self
         // The daemon uses an opaque sandbox on its privileged origin. This
         // isolated origin needs same-origin for fetch, SSE and browser storage.
-        result.fields.removeAll { $0.0.lowercased() == "connection" }
+        result.fields.removeAll { ["connection", "authorization", "proxy-authorization"].contains($0.0.lowercased()) }
         var sandboxed = false
         result.fields = result.fields.map { name, value in
             guard name.lowercased() == "content-security-policy" else { return (name, value) }

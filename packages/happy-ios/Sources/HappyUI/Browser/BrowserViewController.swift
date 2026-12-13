@@ -207,9 +207,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func makePage(_ web: WKWebView) {
-        web.allowsBackForwardNavigationGestures = page?.isSpace != true
+        web.allowsBackForwardNavigationGestures = true
         if page?.isSpace == true {
-            web.allowsLinkPreview = false
             web.scrollView.contentInsetAdjustmentBehavior = .never
             web.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
         }
@@ -621,15 +620,6 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private func policy(for action: WKNavigationAction, in webView: WKWebView) -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame != false
-        if let page, page.isSpace {
-            // A Space cannot escape into the system, a workspace browser,
-            // another Space, or a data: document without the file sandbox.
-            guard action.targetFrame != nil else { return .cancel }
-            if !mainFrame, BrowserPolicy.isInPage(url) { return .allow }
-            guard url.scheme == page.url.scheme, BrowserPolicy.Authority(url: url) == BrowserPolicy.Authority(url: page.url) else { return .cancel }
-            if mainFrame { pendingURL = url }
-            return .allow
-        }
         // A Happy Cloud invite is never a page here: its token would be in
         // the web view's address and its history. Wherever the page was
         // going with it (a tap, a redirect, a script), the invite opens in
@@ -653,7 +643,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         if mainFrame, let page,
            BrowserPolicy.Authority(url: BrowserPolicy.Loopback.alias(url) ?? url) != BrowserPolicy.Authority(url: page.url),
-           artifactID != nil, action.navigationType == .linkActivated {
+           artifactID != nil || page.isSpace, action.navigationType == .linkActivated {
             openBrowser(url, session: session, agentID: agentID)
             return .cancel
         }
@@ -679,7 +669,6 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        guard page?.isSpace != true else { return nil }
         if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID) }
         return nil
     }

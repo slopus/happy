@@ -7,7 +7,7 @@ import UIKit
 import WebKit
 import XCTest
 
-/// Use the actual WKWebView, CONNECT proxy and CORS preflight. Only the far
+/// Use the actual WKWebView, CONNECT proxy and isolated origin. Only the far
 /// end of the authenticated transport is fake. The HTML sees no credential.
 @MainActor
 final class HostedSpaceTests: XCTestCase {
@@ -697,24 +697,51 @@ final class HostedSpaceTests: XCTestCase {
         XCTAssertEqual(writes, ["PUT", "DELETE"])
     }
 
-    func testOpaquePreviewCanWriteOnlyItsOwnAppAPI() async throws {
-        let server = SpaceTestServer()
-        let client = AgentClient(transport: server, token: "test-session")
-        let edition = try await client.spaceEdition(SpaceTestServer.id, preview: true)
-        let page = try await BrowserPage.space(client: client, edition: edition, preview: true)
-        let browser = BrowserViewController(url: page.url, page: page)
-        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
-        defer { window.isHidden = true }
-        for _ in 0..<150 {
-            try await Task.sleep(for: .milliseconds(100))
-            if let title = browser.web?.title, title == "finished" || title.hasPrefix("failed") { break }
+    func testHTMLArtifactLiveAndPreviewHaveIsolatedStorageAndEquivalentCodeAndNetworkAccess() async throws {
+        var hosts = Set<String>()
+        for preview: Bool? in [nil, false, true] {
+            let server = SpaceTestServer()
+            await server.offerHost()
+            let client = AgentClient(transport: server, token: "test-session")
+            let page: BrowserPage, base: String, version: Int
+            if let preview {
+                let edition = try await client.spaceEdition(SpaceTestServer.id, preview: preview)
+                page = try await BrowserPage.space(client: client, edition: edition, preview: preview)
+                base = "/v0/spaces/" + SpaceTestServer.id
+                version = preview ? 3 : 2
+            } else {
+                page = try await BrowserPage.artifact(client: client, id: "art1", version: 3, entry: "index.html")
+                base = "/v0/artifacts/art1"
+                version = 3
+            }
+            let host = try XCTUnwrap(page.url.host)
+            XCTAssertTrue(hosts.insert(host).inserted)
+            XCTAssertFalse(page.configuration.websiteDataStore.isPersistent)
+            let browser = BrowserViewController(url: page.url, artifactID: preview == nil ? "art1" : nil, page: page)
+            let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: browser))
+            defer { window.isHidden = true }
+            try await waitFor("HTML app finished") { browser.web?.title == "finished" || browser.web?.title?.hasPrefix("failed") == true }
+            XCTAssertEqual(browser.web?.title, "finished")
+            let web = try XCTUnwrap(browser.web)
+            XCTAssertTrue(web.allowsBackForwardNavigationGestures)
+            XCTAssertTrue(web.allowsLinkPreview)
+            let requests = await server.requests
+            let api = base + (preview == true ? "/preview" : "") + "/api/v1/kv/test"
+            let files = "\(base)/versions/\(version)/files"
+            XCTAssertEqual(requests.map(\.line), ["GET \(files)/index.html HTTP/1.1", "GET \(api) HTTP/1.1", "PUT \(api) HTTP/1.1", "PUT \(files)/memory-access HTTP/1.1"])
+            XCTAssertTrue(requests.allSatisfy { $0.value("authorization") == "Bearer test-session" })
+            let write = try XCTUnwrap(requests.first { $0.line.hasPrefix("PUT \(api)") })
+            XCTAssertEqual(write.value("origin"), "http://" + host)
+            XCTAssertEqual(write.value("if-match"), "revision")
+            XCTAssertEqual(write.value("x-app-field"), "custom")
+            XCTAssertNil(write.value("x-happy-dev-user"))
+            let tunnels = await server.tunnels
+            XCTAssertFalse(tunnels.isEmpty)
+            XCTAssertEqual(Set(tunnels), ["/v0/workspaces/host1/proxy"])
+            // A same-origin blob is an in-page navigation, as for HTML artifacts.
+            _ = try await web.evaluateJavaScript("location.href = URL.createObjectURL(new Blob(['<title>blob page</title>'], {type: 'text/html'}))")
+            try await waitFor("blob navigation") { web.title == "blob page" }
         }
-        XCTAssertEqual(browser.web?.title, "finished")
-        let requests = await server.requests
-        let base = "/v0/spaces/" + SpaceTestServer.id
-        XCTAssertEqual(requests.map(\.line), ["GET \(base)/versions/3/files/index.html HTTP/1.1", "GET \(base)/preview/api/v1/kv/test HTTP/1.1", "PUT \(base)/preview/api/v1/kv/test HTTP/1.1"])
-        XCTAssertTrue(requests.allSatisfy { $0.value("authorization") == "Bearer test-session" && $0.value("origin") == nil })
-        XCTAssertEqual(requests.last?.value("if-match"), "revision")
     }
 }
 
@@ -750,6 +777,15 @@ private actor SpaceTestServer: AgentTransport {
     func setMayWrite(_ value: Bool) { mayWrite = value }
     private(set) var memoryChanges: [String] = []
     private(set) var requests: [BrowserHTTPHead] = []
+    private var offersHost = false
+    private(set) var tunnels: [String] = []
+    func offerHost() { offersHost = true }
+
+    func proxyTunnel(_ path: String, credential: String) async throws -> any BrowserStream {
+        tunnels.append(path)
+        // The simulated workspace refuses this destination. No direct fallback.
+        throw BrowserError.upstream(403)
+    }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         if path == "/v0/bootstrap/desktop" {
@@ -761,6 +797,10 @@ private actor SpaceTestServer: AgentTransport {
             """#.utf8))
         }
         if path == "/v0/health" { return HTTP1Response(status: 200, body: Data(#"{"capabilities":{"spaces":true}}"#.utf8)) }
+        if path == "/v0/artifacts/art1" { return HTTP1Response(status: 200, body: Data(#"{"artifact":{"id":"art1"}}"#.utf8)) }
+        if path == "/v0/workspaces", offersHost {
+            return HTTP1Response(status: 200, body: Data(#"{"workspaces":[{"id":"remote","status":"active","compute":{"type":"host","runnerId":"runner"}},{"id":"host1","status":"active","compute":{"type":"host"}}]}"#.utf8))
+        }
         if path == "/v0/members" { return HTTP1Response(status: 200, body: Data(#"{"members":[]}"#.utf8)) }
         if path.hasSuffix("/join") || path.hasSuffix("/leave") { membershipChanges += 1 }
         func app(_ id: String, joined: Bool) -> String {
@@ -823,6 +863,9 @@ private actor SpaceTestServer: AgentTransport {
 
     private func answer(_ head: BrowserHTTPHead) -> Data {
         requests.append(head)
+        if head.line.contains("/files/memory-access ") {
+            return Data("HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        }
         let html = #"""
         <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>waiting</title><script>
         window.firstInsets = ['top','right','bottom','left'].map(k=>parseFloat(document.documentElement.style.getPropertyValue('--happy-inset-' + k)) || 0);
@@ -830,8 +873,12 @@ private actor SpaceTestServer: AgentTransport {
         addEventListener('happy:insetschange', ({detail:d}) => window.insetChanges.push([d.top,d.right,d.bottom,d.left]));
         (async function() {
           if (!(await fetch('/api/v1/kv/test')).ok) throw Error('GET failed');
-          if (self.origin !== 'null') throw Error('expected opaque sandbox');
-          const response = await fetch('/api/v1/kv/test', {method:'PUT',headers:{'content-type':'application/json','if-match':'revision'},body:'{}'});
+          if (self.origin !== location.origin || !location.hostname.endsWith('.happy-artifact.invalid')) throw Error('private origin');
+          if (localStorage.getItem('active')) throw Error('shared browser storage');
+          localStorage.setItem('active', 'yes');
+          if (new Function('return 21 * 2')() !== 42) throw Error('dynamic JS');
+          if (await (await fetch('data:text/plain,offline')).text() !== 'offline') throw Error('data URL');
+          const response = await fetch('/api/v1/kv/test', {method:'PUT',headers:{'content-type':'application/json','if-match':'revision','x-app-field':'custom','x-happy-dev-user':'other','authorization':'page'},body:'{}'});
           if (!response.ok || (await response.json()).ok !== true) throw Error('PUT failed');
           if (response.headers.get('Authorization')) throw Error('credentials exposed');
           const grant = await fetch('/memory-access', {method:'PUT',headers:{'content-type':'application/json'},body:'{"access":"write"}'}).then(r=>r.ok,()=>false);
@@ -845,7 +892,7 @@ private actor SpaceTestServer: AgentTransport {
         let entry = head.line.contains("/files/index.html")
         let type = entry ? "text/html" : "application/json"
         let text = entry ? html : #"{"ok":true}"#
-        let policy = entry ? "Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:\r\n" : ""
+        let policy = entry ? "Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads\r\nCache-Control: private, no-store\r\n" : "Authorization: Bearer test-session\r\n"
         return Data("HTTP/1.1 200 OK\r\n\(policy)Content-Type: \(type)\r\nContent-Length: \(text.utf8.count)\r\nConnection: close\r\n\r\n\(text)".utf8)
     }
 
