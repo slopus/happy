@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpaceTarget
 import com.slopus.happy.spaces.SpaceResult
 import com.slopus.happy.spaces.SpacesPage
 import com.slopus.happy.ui.cards.CardHeading
@@ -79,6 +80,11 @@ internal fun SpacesScreen(
     onRetry: () -> Unit,
     busy: Boolean = false,
     failed: Boolean = false,
+    onPreview: (Space) -> Unit = {},
+    onShare: (Space, Set<String>?) -> Unit = { _, _ -> },
+    onDraft: (Space, Boolean) -> Unit = { _, _ -> },
+    onFork: (SpaceTarget) -> Unit = {},
+    onMemory: (SpaceTarget) -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -115,12 +121,19 @@ internal fun SpacesScreen(
                         tag = "space.row.${space.id}", subtitle = detail, onClick = { focus.clearFocus(); onOpen(space) },
                         leading = { CardTile(Ionicon.LayersOutline, if (space.previewOnly) RowTile.Indigo else RowTile.Blue) },
                         action = {
-                            if (space.joined != null && space.publishedVersion != null) {
-                                TextButton(onClick = { onJoin(space, !joined) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("space.join.${space.id}")) {
-                                    Text(stringResource(if (joined) R.string.surface_leave else R.string.messaging_join),
-                                        color = if (joined) HappyTheme.colors.textSecondary else HappyTheme.colors.textLink)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (space.joined != null && space.publishedVersion != null) {
+                                    TextButton(onClick = { onJoin(space, !joined) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).testTag("space.join.${space.id}")) {
+                                        Text(stringResource(if (joined) R.string.surface_leave else R.string.messaging_join),
+                                            color = if (joined) HappyTheme.colors.textSecondary else HappyTheme.colors.textLink)
+                                    }
                                 }
-                            } else Icon(Ionicon.ChevronForward, 18.dp, HappyTheme.colors.textSecondary)
+                                key(space.version) {
+                                    SpaceMenu(space, people, busy, preview = { onPreview(space) },
+                                        share = { onShare(space, it) }, draft = { onDraft(space, it) },
+                                        fork = onFork, memory = onMemory)
+                                }
+                            }
                         },
                     )
                 }

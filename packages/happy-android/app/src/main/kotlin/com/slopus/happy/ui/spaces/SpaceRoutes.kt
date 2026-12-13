@@ -1,7 +1,6 @@
 package com.slopus.happy.ui.spaces
 
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
@@ -14,10 +13,11 @@ import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.browser.BrowserProxy
 import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpaceTarget
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.spaces.SpacesClient
 import com.slopus.happy.spaces.SpacesPage
-import com.slopus.happy.ui.artifacts.PlaceScaffold
+import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.ui.artifacts.computerName
 import com.slopus.happy.ui.browser.BrowserPage
 import com.slopus.happy.ui.browser.BrowserView
@@ -39,8 +39,10 @@ import kotlinx.serialization.Serializable
 fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SpaceRoute> { entry ->
         val route = entry.toRoute<SpaceRoute>()
-        SpaceHost(graph, nav, route.connectionId) { session, client, refresh, changed ->
-            SpaceEntry(nav, route, session, client, refresh, changed, computerName(graph, route.connectionId))
+        SpaceWindow(back = { nav.popBackStack() }) { insets ->
+            SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
+                SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets)
+            }
         }
     }
 }
@@ -48,7 +50,7 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
 /** Resolve the original connection, including on restoration. A lost capability or sign-in tears down its WebView. */
 @Composable
 private fun SpaceHost(
-    graph: AppGraph, nav: NavHostController, connectionId: String,
+    graph: AppGraph, connectionId: String,
     content: @Composable (AgentSession, SpacesClient, Int, () -> Unit) -> Unit,
 ) {
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
@@ -56,9 +58,7 @@ private fun SpaceHost(
     val available = session?.spacesAvailable?.collectAsStateWithLifecycle()?.value == true
     val status = session?.status?.collectAsStateWithLifecycle()?.value
     if (session == null || !available || status == AgentLinkStatus.Revoked || status == AgentLinkStatus.SignInRequired || status == AgentLinkStatus.UpdateRequired) {
-        PlaceScaffold(stringResource(R.string.spaces_title), { nav.popBackStack() }, "spaces.unavailable") {
-            CardNote(stringResource(R.string.spaces_unavailable))
-        }
+        CardNote(stringResource(R.string.spaces_unavailable))
         return
     }
     key(session, accounts.firstOrNull { it.id == connectionId }?.userId) {
@@ -74,7 +74,7 @@ private fun SpaceHost(
 /** Server-filtered lists. A new query owns its own pages, so a late answer never replaces a different search. */
 @Composable
 internal fun ArtifactSpaces(graph: AppGraph, nav: NavHostController, connectionId: String, query: String) {
-    SpaceHost(graph, nav, connectionId) { session, client, revision, refresh ->
+    SpaceHost(graph, connectionId) { session, client, revision, refresh ->
         SpacesEntry(nav, connectionId, session, client, revision, refresh, query)
     }
 }
@@ -85,6 +85,8 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    var conflict by remember { mutableStateOf(false) }
+    var memory by remember { mutableStateOf<SpaceTarget?>(null) }
     var list by remember(query) { mutableStateOf<SpaceList?>(null) }
     var failed by remember(query) { mutableStateOf(false) }
     StartedEffect(query, revision) {
@@ -108,7 +110,8 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
         if (busy) return
         busy = true
         scope.launch {
-            try { action() } catch (e: CancellationException) { throw e } catch (_: Exception) {
+            try { action() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                conflict = e is AgentApiException && e.status in setOf(409, 412)
                 error = true
                 refresh()
             } finally { busy = false }
@@ -118,6 +121,15 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
         list, query, people,
         onOpen = { nav.navigate(SpaceRoute(connectionId, it.id, it.previewOnly)) },
         onJoin = { space, join -> run { client.join(space.id, join); refresh() } },
+        onPreview = { nav.navigate(SpaceRoute(connectionId, it.id, preview = true)) },
+        onShare = { space, users -> run { client.share(space, users); refresh() } },
+        onDraft = { space, publish -> run { client.draft(space, publish); refresh() } },
+        onFork = { target -> run {
+            val fork = client.fork(target)
+            refresh()
+            nav.navigate(SpaceRoute(connectionId, fork.id, preview = true))
+        } },
+        onMemory = { memory = it },
         onMore = { joined ->
             val current = list
             if (current != null) run {
@@ -129,27 +141,24 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
         },
         onRetry = refresh, failed = failed, busy = busy,
     )
-    if (error) SpaceError { error = false }
+    memory?.let { target ->
+        SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },
+            change = { allow -> run { client.setMemoryWrite(target, allow) } })
+    }
+    if (error) SpaceError(conflict) { error = false }
 }
 
-/** The published page and preview are separate reads, synthetic origins, profiles, and data routes. */
+/** Every launch uses the same full-screen window. No viewer-owned menu, refresh or app-history Back. */
 @Composable
 private fun SpaceEntry(
-    nav: NavHostController, route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit, computer: String,
+    route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, computer: String, insets: SpaceInsets,
 ) {
-    val people by session.team.users.collectAsStateWithLifecycle()
     val status by session.status.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var preview by rememberSaveable { mutableStateOf(route.preview) }
-    var accessChange by remember { mutableIntStateOf(0) }
-    var page by remember(preview) { mutableStateOf<SpacePage?>(null) }
-    var failed by remember(preview) { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    var conflict by remember { mutableStateOf(false) }
-    StartedEffect(preview, revision) {
+    var page by remember(route) { mutableStateOf<SpacePage?>(null) }
+    var failed by remember(route) { mutableStateOf(false) }
+    StartedEffect(route, revision) {
         try {
-            page = client.page(route.id, preview)
+            page = client.page(route.id, route.preview)
             failed = false
         } catch (e: CancellationException) {
             throw e
@@ -158,69 +167,21 @@ private fun SpaceEntry(
             failed = true
         }
     }
-    fun write(action: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try { action() } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                conflict = e is AgentApiException && e.status in setOf(409, 412)
-                error = true
-            } finally {
-                busy = false
-                refresh()
-            }
-        }
-    }
     val shown = page
+    if (shown == null) {
+        CardNote(stringResource(if (failed) R.string.spaces_unavailable else R.string.messaging_loading))
+        return
+    }
     val opened = LocalOpenedSpaces.current
-    if (shown != null && com.slopus.happy.ui.components.LocalPageActive.current && opened?.connectionId == route.connectionId) {
-        LaunchedEffect(opened, shown) { opened.show(shown) }
+    if (opened?.connectionId == route.connectionId) LaunchedEffect(opened, shown) { opened.show(shown) }
+    key(shown.space.id, shown.preview, shown.number) {
+        BrowserView(
+            state = rememberBrowserState(), computer = computer, agentStatus = status, spaceInsets = insets,
+            prepare = {
+                BrowserPage.artifact({ authority -> BrowserProxy.Scope.Space(session.client, authority, shown) }, shown.space.id, "index.html")
+            },
+        )
     }
-    PlaceScaffold(
-        title = shown?.title ?: stringResource(R.string.spaces_space),
-        subtitle = shown?.let { spaceVersion(it.preview, it.number) }, onBack = { nav.popBackStack() }, tag = "space.viewer",
-        actions = {
-            if (shown != null) key(shown.space.version, shown.preview) {
-                var showingMemory by remember { mutableStateOf(false) }
-                SpaceMenu(shown, people, busy,
-                    memory = { showingMemory = true },
-                    switch = { preview = !preview },
-                    join = { write { client.join(route.id, it) } },
-                    share = { write { client.share(shown.space, it) } },
-                    draft = { publish -> write {
-                        val updated = client.draft(shown.space, publish)
-                        if (updated.publishedVersion == null) nav.popBackStack() else preview = false
-                    } },
-                    fork = { write {
-                        val fork = client.fork(shown)
-                        nav.navigate(SpaceRoute(route.connectionId, fork.id, preview = true))
-                    } },
-                )
-                if (showingMemory) SpaceMemoryDialog(
-                    shown, read = { client.memoryAccess(shown) }, dismiss = { showingMemory = false },
-                    change = { allow -> write {
-                        client.setMemoryWrite(shown, allow)
-                        // Start the app again so its SDK and any open streams see the new access.
-                        accessChange++
-                    } },
-                )
-            }
-        },
-    ) {
-        when {
-            failed -> RetryNote(refresh)
-            shown == null -> CardNote(stringResource(R.string.messaging_loading))
-            else -> key(shown.space.id, shown.preview, shown.number, accessChange) {
-                BrowserView(
-                    state = rememberBrowserState(), computer = computer, agentStatus = status,
-                    prepare = {
-                        BrowserPage.artifact({ authority -> BrowserProxy.Scope.Space(session.client, authority, shown) }, shown.space.id, "index.html")
-                    },
-                )
-            }
-        }
-    }
-    if (error) SpaceError(conflict) { error = false }
 }
 
 @Composable

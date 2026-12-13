@@ -14,6 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpacePage
+import com.slopus.happy.ui.browser.BrowserAppMode.Sides
+import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -96,6 +98,12 @@ class BrowserWebViewDeviceTest {
                         "text/html",
                         """<html><meta charset="UTF-8"><title>loading</title><script>
                         (async () => {
+                            const edge = side => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--happy-inset-' + side));
+                            if (edge('top') !== 72 || edge('left') !== 4) throw Error('first layout');
+                            window.addEventListener('happy:insetschange', event => {
+                                const {top, right, bottom, left} = event.detail;
+                                document.title = [top, right, bottom, left, edge('top'), edge('bottom')].join(':');
+                            });
                             const put = await fetch('/api/v1/kv/entry?key=ballot', {method:'PUT',
                                 headers:{'Content-Type':'application/json','If-None-Match':'*'},
                                 body:JSON.stringify({value:'🍜',writeId:'test'})});
@@ -184,7 +192,7 @@ class BrowserWebViewDeviceTest {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun show(name: String, page: BrowserPage, session: BrowserProxy.Page) {
+    private fun show(name: String, page: BrowserPage, session: BrowserProxy.Page, insets: SpaceInsets? = null) {
         activity.onActivity { host ->
             val web = WebView(host)
             if (session.isolated) WebViewProfiles.assign(web)
@@ -204,6 +212,7 @@ class BrowserWebViewDeviceTest {
                 }
             }
             (host.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as LinearLayout).addView(web, LinearLayout.LayoutParams(-1, 600))
+            insets?.prepare(web, page.url)
             web.loadUrl(page.url)
         }
     }
@@ -224,9 +233,14 @@ class BrowserWebViewDeviceTest {
             page to proxy.open(page.scope, isolated = true)
         }
         assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
-        opened.forEachIndexed { index, (page, session) -> show(index.toString(), page, session) }
+        val insets = opened.map { SpaceInsets(Sides(72f, 0f, 16f, 4f)) }
+        opened.forEachIndexed { index, (page, session) -> show(index.toString(), page, session, insets[index]) }
         await("0", "null:published:saved:data: 8")
         await("1", "null:draft:saved:data: 8")
+        activity.onActivity { insets[0].layout(Sides(64f, 23f, 5f, 0f)) }
+        await("0", "64:23:5:0:64:5")
+        await("1", "null:draft:saved:data: 8")
+        assertEquals(2, daemon.heads.count { it.contains("/files/index.html ") })
         assertEquals(2, daemon.heads.count { it.startsWith("PUT ") })
         assertEquals(2, daemon.heads.count { it.startsWith("POST ") })
         assertEquals(2, daemon.heads.count { it.contains("/kv/events?since=7 ") })

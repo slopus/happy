@@ -19,6 +19,9 @@ import com.slopus.happy.agent.Wire
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpaceMemoryAccess
 import com.slopus.happy.spaces.SpacePage
+import com.slopus.happy.spaces.SpaceTarget
+import com.slopus.happy.ui.browser.BrowserAppMode.Sides
+import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.spaces.SpaceResult
 import com.slopus.happy.spaces.SpacesPage
 import com.slopus.happy.ui.PHONE
@@ -123,11 +126,11 @@ class SpacesLayoutTest {
         rule.onNodeWithText("Lunch ballot").assertDoesNotExist()
     }
 
-    @Test fun onlyAManagersPreviewCanPublishAfterConfirmation() {
+    @Test fun aManagerCanPublishFromTheCatalogAfterConfirmation() {
         val owner = first.copy(sharing = Space.Sharing("users"), draftVersion = 2)
         var published = false
         rule.setHappyContent {
-            SpaceMenu(SpacePage(owner, true, 2, first.title, setOf("index.html")), emptyMap(), false, {}, {}, {}, { published = it }, {}, {})
+            SpaceMenu(owner, emptyMap(), false, {}, {}, { published = it }, {}, {})
         }
         rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Manage access").assertExists()
@@ -139,7 +142,7 @@ class SpacesLayoutTest {
 
     @Test fun sharedResultsNeverGrantManagement() {
         rule.setHappyContent {
-            SpaceMenu(SpacePage(first, false, 1, first.title, setOf("index.html")), emptyMap(), false, {}, {}, {}, {}, {}, {})
+            SpaceMenu(first, emptyMap(), false, {}, {}, {}, {}, {})
         }
         rule.onNodeWithContentDescription("More options").performClick()
         rule.onNodeWithText("Fork as private draft").assertExists()
@@ -148,8 +151,61 @@ class SpacesLayoutTest {
         rule.onNodeWithText("Publish draft").assertDoesNotExist()
     }
 
+    @Test fun liveAndPreviewAccessAndPreviewLaunchBelongToTheRow() {
+        val owner = first.copy(sharing = Space.Sharing("users"), draftVersion = 2)
+        var request: SpaceTarget? = null
+        var opened: Space? = null
+        rule.setHappyContent {
+            SpacesScreen(SpaceList(SpacesPage(listOf(owner)), SpacesPage(emptyList())), "", emptyMap(), {},
+                { _, _ -> fail() }, {}, {}, onPreview = { opened = it }, onMemory = { request = it })
+        }
+        for (preview in listOf(false, true)) {
+            rule.onNodeWithContentDescription("More options").performClick()
+            rule.onNodeWithText(if (preview) "Preview Memory access" else "Memory access").performClick()
+            assertEquals(SpaceTarget(owner, preview), request)
+            assertNull(opened)
+        }
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("Preview draft").performClick()
+        assertEquals(owner, opened)
+    }
+
+    @Test fun insetScriptCarriesOnlyFiniteLengthsAndTargetsTheMainSpaceFrame() {
+        val script = SpaceInsets.script("http://a.happy-artifact.invalid", Sides(64.5f, -1f, Float.NaN, Float.POSITIVE_INFINITY))
+        assertTrue(script.contains("{top:64.5,right:0.0,bottom:0.0,left:0.0}"))
+        assertTrue(script.contains("window !== window.top"))
+        assertTrue(script.contains("http://a.happy-artifact.invalid"))
+        assertTrue(script.indexOf("root.style.setProperty") in 1 until script.indexOf("window.dispatchEvent"))
+        assertTrue(script.contains("happy:insetschange"))
+        assertFalse(script.contains("postMessage"))
+    }
+
+    @Test fun fullScreenBackGivesThePageSafeInsetsWithoutRecreatingIt() {
+        var safe by mutableStateOf(Sides(22f, 3f, 18f, 6f))
+        var exits = 0
+        var delivered: SpaceInsets? = null
+        rule.setHappyContent {
+            SpaceFrame(safe, { exits++ }) { delivered = it }
+        }
+        val initial = requireNotNull(delivered)
+        val back = rule.node("space.back")
+        assertDp("full width", 411, rule.node("space.viewer").bounds.width)
+        assertDp("touch target", 48, back.bounds.height)
+        assertDp("top", 30, back.bounds.top)
+        assertDp("left", 14, back.bounds.left)
+        assertEquals(Sides(86f, 3f, 18f, 6f), initial.sides)
+        rule.onNodeWithContentDescription("More options").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Refresh").assertDoesNotExist()
+        rule.runOnIdle { safe = Sides(0f, 23f, 7f, 1f) }
+        rule.waitForIdle()
+        assertSame(initial, delivered)
+        assertEquals(Sides(64f, 23f, 7f, 1f), initial.sides)
+        rule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(1, exits)
+    }
+
     @Test fun previewWritesNeedConsentWithARealDataWarning() {
-        val page = SpacePage(first, true, 2, first.title, setOf("index.html"))
+        val page = SpaceTarget(first.copy(draftVersion = 2), true)
         var change: Boolean? = null
         rule.setHappyContent {
             SpaceMemoryDialog(page, read = { SpaceMemoryAccess(true, true, false) }, dismiss = {}, change = { change = it })
@@ -163,7 +219,7 @@ class SpacesLayoutTest {
     }
 
     @Test fun aMemberCanRevokeLiveWritesAndKeepReadAccess() {
-        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        val page = SpaceTarget(first, false)
         var change: Boolean? = null
         rule.setHappyContent {
             SpaceMemoryDialog(page, read = { SpaceMemoryAccess(true, false, true) }, dismiss = {}, change = { change = it })
@@ -178,7 +234,7 @@ class SpacesLayoutTest {
 
     @Test fun theMenuHonoursReadOnlyPolicyAndMissingMemory() {
         var status by mutableStateOf(SpaceMemoryAccess(true, false, false))
-        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        val page = SpaceTarget(first, false)
         rule.setHappyContent {
             androidx.compose.runtime.key(status) {
                 SpaceMemoryDialog(page, read = { status }, dismiss = {}, change = { fail() })

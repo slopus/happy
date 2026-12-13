@@ -77,6 +77,12 @@ data class SpacesPage(val spaces: List<Space>, val nextPageCursor: String? = nul
 
 /** A single immutable version and the paths the proxy is allowed to serve from it. */
 data class SpacePage(val space: Space, val preview: Boolean, val number: Int, val title: String, val files: Set<String>) {
+    val dataPath get() = SpaceTarget(space, preview).dataPath
+}
+
+/** The version and permission scope selected on the catalog row. Never a file manifest. */
+data class SpaceTarget(val space: Space, val preview: Boolean) {
+    val number: Int get() = requireNotNull(if (preview) space.draftVersion else space.publishedVersion)
     /** App data and the native grants for it share a scope, independent of the file version. */
     val dataPath: String get() {
         require(Space.validId(space.id))
@@ -125,7 +131,7 @@ class SpacesClient(private val client: AgentClient) {
     }
 
     /** The app-facing answer also says whether Memory is installed and the viewer can opt into writes. */
-    suspend fun memoryAccess(page: SpacePage): SpaceMemoryAccess {
+    suspend fun memoryAccess(page: SpaceTarget): SpaceMemoryAccess {
         val access = try {
             client.decode<JsonObject>("GET", "${page.dataPath}/api/v1/memory/access")
         } catch (e: AgentApiException) {
@@ -141,7 +147,7 @@ class SpacesClient(private val client: AgentClient) {
     }
 
     /** Native UI only. The bearer identifies the current member. Removing the grant restores default read access. */
-    suspend fun setMemoryWrite(page: SpacePage, allow: Boolean) {
+    suspend fun setMemoryWrite(page: SpaceTarget, allow: Boolean) {
         val path = "${page.dataPath}/memory-access"
         if (allow) {
             val answer = client.decode<JsonObject>("PUT", path, buildJsonObject { put("access", "write") })
@@ -158,7 +164,7 @@ class SpacesClient(private val client: AgentClient) {
         require(answer["spaceId"].str == id && answer["joined"].bool == join)
     }
 
-    suspend fun fork(page: SpacePage): Space {
+    suspend fun fork(page: SpaceTarget): Space {
         val answer = client.decode<Response>("POST", "${base(page.space.id)}/fork", buildJsonObject { put("version", page.number) })
         return answer.space.also { require(it.supported && it.id != page.space.id && it.previewOnly) }
     }
