@@ -55,6 +55,10 @@ public enum SidebarLayout {
         public var label: CGRect
         /// The status mark or unread dot.
         public var trailing: CGRect?
+        /// A visible trailing action uses the full 44-point touch target.
+        public var trailingHit: CGRect? {
+            trailing.map { CGRect(x: $0.midX - 22, y: $0.midY - 22, width: 44, height: 44) }
+        }
         /// A section's fold chevron, on the same trailing column: its lane.
         public var chevron: CGRect?
         /// The chevron's image (`chevronGlyph` square), placed so its ink's

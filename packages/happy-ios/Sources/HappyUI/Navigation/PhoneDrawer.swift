@@ -133,7 +133,7 @@ final class PhoneDrawer: NSObject {
         list.images = images
         list.accessibilityIdentifier = "drawer-list"
         list.onSelect = { [weak self] row in self?.select(row) }
-        list.menu = { [weak self] row in self?.agentHome?.openSpaceMenu(row) }
+        list.spaceRemoval = { [weak self] row in self?.agentHome?.spaceRemoval(row) }
         foot.images = images
         foot.accessibilityIdentifier = "drawer-foot"
         foot.onSelect = { [weak self] row in self?.select(row) }
@@ -344,6 +344,9 @@ final class PhoneDrawer: NSObject {
             let settings = SettingsViewController(context: context, computer: id)
             settings.navigationItem.leftBarButtonItem = menuItem()
             show(settings, rowId: row.id)
+        case _ where row.targetKind == "bot":
+            show(home, rowId: Drawer.homeId)
+            agentHome?.open(row)
         case _ where row.targetKind == "surface":
             open(surface: row)
         default:

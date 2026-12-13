@@ -367,7 +367,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     /// The screen a place's row opens, the drawer's.
     func place(_ row: Row) -> UIViewController? { v2.place(row) }
-    func openSpaceMenu(_ row: Row) -> [[MenuItem]]? { v2.openSpaceMenu(row) }
+    func spaceRemoval(_ row: Row) -> MenuItem? { v2.spaceRemoval(row) }
 
     /// The screen a Surface's row opens, the drawer's; nil for one that
     /// opens a conversation.

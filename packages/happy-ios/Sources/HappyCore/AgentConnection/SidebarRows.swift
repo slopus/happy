@@ -104,11 +104,15 @@ public enum SidebarRows {
         if pipelines {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: "Pipelines", mark: .glyph("pipeline"), targetKind: "pipelines"))
         }
-        rows += openedSpaces.map(\.row)
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         rows += messaging
         separator("direct:bots")
         for bot in bots { botRow(bot) }
+        // After all bots (and their sessions), before any pinned tasks.
+        if !openedSpaces.isEmpty {
+            if rows.last?.id == "direct:bots" { rows.removeLast() }
+            rows += Drawer.openedSection(openedSpaces.map(\.row))
+        }
         if desktop.tasks != nil {
             // Each group a card of its own under its heading, after the bots.
             for (group, members) in groups {

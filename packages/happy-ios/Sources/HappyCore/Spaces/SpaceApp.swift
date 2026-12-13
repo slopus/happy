@@ -82,18 +82,20 @@ struct OpenedSpaces: Equatable, Sendable {
     private(set) var items: [SpaceApp.Opened] = []
 
     mutating func open(_ item: SpaceApp.Opened) {
-        if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item }
-        else { items.append(item) }
+        guard items.first != item else { return }
+        close(item.id)
+        items.insert(item, at: 0)
     }
 
     mutating func close(_ id: String) { items.removeAll { $0.id == id } }
 
     mutating func reconcile(_ item: SpaceApp.Opened, with space: SpaceApp?) {
-        guard items.contains(item) else { return }
+        guard let index = items.firstIndex(of: item) else { return }
         guard let space, space.id == item.id, (item.preview ? space.draftVersion : space.publishedVersion) != nil else {
             return close(item.id)
         }
-        open(.init(id: item.id, title: space.title, preview: item.preview))
+        // A metadata refresh is not an explicit open. Update in place.
+        items[index] = .init(id: item.id, title: space.title, preview: item.preview)
     }
 }
 

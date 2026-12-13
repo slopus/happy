@@ -11,6 +11,67 @@ import XCTest
 /// end of the authenticated transport is fake. The HTML sees no credential.
 @MainActor
 final class HostedSpaceTests: XCTestCase {
+    func testOpenedRowsMoveToFrontAndTrailingControlRemovesOnlyTheShortcut() async throws {
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[{"id":"first","name":"Helper","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}},{"id":"second","name":"Planner","status":"active","agent":{"id":"b","workspaceId":"w","status":"idle"}}],"tasks":[{"id":"t","name":"Work","status":"active","agent":{"id":"c","workspaceId":"w","status":"idle"}}],"taskMemberships":[{"taskId":"t"}],"surfaces":[]}"#.utf8))
+        let controller = UIViewController()
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: controller)
+        defer { window.isHidden = true }
+        let list = SidebarList()
+        controller.view.addSubview(list)
+        list.frame = controller.view.bounds
+        let a = SpaceApp.Opened(id: SpaceTestServer.id, title: "Ballot", preview: false)
+        let b = SpaceApp.Opened(id: SpaceTestServer.other, title: "Check-in", preview: false)
+        var opened = OpenedSpaces()
+        func apply() {
+            let rows = SidebarRows.make(desktop, settings: [:], openedSpaces: opened.items)
+            list.apply(UIDevice.current.userInterfaceIdiom == .phone ? Drawer.items(rows, home: Drawer.homeRow(label: "Home")) : rows)
+            window.layoutIfNeeded()
+        }
+        list.onSelect = { row in if let item = row.openSpace { opened.open(item) } }
+        list.spaceRemoval = { row in
+            guard let item = row.openSpace else { return nil }
+            return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "close") { opened.close(item.id) }
+        }
+        apply()
+        let original = list.rows
+        opened.open(a)
+        opened.open(b)
+        apply()
+        func waitForRow(_ item: SpaceApp.Opened, position: Int) async throws -> SidebarItemView {
+            for _ in 0..<80 {
+                if let view = list.view(for: item.row.id), let firstID = list.rows.first(where: { $0.openSpace != nil })?.id, let first = list.view(for: firstID),
+                   (position == 0 ? first === view : first.convert(first.box, to: list).minY < view.convert(view.box, to: list).minY) { return view }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw BrowserError.timeout
+        }
+        let second = try await waitForRow(a, position: 1)
+        XCTAssertEqual(list.rows.compactMap(\.openSpace), [b, a])
+        list.tap(second, at: CGPoint(x: second.box.midX, y: second.box.midY))
+        apply()
+        let first = try await waitForRow(a, position: 0)
+        XCTAssertEqual(list.rows.compactMap(\.openSpace), [a, b])
+        XCTAssertEqual(first.accessibilityCustomActions?.map(\.name), [Strings.Spaces.removeFromSidebar])
+        let mark = try XCTUnwrap(first.frames.trailing)
+        list.tap(first, at: CGPoint(x: mark.midX, y: mark.midY))
+        apply()
+        let last = try await waitForRow(b, position: 0)
+        let index = try XCTUnwrap(list.rows.firstIndex(where: { $0.label == "Spaces" }))
+        XCTAssertEqual(list.rows[index].kind, .section)
+        XCTAssertEqual(list.rows[index - 1].label, "Planner")
+        XCTAssertEqual(list.rows[index - 2].label, "Helper")
+        XCTAssertTrue(list.rows[..<index].contains { $0.targetKind == "artifacts" })
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(list.rows[(index + 2)...].contains { $0.targetKind == "task" })
+        }
+        XCTAssertEqual(list.rows.compactMap(\.openSpace), [b])
+        let lastMark = try XCTUnwrap(last.frames.trailing)
+        list.tap(last, at: CGPoint(x: lastMark.midX, y: lastMark.midY))
+        apply()
+        XCTAssertEqual(list.rows.first?.targetKind, UIDevice.current.userInterfaceIdiom == .phone ? "home" : "artifacts")
+        XCTAssertEqual(list.rows, original)
+    }
+
     func testViewerRechecksAccessOnChangeAndResumeAndClosesWhenCapabilityGoesAway() async throws {
         try await exerciseAccessChanges(make: { SpaceViewController(session: $0, id: SpaceTestServer.id, preview: true) }) { screen, visible in
             !screen.children.isEmpty == visible && (visible || screen.contentUnavailableConfiguration != nil)

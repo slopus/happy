@@ -153,6 +153,10 @@ struct SidebarItemDrawing: Drawing, Equatable {
     /// The question, the clock or a new row's dot in the trailing square.
     private func drawTrailing() {
         guard let trailing = frame.trailing else { return }
+        if row.openSpace != nil {
+            Self.drawGlyph(glyph("close", size: 18), color: UIColor(Palette.settingsSecondary), in: trailing)
+            return
+        }
         switch row.status {
         case .awaitingInput:
             Self.drawGlyph(glyph("question", size: Metrics.questionGlyph), color: UIColor(Palette.rowText), in: trailing)

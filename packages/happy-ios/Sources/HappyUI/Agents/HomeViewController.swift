@@ -157,7 +157,8 @@ final class HomeViewController: UIViewController {
         sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onArchive = { [weak self] row in self?.archive(row) }
-        sidebar.menu = { [weak self] row in self?.openSpaceMenu(row) ?? self?.pinMenu(for: row) }
+        sidebar.menu = { [weak self] row in self?.pinMenu(for: row) }
+        sidebar.spaceRemoval = { [weak self] row in self?.spaceRemoval(row) }
         sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
@@ -929,12 +930,12 @@ final class HomeViewController: UIViewController {
         }
     }
 
-    func openSpaceMenu(_ row: Row) -> [[MenuItem]]? {
+    func spaceRemoval(_ row: Row) -> MenuItem? {
         guard let item = row.openSpace, let session else { return nil }
-        return [[MenuItem(title: Strings.Spaces.close, icon: "close") { [weak self, weak session] in
+        return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "close") { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
             Task { await session.engine.closeSpace(item.id) }
-        }]]
+        }
     }
 
     /// The screen a Surface's row opens (`SurfaceKinds.opensScreen`): the

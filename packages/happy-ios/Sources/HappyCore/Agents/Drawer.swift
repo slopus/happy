@@ -1,6 +1,6 @@
 import Foundation
 
-/// The phone's drawer (Steve, iPhone and Android alike): Home, then home's
+/// The phone's drawer: Home, then home's
 /// places, the chats and vaults the person is in under a divider, where
 /// they are shown (`SurfaceKinds`), and Settings at
 /// its foot. Home on a phone is then the bots, the tasks and the projects
@@ -14,7 +14,15 @@ public enum Drawer {
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"
 
-    /// Home's own row, first in the drawer.
+    /// A shared section below the navigation and bot rows.
+    /// Its title and gap go away with the last shortcut.
+    static func openedSection(_ shortcuts: [Row]) -> [Row] {
+        guard !shortcuts.isEmpty else { return [] }
+        let title = Row(id: "open-spaces:heading", nodeId: "open-spaces:heading", kind: .section, label: "Spaces", mark: .none)
+        return [title] + shortcuts
+    }
+
+    /// Home's own row.
     public static func homeRow(label: String) -> Row {
         Row(id: homeId, nodeId: homeId, kind: .space, label: label, mark: .glyph("home"), targetKind: "home")
     }
@@ -24,14 +32,22 @@ public enum Drawer {
         Row(id: settingsId, nodeId: settingsId, kind: .space, label: label, mark: .glyph("settings-outline"), targetKind: "settings")
     }
 
-    /// Home, the places, then a divider and the other Surfaces the person
-    /// is in, in home's order.
+    /// When Spaces are open, show the account's visible bots directly
+    /// above them. The phone keeps its usual Home list as well.
     public static func items(_ rows: [Row], home: Row) -> [Row] {
         let top = rows.filter { $0.depth == 0 && $0.kind == .space }
         let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind } }
-        let surfaces = top.filter { $0.targetKind == "surface" || $0.openSpace != nil }
+        let opened = top.filter { $0.openSpace != nil }
+        let surfaces = top.filter { $0.targetKind == "surface" }
         let divider = surfaces.isEmpty ? [] : [Row(id: surfacesId, nodeId: surfacesId, kind: .separator, label: "")]
-        return [home] + places + divider + surfaces
+        var items = [home] + places + divider + surfaces
+        guard !opened.isEmpty else { return items }
+        let bots = top.filter { $0.targetKind == "bot" }
+        if !bots.isEmpty {
+            items.append(Row(id: "drawer:bots", nodeId: "drawer:bots", kind: .section, label: "Bots", mark: .none))
+            items += bots
+        }
+        return items + openedSection(opened)
     }
 
     /// Home on a phone: what is left once the drawer's places and the other
@@ -43,7 +59,7 @@ public enum Drawer {
         let drawn = Set(placeKinds + ["surface", "openSpace"])
         var kept: [Row] = []
         var keeping = true
-        for row in rows {
+        for row in rows where row.id != "open-spaces:heading" {
             if row.kind == .separator, row.depth == 0 {
                 keeping = true
                 // A divider only between two groups that have rows.

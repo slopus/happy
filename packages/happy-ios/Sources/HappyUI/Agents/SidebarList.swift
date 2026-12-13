@@ -41,6 +41,13 @@ final class SidebarList: UIView {
     var onIntent: ((Row) -> Void)?
     /// What a hold on the row offers, in groups; nil for a row that has nothing.
     var menu: ((Row) -> [[MenuItem]]?)?
+    /// One action behind the shortcut's ×, its menu and VoiceOver.
+    var spaceRemoval: ((Row) -> MenuItem?)?
+
+    private func menuGroups(_ row: Row) -> [[MenuItem]] {
+        if let remove = spaceRemoval?(row) { return [[remove]] }
+        return menu?(row) ?? []
+    }
     /// What a hold shows of the row over its menu: its conversation, read
     /// only, or nothing for a row that has none.
     var preview: ((Row) -> UIViewController?)?
@@ -653,6 +660,11 @@ final class SidebarList: UIView {
             return
         }
         let row = view.row
+        if row.openSpace != nil, view.frames.trailingHit?.contains(point) == true {
+            // The same action as a hold or VoiceOver's action rotor.
+            spaceRemoval?(row)?.run()
+            return
+        }
         switch row.kind {
         case .section:
             // Only a pin group's heading folds, and the server keeps it.
@@ -680,7 +692,7 @@ final class SidebarList: UIView {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return
         }
-        let items = menu?(row) ?? []
+        let items = menuGroups(row)
         let preview = preview?(row)
         guard !items.isEmpty || preview != nil else { return }
         Haptics.play(.hold)
@@ -706,7 +718,7 @@ final class SidebarList: UIView {
     /// What VoiceOver offers on `row`: its hold's menu, and Archive where
     /// it swipes.
     func actions(for view: SidebarItemView) -> [UIAccessibilityCustomAction] {
-        var actions = (menu?(view.row) ?? []).joined().map { item in
+        var actions = menuGroups(view.row).joined().map { item in
             UIAccessibilityCustomAction(name: item.title, image: Glyphs.image(item.icon)) { _ in
                 item.run()
                 return true
