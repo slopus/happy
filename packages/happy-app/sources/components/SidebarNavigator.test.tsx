@@ -309,8 +309,8 @@ describe('SidebarNavigator drawer behavior', () => {
 
         const drawer = renderer.root.findByType('Drawer');
         expect(drawer.props.screenOptions.drawerStyle.width).toBe(420);
-        expect(renderer.root.findByProps({ testID: 'desktop-left-panel-resize-handle' }).props.style)
-            .toContainEqual({ left: 420 });
+        expect(renderer.root.findByProps({ 'data-testid': 'desktop-left-panel-resize-handle' }).props.style)
+            .toMatchObject({ left: 420 });
         expect(renderer.root.findByProps({ testID: 'desktop-navigation-controls' }).parent.props.style.left).toBe(0);
         const sidebarToggle = renderer.root.findByProps({ testID: 'desktop-navigation-sidebar-button' });
         expect(sidebarToggle.props['aria-expanded']).toBe(true);
@@ -351,7 +351,7 @@ describe('SidebarNavigator drawer behavior', () => {
         expect(drawer.props.screenOptions.drawerStyle.width).toBe(60);
         const sidebar = drawer.props.drawerContent({ navigation: { closeDrawer: vi.fn() } }).props.children;
         expect(sidebar.props.desktopSecondaryVisible).toBe(false);
-        expect(renderer.root.findAllByProps({ testID: 'desktop-left-panel-resize-handle' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ 'data-testid': 'desktop-left-panel-resize-handle' })).toHaveLength(0);
         expect(renderer.root.findAllByProps({ testID: 'desktop-navigation-sidebar-button' })).toHaveLength(0);
         act(() => renderer.unmount());
         mocks.pathname = '/';
@@ -375,7 +375,7 @@ describe('SidebarNavigator drawer behavior', () => {
         expect(header.props.style.left).toBe(0);
         expect(header.props['aria-hidden']).toBe(false);
         expect(header.props.inert).toBeUndefined();
-        const handle = renderer.root.findByProps({ testID: 'desktop-left-panel-resize-handle' });
+        const handle = renderer.root.findByProps({ 'data-testid': 'desktop-left-panel-resize-handle' });
         expect(handle.props['aria-valuenow']).toBe(360);
         act(() => handle.props.onKeyDown({ key: 'Home' }));
         expect(mocks.resizePanelBy).toHaveBeenLastCalledWith('left', handle.props['aria-valuemin'] - 360);
@@ -433,7 +433,7 @@ describe('SidebarNavigator drawer behavior', () => {
         });
 
         expect(renderer.root.findAllByProps({ testID: 'desktop-navigation-controls' })).toHaveLength(1);
-        expect(renderer.root.findAllByProps({ testID: 'desktop-left-panel-resize-handle' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ 'data-testid': 'desktop-left-panel-resize-handle' })).toHaveLength(1);
 
         act(() => renderer.unmount());
     });

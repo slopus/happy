@@ -257,6 +257,7 @@ export const en: TranslationStructure = {
     },
 
     messageAnnotations: baseEn.messageAnnotations,
+    sideChat: baseEn.sideChat,
 
     directoryPicker: {
         locations: 'Locations',

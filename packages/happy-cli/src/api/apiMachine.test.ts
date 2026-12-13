@@ -832,6 +832,46 @@ describe('ApiMachineClient socket reconnection', () => {
         }));
     });
 
+    it('deduplicates retried spawn-happy-session calls by launchRequestId across daemon restarts and rejects mismatched config (R2-P1-1, R3-P1-2)', async () => {
+        const { rm } = await import('node:fs/promises');
+        await rm('/tmp/happy-api-machine-test/daemon-spawn-launch-dedupe', { recursive: true, force: true });
+        try {
+            const spawnSession = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'side-dedup-1' });
+            const client = new ApiMachineClient('fake-token', makeMachine());
+            client.setRPCHandlers({ spawnSession, stopSession: vi.fn(), requestShutdown: vi.fn() });
+            const handler = rpcHandlers.get('spawn-happy-session')!;
+            const baseParams = { directory: '/repo', agent: 'codex', launchRequestId: 'launch-req-1' };
+
+            await expect(handler(baseParams)).resolves.toEqual({ type: 'success', sessionId: 'side-dedup-1' });
+            // Retry after lost response returns the exact same sessionId without spawning again
+            await expect(handler(baseParams)).resolves.toEqual({ type: 'success', sessionId: 'side-dedup-1' });
+            expect(spawnSession).toHaveBeenCalledTimes(1);
+
+            // Retrying the same launchRequestId with a different agent must fail closed
+            await expect(handler({ ...baseParams, agent: 'claude' })).resolves.toEqual({
+                type: 'error',
+                errorMessage: 'Launch request configuration mismatch',
+            });
+            expect(spawnSession).toHaveBeenCalledTimes(1);
+
+            // Simulate a full daemon restart: fresh ApiMachineClient MUST recover dedupe from disk (R3-P1-2)
+            client.shutdown();
+            const restartedSpawn = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'must-not-spawn' });
+            const restarted = new ApiMachineClient('fake-token', makeMachine());
+            restarted.setRPCHandlers({ spawnSession: restartedSpawn, stopSession: vi.fn(), requestShutdown: vi.fn() });
+            const restartedHandler = rpcHandlers.get('spawn-happy-session')!;
+            await expect(restartedHandler(baseParams)).resolves.toEqual({ type: 'success', sessionId: 'side-dedup-1' });
+            expect(restartedSpawn).not.toHaveBeenCalled();
+            await expect(restartedHandler({ ...baseParams, agent: 'claude' })).resolves.toEqual({
+                type: 'error',
+                errorMessage: 'Launch request configuration mismatch',
+            });
+            restarted.shutdown();
+        } finally {
+            await rm('/tmp/happy-api-machine-test/daemon-spawn-launch-dedupe', { recursive: true, force: true });
+        }
+    });
+
     it('does not log an absolute directory when approval is required', async () => {
         const spawnSession = vi.fn().mockResolvedValue({
             type: 'requestToApproveDirectoryCreation',

@@ -40,6 +40,7 @@ interface MultiTextInputProps {
     onChangeText?: (text: string) => void;
     onInputActivity?: () => void;
     placeholder?: string;
+    editable?: boolean;
     maxHeight?: number;
     lineHeight?: number;
     paddingTop?: number;
@@ -59,6 +60,7 @@ export const MultiTextInput = React.forwardRef<MultiTextInputHandle, MultiTextIn
         defaultValue,
         onChangeText,
         placeholder,
+        editable = true,
         maxHeight = 120,
         lineHeight = MULTI_TEXT_INPUT_LINE_HEIGHT,
         accessibilityLabel,
@@ -75,7 +77,7 @@ export const MultiTextInput = React.forwardRef<MultiTextInputHandle, MultiTextIn
     const maxRows = Math.floor(maxHeight / lineHeight);
 
     const handleKeyDown = React.useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        if (!onKeyPress) return;
+        if (!editable || !onKeyPress) return;
 
         const isComposing = e.nativeEvent.isComposing || (e.nativeEvent as any).isComposing || e.keyCode === 229;
         if (isComposing) {
@@ -125,6 +127,7 @@ export const MultiTextInput = React.forwardRef<MultiTextInputHandle, MultiTextIn
     }, [onKeyPress]);
 
     const handleChange = React.useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+        if (!editable) return;
         const text = e.target.value;
         const selection = {
             start: e.target.selectionStart,
@@ -210,6 +213,8 @@ export const MultiTextInput = React.forwardRef<MultiTextInputHandle, MultiTextIn
                 }}
                 placeholder={placeholder}
                 aria-label={accessibilityLabel}
+                aria-readonly={!editable ? true : undefined}
+                readOnly={!editable}
                 data-testid={testID}
                 {...(isControlled ? { value } : { defaultValue })}
                 onChange={handleChange}

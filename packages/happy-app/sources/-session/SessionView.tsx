@@ -3,7 +3,7 @@ import { latestRelayReply } from '@/utils/replyAgentRelay';
 import { closeTemporaryConversationPanel } from '@/navigation/conversationPanelNavigation';
 import { useRoleConfigurationReturn } from '@/hooks/useRoleConfigurationReturn';
 import { RoleConfigurationReturnButton } from '@/components/delegation/RoleConfigurationReturnButton';
-import { getConversationSessionChain, hasConversationClaim, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
+import { createConversationSessionResolver, getConversationSessionChain, hasConversationClaim, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
 import { repairCommittedConversationMembership } from '@/sync/conversationSwitch';
 import { getPendingPortableFork, subscribePendingPortableForks } from '@/sync/portableForkRuntime';
 import { ConversationAgentStatus } from '@/components/ConversationAgentStatus';
@@ -16,15 +16,29 @@ import { FileWorkspace, FileWorkspaceResizeHandle } from '@/components/fileWorks
 import { WorkspaceButton } from '@/components/fileWorkspace/WorkspaceButton';
 import { getWorkspaceChatWidth, getWorkspaceChatMaximumWidth, workspaceChatMinWidth } from '@/components/fileWorkspace/documentPresentation';
 import { getMotionWorkspaceLayout } from './motionWorkspaceLayout';
-import { useFileWorkspace } from '@/components/fileWorkspace/context';
+import { FileWorkspaceContext, useFileWorkspace } from '@/components/fileWorkspace/context';
 import { buildFileContextMessage, prepareFileContextMessage } from '@/components/fileWorkspace/fileContext';
 import { FileReferencePill } from '@/components/fileWorkspace/FileReferencePill';
 import { AgentContentView } from '@/components/AgentContentView';
-import { MessageComposer } from '@/components/MessageComposer';
-import { AnnotationComposer, useMessageAnnotations, prepareAnnotatedMessage, restoreAnnotatedMessage } from '@/components/annotations/MessageAnnotations';
+import { MessageComposer, type MessageComposerHandle } from '@/components/MessageComposer';
+import { AnnotationComposer, useMessageAnnotations, prepareAnnotatedMessage, restoreAnnotatedMessage, transferMessageAnnotationsAtomic, getMessageAnnotationsSnapshot } from '@/components/annotations/MessageAnnotations';
+import { getTransferredAnnotations, pinAnnotationDisplayNumbers, recordTransferredAnnotations, rebindTransferredAnnotationsById, removeTransferredAnnotation, resolveMessageAnnotationNumbers } from '@/components/annotations/annotationTransferTracker';
+import { decodePersistedComposerDraft, encodePersistedComposerDraft, type ComposerReference } from '@/sync/composerReferences';
+import { BringBackComposer, guardDirtyBringBackEditor, useBringBackSnippets, prepareBringBackMessage, restoreBringBackSnippets } from '@/components/sideChat/BringBackComposer';
+import { SideChatSplitStage, SideChatWorkspace, type MainPaneBodyRect } from '@/components/sideChat/SideChatWorkspace';
+import { findPaneByTabId, MAIN_SESSION_TAB_ID } from '@/components/sideChat/splitPaneTree';
+import { useDictatingSplitTabIds } from '@/voice/dictatingSplitTabRegistry';
+import { MainChatAnnotationDropZone } from '@/components/sideChat/MainChatAnnotationDropZone';
+import { SideChatHostContext } from '@/components/sideChat/SideChatHostContext';
+import { useSideChatWorkspaceStore } from '@/components/sideChat/useSideChatWorkspaceStore';
+import { isDraftOperationInFlight, runDraftExclusive, runDraftsExclusive } from '@/components/sideChat/sideChatDraftLocks';
+import { resolvePortableForkAgent } from '@/sync/portableForkRuntime';
+import { listSessionSideChats } from '@/sync/sideChatQuery';
+import { assertPortableContextSourceScope } from '@/sync/portableContextScope';
+import { isSessionArchived } from '@/utils/sessionLifecycle';
 import { MessageStagingQueueView } from '@/components/MessageStagingQueueView';
 import { canSteerProjectedStagedMessage, projectConversationStagedMessages } from '@/sync/conversationStagingProjection';
-import { copyConversationSwitchDraftRecovery, messageStagingQueue, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
+import { copyConversationSwitchDraftRecovery, messageStagingQueue, preserveConversationSwitchDraft, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
 import { accountRuntimeCurrent, getActiveAccountKey } from '@/auth/accountRuntime';
 import { prepareThinkingMessage } from '@/sync/thinkingModeMessage';
 import { thinkingDisplayText } from '@/thinking/submission';
@@ -47,6 +61,7 @@ import { SessionInfoDropdown } from '@/components/SessionInfoDropdown';
 import { PublicSessionShareDialog } from '@/components/PublicSessionShareDialog';
 import { SessionOrganizerDialog } from '@/components/SessionOrganizerDialog';
 import { DesktopRightPanel, DesktopRightPanelFrame, DesktopRightPanelToggleButton } from '@/components/DesktopRightPanel';
+import { DesktopPanelResizeHandle } from '@/components/DesktopPanelResizeHandle';
 import { DesktopPresenceTransition } from '@/components/DesktopPresenceTransition';
 import type { DesktopTransitionDirection } from '@/components/DesktopPresenceTransition.types';
 import { RightSwipePanelHost } from '@/components/RightSwipePanelHost';
@@ -79,6 +94,7 @@ import { isRunningOnMac } from '@/utils/platform';
 import { useDeviceType, useHeaderHeight, useIsLandscape, useIsTablet } from '@/utils/responsive';
 import {
     DESKTOP_MAIN_MIN_WIDTH,
+    DESKTOP_WIDE_MAIN_MIN_WIDTH,
     DESKTOP_WORKSPACE_OUTER_GAP,
     getPersistentHeaderContentInset,
     getDesktopRightPanelPresentation,
@@ -570,6 +586,10 @@ type SessionViewProps = {
     fileOpenRequest?: { path: string; requestId: string };
     embedded?: boolean;
     hideEmbeddedHeader?: boolean;
+    /** Secondary split-pane view: subscribes without taking over the main foreground route. */
+    secondaryPane?: boolean;
+    /** False when an embedded secondary pane is hidden/collapsed so its portaled popovers close (V2R1-P2-12). */
+    paneActive?: boolean;
     projectTaskContext?: boolean;
     fullWidth?: boolean;
     emptyState?: React.ReactNode | ((appendDraft: (text: string) => void) => React.ReactNode);
@@ -719,7 +739,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
         </View>
     );
     const effectiveId = currentId ?? props.id;
-    const contentProps = { ...props, id: effectiveId, conversationSessionIds: chain ?? [effectiveId] };
+    const contentProps = { ...props, id: effectiveId, conversationRootId: rootId, conversationSessionIds: chain ?? [effectiveId] };
     return <ReplyRelayDraftContext.Provider value={relayDraftStore}><View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
         <SubagentInspectorProvider sessionId={effectiveId}>
             {props.embedded ? <SessionViewContent key={effectiveId} {...contentProps} /> : <SessionFileWorkspaceProvider sessionId={effectiveId}><SessionViewContent key={effectiveId} {...contentProps} /></SessionFileWorkspaceProvider>}
@@ -727,7 +747,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     </View></ReplyRelayDraftContext.Provider>;
 });
 
-type SessionViewContentProps = SessionViewProps & { conversationSessionIds: readonly string[] };
+type SessionViewContentProps = SessionViewProps & { conversationRootId: string; conversationSessionIds: readonly string[] };
 
 const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const sessionId = props.id;
@@ -755,7 +775,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const showSessionHeader = !hideEmbeddedHeader && !taskConversation && !(isLandscape && deviceType === 'phone' && Platform.OS !== 'web');
     const headerHeight = useHeaderHeight();
     const isTablet = useIsTablet();
-    const { width: windowWidth } = useWindowDimensions();
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const inTauri = isTauri();
     const isMacTauri = inTauri && typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
     const fileDiffsSidebarEnabled = useSetting('fileDiffsSidebar');
@@ -772,7 +792,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const pinScope = React.useMemo(() => [sessionId], [sessionId]);
     const { isPinned, togglePinned } = useSessionManagementPreferences(pinScope, { prune: false });
     const [desktopMainWidth, setDesktopMainWidth] = React.useState(0);
+    const [desktopMainHeight, setDesktopMainHeight] = React.useState(0);
     const [workspaceRowWidth, setWorkspaceRowWidth] = React.useState(0);
+    const [workspaceRowHeight, setWorkspaceRowHeight] = React.useState(0);
+    const [orcaMainPaneRect, setOrcaMainPaneRect] = React.useState<MainPaneBodyRect | null>(null);
+    const orcaMainPaneRectRef = React.useRef<MainPaneBodyRect | null>(null);
+    orcaMainPaneRectRef.current = orcaMainPaneRect;
+    const desktopMainRef = React.useRef<View>(null);
     const [rightDrawerOpen, setRightDrawerOpen] = React.useState(false);
     const [organizerOpen, setOrganizerOpen] = React.useState(false);
     const {
@@ -781,6 +807,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         rightPanelAvailable: layoutRightPanelAvailable,
         rightExpandedWidth: layoutRightPanelExpandedWidth,
         rightWidth: layoutRightPanelWidth,
+        setWideRightPanel: setLayoutWideRightPanel,
         toggleRightSidebar: toggleLayoutRightSidebar,
     } = useDesktopWorkspaceLayout();
     const sessionComposerHandleRef = React.useRef<ChatComposerHandle | null>(null);
@@ -797,9 +824,24 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         subagentInspector?.close({ restoreFocus: false });
         const composer = sessionComposerHandleRef.current;
         if (!composer) return;
-        const current = composer.getMessage();
-        composer.setMessage(current.trim() ? `${current}\n\n${text}` : text);
+        const sub = composer.getSubmission();
+        const nextText = sub.rawText.trim() ? `${sub.rawText}\n\n${text}` : text;
+        composer.setMessage(nextText, { literal: sub.literalDraft, references: sub.references });
     }, [sessionId, subagentInspector]);
+
+    // Secondary pane acquires strictly ONE lease per focused mount (decoupled from retryGeneration)
+    // so retries never stack stream subscriptions or leak cache pins (R2-P2-5).
+    const secondaryLeaseRef = React.useRef<{ sessionId: string; lease: symbol; release: () => void } | null>(null);
+    React.useEffect(() => {
+        if (!props.secondaryPane || !isFocused) return;
+        const acquired = sync.acquireSecondarySession(sessionId);
+        const entry = { sessionId, ...acquired };
+        secondaryLeaseRef.current = entry;
+        return () => {
+            if (secondaryLeaseRef.current === entry) secondaryLeaseRef.current = null;
+            acquired.release();
+        };
+    }, [sessionId, props.secondaryPane, isFocused]);
 
     React.useEffect(() => {
         // Transparent desktop modals retain the conversation underneath. Only
@@ -807,10 +849,38 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         // owner without discarding the retained chat, scroll position or draft.
         if (!isFocused) return;
         let cancelled = false;
-        let opening: ReturnType<typeof sync.openSession> | undefined;
-        let owner: SessionRouteOwner | undefined;
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         const delays = [100, 250, 500];
+
+        if (props.secondaryPane) {
+            setRouteOwner(null);
+            setSessionResolution('loading');
+            const lease = secondaryLeaseRef.current?.sessionId === sessionId ? secondaryLeaseRef.current.lease : null;
+            if (!lease) return;
+            const openSecondary = (index: number) => {
+                void sync.hydrateSecondarySession(sessionId, lease).then((resolution) => {
+                    if (cancelled || resolution === 'cancelled') return;
+                    if (resolution === 'ready') hasOpenedSession.current = true;
+                    setSessionResolution(resolution);
+                }).catch(() => {
+                    if (cancelled) return;
+                    if (index === delays.length) {
+                        setSessionResolution('error');
+                        return;
+                    }
+                    setSessionResolution('retrying');
+                    retryTimer = setTimeout(() => openSecondary(index + 1), delays[index]);
+                });
+            };
+            openSecondary(0);
+            return () => {
+                cancelled = true;
+                if (retryTimer) clearTimeout(retryTimer);
+            };
+        }
+
+        let opening: ReturnType<typeof sync.openSession> | undefined;
+        let owner: SessionRouteOwner | undefined;
         setSessionResolution('loading');
         const attempt = (index: number) => {
             owner = sync.beginSessionRoute(sessionId);
@@ -850,7 +920,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         // target into the store before its concurrently-started message page
         // completes, and restarting here would abandon that valid first load.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionId, retryGeneration, isFocused]);
+    }, [sessionId, retryGeneration, isFocused, props.secondaryPane]);
 
     const hadSession = React.useRef(!!session);
     React.useEffect(() => {
@@ -877,7 +947,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const compactRightDrawerAvailable = !desktopRightPanelAvailable && isDataReady && !!session;
     const canRenderCachedSession = session?.id === sessionId
         && (hasLoadedMessageCache || cachedMessages.length > 0)
-        && routeOwner?.sessionId === sessionId
+        && (props.secondaryPane || routeOwner?.sessionId === sessionId)
         && sessionResolution !== 'not-found';
     const verifiedRouteOwnerEpoch = sessionResolution === 'ready'
         && routeOwner?.sessionId === sessionId
@@ -979,13 +1049,90 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const animatedRightPanelStyle = useAnimatedStyle(() => ({
         width: rightPanelAnim.value * rightPanelWidth,
         opacity: Platform.OS === 'web' ? 1 : rightPanelAnim.value,
-    }));
+    }), [rightPanelWidth]);
 
     const [sidebarMode, setSidebarMode] = React.useState<SidebarMode>(fileWorkspace?.enabled ? 'allFiles' : 'changes');
     React.useEffect(() => {
         if (fileWorkspace?.enabled && fileWorkspace.snapshot.open) { setDesktopPanelMode('files'); setSidebarMode('allFiles'); }
     }, [fileWorkspace?.enabled, fileWorkspace?.snapshot.open]);
-    const [desktopPanelMode, setDesktopPanelMode] = React.useState<'capabilities' | 'files'>('capabilities');
+    const [desktopPanelMode, setDesktopPanelMode] = React.useState<'capabilities' | 'files' | 'sideChat'>('capabilities');
+    const sideChatRootId = props.conversationRootId ?? sessionId;
+    const isSideChatSourceSupported = React.useMemo(() => {
+        const meta = session?.metadata;
+        if (!meta?.machineId || !meta.path) return false;
+        if (!resolvePortableForkAgent(meta.flavor)) return false;
+        try {
+            assertPortableContextSourceScope(meta);
+            return true;
+        } catch {
+            return false;
+        }
+    }, [session?.metadata]);
+    const canShowSideChatPanel = Platform.OS === 'web' && desktopRightPanelAvailable && !props.embedded && isSideChatSourceSupported;
+    const sideChatMaximized = useSideChatWorkspaceStore(state => Boolean(state.workspaces[sideChatRootId]?.maximized));
+    const sideChatMaximizedActive = showDesktopRightPanel && desktopPanelMode === 'sideChat' && canShowSideChatPanel && sideChatMaximized;
+    const dictatingSideTabIds = useDictatingSplitTabIds(sideChatRootId);
+    const hasDictatingSideTab = dictatingSideTabIds.size > 0;
+    const orcaSplitStageCanOwnStage = Platform.OS === 'web'
+        && desktopPanelMode === 'sideChat'
+        && canShowSideChatPanel
+        && Boolean(session)
+        && !subagentSelection
+        && !fileWorkspaceOpen
+        && !desktopMotionWorkspace;
+    const orcaSplitStageActive = orcaSplitStageCanOwnStage && showDesktopRightPanel;
+    // Retain SideChatSplitStage mounted hidden ONLY if it was already mounted while a side tab is
+    // finalizing voice dictation across FileWorkspace / Motion / panel switches so ASR final text is never cancelled (V3R3-P1-2).
+    const orcaStageWasMountedRef = React.useRef(false);
+    const orcaSplitStageMounted = orcaSplitStageCanOwnStage || (
+        orcaStageWasMountedRef.current && Platform.OS === 'web' && canShowSideChatPanel && Boolean(session) && hasDictatingSideTab
+    );
+    orcaStageWasMountedRef.current = orcaSplitStageMounted;
+    React.useEffect(() => {
+        if (!orcaSplitStageActive) {
+            setOrcaMainPaneRect(null);
+        }
+    }, [orcaSplitStageActive]);
+    const handleOrcaMainPaneRectChange = React.useCallback((rect: MainPaneBodyRect) => {
+        setOrcaMainPaneRect(rect);
+        if (rect.visible && rect.width > 0) {
+            setDesktopMainWidth(current => (current === rect.width ? current : rect.width));
+        }
+        if (rect.visible && rect.height > 0) {
+            setDesktopMainHeight(current => (current === rect.height ? current : rect.height));
+        }
+    }, []);
+    // Track pointer & keyboard focus inside externally rendered Main Chat so clicking the
+    // Main transcript or tabbing into Main updates `focusedPaneId` and disarms Launcher shortcuts (V3R1-P2-7).
+    React.useEffect(() => {
+        if (Platform.OS !== 'web' || !orcaSplitStageActive) return;
+        const el = desktopMainRef.current as unknown as HTMLElement | null;
+        if (!el || typeof el.addEventListener !== 'function') return;
+        const focusMainPane = () => {
+            const store = useSideChatWorkspaceStore.getState();
+            const ws = store.workspaces[sideChatRootId];
+            const paneId = orcaMainPaneRectRef.current?.paneId
+                ?? (ws ? findPaneByTabId(ws.layout, MAIN_SESSION_TAB_ID)?.id : undefined);
+            if (paneId) {
+                // Focus-only action so clicking/focusing Main never rewrites any pane's activeTabId (V3R2-P2-1).
+                store.focusPane(sideChatRootId, paneId);
+            }
+        };
+        el.addEventListener('pointerdown', focusMainPane, true);
+        el.addEventListener('focusin', focusMainPane, true);
+        return () => {
+            el.removeEventListener('pointerdown', focusMainPane, true);
+            el.removeEventListener('focusin', focusMainPane, true);
+        };
+    }, [orcaSplitStageActive, sideChatRootId]);
+    React.useEffect(() => {
+        if (props.embedded) return;
+        const active = showDesktopRightPanel && desktopPanelMode === 'sideChat' && canShowSideChatPanel && !orcaSplitStageCanOwnStage;
+        setLayoutWideRightPanel?.(active);
+        return () => {
+            setLayoutWideRightPanel?.(false);
+        };
+    }, [canShowSideChatPanel, desktopPanelMode, orcaSplitStageCanOwnStage, props.embedded, setLayoutWideRightPanel, showDesktopRightPanel]);
     const handledFileRequest = React.useRef<string | null>(null);
     React.useEffect(() => {
         const request = props.fileOpenRequest;
@@ -1011,7 +1158,396 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         if (isFocused && !canShowFilePanel && desktopPanelMode === 'files') {
             setDesktopPanelMode('capabilities');
         }
-    }, [canShowFilePanel, desktopPanelMode, isFocused]);
+        if (isFocused && !canShowSideChatPanel && desktopPanelMode === 'sideChat') {
+            setDesktopPanelMode('capabilities');
+        }
+    }, [canShowFilePanel, canShowSideChatPanel, desktopPanelMode, isFocused]);
+
+    const openSideChatPanel = React.useCallback(() => {
+        if (!canShowSideChatPanel) return;
+        subagentInspector?.close();
+        setDesktopPanelMode('sideChat');
+        if (zenMode) toggleLayoutRightSidebar();
+        else setDesktopRightPanelCollapsed(false);
+    }, [canShowSideChatPanel, setDesktopRightPanelCollapsed, subagentInspector, toggleLayoutRightSidebar, zenMode]);
+
+    // Reveal Main Chat across Orca split, legacy maximized Side Chat, maximized FileWorkspace,
+    // and collapsed Motion chat whenever an action hosted in Files or Capabilities targets Main.
+    // Composer actions also dismiss any covering file/diff overlay and focus after commit (V3R1-P2-1, V3R2-P2-5, V3R3-P2-5).
+    const revealMainPane = React.useCallback((options?: { dismissOverlay?: boolean }) => {
+        const store = useSideChatWorkspaceStore.getState();
+        if (orcaSplitStageCanOwnStage) {
+            store.revealMainPane(sideChatRootId);
+        } else if (sideChatMaximizedActive) {
+            store.setMaximized(sideChatRootId, false);
+        }
+        if (fileWorkspaceOpen && fileWorkspace?.maximized) {
+            fileWorkspace.setMaximized(false);
+        }
+        if (desktopMotionWorkspace && motionLayout.chatCollapsed) {
+            setMotionChatCollapsed(false);
+        }
+        if (options?.dismissOverlay) {
+            setOverlayHistory((prev) => {
+                const current = prev.stack[prev.cursor];
+                if (!current || current.kind === 'none') return prev;
+                const truncated = prev.stack.slice(0, prev.cursor + 1);
+                truncated.push({ kind: 'none' });
+                return {
+                    stack: truncated,
+                    cursor: truncated.length - 1,
+                    direction: 'back',
+                    immediate: false,
+                };
+            });
+            if (Platform.OS === 'web' && typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => {
+                    sessionComposerHandleRef.current?.focus?.();
+                });
+            }
+        }
+    }, [
+        desktopMotionWorkspace,
+        fileWorkspace,
+        fileWorkspaceOpen,
+        motionLayout.chatCollapsed,
+        orcaSplitStageCanOwnStage,
+        sideChatMaximizedActive,
+        sideChatRootId,
+    ]);
+    const revealMainForComposer = React.useCallback(() => {
+        revealMainPane({ dismissOverlay: true });
+    }, [revealMainPane]);
+
+    const focusSideChatTab = React.useCallback((tabId: string, targetSessionId?: string) => {
+        if (!canShowSideChatPanel) return;
+        const store = useSideChatWorkspaceStore.getState();
+        const ws = store.workspaces[sideChatRootId];
+        if (ws?.tabs.some(tab => tab.id === tabId)) {
+            store.setActiveTab(sideChatRootId, tabId);
+            openSideChatPanel();
+            return;
+        }
+        if (targetSessionId) {
+            const targetSession = storage.getState().sessions[targetSessionId];
+            if (targetSession && !isSessionArchived(targetSession)) {
+                store.openSessionTab(sideChatRootId, targetSession);
+                openSideChatPanel();
+                return;
+            }
+        }
+        openSideChatPanel();
+    }, [canShowSideChatPanel, openSideChatPanel, sideChatRootId]);
+
+    const ownedSideChatIndexCacheRef = React.useRef<{
+        sessions: Record<string, Session> | null;
+        rootId: string;
+        convKey: string;
+        executionIds: Set<string>;
+        rootByMemberId: Map<string, string>;
+        activeExecByRootId: Map<string, string>;
+    }>({
+        sessions: null,
+        rootId: '',
+        convKey: '',
+        executionIds: new Set(),
+        rootByMemberId: new Map(),
+        activeExecByRootId: new Map(),
+    });
+
+    const getOwnedSideChatIndex = React.useCallback((sessions: Record<string, Session>) => {
+        const convKey = props.conversationSessionIds.join('\0');
+        const cache = ownedSideChatIndexCacheRef.current;
+        if (cache.sessions === sessions && cache.rootId === sideChatRootId && cache.convKey === convKey) {
+            return cache;
+        }
+        // Build one conversation index per sessions snapshot (O(N)) and memoize for O(1) drag canDrop checks (V2R1-P2-11).
+        const resolver = createConversationSessionResolver(sessions);
+        const linked = listSessionSideChats(sessions, sideChatRootId, props.conversationSessionIds, { resolver });
+        const executionIds = new Set<string>();
+        const rootByMemberId = new Map<string, string>();
+        const activeExecByRootId = new Map<string, string>();
+        for (const child of linked) {
+            const activeExecId = resolver.resolveActive(child.id) ?? child.id;
+            activeExecByRootId.set(child.id, activeExecId);
+            executionIds.add(child.id);
+            rootByMemberId.set(child.id, child.id);
+            executionIds.add(activeExecId);
+            rootByMemberId.set(activeExecId, child.id);
+            const chain = resolver.getChain(child.id);
+            if (chain) {
+                for (const memberId of chain) {
+                    executionIds.add(memberId);
+                    rootByMemberId.set(memberId, child.id);
+                }
+            }
+        }
+        const next = { sessions, rootId: sideChatRootId, convKey, executionIds, rootByMemberId, activeExecByRootId };
+        ownedSideChatIndexCacheRef.current = next;
+        return next;
+    }, [props.conversationSessionIds, sideChatRootId]);
+
+    const isOwnedSideChatAnnotationSource = React.useCallback((sourceKey: string): boolean => {
+        if (!sourceKey || sourceKey === sessionId) return false;
+        if (sourceKey.startsWith(`sidechat-draft:${sideChatRootId}:`)) {
+            const ws = useSideChatWorkspaceStore.getState().workspaces[sideChatRootId];
+            return Boolean(ws?.tabs.some(
+                tab => tab.kind === 'sidechat-draft' && tab.draftKey === sourceKey && !tab.materializing,
+            ));
+        }
+        return getOwnedSideChatIndex(storage.getState().sessions).executionIds.has(sourceKey);
+    }, [getOwnedSideChatIndex, sessionId, sideChatRootId]);
+
+    const transferAnnotationsToSideChat = React.useCallback(async (
+        sourceSessionId: string,
+        annotationIds: readonly string[],
+        explicitTarget?: { tabId: string; targetKey: string; targetTitle: string; targetSessionId?: string },
+    ): Promise<boolean> => {
+        if (!canShowSideChatPanel || !session || annotationIds.length === 0) return false;
+        const store = useSideChatWorkspaceStore.getState();
+        const flavor = resolvePortableForkAgent(session.metadata?.flavor) ?? 'claude';
+        const parentMagpie = flavor === 'codex' && session.metadata?.codexMagpieConnection === true
+            ? (session.modelMode ?? session.metadata?.currentModelCode ?? null)
+            : null;
+        const resolvedTarget = explicitTarget ?? store.getOrCreateAnnotationTarget(sideChatRootId, {
+            agent: flavor,
+            modelMode: session.modelMode ?? session.metadata?.currentModelCode ?? null,
+            effortLevel: session.effortLevel ?? session.metadata?.currentThoughtLevelCode ?? null,
+            fastMode: session.fastMode ?? false,
+            ...(flavor === 'codex'
+                ? (parentMagpie
+                    ? { magpieModel: parentMagpie, expectedCodexAccountProfileId: null }
+                    : { expectedCodexAccountProfileId: session.metadata?.codexAccountProfileId ?? null })
+                : {}),
+            title: t('sideChat.tabTitle'),
+        });
+
+        const resolveFreshEndpoints = () => {
+            const sessions = storage.getState().sessions;
+            const currentParentExecId = sessions[sideChatRootId]
+                ? (resolveConversationSessionId(sessions, sideChatRootId) ?? sessionId)
+                : sessionId;
+            const ownedIndex = getOwnedSideChatIndex(sessions);
+
+            // Validate source ownership: must be parent main chat, an owned non-materializing draft,
+            // or an owned live side-chat execution belonging to this workspace (V2R1-P1-4).
+            let sourceKind: 'parent' | 'draft' | 'live' | null = null;
+            if (sourceSessionId === sessionId || sourceSessionId === currentParentExecId) {
+                sourceKind = 'parent';
+            } else if (sourceSessionId.startsWith(`sidechat-draft:${sideChatRootId}:`)) {
+                const ws = useSideChatWorkspaceStore.getState().workspaces[sideChatRootId];
+                const sourceDraft = ws?.tabs.find(
+                    tab => tab.kind === 'sidechat-draft' && tab.draftKey === sourceSessionId,
+                );
+                if (sourceDraft && sourceDraft.kind === 'sidechat-draft' && !sourceDraft.materializing) {
+                    sourceKind = 'draft';
+                }
+            } else if (ownedIndex.executionIds.has(sourceSessionId)) {
+                sourceKind = 'live';
+            }
+            if (!sourceKind) return null;
+
+            // Validate destination ownership and resolve logical root to verified active execution (V2R1-P1-4).
+            let destStorageKey: string | null = null;
+            let destRootSessionId = resolvedTarget.targetSessionId;
+            if (resolvedTarget.targetKey.startsWith(`sidechat-draft:${sideChatRootId}:`)) {
+                const ws = useSideChatWorkspaceStore.getState().workspaces[sideChatRootId];
+                const draftTab = ws?.tabs.find(
+                    tab => tab.kind === 'sidechat-draft' && tab.draftKey === resolvedTarget.targetKey,
+                );
+                if (!draftTab || draftTab.kind !== 'sidechat-draft' || draftTab.materializing) {
+                    return null;
+                }
+                destStorageKey = draftTab.draftKey;
+            } else {
+                const candidateRoot = resolvedTarget.targetSessionId
+                    ? ownedIndex.rootByMemberId.get(resolvedTarget.targetSessionId)
+                    : ownedIndex.rootByMemberId.get(resolvedTarget.targetKey);
+                if (!candidateRoot) return null;
+                const activeExecId = ownedIndex.activeExecByRootId.get(candidateRoot);
+                if (!activeExecId) return null;
+                destStorageKey = activeExecId;
+                destRootSessionId = candidateRoot;
+            }
+            if (!destStorageKey || destStorageKey === sourceSessionId) return null;
+            return { sourceKind, sourceKey: sourceSessionId, destStorageKey, destRootSessionId };
+        };
+
+        // Acquire per-key locks covering BOTH draft keys and live execution IDs, re-validating
+        // endpoints inside the lock and retrying once if a live child switched execution mid-wait (V2R1-P1-3, V2R1-P1-4).
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const initial = resolveFreshEndpoints();
+            if (!initial) return false;
+            const lockedDestKey = initial.destStorageKey;
+            const outcome = await runDraftsExclusive([initial.sourceKey, lockedDestKey], async (): Promise<'retry' | boolean> => {
+                const verified = resolveFreshEndpoints();
+                if (!verified) return false;
+                if (verified.destStorageKey !== lockedDestKey) {
+                    return 'retry';
+                }
+                const sourceSnapshot = getMessageAnnotationsSnapshot(verified.sourceKey);
+                const numberMap = verified.sourceKind === 'parent'
+                    ? resolveMessageAnnotationNumbers(sourceSnapshot, getTransferredAnnotations(sideChatRootId), sideChatRootId)
+                    : null;
+                let moved;
+                let staleAtWrite = false;
+                try {
+                    moved = await transferMessageAnnotationsAtomic(verified.sourceKey, verified.destStorageKey, annotationIds, {
+                        beforeWrite: () => {
+                            const atWrite = resolveFreshEndpoints();
+                            const valid = Boolean(
+                                atWrite
+                                && atWrite.sourceKey === verified.sourceKey
+                                && atWrite.destStorageKey === verified.destStorageKey,
+                            );
+                            if (!valid) staleAtWrite = true;
+                            return valid;
+                        },
+                    });
+                } catch {
+                    Modal.alert(t('common.error'), t('sideChat.transferFailed'));
+                    return false;
+                }
+                if (staleAtWrite) return 'retry';
+                if (moved.length > 0) {
+                    if (verified.sourceKind === 'parent') {
+                        if (numberMap) pinAnnotationDisplayNumbers(sideChatRootId, numberMap);
+                        recordTransferredAnnotations(
+                            sideChatRootId,
+                            moved.map(annotation => ({
+                                annotation,
+                                number: numberMap?.get(annotation.id) ?? 1,
+                                targetKey: verified.destStorageKey,
+                                targetTitle: resolvedTarget.targetTitle,
+                                tabId: resolvedTarget.tabId,
+                                ...(verified.destRootSessionId ? { targetSessionId: verified.destRootSessionId } : {}),
+                            })),
+                        );
+                    } else {
+                        // Cross-tab side-chat transfer: rebind the moved annotations by ID so their
+                        // original parent badge numbers stay intact and click-jump to the new tab.
+                        rebindTransferredAnnotationsById(
+                            sideChatRootId,
+                            moved.map(annotation => annotation.id),
+                            {
+                                targetKey: verified.destStorageKey,
+                                tabId: resolvedTarget.tabId,
+                                targetTitle: resolvedTarget.targetTitle,
+                                ...(verified.destRootSessionId ? { targetSessionId: verified.destRootSessionId } : {}),
+                            },
+                        );
+                    }
+                }
+                openSideChatPanel();
+                return moved.length > 0;
+            });
+            if (outcome !== 'retry') return outcome;
+        }
+        return false;
+    }, [canShowSideChatPanel, getOwnedSideChatIndex, openSideChatPanel, session, sessionId, sideChatRootId]);
+
+    const returnAnnotationsToParent = React.useCallback(async (
+        sourceSessionId: string,
+        annotationIds: readonly string[],
+    ): Promise<boolean> => {
+        if (!canShowSideChatPanel || !session || annotationIds.length === 0 || sourceSessionId === sessionId) return false;
+
+        const resolveFreshReturn = () => {
+            const sessions = storage.getState().sessions;
+            const currentParentExecId = sessions[sideChatRootId]
+                ? resolveConversationSessionId(sessions, sideChatRootId)
+                : sessionId;
+            if (!currentParentExecId || sourceSessionId === currentParentExecId) return null;
+
+            // Enforce ownership on ALL return entry points (drag AND click-return) (V2R1-P1-4).
+            if (sourceSessionId.startsWith(`sidechat-draft:${sideChatRootId}:`)) {
+                const ws = useSideChatWorkspaceStore.getState().workspaces[sideChatRootId];
+                const draftTab = ws?.tabs.find(
+                    tab => tab.kind === 'sidechat-draft' && tab.draftKey === sourceSessionId,
+                );
+                if (!draftTab || (draftTab.kind === 'sidechat-draft' && draftTab.materializing)) {
+                    return null;
+                }
+            } else {
+                const ownedIndex = getOwnedSideChatIndex(sessions);
+                if (!ownedIndex.executionIds.has(sourceSessionId)) {
+                    return null;
+                }
+            }
+            return { sourceKey: sourceSessionId, parentExecId: currentParentExecId };
+        };
+
+        // Lock BOTH source (draft or live child execution) and destination (parent execution) so
+        // concurrent live child Send and Return can never double-consume or drop annotations (V2R1-P1-3).
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const initial = resolveFreshReturn();
+            if (!initial) return false;
+            const lockedParentExecId = initial.parentExecId;
+            const outcome = await runDraftsExclusive([initial.sourceKey, lockedParentExecId], async (): Promise<'retry' | boolean> => {
+                const verified = resolveFreshReturn();
+                if (!verified) return false;
+                if (verified.parentExecId !== lockedParentExecId) {
+                    return 'retry';
+                }
+                let returned;
+                let staleAtWrite = false;
+                try {
+                    returned = await transferMessageAnnotationsAtomic(verified.sourceKey, verified.parentExecId, annotationIds, {
+                        beforeWrite: () => {
+                            const atWrite = resolveFreshReturn();
+                            const valid = Boolean(
+                                atWrite
+                                && atWrite.sourceKey === verified.sourceKey
+                                && atWrite.parentExecId === verified.parentExecId,
+                            );
+                            if (!valid) staleAtWrite = true;
+                            return valid;
+                        },
+                    });
+                } catch {
+                    Modal.alert(t('common.error'), t('sideChat.transferFailed'));
+                    return false;
+                }
+                if (staleAtWrite) return 'retry';
+                for (const item of returned) {
+                    removeTransferredAnnotation(sideChatRootId, item.id);
+                }
+                return returned.length > 0;
+            });
+            if (outcome !== 'retry') return outcome;
+        }
+        return false;
+    }, [canShowSideChatPanel, getOwnedSideChatIndex, session, sessionId, sideChatRootId]);
+
+    const sideChatHostValue = React.useMemo(() => (
+        canShowSideChatPanel
+            ? {
+                parentSessionId: sessionId,
+                parentRootSessionId: sideChatRootId,
+                moveAnnotationsToSideChat: (ids: string[]) => { void transferAnnotationsToSideChat(sessionId, ids); },
+                focusSideChatTab,
+                openSideChatPanel,
+            }
+            : null
+    ), [canShowSideChatPanel, focusSideChatTab, openSideChatPanel, sessionId, sideChatRootId, transferAnnotationsToSideChat]);
+
+    // Each embedded side chat receives an isolated null FileWorkspaceContext (preventing
+    // parent file selections from leaking into child sends), secondaryPane=true (preventing
+    // the side pane from stealing primary route ownership), paneActive (closing portaled
+    // popovers on right-pane collapse), and fullWidth (fitting the side pane).
+    const renderEmbeddedSideChat = React.useCallback((sideSessionId: string, options?: { active?: boolean }) => (
+        <FileWorkspaceContext.Provider value={null}>
+            <SessionView
+                key={sideSessionId}
+                id={sideSessionId}
+                embedded
+                hideEmbeddedHeader
+                secondaryPane
+                paneActive={options?.active ?? true}
+                fullWidth
+            />
+        </FileWorkspaceContext.Provider>
+    ), []);
 
     // Overlay state is managed as a browser-style history stack so the
     // sidebar's back / forward arrows can navigate between chat ↔ diff ↔ file
@@ -1044,6 +1580,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             : 'chat';
 
     const pushOverlay = React.useCallback((entry: OverlayEntry) => {
+        if (entry.kind !== 'none') {
+            revealMainPane();
+        }
         setOverlayHistory((prev) => {
             const truncated = prev.stack.slice(0, prev.cursor + 1);
             truncated.push(entry);
@@ -1054,7 +1593,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 immediate: false,
             };
         });
-    }, []);
+    }, [revealMainPane]);
 
     const handleSidebarFilePress = React.useCallback((file: GitFileStatus) => {
         if (file.status === 'deleted') return;
@@ -1110,9 +1649,11 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     }, [navigation]);
 
     // Wire intra-session back / forward into the global SidebarNavigator arrows.
+    // Embedded/secondary side-chat panes must never overwrite or reset the primary session's nav (R3-P2-3).
     const canOverlayBack = overlayHistory.cursor > 0;
     const canOverlayForward = overlayHistory.cursor < overlayHistory.stack.length - 1;
     React.useEffect(() => {
+        if (props.secondaryPane || props.embedded) return;
         useOverlayNav.getState().publish({
             canBack: canOverlayBack,
             canForward: canOverlayForward,
@@ -1142,7 +1683,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             },
         });
         return () => useOverlayNav.getState().reset();
-    }, [canOverlayBack, canOverlayForward]);
+    }, [canOverlayBack, canOverlayForward, props.embedded, props.secondaryPane]);
 
     // Warm Pierre's lazy web chunks while the user is still reading chat.
     React.useEffect(() => {
@@ -1300,12 +1841,14 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         : null;
     const desktopPanelLabel = subagentPanelLabel ?? (desktopPanelMode === 'files' && canShowFilePanel
         ? t('common.files')
-        : t('rightPanelCapabilityHub.title'));
+        : desktopPanelMode === 'sideChat' && canShowSideChatPanel
+            ? t('sideChat.tabTitle')
+            : t('rightPanelCapabilityHub.title'));
     const compactPanelLabel = subagentPanelLabel ?? t('rightPanelCapabilityHub.title');
     const rightPanelToggleLabel = desktopRightPanelAvailable ? desktopPanelLabel : compactPanelLabel;
     const rightPanelToggleExpanded = desktopRightPanelAvailable ? showDesktopRightPanel : rightDrawerOpen;
     const rightPanelToggleButton = (
-        (desktopRightPanelAvailable && desktopRightPanelPresentation !== 'zen' && (!directMotionProject || !!subagentSelection))
+        (desktopRightPanelAvailable && desktopRightPanelPresentation !== 'zen' && (!directMotionProject || !!subagentSelection) && !orcaSplitStageActive)
         || compactRightDrawerAvailable
     ) ? (
         <DesktopRightPanelToggleButton
@@ -1428,6 +1971,18 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         })
         : 0;
 
+    const mainPaneHiddenBySplit = Boolean(
+        (orcaSplitStageActive && orcaMainPaneRect !== null && !orcaMainPaneRect.visible)
+        || (fileWorkspaceOpen && fileWorkspace?.maximized)
+        || (desktopMotionWorkspace && motionLayout.chatCollapsed)
+        || (!orcaSplitStageActive && sideChatMaximizedActive),
+    );
+    const mainComposerObscuredByOverlay = !props.secondaryPane && Boolean((diffViewOpen || fileViewPath) && canShowFilePanel);
+    const effectivePaneActive = props.secondaryPane
+        ? Boolean(props.paneActive ?? true) && isFocused
+        : isFocused && !mainPaneHiddenBySplit;
+    const effectiveComposerVisible = effectivePaneActive && !mainComposerObscuredByOverlay;
+
     const mainContent = (
         <>
             {Platform.OS === 'web' && <MotionArtifactPanel sessionId={sessionId} mode="request" />}
@@ -1506,7 +2061,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             <Text style={{ color: theme.colors.text }}>{t('common.retry')}</Text>
                         </Pressable>
                     </View>
-                ) : !canRenderCachedSession && (sessionResolution === 'loading' || sessionResolution === 'retrying' || (!session && sessionResolution !== 'not-found') || routeOwner?.sessionId !== sessionId) ? (
+                ) : !canRenderCachedSession && (sessionResolution === 'loading' || sessionResolution === 'retrying' || (!session && sessionResolution !== 'not-found') || (!props.secondaryPane && routeOwner?.sessionId !== sessionId)) ? (
                     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }} testID="session-loading">
                         <ActivityIndicator size="small" color={theme.colors.textSecondary} />
                         {sessionResolution === 'retrying' && <Text testID="session-retrying" style={{ color: theme.colors.textSecondary }}>{t('common.retry')}</Text>}
@@ -1527,11 +2082,16 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             onManageTags={() => setOrganizerOpen(true)}
                             onRemoveTag={removeSessionTag}
                             sessionId={sessionId}
+                            conversationRootId={sideChatRootId}
                             conversationSessionIds={props.conversationSessionIds}
+                            secondaryPane={props.secondaryPane}
+                            paneActive={effectivePaneActive}
+                            composerVisible={effectiveComposerVisible}
                             routeOwner={routeOwner}
                             verifiedRouteOwnerEpoch={verifiedRouteOwnerEpoch}
                             session={session}
                             desktopMainWidth={desktopMainWidth}
+                            desktopMainHeight={desktopMainHeight}
                             tags={sessionTags}
                         />
                     </DesktopReadingWidthContext.Provider>
@@ -1593,6 +2153,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         const panel = directMotionProject ? <MotionWorkbench ref={directMotionRef} sessionId={sessionId}
             projectPath={directMotionProject.projectPath} visible onClose={closeMotion} /> : inspectorPanel;
         return <RightSwipePanelHost enabled={!!directMotionProject || !!delegatedPanel} gestureEnabled={false} fullWidth
+            transparentBackground={dreamskin && !!props.secondaryPane}
             open={!!directMotionProject || !!delegatedPanel} onOpenChange={open => {
                 if (open) return;
                 if (directMotionProject) {
@@ -1602,7 +2163,12 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             }} panelContent={panel}
             openAccessibilityLabel={directMotionProject ? t('motionWorkbench.title') : t('delegation.assistants')}
             closeAccessibilityLabel={t('common.back')} panelAccessibilityLabel={directMotionProject ? t('motionWorkbench.title') : compactPanelLabel}>
-            <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} onLayout={event => setDesktopMainWidth(Math.round(event.nativeEvent.layout.width))}>{mainContent}</View>
+            <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} onLayout={event => {
+                const width = Math.round(event.nativeEvent.layout.width);
+                const height = Math.round(event.nativeEvent.layout.height);
+                setDesktopMainWidth(current => (current === width ? current : width));
+                setDesktopMainHeight(current => (current === height ? current : height));
+            }}>{mainContent}</View>
         </RightSwipePanelHost>;
     }
 
@@ -1675,25 +2241,95 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             label: t('common.files'),
             icon: 'folder-outline' as const,
         }] : []),
+        ...(canShowSideChatPanel ? [{
+            key: 'sideChat',
+            label: t('sideChat.tabTitle'),
+            icon: 'chatbubbles-outline' as const,
+        }] : []),
     ];
 
-    // Desktop layout: chat + one independently collapsible capability panel.
-    // File browsing is a tab in that panel, so enabling it never removes quick
-    // prompts or creates a fourth column.
+    const sideChatSplitActive = showDesktopRightPanel && desktopPanelMode === 'sideChat' && canShowSideChatPanel && !fileWorkspaceOpen && !desktopMotionWorkspace;
+    const orcaStageWidth = workspaceRowWidth || Math.max(0, windowWidth - (desktopLeftSidebarVisible ? desktopLeftSidebarWidth : 0));
+    const orcaStageHeight = workspaceRowHeight || windowHeight;
+
+    const renderSplitFilesPane = canShowFilePanel ? (
+        mode: 'changes' | 'allFiles',
+        onModeChange: (nextMode: 'changes' | 'allFiles') => void,
+        options?: { active?: boolean },
+    ) => {
+        const paneVisible = options?.active ?? true;
+        return (
+            <FilesSidebar
+                active={paneVisible}
+                transparentBackground={dreamskin}
+                allFilesContent={fileWorkspace?.enabled && paneVisible ? <WorkspaceDirectoryTree sessionId={sessionId} /> : undefined}
+                mode={mode}
+                onAllFilesFilePress={handleAllFilesFilePress}
+                onFilePress={handleSidebarFilePress}
+                onModeChange={onModeChange}
+                selectedPath={mode === 'changes' ? scrollToFile : fileWorkspace?.snapshot.active ?? fileViewPath}
+                sessionId={sessionId}
+            />
+        );
+    } : undefined;
+    const renderSplitCapabilitiesPane = (options?: { active?: boolean }) => (
+        (options?.active ?? true) ? (
+            <SessionRightPanelContent
+                composerHandleRef={sessionComposerHandleRef}
+                onRevealMain={revealMainForComposer}
+                sessionId={sessionId}
+                spaceAgent={null}
+            />
+        ) : null
+    );
+
+    // Desktop layout: chat + one independently collapsible capability panel, or full-stage
+    // Orca recursive free-split workspace (horizontal + vertical splits + 4-edge tab drag)
+    // when Side Chat is active. `desktop-workspace-main` stays mounted as Child #1 so
+    // splitting, moving, or collapsing never unmounts Main Chat.
     return (
         <View testID="desktop-workspace-row" onLayout={event => {
             const width = Math.round(event.nativeEvent.layout.width);
+            const height = Math.round(event.nativeEvent.layout.height);
             setWorkspaceRowWidth(current => current === width ? current : width);
-        }} style={{ flex: 1, flexDirection: 'row', backgroundColor: dreamskin ? 'transparent' : theme.colors.groupped.background }}>
+            setWorkspaceRowHeight(current => current === height ? current : height);
+        }} style={{ flex: 1, flexDirection: 'row', position: 'relative', backgroundColor: dreamskin ? 'transparent' : theme.colors.groupped.background }}>
             <View
+                ref={desktopMainRef}
+                {...(Platform.OS === 'web' && orcaSplitStageActive && orcaMainPaneRect?.paneId ? {
+                    dataSet: {
+                        splitStage: sideChatRootId,
+                        splitPane: orcaMainPaneRect.paneId,
+                    },
+                } as any : {})}
+                aria-hidden={mainPaneHiddenBySplit || undefined}
+                {...(Platform.OS === 'web' && mainPaneHiddenBySplit ? { inert: true } as any : {})}
                 onLayout={(event) => {
                     const width = Math.round(event.nativeEvent.layout.width);
+                    const height = Math.round(event.nativeEvent.layout.height);
                     setDesktopMainWidth((current) => current === width ? current : width);
+                    setDesktopMainHeight((current) => current === height ? current : height);
                 }}
                 style={[
                     workspaceStyles.desktopMain,
+                    orcaSplitStageActive && orcaMainPaneRect?.visible && {
+                        position: 'absolute',
+                        left: orcaMainPaneRect.x,
+                        top: orcaMainPaneRect.y,
+                        width: orcaMainPaneRect.width,
+                        height: orcaMainPaneRect.height,
+                        minWidth: 0,
+                        flex: undefined,
+                        zIndex: 2,
+                        borderBottomLeftRadius: 20,
+                        borderBottomRightRadius: 20,
+                        overflow: 'hidden',
+                        backgroundColor: 'transparent',
+                    },
+                    orcaSplitStageActive && orcaMainPaneRect !== null && !orcaMainPaneRect.visible && { display: 'none' },
+                    !orcaSplitStageActive && sideChatSplitActive && { minWidth: DESKTOP_WIDE_MAIN_MIN_WIDTH },
                     (fileWorkspaceOpen || desktopMotionWorkspace) && { flexGrow: 0, flexShrink: 0, flexBasis: workspaceChatWidth, width: workspaceChatWidth, minWidth: workspaceChatMinWidth },
-                    ((fileWorkspaceOpen && fileWorkspace?.maximized) || (desktopMotionWorkspace && motionLayout.chatCollapsed)) && { display: 'none' },
+                    ((fileWorkspaceOpen && fileWorkspace?.maximized) || (desktopMotionWorkspace && motionLayout.chatCollapsed) || (!orcaSplitStageActive && sideChatMaximizedActive)) && { display: 'none' },
                     dreamskin && { backgroundColor: 'transparent' },
                     // Web-only: isolate the chat subtree's layout from the
                     // parent flex-row so right-panel layout work stays local.
@@ -1701,8 +2337,23 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 ]}
                 testID="desktop-workspace-main"
             >
-                {dreamskin && <DesktopSkinCanvas reading photo={false} readingWidth={desktopReadingWidth} skin={desktopSkinId} />}
-                {mainContent}
+                {dreamskin && !orcaSplitStageActive && <DesktopSkinCanvas reading photo={false} readingWidth={desktopReadingWidth} skin={desktopSkinId} />}
+                <View
+                    aria-hidden={mainComposerObscuredByOverlay || undefined}
+                    {...(Platform.OS === 'web' && mainComposerObscuredByOverlay ? { inert: true } as any : {})}
+                    style={{ flex: 1, minHeight: 0 }}
+                >
+                    <SideChatHostContext.Provider value={sideChatHostValue}>
+                        <MainChatAnnotationDropZone
+                            enabled={canShowSideChatPanel && showDesktopRightPanel && desktopPanelMode === 'sideChat' && !mainComposerObscuredByOverlay}
+                            targetSessionId={sessionId}
+                            canAcceptSource={isOwnedSideChatAnnotationSource}
+                            onDropAnnotations={(payload) => { void returnAnnotationsToParent(payload.sourceSessionId, payload.annotationIds); }}
+                        >
+                            {mainContent}
+                        </MainChatAnnotationDropZone>
+                    </SideChatHostContext.Provider>
+                </View>
                 <View
                     pointerEvents="box-none"
                     style={{
@@ -1740,8 +2391,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 </View>
             </View>
             {fileWorkspaceOpen && fileWorkspace && <>
-                {!fileWorkspace.maximized && <FileWorkspaceResizeHandle width={desktopMainWidth || workspaceChatWidth} maximumWidth={workspaceChatMaximumWidth} />}
-                <FileWorkspace sessionId={sessionId} fileTreeExpanded={showDesktopRightPanel} onToggleFileTree={() => {
+                {!fileWorkspace.maximized && !sideChatMaximizedActive && <FileWorkspaceResizeHandle width={desktopMainWidth || workspaceChatWidth} maximumWidth={workspaceChatMaximumWidth} />}
+                <FileWorkspace hidden={sideChatMaximizedActive} sessionId={sessionId} fileTreeExpanded={showDesktopRightPanel} onToggleFileTree={() => {
                     subagentInspector?.close();
                     setDesktopPanelMode('files');
                     setSidebarMode('allFiles');
@@ -1749,24 +2400,41 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 }} />
             </>}
             {desktopMotionWorkspace && directMotionProject && <>
-                {!motionLayout.chatCollapsed && <FileWorkspaceResizeHandle width={workspaceChatWidth} maximumWidth={workspaceChatMaximumWidth} onWidthChange={setMotionChatWidth} />}
-                <View testID="desktop-motion-workbench-panel" style={[workspaceStyles.desktopMotionWorkspace, desktopPaneSurface && { backgroundColor: desktopPaneSurface }]}>
+                {!motionLayout.chatCollapsed && !sideChatMaximizedActive && <FileWorkspaceResizeHandle width={workspaceChatWidth} maximumWidth={workspaceChatMaximumWidth} onWidthChange={setMotionChatWidth} />}
+                <View
+                    testID="desktop-motion-workbench-panel"
+                    pointerEvents={sideChatMaximizedActive ? 'none' : 'auto'}
+                    aria-hidden={sideChatMaximizedActive || undefined}
+                    {...(Platform.OS === 'web' && sideChatMaximizedActive ? { inert: true } as any : {})}
+                    style={[
+                        workspaceStyles.desktopMotionWorkspace,
+                        desktopPaneSurface && { backgroundColor: desktopPaneSurface },
+                        sideChatMaximizedActive && { display: 'none' },
+                    ]}
+                >
                     <View style={workspaceStyles.motionWorkspaceHeader}>
                         <Text style={{ flex: 1, fontSize: 13, color: theme.colors.text }}>{t('motionWorkbench.title')}</Text>
                         <WorkspaceButton testID="desktop-motion-toggle-chat" label={t(motionLayout.chatCollapsed ? 'fileWorkspace.restore' : 'fileWorkspace.maximize')}
                             icon={motionLayout.chatCollapsed ? 'contract-outline' : 'expand-outline'} onPress={() => setMotionChatCollapsed(!motionLayout.chatCollapsed)} />
                     </View>
-                    <MotionWorkbench ref={directMotionRef} sessionId={sessionId} projectPath={directMotionProject.projectPath} visible
+                    <MotionWorkbench ref={directMotionRef} sessionId={sessionId} projectPath={directMotionProject.projectPath} visible={!sideChatMaximizedActive}
                         onClose={async () => { if (await closeDirectMotionProject()) setRightDrawerOpen(false); }} />
                 </View>
             </>}
             <Animated.View
-                {...(Platform.OS === 'web' ? { inert: showDesktopRightPanel ? undefined : true } as any : {})}
-                aria-hidden={!showDesktopRightPanel}
-                accessibilityElementsHidden={!showDesktopRightPanel}
-                importantForAccessibility={showDesktopRightPanel ? 'auto' : 'no-hide-descendants'}
-                pointerEvents={showDesktopRightPanel ? 'auto' : 'none'}
-                style={[workspaceStyles.desktopPanelClip, animatedRightPanelStyle]}
+                {...(Platform.OS === 'web' ? { inert: (showDesktopRightPanel && !orcaSplitStageActive) ? undefined : true } as any : {})}
+                aria-hidden={!showDesktopRightPanel || orcaSplitStageActive}
+                accessibilityElementsHidden={!showDesktopRightPanel || orcaSplitStageActive}
+                importantForAccessibility={(showDesktopRightPanel && !orcaSplitStageActive) ? 'auto' : 'no-hide-descendants'}
+                pointerEvents={(showDesktopRightPanel && !orcaSplitStageActive) ? 'auto' : 'none'}
+                style={[
+                    workspaceStyles.desktopPanelClip,
+                    Platform.OS === 'web'
+                        ? { width: (showDesktopRightPanel && !orcaSplitStageActive) ? rightPanelWidth : 0, opacity: 1 }
+                        : animatedRightPanelStyle,
+                    orcaSplitStageActive && { display: 'none' },
+                    !orcaSplitStageActive && sideChatMaximizedActive && { flex: 1, width: undefined },
+                ]}
             >
                 <View
                     {...(Platform.OS === 'web' ? {
@@ -1778,34 +2446,47 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     } as any : {})}
                     style={[
                         workspaceStyles.desktopPanel,
-                        { width: rightPanelWidth },
                         Platform.OS === 'web' && workspaceStyles.desktopPanelWeb,
+                        sideChatMaximizedActive
+                            ? { flex: 1, left: 0, right: 0, width: undefined, paddingLeft: 0 }
+                            : { width: rightPanelWidth },
                         Platform.OS === 'web' && !showDesktopRightPanel && { display: 'none' },
                     ]}
                     testID="desktop-right-panel-motion"
                 >
-                    {subagentSelection ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
+                    {Platform.OS === 'web' && showDesktopRightPanel && !sideChatMaximizedActive && (
+                        <DesktopPanelResizeHandle
+                            accessibilityLabel={t('desktopWorkspace.resizePanel', { panel: desktopPanelLabel })}
+                            offset={0}
+                            placement="gap"
+                            side="right"
+                            testID="desktop-right-panel-gap-resize-handle"
+                        />
+                    )}
+                    {orcaSplitStageCanOwnStage ? null : subagentSelection ? <DesktopRightPanelFrame disableResize={sideChatMaximizedActive} surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
                         activeTab={desktopPanelMode}
                         collapseAccessibilityLabel={t('desktopWorkspace.hidePanel', {
                             panel: desktopPanelLabel,
                         })}
                         collapseLabel={t('desktopWorkspace.hidePanelShort')}
+                        disableResize={sideChatMaximizedActive}
                         onCollapse={() => setDesktopRightPanelCollapsed(true)}
-                        onTabChange={(key) => setDesktopPanelMode(key === 'files' ? 'files' : 'capabilities')}
+                        onTabChange={(key) => setDesktopPanelMode(key === 'files' ? 'files' : key === 'sideChat' ? 'sideChat' : 'capabilities')}
                         showCollapseButton
                         surfaceColor={desktopPaneSurface}
                         tabs={desktopPanelTabs}
                     >
                         <DesktopPresenceTransition
-                            direction={desktopPanelMode === 'files' ? 'forward' : 'back'}
-                            immediate={!canShowFilePanel}
+                            direction={desktopPanelMode === 'capabilities' ? 'back' : 'forward'}
+                            immediate={!canShowFilePanel && !canShowSideChatPanel}
                             testID="desktop-right-panel-content-transition"
                             transitionKey={desktopPanelMode}
                         >
                             {desktopPanelMode === 'files' && canShowFilePanel ? (
                                 <FilesSidebar
+                                    active={showDesktopRightPanel}
                                     transparentBackground={dreamskin}
-                                    allFilesContent={fileWorkspace?.enabled ? <WorkspaceDirectoryTree sessionId={sessionId} /> : undefined}
+                                    allFilesContent={fileWorkspace?.enabled && showDesktopRightPanel ? <WorkspaceDirectoryTree sessionId={sessionId} /> : undefined}
                                     mode={sidebarMode}
                                     onAllFilesFilePress={handleAllFilesFilePress}
                                     onFilePress={handleSidebarFilePress}
@@ -1813,9 +2494,30 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                                     selectedPath={sidebarMode === 'changes' ? scrollToFile : fileWorkspace?.snapshot.active ?? fileViewPath}
                                     sessionId={sessionId}
                                 />
+                            ) : desktopPanelMode === 'sideChat' && canShowSideChatPanel && session ? (
+                                <SideChatWorkspace
+                                    parentRootSessionId={sideChatRootId}
+                                    parentExecutionSessionId={sessionId}
+                                    parentConversationSessionIds={props.conversationSessionIds}
+                                    parentSession={session}
+                                    active={showDesktopRightPanel && desktopPanelMode === 'sideChat' && isFocused && !subagentSelection}
+                                    canShowFilePanel={canShowFilePanel}
+                                    excludedTabIds={orcaSplitStageMounted && !orcaSplitStageCanOwnStage ? dictatingSideTabIds : undefined}
+                                    onOpenFiles={(mode) => {
+                                        setSidebarMode(mode);
+                                        setDesktopPanelMode('files');
+                                    }}
+                                    onOpenCapabilities={() => setDesktopPanelMode('capabilities')}
+                                    renderFilesPane={renderSplitFilesPane}
+                                    renderCapabilitiesPane={renderSplitCapabilitiesPane}
+                                    renderEmbeddedSession={renderEmbeddedSideChat}
+                                    onTransferAnnotationsToTarget={transferAnnotationsToSideChat}
+                                    onReturnAnnotationsToParent={returnAnnotationsToParent}
+                                />
                             ) : (
                                 <SessionRightPanelContent
                                     composerHandleRef={sessionComposerHandleRef}
+                                    onRevealMain={revealMainForComposer}
                                     sessionId={sessionId}
                                     spaceAgent={null}
                                 />
@@ -1824,6 +2526,32 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     </DesktopRightPanel>}
                 </View>
             </Animated.View>
+            {orcaSplitStageMounted && session && (
+                <SideChatSplitStage
+                    parentRootSessionId={sideChatRootId}
+                    parentExecutionSessionId={sessionId}
+                    parentConversationSessionIds={props.conversationSessionIds}
+                    parentSession={session}
+                    visible={orcaSplitStageActive}
+                    active={orcaSplitStageActive && isFocused}
+                    canShowFilePanel={canShowFilePanel}
+                    onOpenFiles={(mode) => {
+                        setSidebarMode(mode);
+                        setDesktopPanelMode('files');
+                    }}
+                    onOpenCapabilities={() => setDesktopPanelMode('capabilities')}
+                    renderEmbeddedSession={renderEmbeddedSideChat}
+                    onTransferAnnotationsToTarget={transferAnnotationsToSideChat}
+                    onReturnAnnotationsToParent={returnAnnotationsToParent}
+                    stageWidth={orcaStageWidth}
+                    stageHeight={orcaStageHeight}
+                    paneSurfaceColor={desktopPaneSurface}
+                    onMainPaneRectChange={handleOrcaMainPaneRectChange}
+                    renderFilesPane={renderSplitFilesPane}
+                    renderCapabilitiesPane={renderSplitCapabilitiesPane}
+                    onCollapseSplit={() => setDesktopRightPanelCollapsed(true)}
+                />
+            )}
         </View>
     );
 });
@@ -1841,9 +2569,22 @@ function isCodexSessionFlavor(flavor: string | null | undefined): boolean {
 // the whole loaded screen on every keystroke).
 type ChatComposerHandle = {
     getMessage: () => string;
+    getPersistedDraft: () => string;
+    getSubmission: () => {
+        rawText: string;
+        serializedText: string;
+        references: readonly ComposerReference[];
+        literalDraft: boolean;
+    };
     flushDraft: () => void;
     clearMessage: () => void;
-    setMessage: (text: string) => void;
+    focus?: () => void;
+    setMessage: (text: string, options?: {
+        literal?: boolean;
+        references?: readonly ComposerReference[];
+        /** True ONLY when hydrating a trusted serialized draft (e.g. legacy v1 queue recovery), never raw text insertion (V2R3-P0-1). */
+        trustedPersistedDraft?: boolean;
+    }) => void;
 };
 
 type ChatComposerProps = Omit<
@@ -1864,62 +2605,147 @@ type ChatComposerProps = Omit<
 const ChatComposer = React.memo(function ChatComposer(props: ChatComposerProps) {
     const { sessionId, composerHandleRef, predictionSource, ...rest } = props;
     const relayDraft = React.useContext(ReplyRelayDraftContext);
-    // Synchronously hydrate the textarea with any saved draft so the user sees
-    // their work-in-progress on session open without an extra round-trip.
-    const initialDraft = React.useMemo(() => {
+    // Synchronously hydrate the textarea with any saved draft (including durable
+    // version-2 literal draft provenance + explicit structured references) so full
+    // reloads preserve literal text and picked chips intact (V2R2-P0-1).
+    const initialRawDraft = React.useMemo(() => {
         return relayDraft?.getText() ?? storage.getState().sessions[sessionId]?.draft ?? '';
     }, [sessionId, relayDraft]);
+    const decodedInitialDraft = React.useMemo(
+        () => decodePersistedComposerDraft(initialRawDraft),
+        [initialRawDraft],
+    );
     React.useEffect(() => {
         // The new execution session owns a persisted copy even without another keystroke.
-        if (relayDraft?.getText() !== undefined) storage.getState().updateSessionDraft(sessionId, initialDraft || null);
-    }, [sessionId, relayDraft, initialDraft]);
-    const inputHandleRef = React.useRef<MultiTextInputHandle>(null);
-    const [message, setMessage] = React.useState(initialDraft);
-    const getLiveText = React.useCallback(() => inputHandleRef.current?.getText() ?? initialDraft, [initialDraft]);
+        if (relayDraft?.getText() !== undefined) storage.getState().updateSessionDraft(sessionId, initialRawDraft || null);
+    }, [sessionId, relayDraft, initialRawDraft]);
+    const inputHandleRef = React.useRef<MessageComposerHandle>(null);
+    const [message, setMessage] = React.useState(initialRawDraft);
+    const getLiveText = React.useCallback(
+        () => inputHandleRef.current?.getSubmissionState?.().rawText ?? decodedInitialDraft.text,
+        [decodedInitialDraft.text],
+    );
     const prediction = useComposerPrediction(sessionId, predictionSource, getLiveText);
 
-    const applyDraft = React.useCallback((text: string) => {
-        relayDraft?.setText(text);
-        inputHandleRef.current?.setTextAndSelection(text, { start: text.length, end: text.length });
-        setMessage(text);
+    const applyDraft = React.useCallback((rawSaved: string) => {
+        relayDraft?.setText(rawSaved);
+        const decoded = decodePersistedComposerDraft(rawSaved);
+        if (decoded.literalDraft && inputHandleRef.current?.setLiteralTextAndSelection) {
+            inputHandleRef.current.setLiteralTextAndSelection(
+                decoded.text,
+                { start: decoded.text.length, end: decoded.text.length },
+                decoded.references,
+            );
+        } else {
+            inputHandleRef.current?.setTextAndSelection(rawSaved, { start: rawSaved.length, end: rawSaved.length });
+        }
+        setMessage(rawSaved);
     }, [relayDraft]);
 
     const { clearDraft, updateDraft, flushDraft } = useDraft(sessionId, message, applyDraft);
+    const handledByPersistedRef = React.useRef(false);
 
-    const handleChangeText = React.useCallback((text: string) => {
-        prediction.onTextChange(text);
-        relayDraft?.setText(text);
-        updateDraft(text);
+    const handlePersistedDraftChange = React.useCallback((encodedDraft: string) => {
+        handledByPersistedRef.current = true;
+        relayDraft?.setText(encodedDraft);
+        updateDraft(encodedDraft);
+        React.startTransition(() => setMessage(encodedDraft));
+    }, [updateDraft, relayDraft]);
+
+    const handleChangeText = React.useCallback((semanticText: string) => {
+        prediction.onTextChange(inputHandleRef.current?.getSubmissionState?.().rawText ?? semanticText);
+        if (handledByPersistedRef.current) {
+            handledByPersistedRef.current = false;
+            return;
+        }
+        relayDraft?.setText(semanticText);
+        updateDraft(semanticText);
         // Transition keeps the textarea responsive even when the draft
         // autosave / re-render takes longer than a frame.
-        React.startTransition(() => setMessage(text));
+        React.startTransition(() => setMessage(semanticText));
     }, [updateDraft, prediction.onTextChange, relayDraft]);
 
+    const handleCallbacksRef = React.useRef({ clearDraft, updateDraft, flushDraft, relayDraft, sessionId });
+    handleCallbacksRef.current = { clearDraft, updateDraft, flushDraft, relayDraft, sessionId };
+
+    // Keep handle object identity stable across routine re-renders of the same
+    // mounted composer (only changing on unmount/remount) so async ownership checks
+    // (`composerHandleRef.current === composer`) stay true during queue edits.
     React.useImperativeHandle(composerHandleRef, () => ({
         getMessage: () => inputHandleRef.current?.getText() ?? '',
-        flushDraft: () => flushDraft(inputHandleRef.current?.getText()),
+        getPersistedDraft: () => inputHandleRef.current?.getPersistedDraft?.() ?? inputHandleRef.current?.getText() ?? '',
+        getSubmission: () => {
+            const state = inputHandleRef.current?.getSubmissionState?.();
+            if (state) return state;
+            const rawText = inputHandleRef.current?.getText() ?? '';
+            return {
+                rawText,
+                serializedText: rawText,
+                references: [],
+                literalDraft: false,
+            };
+        },
+        flushDraft: () => handleCallbacksRef.current.flushDraft(
+            inputHandleRef.current?.getPersistedDraft?.() ?? inputHandleRef.current?.getText(),
+        ),
         clearMessage: () => {
-            relayDraft?.setText('');
+            handleCallbacksRef.current.relayDraft?.setText('');
             inputHandleRef.current?.setTextAndSelection('', { start: 0, end: 0 });
             setMessage('');
-            clearDraft();
+            handleCallbacksRef.current.clearDraft();
         },
-        setMessage: (text: string) => {
-            relayDraft?.setText(text);
-            updateDraft(text);
-            inputHandleRef.current?.setTextAndSelection(text, { start: text.length, end: text.length });
+        focus: () => inputHandleRef.current?.focus(),
+        setMessage: (text: string, options?: { literal?: boolean; references?: readonly ComposerReference[]; trustedPersistedDraft?: boolean }) => {
+            if (options?.trustedPersistedDraft) {
+                const decoded = decodePersistedComposerDraft(text);
+                handleCallbacksRef.current.relayDraft?.setText(text);
+                handleCallbacksRef.current.updateDraft(text);
+                if (decoded.literalDraft && inputHandleRef.current?.setLiteralTextAndSelection) {
+                    inputHandleRef.current.setLiteralTextAndSelection(
+                        decoded.text,
+                        { start: decoded.text.length, end: decoded.text.length },
+                        decoded.references,
+                    );
+                } else {
+                    inputHandleRef.current?.setTextAndSelection(text, { start: text.length, end: text.length });
+                }
+                inputHandleRef.current?.focus();
+                setMessage(text);
+                return;
+            }
+            // Literal text insertion (Quick Prompts, starters, delegation, literal recovery):
+            // NEVER decode inserted raw text as saved composer-reference metadata (V2R3-P0-1).
+            const references = options?.references ? [...options.references] : [];
+            const isLiteral = Boolean(options?.literal || text.includes('<paws-context') || text.startsWith('\u0000paws-literal-draft-v1:'));
+            const encoded = isLiteral || references.length > 0
+                ? encodePersistedComposerDraft({ text, references, literal: isLiteral })
+                : text;
+            handleCallbacksRef.current.relayDraft?.setText(encoded);
+            handleCallbacksRef.current.updateDraft(encoded);
+            if (inputHandleRef.current?.setLiteralTextAndSelection && (isLiteral || references.length > 0)) {
+                inputHandleRef.current.setLiteralTextAndSelection(
+                    text,
+                    { start: text.length, end: text.length },
+                    references,
+                );
+            } else {
+                inputHandleRef.current?.setTextAndSelection(text, { start: text.length, end: text.length });
+            }
             inputHandleRef.current?.focus();
-            setMessage(text);
+            setMessage(encoded);
         },
-    }), [clearDraft, updateDraft, flushDraft, relayDraft]);
+    }), []);
 
     return (
         <MessageComposer
             {...rest}
             ref={inputHandleRef}
             sessionId={sessionId}
-            initialValue={initialDraft}
+            initialValue={decodedInitialDraft.text}
+            initialLiteralDraft={decodedInitialDraft.literalDraft}
+            initialReferences={decodedInitialDraft.references}
             onChangeText={handleChangeText}
+            onPersistedDraftChange={handlePersistedDraftChange}
             predictionText={prediction.text}
             onPredictionInputActivity={prediction.onInputActivity}
             onDismissPrediction={prediction.invalidate}
@@ -1933,7 +2759,7 @@ function VerifiedSessionMessageContent({
     isLoaded,
     children,
 }: {
-    routeOwner: SessionRouteOwner;
+    routeOwner: SessionRouteOwner | null;
     verifiedRouteOwnerEpoch: number | null;
     isLoaded: boolean;
     children: React.ReactNode;
@@ -1941,7 +2767,7 @@ function VerifiedSessionMessageContent({
     // This boundary mounts with the message subtree, after Deferred releases it.
     // Store readiness alone does not establish that ChatList has committed.
     React.useEffect(() => {
-        if (verifiedRouteOwnerEpoch === null || !isLoaded || Platform.OS !== 'web' || typeof requestAnimationFrame !== 'function') return;
+        if (!routeOwner || verifiedRouteOwnerEpoch === null || !isLoaded || Platform.OS !== 'web' || typeof requestAnimationFrame !== 'function') return;
         let cancelled = false;
         const frame = requestAnimationFrame(() => {
             if (cancelled || !sync.isSessionRouteOwner(routeOwner)) return;
@@ -1954,11 +2780,16 @@ function VerifiedSessionMessageContent({
 
 function SessionViewLoaded({
     sessionId,
+    conversationRootId,
     conversationSessionIds,
+    secondaryPane = false,
+    paneActive = true,
+    composerVisible = true,
     routeOwner,
     verifiedRouteOwnerEpoch,
     session,
     desktopMainWidth,
+    desktopMainHeight,
     composerHandleRef,
     onManageTags,
     onRemoveTag,
@@ -1967,11 +2798,16 @@ function SessionViewLoaded({
     projectTaskContext = false,
 }: {
     sessionId: string;
+    conversationRootId?: string;
     conversationSessionIds: readonly string[];
-    routeOwner: SessionRouteOwner;
+    secondaryPane?: boolean;
+    paneActive?: boolean;
+    composerVisible?: boolean;
+    routeOwner: SessionRouteOwner | null;
     verifiedRouteOwnerEpoch: number | null;
     session: Session;
     desktopMainWidth: number;
+    desktopMainHeight: number;
     composerHandleRef: React.RefObject<ChatComposerHandle | null>;
     onManageTags: () => void;
     onRemoveTag: (tagId: string) => void;
@@ -1988,11 +2824,13 @@ function SessionViewLoaded({
     const deviceType = useDeviceType();
     const isTablet = useIsTablet();
     const { messages, isLoaded, isAtLatest, hasMoreNewer, newerError } = useSessionMessages(sessionId);
+    const sideChatRootId = conversationRootId ?? sessionId;
     const annotations = useMessageAnnotations(sessionId);
+    const bringBackSnippets = useBringBackSnippets(sideChatRootId);
     // A route can remount on a same-session detail return. Only conversation
     // switches request latest; the route owner survives those UI lifetimes.
     const [followLatestRequest, setFollowLatestRequest] = React.useState(
-        Platform.OS === 'web' && routeOwner.initialPosition === 'latest' ? 1 : 0,
+        Platform.OS === 'web' && routeOwner?.initialPosition === 'latest' ? 1 : 0,
     );
     const acknowledgedCliVersions = useLocalSetting('acknowledgedCliVersions');
     const zenMode = useLocalSetting('zenMode');
@@ -2038,9 +2876,9 @@ function SessionViewLoaded({
     const { status: socketStatus } = useSocketStatus();
     const isRecoverableFailure = sessionStatus.state === 'failed';
     const resumeCommandBlock = getResumeCommandBlock(session);
-    const permissionSelector = useSessionTaskPermission(session, !isDisconnected);
+    const permissionSelector = useSessionTaskPermission(session, !isDisconnected && paneActive);
     const getCurrentDraft = React.useCallback(
-        () => composerHandleRef.current?.getMessage() ?? '',
+        () => composerHandleRef.current?.getPersistedDraft() ?? composerHandleRef.current?.getMessage() ?? '',
         [composerHandleRef],
     );
     const workingDirectory = useSessionWorkingDirectory(session, getCurrentDraft);
@@ -2088,7 +2926,7 @@ function SessionViewLoaded({
         preferModelList: nextTurnModes.availableModels.length > 1,
         unifiedCodex: session.metadata?.flavor === 'codex',
         refreshScope: sessionId,
-        online: !isDisconnected && !agyConfig.busy,
+        online: !isDisconnected && !agyConfig.busy && paneActive,
         model: nextTurnModes.modelMode,
         modelOptions: nextTurnModes.availableModels,
         effort: nextTurnModes.effortLevel,
@@ -2105,7 +2943,7 @@ function SessionViewLoaded({
         fastMode: session.fastMode === true,
         supportsFast: nextTurnModes.supportsFast,
         onFastModeChange: handleFastModeChange,
-    }), [agyConfig.busy, handleEffortChange, handleFastModeChange, handleModelChange, handleRefreshModels, isDisconnected, nextTurnModes, session.fastMode, session.metadata?.flavor, session.metadata?.capabilities?.codexModelCatalogRefresh, session.metadata?.capabilities?.claudeModelCatalogRefresh, sessionId]);
+    }), [agyConfig.busy, handleEffortChange, handleFastModeChange, handleModelChange, handleRefreshModels, isDisconnected, nextTurnModes, paneActive, session.fastMode, session.metadata?.flavor, session.metadata?.capabilities?.codexModelCatalogRefresh, session.metadata?.capabilities?.claudeModelCatalogRefresh, sessionId]);
 
     // Attachment state（图片/音视频，会话内默认可用）。pickAttachment 弹出
     // 图片/音视频选择器；音视频不支持的 flavor 由 sendMessage 兜底提示。
@@ -2126,11 +2964,11 @@ function SessionViewLoaded({
     };
 
     const agentComposer = useSessionAgentComposer({
-        session, base: modeSelector,
+        session, base: modeSelector, paneActive,
         preserveReplyDraft: () => {
             const composer = composerHandleRef.current;
             composer?.flushDraft();
-            relayDraft.store?.begin(composer?.getMessage() ?? '', selectedImagesRef.current);
+            relayDraft.store?.begin(composer?.getPersistedDraft() ?? composer?.getMessage() ?? '', selectedImagesRef.current);
         },
         replyMessage: isLoaded && isAtLatest && !hasMoreNewer && !newerError && !isDisconnected && !isSyncingResults
             && ['idle', 'completed'].includes(sessionStatus.state) && !session.thinking
@@ -2145,35 +2983,84 @@ function SessionViewLoaded({
             const account = getActiveAccountKey();
             const credentials = sync.getCredentials();
             const submittedRecovery = editingRecovery.current;
-            const liveMessage = composer?.getMessage() ?? '';
-            const annotated = prepareAnnotatedMessage(sessionId, liveMessage);
+            const composerSubmission = composer?.getSubmission();
+            const originalComposerMessage = composer?.getMessage() ?? '';
+            const originalPersistedDraft = composer?.getPersistedDraft() ?? originalComposerMessage;
+            const hasExplicitRefs = Boolean(composerSubmission?.references.length);
+            const literalDraft = Boolean(composerSubmission?.literalDraft || hasExplicitRefs);
+            const liveMessage = composerSubmission
+                ? (literalDraft ? composerSubmission.rawText : composerSubmission.serializedText)
+                : originalComposerMessage;
+            const composerReferences = hasExplicitRefs
+                ? composerSubmission!.references
+                : undefined;
+            const currentAnnotations = getMessageAnnotationsSnapshot(sessionId);
+            const annotationNumberMap = !secondaryPane
+                ? resolveMessageAnnotationNumbers(currentAnnotations, getTransferredAnnotations(sideChatRootId), sideChatRootId)
+                : undefined;
+            const annotated = prepareAnnotatedMessage(sessionId, liveMessage, annotationNumberMap);
+            // Keep quoted annotations AND bring-back snippets strictly out of composer
+            // reference parsing so quoted <paws-context> references are never resolved
+            // as private conversation excerpts (R1-P0-4, R2-P0-4, V2R1-P0-1).
+            const broughtBack = prepareBringBackMessage(sideChatRootId, '');
+            const userBody = annotated.annotations.length > 0
+                ? (annotated.userText ?? annotated.text)
+                : annotated.text;
+            const literalAnnotationPrefix = annotated.annotations.length > 0
+                ? (annotated.contextPrefix || undefined)
+                : undefined;
             const submittedReference = fileWorkspace?.reference;
             const submittedImages = selectedImagesRef.current;
+            let switchPreserved = false;
             const completeSubmission = (fileMessage: ReturnType<typeof buildFileContextMessage>) => {
                 if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
                     || composerHandleRef.current !== composer) throw new Error('The conversation owner changed before preparing the message.');
                 return { prompt: fileMessage.text, images: submittedImages, draftText: liveMessage,
                 ...(annotated.annotations.length ? { displayText: annotated.displayText, annotations: annotated.annotations, annotationReview: annotated.annotationReview } : {}),
+                ...(literalAnnotationPrefix ? { literalAnnotationPrefix } : {}),
+                ...(literalDraft ? { literalDraft: true } : {}),
+                ...(composerReferences ? { composerReferences } : {}),
+                ...(broughtBack.snippets.length ? { bringBackSnippets: broughtBack.snippets } : {}),
                 ...(fileMessage.fileReference ? { fileReference: fileMessage.fileReference } : {}),
-                onPreserved: () => retireEditedRecovery(submittedRecovery),
+                onPreserved: async () => {
+                    switchPreserved = true;
+                    await retireEditedRecovery(submittedRecovery);
+                },
                 onQueued: () => {
-                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
-                        || composerHandleRef.current !== composer) return;
+                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials) return;
+                    const sameMountedComposer = composerHandleRef.current === composer;
+                    // Once durably preserved (or inside an embedded live side-chat tab), retire
+                    // accepted annotation revisions and persisted draft text independent of mount
+                    // so closing the tab mid-switch cannot let Return resend submitted pills (V2R3-P1-6).
+                    if (!sameMountedComposer && !switchPreserved && !secondaryPane) return;
                     let cleanupFailed = false;
                     try { annotated.commit(); } catch { cleanupFailed = true; }
-                    if (fileMessage.fileReference && !fileMessage.fileReference.motion) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
-                    if (composerHandleRef.current === composer) {
-                        if (composer?.getMessage() === liveMessage) composer.clearMessage();
-                        for (const attachment of submittedImages) removeImage(attachment.id);
+                    if (broughtBack.snippets.length > 0) {
+                        try { broughtBack.commit(); } catch { cleanupFailed = true; }
+                        if (broughtBack.commitDurable) {
+                            void broughtBack.commitDurable().catch(() => {
+                                Modal.alert(t('messageAnnotations.submitted'), t('messageAnnotations.cleanupError'));
+                            });
+                        }
                     }
-                    setFollowLatestRequest(value => value + 1);
+                    if (composer && sameMountedComposer) {
+                        if (fileMessage.fileReference && !fileMessage.fileReference.motion) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
+                        if ((composer.getPersistedDraft() ?? composer.getMessage()) === originalPersistedDraft) composer.clearMessage();
+                        for (const attachment of submittedImages) removeImage(attachment.id);
+                        setFollowLatestRequest(value => value + 1);
+                    } else if (originalPersistedDraft) {
+                        const savedDraft = storage.getState().sessions[sessionId]?.draft ?? '';
+                        if (savedDraft === originalPersistedDraft) {
+                            storage.getState().updateSessionDraft(sessionId, null);
+                        }
+                    }
                     if (cleanupFailed) Modal.alert(t('messageAnnotations.submitted'), t('messageAnnotations.cleanupError'));
                 },
                 };
             };
             return submittedReference?.motion && fileWorkspace?.prepareMotionContext
-                ? prepareFileContextMessage(annotated.text, submittedReference, fileWorkspace.prepareMotionContext).then(completeSubmission)
-                : completeSubmission(buildFileContextMessage(annotated.text, submittedReference ?? null));
+                ? prepareFileContextMessage(userBody, submittedReference, fileWorkspace.prepareMotionContext).then(completeSubmission)
+                : completeSubmission(buildFileContextMessage(userBody, submittedReference ?? null));
         },
     });
 
@@ -2220,34 +3107,73 @@ function SessionViewLoaded({
     // An older history window cannot prove whether a follow-up already exists.
     const failedHistoryBehind = !isAtLatest || hasMoreNewer;
     // 历史窗口已加载时提示查看最新，避免把有意保留的阅读位置显示成永久加载。
-    const failedHistoryLoading = !isLoaded || (!failedHistoryBehind && verifiedRouteOwnerEpoch === null);
+    const failedHistoryLoading = !isLoaded || (!failedHistoryBehind && !secondaryPane && verifiedRouteOwnerEpoch === null);
     const isTaskRunning = sessionStatus.state === 'running' || sessionStatus.state === 'permission_required';
     const submitComposer = React.useCallback((delivery: 'queue' | 'steer') => {
         if (sendInFlight.current) return;
+        // Block submission while a bring-back pill popover has unsaved edits (R2-P1-7).
+        if (guardDirtyBringBackEditor(sideChatRootId)) return;
         const composer = composerHandleRef.current;
         const account = getActiveAccountKey();
         const credentials = sync.getCredentials();
         const submittedRecovery = editingRecovery.current;
-        const liveMessage = composer?.getMessage() ?? '';
-        const annotated = prepareAnnotatedMessage(sessionId, liveMessage);
+        const composerSubmission = composer?.getSubmission();
+        const originalComposerMessage = composer?.getMessage() ?? '';
+        const originalPersistedDraft = composer?.getPersistedDraft() ?? originalComposerMessage;
+        const hasExplicitRefs = Boolean(composerSubmission?.references.length);
+        const literalDraft = Boolean(composerSubmission?.literalDraft || hasExplicitRefs);
+        const liveMessage = composerSubmission
+            ? (literalDraft ? composerSubmission.rawText : composerSubmission.serializedText)
+            : originalComposerMessage;
+        const composerReferences = hasExplicitRefs
+            ? composerSubmission!.references
+            : undefined;
         const submittedReference = fileWorkspace?.reference;
-        if (annotated.text.trim() || selectedImages.length > 0) {
+        const preCheckAnnotations = getMessageAnnotationsSnapshot(sessionId);
+        const preCheckBringBack = prepareBringBackMessage(sideChatRootId, '');
+        if (preCheckAnnotations.length > 0 || liveMessage.trim() || (composerReferences?.length ?? 0) > 0 || preCheckBringBack.snippets.length > 0 || selectedImages.length > 0) {
             const attachments = selectedImages.length > 0 ? selectedImages : undefined;
             sendInFlight.current = true;
-            void (async () => {
+            // Serialize live-session annotation Send with Return/Move transfers on `sessionId`
+            // so concurrent Send and Return can never consume the same annotation (V2R1-P1-3).
+            void runDraftExclusive(sessionId, async () => {
                 let fileMessage: Awaited<ReturnType<typeof prepareFileContextMessage>>;
                 try {
+                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
+                        || composerHandleRef.current !== composer) return;
+                    const liveAnnotations = getMessageAnnotationsSnapshot(sessionId);
+                    const annotationNumberMap = !secondaryPane
+                        ? resolveMessageAnnotationNumbers(liveAnnotations, getTransferredAnnotations(sideChatRootId), sideChatRootId)
+                        : undefined;
+                    const annotated = prepareAnnotatedMessage(sessionId, liveMessage, annotationNumberMap);
+                    // Keep quoted annotations AND bring-back snippets strictly out of composer
+                    // reference parsing so quoted <paws-context> tags are never resolved as private
+                    // conversations (R1-P0-4, R2-P0-4, V2R1-P0-1).
+                    const broughtBack = prepareBringBackMessage(sideChatRootId, '');
+                    const userBody = annotated.annotations.length > 0
+                        ? (annotated.userText ?? annotated.text)
+                        : annotated.text;
+                    const literalAnnotationPrefix = annotated.annotations.length > 0
+                        ? (annotated.contextPrefix || undefined)
+                        : undefined;
+                    if (!(annotated.annotations.length > 0 || userBody.trim() || (composerReferences?.length ?? 0) > 0 || broughtBack.snippets.length > 0 || (attachments?.length ?? 0) > 0)) {
+                        return;
+                    }
                     // CLI slash commands are handled between turns, rather
                     // than inserted literally into the model's current turn.
                     try {
-                        fileMessage = await prepareFileContextMessage(annotated.text, submittedReference ?? null, fileWorkspace?.prepareMotionContext);
+                        fileMessage = await prepareFileContextMessage(userBody, submittedReference ?? null, fileWorkspace?.prepareMotionContext);
                         if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
                             || composerHandleRef.current !== composer) return;
                         const submittedText = prepareThinkingMessage(sessionId, fileMessage.text);
-                        const stageDelivery = annotated.text.trimStart().startsWith('/') ? 'queue' : delivery;
-                        if (fileMessage.fileReference || annotated.annotations.length || submittedText !== fileMessage.text) await stageSessionMessage(sessionId, submittedText, attachments, stageDelivery, {
+                        const stageDelivery = (annotated.annotations.length === 0 && broughtBack.snippets.length === 0 && userBody.trimStart().startsWith('/')) ? 'queue' : delivery;
+                        if (fileMessage.fileReference || annotated.annotations.length || literalAnnotationPrefix || literalDraft || composerReferences || broughtBack.snippets.length || submittedText !== fileMessage.text) await stageSessionMessage(sessionId, submittedText, attachments, stageDelivery, {
                             draftText: liveMessage,
                             ...(annotated.annotations.length ? { displayText: annotated.displayText, annotations: annotated.annotations, annotationReview: annotated.annotationReview } : {}),
+                            ...(literalAnnotationPrefix ? { literalAnnotationPrefix } : {}),
+                            ...(literalDraft ? { literalDraft: true } : {}),
+                            ...(composerReferences ? { composerReferences } : {}),
+                            ...(broughtBack.snippets.length ? { bringBackSnippets: broughtBack.snippets } : {}),
                             ...(submittedText !== fileMessage.text ? { displayText: thinkingDisplayText(liveMessage, annotated.displayText, fileMessage.fileReference?.path, t('messageQueue.attachments')) } : {}),
                             fileReference: fileMessage.fileReference,
                         });
@@ -2257,21 +3183,34 @@ function SessionViewLoaded({
                         Modal.alert(t('common.error'), error instanceof StagedAttachmentSaveError ? t('messageQueue.attachmentsSaveFailed') : t('common.retry'));
                         return;
                     }
-                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
-                        || composerHandleRef.current !== composer) return;
-                    if (fileMessage.fileReference && !fileMessage.fileReference.motion) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
+                    // Queue acceptance has already committed durably. Retire accepted store
+                    // revisions inside the lock even if this tab/composer unmounted while
+                    // staging awaited, so Return cannot resurrect submitted items (V2R2-P1-3).
+                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials) return;
                     let cleanupFailed = false;
                     try { annotated.commit(); } catch { cleanupFailed = true; }
-                    if (Platform.OS === 'web') setFollowLatestRequest(value => value + 1);
-                    if (composerHandleRef.current === composer) {
-                        if (composer?.getMessage() === liveMessage) composer.clearMessage();
+                    try {
+                        if (broughtBack.commitDurable) await broughtBack.commitDurable();
+                        else broughtBack.commit();
+                    } catch { cleanupFailed = true; }
+                    if (composer && composerHandleRef.current === composer) {
+                        if (fileMessage.fileReference && !fileMessage.fileReference.motion) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
+                        if (Platform.OS === 'web') setFollowLatestRequest(value => value + 1);
+                        if ((composer.getPersistedDraft() ?? composer.getMessage()) === originalPersistedDraft) composer.clearMessage();
                         for (const attachment of attachments ?? []) removeImage(attachment.id);
+                    } else if (originalPersistedDraft) {
+                        // Compare-and-clear the accepted persisted text draft even if the tab unmounted
+                        // while staging persisted so reload never resurrects already-sent text (V2R3-P2-8).
+                        const savedDraft = storage.getState().sessions[sessionId]?.draft ?? '';
+                        if (savedDraft === originalPersistedDraft) {
+                            storage.getState().updateSessionDraft(sessionId, null);
+                        }
                     }
                     if (cleanupFailed) Modal.alert(t('messageAnnotations.submitted'), t('messageAnnotations.cleanupError'));
                 } finally { sendInFlight.current = false; }
-            })();
+            });
         }
-    }, [composerHandleRef, sessionId, selectedImages, removeImage, fileWorkspace]);
+    }, [composerHandleRef, secondaryPane, sessionId, sideChatRootId, selectedImages, removeImage, fileWorkspace]);
     // Keep ordinary submissions staged on every turn, including after Send now.
     // Only the explicit queue-row action inserts guidance into the active turn.
     const handleSend = React.useCallback(() => submitComposer('queue'), [submitComposer]);
@@ -2345,9 +3284,10 @@ function SessionViewLoaded({
         };
     }, [sessionUsage, session.latestUsage]);
 
-    // Trigger session visibility and initialize git status sync
+    // Trigger session visibility and initialize git status sync.
+    // Embedded secondary side panes do NOT own the primary route or currentViewingSessionId (R1-P1-1).
     React.useLayoutEffect(() => {
-        if (!isFocused) return;
+        if (!isFocused || secondaryPane || !routeOwner) return;
         if (!sync.promoteSessionRoute(routeOwner)) return;
 
         // Trigger session sync
@@ -2370,7 +3310,20 @@ function SessionViewLoaded({
                 storage.getState().setCurrentViewingSession(null);
             }
         };
-    }, [sessionId, routeOwner, isFocused]);
+    }, [sessionId, routeOwner, isFocused, secondaryPane]);
+
+    // Track visual visibility of the primary Main pane separately from route ownership so
+    // maximizing another split pane lets Main completions mark unread while preserving primary
+    // route ownership, and restoring Main marks it read again (V3R2-P2-7).
+    React.useEffect(() => {
+        if (!isFocused || secondaryPane || !routeOwner) return;
+        storage.getState().setViewingSessionVisible?.(sessionId, Boolean(paneActive));
+        return () => {
+            if (storage.getState().hiddenViewingSessionId === sessionId) {
+                storage.getState().setViewingSessionVisible?.(sessionId, true);
+            }
+        };
+    }, [isFocused, paneActive, routeOwner, secondaryPane, sessionId]);
 
     const pendingPortableFork = React.useSyncExternalStore(
         subscribePendingPortableForks,
@@ -2398,8 +3351,13 @@ function SessionViewLoaded({
     const appendEmptyStateDraft = React.useCallback((text: string) => {
         const composer = composerHandleRef.current;
         if (!composer) return;
-        const current = composer.getMessage();
-        if (!current.includes(text)) composer.setMessage(current.trim() ? `${current}\n\n${text}` : text);
+        const sub = composer.getSubmission();
+        if (!sub.rawText.includes(text)) {
+            composer.setMessage(
+                sub.rawText.trim() ? `${sub.rawText}\n\n${text}` : text,
+                { literal: sub.literalDraft, references: sub.references },
+            );
+        }
     }, [composerHandleRef]);
     const placeholder = !hasTranscript ? (
         <>
@@ -2439,7 +3397,7 @@ function SessionViewLoaded({
                     nextTurnModes.modelMode, nextTurnModes.effortLevel, session.permissionMode, session.fastMode,
                     session.metadata?.path, workingDirectory.currentPath]),
                 readyToDisplay: !isSyncingResults,
-                enabled: !agentComposer?.pendingAgent && isFocused && !isDisconnected && isLoaded && isAtLatest
+                enabled: !agentComposer?.pendingAgent && isFocused && composerVisible && !isDisconnected && isLoaded && isAtLatest
                     && isCodexSessionFlavor(session.metadata?.flavor)
                     && !hasMoreNewer && session.metadata?.capabilities?.composerPrediction === true
                     && session.agentState?.turnStatus?.status === 'completed'
@@ -2448,15 +3406,21 @@ function SessionViewLoaded({
                     && !stagedSnapshot.messages.some(message => message.sessionId === sessionId)
                     && !stagedSnapshot.barriers[sessionId]
                     && !sync.hasPendingOutboxMessagesForSession(sessionId)
-                    && selectedImages.length === 0 && annotations.length === 0 && !fileWorkspace?.reference
+                    && selectedImages.length === 0 && annotations.length === 0 && bringBackSnippets.length === 0 && !fileWorkspace?.reference
                     && !workingDirectory.switching,
             }}
             connectionStatus={connectionStatus}
             blockSend={false}
-            hasContext={annotations.length > 0 || !!fileWorkspace?.reference}
-            contextContent={<><AnnotationComposer sessionId={sessionId} /><FileReferencePill /></>}
-            onSend={agentComposer?.pendingAgent ? () => { void agentComposer.submitInChat(); } : handleSend}
-            onNewSession={agentComposer?.pendingAgent ? () => { void agentComposer.submitNewSession(); } : undefined}
+            hasContext={annotations.length > 0 || bringBackSnippets.length > 0 || !!fileWorkspace?.reference}
+            contextContent={<><BringBackComposer sessionId={sideChatRootId} /><AnnotationComposer sessionId={sessionId} /><FileReferencePill /></>}
+            onSend={agentComposer?.pendingAgent ? () => {
+                if (guardDirtyBringBackEditor(sideChatRootId)) return;
+                void agentComposer.submitInChat();
+            } : handleSend}
+            onNewSession={agentComposer?.pendingAgent ? () => {
+                if (guardDirtyBringBackEditor(sideChatRootId)) return;
+                void agentComposer.submitNewSession();
+            } : undefined}
             newSessionAgent={agentComposer?.pendingAgent}
             isSending={agentComposer?.sending}
             sendingAction={agentComposer?.sendingAction}
@@ -2477,6 +3441,22 @@ function SessionViewLoaded({
             usageData={usageData}
             alwaysShowContextSize={alwaysShowContextSize}
             zenMode={zenMode}
+            paneVisible={composerVisible && isFocused}
+            maxInputHeight={
+                Platform.OS === 'web' && desktopMainHeight > 0 && desktopMainHeight < 760
+                    ? Math.max(48, Math.min(260, Math.floor(desktopMainHeight * 0.28)))
+                    : undefined
+            }
+            maxContextHeight={
+                Platform.OS === 'web' && desktopMainHeight > 0 && desktopMainHeight < 760
+                    ? Math.max(44, Math.min(140, Math.floor(desktopMainHeight * 0.18)))
+                    : undefined
+            }
+            compact={
+                secondaryPane
+                    ? (desktopMainWidth > 0 ? desktopMainWidth < 420 : true)
+                    : (Platform.OS === 'web' && isTablet && desktopMainWidth > 0 ? desktopMainWidth < 420 : undefined)
+            }
             permissionSelector={discussing ? undefined : agentComposer?.permissionSelector ?? permissionSelector}
             modeSelector={agentComposer?.modeSelector ?? modeSelector}
             directorySelector={directorySelector}
@@ -2547,7 +3527,12 @@ function SessionViewLoaded({
                     }}
                     onRemove={id => { void Promise.resolve().then(async () => { await messageStagingQueue.remove(id); }).catch(() => Modal.alert(t('common.error'), t('common.retry'))); }}
                     onEdit={message => { void (async () => {
-                        if (composerHandleRef.current?.getMessage().trim() || selectedImages.length) {
+                        const isComposerOccupied = (handle: ChatComposerHandle | null | undefined) => {
+                            if (!handle) return false;
+                            const sub = handle.getSubmission();
+                            return Boolean(sub.rawText.trim() || sub.references.length > 0 || selectedImagesRef.current.length > 0);
+                        };
+                        if (isComposerOccupied(composerHandleRef.current)) {
                             Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
                             return;
                         }
@@ -2565,7 +3550,7 @@ function SessionViewLoaded({
                             if (!await Modal.confirm(t('messageQueue.title'), warning)) return;
                             // The user may have typed while the confirmation was open.
                             if (!currentEditor()) return;
-                            if (composer.getMessage().trim() || selectedImagesRef.current.length) {
+                            if (isComposerOccupied(composer)) {
                                 Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
                                 return;
                             }
@@ -2574,7 +3559,7 @@ function SessionViewLoaded({
                             // No deletion or asynchronous persistence between the
                             // final editor check and copying the original values.
                             if (!currentEditor()) return;
-                            if (composer.getMessage().trim() || selectedImagesRef.current.length) {
+                            if (isComposerOccupied(composer)) {
                                 Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
                                 return;
                             }
@@ -2582,9 +3567,18 @@ function SessionViewLoaded({
                             try { recovery = copyConversationSwitchDraftRecovery(message.id); }
                             catch { Modal.alert(t('common.error'), t('common.retry')); return; }
                             if (!recovery) return;
-                            try { if (recovery.message.annotations) restoreAnnotatedMessage(sessionId, recovery.message.annotations); }
+                            try {
+                                if (recovery.message.annotations) restoreAnnotatedMessage(sessionId, recovery.message.annotations);
+                                if (recovery.message.bringBackSnippets) restoreBringBackSnippets(sideChatRootId, recovery.message.bringBackSnippets);
+                            }
                             catch { Modal.alert(t('common.error'), t('messageAnnotations.saveError')); return; }
-                            composer.setMessage(recovery.message.draftText ?? recovery.message.text);
+                            const recoveryIsLiteral = Boolean(
+                                recovery.message.literalDraft
+                                || (recovery.message.text === '' && recovery.message.literalAnnotationPrefix && recovery.message.draftText?.includes('<paws-context')),
+                            );
+                            composer.setMessage(recovery.message.draftText ?? recovery.message.text, recoveryIsLiteral
+                                ? { literal: true, references: recovery.message.composerReferences }
+                                : { trustedPersistedDraft: true });
                             if (recovery.message.fileReference) fileWorkspace?.setReference(recovery.message.fileReference);
                             const valid = availableStagedAttachments(recovery.message);
                             if (valid.length) addImages(valid);
@@ -2592,13 +3586,60 @@ function SessionViewLoaded({
                             setEditingRecoveryId(recovery.id);
                             return;
                         }
-                        try { if (message.annotations) restoreAnnotatedMessage(sessionId, message.annotations); }
-                        catch { Modal.alert(t('common.error'), t('messageAnnotations.saveError')); return; }
+                        // Verify editor ownership BEFORE taking, and if ownership is lost or the
+                        // composer becomes occupied while take awaits, preserve a durable backup
+                        // so a taken message is never permanently lost (R2-P1-10, R3-P0-2).
+                        if (!currentEditor()) return;
+                        if (isComposerOccupied(composer)) {
+                            Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
+                            return;
+                        }
                         let recovered;
                         try { recovered = await messageStagingQueue.take(message.id); }
                         catch { Modal.alert(t('common.error'), t('common.retry')); return; }
                         if (!recovered) return;
-                        composer.setMessage(recovered.draftText ?? recovered.text);
+                        const preserveTakenBackup = async () => {
+                            try {
+                                const backup = await preserveConversationSwitchDraft(sessionId, {
+                                    prompt: recovered.text,
+                                    draftText: recovered.draftText,
+                                    displayText: recovered.displayText,
+                                    annotations: recovered.annotations,
+                                    annotationReview: recovered.annotationReview,
+                                    literalAnnotationPrefix: recovered.literalAnnotationPrefix,
+                                    literalDraft: recovered.literalDraft,
+                                    composerReferences: recovered.composerReferences,
+                                    bringBackSnippets: recovered.bringBackSnippets,
+                                    fileReference: recovered.fileReference,
+                                    images: availableStagedAttachments(recovered),
+                                });
+                                await backup.failed();
+                            } catch { /* best-effort recovery backup */ }
+                        };
+                        if (!currentEditor()) {
+                            await preserveTakenBackup();
+                            return;
+                        }
+                        if (isComposerOccupied(composer)) {
+                            await preserveTakenBackup();
+                            Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
+                            return;
+                        }
+                        try {
+                            if (recovered.annotations) restoreAnnotatedMessage(sessionId, recovered.annotations);
+                            if (recovered.bringBackSnippets) restoreBringBackSnippets(sideChatRootId, recovered.bringBackSnippets);
+                        } catch {
+                            await preserveTakenBackup();
+                            Modal.alert(t('common.error'), t('messageAnnotations.saveError'));
+                            return;
+                        }
+                        const recoveredIsLiteral = Boolean(
+                            recovered.literalDraft
+                            || (recovered.text === '' && recovered.literalAnnotationPrefix && recovered.draftText?.includes('<paws-context')),
+                        );
+                        composer.setMessage(recovered.draftText ?? recovered.text, recoveredIsLiteral
+                            ? { literal: true, references: recovered.composerReferences }
+                            : { trustedPersistedDraft: true });
                         if (recovered.fileReference) fileWorkspace?.setReference(recovered.fileReference);
                         const valid = availableStagedAttachments(recovered);
                         if (valid?.length) addImages(valid);

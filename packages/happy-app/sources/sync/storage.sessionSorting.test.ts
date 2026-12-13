@@ -213,6 +213,30 @@ describe('logical conversation sidebar projection', () => {
         expect(rows()[0].hasUnread).toBe(false);
     });
 
+    it('marks completions unread while the primary route pane is visually hidden by split maximize and clears unread on restore (V3R2-P2-7)', () => {
+        storage.getState().applySessions([
+            { ...session('main-1', 1, 10), active: true, presence: 'online', thinking: true },
+        ]);
+        storage.getState().setCurrentViewingSession('main-1');
+        storage.getState().setViewingSessionVisible('main-1', false);
+        // Primary navigation route stays owned while visual visibility is false
+        expect(storage.getState().currentViewingSessionId).toBe('main-1');
+        expect(storage.getState().hiddenViewingSessionId).toBe('main-1');
+
+        // Session completes while Main is obscured by a maximized side pane -> marked unread!
+        storage.getState().applySessions([
+            { ...session('main-1', 1, 20), active: true, presence: 'online', thinking: false },
+        ]);
+        expect(storage.getState().unreadSessionIds.has('main-1')).toBe(true);
+        expect(rows()[0].hasUnread).toBe(true);
+
+        // Restoring Main pane visibility clears unread cleanly
+        storage.getState().setViewingSessionVisible('main-1', true);
+        expect(storage.getState().hiddenViewingSessionId).toBeNull();
+        expect(storage.getState().unreadSessionIds.has('main-1')).toBe(false);
+        expect(rows()[0].hasUnread).toBe(false);
+    });
+
     it('keeps a separately requested continuation visible and never hides an inconsistent target', () => {
         storage.getState().applySessions([
             { ...session('root', 1, 10), metadata: { ...metadata, conversationActiveSessionId: 'wrong' } },

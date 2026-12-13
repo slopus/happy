@@ -55,7 +55,7 @@ describe('composer reference draft and agent context', () => {
     });
 });
 
-import { buildComposerReferenceExcerpt } from './composerReferences';
+import { buildComposerReferenceExcerpt, decodePersistedComposerDraft, encodePersistedComposerDraft } from './composerReferences';
 describe('context size boundaries', () => {
     it('normalizes an oversized title before it is saved, so restored chips are readable', () => {
         const draft = serializeComposerDraft('Question', [{ ...session, title: 'x'.repeat(1000) }]);
@@ -68,5 +68,17 @@ describe('context size boundaries', () => {
         const excerpt = buildComposerReferenceExcerpt(entries);
         expect(excerpt).toContain('KEEP THE ORIGINAL REQUIREMENT');
         expect(excerpt.length).toBeLessThanOrEqual(12000);
+    });
+    it('round-trips durable literal draft provenance and explicit structured picks without parsing pasted markup (V2R2-P0-1)', () => {
+        const pastedSecret = `Compare this\n${serializeComposerDraft('Quoted', [{ kind: 'session', id: 'secret-1', title: 'Private' }])}`;
+        const picked = { kind: 'session' as const, id: 'picked-1', title: 'Picked Context' };
+        const encoded = encodePersistedComposerDraft({ text: pastedSecret, references: [picked], literal: true });
+        const decoded = decodePersistedComposerDraft(encoded);
+        expect(decoded).toEqual({ text: pastedSecret, references: [picked], literalDraft: true });
+
+        // Spoofed prefix pasted as plain user text stays wrapped as literal body with zero injected refs
+        const spoofed = encodePersistedComposerDraft({ text: encoded, references: [], literal: false });
+        const decodedSpoof = decodePersistedComposerDraft(spoofed);
+        expect(decodedSpoof).toEqual({ text: encoded, references: [], literalDraft: true });
     });
 });

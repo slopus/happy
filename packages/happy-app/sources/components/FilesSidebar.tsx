@@ -28,6 +28,8 @@ interface FilesSidebarProps {
     onAllFilesFilePress?: (filePath: string) => void;
     allFilesContent?: React.ReactNode;
     transparentBackground?: boolean;
+    /** False when hosted in a hidden/collapsed split pane so background Git/project RPCs pause while preserving tree state (V3R2-P2-6). */
+    active?: boolean;
 }
 
 type FileNode<T = GitFileStatus> = {
@@ -157,6 +159,7 @@ export const FilesSidebar = React.memo<FilesSidebarProps>(({
     onAllFilesFilePress,
     allFilesContent,
     transparentBackground = false,
+    active = true,
 }) => {
     const openFile = useOpenSessionFile(sessionId);
     const { theme } = useUnistyles();
@@ -166,6 +169,7 @@ export const FilesSidebar = React.memo<FilesSidebarProps>(({
     const [collapsed, setCollapsed] = React.useState<Set<string>>(() => new Set());
 
     React.useEffect(() => {
+        if (!active) return;
         let cancelled = false;
         const pathKey = storage.getState().getSessionPathKey(sessionId);
         if (!pathKey) return;
@@ -176,7 +180,7 @@ export const FilesSidebar = React.memo<FilesSidebarProps>(({
             }
         })();
         return () => { cancelled = true; };
-    }, [sessionId, gitStatus?.lastUpdatedAt]);
+    }, [active, sessionId, gitStatus?.lastUpdatedAt]);
 
     const handleFilePress = React.useCallback((file: GitFileStatus) => {
         if (file.status === 'deleted') return;
@@ -313,6 +317,7 @@ export const FilesSidebar = React.memo<FilesSidebarProps>(({
             >
                 {mode === 'changes' ? changesContent : allFilesContent ? allFilesContent : (
                     <AllFilesTab
+                        active={active}
                         onFilePress={onAllFilesFilePress}
                         selectedPath={selectedPath ?? null}
                         sessionId={sessionId}
@@ -325,10 +330,12 @@ export const FilesSidebar = React.memo<FilesSidebarProps>(({
 
 /** All-files tab: reads from Zustand store, fetches on mount */
 const AllFilesTab = React.memo(function AllFilesTab({
+    active = true,
     sessionId,
     selectedPath,
     onFilePress,
 }: {
+    active?: boolean;
     sessionId: string;
     selectedPath: string | null;
     onFilePress?: (filePath: string) => void;
@@ -341,8 +348,9 @@ const AllFilesTab = React.memo(function AllFilesTab({
     const gitStatus = useSessionGitStatus(sessionId);
     const allFiles = projectFiles?.files ?? [];
 
-    // Fetch project files into Zustand on mount
+    // Fetch project files into Zustand when visible
     React.useEffect(() => {
+        if (!active) return;
         let cancelled = false;
         const pathKey = storage.getState().getSessionPathKey(sessionId);
         if (!pathKey) return;
@@ -357,7 +365,7 @@ const AllFilesTab = React.memo(function AllFilesTab({
             }
         })();
         return () => { cancelled = true; };
-    }, [sessionId, gitStatus?.lastUpdatedAt]);
+    }, [active, sessionId, gitStatus?.lastUpdatedAt]);
 
     const tree = React.useMemo(() => buildTree(allFiles), [allFiles]);
     const filteredTree = React.useMemo(

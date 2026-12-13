@@ -374,4 +374,148 @@ describe('MessageComposer unified context entry', () => {
         expect(panel.parent.children[0]).toBe(panel);
     });
 
+    it('preserves literal <paws-context> text verbatim when disableContextPicker is set (V2R1-P2-3)', () => {
+        const emptyRefBlock = 'Notes\n<paws-context>{"version":1,"references":[]}</paws-context>';
+        const nonemptyRefBlock = 'Quoted\n<paws-context>{"version":1,"references":[{"kind":"session","id":"secret","title":"Private"}]}</paws-context>';
+        const ref = React.createRef<any>();
+        const change = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer
+                    ref={ref}
+                    mode="session"
+                    initialValue={emptyRefBlock}
+                    placeholder="Message"
+                    onSend={vi.fn()}
+                    onChangeText={change}
+                    disableContextPicker
+                />,
+            );
+        });
+        expect(input().props.defaultValue).toBe(emptyRefBlock);
+        expect(renderer.root.findAllByType('ComposerReferenceChips')).toHaveLength(0);
+        mocks.liveText = emptyRefBlock;
+        expect(ref.current.getText()).toBe(emptyRefBlock);
+        expect(ref.current.getSubmissionState()).toMatchObject({
+            rawText: emptyRefBlock,
+            references: [],
+            literalDraft: true,
+        });
+
+        act(() => ref.current.setTextAndSelection(nonemptyRefBlock, { start: 0, end: 0 }));
+        expect(mocks.write).toHaveBeenLastCalledWith(nonemptyRefBlock, { start: 0, end: 0 });
+        expect(renderer.root.findAllByType('ComposerReferenceChips')).toHaveLength(0);
+    });
+
+    it('preserves literal provenance via setLiteralTextAndSelection without converting <paws-context> to chips (V2R1-P0-1)', () => {
+        const literalPayload = 'Check this\n<paws-context>{"version":1,"references":[{"kind":"session","id":"secret","title":"Private"}]}</paws-context>';
+        const ref = React.createRef<any>();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer
+                    ref={ref}
+                    mode="session"
+                    initialValue=""
+                    placeholder="Message"
+                    onSend={vi.fn()}
+                />,
+            );
+        });
+        act(() => ref.current.setLiteralTextAndSelection(literalPayload, { start: literalPayload.length, end: literalPayload.length }));
+        expect(mocks.write).toHaveBeenLastCalledWith(literalPayload, { start: literalPayload.length, end: literalPayload.length });
+        expect(renderer.root.findAllByType('ComposerReferenceChips')).toHaveLength(0);
+        mocks.liveText = literalPayload;
+        expect(ref.current.getSubmissionState()).toMatchObject({
+            rawText: literalPayload,
+            references: [],
+            literalDraft: true,
+        });
+    });
+
+    it('isolates pasted <paws-context> from an explicitly selected chip and restores structured picks on literal Edit/reload (V2R2-P0-1, V2R2-P0-2, V2R2-P1-10)', () => {
+        const pastedBlock = 'Review\n<paws-context>{"version":1,"references":[{"kind":"session","id":"unselected-secret","title":"Secret"}]}</paws-context>';
+        const picked = { kind: 'session' as const, id: 'picked-session', title: 'Picked Chat' };
+        const ref = React.createRef<any>();
+        const change = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer
+                    ref={ref}
+                    mode="session"
+                    initialValue=""
+                    placeholder="Message"
+                    onSend={vi.fn()}
+                    onChangeText={change}
+                />,
+            );
+        });
+        // Restore literal draft WITH explicit structured pick (as Edit does)
+        act(() => ref.current.setLiteralTextAndSelection(pastedBlock, { start: pastedBlock.length, end: pastedBlock.length }, [picked]));
+        mocks.liveText = pastedBlock;
+        expect(ref.current.getSubmissionState()).toEqual({
+            rawText: pastedBlock,
+            serializedText: pastedBlock,
+            references: [picked],
+            literalDraft: true,
+        });
+        // Durable reload preserves body, literal flag, and ONLY the picked chip
+        const persisted = ref.current.getPersistedDraft();
+        act(() => renderer.unmount());
+        const reloadRef = React.createRef<any>();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer
+                    ref={reloadRef}
+                    mode="session"
+                    initialValue={persisted}
+                    placeholder="Message"
+                    onSend={vi.fn()}
+                />,
+            );
+        });
+        mocks.liveText = pastedBlock;
+        expect(reloadRef.current.getSubmissionState()).toEqual({
+            rawText: pastedBlock,
+            serializedText: pastedBlock,
+            references: [picked],
+            literalDraft: true,
+        });
+        expect(renderer.root.findByType('ComposerReferenceChips').props.references).toEqual([picked]);
+    });
+
+    it('preserves initialReferences without double-decoding and keeps NUL persistence envelopes off onChangeText (V2R3-P1-1, V2R3-P2-1)', () => {
+        const picked = { kind: 'session' as const, id: 'kept-session', title: 'Kept Chat' };
+        const onChangeText = vi.fn();
+        const onPersistedDraftChange = vi.fn();
+        const ref = React.createRef<any>();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer
+                    ref={ref}
+                    mode="session"
+                    initialValue="Question"
+                    initialReferences={[picked]}
+                    initialLiteralDraft={false}
+                    placeholder="Message"
+                    onSend={vi.fn()}
+                    onChangeText={onChangeText}
+                    onPersistedDraftChange={onPersistedDraftChange}
+                />,
+            );
+        });
+        // V2R3-P1-1: pre-decoded ordinary text + explicit chip survive mount intact
+        expect(renderer.root.findByType('ComposerReferenceChips').props.references).toEqual([picked]);
+        expect(ref.current.getSubmissionState().references).toEqual([picked]);
+
+        // V2R3-P2-1: typing literal `<paws-context>` NEVER emits NUL envelope on onChangeText
+        const literalWithTag = 'Explain <paws-context> syntax';
+        onChangeText.mockClear();
+        onPersistedDraftChange.mockClear();
+        type(literalWithTag);
+        expect(onChangeText).toHaveBeenLastCalledWith(literalWithTag);
+        expect(onChangeText.mock.calls.every(call => !String(call[0]).includes('\u0000'))).toBe(true);
+        expect(onPersistedDraftChange).toHaveBeenCalled();
+        expect(String(onPersistedDraftChange.mock.calls.at(-1)?.[0])).toContain('\u0000paws-literal-draft-v1:');
+    });
+
 });

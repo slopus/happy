@@ -2,7 +2,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
-import { fileAnnotationLabel, fileAnnotationSourceId, formatAnnotatedMessage, type MessageAnnotation, type AnnotationSelection } from './annotationDraft';
+import { fileAnnotationLabel, fileAnnotationSourceId, formatAnnotatedMessage, formatAnnotationContextOnly, type MessageAnnotation, type AnnotationSelection } from './annotationDraft';
 import { createAnnotationReview } from './annotationMessage';
 import { annotationDraftStore, useMessageAnnotations } from './annotationRuntime';
 import { annotationRange, readAnnotationRange, readAnnotationSelection } from './annotationSelection';
@@ -10,6 +10,10 @@ import type { AnnotationSourceProps, AnnotationComposerProps, FileAnnotationSour
 import { useFileWorkspace } from '../fileWorkspace/context';
 import { documentDirty } from '../fileWorkspace/controller';
 import { fileAnnotationUi, useFileAnnotationUi } from './fileAnnotationUi';
+import { registerAnnotationDraggable } from './annotationDrag';
+import { resolveMessageAnnotationNumbers, useTransferredAnnotations } from './annotationTransferTracker';
+import { useSideChatHost } from '../sideChat/SideChatHostContext';
+import { useSideChatMessageContext } from '../sideChat/SideChatMessageContext';
 export { useMessageAnnotations };
 
 type Anchor = { left: number; top: number; bottom: number; right?: number };
@@ -40,8 +44,8 @@ function closeEditor() {
     if (focus?.isConnected) focus.focus({ preventScroll: true });
 }
 
-function Icon({ name }: { name: 'edit' | 'trash' | 'close' | 'comment' | 'check' | 'scope' }) {
-    const paths = { edit: 'm16 3 5 5-12 12-6 1 1-6L16 3Zm-2 2 5 5', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7', close: 'm6 6 12 12M6 18 18 6', comment: 'M21 11a8 8 0 0 1-8 8H6l-4 3V7a5 5 0 0 1 5-5h9a5 5 0 0 1 5 5v4ZM7 7h9M7 11h6', check: 'm5 12 4 4L20 5', scope: 'M3 7h6m4 0h8M3 17h10m4 0h4M13 4v6M9 14v6' };
+function Icon({ name }: { name: 'edit' | 'trash' | 'close' | 'comment' | 'check' | 'scope' | 'sideChat' | 'returnMain' }) {
+    const paths = { edit: 'm16 3 5 5-12 12-6 1 1-6L16 3Zm-2 2 5 5', trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7', close: 'm6 6 12 12M6 18 18 6', comment: 'M21 11a8 8 0 0 1-8 8H6l-4 3V7a5 5 0 0 1 5-5h9a5 5 0 0 1 5 5v4ZM7 7h9M7 11h6', check: 'm5 12 4 4L20 5', scope: 'M3 7h6m4 0h8M3 17h10m4 0h4M13 4v6M9 14v6', sideChat: 'M5 12h14m-6-6 6 6-6 6', returnMain: 'M19 12H5m6 6-6-6 6-6' };
     return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 function useAnnotationStyles() {
@@ -130,7 +134,7 @@ function FloatingPanel({ anchor, children, label, onClose, testId = 'annotation-
         {capsule ? <div className="paws-annotation-capsule" style={{ ...surface, flex: 1, minWidth: 0, transformOrigin: 'left center' }}>{children}</div> : children}
     </div>, document.body);
 }
-function LegacyCommentEditor({ sessionId, item, request, number, onClose }: { sessionId: string; item: MessageAnnotation; request: EditRequest; number: number; onClose: () => void }) {
+function LegacyCommentEditor({ sessionId, item, request, number, onClose, onMoveToSideChat, transferDirection = 'to-sidechat' }: { sessionId: string; item: MessageAnnotation; request: EditRequest; number: number; onClose: () => void; onMoveToSideChat?: (ids: string[]) => void; transferDirection?: 'to-sidechat' | 'to-main' }) {
     const { c, button } = useAnnotationStyles();
     const [comment, setComment] = React.useState(item.comment);
     const [error, setError] = React.useState('');
@@ -160,6 +164,14 @@ function LegacyCommentEditor({ sessionId, item, request, number, onClose }: { se
             {error && <p role="alert" style={{ color: c.textDestructive, fontSize: 12 }}>{error}</p>}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: `1px solid ${c.divider}`, paddingTop: 10 }}>
                 {!request.selection && <SmallButton aria-label={t('messageAnnotations.remove')} onClick={() => action(() => annotationDraftStore.remove(sessionId, item.id))} style={{ color: c.textSecondary }}><Icon name="trash" /></SmallButton>}
+                {!request.selection && !item.file && onMoveToSideChat && (
+                    <SmallButton data-testid={transferDirection === 'to-main' ? 'annotation-editor-return-main' : 'annotation-editor-move-sidechat'} onClick={() => action(() => {
+                        if (comment !== item.comment) annotationDraftStore.update(sessionId, item.id, comment);
+                        onMoveToSideChat([item.id]);
+                    })} style={{ color: c.textLink, fontSize: 12 }}>
+                        <Icon name={transferDirection === 'to-main' ? 'returnMain' : 'sideChat'} />{t(transferDirection === 'to-main' ? 'messageAnnotations.returnToMain' : 'messageAnnotations.moveToSideChat')}
+                    </SmallButton>
+                )}
                 <span style={{ flex: 1 }} /><SmallButton onClick={onClose}>{t('common.cancel')}</SmallButton>
                 <button type="submit" data-testid="annotation-save" style={{ ...button, background: c.button.primary.background, color: c.button.primary.tint }}>{t('common.save')}</button>
             </div>
@@ -167,7 +179,7 @@ function LegacyCommentEditor({ sessionId, item, request, number, onClose }: { se
     </FloatingPanel>;
 }
 
-function CommentEditor(props: { sessionId: string; item: MessageAnnotation; request: EditRequest; number: number; onClose: () => void }) {
+function CommentEditor(props: { sessionId: string; item: MessageAnnotation; request: EditRequest; number: number; onClose: () => void; onMoveToSideChat?: (ids: string[]) => void; transferDirection?: 'to-sidechat' | 'to-main' }) {
     return props.item.file ? <FileCommentCapsule {...props} /> : <LegacyCommentEditor {...props} />;
 }
 function FileCommentCapsule({ sessionId, item, request, onClose }: { sessionId: string; item: MessageAnnotation; request: EditRequest; onClose: () => void }) {
@@ -239,39 +251,252 @@ function FileAnnotationSummary({ sessionId, items, workspace }: { sessionId: str
     </span>;
 }
 
-export function AnnotationComposer({ sessionId }: AnnotationComposerProps) {
+function DraggableComposerPill({
+    sessionId,
+    item,
+    number,
+    selected,
+    transferDirection = 'to-sidechat',
+    dragDisabled = false,
+    getDragPayload,
+    onToggleSelect,
+}: {
+    sessionId: string;
+    item: MessageAnnotation;
+    number: number;
+    selected: boolean;
+    transferDirection?: 'to-sidechat' | 'to-main';
+    dragDisabled?: boolean;
+    getDragPayload: () => { annotationIds: string[]; numbers: number[] };
+    onToggleSelect: () => void;
+}) {
+    const { c } = useAnnotationStyles();
+    const ref = React.useRef<HTMLButtonElement>(null);
+    const payloadRef = React.useRef(getDragPayload);
+    payloadRef.current = getDragPayload;
+    const disabledRef = React.useRef(dragDisabled);
+    disabledRef.current = dragDisabled;
+
+    const colorsRef = React.useRef({ background: c.button.primary.background, color: c.button.primary.tint, borderColor: c.divider });
+    colorsRef.current = { background: c.button.primary.background, color: c.button.primary.tint, borderColor: c.divider };
+
+    React.useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        return registerAnnotationDraggable({
+            element: el,
+            getPayload: () => {
+                if (disabledRef.current) return null;
+                const { annotationIds, numbers } = payloadRef.current();
+                if (!annotationIds.length) return null;
+                return {
+                    type: 'paws-annotation-drag',
+                    sourceSessionId: sessionId,
+                    annotationIds,
+                    numbers,
+                };
+            },
+            getPreviewColors: () => colorsRef.current,
+        });
+    }, [sessionId]);
+
+    const preview = (item.comment || item.quote).replace(/\s+/g, ' ').trim();
+    const tooltip = preview ? `#${number} · ${preview.slice(0, 80)}` : `#${number}`;
+    const dragHint = t(transferDirection === 'to-main' ? 'messageAnnotations.dragBackToMainHint' : 'messageAnnotations.dragToSideChatHint');
+
+    return (
+        <button
+            ref={ref}
+            type="button"
+            disabled={dragDisabled}
+            data-testid="annotation-drag-pill"
+            data-annotation-id={item.id}
+            data-transfer-direction={transferDirection}
+            aria-pressed={selected}
+            title={`${tooltip} — ${dragHint}`}
+            onClick={onToggleSelect}
+            style={{
+                border: `1px solid ${selected ? c.accent : c.divider}`,
+                borderRadius: 999,
+                padding: '4px 9px',
+                background: selected ? c.surfaceSelected : c.surfaceHigh,
+                color: selected ? c.accent : c.text,
+                cursor: dragDisabled ? 'default' : 'grab',
+                opacity: dragDisabled ? 0.55 : 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                font: 'inherit',
+                fontSize: 12,
+                fontWeight: selected ? 600 : 500,
+                userSelect: 'none',
+            }}
+        >
+            <span>#{number}</span>
+        </button>
+    );
+}
+
+export function AnnotationComposer({
+    sessionId,
+    onMoveAnnotationsToSideChat,
+    transferDirection,
+    dragDisabled = false,
+    readOnly = false,
+}: AnnotationComposerProps) {
     const allItems = useMessageAnnotations(sessionId);
     const items = React.useMemo(() => allItems.filter(a => !a.file), [allItems]);
     const fileItems = allItems.filter(a => a.file);
     const workspace = useFileWorkspace();
+    const sideChatHost = useSideChatHost();
+    const sideChatMessage = useSideChatMessageContext();
+    const isParentComposer = sideChatHost?.parentSessionId === sessionId;
+    const parentOwnerId = isParentComposer ? (sideChatHost.parentRootSessionId ?? sessionId) : undefined;
+    const parentTransferred = useTransferredAnnotations(parentOwnerId);
+    const numberMap = React.useMemo(
+        () => resolveMessageAnnotationNumbers(items, isParentComposer ? parentTransferred : [], parentOwnerId),
+        [isParentComposer, items, parentOwnerId, parentTransferred],
+    );
+    const getDisplayNumber = React.useCallback(
+        (id: string, fallbackIndex: number) => numberMap.get(id) ?? (fallbackIndex + 1),
+        [numberMap],
+    );
+    const effectiveDirection: 'to-sidechat' | 'to-main' = transferDirection
+        ?? (onMoveAnnotationsToSideChat
+            ? 'to-sidechat'
+            : isParentComposer
+                ? 'to-sidechat'
+                : sideChatMessage?.onReturnAnnotationsToParent
+                    ? 'to-main'
+                    : 'to-sidechat');
+    const transferAction = React.useMemo<((ids: string[]) => void) | undefined>(() => {
+        if (onMoveAnnotationsToSideChat) return onMoveAnnotationsToSideChat;
+        if (sideChatHost?.parentSessionId === sessionId) return sideChatHost.moveAnnotationsToSideChat;
+        if (sideChatMessage?.onReturnAnnotationsToParent) {
+            return (ids: string[]) => { void sideChatMessage.onReturnAnnotationsToParent?.(sessionId, ids); };
+        }
+        return undefined;
+    }, [onMoveAnnotationsToSideChat, sessionId, sideChatHost, sideChatMessage]);
     const request = React.useSyncExternalStore(subscribeEditor, getEditor, () => null);
     const [open, setOpen] = React.useState(false);
     const [error, setError] = React.useState('');
+    const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
     const { c } = useAnnotationStyles();
     const ref = React.useRef<HTMLDivElement>(null);
     const trigger = React.useRef<HTMLButtonElement>(null);
     const listId = React.useId();
     const closeList = React.useCallback(() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); }, []);
     React.useEffect(() => {
-        setOpen(false); setError('');
+        setOpen(false); setError(''); setSelectedIds([]);
         const owner = ref.current;
         return () => { if (editRequest?.sessionId === sessionId && editRequest.focus && owner?.contains(editRequest.focus)) closeEditor(); };
     }, [sessionId]);
+    // Freeze and close annotation popovers/editors immediately while materializing (V2R1-P1-1).
+    React.useEffect(() => {
+        if (!readOnly) return;
+        setOpen(false);
+        setSelectedIds([]);
+        if (editRequest?.sessionId === sessionId) closeEditor();
+    }, [readOnly, sessionId]);
+    React.useEffect(() => {
+        if (selectedIds.length === 0) return;
+        const valid = new Set(items.map(item => item.id));
+        setSelectedIds(current => {
+            const next = current.filter(id => valid.has(id));
+            return next.length === current.length ? current : next;
+        });
+    }, [items, selectedIds.length]);
     // Background routes can retain another composer for this same session.
     // Only the instance whose trigger opened the editor may host its portal.
-    const editedItem = request?.sessionId === sessionId && request.focus && request.focus === trigger.current ? items.find(a => a.id === request.id) : undefined;
+    const editedItem = !readOnly && request?.sessionId === sessionId && request.focus && request.focus === trigger.current ? items.find(a => a.id === request.id) : undefined;
     const close = React.useCallback(() => { closeEditor(); }, []);
+    const orderedSelectedIds = React.useMemo(
+        () => items.filter(item => selectedIds.includes(item.id)).map(item => item.id),
+        [items, selectedIds],
+    );
+    const toggleSelected = React.useCallback((id: string) => {
+        if (readOnly) return;
+        setSelectedIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+    }, [readOnly]);
+    const isReturnToMain = effectiveDirection === 'to-main';
     return <div ref={ref} data-testid="annotation-composer" style={{ position: 'relative', minWidth: 0, padding: allItems.length ? '12px 14px 0' : 0, color: c.text }}>
         {fileItems.length > 0 && <FileAnnotationSummary sessionId={sessionId} items={fileItems} workspace={workspace} />}
-        {items.length > 0 && <button ref={trigger} type="button" data-testid="annotation-summary" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(value => !value)} style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: '6px 10px', background: c.surface, color: c.text, cursor: 'pointer', display: 'inline-flex', gap: 7, alignItems: 'center', font: 'inherit', fontSize: 12 }}><Icon name="comment" />{t('messageAnnotations.count', { count: items.length })}<span aria-hidden="true">{open ? '⌄' : '⌃'}</span></button>}
-        {open && items.length > 0 && trigger.current && <FloatingPanel anchor={trigger.current.getBoundingClientRect()} label={t('messageAnnotations.list')} testId="annotation-list" width={640} maxHeight="min(440px, 50dvh)" onClose={closeList} ignoreOutside={trigger.current}><div id={listId}>
-            {items.map((item, index) => <div key={item.id} data-testid={`annotation-row-${item.id}`} style={{ display: 'grid', gridTemplateColumns: '22px minmax(0, 1fr) auto', gap: 8, padding: '14px 0', borderTop: index ? `1px solid ${c.divider}` : undefined, fontSize: 13 }}>
-                <span style={{ color: c.textSecondary }}>{index + 1}.</span><div style={{ minWidth: 0 }}>{item.file && <div data-testid="annotation-source-file" title={item.file.path} style={{ color: c.textSecondary, fontSize: 12, overflowWrap: 'anywhere', marginBottom: 6 }}>{fileAnnotationLabel(item.file)}</div>}<div style={{ color: c.textSecondary, fontSize: 11 }}>{t('messageAnnotations.selectedText')}</div><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.65, margin: '3px 0 10px' }}>{item.quote}</div><div style={{ color: c.textSecondary, fontSize: 11 }}>{item.comment ? t('messageAnnotations.yourComment') : t('messageAnnotations.noComment')}</div>{item.comment && <div data-testid="annotation-saved-comment" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.65, marginTop: 3 }}>{item.comment}</div>}</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}><SmallButton data-testid="annotation-edit" aria-label={t('messageAnnotations.editNumber', { number: index + 1 })} onClick={event => { requestEdit(sessionId, item.id, event.currentTarget.getBoundingClientRect(), trigger.current); setOpen(false); }}><Icon name="edit" /></SmallButton><SmallButton data-testid="annotation-remove" aria-label={t('messageAnnotations.removeNumber', { number: index + 1 })} onClick={() => { try { annotationDraftStore.remove(sessionId, item.id); } catch { setError(t('messageAnnotations.saveError')); } }}><Icon name="trash" /></SmallButton></div>
-            </div>)}
+        {items.length > 0 && (
+            <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+                <button ref={trigger} type="button" data-testid="annotation-summary" aria-expanded={open} aria-controls={listId} disabled={readOnly} onClick={() => { if (!readOnly) setOpen(value => !value); }} style={{ border: `1px solid ${c.divider}`, borderRadius: 10, padding: '6px 10px', background: c.surface, color: c.text, cursor: readOnly ? 'default' : 'pointer', opacity: readOnly ? 0.65 : 1, display: 'inline-flex', gap: 7, alignItems: 'center', font: 'inherit', fontSize: 12 }}><Icon name="comment" />{t('messageAnnotations.count', { count: items.length })}<span aria-hidden="true">{open ? '⌄' : '⌃'}</span></button>
+                {(transferAction || isReturnToMain) && items.map((item, index) => (
+                    <DraggableComposerPill
+                        key={item.id}
+                        sessionId={sessionId}
+                        item={item}
+                        number={getDisplayNumber(item.id, index)}
+                        selected={selectedIds.includes(item.id)}
+                        transferDirection={effectiveDirection}
+                        dragDisabled={readOnly || dragDisabled || !transferAction}
+                        onToggleSelect={() => toggleSelected(item.id)}
+                        getDragPayload={() => {
+                            if (selectedIds.includes(item.id) && orderedSelectedIds.length > 1) {
+                                const numbers = orderedSelectedIds.map(id => getDisplayNumber(id, items.findIndex(entry => entry.id === id)));
+                                return { annotationIds: orderedSelectedIds, numbers };
+                            }
+                            return { annotationIds: [item.id], numbers: [getDisplayNumber(item.id, index)] };
+                        }}
+                    />
+                ))}
+                {transferAction && !readOnly && !dragDisabled && orderedSelectedIds.length > 0 && (
+                    <button
+                        type="button"
+                        data-testid={isReturnToMain ? 'annotation-return-to-main' : 'annotation-move-to-side-chat'}
+                        onClick={() => {
+                            transferAction(orderedSelectedIds);
+                            setSelectedIds([]);
+                        }}
+                        style={{
+                            border: `1px solid ${c.accent}`,
+                            borderRadius: 999,
+                            padding: '4px 10px',
+                            background: c.surfaceSelected,
+                            color: c.accent,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            font: 'inherit',
+                            fontSize: 12,
+                            fontWeight: 500,
+                        }}
+                    >
+                        <Icon name={isReturnToMain ? 'returnMain' : 'sideChat'} />
+                        <span>{t(isReturnToMain ? 'messageAnnotations.returnToMain' : 'messageAnnotations.moveToSideChat')} ({orderedSelectedIds.length})</span>
+                    </button>
+                )}
+            </div>
+        )}
+        {open && !readOnly && items.length > 0 && trigger.current && <FloatingPanel anchor={trigger.current.getBoundingClientRect()} label={t('messageAnnotations.list')} testId="annotation-list" width={640} maxHeight="min(440px, 50dvh)" onClose={closeList} ignoreOutside={trigger.current}><div id={listId}>
+            {items.map((item, index) => {
+                const displayNumber = getDisplayNumber(item.id, index);
+                return <div key={item.id} data-testid={`annotation-row-${item.id}`} style={{ display: 'grid', gridTemplateColumns: '22px minmax(0, 1fr) auto', gap: 8, padding: '14px 0', borderTop: index ? `1px solid ${c.divider}` : undefined, fontSize: 13 }}>
+                <span style={{ color: c.textSecondary }}>{displayNumber}.</span><div style={{ minWidth: 0 }}>{item.file && <div data-testid="annotation-source-file" title={item.file.path} style={{ color: c.textSecondary, fontSize: 12, overflowWrap: 'anywhere', marginBottom: 6 }}>{fileAnnotationLabel(item.file)}</div>}<div style={{ color: c.textSecondary, fontSize: 11 }}>{t('messageAnnotations.selectedText')}</div><div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.65, margin: '3px 0 10px' }}>{item.quote}</div><div style={{ color: c.textSecondary, fontSize: 11 }}>{item.comment ? t('messageAnnotations.yourComment') : t('messageAnnotations.noComment')}</div>{item.comment && <div data-testid="annotation-saved-comment" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.65, marginTop: 3 }}>{item.comment}</div>}</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {transferAction && !dragDisabled && (
+                        <SmallButton
+                            data-testid={isReturnToMain ? 'annotation-return-single' : 'annotation-move-single'}
+                            aria-label={t(isReturnToMain ? 'messageAnnotations.returnToMain' : 'messageAnnotations.moveToSideChat')}
+                            title={t(isReturnToMain ? 'messageAnnotations.returnToMain' : 'messageAnnotations.moveToSideChat')}
+                            onClick={() => { transferAction([item.id]); setOpen(false); }}
+                            style={{ color: c.textLink }}
+                        >
+                            <Icon name={isReturnToMain ? 'returnMain' : 'sideChat'} />
+                        </SmallButton>
+                    )}
+                    <SmallButton data-testid="annotation-edit" disabled={readOnly} aria-label={t('messageAnnotations.editNumber', { number: displayNumber })} onClick={event => { if (readOnly) return; requestEdit(sessionId, item.id, event.currentTarget.getBoundingClientRect(), trigger.current); setOpen(false); }}><Icon name="edit" /></SmallButton>
+                    <SmallButton data-testid="annotation-remove" disabled={readOnly} aria-label={t('messageAnnotations.removeNumber', { number: displayNumber })} onClick={() => { if (readOnly) return; try { annotationDraftStore.remove(sessionId, item.id); } catch { setError(t('messageAnnotations.saveError')); } }}><Icon name="trash" /></SmallButton>
+                </div>
+            </div>;
+            })}
         </div></FloatingPanel>}
         {error && <div role="alert" style={{ color: c.textDestructive, fontSize: 12 }}>{error}</div>}
-        {editedItem && request && <CommentEditor key={request.sequence} sessionId={sessionId} item={editedItem} request={request} number={items.indexOf(editedItem) + 1} onClose={close} />}
+        {editedItem && request && <CommentEditor key={request.sequence} sessionId={sessionId} item={editedItem} request={request} number={getDisplayNumber(editedItem.id, items.indexOf(editedItem))} onClose={close} onMoveToSideChat={dragDisabled ? undefined : transferAction} transferDirection={effectiveDirection} />}
     </div>;
 }
 
@@ -313,9 +538,90 @@ export function AnnotatableFile({ sessionId, file, children }: FileAnnotationSou
     if (!sessionId || !file) return <>{children}</>;
     return <AnnotationSource key={sessionId + fileAnnotationSourceId(file)} sessionId={sessionId} messageId={fileAnnotationSourceId(file)} file={file}>{children}</AnnotationSource>;
 }
+function DraggableAnnotationBadge({
+    sessionId,
+    badge,
+    file,
+    previewColors,
+    style,
+    onMouseEnter,
+    onFocus,
+    onClick,
+}: {
+    sessionId: string;
+    badge: { id: string; top: number; left: number; number: number };
+    file?: FileAnnotationSourceProps['file'];
+    previewColors: { background: string; color: string; borderColor?: string };
+    style: React.CSSProperties;
+    onMouseEnter: () => void;
+    onFocus: () => void;
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+    const ref = React.useRef<HTMLButtonElement>(null);
+    const colorsRef = React.useRef(previewColors);
+    colorsRef.current = previewColors;
+
+    React.useEffect(() => {
+        const el = ref.current;
+        if (!el || file) return;
+        return registerAnnotationDraggable({
+            element: el,
+            getPayload: () => ({
+                type: 'paws-annotation-drag',
+                sourceSessionId: sessionId,
+                annotationIds: [badge.id],
+                numbers: [badge.number],
+            }),
+            getPreviewColors: () => colorsRef.current,
+        });
+    }, [sessionId, badge.id, badge.number, file]);
+
+    return (
+        <button
+            ref={ref}
+            type="button"
+            data-testid="annotation-badge"
+            data-annotation-id={badge.id}
+            className={file ? 'paws-annotation-pin' : undefined}
+            aria-label={t('messageAnnotations.editNumber', { number: badge.number })}
+            onMouseEnter={onMouseEnter}
+            onFocus={onFocus}
+            onClick={onClick}
+            style={{ ...style, cursor: file ? 'pointer' : 'grab' }}
+        >
+            {badge.number}
+        </button>
+    );
+}
+
 function AnnotationSource({ sessionId, messageId, file, children }: Omit<AnnotationSourceProps, 'enabled'> & { sessionId: string; file?: FileAnnotationSourceProps['file'] }) {
     const items = useMessageAnnotations(sessionId);
     const annotations = React.useMemo(() => items.filter(a => a.messageId === messageId), [items, messageId]);
+    const sideChatHost = useSideChatHost();
+    const sideChatMessage = useSideChatMessageContext();
+    const isParentSource = !file && sideChatHost?.parentSessionId === sessionId;
+    const transferOwnerId = isParentSource
+        ? (sideChatHost.parentRootSessionId ?? sessionId)
+        : sessionId;
+    const allTransferred = useTransferredAnnotations(file ? undefined : transferOwnerId);
+    const transferredForMessage = React.useMemo(
+        () => (file ? [] : allTransferred.filter(entry => entry.annotation.messageId === messageId)),
+        [allTransferred, file, messageId],
+    );
+    const messageNumberMap = React.useMemo(
+        () => (file ? null : resolveMessageAnnotationNumbers(items, isParentSource ? allTransferred : [], isParentSource ? transferOwnerId : undefined)),
+        [allTransferred, file, isParentSource, items, transferOwnerId],
+    );
+    const fileItems = React.useMemo(() => (file ? items.filter(a => Boolean(a.file)) : []), [file, items]);
+    const isReturnToMain = !file && !isParentSource && Boolean(sideChatMessage?.onReturnAnnotationsToParent);
+    const moveAction = React.useMemo<((ids: string[]) => void) | undefined>(() => {
+        if (file) return undefined;
+        if (isParentSource) return sideChatHost?.moveAnnotationsToSideChat;
+        if (sideChatMessage?.onReturnAnnotationsToParent) {
+            return (ids: string[]) => { void sideChatMessage.onReturnAnnotationsToParent?.(sessionId, ids); };
+        }
+        return undefined;
+    }, [file, isParentSource, sessionId, sideChatHost, sideChatMessage]);
     const ui = useFileAnnotationUi(sessionId);
     const marking = !!file && ui.marking;
     const root = React.useRef<HTMLDivElement>(null);
@@ -329,6 +635,7 @@ function AnnotationSource({ sessionId, messageId, file, children }: Omit<Annotat
     const [hover, setHover] = React.useState<Box | null>(null);
     const [activeBox, setActiveBox] = React.useState<Box | null>(null);
     const [badges, setBadges] = React.useState<Array<{ id: string; top: number; left: number; number: number }>>([]);
+    const [transferredBadges, setTransferredBadges] = React.useState<Array<{ id: string; top: number; number: number; targetTitle: string; tabId: string; targetSessionId?: string }>>([]);
     const request = React.useSyncExternalStore(subscribeEditor, getEditor, () => null);
     const editedItem = !file && request?.focus && request.focus === root.current ? editingItem(sessionId, annotations, request) : undefined;
     const pending = request?.sessionId === sessionId && request.selection?.messageId === messageId ? request.selection : null;
@@ -337,21 +644,38 @@ function AnnotationSource({ sessionId, messageId, file, children }: Omit<Annotat
         return { left: rect.left - base.left - 5, top: rect.top - base.top - 5, width: rect.width + 10, height: rect.height + 10 };
     };
     React.useLayoutEffect(() => {
-        if (!annotations.length && !pending) { setBadges([]); setActiveBox(null); return; }
+        if (!annotations.length && !transferredForMessage.length && !pending) { setBadges([]); setTransferredBadges([]); setActiveBox(null); return; }
         let frame: number | undefined;
         const layout = () => {
             if (!source.current || !root.current) return;
             const ranges: Range[] = [];
             const positions: typeof badges = [];
+            const movedPositions: typeof transferredBadges = [];
             let focused: Box | null = null;
+            const base = root.current.getBoundingClientRect();
             for (const a of annotations) {
                 const range = annotationRange(source.current, a);
                 if (!range) continue;
                 if (!file || ui.activeId === a.id) ranges.push(range);
                 const rect = range.getBoundingClientRect();
                 const last = typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()).at(-1) ?? rect : rect;
-                const base = root.current.getBoundingClientRect();
-                positions.push({ id: a.id, number: items.indexOf(a) + 1, top: (file ? last.top - 12 : rect.bottom - 24) - base.top, left: file ? Math.max(0, Math.min(last.right - base.left - 6, base.width - 30)) : 0 });
+                const displayNumber = file
+                    ? Math.max(1, fileItems.indexOf(a) + 1)
+                    : (messageNumberMap?.get(a.id) ?? 1);
+                positions.push({ id: a.id, number: displayNumber, top: (file ? last.top - 12 : rect.bottom - 24) - base.top, left: file ? Math.max(0, Math.min(last.right - base.left - 6, base.width - 30)) : 0 });
+            }
+            for (const entry of transferredForMessage) {
+                const range = annotationRange(source.current, entry.annotation);
+                if (!range) continue;
+                const rect = range.getBoundingClientRect();
+                movedPositions.push({
+                    id: entry.annotation.id,
+                    number: entry.number,
+                    top: rect.bottom - 24 - base.top,
+                    targetTitle: entry.targetTitle,
+                    tabId: entry.tabId,
+                    targetSessionId: entry.targetSessionId,
+                });
             }
             if (pending) {
                 const range = annotationRange(source.current, pending);
@@ -359,10 +683,22 @@ function AnnotationSource({ sessionId, messageId, file, children }: Omit<Annotat
             }
             const api = CSS as unknown as { highlights?: { set: (name: string, highlight: unknown) => void; delete: (name: string) => void } };
             const Constructor = (globalThis as unknown as { Highlight?: new(...ranges: Range[]) => unknown }).Highlight;
-            if (api.highlights && Constructor) api.highlights.set(highlightName, new Constructor(...ranges));
+            if (api.highlights && Constructor) {
+                if (ranges.length) api.highlights.set(highlightName, new Constructor(...ranges));
+                else api.highlights.delete(highlightName);
+            }
             positions.sort((a, b) => a.top - b.top);
             for (let i = 1; i < positions.length; i++) positions[i].top = Math.max(positions[i].top, positions[i - 1].top + (file ? 32 : 26));
-            setBadges(positions); setActiveBox(focused);
+            movedPositions.sort((a, b) => a.top - b.top);
+            for (let i = 0; i < movedPositions.length; i++) {
+                const prevTop = i > 0 ? movedPositions[i - 1].top + 26 : -Infinity;
+                let top = Math.max(movedPositions[i].top, prevTop);
+                for (const active of positions) {
+                    if (Math.abs(top - active.top) < 24) top = active.top + 26;
+                }
+                movedPositions[i].top = top;
+            }
+            setBadges(positions); setTransferredBadges(movedPositions); setActiveBox(focused);
         };
         const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(() => { frame = undefined; layout(); }); };
         const observer = new ResizeObserver(schedule);
@@ -370,7 +706,7 @@ function AnnotationSource({ sessionId, messageId, file, children }: Omit<Annotat
         observer.observe(source.current!); mutations.observe(source.current!, { subtree: true, childList: true, characterData: true });
         window.addEventListener('scroll', schedule, true); window.addEventListener('resize', schedule); layout();
         return () => { observer.disconnect(); mutations.disconnect(); window.removeEventListener('scroll', schedule, true); window.removeEventListener('resize', schedule); if (frame !== undefined) cancelAnimationFrame(frame); (CSS as unknown as { highlights?: { delete: (name: string) => void } }).highlights?.delete(highlightName); };
-    }, [annotations, items, highlightName, pending, ui.activeId, file?.path]);
+    }, [annotations, transferredForMessage, items, fileItems, messageNumberMap, highlightName, pending, ui.activeId, file?.path]);
     React.useEffect(() => {
         if (!file || !ui.focus || !source.current) return;
         const item = items.find(a => a.id === ui.focus!.id);
@@ -467,14 +803,52 @@ function AnnotationSource({ sessionId, messageId, file, children }: Omit<Annotat
             onPointerLeave={() => setHover(null)}
             onClickCapture={event => { if (!marking) return; event.preventDefault(); event.stopPropagation(); if (window.getSelection()?.toString().trim()) return; const target = pointTarget(event.target); if (target) pick(target); }}
             onKeyDown={event => { if (marking && (event.key === 'Enter' || event.key === ' ')) { const target = pointTarget(event.target); if (target) { event.preventDefault(); event.stopPropagation(); pick(target); } } }}
-            style={{ paddingInlineStart: 0, paddingInlineEnd: !file && annotations.length ? 30 : 0, cursor: marking ? 'crosshair' : undefined }} data-testid="annotation-source-content">{children}</div>
-        {badges.map(badge => <button key={badge.id} type="button" data-testid="annotation-badge" data-annotation-id={badge.id} className={file ? 'paws-annotation-pin' : undefined} aria-label={t('messageAnnotations.editNumber', { number: badge.number })}
-            onMouseEnter={() => { if (file && !editRequest) fileAnnotationUi.update(sessionId, { activeId: badge.id }); }}
-            onFocus={() => { if (file && !editRequest) fileAnnotationUi.update(sessionId, { activeId: badge.id }); }}
-            onClick={event => {
-                if (file) { fileAnnotationUi.update(sessionId, { activeId: badge.id }); return; }
-                requestEdit(sessionId, badge.id, event.currentTarget.getBoundingClientRect(), root.current);
-            }} style={{ ...button, position: 'absolute', ...(file ? { left: badge.left } : { insetInlineEnd: 0 }), top: badge.top, borderRadius: file ? '50% 50% 50% 6px' : 24, padding: 0, width: file ? 30 : 24, height: file ? 30 : 24, background: file ? c.accent : c.button.primary.background, color: c.button.primary.tint, fontSize: 12, zIndex: 3 }}>{badge.number}</button>)}
+            style={{ paddingInlineStart: 0, paddingInlineEnd: !file && (annotations.length || transferredForMessage.length) ? 30 : 0, cursor: marking ? 'crosshair' : undefined }} data-testid="annotation-source-content">{children}</div>
+        {badges.map(badge => (
+            <DraggableAnnotationBadge
+                key={badge.id}
+                sessionId={sessionId}
+                badge={badge}
+                file={file}
+                previewColors={{ background: c.button.primary.background, color: c.button.primary.tint, borderColor: c.divider }}
+                onMouseEnter={() => { if (file && !editRequest) fileAnnotationUi.update(sessionId, { activeId: badge.id }); }}
+                onFocus={() => { if (file && !editRequest) fileAnnotationUi.update(sessionId, { activeId: badge.id }); }}
+                onClick={event => {
+                    if (file) { fileAnnotationUi.update(sessionId, { activeId: badge.id }); return; }
+                    requestEdit(sessionId, badge.id, event.currentTarget.getBoundingClientRect(), root.current);
+                }}
+                style={{ ...button, position: 'absolute', ...(file ? { left: badge.left } : { insetInlineEnd: 0 }), top: badge.top, borderRadius: file ? '50% 50% 50% 6px' : 24, padding: 0, width: file ? 30 : 24, height: file ? 30 : 24, background: file ? c.accent : c.button.primary.background, color: c.button.primary.tint, fontSize: 12, zIndex: 3 }}
+            />
+        ))}
+        {!file && transferredBadges.map(badge => (
+            <button
+                key={`moved-${badge.id}`}
+                type="button"
+                data-testid="annotation-transferred-badge"
+                aria-label={t('messageAnnotations.movedToSideChat', { title: badge.targetTitle })}
+                title={t('messageAnnotations.movedToSideChat', { title: badge.targetTitle })}
+                onClick={() => sideChatHost?.focusSideChatTab(badge.tabId, badge.targetSessionId)}
+                style={{
+                    ...button,
+                    position: 'absolute',
+                    insetInlineEnd: 0,
+                    top: badge.top,
+                    borderRadius: 24,
+                    padding: 0,
+                    minWidth: 24,
+                    height: 24,
+                    paddingInline: 5,
+                    background: c.surfaceHigh,
+                    border: `1px solid ${c.divider}`,
+                    color: c.textSecondary,
+                    fontSize: 11,
+                    zIndex: 2,
+                    opacity: 0.85,
+                }}
+            >
+                ✓{badge.number}
+            </button>
+        ))}
         {file && !request && annotations.filter(a => a.id === ui.activeId).map(item => {
             const position = badges.find(a => a.id === item.id);
             if (!position || !root.current) return null;
@@ -488,21 +862,52 @@ function AnnotationSource({ sessionId, messageId, file, children }: Omit<Annotat
         })}
         {selection && !request && createPortal(<button type="button" data-testid="annotation-add" onMouseDown={event => event.preventDefault()} onClick={() => open(selection)} style={{ ...button, position: 'fixed', zIndex: 9999, left: Math.max(12, Math.min(selection.rect.left, window.innerWidth - 170)), top: Math.max(12, Math.min(selection.rect.top - 44, window.innerHeight - 48)), padding: '9px 12px', background: c.surface, border: `1px solid ${c.divider}`, boxShadow: `0 4px 20px ${c.shadow.color}` }}><Icon name="comment" />{t(file ? 'messageAnnotations.addFile' : 'messageAnnotations.add')}</button>, document.body)}
         {error && <div role="alert" style={{ color: c.textDestructive, fontSize: 12 }}>{error}</div>}
-        {editedItem && request && <CommentEditor key={request.sequence} sessionId={sessionId} item={editedItem} request={request} number={items.filter(a => !a.file).indexOf(editedItem) + 1} onClose={closeEditor} />}
+        {editedItem && request && <CommentEditor key={request.sequence} sessionId={sessionId} item={editedItem} request={request} number={messageNumberMap?.get(editedItem.id) ?? 1} onClose={closeEditor} onMoveToSideChat={moveAction} transferDirection={isReturnToMain ? 'to-main' : 'to-sidechat'} />}
     </div>;
 }
 
 export function restoreAnnotatedMessage(sessionId: string, annotations: readonly MessageAnnotation[]) {
     annotationDraftStore.restore(sessionId, annotations);
 }
-export function prepareAnnotatedMessage(sessionId: string, text: string) {
-    const snapshot = annotationDraftStore.getSnapshot(sessionId);
+export function transferMessageAnnotations(fromSessionId: string, toSessionId: string, ids: readonly string[]): readonly MessageAnnotation[] {
+    return annotationDraftStore.transfer(fromSessionId, toSessionId, ids);
+}
+export function transferMessageAnnotationsAtomic(
+    fromSessionId: string,
+    toSessionId: string,
+    ids: readonly string[],
+    options?: { beforeWrite?: () => boolean },
+): Promise<readonly MessageAnnotation[]> {
+    return annotationDraftStore.transferAtomic(fromSessionId, toSessionId, ids, options);
+}
+export function getMessageAnnotationsSnapshot(sessionId: string): readonly MessageAnnotation[] {
+    return annotationDraftStore.getSnapshot(sessionId);
+}
+export function formatAnnotatedMessageFromSnapshot(
+    sessionId: string,
+    text: string,
+    snapshot: readonly MessageAnnotation[],
+    numberById?: ReadonlyMap<string, number>,
+) {
     const labels = { intro: t('messageAnnotations.promptIntro'), annotation: t('messageAnnotations.annotation'), quote: t('messageAnnotations.selectedText'), comment: t('messageAnnotations.yourComment'), explain: t('messageAnnotations.explain'), additional: t('messageAnnotations.additional'), fileInstructions: t('messageAnnotations.fileInstructions'), fileReview: t('messageAnnotations.fileReview') };
+    const contextPrefix = formatAnnotationContextOnly(snapshot, labels, true, numberById);
+    const userText = snapshot.length > 0
+        ? (text.trim() ? `${labels.additional}\n${text}` : '')
+        : text;
     return {
-        text: formatAnnotatedMessage(text, snapshot, labels),
-        displayText: formatAnnotatedMessage(text, snapshot, labels, false),
+        text: formatAnnotatedMessage(text, snapshot, labels, true, numberById),
+        contextPrefix,
+        userText,
+        displayText: formatAnnotatedMessage(text, snapshot, labels, false, numberById),
         annotations: snapshot,
-        annotationReview: createAnnotationReview(text, snapshot, labels),
+        annotationReview: createAnnotationReview(text, snapshot, labels, numberById),
         commit: () => annotationDraftStore.clearSubmitted(sessionId, snapshot),
     };
+}
+export function prepareAnnotatedMessage(
+    sessionId: string,
+    text: string,
+    numberById?: ReadonlyMap<string, number>,
+) {
+    return formatAnnotatedMessageFromSnapshot(sessionId, text, annotationDraftStore.getSnapshot(sessionId), numberById);
 }

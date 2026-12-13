@@ -14,7 +14,7 @@ import {
     subscribePendingPortableForks,
 } from '@/sync/portableForkRuntime';
 import { t } from '@/text';
-import type { PortableContextArchive, PortableContextItem } from '@slopus/happy-wire';
+import { isSideChatSession, type PortableContextArchive, type PortableContextItem } from '@slopus/happy-wire';
 import type { FrozenAttachmentReader } from '@/sync/frozenContextAttachments';
 import type { Message } from '@/sync/typesMessage';
 import type { Metadata } from '@/sync/storageTypes';
@@ -66,12 +66,15 @@ export function useContinuationHistory(currentId: string) {
     const oldest = snapshots.at(-1);
     const oldestSession = sessions.at(-1);
     const oldestMetadata = oldestSession?.metadata;
-    const parentId = oldestMetadata?.continuationOfSessionId;
-    const portableFork = oldestMetadata?.portableFork === 1;
+    // Side chats retain portableContext for the model/CLI, while presenting a clean
+    // transcript UI without fetching or rendering the parent's full history prefix.
+    const cleanSideChat = isSideChatSession(oldestMetadata);
+    const parentId = cleanSideChat ? undefined : oldestMetadata?.continuationOfSessionId;
+    const portableFork = !cleanSideChat && oldestMetadata?.portableFork === 1;
     const logicalRootId = storage(state => resolveConversationRootSessionId(state.sessions, oldestId));
     // Each switched agent has a portable archive too. Only the logical root
     // owns an inherited prefix; intermediate agents must show their live chain.
-    const frozenPrefix = portableFork || Boolean(oldestMetadata?.portableContext && logicalRootId === oldestId);
+    const frozenPrefix = !cleanSideChat && (portableFork || Boolean(oldestMetadata?.portableContext && logicalRootId === oldestId));
     const prefixCleared = Boolean(oldestMetadata?.portableContextBoundary);
     const snapshotId = oldestMetadata?.portableContext?.id;
     const identity = frozenIdentity(oldestMetadata);
@@ -115,7 +118,7 @@ export function useContinuationHistory(currentId: string) {
             key, read: () => Promise.resolve(null), save: () => {}, wireId: id => id,
             wireSeq: id => currentFrozen.items.find(item => `frozen:${currentFrozen.snapshotId}:${item.id}` === id)?.seq ?? null,
         } });
-    } else if (pendingFork && ids.length === 1 && !currentFrozen && !prefixCleared && !oldest?.hasMoreOlder && pendingFork.previewMessages.length > 0) {
+    } else if (!cleanSideChat && pendingFork && ids.length === 1 && !currentFrozen && !prefixCleared && !oldest?.hasMoreOlder && pendingFork.previewMessages.length > 0) {
         const key = `pending-fork:${currentId}`;
         sections.push({
             id: key,

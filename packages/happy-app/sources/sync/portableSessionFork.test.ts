@@ -12,8 +12,9 @@ const m = vi.hoisted(() => ({
     sessions: {} as Record<string, any>,
     sessionMessages: {} as Record<string, any>,
     machines: { machine: { active: true } },
-    segments: {} as Record<string, any>, read: vi.fn(), spawn: vi.fn(), update: vi.fn(), rpc: vi.fn(), hydrate: vi.fn(),
+    segments: {} as Record<string, any>, read: vi.fn(), spawn: vi.fn(), update: vi.fn(), setPermissionMode: vi.fn(), rpc: vi.fn(), hydrate: vi.fn(),
     wireSeq: vi.fn(), blockKey: vi.fn(), corruptCommit: false,
+    settings: {} as any, localSettings: {} as any,
     updateSessionPermissionMode: vi.fn(), updateSessionModelMode: vi.fn(), updateSessionEffortLevel: vi.fn(), updateSessionFastMode: vi.fn(),
     applySessions: (rows: any[]) => { for (const row of rows) m.sessions[row.id] = row; },
 }));
@@ -22,7 +23,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => '9efc1c63-e694-44c6-b14e-3b1e6
 vi.mock('./storage', () => ({ storage: { getState: () => m, subscribe: () => () => {} } }));
 vi.mock('./sync', () => ({ sync: { readPortableContextSegment: m.read, getMessageWireSeq: m.wireSeq, getMessageWireBlockKey: m.blockKey } }));
 vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: m.rpc, machineRPC: vi.fn() } }));
-vi.mock('./ops', () => ({ machineSpawnNewSession: m.spawn, sessionUpdateMetadata: m.update }));
+vi.mock('./ops', () => ({ machineSpawnNewSession: m.spawn, sessionUpdateMetadata: m.update, sessionSetPermissionMode: m.setPermissionMode }));
 vi.mock('./ensureSessionHydratedWithRetry', () => ({ ensureSessionHydratedWithRetry: m.hydrate }));
 vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: () => {}, getRuntimeAccountSelection: () => null }));
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => true }));
@@ -30,6 +31,8 @@ vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => true }));
 let chunks: string[];
 beforeEach(() => {
     vi.clearAllMocks(); chunks = []; m.corruptCommit = false;
+    m.settings = {}; m.localSettings = {};
+    m.setPermissionMode.mockResolvedValue(true);
     resetPortableForkRuntime();
     m.sessionMessages = {};
     m.sessions = { source: { id: 'source', seq: 5, metadataVersion: 1,
@@ -46,7 +49,15 @@ beforeEach(() => {
     m.wireSeq.mockReturnValue(3); m.blockKey.mockReturnValue('text:0'); m.hydrate.mockResolvedValue(true);
     m.spawn.mockImplementation(async options => {
         m.sessions.target = { id: 'target', seq: 0, metadataVersion: 1,
-            metadata: { machineId: 'machine', path: options.directory, flavor: options.agent, hostPid: 200, portableContextProtocol: 1 } };
+            metadata: {
+                machineId: 'machine',
+                path: options.directory,
+                flavor: options.agent,
+                hostPid: 200,
+                portableContextProtocol: 1,
+                ...(options.expectedCodexAccountProfileId ? { codexAccountProfileId: options.expectedCodexAccountProfileId } : {}),
+                ...(options.magpieModel ? { codexMagpieConnection: true } : {}),
+            } };
         return { type: 'success', sessionId: 'target' };
     });
     m.update.mockImplementation(async (_id, metadata, version, change) => ({ metadata: change(metadata), version: version + 1 }));
@@ -276,6 +287,332 @@ describe('independent portable session fork', () => {
         expect(pending?.lineageIncomplete).toBe(true);
         clearPortableForkRuntime('target');
         releaseRead();
+    });
+
+    it('supports cross-agent portable fork with sideChat metadata and prevents leaking incompatible source model slugs', async () => {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        const sideChat = { version: 1 as const, parentSessionId: 'source', originTitle: 'RPC 排查' };
+        const result = await forkPortableSession(source, {
+            targetAgent: 'codex',
+            targetModelMode: 'gpt-6.2-sol',
+            targetEffortLevel: 'medium',
+            sideChat,
+        });
+        expect(result).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'codex', directory: '/project' }));
+        expect(m.sessions.target.metadata.sideChat).toEqual(sideChat);
+        expect(m.sessions.target.metadata.portableFork).toBe(1);
+        expect(m.sessions.target.metadata.parentSessionId).toBe('source');
+        expect(m.updateSessionModelMode).toHaveBeenCalledWith('target', 'gpt-6.2-sol');
+        expect(m.updateSessionEffortLevel).toHaveBeenCalledWith('target', 'medium');
+        // Side chats default to clean UI without seeding one-shot handoff archive
+        expect(consumeCommittedForkArchive({
+            targetSessionId: 'target',
+            descriptor: m.sessions.target.metadata.portableContext,
+            sourceSessionId: 'source',
+            owner: undefined,
+        })).toBeNull();
+    });
+
+    it('resets model/effort to null when cross-agent fork omits explicit target model overrides', async () => {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        const result = await forkPortableSession(source, { targetAgent: 'codex' });
+        expect(result).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.updateSessionModelMode).toHaveBeenCalledWith('target', null);
+        expect(m.updateSessionEffortLevel).toHaveBeenCalledWith('target', null);
+        expect(m.updateSessionFastMode).toHaveBeenCalledWith('target', false);
+    });
+
+    it('preserves restrictive read-only permissions across agents and fails closed when target cannot enforce read-only (R1-P1-6)', async () => {
+        const { resolveForkPermissionMode, forkPortableSession } = await import('./portableSessionFork');
+        expect(resolveForkPermissionMode({ sourceAgent: 'codex', targetAgent: 'claude', sourcePermissionMode: 'read-only' })).toBe('plan');
+        expect(resolveForkPermissionMode({ sourceAgent: 'claude', targetAgent: 'codex', sourcePermissionMode: 'plan' })).toBe('read-only');
+        expect(() => resolveForkPermissionMode({ sourceAgent: 'codex', targetAgent: 'opencode', sourcePermissionMode: 'read-only' }))
+            .toThrow('portable-fork-permission-policy-required');
+        expect(resolveForkPermissionMode({ sourceAgent: 'codex', targetAgent: 'opencode', sourcePermissionMode: 'read-only', explicitTargetPermissionMode: 'default' })).toBe('default');
+
+        // Codex read-only parent forked into Claude applies 'plan', not raw 'read-only'
+        m.sessions.source.metadata.flavor = 'codex';
+        m.sessions.source.permissionMode = 'read-only';
+        const res = await forkPortableSession({ ...source, kind: 'codex' }, { targetAgent: 'claude' });
+        expect(res).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.updateSessionPermissionMode).toHaveBeenCalledWith('target', 'plan');
+
+        // Codex read-only parent forked into OpenCode without explicit targetPermissionMode fails before spawn
+        m.spawn.mockClear();
+        const blocked = await forkPortableSession({ ...source, kind: 'codex' }, { targetAgent: 'opencode' });
+        expect(blocked).toMatchObject({ type: 'error', errorMessage: 'portable-fork-permission-policy-required' });
+        expect(m.spawn).not.toHaveBeenCalled();
+    });
+
+    it('reuses existingTargetSessionId without spawning twice, passes Codex/Magpie binding, and stamps sideChat before upload (R1-P1-2, R1-P1-5)', async () => {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        const sideChat = { version: 1 as const, parentSessionId: 'source', launchRequestId: 'launch-1' };
+
+        // Native Codex forwards expectedCodexAccountProfileId and stamps sideChat before context upload
+        m.corruptCommit = true;
+        const first = await forkPortableSession(source, {
+            targetAgent: 'codex',
+            expectedCodexAccountProfileId: 'prof-A',
+            sideChat,
+        });
+        expect(first).toMatchObject({ type: 'error', sessionId: 'target' });
+        expect(m.spawn).toHaveBeenCalledTimes(1);
+        expect(m.spawn).toHaveBeenCalledWith(expect.objectContaining({
+            agent: 'codex',
+            expectedCodexAccountProfileId: 'prof-A',
+        }));
+        // sideChat metadata MUST already be stamped with preparing=true so main sidebar hides it
+        // AND other tabs do NOT list it as an actionable child before context upload commits (R1-P1-2, R3-P0-4).
+        expect(m.sessions.target.metadata.sideChat).toEqual({ ...sideChat, preparing: true });
+
+        // Retry with existingTargetSessionId must NOT call spawn again
+        m.corruptCommit = false;
+        const retry = await forkPortableSession(source, {
+            targetAgent: 'codex',
+            existingTargetSessionId: 'target',
+            expectedCodexAccountProfileId: 'prof-A',
+            sideChat,
+        });
+        expect(retry).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.spawn).toHaveBeenCalledTimes(1);
+        expect(m.sessions.target.metadata.portableFork).toBe(1);
+        // Once context upload commits, `preparing` MUST be cleared so the side chat becomes actionable (R3-P0-4)
+        expect(m.sessions.target.metadata.sideChat).toEqual(sideChat);
+
+        // Magpie Codex passes magpieModel and explicitly clears expectedCodexAccountProfileId to null
+        m.spawn.mockClear();
+        m.spawn.mockImplementationOnce(async options => {
+            m.sessions.target = { id: 'target', seq: 0, metadataVersion: 1,
+                metadata: { machineId: 'machine', path: options.directory, flavor: options.agent, hostPid: 201, portableContextProtocol: 1, codexMagpieConnection: true } };
+            return { type: 'success', sessionId: 'target' };
+        });
+        const magpieRes = await forkPortableSession(source, {
+            targetAgent: 'codex',
+            magpieModel: 'magpie-pro',
+            sideChat,
+        });
+        expect(magpieRes).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.spawn).toHaveBeenCalledWith(expect.objectContaining({
+            agent: 'codex',
+            magpieModel: 'magpie-pro',
+            expectedCodexAccountProfileId: null,
+        }));
+    });
+
+    it('enforces effective metadata/discussion read-only policy and confirms Antigravity ACP policy before first turn (R2-P0-5)', async () => {
+        const { resolveEffectiveSourcePermissionMode, resolveForkPermissionMode, forkPortableSession } = await import('./portableSessionFork');
+
+        // Metadata-only Codex read-only mode (session.permissionMode unset)
+        m.sessions.source.metadata.flavor = 'codex';
+        m.sessions.source.permissionMode = undefined;
+        m.sessions.source.metadata.currentOperatingModeCode = 'read-only';
+        expect(resolveEffectiveSourcePermissionMode(m.sessions.source, m.settings, m.localSettings)).toBe('read-only');
+
+        // Antigravity rejects read-only / plan without explicit supported mode
+        expect(() => resolveForkPermissionMode({ sourceAgent: 'codex', targetAgent: 'antigravity', sourcePermissionMode: 'read-only' }))
+            .toThrow('portable-fork-permission-policy-required');
+        expect(() => resolveForkPermissionMode({ sourceAgent: 'codex', targetAgent: 'antigravity', sourcePermissionMode: 'read-only', explicitTargetPermissionMode: 'plan' }))
+            .toThrow('portable-fork-permission-policy-required');
+
+        // Blocked before spawn without explicit targetPermissionMode
+        const blocked = await forkPortableSession({ ...source, kind: 'codex' }, { targetAgent: 'antigravity' });
+        expect(blocked).toMatchObject({ type: 'error', errorMessage: 'portable-fork-permission-policy-required' });
+        expect(m.spawn).not.toHaveBeenCalled();
+
+        // With explicit targetPermissionMode='default', confirms policy with Antigravity worker when metadata had bypassPermissions
+        m.spawn.mockImplementationOnce(async options => {
+            m.sessions.target = { id: 'target', seq: 0, metadataVersion: 1,
+                metadata: { machineId: 'machine', path: options.directory, flavor: 'antigravity', hostPid: 202, portableContextProtocol: 1, acpPermissionMode: 'bypassPermissions' } };
+            return { type: 'success', sessionId: 'target' };
+        });
+        const confirmed = await forkPortableSession({ ...source, kind: 'codex' }, {
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+        });
+        expect(confirmed).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.setPermissionMode).toHaveBeenCalledWith('target', 'default');
+        expect(m.sessions.target.metadata.acpPermissionMode).toBe('default');
+
+        // Discussion mode on parent is also treated as effective read-only
+        m.sessions.source.metadata.currentOperatingModeCode = undefined;
+        m.localSettings = { sessionDiscussionModes: { source: true } };
+        expect(resolveEffectiveSourcePermissionMode(m.sessions.source, m.settings, m.localSettings)).toBe('read-only');
+    });
+
+    it('rejects reusing existingTargetSessionId when worker provider or Codex profile mismatches (R2-P0-6)', async () => {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        m.sessions.target = {
+            id: 'target',
+            seq: 0,
+            metadataVersion: 1,
+            metadata: {
+                machineId: 'machine',
+                path: '/project',
+                flavor: 'codex',
+                codexAccountProfileId: 'prof-A',
+                hostPid: 205,
+                portableContextProtocol: 1,
+            },
+        };
+
+        // Switching requested agent to claude while passing Codex existingTargetSessionId must fail closed
+        const wrongAgent = await forkPortableSession(source, {
+            targetAgent: 'claude',
+            existingTargetSessionId: 'target',
+        });
+        expect(wrongAgent).toMatchObject({ type: 'error', errorMessage: 'portable-fork-target-mismatch' });
+        expect(m.rpc).not.toHaveBeenCalled();
+
+        // Changing expected Codex profile to prof-B while reusing prof-A worker must fail closed
+        const wrongProfile = await forkPortableSession(source, {
+            targetAgent: 'codex',
+            expectedCodexAccountProfileId: 'prof-B',
+            existingTargetSessionId: 'target',
+        });
+        expect(wrongProfile).toMatchObject({ type: 'error', errorMessage: 'portable-fork-target-mismatch' });
+        expect(m.rpc).not.toHaveBeenCalled();
+    });
+
+    it('persists inherited Claude default confirmation policy in forkPermissionMode metadata so reload never reverts to bypassPermissions (R3-P0-3)', async () => {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        const { resolveMessageModeMeta } = await import('./messageMeta');
+        m.sessions.source.metadata.flavor = 'codex';
+        m.sessions.source.permissionMode = 'acceptEdits';
+
+        const result = await forkPortableSession({ ...source, kind: 'codex' }, { targetAgent: 'claude' });
+        expect(result).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.sessions.target.metadata.forkPermissionMode).toBe('default');
+
+        // Simulate reload where local MMKV drops 'default' (session.permissionMode becomes null)
+        // while user's global Claude override is 'bypassPermissions'
+        const reloadedTarget = {
+            ...m.sessions.target,
+            permissionMode: null,
+        };
+        const resolvedAfterReload = resolveMessageModeMeta(reloadedTarget, {
+            agentDefaultOverrides: { claude: { permissionMode: 'bypassPermissions' } },
+        });
+        expect(resolvedAfterReload.permissionMode).toBe('default');
+        expect(resolvedAfterReload.permissionModeExplicit).toBe(true);
+    });
+
+    it('revalidates and enforces confirmed permission policy on an already-attached Antigravity worker before retry (V2R1-P0-2)', async () => {
+        const { reconcileSideChatTargetPermissionPolicy } = await import('./portableSessionFork');
+        m.sessions.source.metadata.flavor = 'codex';
+        m.localSettings = { sessionDiscussionModes: { source: true } };
+        m.sessions.target = {
+            id: 'target',
+            metadataVersion: 2,
+            permissionMode: 'bypassPermissions',
+            metadata: {
+                flavor: 'antigravity',
+                machineId: 'machine',
+                path: '/project',
+                acpPermissionMode: 'bypassPermissions',
+                continuationOfSessionId: 'source',
+                sideChat: { version: 1, parentSessionId: 'source', launchRequestId: 'req-retry-1' },
+            },
+        };
+
+        // Without explicit confirmation, restrictive parent blocks Antigravity retry
+        const missingPolicy = await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            launchRequestId: 'req-retry-1',
+        });
+        expect(missingPolicy).toEqual({ ok: false, errorMessage: 'portable-fork-permission-policy-required' });
+
+        // Once user confirms default policy, reconcile MUST call sessionSetPermissionMode('target', 'default')
+        m.setPermissionMode.mockResolvedValueOnce(true);
+        const confirmed = await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+            launchRequestId: 'req-retry-1',
+        });
+        expect(confirmed).toEqual({ ok: true, permissionMode: 'default', targetMetadataVersion: 3 });
+        expect(m.setPermissionMode).toHaveBeenCalledWith('target', 'default');
+        expect(m.updateSessionPermissionMode).toHaveBeenCalledWith('target', 'default');
+        expect(m.sessions.target.metadata.forkPermissionMode).toBe('default');
+
+        // If the worker rejects the permission change, retry MUST fail closed
+        m.sessions.target.metadata.acpPermissionMode = 'bypassPermissions';
+        m.setPermissionMode.mockResolvedValueOnce(false);
+        const rejected = await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+            launchRequestId: 'req-retry-1',
+        });
+        expect(rejected).toEqual({ ok: false, errorMessage: 'portable-fork-permission-policy-rejected' });
+
+        // V2R2-P1-9: Reject archived, preparing, missing-sideChat, missing-continuation, and retired targets
+        m.sessions.target.metadata.lifecycleState = 'archived';
+        expect(await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+            launchRequestId: 'req-retry-1',
+        })).toEqual({ ok: false, errorMessage: 'portable-fork-target-unavailable' });
+
+        m.sessions.target.metadata.lifecycleState = 'active';
+        m.sessions.target.metadata.sideChat = { version: 1, parentSessionId: 'source', launchRequestId: 'req-retry-1', preparing: true };
+        expect(await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+            launchRequestId: 'req-retry-1',
+        })).toEqual({ ok: false, errorMessage: 'portable-fork-target-not-ready' });
+
+        m.sessions.target.metadata.sideChat = undefined;
+        expect(await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+            launchRequestId: 'req-retry-1',
+        })).toEqual({ ok: false, errorMessage: 'portable-fork-target-mismatch' });
+
+        m.sessions.target.metadata.sideChat = { version: 1, parentSessionId: 'source', launchRequestId: 'req-retry-1' };
+        m.sessions.target.metadata.continuationOfSessionId = undefined;
+        expect(await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            targetPermissionMode: 'default',
+            launchRequestId: 'req-retry-1',
+        })).toEqual({ ok: false, errorMessage: 'portable-fork-target-not-ready' });
+
+        // V2R3-P1-9: Already-accepted recovery uses readOnly=true and NEVER overwrites an independently tightened child policy
+        m.sessions.target.metadata.continuationOfSessionId = 'source';
+        m.sessions.target.metadata.acpPermissionMode = 'default';
+        m.sessions.source.permissionMode = 'bypassPermissions';
+        m.setPermissionMode.mockClear();
+        m.updateSessionPermissionMode.mockClear();
+        const readOnlyResult = await reconcileSideChatTargetPermissionPolicy({
+            parentRootSessionId: 'source',
+            sourceSessionId: 'source',
+            targetSessionId: 'target',
+            targetAgent: 'antigravity',
+            launchRequestId: 'req-retry-1',
+            readOnly: true,
+        });
+        expect(readOnlyResult).toEqual({ ok: true, permissionMode: 'default', targetMetadataVersion: 3 });
+        expect(m.setPermissionMode).not.toHaveBeenCalled();
+        expect(m.updateSessionPermissionMode).not.toHaveBeenCalled();
     });
 });
 afterEach(() => {

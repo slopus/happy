@@ -10,6 +10,7 @@ export const AnnotationReviewSchema = z.object({
         quote: z.string().min(1),
         comment: z.string(),
         filePath: z.string().optional(),
+        number: z.number().int().positive().optional(),
     })).min(1),
     text: z.string(),
 });
@@ -20,17 +21,22 @@ export function createAnnotationReview(
     text: string,
     annotations: readonly MessageAnnotation[],
     labels: Pick<AnnotationPromptLabels, 'explain' | 'fileReview'>,
+    numberById?: ReadonlyMap<string, number>,
 ): AnnotationReview | undefined {
     if (!annotations.length) return undefined;
     return {
         version: 1,
-        items: annotations.map(annotation => ({
-            id: annotation.id,
-            messageId: annotation.messageId,
-            quote: annotation.quote,
-            comment: annotation.comment.trim() || (annotation.file ? labels.fileReview ?? labels.explain : labels.explain),
-            ...(annotation.file ? { filePath: annotation.file.path } : {}),
-        })),
+        items: annotations.map(annotation => {
+            const assignedNumber = annotation.file ? undefined : numberById?.get(annotation.id);
+            return {
+                id: annotation.id,
+                messageId: annotation.messageId,
+                quote: annotation.quote,
+                comment: annotation.comment.trim() || (annotation.file ? labels.fileReview ?? labels.explain : labels.explain),
+                ...(annotation.file ? { filePath: annotation.file.path } : {}),
+                ...(assignedNumber !== undefined ? { number: assignedNumber } : {}),
+            };
+        }),
         text,
     };
 }

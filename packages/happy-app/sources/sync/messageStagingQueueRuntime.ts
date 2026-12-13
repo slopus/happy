@@ -6,6 +6,7 @@ import { v4 as uuid } from 'uuid';
 import { accountRuntimeCurrent, getActiveAccountKey } from '@/auth/accountRuntime';
 import { resolveSessionState } from '@/utils/sessionUtils';
 import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
+import { resolveConversationSessionId } from './conversationSession';
 import { createMessageStagingQueue, StagedAttachmentSaveError } from './messageStagingQueue';
 import { clearMessageStagingStorage, getMessageStagingNamespace, initializeMessageStagingPersistence, messageStagingPersistence } from './messageStagingQueuePersistence';
 import { deleteStagedAttachments, persistStagedAttachments, restoreStagedAttachments } from './stagedAttachmentStorage';
@@ -15,6 +16,10 @@ import { sessionSteer } from './ops';
 import { resolveMessageModeMeta } from './messageMeta';
 import type { StagedMessage } from './messageStagingQueue';
 import type { AttachmentPreview } from './attachmentTypes';
+import { formatBringBackDisplayPrefix, formatBringBackLiteralPrefix } from '@/components/sideChat/bringBackDraft';
+import { recordBringBackRetiredReceipts } from '@/components/sideChat/bringBackReceipts';
+
+const BRING_BACK_PROMPT_INTRO = 'The following snippets were brought back from side chats as context for this request:';
 
 function canvasReviewModelText(message: StagedMessage): string {
     if ((message.draftText ?? message.text).trimStart().startsWith('/') || message.text.trimStart().startsWith('/')) return message.text;
@@ -57,8 +62,54 @@ export const messageStagingQueue = createMessageStagingQueue({
         };
     },
     async prepare(message) {
+        // Preserve literal provenance: never parse raw `<paws-context>` blocks out of
+        // literal drafts; resolve ONLY explicit structured picker selections if any (V2R1-P0-1).
+        if (message.literalDraft) {
+            if (!message.composerReferences?.length) return undefined;
+            const credentials = sync.getCredentials();
+            const prepared = await sync.prepareExplicitComposerMessage(
+                message.text,
+                message.composerReferences,
+                () => accountRuntimeCurrent() && sync.getCredentials() === credentials,
+            );
+            return {
+                ...prepared,
+                ...(message.displayText !== undefined
+                    ? { displayText: composerReferenceDisplay(message.displayText, [...message.composerReferences]) }
+                    : {}),
+                ...(message.annotationReview ? {
+                    annotationReview: {
+                        ...message.annotationReview,
+                        text: composerReferenceDisplay(message.annotationReview.text, [...message.composerReferences]),
+                    },
+                } : {}),
+            };
+        }
+        // Defense in depth: never scan legacy combined annotation text for private references (R3-P0-5).
+        if (message.literalAnnotationPrefix === undefined && !message.manualRecovery && message.text) {
+            const quotes: string[] = [];
+            if (Array.isArray(message.annotations)) {
+                for (const item of message.annotations) if (item.quote.trim()) quotes.push(item.quote.trim());
+            }
+            if (Array.isArray(message.annotationReview?.items)) {
+                for (const item of message.annotationReview.items) if (item.quote.trim()) quotes.push(item.quote.trim());
+            }
+            if (quotes.some(quote => message.text.includes(quote))) {
+                return undefined;
+            }
+        }
         const draft = parseComposerDraft(message.text);
         if (!draft.references.length) return undefined;
+        // Defense-in-depth for unversioned legacy rows: reject ambiguous mixed literal+chip
+        // payloads (multiple `<paws-context>` blocks or non-trailing markup) so the row is
+        // held for explicit review instead of expanding pasted private references (V2R3-P0-2).
+        if (message.referenceResolutionVersion !== 2) {
+            const tagMatches = message.text.match(/<paws-context>/g) ?? [];
+            const trimmedEnd = message.text.trimEnd();
+            if (tagMatches.length > 1 || !trimmedEnd.endsWith('</paws-context>')) {
+                throw new Error('Ambiguous legacy composer reference requires review');
+            }
+        }
         const credentials = sync.getCredentials();
         const prepared = await sync.prepareComposerMessage(message.text, () => accountRuntimeCurrent() && sync.getCredentials() === credentials);
         return {
@@ -77,10 +128,23 @@ export const messageStagingQueue = createMessageStagingQueue({
         const { draftText, fileReference } = message;
         const draftDisplay = draftText === '' && fileReference ? '@ ' + fileReference.path.split('/').pop() : draftText;
         const displayText = message.displayText ?? draftDisplay ?? (withReview ? message.text : undefined);
+        const bringBackPrefix = formatBringBackLiteralPrefix(message.bringBackSnippets, BRING_BACK_PROMPT_INTRO);
+        const literalContextPrefix = [bringBackPrefix, message.literalAnnotationPrefix].filter(Boolean).join('\n\n') || undefined;
+        const literalDisplayPrefix = formatBringBackDisplayPrefix(message.bringBackSnippets);
         const receipt = await sync.sendMessage(message.sessionId, modelText, {
             source: 'chat', attachments: message.attachments, modeMeta: message.modeMeta,
             deferSending: true,
+            ...(message.id.startsWith('sidechat-first-turn:') ? { localId: message.id } : {}),
+            // `messageStagingQueue` always runs `prepare()` before `send()`: mark all staged
+            // envelopes terminal for composer reference resolution so neither prepared conversation
+            // excerpts nor literal/legacy payloads are ever re-parsed by `sync.sendMessage` (V2R2-P0-2).
+            skipComposerReferenceResolution: true,
+            ...(message.literalDraft && message.composerReferences?.length && message.preparedText === undefined
+                ? { explicitComposerReferences: message.composerReferences }
+                : {}),
             ...(message.annotationReview ? { annotationReview: message.annotationReview } : {}),
+            ...(literalContextPrefix ? { literalContextPrefix } : {}),
+            ...(literalDisplayPrefix ? { literalDisplayPrefix } : {}),
             // sendMessage omits empty display strings. Keep attachment-only
             // review instructions out of the visible conversation as well.
             ...(displayText !== undefined ? { displayText: withReview && !displayText ? ' ' : displayText } : {}),
@@ -112,7 +176,13 @@ export const messageStagingQueue = createMessageStagingQueue({
             return { data, mimeType: attachment.mimeType, name: attachment.name };
         }));
         if (!accountRuntimeCurrent() || sync.getCredentials() !== credentials) throw new Error('Account changed');
-        return sessionSteer(message.sessionId, { text: canvasReviewModelText(message), expectedTurnId, clientMessageId: message.id, images });
+        const baseText = canvasReviewModelText(message);
+        const bringBackPrefix = formatBringBackLiteralPrefix(message.bringBackSnippets, BRING_BACK_PROMPT_INTRO);
+        const literalContextPrefix = [bringBackPrefix, message.literalAnnotationPrefix].filter(Boolean).join('\n\n');
+        const steerText = literalContextPrefix
+            ? (baseText.trim() ? `${literalContextPrefix}\n\n${baseText}` : literalContextPrefix)
+            : baseText;
+        return sessionSteer(message.sessionId, { text: steerText, expectedTurnId, clientMessageId: message.id, images });
     },
 });
 
@@ -147,7 +217,7 @@ export async function clearMessageStagingQueue() {
     await clearMessageStagingStorage();
 }
 
-export type ConversationSwitchDraft = Pick<StagedMessage, 'draftText' | 'displayText' | 'annotations' | 'annotationReview' | 'fileReference'>
+export type ConversationSwitchDraft = Pick<StagedMessage, 'draftText' | 'displayText' | 'annotations' | 'annotationReview' | 'literalAnnotationPrefix' | 'literalDraft' | 'composerReferences' | 'bringBackSnippets' | 'fileReference'>
     & { prompt: string; images?: AttachmentPreview[] };
 
 function manualRecoveryOwner() {
@@ -206,6 +276,10 @@ export async function preserveConversationSwitchDraft(sessionId: string, submiss
     const original = JSON.parse(JSON.stringify({ id, sessionId, text: submission.prompt,
         draftText: submission.draftText ?? submission.prompt, displayText: submission.displayText,
         annotations: submission.annotations, annotationReview: submission.annotationReview,
+        literalAnnotationPrefix: submission.literalAnnotationPrefix,
+        literalDraft: submission.literalDraft,
+        composerReferences: submission.composerReferences,
+        bringBackSnippets: submission.bringBackSnippets,
         fileReference: submission.fileReference, attachments: submission.images,
         modeMeta: resolveMessageModeMeta(session, state.settings),
         manualRecovery: { kind: 'conversation-switch', rootSessionId },
@@ -234,7 +308,17 @@ export async function preserveConversationSwitchDraft(sessionId: string, submiss
     return Object.freeze({ sessionId, rootSessionId, ...manualRecoveryReceipt(id, namespace, assertOwner) });
 }
 
-export async function stageSessionMessage(sessionId: string, text: string, attachments?: AttachmentPreview[], delivery: 'queue' | 'steer' = 'queue', context?: Pick<StagedMessage, 'draftText' | 'displayText' | 'annotations' | 'annotationReview' | 'fileReference'>) {
+export async function stageSessionMessage(
+    sessionId: string,
+    text: string,
+    attachments?: AttachmentPreview[],
+    delivery: 'queue' | 'steer' = 'queue',
+    context?: Pick<StagedMessage, 'draftText' | 'displayText' | 'annotations' | 'annotationReview' | 'literalAnnotationPrefix' | 'literalDraft' | 'composerReferences' | 'bringBackSnippets' | 'fileReference'> & {
+        submissionId?: string;
+        /** Synchronous target/policy/generation assertion checked immediately before durable enqueue (V2R3-P0-3, V2R3-P1-5). */
+        assertTargetCurrent?: () => void;
+    },
+) {
     const state = storage.getState();
     const session = state.sessions[sessionId];
     if (!session || !accountRuntimeCurrent()) throw new Error('Session unavailable');
@@ -250,7 +334,7 @@ export async function stageSessionMessage(sessionId: string, text: string, attac
             if (await runtime.appendPendingConversationSubmission(sessionId, { prompt: text, images: attachments, ...context }, resolveMessageModeMeta(session, state.settings))) return;
         }
     }
-    const slashCommand = text.trimStart().startsWith('/');
+    const slashCommand = !context?.literalAnnotationPrefix && !context?.bringBackSnippets?.length && text.trimStart().startsWith('/');
     const discussing = state.localSettings?.sessionDiscussionModes?.[sessionId] === true;
     const resolvedModes = resolveMessageModeMeta(session, state.settings);
     const modeMeta = discussing ? discussionModeMeta(resolvedModes, session.metadata?.flavor) : resolvedModes;
@@ -287,12 +371,25 @@ export async function stageSessionMessage(sessionId: string, text: string, attac
             try { persisted = await persistStagedAttachments(namespace, selected); }
             catch { throw new StagedAttachmentSaveError('Attachment storage is unavailable'); }
         }
-        const id = uuid();
+        const id = context?.submissionId?.trim() || uuid();
         try {
-            if (generation !== stagingGeneration || !accountRuntimeCurrent() || !storage.getState().sessions[sessionId]) throw new Error('Session unavailable');
-            if (roleContext && (!roleContext.isCurrent() || storage.getState().sessions[sessionId]?.metadata?.machineId !== roleContext.machineId)) throw new Error('Role configuration target changed');
+            const liveSessions = storage.getState().sessions;
+            const liveTarget = liveSessions[sessionId];
+            if (
+                generation !== stagingGeneration
+                || !accountRuntimeCurrent()
+                || !liveTarget
+                || isArchivedLifecycleState(liveTarget.metadata?.lifecycleState)
+                || Boolean(liveTarget.metadata?.conversationDeletePlan)
+                || (liveTarget.id === sessionId && resolveConversationSessionId(liveSessions, sessionId) !== sessionId)
+            ) {
+                throw new Error('Session unavailable');
+            }
+            if (roleContext && (!roleContext.isCurrent() || liveTarget.metadata?.machineId !== roleContext.machineId)) throw new Error('Role configuration target changed');
+            // Re-run caller's policy & worker-generation check right before durable queue commit (V2R3-P0-3, V2R3-P1-5).
+            context?.assertTargetCurrent?.();
             await messageStagingQueue.enqueue({
-                id, sessionId, text: submittedText, draftText: submittedContext?.draftText, displayText: submittedContext?.displayText, annotations: submittedContext?.annotations, annotationReview: submittedContext?.annotationReview, fileReference: submittedContext?.fileReference,
+                id, sessionId, text: submittedText, draftText: submittedContext?.draftText, displayText: submittedContext?.displayText, annotations: submittedContext?.annotations, annotationReview: submittedContext?.annotationReview, literalAnnotationPrefix: submittedContext?.literalAnnotationPrefix, literalDraft: submittedContext?.literalDraft, referenceResolutionVersion: 2, composerReferences: submittedContext?.composerReferences, bringBackSnippets: submittedContext?.bringBackSnippets, fileReference: submittedContext?.fileReference,
                 attachments: persisted,
                 modeMeta,
             });
@@ -300,8 +397,14 @@ export async function stageSessionMessage(sessionId: string, text: string, attac
             await deleteStagedAttachments(namespace, persisted ?? []).catch(() => {});
             throw error;
         }
-        // The message and its attachments are already durable. A failed
-        // handoff receipt can repeat context, but must not undo accepted work.
+        // The message and its attachments are already durable. Record bring-back
+        // retirement receipts immediately so reload cannot resurrect accepted pills (R2-P1-9).
+        if (submittedContext?.bringBackSnippets?.length) {
+            recordBringBackRetiredReceipts(
+                submittedContext.bringBackSnippets.map(snippet => ({ id: snippet.id, revision: snippet.revision })),
+            );
+        }
+        // A failed handoff receipt can repeat context, but must not undo accepted work.
         try { roleContext?.commit(); } catch { /* Leave the handoff pending. */ }
         if (delivery === 'steer') await messageStagingQueue.steer(id);
     })();

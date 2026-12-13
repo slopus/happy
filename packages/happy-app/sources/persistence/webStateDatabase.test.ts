@@ -227,4 +227,35 @@ describe('real multi-tab boot convergence', () => {
         expect((await b.exportRecovery()).conflicts).toHaveLength(0);
         expect(b.get('session-warm-cache\\encrypted-wire-v1')).toBe('newer');
     });
+    it('commits writeBatch atomically in one IndexedDB transaction and aborts all keys on a revision conflict (R1-P0-2)', async () => {
+        const idb = new IDBFactory(), source = legacy();
+        const a = new WebStateDatabase(idb, source), b = new WebStateDatabase(idb, source);
+        const k1 = 'message-annotations-v1\\parent';
+        const k2 = 'message-annotations-v1\\side-1';
+        await a.initialize();
+        await a.write(k1, '{"items":[1,2]}');
+        await b.initialize();
+
+        // Another tab advances k2 -> b's batch touching [k1, k2] must abort completely without modifying k1!
+        await a.write(k2, '{"items":[99]}');
+        await expect(b.writeBatch([
+            { key: k1, value: '{"items":[2]}' },
+            { key: k2, value: '{"items":[1]}' },
+        ])).rejects.toMatchObject({ name: 'StorageConflictError' });
+
+        const verify = new WebStateDatabase(idb, source);
+        await verify.initialize();
+        expect(verify.get(k1)).toBe('{"items":[1,2]}');
+        expect(verify.get(k2)).toBe('{"items":[99]}');
+
+        // Clean batch from fresh tab commits both keys atomically
+        await verify.writeBatch([
+            { key: k1, value: '{"items":[2]}' },
+            { key: k2, value: '{"items":[99,1]}' },
+        ]);
+        const after = new WebStateDatabase(idb, source);
+        await after.initialize();
+        expect(after.get(k1)).toBe('{"items":[2]}');
+        expect(after.get(k2)).toBe('{"items":[99,1]}');
+    });
 });

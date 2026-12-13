@@ -3,7 +3,9 @@ import type { SessionState } from '@/utils/sessionUtils';
 import { DISCUSSION_INSTRUCTIONS } from './discussionMode';
 import type { MessageAnnotation } from '@/components/annotations/annotationDraft';
 import type { AnnotationReview } from '@/components/annotations/annotationMessage';
+import type { BringBackSnippet } from '@/components/sideChat/bringBackDraft';
 import type { AttachmentPreview } from './attachmentTypes';
+import type { ComposerReference } from './composerReferences';
 import type { MessageModeMeta } from './messageMeta';
 
 export class StagedAttachmentSaveError extends Error {
@@ -24,6 +26,15 @@ export type StagedMessage = {
     manualRecovery?: { kind: 'conversation-switch'; rootSessionId: string; accepted?: true };
     annotations?: readonly MessageAnnotation[];
     annotationReview?: AnnotationReview;
+    /** Literal quoted-annotation prefix prepended strictly after composer reference resolution (R2-P0-4). */
+    literalAnnotationPrefix?: string;
+    /** Preserves literal provenance so edited/recovered turns never parse raw `<paws-context>` markup as private references (V2R1-P0-1). */
+    literalDraft?: boolean;
+    /** Schema version 2 marks explicit structured reference handling; unversioned legacy rows with `<paws-context>` are held for review (V2R3-P0-2). */
+    referenceResolutionVersion?: 2;
+    /** Explicit structured references selected in the composer alongside a literal draft body. */
+    composerReferences?: readonly ComposerReference[];
+    bringBackSnippets?: readonly BringBackSnippet[];
     fileReference?: import('@/components/fileWorkspace/context').FileReference;
     attachments?: AttachmentPreview[];
     modeMeta: MessageModeMeta;
@@ -285,11 +296,19 @@ export function createMessageStagingQueue(deps: {
         },
         enqueue(message: Omit<StagedMessage, 'status'>) {
             let retryFailedTurn = false;
+            let duplicate = false;
             return afterCommit(commit(state => {
+                // Idempotent by message.id so retrying an already-accepted first turn
+                // never creates a duplicate queued entry (R3-P1-4).
+                if (state.messages.some(m => m.id === message.id)) {
+                    duplicate = true;
+                    return state;
+                }
                 retryFailedTurn = deps.session(message.sessionId)?.state === 'failed'
                     && !state.messages.some(m => m.sessionId === message.sessionId && !m.manualRecovery) && !state.barriers[message.sessionId];
                 return { ...state, messages: [...state.messages, { ...message, status: 'queued' }] };
             }), () => {
+                if (duplicate) return;
                 if (retryFailedTurn) { void dispatch({ ...message, status: 'queued' }, false); return; }
                 refresh();
             });

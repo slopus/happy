@@ -7,7 +7,7 @@ import { observeRoleConfigurationRealtimeMessage, observeRoleConfigurationSavedM
 import { isAgyConfigPending } from './agyConfigPending';
 import { isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
 import { createScheduledTasksController } from './scheduledTasks';
-import { resolveComposerReferences, parseComposerDraft, composerReferenceDisplay, buildComposerReferenceExcerpt } from './composerReferences';
+import { resolveComposerReferences, resolveExplicitComposerReferences, parseComposerDraft, composerReferenceDisplay, buildComposerReferenceExcerpt, type ComposerReference } from './composerReferences';
 import { getUserMessageDisplayText } from '@/components/messageDisplayText';
 import { saveSessionWarmMessageTime } from './sessionWarmCache';
 import { getConversationMessageTime } from './sessionConversationTime';
@@ -22,7 +22,15 @@ import Constants from 'expo-constants';
 import { refreshNativeUpdateStatus } from './nativeUpdate';
 import type { PluginCatalogResponse } from '@slopus/happy-wire';
 import { SessionStreamEnvelopeSchema, ConversationWriteGuardSchema, type ConversationWriteGuard } from '@slopus/happy-wire';
-import { sessionTextStream } from './sessionTextStream';
+import {
+    activateSecondarySessionTextStream,
+    clearSecondarySessionTextStreams,
+    deactivateSecondarySessionTextStream,
+    interruptAllSessionTextStreams,
+    observeDurableSessionTextStream,
+    receiveSessionTextStream,
+    sessionTextStream,
+} from './sessionTextStream';
 import { apiSocket, getCurrentAppState, getHappyClientId } from '@/sync/apiSocket';
 import { notifyUnreadMessage } from '@/sync/webTabTitle';
 import { playWebSessionEventSound, startWebSoundAlerts } from '@/sync/webSoundAlerts';
@@ -400,6 +408,16 @@ type SendMessageOptions = {
     /** Fence a route-independent submission against logout or server changes. */
     isCurrent?: () => boolean;
     displayText?: string;
+    /** Optional deterministic client localId (e.g. side-chat first-turn reconciliation). */
+    localId?: string;
+    /** Skip parsing `<paws-context>` tags out of `text` so literal drafts never resolve private references (V2R1-P0-1). */
+    skipComposerReferenceResolution?: boolean;
+    /** Explicit structured references selected in the composer alongside a literal draft body. */
+    explicitComposerReferences?: readonly ComposerReference[];
+    /** Literal user-approved context (e.g. side-chat bring-back pills) appended strictly AFTER composer reference resolution. */
+    literalContextPrefix?: string;
+    /** Literal display prefix matching `literalContextPrefix`, combined with visible message / annotation review. */
+    literalDisplayPrefix?: string;
     annotationReview?: import('@/components/annotations/annotationMessage').AnnotationReview;
     editedFromMessageId?: string;
     source?: MessageSentSource;
@@ -596,6 +614,7 @@ class Sync {
     private sessionMessageRetention = new SessionMessageRetention(3);
     private activeOpenSession: SessionRouteOperation | null = null;
     private sessionRouteOwnership = new SessionRouteOwnership();
+    private secondarySessionLeases = new Map<string, Set<symbol>>();
     private sessionRouteOperations = new WeakMap<SessionOpenPromise, SessionRouteOperation>();
     private pendingOutbox = new Map<string, OutboxMessage[]>();
     private sessionMessageQueue = new Map<string, NormalizedMessage[]>();
@@ -750,6 +769,8 @@ class Sync {
     async create(credentials: AuthCredentials, encryption: Encryption) {
         this.sessionRouteOwnership.resetEntryPosition();
         sessionTextStream.activate(null);
+        this.secondarySessionLeases.clear();
+        clearSecondarySessionTextStreams();
         this.credentials = credentials;
         this.resetPortableContextSegmentCache(encryption);
         this.encryption = encryption;
@@ -773,6 +794,8 @@ class Sync {
     async restore(credentials: AuthCredentials, encryption: Encryption) {
         this.sessionRouteOwnership.resetEntryPosition();
         sessionTextStream.activate(null);
+        this.secondarySessionLeases.clear();
+        clearSecondarySessionTextStreams();
         // NOTE: No awaiting anything here, we're restoring from a disk (ie app restarted)
         // Purchases sync is invalidated in #init() and will complete asynchronously
         this.credentials = credentials;
@@ -880,6 +903,8 @@ class Sync {
 
     public resetLocalHistory = async (): Promise<void> => {
         sessionTextStream.activate(null);
+        this.secondarySessionLeases.clear();
+        clearSecondarySessionTextStreams();
         this.historyPrefetch.stop();
         clearSessionWarmCache();
         const clearing = clearLocalHistoryCaches();
@@ -1081,7 +1106,7 @@ class Sync {
             hasMoreNewer: window.hasMoreNewer, isLoadingNewer: false, isAtLatest: window.isAtLatest,
             latestVerifiedOwnerEpoch: null,
         } } }));
-        sessionTextStream.observeDurable(id, normalized);
+        observeDurableSessionTextStream(id, normalized);
         this.recordRoutePageCommit(operation, window.newestSeq ?? 0);
         return true;
     };
@@ -1266,12 +1291,17 @@ class Sync {
             });
             if (this.localHistory !== history) return;
             this.changesSupported = capability === 'supported';
+            const visibleIds = new Set<string>();
+            const primaryId = storage.getState().currentViewingSessionId ?? this.sessionRouteOwnership.current()?.sessionId;
+            if (primaryId) visibleIds.add(primaryId);
+            for (const secondaryId of this.secondarySessionLeases.keys()) {
+                visibleIds.add(secondaryId);
+            }
             if (capability === 'unsupported') {
                 // Old servers still support lightweight per-session snapshots.
                 // Their seq includes metadata events, so an ambiguous increase may
                 // require an empty forward request, but unchanged seq never does.
-                const id = storage.getState().currentViewingSessionId;
-                if (id) {
+                for (const id of visibleIds) {
                     const owner = this.captureHistoryOwner(id);
                     const previous = await history.readSnapshot(id);
                     if (!owner.isCurrent()) return;
@@ -1286,8 +1316,7 @@ class Sync {
                 }
                 return;
             }
-            const id = storage.getState().currentViewingSessionId ?? this.sessionRouteOwnership.current()?.sessionId;
-            if (id) {
+            for (const id of visibleIds) {
                 const window = this.historyWindows.get(id);
                 const change = await history.readChange(id);
                 if (window && change && change.lastMessageSeq > (window.newestSeq ?? 0)) {
@@ -1629,11 +1658,23 @@ class Sync {
         return sync;
     }
 
+    private isSecondarySessionActive(sessionId: string): boolean {
+        return (this.secondarySessionLeases.get(sessionId)?.size ?? 0) > 0;
+    }
+
+    private isVisibleSession(sessionId: string): boolean {
+        return storage.getState().currentViewingSessionId === sessionId
+            || this.sessionRouteOwnership.ownsSession(sessionId)
+            || this.isSecondarySessionActive(sessionId);
+    }
+
     private retainSessionMessageCache(sessionId: string): void {
         if (!this.sessionMessageCacheGenerations.has(sessionId)) {
             this.sessionMessageCacheGenerations.set(sessionId, {});
         }
-        for (const evictedSessionId of this.sessionMessageRetention.touch(sessionId)) {
+        // Pin all mounted visible primary and secondary owners so opening child side
+        // chats can never evict the mounted parent conversation from the 3-entry LRU (R2-P1-5).
+        for (const evictedSessionId of this.sessionMessageRetention.touch(sessionId, id => this.isVisibleSession(id))) {
             this.releaseSessionMessageCache(evictedSessionId, false);
         }
     }
@@ -2305,6 +2346,24 @@ class Sync {
         });
     };
 
+    public prepareExplicitComposerMessage = async (
+        literalText: string,
+        references: readonly ComposerReference[],
+        isCurrent: () => boolean = () => true,
+    ) => {
+        const owner = this.encryption;
+        return resolveExplicitComposerReferences(literalText, references, {
+            isCurrent: () => isCurrent() && this.encryption === owner && accountRuntimeCurrent(),
+            session: this.readComposerSessionContext,
+            plugin: async id => {
+                if (this.getPluginCatalogSnapshot().status !== 'ready') await this.refreshPluginCatalog();
+                const plugin = this.getPluginCatalogSnapshot().plugins.find(p => p.manifest.id === id && p.status.installed);
+                if (!plugin) throw new Error('composer-context-unavailable');
+                return { title: plugin.manifest.title.default, description: plugin.manifest.description.default };
+            },
+        });
+    };
+
     private failedCodexRecovery = new FailedCodexSessionRecovery();
 
     async sendMessage(sessionId: string, text: string, options?: SendMessageOptions): Promise<LocalMessageQueueReceipt> {
@@ -2602,13 +2661,35 @@ class Sync {
         const { editedFromMessageId, source = 'chat', attachments } = options ?? {};
         let displayText = options?.displayText;
         let annotationReview = options?.annotationReview;
-        if (parseComposerDraft(text).references.length) {
+        if (options?.explicitComposerReferences?.length) {
+            const explicitRefs = [...options.explicitComposerReferences];
+            const prepared = await this.prepareExplicitComposerMessage(text, explicitRefs, () => isCurrent() && this.encryption === encryptionOwner);
+            if (!isCurrent() || this.encryption !== encryptionOwner) throw new Error('local-message-session-unavailable');
+            displayText = displayText ? composerReferenceDisplay(displayText, explicitRefs) : prepared.displayText;
+            if (annotationReview) annotationReview = { ...annotationReview, text: composerReferenceDisplay(annotationReview.text, explicitRefs) };
+            text = prepared.text;
+        } else if (!options?.skipComposerReferenceResolution && parseComposerDraft(text).references.length) {
             const parsed = parseComposerDraft(text);
             const prepared = await this.prepareComposerMessage(text, () => isCurrent() && this.encryption === encryptionOwner);
             if (!isCurrent() || this.encryption !== encryptionOwner) throw new Error('local-message-session-unavailable');
             displayText = displayText ? composerReferenceDisplay(parseComposerDraft(displayText).text, parsed.references) : prepared.displayText;
             if (annotationReview) annotationReview = { ...annotationReview, text: composerReferenceDisplay(parseComposerDraft(annotationReview.text).text, parsed.references) };
             text = prepared.text;
+        }
+        const resolvedBaseDisplayText = displayText ?? text;
+        if (options?.literalContextPrefix) {
+            text = text.trim() ? `${options.literalContextPrefix}\n\n${text}` : options.literalContextPrefix;
+        }
+        if (options?.literalDisplayPrefix) {
+            const baseDisplay = resolvedBaseDisplayText.trim();
+            displayText = baseDisplay ? `${options.literalDisplayPrefix}\n\n${baseDisplay}` : options.literalDisplayPrefix;
+            if (annotationReview) {
+                const reviewText = annotationReview.text.trim();
+                annotationReview = {
+                    ...annotationReview,
+                    text: reviewText ? `${options.literalDisplayPrefix}\n\n${reviewText}` : options.literalDisplayPrefix,
+                };
+            }
         }
         const contextSource = session.metadata?.continuationOfSessionId;
         const savedContext = session.metadata?.continuationContext;
@@ -2710,8 +2791,8 @@ class Sync {
             }
         }
 
-        // Generate local ID
-        const localId = randomUUID();
+        // Generate local ID (or honor deterministic client localId for first-turn reconciliation)
+        const localId = options?.localId?.trim() || randomUUID();
 
         // Determine sentFrom based on platform
         let sentFrom: string;
@@ -3646,6 +3727,63 @@ class Sync {
         return true;
     }
 
+    /**
+     * Secondary read/stream lease for split-pane embedded Side Chats.
+     * Pins the cache and activates the secondary stream once per mount without touching
+     * primary route ownership, prefetch, `currentViewingSessionId`, or voice focus (R2-P1-5/6, R2-P2-5).
+     */
+    public acquireSecondarySession = (sessionId: string): { lease: symbol; release: () => void } => {
+        const lease = Symbol(`secondary:${sessionId}`);
+        let set = this.secondarySessionLeases.get(sessionId);
+        if (!set) {
+            set = new Set();
+            this.secondarySessionLeases.set(sessionId, set);
+        }
+        set.add(lease);
+        activateSecondarySessionTextStream(sessionId);
+        this.retainSessionMessageCache(sessionId);
+        let released = false;
+        return {
+            lease,
+            release: () => {
+                if (released) return;
+                released = true;
+                const current = this.secondarySessionLeases.get(sessionId);
+                if (current) {
+                    current.delete(lease);
+                    if (current.size === 0) {
+                        this.secondarySessionLeases.delete(sessionId);
+                    }
+                }
+                deactivateSecondarySessionTextStream(sessionId);
+                for (const evictedSessionId of this.sessionMessageRetention.prune(id => this.isVisibleSession(id))) {
+                    this.releaseSessionMessageCache(evictedSessionId, false);
+                }
+            },
+        };
+    }
+
+    /**
+     * Fenced secondary hydration: fetches session + messages only while `lease` remains
+     * active and owned by the same credentials/encryption, never triggering `voiceHooks.onSessionFocus`.
+     */
+    public hydrateSecondarySession = async (sessionId: string, lease: symbol): Promise<'ready' | 'not-found' | 'cancelled'> => {
+        const credentials = this.credentials;
+        const encryption = this.encryption;
+        const isStillLeased = () => this.credentials === credentials
+            && this.encryption === encryption
+            && Boolean(this.secondarySessionLeases.get(sessionId)?.has(lease));
+        if (!isStillLeased()) return 'cancelled';
+        this.retainSessionMessageCache(sessionId);
+        const found = await this.ensureSessionHydrated(sessionId);
+        if (!isStillLeased()) return 'cancelled';
+        if (!found) return 'not-found';
+        await this.ensureMessagesLoaded(sessionId);
+        if (!isStillLeased()) return 'cancelled';
+        gitStatusSync.getSync(sessionId).invalidate();
+        return 'ready';
+    }
+
     public openSession = (sessionId: string, owner = this.beginSessionRoute(sessionId), options: { retry?: boolean; initialPosition?: 'latest' } = {}): SessionOpenPromise => {
         if (owner.sessionId !== sessionId || !this.sessionRouteOwnership.owns(owner)) {
             return Promise.reject(new SessionRouteAbandonedError());
@@ -3925,6 +4063,10 @@ class Sync {
 
     public hasPendingOutboxMessagesForSession(sessionId: string): boolean {
         return this.pendingOutbox.get(sessionId)?.some(message => !message.deferred && !message.blocked) ?? false;
+    }
+
+    public hasPendingOutboxLocalId(sessionId: string, localId: string): boolean {
+        return this.pendingOutbox.get(sessionId)?.some(message => message.localId === localId && !message.blocked) ?? false;
     }
 
     // Artifact methods
@@ -5251,7 +5393,7 @@ class Sync {
             if (!applied.current) return;
             if (!didInvalidateGit
                 && applied.hasMutableToolResult
-                && storage.getState().currentViewingSessionId === sessionId) {
+                && this.isVisibleSession(sessionId)) {
                 gitStatusSync.invalidate(sessionId);
                 didInvalidateGit = true;
             }
@@ -5499,13 +5641,19 @@ class Sync {
         if (!parsed.success) return;
         const { sid } = parsed.data;
         const route = this.sessionRouteOwnership.current();
+        const isPrimaryInteractive = Boolean(route && route.phase === 'interactive' && route.sessionId === sid);
+        const isSecondary = this.isSecondarySessionActive(sid);
         const credentials = this.credentials;
         const encryption = this.encryption.getSessionEncryption(sid);
-        if (!route || route.phase !== 'interactive' || route.sessionId !== sid || !encryption) return;
-        await sessionTextStream.receive(parsed.data, value => encryption.decryptRaw(value), () =>
-            this.credentials === credentials && this.sessionRouteOwnership.owns(route)
-            && this.sessionRouteOwnership.current()?.phase === 'interactive'
-            && this.encryption.getSessionEncryption(sid) === encryption);
+        if ((!isPrimaryInteractive && !isSecondary) || !encryption) return;
+        await receiveSessionTextStream(parsed.data, value => encryption.decryptRaw(value), () => {
+            if (this.credentials !== credentials || this.encryption.getSessionEncryption(sid) !== encryption) return false;
+            if (isPrimaryInteractive && route && this.sessionRouteOwnership.owns(route)
+                && this.sessionRouteOwnership.current()?.phase === 'interactive') {
+                return true;
+            }
+            return this.isSecondarySessionActive(sid);
+        });
     };
 
     private subscribeToUpdates = () => {
@@ -5515,7 +5663,7 @@ class Sync {
         apiSocket.onMessage('session-stream', this.handleSessionTextStream);
         this.stopTextStreamStatus?.();
         this.stopTextStreamStatus = apiSocket.onStatusChange(status => {
-            if (status !== 'connected') sessionTextStream.interrupt();
+            if (status !== 'connected') interruptAllSessionTextStreams();
         });
 
         // Subscribe to connection state changes
@@ -5674,7 +5822,7 @@ class Sync {
                         // This receipt will not be projected while reading old
                         // history, and may fall outside the next latest window.
                         // Retire its preview now so it cannot reappear on jump.
-                        if (lastMessage) sessionTextStream.observeDurable(sid, [lastMessage]);
+                        if (lastMessage) observeDurableSessionTextStream(sid, [lastMessage]);
                         storage.setState(state => ({ sessionMessages: { ...state.sessionMessages,
                             [sid]: { ...state.sessionMessages[sid], hasMoreNewer: true, isAtLatest: false },
                         } }));
@@ -5686,13 +5834,12 @@ class Sync {
                     // plus admitted queued rows can authorize the live fast path.
                     const currentLastSeq = this.getSessionProjectedMessageSeq(updateData.body.sid, true);
                     const incomingSeq = updateData.body.message.seq;
-                    const isVisible = storage.getState().currentViewingSessionId === updateData.body.sid
-                        || this.sessionRouteOwnership.ownsSession(updateData.body.sid);
+                    const isVisible = this.isVisibleSession(updateData.body.sid);
                     if (currentLastSeq !== null && incomingSeq <= currentLastSeq) {
                         // Duplicate or out-of-order delivery. The cache already
                         // owns this sequence, so neither history nor Git needs
                         // to be refreshed.
-                        if (lastMessage) sessionTextStream.observeDurable(updateData.body.sid, [lastMessage]);
+                        if (lastMessage) observeDurableSessionTextStream(updateData.body.sid, [lastMessage]);
                     } else if (lastMessage && currentLastSeq !== null && incomingSeq === currentLastSeq + 1) {
                         // Inspect tool ownership before replay can evict the tool
                         // row, and preserve the live refresh on compaction returns.
@@ -5723,7 +5870,7 @@ class Sync {
                                     }
                                     // The receipt is persisted/server-reloadable, so do not
                                     // grow memory or replay a stale tail over the reader.
-                                    sessionTextStream.observeDurable(sid, [durableMessage]);
+                                    observeDurableSessionTextStream(sid, [durableMessage]);
                                     return true;
                                 };
                                 if (deferToNavigation()) return;
@@ -5756,7 +5903,7 @@ class Sync {
                                 // Compaction can retain an older reading anchor
                                 // instead of projecting this completion record.
                                 if (!bounded?.messages.some(message => message.seq === incomingSeq)) {
-                                    sessionTextStream.observeDurable(sid, [lastMessage]);
+                                    observeDurableSessionTextStream(sid, [lastMessage]);
                                 }
                                 return;
                             }
@@ -5855,7 +6002,7 @@ class Sync {
                 // Agent-state updates carry permissions/control state, not a
                 // concrete mutable tool result, so they do not refresh Git.
                 if (updateData.body.agentState) {
-                    const isVisible = storage.getState().currentViewingSessionId === updateData.body.id;
+                    const isVisible = this.isVisibleSession(updateData.body.id);
 
                     // Check for new permission requests and notify voice assistant
                     if (agentState?.requests && Object.keys(agentState.requests).length > 0) {
@@ -6255,9 +6402,13 @@ class Sync {
             notifyUnreadMessage();
             playWebSessionEventSound(updateData);
             const currentState = storage.getState();
+            const visibleViewingSessionId = currentState.currentViewingSessionId
+                && currentState.hiddenViewingSessionId === currentState.currentViewingSessionId
+                ? null
+                : currentState.currentViewingSessionId;
             if (shouldMarkSessionEventUnread(
                 this.appState,
-                currentState.currentViewingSessionId,
+                visibleViewingSessionId,
                 updateData.sessionId,
             )) {
                 currentState.markSessionUnread(updateData.sessionId);
@@ -6276,7 +6427,7 @@ class Sync {
 
     private applyMessages = (sessionId: string, messages: NormalizedMessage[], latestAppliedSeq?: number) => {
         const result = storage.getState().applyMessages(sessionId, messages, latestAppliedSeq);
-        sessionTextStream.observeDurable(sessionId, messages);
+        observeDurableSessionTextStream(sessionId, messages);
         const hasCompletedTurn = messages.some((message) => (
             message.role === 'event'
             && message.content.type === 'ready'

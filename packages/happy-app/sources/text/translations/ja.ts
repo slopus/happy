@@ -578,6 +578,8 @@ export const ja: TranslationStructure = {
         additional: '追加の指示',
     },
 
+    sideChat: en.sideChat,
+
     directoryPicker: {
         locations: '場所',
         home: 'ホームフォルダー',

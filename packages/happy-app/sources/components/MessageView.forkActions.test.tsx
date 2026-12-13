@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 import { MessageView } from './MessageView';
+import { SideChatMessageContext } from './sideChat/SideChatMessageContext';
 import { TranscriptReadOnlyContext, TranscriptRestrictedContentContext, TranscriptMessageOptionsContext } from './TranscriptReadOnlyContext';
 import * as Clipboard from 'expo-clipboard';
 import { Platform } from 'react-native';
@@ -739,6 +740,30 @@ describe('portable Agent message forks', () => {
         expect(surface).toBeDefined();
         act(() => surface.props.onLongPress());
         expect(fork).toHaveBeenCalledWith('portable-question', 'portable-question', 'Continue here', undefined, 3);
+        act(() => renderer.unmount());
+    });
+
+    it('renders single-reply bring-back action inside an embedded Side Chat on Web', () => {
+        (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+        const onBringSingleMessage = vi.fn();
+        const message = { kind: 'agent-text' as const, id: 'side-reply-1', localId: null, createdAt: 10, text: 'Use 256KB chunks in fileIO.ts.' };
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <SideChatMessageContext.Provider value={{
+                    parentSessionId: 'parent-1',
+                    sideSessionId: 'side-1',
+                    sideChatTitle: 'Socket debug',
+                    sideChatAgentLabel: 'Codex',
+                    onBringSingleMessage,
+                }}>
+                    <MessageView message={message} metadata={null} sessionId="side-1" showAgentMessageActions />
+                </SideChatMessageContext.Provider>,
+            );
+        });
+        const bringBack = renderer.root.findByProps({ testID: 'message-agent-bring-back-side-reply-1' });
+        act(() => bringBack.props.onPress());
+        expect(onBringSingleMessage).toHaveBeenCalledWith(message);
         act(() => renderer.unmount());
     });
 });

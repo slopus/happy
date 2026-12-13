@@ -16,15 +16,19 @@ export const SessionRightPanelContent = React.memo(function SessionRightPanelCon
     composerHandleRef,
     sessionId,
     spaceAgent,
+    onRevealMain,
 }: {
     composerHandleRef: React.RefObject<SessionPromptComposerHandle | null>;
     sessionId: string;
     spaceAgent: AgentLauncher | null;
+    /** Reveal Main Chat pane in split layouts when an action targets Main's composer or transcript (V3R1-P2-1). */
+    onRevealMain?: () => void;
 }) {
     const selection = resolveSessionRightPanel({ spaceAgent });
     const handleInsertPrompt = React.useCallback((prompt: string) => {
+        onRevealMain?.();
         insertSessionQuickPrompt(composerHandleRef.current, prompt);
-    }, [composerHandleRef]);
+    }, [composerHandleRef, onRevealMain]);
 
     if (selection.type === 'companion') {
         return (
@@ -36,7 +40,7 @@ export const SessionRightPanelContent = React.memo(function SessionRightPanelCon
         );
     }
 
-    return <SessionCapabilityHub onInsertQuickPrompt={handleInsertPrompt} sessionId={sessionId} />;
+    return <SessionCapabilityHub onInsertQuickPrompt={handleInsertPrompt} onRevealMain={onRevealMain} sessionId={sessionId} />;
 });
 
 export const AgentSpaceExitButton = React.memo(function AgentSpaceExitButton({

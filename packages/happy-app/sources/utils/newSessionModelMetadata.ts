@@ -32,7 +32,7 @@ export function getLatestSessionModelMetadata(args: {
         if (agent && metadata.flavor !== agent) {
             continue;
         }
-        if (agent === 'codex' && (metadata.codexAccountProfileId ?? null) !== codexAccountProfileId) {
+        if (agent === 'codex' && (metadata.codexMagpieConnection === true || (metadata.codexAccountProfileId ?? null) !== codexAccountProfileId)) {
             continue;
         }
 

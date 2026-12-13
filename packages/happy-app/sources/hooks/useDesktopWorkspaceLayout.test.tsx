@@ -166,4 +166,90 @@ describe('desktop workspace sidebar integration', () => {
         expect(layout.leftVisible).toBe(true);
         expect(storage.values.desktopLeftSidebarCollapsed).toBe(true);
     });
+
+    it('lets Side Chat drag freely past 50/50 and resets cleanly to 50/50 on double-click reset', () => {
+        act(() => renderer.unmount());
+        storage.width = 1440;
+        mount();
+        act(() => layout.setWideRightPanel(true));
+        expect(layout.wideRightPanel).toBe(true);
+        expect(layout.rightMaximumWidth).toBeGreaterThan(700);
+
+        const startWidth = layout.rightWidth;
+        act(() => layout.beginPanelResize('right', 900));
+        act(() => layout.continuePanelResize(650));
+        expect(layout.rightWidth).toBe(startWidth + 250);
+        act(() => layout.endPanelResize());
+
+        act(() => layout.resetWideRightPanelWidth());
+        // layoutWindowWidth = 1440 - (60 + 20) = 1360; Web right pane includes 10px outer gap,
+        // so rightWidth = (1360 + 10) / 2 = 685 -> main = 675, visible right card = 675 (exact 50/50).
+        expect(layout.rightWidth).toBe(685);
+    });
+
+    it('holds the compressed left width during drag and achieves exact 50/50 reset on constrained viewports (V2R1-P2-4)', () => {
+        act(() => renderer.unmount());
+        storage.width = 1100;
+        storage.values.desktopLeftSidebarCollapsed = false;
+        storage.values.desktopLeftSidebarWidth = 360;
+        mount();
+        act(() => layout.setWideRightPanel(true));
+        // Push wide right width to max so both left (360) and right are compressed:
+        // layoutWindowWidth = 1020, mainMinWidth = 340 -> availableForPanels = 680.
+        act(() => layout.resizePanelBy('right', 400));
+        const compressedLeft = layout.leftWidth;
+        const compressedRight = layout.rightWidth;
+        expect(compressedLeft + compressedRight).toBeLessThanOrEqual(680);
+
+        // Dragging right divider by -1px moves right edge by exactly 1px without reapportionment jump
+        act(() => layout.beginPanelResize('right', 700));
+        act(() => layout.continuePanelResize(701));
+        expect(layout.leftWidth).toBe(compressedLeft);
+        expect(layout.rightWidth).toBe(compressedRight - 1);
+        act(() => layout.endPanelResize());
+        expect(layout.leftWidth).toBe(compressedLeft);
+        expect(layout.rightWidth).toBe(compressedRight - 1);
+
+        // Double-click reset centers Main and Right card cleanly accounting for the 10px Web outer gap
+        act(() => layout.resetWideRightPanelWidth());
+        const stageWidth = (1100 - 80) - layout.leftWidth;
+        const mainWidth = stageWidth - layout.rightWidth;
+        const visibleRightCard = layout.rightWidth - 10;
+        expect(Math.abs(mainWidth - visibleRightCard)).toBeLessThanOrEqual(1);
+    });
+
+    it('does not shift compressed panels on pointerdown before motion or persist on zero-motion release (V2R2-P2-1)', () => {
+        act(() => renderer.unmount());
+        const store = new Map<string, string>([['paws.desktopWideRightPanelWidth', '680']]);
+        const prevWindow = (globalThis as any).window;
+        (globalThis as any).window = {
+            localStorage: {
+                getItem: (k: string) => store.get(k) ?? null,
+                setItem: (k: string, v: string) => { store.set(k, v); },
+            },
+        };
+        try {
+            storage.width = 1100;
+            storage.values.desktopLeftSidebarCollapsed = false;
+            storage.values.desktopLeftSidebarWidth = 360;
+            mount();
+            act(() => layout.setWideRightPanel(true));
+            expect(layout.leftWidth).toBe(282);
+            expect(layout.rightWidth).toBe(398);
+
+            // pointerdown without moving must NOT shift 282/398 -> 261/419
+            act(() => layout.beginPanelResize('right', 700));
+            expect(layout.leftWidth).toBe(282);
+            expect(layout.rightWidth).toBe(398);
+
+            // Zero-motion pointerup restores requested widths and persists NOTHING
+            act(() => layout.endPanelResize());
+            expect(storage.values.desktopLeftSidebarWidth).toBe(360);
+            expect(store.get('paws.desktopWideRightPanelWidth')).toBe('680');
+            expect(layout.leftWidth).toBe(282);
+            expect(layout.rightWidth).toBe(398);
+        } finally {
+            (globalThis as any).window = prevWindow;
+        }
+    });
 });

@@ -129,4 +129,33 @@ describe('session text previews', () => {
         await f.send('fresh');
         expect(f.visible[0].text).toBe('fresh');
     });
+
+    it('streams secondary embedded side-chat sessions independently without disturbing the primary route (R1-P1-1)', async () => {
+        const {
+            sessionTextStream,
+            activateSecondarySessionTextStream,
+            deactivateSecondarySessionTextStream,
+            clearSecondarySessionTextStreams,
+            receiveSessionTextStream,
+            getSessionTextPreviews,
+        } = await import('./sessionTextStream');
+
+        clearSecondarySessionTextStreams();
+        sessionTextStream.activate('parent-1');
+        await receiveSessionTextStream(envelope('parent-1'), async () => delta('Parent streaming...'));
+        expect(getSessionTextPreviews('parent-1').map(p => p.text)).toEqual(['Parent streaming...']);
+
+        activateSecondarySessionTextStream('side-1');
+        await receiveSessionTextStream(envelope('side-1'), async () => delta('Side streaming...'));
+        expect(getSessionTextPreviews('parent-1').map(p => p.text)).toEqual(['Parent streaming...']);
+        expect(getSessionTextPreviews('side-1').map(p => p.text)).toEqual(['Side streaming...']);
+
+        deactivateSecondarySessionTextStream('side-1');
+        expect(getSessionTextPreviews('side-1')).toEqual([]);
+        // Closing side chat must NOT disrupt primary parent stream
+        expect(getSessionTextPreviews('parent-1').map(p => p.text)).toEqual(['Parent streaming...']);
+        await receiveSessionTextStream(envelope('parent-1'), async () => delta('Parent streaming... still alive'));
+        expect(getSessionTextPreviews('parent-1').map(p => p.text)).toEqual(['Parent streaming... still alive']);
+        sessionTextStream.activate(null);
+    });
 });

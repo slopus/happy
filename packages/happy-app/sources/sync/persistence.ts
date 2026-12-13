@@ -1,5 +1,5 @@
 import { ArtifactRequests, MotionProjectReferenceSchema } from '@slopus/happy-wire';
-import { MMKV } from '@/persistence/deviceStorage';
+import { MMKV, flushDeviceStorageKey } from '@/persistence/deviceStorage';
 import { accountStorageId } from '@/auth/accountRuntime';
 import { clearComposeDraft } from './composeDraft';
 import { Settings, settingsDefaults, settingsParse, settingsToSyncPayload, SettingsSchema } from './settings';
@@ -307,6 +307,11 @@ export function loadSessionDrafts(): Record<string, string> {
 
 export function saveSessionDrafts(drafts: Record<string, string>) {
     mmkv.set('session-drafts', JSON.stringify(drafts));
+}
+
+/** Awaits durable IndexedDB commit for the `session-drafts` key before retiring a handoff draft (V2R3-P1-3). */
+export async function flushSessionDraftsStorage(): Promise<void> {
+    await flushDeviceStorageKey(mmkv, 'session-drafts');
 }
 
 function readDraftModeSelection(value: unknown): DraftModeSelection | undefined {

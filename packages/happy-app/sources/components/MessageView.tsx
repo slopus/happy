@@ -33,6 +33,7 @@ import { AnnotationReviewMessage } from './annotations/AnnotationReviewMessage';
 import { parseLegacyAnnotationReview } from './annotations/parseLegacyAnnotationReview';
 import type { ReplyAgentRelay } from '@/utils/replyAgentRelay';
 import { ReplyAgentRelayActions } from './ReplyAgentRelayActions';
+import { useSideChatMessageContext } from './sideChat/SideChatMessageContext';
 
 
 export const MessageView = React.memo((props: {
@@ -466,11 +467,14 @@ function AgentTextBlock(props: {
   const { theme } = useUnistyles();
   const readOnly = React.useContext(TranscriptReadOnlyContext);
   const restrictedContent = React.useContext(TranscriptRestrictedContentContext);
+  const sideChatMessage = useSideChatMessageContext();
   const [isHovered, setIsHovered] = React.useState(false);
   const [isActionFocused, setIsActionFocused] = React.useState(false);
-  const [hoveredAction, setHoveredAction] = React.useState<'copy' | 'fork' | null>(null);
+  const [hoveredAction, setHoveredAction] = React.useState<'copy' | 'fork' | 'bringBack' | null>(null);
   const [isCopied, setIsCopied] = React.useState(false);
+  const [isBroughtBack, setIsBroughtBack] = React.useState(false);
   const copyFeedbackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bringBackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleOptionPress = React.useCallback(async (option: Option) => {
     if (readOnly || props.optionsInactive || props.optionResponse || !props.sessionId) return;
     await sync.sendMessage(props.sessionId, option.title, { source: 'option' });
@@ -504,6 +508,7 @@ function AgentTextBlock(props: {
   }, [props.message.text]);
   React.useEffect(() => () => {
     if (copyFeedbackTimerRef.current) clearTimeout(copyFeedbackTimerRef.current);
+    if (bringBackTimerRef.current) clearTimeout(bringBackTimerRef.current);
   }, []);
 
   const structuredSummary = React.useMemo(() => parseStructuredSummary(props.message.text), [props.message.text]);
@@ -523,12 +528,23 @@ function AgentTextBlock(props: {
 
   const relay = !readOnly && !restrictedContent && !props.optionsInactive && props.replyAgentRelay?.messageId === props.message.id
     ? props.replyAgentRelay : undefined;
-  const showActions = (Platform.OS === 'web' && props.showActions) || Boolean(relay);
+  const canBringBack = Platform.OS === 'web' && !readOnly && !restrictedContent && Boolean(sideChatMessage && props.message.text.trim());
+  const showActions = (Platform.OS === 'web' && props.showActions) || Boolean(relay) || canBringBack;
   const canFork = !readOnly && Boolean(props.forkTarget && props.onForkFromMessage);
   const isForkingThisMessage = Boolean(
     props.forkTarget && props.forkingFromMessageId === props.forkTarget.messageId,
   );
-  const actionsVisible = Boolean(showActions && (relay || isHovered || isActionFocused || isCopied || isForkingThisMessage));
+  const actionsVisible = Boolean(showActions && (relay || isHovered || isActionFocused || isCopied || isBroughtBack || isForkingThisMessage));
+  const handleBringBack = () => {
+    if (!canBringBack || !sideChatMessage) return;
+    sideChatMessage.onBringSingleMessage(props.message);
+    setIsBroughtBack(true);
+    if (bringBackTimerRef.current) clearTimeout(bringBackTimerRef.current);
+    bringBackTimerRef.current = setTimeout(() => {
+      setIsBroughtBack(false);
+      bringBackTimerRef.current = null;
+    }, 1800);
+  };
   const handleFork = () => {
     if (readOnly || !props.forkTarget || !props.onForkFromMessage || isForkingThisMessage) return;
     props.onForkFromMessage(
@@ -612,6 +628,40 @@ function AgentTextBlock(props: {
             />
           </View>
           {relay && <ReplyAgentRelayActions relay={relay} />}
+          {canBringBack && (
+            <View style={styles.agentMessageActionSlot}>
+              <Pressable
+                testID={`message-agent-bring-back-${props.message.id}`}
+                accessibilityLabel={t('sideChat.bringSingleBack')}
+                accessibilityRole="button"
+                hitSlop={6}
+                onBlur={() => { setIsActionFocused(false); setHoveredAction(null); }}
+                onFocus={() => { setIsActionFocused(true); setHoveredAction('bringBack'); }}
+                onHoverIn={() => setHoveredAction('bringBack')}
+                onHoverOut={() => setHoveredAction(null)}
+                onPress={handleBringBack}
+                style={({ pressed }) => [
+                  styles.agentMessageAction,
+                  hoveredAction === 'bringBack' && styles.agentMessageActionHovered,
+                  pressed && styles.agentMessageActionPressed,
+                ]}
+              >
+                <Ionicons
+                  name={isBroughtBack ? 'checkmark' : 'return-up-back-outline'}
+                  size={16}
+                  color={isBroughtBack ? theme.colors.success : theme.colors.textSecondary}
+                />
+              </Pressable>
+              <DesktopShortcutTooltip
+                align="center"
+                compact
+                label={t('sideChat.bringSingleBack')}
+                placement="above"
+                testID={`message-agent-bring-back-tooltip-${props.message.id}`}
+                visible={actionsVisible && hoveredAction === 'bringBack'}
+              />
+            </View>
+          )}
           {canFork && (
             <View style={styles.agentMessageActionSlot}>
               <Pressable

@@ -32,7 +32,19 @@ export function MessageStagingQueueView(props: {
         <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
             {props.messages.map(message => <View key={message.id} style={styles.row} testID={`queued-message-${message.id}`}>
                 <View style={styles.content}>
-                    <Text numberOfLines={2} style={styles.text}>{(() => { const draft = parseComposerDraft(message.displayText ?? message.draftText ?? message.text); return composerReferenceDisplay(draft.text, draft.references) || t('messageQueue.attachments'); })()}</Text>
+                    <Text numberOfLines={2} style={styles.text}>{(() => {
+                        const raw = message.displayText ?? message.draftText ?? message.text;
+                        const base = message.literalDraft
+                            ? (message.composerReferences?.length
+                                ? composerReferenceDisplay(raw, [...message.composerReferences])
+                                : raw)
+                            : (() => {
+                                const draft = parseComposerDraft(raw);
+                                return composerReferenceDisplay(draft.text, draft.references);
+                            })();
+                        const pillTitles = message.bringBackSnippets?.map(snippet => `📎 ${snippet.sourceTitle}`).join(' · ');
+                        return [pillTitles, base].filter(Boolean).join(' ') || t('messageQueue.attachments');
+                    })()}</Text>
                     {!!availableStagedAttachments(message).length && <SubmittedAttachmentPreview images={availableStagedAttachments(message)} testID={`queued-attachments-${message.id}`} />}
                     {message.status === 'failed' && (!message.attachmentsExpired || message.deliveryUncertain) && <Text style={styles.secondary}>{t('messageQueue.failed')}</Text>}
                     {message.attachmentsExpired && <Text style={styles.secondary}>{t('messageQueue.attachmentsExpired')}{'\n'}{expiredStagedAttachments(message).map(attachment => attachment.name).join('、')}</Text>}

@@ -33,16 +33,18 @@ const BLOCK_ORDER: BlockPanelKey[] = ['outputs', 'sources', 'sessionActions', 's
 export const SessionCapabilityHub = React.memo(function SessionCapabilityHub(props: {
     sessionId?: string;
     onInsertQuickPrompt?: (prompt: string) => void;
+    onRevealMain?: () => void;
 }) {
     if (!props.sessionId) {
         return <CapabilityHubPlaceholder />;
     }
-    return <SessionCapabilityHubInner onInsertQuickPrompt={props.onInsertQuickPrompt} sessionId={props.sessionId} />;
+    return <SessionCapabilityHubInner onInsertQuickPrompt={props.onInsertQuickPrompt} onRevealMain={props.onRevealMain} sessionId={props.sessionId} />;
 });
 
 const SessionCapabilityHubInner = React.memo(function SessionCapabilityHubInner(props: {
     sessionId: string;
     onInsertQuickPrompt?: (prompt: string) => void;
+    onRevealMain?: () => void;
 }) {
     const session = useSession(props.sessionId);
 
@@ -53,6 +55,7 @@ const SessionCapabilityHubInner = React.memo(function SessionCapabilityHubInner(
     return (
         <SessionCapabilityHubLoaded
             onInsertQuickPrompt={props.onInsertQuickPrompt}
+            onRevealMain={props.onRevealMain}
             session={session}
             sessionId={props.sessionId}
         />
@@ -63,6 +66,7 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
     session: Session;
     sessionId: string;
     onInsertQuickPrompt?: (prompt: string) => void;
+    onRevealMain?: () => void;
 }) {
     const { theme } = useUnistyles();
     const model = useSessionCapabilityHub(props.sessionId);
@@ -80,7 +84,7 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
     const panel = useRightSwipePanel();
     const [quickPrompts, setQuickPrompts] = useSettingMutable('quickPrompts');
     const [selectedKey, setSelectedKey] = React.useState<CapabilityPanelKey | null>(null);
-    const { onInsertQuickPrompt, sessionId } = props;
+    const { onInsertQuickPrompt, onRevealMain, sessionId } = props;
     const { actionItems } = useSessionQuickActions(props.session, {
         onAfterArchive: () => panel?.closePanel(),
         onAfterDelete: () => panel?.closePanel(),
@@ -150,10 +154,15 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
 
     const runQuickPrompt = React.useCallback((item: QuickPromptCapabilityItem) => {
         hapticsLight();
-        void sync.sendMessage(sessionId, item.prompt, { source: 'chat' })
-            .then(() => panel?.closePanel())
+        // Quick prompts are literal text templates; never implicitly parse `<paws-context>`
+        // inside a saved prompt as private conversation references (V2R3-P0-1).
+        void sync.sendMessage(sessionId, item.prompt, { source: 'chat', skipComposerReferenceResolution: true })
+            .then(() => {
+                onRevealMain?.();
+                panel?.closePanel();
+            })
             .catch(() => Modal.alert(t('common.error'), t('common.retry')));
-    }, [panel, sessionId]);
+    }, [onRevealMain, panel, sessionId]);
 
     const insertQuickPrompt = React.useCallback((item: QuickPromptCapabilityItem) => {
         if (!onInsertQuickPrompt) return;

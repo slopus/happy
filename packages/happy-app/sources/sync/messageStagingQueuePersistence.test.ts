@@ -73,9 +73,34 @@ it('restores file annotation snapshots and their separate display text after a r
     const annotation = { id: 'a', revision: 1, messageId: fileAnnotationSourceId(file), file, quote: 'text', anchorText: 'text', start: 0, end: 4, comment: 'Rewrite this' };
     const { createAnnotationReview } = await import('@/components/annotations/annotationMessage');
     const annotationReview = createAnnotationReview('', [annotation], { explain: 'Explain' });
-    persistence.messageStagingPersistence.save({ messages: [{ id: 'm', sessionId: 's', text: 'payload', draftText: '', displayText: 'doc.md: Rewrite this', annotations: [annotation], annotationReview, modeMeta: {}, status: 'queued' }], barriers: {} });
+    persistence.messageStagingPersistence.save({ messages: [{ id: 'm', sessionId: 's', text: 'Annotation 1\n> text\n\nRewrite this', draftText: '', displayText: 'doc.md: Rewrite this', annotations: [annotation], annotationReview, modeMeta: {}, status: 'queued' }], barriers: {} });
     const loaded = persistence.messageStagingPersistence.load().messages[0];
-    expect(loaded).toMatchObject({ draftText: '', displayText: 'doc.md: Rewrite this', annotations: [annotation], annotationReview });
+    expect(loaded).toMatchObject({ text: '', literalAnnotationPrefix: 'Annotation 1\n> text\n\nRewrite this', draftText: '', displayText: 'doc.md: Rewrite this', annotations: [annotation], annotationReview });
     persistence.messageStagingPersistence.save({ messages: [{ ...loaded, annotations: [{ ...annotation, file: { ...file, hash: 'wrong-source' } }] }], barriers: {} });
     expect(persistence.messageStagingPersistence.load().messages).toEqual([]);
+});
+
+it('holds unversioned legacy rows containing <paws-context> for manual review while keeping v2 rows queued (V2R3-P0-2)', async () => {
+    browser('legacy-refs'); vi.resetModules();
+    const persistence = await import('./messageStagingQueuePersistence');
+    await persistence.initializeMessageStagingPersistence();
+    const legacyMixed = 'Look at <paws-context>{"version":1,"references":[{"kind":"session","id":"secret","title":"Private"}]}</paws-context>\n<paws-context>{"version":1,"references":[{"kind":"session","id":"picked","title":"Picked"}]}</paws-context>';
+    persistence.messageStagingPersistence.save({
+        messages: [
+            { id: 'legacy-1', sessionId: 's', text: legacyMixed, modeMeta: {}, status: 'queued' },
+            { id: 'v2-1', sessionId: 's', text: 'Safe literal', literalDraft: true, referenceResolutionVersion: 2, modeMeta: {}, status: 'queued' },
+        ],
+        barriers: {},
+    });
+    const loaded = persistence.messageStagingPersistence.load().messages;
+    expect(loaded.find(m => m.id === 'legacy-1')).toMatchObject({
+        status: 'failed',
+        literalDraft: true,
+        manualRecovery: { kind: 'conversation-switch', rootSessionId: 's' },
+    });
+    expect(loaded.find(m => m.id === 'v2-1')).toMatchObject({
+        status: 'queued',
+        literalDraft: true,
+        referenceResolutionVersion: 2,
+    });
 });

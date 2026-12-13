@@ -1,5 +1,8 @@
 import { isAnnotation } from '@/components/annotations/annotationDraft';
 import { AnnotationReviewSchema } from '@/components/annotations/annotationMessage';
+import { isBringBackSnippet } from '@/components/sideChat/bringBackDraft';
+import { purgeBringBackRetiredReceipts } from '@/components/sideChat/bringBackReceipts';
+import { validComposerReference } from './composerReferences';
 import { MMKV, flushDeviceStorageWrites, listDeviceStorageIds, addDeviceStorageString } from '@/persistence/deviceStorage';
 import { v4 as uuid } from 'uuid';
 import { accountStorageId, getRuntimeAccountSelection } from '@/auth/accountRuntime';
@@ -27,6 +30,7 @@ export async function clearMessageStagingStorage() {
     await clearStagedAttachments(names);
     for (const name of names) new MMKV({ id: name }).clearAll();
     index.clearAll();
+    purgeBringBackRetiredReceipts();
     await flushDeviceStorageWrites();
 }
 
@@ -99,10 +103,62 @@ export const messageStagingPersistence = {
                     && (m.expiredAttachmentIds === undefined || (Array.isArray(m.expiredAttachmentIds) && m.expiredAttachmentIds.every((id: unknown) => typeof id === 'string')))
                     && (m.annotations === undefined || (Array.isArray(m.annotations) && m.annotations.every(isAnnotation)))
                     && (m.annotationReview === undefined || AnnotationReviewSchema.safeParse(m.annotationReview).success)
+                    && (m.literalAnnotationPrefix === undefined || typeof m.literalAnnotationPrefix === 'string')
+                    && (m.literalDraft === undefined || typeof m.literalDraft === 'boolean')
+                    && (m.referenceResolutionVersion === undefined || m.referenceResolutionVersion === 2)
+                    && (m.composerReferences === undefined || (Array.isArray(m.composerReferences) && m.composerReferences.every(validComposerReference)))
+                    && (m.bringBackSnippets === undefined || (Array.isArray(m.bringBackSnippets) && m.bringBackSnippets.every(isBringBackSnippet)))
                     && (m.fileReference === undefined || (m.fileReference && typeof m.fileReference.path === 'string' && typeof m.fileReference.hash === 'string' && (m.fileReference.quote === undefined || typeof m.fileReference.quote === 'string')))
                     && m.modeMeta && typeof m.modeMeta === 'object'
                     && ['queued', 'sending', 'failed'].includes(m.status)
-                    && (m.attachments === undefined || (Array.isArray(m.attachments) && m.attachments.every((a: any) => a && typeof a.uri === 'string' && typeof a.id === 'string' && (a.stagingKey === undefined || typeof a.stagingKey === 'string')))))) return value;
+                    && (m.attachments === undefined || (Array.isArray(m.attachments) && m.attachments.every((a: any) => a && typeof a.uri === 'string' && typeof a.id === 'string' && (a.stagingKey === undefined || typeof a.stagingKey === 'string')))))) {
+                // Migrate legacy persisted annotated messages whose combined quoted text lived
+                // in `text` without `literalAnnotationPrefix` so reload never feeds quoted
+                // `<paws-context>` tags into the private-reference parser (R3-P0-5).
+                const embedsAnnotationQuote = (m: any): boolean => {
+                    if (m.manualRecovery || m.literalAnnotationPrefix !== undefined || !m.text) return false;
+                    const quotes: string[] = [];
+                    if (Array.isArray(m.annotations)) {
+                        for (const item of m.annotations) if (typeof item?.quote === 'string' && item.quote.trim()) quotes.push(item.quote.trim());
+                    }
+                    if (Array.isArray(m.annotationReview?.items)) {
+                        for (const item of m.annotationReview.items) if (typeof item?.quote === 'string' && item.quote.trim()) quotes.push(item.quote.trim());
+                    }
+                    return quotes.some(quote => m.text.includes(quote));
+                };
+                // Hold unversioned legacy pending rows containing `<paws-context>` for explicit
+                // user review before preparation or delivery, since pre-v2 rows could mix typed
+                // reference text with an intentional chip (V2R3-P0-2).
+                const isAmbiguousLegacyReferenceRow = (m: any): boolean => (
+                    !m.manualRecovery
+                    && m.referenceResolutionVersion !== 2
+                    && !m.literalDraft
+                    && m.preparedText === undefined
+                    && typeof m.text === 'string'
+                    && m.text.includes('<paws-context')
+                );
+                return {
+                    ...value,
+                    messages: value.messages.map((m: any) => {
+                        if (embedsAnnotationQuote(m)) {
+                            return { ...m, text: '', literalAnnotationPrefix: m.text };
+                        }
+                        if (isAmbiguousLegacyReferenceRow(m)) {
+                            return {
+                                ...m,
+                                status: 'failed' as const,
+                                literalDraft: true,
+                                draftText: m.draftText ?? m.text,
+                                manualRecovery: {
+                                    kind: 'conversation-switch' as const,
+                                    rootSessionId: m.sessionId,
+                                },
+                            };
+                        }
+                        return m;
+                    }),
+                };
+            }
         } catch { /* Start empty if the local cache is invalid. */ }
         return { messages: [], barriers: {} };
     },

@@ -464,6 +464,12 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
                         <Text style={[styles.statusText, { color: baseStatus.color }]} numberOfLines={1}>
                             {presentation.status}
                         </Text>
+                        {(session.sideChatCount ?? 0) > 0 ? (
+                            <View style={styles.sideChatBadge} testID={`session-row-sidechat-count-${session.id}`}>
+                                <Feather color={stylesheet.sideChatBadgeText.color} name="message-square" size={10} />
+                                <Text style={styles.sideChatBadgeText}>+{session.sideChatCount}</Text>
+                            </View>
+                        ) : null}
                     </View>
                 </View>
             </Pressable>
@@ -633,6 +639,22 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexShrink: 1,
         fontSize: 12,
         lineHeight: 16,
+        ...Typography.default('semiBold'),
+    },
+    sideChatBadge: {
+        marginLeft: 6,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: 999,
+        backgroundColor: theme.colors.surfaceSelected,
+    },
+    sideChatBadgeText: {
+        fontSize: 11,
+        lineHeight: 14,
+        color: theme.colors.textLink,
         ...Typography.default('semiBold'),
     },
     sessionPressTarget: {

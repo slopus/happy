@@ -1,10 +1,117 @@
 import type { PortableContextArchive, PortableContextDescriptor, PortableContextHead } from '@slopus/happy-wire';
+import {
+    getAgentPermissionModeForTaskLevel,
+    getTaskPermissionLevelForAgentMode,
+    isTaskPermissionModeSelectable,
+} from '@/utils/taskPermissionModes';
+import { resolveMessageModeMeta } from './messageMeta';
+import type { LocalSettings } from './localSettings';
+import type { Settings } from './settings';
+import type { Session } from './storageTypes';
 import type { PortableForkBoundary } from './portableContext';
 import type { Message } from './typesMessage';
 
 const MAX_HANDOFF_ARCHIVES = 4;
 const MAX_HANDOFF_BYTES = 16 * 1024 * 1024;
 const MAX_PREVIEW_MESSAGES = 200;
+
+export type PortableForkAgent = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'opencode';
+
+const SUPPORTED_PORTABLE_FORK_AGENTS = new Set<PortableForkAgent>(['claude', 'codex', 'gemini', 'antigravity', 'opencode']);
+
+export function resolvePortableForkAgent(flavor: string | null | undefined): PortableForkAgent | null {
+    const normalized = (flavor ?? 'claude').trim().toLowerCase();
+    return SUPPORTED_PORTABLE_FORK_AGENTS.has(normalized as PortableForkAgent) ? (normalized as PortableForkAgent) : null;
+}
+
+export function isRestrictivePermissionMode(mode: string | null | undefined): boolean {
+    return mode === 'read-only' || mode === 'plan';
+}
+
+export function isSupportedTargetPermissionMode(agent: PortableForkAgent, mode: string): boolean {
+    if (!isTaskPermissionModeSelectable(agent, mode)) return false;
+    switch (agent) {
+        case 'antigravity':
+            return mode === 'default' || mode === 'bypassPermissions';
+        case 'codex':
+            return mode === 'read-only' || mode === 'acceptEdits' || mode === 'yolo';
+        case 'claude':
+            return mode === 'plan' || mode === 'default' || mode === 'acceptEdits' || mode === 'bypassPermissions';
+        case 'gemini':
+            return mode === 'default' || mode === 'yolo';
+        case 'opencode':
+            return mode === 'default';
+    }
+}
+
+/**
+ * Resolves the source session's effective permission policy, including metadata-backed
+ * operating modes (`acpPermissionMode`, `currentOperatingModeCode`) and discussion mode
+ * read-only overrides (R2-P0-5).
+ */
+export function resolveEffectiveSourcePermissionMode(
+    session: Pick<Session, 'id' | 'permissionMode' | 'modelMode' | 'metadata' | 'effortLevel' | 'fastMode'> | null | undefined,
+    settings?: Pick<Settings, 'agentDefaultOverrides'>,
+    localSettings?: Pick<LocalSettings, 'sessionDiscussionModes'>,
+): string | null {
+    if (!session) return null;
+    if (localSettings?.sessionDiscussionModes?.[session.id] === true) {
+        return 'read-only';
+    }
+    return resolveMessageModeMeta(session, settings).permissionMode ?? session.permissionMode ?? null;
+}
+
+/**
+ * Resolves the child session's permission mode when forking across coding agents.
+ * - Never silently weakens a restrictive (`read-only` / `plan`) policy into a write-capable mode.
+ * - Never silently upgrades a confirm-tier source into a target's `full-access` override.
+ * - Only Codex (`read-only`) and Claude (`plan`) natively support read-only mode; Antigravity,
+ *   OpenCode, and Gemini require an explicit user-confirmed target policy (R2-P0-5).
+ */
+export function resolveForkPermissionMode(args: {
+    sourceAgent: PortableForkAgent;
+    targetAgent: PortableForkAgent;
+    sourcePermissionMode: string | null | undefined;
+    explicitTargetPermissionMode?: string | null;
+}): string | null {
+    const { sourceAgent, targetAgent, sourcePermissionMode, explicitTargetPermissionMode } = args;
+    if (explicitTargetPermissionMode !== undefined && explicitTargetPermissionMode !== null) {
+        if (!isSupportedTargetPermissionMode(targetAgent, explicitTargetPermissionMode)) {
+            throw new Error('portable-fork-permission-policy-required');
+        }
+        return explicitTargetPermissionMode;
+    }
+    if (!sourcePermissionMode) {
+        // When source has no known policy, keep target at safe confirm tier instead of allowing
+        // an arbitrary full-access target default to sneak in unrequested.
+        return getAgentPermissionModeForTaskLevel(targetAgent, 'confirm') ?? 'default';
+    }
+
+    if (isRestrictivePermissionMode(sourcePermissionMode)) {
+        if (targetAgent === 'codex') return 'read-only';
+        if (targetAgent === 'claude') return 'plan';
+        // Antigravity (`runAcp.ts` only accepts default/bypassPermissions), OpenCode, and Gemini
+        // do not natively enforce read-only; require an explicit user choice before spawn.
+        throw new Error('portable-fork-permission-policy-required');
+    }
+
+    if (sourceAgent === targetAgent && isSupportedTargetPermissionMode(targetAgent, sourcePermissionMode)) {
+        return sourcePermissionMode;
+    }
+
+    const level = getTaskPermissionLevelForAgentMode(sourceAgent, sourcePermissionMode);
+    if (!level) {
+        return getAgentPermissionModeForTaskLevel(targetAgent, 'confirm') ?? 'default';
+    }
+    if (level === 'automatic') {
+        return getAgentPermissionModeForTaskLevel(targetAgent, 'automatic')
+            ?? getAgentPermissionModeForTaskLevel(targetAgent, 'confirm')
+            ?? 'default';
+    }
+    return getAgentPermissionModeForTaskLevel(targetAgent, level)
+        ?? getAgentPermissionModeForTaskLevel(targetAgent, 'confirm')
+        ?? 'default';
+}
 
 export type PendingPortableForkStatus = 'preparing' | 'failed';
 
@@ -13,7 +120,7 @@ export type PendingPortableForkSnapshot = {
     readonly sourceSessionId: string;
     readonly sourceLineageIds: readonly string[];
     readonly lineageIncomplete: boolean;
-    readonly agent: 'gemini' | 'antigravity';
+    readonly agent: PortableForkAgent;
     readonly status: PendingPortableForkStatus;
     readonly errorMessage: string | null;
     readonly previewMessages: readonly Message[];
@@ -78,7 +185,7 @@ export function registerPendingPortableFork(input: {
     sourceSessionId: string;
     sourceLineageIds: readonly string[];
     lineageIncomplete?: boolean;
-    agent: 'gemini' | 'antigravity';
+    agent: PortableForkAgent;
     previewMessages: readonly Message[];
     isCurrent: () => boolean;
     runAttempt: (isAttemptCurrent: () => boolean, attempt: number) => Promise<void>;

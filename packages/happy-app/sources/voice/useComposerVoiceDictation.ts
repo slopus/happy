@@ -7,6 +7,8 @@ import { Modal } from '@/modal';
 import { useSetting } from '@/sync/storage';
 import * as textModule from '@/text';
 import { startPcmAudioCapture, type PcmAudioCaptureSession } from './pcmAudioCapture';
+import { updateDictatingSplitTab, useDictatingSplitTabIds } from './dictatingSplitTabRegistry';
+export { useDictatingSplitTabIds };
 import {
     volcengineDictationClient,
     type VolcengineAsrSocketEvent,
@@ -50,6 +52,8 @@ export interface UseComposerVoiceDictationOptions {
     composerContentRef: React.RefObject<View | null>;
     selection: { start: number; end: number };
     disabled?: boolean;
+    /** False when the hosting split pane / tab is hidden (tab switch, maximize away, collapse) so dictation stops & finalizes cleanly (V3R1-P1-3). */
+    paneVisible?: boolean;
     onBeforeStart?: () => void;
 }
 
@@ -113,11 +117,131 @@ function isComposerElementVisible(node: View | null): boolean {
     return true;
 }
 
+type WebVoiceShortcutParticipant = {
+    order: number;
+    lastActivatedAt: number;
+    composerContentRef: React.RefObject<View | null>;
+    statusRef: React.RefObject<ComposerVoiceStatus>;
+    paneVisibleRef: React.RefObject<boolean>;
+};
+
+let voiceShortcutOrderCounter = 0;
+let voiceActivationCounter = 0;
+const webVoiceShortcutParticipants = new Set<WebVoiceShortcutParticipant>();
+
+function isBusyVoiceStatus(status: ComposerVoiceStatus): boolean {
+    return status === 'listening' || status === 'connecting' || status === 'finishing';
+}
+
+function hasAnotherBusyVoiceParticipant(selfStatusRef: React.RefObject<ComposerVoiceStatus>): boolean {
+    for (const participant of webVoiceShortcutParticipants) {
+        if (participant.statusRef !== selfStatusRef && isBusyVoiceStatus(participant.statusRef.current)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function getComposerPaneScope(element: HTMLElement | null): HTMLElement | null {
+    if (!element) return null;
+    return element.closest<HTMLElement>('[data-testid="sidechat-workspace"], [data-testid="desktop-workspace-main"]') ?? element;
+}
+
+/**
+ * Resolve stage-scoped logical split pane identity (`${stageId}::${paneId}`) so sibling
+ * Orca pane chrome headers and externally rendered pane bodies (including Main) map to
+ * the exact same logical pane for voice focus & activation routing (V3R1-P1-4).
+ */
+function getLogicalSplitPaneKey(element: Element | null): string | null {
+    if (!element || typeof element.closest !== 'function') return null;
+    const paneEl = element.closest('[data-split-pane]');
+    const paneId = paneEl?.getAttribute('data-split-pane');
+    if (!paneEl || !paneId) return null;
+    const stageId = paneEl.getAttribute('data-split-stage')
+        ?? paneEl.closest('[data-split-stage]')?.getAttribute('data-split-stage')
+        ?? '';
+    return `${stageId}::${paneId}`;
+}
+
+function doesTargetBelongToComposerPane(composerEl: HTMLElement | null, target: Element): boolean {
+    if (!composerEl) return false;
+    if (composerEl.contains(target)) return true;
+    const composerPaneKey = getLogicalSplitPaneKey(composerEl);
+    if (composerPaneKey !== null) {
+        return getLogicalSplitPaneKey(target) === composerPaneKey;
+    }
+    const scope = getComposerPaneScope(composerEl);
+    return Boolean(scope && scope.contains(target));
+}
+
+function isParticipantVisible(participant: WebVoiceShortcutParticipant): boolean {
+    if (participant.paneVisibleRef.current === false) return false;
+    return isComposerElementVisible(participant.composerContentRef.current);
+}
+
+function isActiveWebVoiceShortcutOwner(self: WebVoiceShortcutParticipant): boolean {
+    // 1. Any participant currently connecting, listening, or finishing retains EXCLUSIVE
+    //    shortcut ownership — even if hidden during finalization — so pressing the shortcut
+    //    stops that dictation and NEVER starts a second composer concurrently (V3R1-P1-3).
+    for (const participant of webVoiceShortcutParticipants) {
+        if (isBusyVoiceStatus(participant.statusRef.current)) {
+            return participant === self;
+        }
+    }
+
+    if (!isParticipantVisible(self)) return false;
+    const visible: WebVoiceShortcutParticipant[] = [];
+    for (const participant of webVoiceShortcutParticipants) {
+        if (isParticipantVisible(participant)) {
+            visible.push(participant);
+        }
+    }
+    if (visible.length <= 1) return true;
+
+    // 2. If focus lives inside a specific composer or its logical split pane (including its
+    //    sibling Orca tab header), route strictly to it (V2R1-P1-6, V3R1-P1-4).
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (activeEl instanceof Element) {
+        const directFocusOwner = visible.find(participant => {
+            const el = participant.composerContentRef.current as unknown as HTMLElement | null;
+            return Boolean(el && el.contains(activeEl));
+        });
+        if (directFocusOwner) {
+            return directFocusOwner === self;
+        }
+        const paneFocusOwner = visible.find(participant => {
+            const el = participant.composerContentRef.current as unknown as HTMLElement | null;
+            return doesTargetBelongToComposerPane(el, activeEl);
+        });
+        if (paneFocusOwner) {
+            return paneFocusOwner === self;
+        }
+        // If focus lives inside a split pane that has NO visible eligible composer (e.g. Files
+        // filter input, Capabilities, Launcher), reject the shortcut instead of recording into
+        // a different conversation pane (V3R3-P1-4).
+        if (getLogicalSplitPaneKey(activeEl) !== null) {
+            return false;
+        }
+    }
+
+    // 3. Otherwise route to the most recently interacted visible composer (tie-break by registration order).
+    let winner = visible[0];
+    for (let i = 1; i < visible.length; i += 1) {
+        const candidate = visible[i];
+        if (candidate.lastActivatedAt > winner.lastActivatedAt
+            || (candidate.lastActivatedAt === winner.lastActivatedAt && candidate.order < winner.order)) {
+            winner = candidate;
+        }
+    }
+    return winner === self;
+}
+
 export function useComposerVoiceDictation({
     inputRef,
     composerContentRef,
     selection,
     disabled = false,
+    paneVisible = true,
     onBeforeStart,
 }: UseComposerVoiceDictationOptions): ComposerVoiceDictationController {
     const rawEnabled = useSetting('voiceDictationEnabled');
@@ -158,12 +282,17 @@ export function useComposerVoiceDictation({
 
     const statusRef = React.useRef<ComposerVoiceStatus>('idle');
     statusRef.current = status;
+    const paneVisibleRef = React.useRef<boolean>(paneVisible);
+    paneVisibleRef.current = paneVisible;
     const selectionRef = React.useRef(selection);
     selectionRef.current = selection;
 
     const captureRef = React.useRef<PcmAudioCaptureSession | null>(null);
     const socketSessionRef = React.useRef<VolcengineDictationSessionHandle | null>(null);
     const anchorRef = React.useRef<DictationAnchor | null>(null);
+    // Track the exact draft string expected by the active dictation run so late ASR finalization
+    // never overwrites an independent replacement such as Quick Prompt insertion (V3R3-P1-5).
+    const lastExpectedDraftTextRef = React.useRef<string | null>(null);
     const pendingChunksRef = React.useRef<Uint8Array[]>([]);
     const finishRequestedRef = React.useRef(false);
     const captureStopPromiseRef = React.useRef<Promise<void> | null>(null);
@@ -235,6 +364,7 @@ export function useComposerVoiceDictation({
         clearTimers();
         socketSessionRef.current = null;
         anchorRef.current = null;
+        lastExpectedDraftTextRef.current = null;
         pendingChunksRef.current = [];
         finishRequestedRef.current = false;
         captureStopPromiseRef.current = null;
@@ -245,10 +375,17 @@ export function useComposerVoiceDictation({
         emitAudioLevel(0);
         setStartedAtSafe(null);
         setStatusSafe('idle');
-        if (focusInput) {
+        // Never steal focus back into a hidden or overlay-obscured composer when late ASR finishes (V3R3-P1-3).
+        const canFocus = focusInput
+            && paneVisibleRef.current !== false
+            && (Platform.OS !== 'web'
+                || typeof Element === 'undefined'
+                || !(composerContentRef.current instanceof Element)
+                || isComposerElementVisible(composerContentRef.current));
+        if (canFocus) {
             inputRef.current?.focus();
         }
-    }, [clearTimers, emitAudioLevel, inputRef, setStartedAtSafe, setStatusSafe]);
+    }, [clearTimers, composerContentRef, emitAudioLevel, inputRef, setStartedAtSafe, setStatusSafe]);
 
     // Track Web microphone permission state when enabled so repeat dictations
     // can overlap socket/Volcengine handshake with microphone startup.
@@ -282,7 +419,13 @@ export function useComposerVoiceDictation({
         const anchor = anchorRef.current;
         const input = inputRef.current;
         if (!anchor || !input || !transcript) return;
+        const currentLiveText = input.getText();
+        if (lastExpectedDraftTextRef.current !== null && currentLiveText !== lastExpectedDraftTextRef.current) {
+            // Fence against overwriting an independent draft edit/replacement (e.g. Quick Prompt) (V3R3-P1-5).
+            return;
+        }
         const next = applyDictationSpan(anchor, transcript);
+        lastExpectedDraftTextRef.current = next.text;
         input.setTextAndSelection(next.text, { start: next.cursor, end: next.cursor });
     }, [inputRef]);
 
@@ -301,8 +444,9 @@ export function useComposerVoiceDictation({
     }, [settingsModal]);
 
     const start = React.useCallback(async () => {
-        if (!enabled || disabled) return;
+        if (!enabled || disabled || paneVisibleRef.current === false) return;
         if (statusRef.current !== 'idle') return;
+        if (Platform.OS === 'web' && hasAnotherBusyVoiceParticipant(statusRef)) return;
 
         if (!configured) {
             hapticsLight();
@@ -316,6 +460,7 @@ export function useComposerVoiceDictation({
         const runToken = ++runTokenRef.current;
         const liveText = inputRef.current?.getText() ?? '';
         anchorRef.current = createDictationAnchor(liveText, selectionRef.current);
+        lastExpectedDraftTextRef.current = liveText;
         pendingChunksRef.current = [];
         finishRequestedRef.current = false;
         emitAudioLevel(0);
@@ -639,9 +784,27 @@ export function useComposerVoiceDictation({
             return;
         }
 
+        const participant: WebVoiceShortcutParticipant = {
+            order: ++voiceShortcutOrderCounter,
+            lastActivatedAt: 0,
+            composerContentRef,
+            statusRef,
+            paneVisibleRef,
+        };
+        webVoiceShortcutParticipants.add(participant);
+
+        const markActivated = (event: Event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            const composerEl = composerContentRef.current as unknown as HTMLElement | null;
+            if (doesTargetBelongToComposerPane(composerEl, target)) {
+                participant.lastActivatedAt = ++voiceActivationCounter;
+            }
+        };
+
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.repeat) return;
-            if (!isComposerElementVisible(composerContentRef.current)) return;
+            if (!isActiveWebVoiceShortcutOwner(participant)) return;
             if (!matchesVoiceShortcut(event, shortcut, isMac)) return;
 
             event.preventDefault();
@@ -708,15 +871,73 @@ export function useComposerVoiceDictation({
             }
         };
 
+        document.addEventListener('focusin', markActivated, true);
+        document.addEventListener('pointerdown', markActivated, true);
         window.addEventListener('keydown', handleKeyDown, true);
         window.addEventListener('keyup', handleKeyUp, true);
         window.addEventListener('blur', handleWindowBlur);
         return () => {
+            webVoiceShortcutParticipants.delete(participant);
+            document.removeEventListener('focusin', markActivated, true);
+            document.removeEventListener('pointerdown', markActivated, true);
             window.removeEventListener('keydown', handleKeyDown, true);
             window.removeEventListener('keyup', handleKeyUp, true);
             window.removeEventListener('blur', handleWindowBlur);
         };
     }, [enabled, disabled, composerContentRef, shortcut, isMac, mode, start, stop]);
+
+    // Register this composer's split tab while connecting, listening, or finishing so switching
+    // to a sibling tab inside the same leaf retains this tab mounted hidden through ASR finish (V3R2-P1-3).
+    React.useEffect(() => {
+        if (Platform.OS !== 'web' || typeof Element === 'undefined' || status === 'idle') return;
+        const element = composerContentRef.current as unknown as HTMLElement | null;
+        if (!(element instanceof Element) || typeof element.closest !== 'function') return;
+        const tabHost = element.closest('[data-split-tab]');
+        const tabId = tabHost?.getAttribute('data-split-tab');
+        if (!tabHost || !tabId) return;
+        const stageId = tabHost.getAttribute('data-split-stage')
+            ?? tabHost.closest('[data-split-stage]')?.getAttribute('data-split-stage')
+            ?? '';
+        if (!stageId) return;
+        updateDictatingSplitTab(stageId, tabId, 1);
+        return () => {
+            updateDictatingSplitTab(stageId, tabId, -1);
+        };
+    }, [composerContentRef, status]);
+
+    // Stop & finalize dictation whenever the hosting pane becomes hidden (e.g. tab switch,
+    // maximize another pane, or split collapse) instead of leaving mic/socket active (V3R1-P1-3).
+    React.useEffect(() => {
+        if (paneVisible !== false) return;
+        if (statusRef.current === 'listening' || statusRef.current === 'connecting') {
+            stop();
+        }
+    }, [paneVisible, stop]);
+
+    // Also detect direct DOM visibility loss (CSS display:none / inert / aria-hidden) while recording on Web.
+    React.useEffect(() => {
+        if (Platform.OS !== 'web' || typeof Element === 'undefined' || (status !== 'listening' && status !== 'connecting')) return;
+        const element = composerContentRef.current as unknown as HTMLElement | null;
+        if (!(element instanceof Element)) return;
+        let hadVisibleRect = typeof element.getClientRects === 'function' && element.getClientRects().length > 0;
+        const checkVisible = () => {
+            if (statusRef.current !== 'listening' && statusRef.current !== 'connecting') return;
+            const explicitlyHidden = !element.isConnected || Boolean(element.closest('[inert], [aria-hidden="true"]'));
+            const rectCount = typeof element.getClientRects === 'function' ? element.getClientRects().length : 1;
+            if (rectCount > 0) hadVisibleRect = true;
+            if (explicitlyHidden || (hadVisibleRect && rectCount === 0)) {
+                stop();
+            }
+        };
+        checkVisible();
+        const resizeObserver = typeof ResizeObserver !== 'undefined'
+            ? new ResizeObserver(checkVisible)
+            : null;
+        resizeObserver?.observe(element);
+        return () => {
+            resizeObserver?.disconnect();
+        };
+    }, [composerContentRef, status, stop]);
 
     // Cancel recording immediately if dictation is disabled OR composer enters sending/disabled state
     // so late transcripts cannot overwrite a freshly submitted/cleared composer with stale anchors.

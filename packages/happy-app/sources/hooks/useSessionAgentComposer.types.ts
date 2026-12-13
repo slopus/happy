@@ -4,6 +4,8 @@ import type { ConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime'
 export type SessionAgentComposerArgs = {
     session: Session;
     base: SessionComposerModeSelectorConfig;
+    /** False when an embedded secondary pane is hidden/collapsed/inactive (V2R2-P2-5). */
+    paneActive?: boolean;
     readSubmission: () => SessionAgentSubmission | Promise<SessionAgentSubmission>;
     flushDraft: () => void;
     /** Preserve the editor independently of the synthetic relay submission. */

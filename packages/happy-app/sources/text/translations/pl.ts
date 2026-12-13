@@ -586,6 +586,8 @@ export const pl: TranslationStructure = {
         additional: 'Dodatkowe instrukcje',
     },
 
+    sideChat: en.sideChat,
+
     directoryPicker: {
         locations: 'Lokalizacje',
         home: 'Folder domowy',

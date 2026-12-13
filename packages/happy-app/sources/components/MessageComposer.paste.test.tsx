@@ -427,4 +427,256 @@ describe('MessageComposer web image paste', () => {
         expect(event!.defaultPrevented).toBe(false);
         expect(composer.onAddImages).not.toHaveBeenCalled();
     });
+
+    it('routes OS file drops strictly to the hovered split pane and never steals drops over a side draft (V2R1-P1-7)', async () => {
+        const mainPane = document.createElement('div');
+        mainPane.setAttribute('data-testid', 'desktop-workspace-main');
+        const mainContainer = document.createElement('div');
+        mainContainer.getClientRects = () => [new DOMRect(0, 0, 400, 100)] as any;
+        mainPane.append(mainContainer);
+
+        const sidePane = document.createElement('div');
+        sidePane.setAttribute('data-testid', 'sidechat-workspace');
+        const sideDropZone = document.createElement('div');
+        sidePane.append(sideDropZone);
+        document.body.append(mainPane, sidePane);
+
+        const mainOnAdd = vi.fn();
+        act(() => {
+            renderers.push(TestRenderer.create(
+                <MessageComposer mode="session" initialValue="" placeholder="Main" onSend={vi.fn()} onAddImages={mainOnAdd} />,
+                { createNodeMock: (element: any) => element.props.testID === 'message-composer-content' ? mainContainer : null },
+            ));
+        });
+
+        const makeFileDrop = (type: 'dragover' | 'drop') => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            const file = new File(['img'], 'shot.png', { type: 'image/png' });
+            Object.defineProperty(event, 'dataTransfer', {
+                value: { types: ['Files'], files: [file], dropEffect: 'none' },
+            });
+            return event;
+        };
+
+        // Dropping a file over the Side Chat draft pane MUST NOT attach to the Main Chat composer
+        let sideDropEvent!: Event;
+        await act(async () => {
+            sideDropEvent = makeFileDrop('drop');
+            sideDropZone.dispatchEvent(sideDropEvent);
+            await vi.dynamicImportSettled();
+        });
+        expect(sideDropEvent.defaultPrevented).toBe(false);
+        expect(mainOnAdd).not.toHaveBeenCalled();
+
+        // Dropping a file over the Main Chat pane attaches to the Main Chat composer
+        let mainDropEvent!: Event;
+        await act(async () => {
+            mainDropEvent = makeFileDrop('drop');
+            mainContainer.dispatchEvent(mainDropEvent);
+            await vi.dynamicImportSettled();
+        });
+        expect(mainDropEvent.defaultPrevented).toBe(true);
+        expect(mainOnAdd).toHaveBeenCalledTimes(1);
+    });
+
+    it('matches stage-scoped logical split pane IDs so OS file drops on a sibling tab header attach to that pane composer while gaps and utility panes stay unowned (V3R1-P2-8)', async () => {
+        const stage = document.createElement('div');
+        stage.setAttribute('data-testid', 'sidechat-split-stage');
+        stage.setAttribute('data-split-stage', 'root-1');
+
+        const mainBody = document.createElement('div');
+        mainBody.setAttribute('data-testid', 'desktop-workspace-main');
+        mainBody.setAttribute('data-split-stage', 'root-1');
+        mainBody.setAttribute('data-split-pane', 'pane-main');
+        const mainComposer = document.createElement('div');
+        mainComposer.getClientRects = () => [new DOMRect(0, 40, 400, 100)] as any;
+        mainBody.append(mainComposer);
+
+        const sideHeader = document.createElement('div');
+        sideHeader.setAttribute('data-testid', 'split-pane-chrome-pane-side');
+        sideHeader.setAttribute('data-split-stage', 'root-1');
+        sideHeader.setAttribute('data-split-pane', 'pane-side');
+        const sideTabButton = document.createElement('button');
+        sideHeader.append(sideTabButton);
+
+        const sideBody = document.createElement('div');
+        sideBody.setAttribute('data-testid', 'sidechat-workspace');
+        sideBody.setAttribute('data-split-stage', 'root-1');
+        sideBody.setAttribute('data-split-pane', 'pane-side');
+        const sideComposer = document.createElement('div');
+        sideComposer.getClientRects = () => [new DOMRect(420, 40, 400, 100)] as any;
+        sideBody.append(sideComposer);
+
+        const filesPane = document.createElement('div');
+        filesPane.setAttribute('data-split-stage', 'root-1');
+        filesPane.setAttribute('data-split-pane', 'pane-files');
+
+        const stageGap = document.createElement('div');
+        stage.append(sideHeader, sideBody, filesPane, stageGap);
+        document.body.append(mainBody, stage);
+
+        const mainOnAdd = vi.fn();
+        const sideOnAdd = vi.fn();
+        act(() => {
+            renderers.push(TestRenderer.create(
+                <MessageComposer mode="session" initialValue="" placeholder="Main" onSend={vi.fn()} onAddImages={mainOnAdd} />,
+                { createNodeMock: (element: any) => element.props.testID === 'message-composer-content' ? mainComposer : null },
+            ));
+            renderers.push(TestRenderer.create(
+                <MessageComposer mode="session" initialValue="" placeholder="Side" onSend={vi.fn()} onAddImages={sideOnAdd} />,
+                { createNodeMock: (element: any) => element.props.testID === 'message-composer-content' ? sideComposer : null },
+            ));
+        });
+
+        const makeFileDrop = () => {
+            const event = new Event('drop', { bubbles: true, cancelable: true });
+            const file = new File(['img'], 'shot.png', { type: 'image/png' });
+            Object.defineProperty(event, 'dataTransfer', {
+                value: { types: ['Files'], files: [file], dropEffect: 'none' },
+            });
+            return event;
+        };
+
+        // 1. Drop onto the sibling tab header of pane-side routes strictly to sideOnAdd (NOT mainOnAdd)
+        let headerDrop!: Event;
+        await act(async () => {
+            headerDrop = makeFileDrop();
+            sideTabButton.dispatchEvent(headerDrop);
+            await vi.dynamicImportSettled();
+        });
+        expect(headerDrop.defaultPrevented).toBe(true);
+        expect(sideOnAdd).toHaveBeenCalledTimes(1);
+        expect(mainOnAdd).not.toHaveBeenCalled();
+
+        // 2. Drop onto a composer-less utility pane (Files) stays unowned
+        let filesDrop!: Event;
+        await act(async () => {
+            filesDrop = makeFileDrop();
+            filesPane.dispatchEvent(filesDrop);
+            await vi.dynamicImportSettled();
+        });
+        expect(filesDrop.defaultPrevented).toBe(false);
+        expect(sideOnAdd).toHaveBeenCalledTimes(1);
+        expect(mainOnAdd).not.toHaveBeenCalled();
+
+        // 3. Drop onto the stage gap between panes stays unowned
+        let gapDrop!: Event;
+        await act(async () => {
+            gapDrop = makeFileDrop();
+            stageGap.dispatchEvent(gapDrop);
+            await vi.dynamicImportSettled();
+        });
+        expect(gapDrop.defaultPrevented).toBe(false);
+        expect(sideOnAdd).toHaveBeenCalledTimes(1);
+        expect(mainOnAdd).not.toHaveBeenCalled();
+
+        // 4. Dragover on later-registered side composer then dragover onto earlier-registered Main leaves strictly ONE overlay (V3R2-P2-10)
+        const makeDragOver = () => {
+            const event = new Event('dragover', { bubbles: true, cancelable: true });
+            Object.defineProperty(event, 'dataTransfer', {
+                value: { types: ['Files'], files: [], dropEffect: 'none' },
+            });
+            return event;
+        };
+        act(() => {
+            sideComposer.dispatchEvent(makeDragOver());
+        });
+        expect(document.querySelectorAll('[data-testid="file-drop-overlay"]')).toHaveLength(1);
+        act(() => {
+            mainComposer.dispatchEvent(makeDragOver());
+        });
+        expect(document.querySelectorAll('[data-testid="file-drop-overlay"]')).toHaveLength(1);
+    });
+
+    it('ignores file drops when composer is obscured by diff overlay (paneVisible=false) and rejects drops onto inactive sibling tab pills (V3R3-P2-3, V3R3-P2-4)', async () => {
+        const stage = document.createElement('div');
+        stage.setAttribute('data-split-stage', 'root-r3');
+
+        const mainBody = document.createElement('div');
+        mainBody.setAttribute('data-testid', 'desktop-workspace-main');
+        mainBody.setAttribute('data-split-stage', 'root-r3');
+        mainBody.setAttribute('data-split-pane', 'pane-main');
+        const mainComposer = document.createElement('div');
+        mainComposer.getClientRects = () => [new DOMRect(0, 40, 400, 100)] as any;
+        mainBody.append(mainComposer);
+
+        const sideHeader = document.createElement('div');
+        sideHeader.setAttribute('data-split-stage', 'root-r3');
+        sideHeader.setAttribute('data-split-pane', 'pane-side');
+        const activePill = document.createElement('div');
+        activePill.setAttribute('data-split-tab-pill', 'sc-session-active');
+        activePill.setAttribute('data-split-tab-active', 'true');
+        const activeBtn = document.createElement('button');
+        activePill.append(activeBtn);
+        const inactivePill = document.createElement('div');
+        inactivePill.setAttribute('data-split-tab-pill', 'sc-session-inactive');
+        inactivePill.setAttribute('data-split-tab-active', 'false');
+        const inactiveBtn = document.createElement('button');
+        inactivePill.append(inactiveBtn);
+        sideHeader.append(activePill, inactivePill);
+
+        const sideBody = document.createElement('div');
+        sideBody.setAttribute('data-testid', 'sidechat-workspace');
+        sideBody.setAttribute('data-split-stage', 'root-r3');
+        sideBody.setAttribute('data-split-pane', 'pane-side');
+        sideBody.setAttribute('data-split-tab', 'sc-session-active');
+        const sideComposer = document.createElement('div');
+        sideComposer.getClientRects = () => [new DOMRect(420, 40, 400, 100)] as any;
+        sideBody.append(sideComposer);
+
+        stage.append(sideHeader, sideBody);
+        document.body.append(mainBody, stage);
+
+        const mainOnAdd = vi.fn();
+        const sideOnAdd = vi.fn();
+        act(() => {
+            renderers.push(TestRenderer.create(
+                <MessageComposer mode="session" paneVisible={false} initialValue="" placeholder="Main" onSend={vi.fn()} onAddImages={mainOnAdd} />,
+                { createNodeMock: (element: any) => element.props.testID === 'message-composer-content' ? mainComposer : null },
+            ));
+            renderers.push(TestRenderer.create(
+                <MessageComposer mode="session" paneVisible initialValue="" placeholder="Side" onSend={vi.fn()} onAddImages={sideOnAdd} />,
+                { createNodeMock: (element: any) => element.props.testID === 'message-composer-content' ? sideComposer : null },
+            ));
+        });
+
+        const makeFileDrop = () => {
+            const event = new Event('drop', { bubbles: true, cancelable: true });
+            const file = new File(['img'], 'shot.png', { type: 'image/png' });
+            Object.defineProperty(event, 'dataTransfer', {
+                value: { types: ['Files'], files: [file], dropEffect: 'none' },
+            });
+            return event;
+        };
+
+        // 1. V3R3-P2-3: Drop over Main while covered by diff overlay (paneVisible=false) must be ignored
+        let coveredDrop!: Event;
+        await act(async () => {
+            coveredDrop = makeFileDrop();
+            mainComposer.dispatchEvent(coveredDrop);
+            await vi.dynamicImportSettled();
+        });
+        expect(coveredDrop.defaultPrevented).toBe(false);
+        expect(mainOnAdd).not.toHaveBeenCalled();
+
+        // 2. V3R3-P2-4: Drop onto inactive sibling tab pill must NOT attach to the active sibling composer
+        let inactiveTabDrop!: Event;
+        await act(async () => {
+            inactiveTabDrop = makeFileDrop();
+            inactiveBtn.dispatchEvent(inactiveTabDrop);
+            await vi.dynamicImportSettled();
+        });
+        expect(inactiveTabDrop.defaultPrevented).toBe(false);
+        expect(sideOnAdd).not.toHaveBeenCalled();
+
+        // 3. Drop onto the ACTIVE tab pill still attaches cleanly to that active conversation
+        let activeTabDrop!: Event;
+        await act(async () => {
+            activeTabDrop = makeFileDrop();
+            activeBtn.dispatchEvent(activeTabDrop);
+            await vi.dynamicImportSettled();
+        });
+        expect(activeTabDrop.defaultPrevented).toBe(true);
+        expect(sideOnAdd).toHaveBeenCalledTimes(1);
+    });
 });

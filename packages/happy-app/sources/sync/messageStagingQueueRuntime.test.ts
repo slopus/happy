@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     prepare: vi.fn(),
     activeAccount: true,
 }));
-vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => mocks.activeAccount }));
+vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => mocks.activeAccount, getActiveAccountKey: () => 'account-a' }));
 vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { colors: {} } }) }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('./messageStagingQueuePersistence', () => ({
@@ -206,5 +206,159 @@ describe('wired selected-reference delivery', () => {
         await messageStagingQueue.steer('ref-steer');
         expect(mocks.prepare).toHaveBeenCalledOnce();
         expect(vi.mocked(sessionSteer).mock.calls.map(call => call[1].text)).toEqual(['FROZEN SOURCE', 'FROZEN SOURCE']);
+    });
+
+    it('never resolves quoted conversation references inside bring-back snippets and round-trips snippets in switch recovery (R1-P0-4, R1-P1-9, R1-P2-3)', async () => {
+        const { serializeComposerDraft } = await import('./composerReferences');
+        const { preserveConversationSwitchDraft, copyConversationSwitchDraftRecovery } = await import('./messageStagingQueueRuntime');
+        mocks.activeAccount = true;
+        mocks.send.mockClear();
+        mocks.prepare.mockReset();
+        mocks.state = {
+            socketStatus: 'connected',
+            applyPendingMessageSessions: () => {},
+            settings: {},
+            sessions: {
+                parent: { id: 'parent', presence: 'online', metadata: {}, agentState: { turnStatus: { status: 'idle' } } },
+            },
+        };
+        messageStagingQueue.clear();
+
+        const poisonedQuote = serializeComposerDraft('Quoted reply text', [{ kind: 'session', id: 'private-other-session', title: 'Private Secret' }]);
+        const snippet = {
+            id: 'bb-1',
+            sourceSessionId: 'side-1',
+            sourceTitle: '摘要 · 排查',
+            sourceAgentLabel: 'Codex',
+            kind: 'single-reply' as const,
+            variant: 'balanced' as const,
+            variants: { balanced: poisonedQuote, compact: poisonedQuote, detailed: poisonedQuote },
+            text: poisonedQuote,
+            createdAt: 1000,
+            revision: 0,
+        };
+        const annotationReview = {
+            version: 1 as const,
+            items: [{ id: 'a1', messageId: 'm1', quote: 'Quoted', comment: 'Fix this' }],
+            text: 'Apply now',
+        };
+
+        // 1. Send with poisoned bring-back snippet + annotationReview: prepareComposerMessage must NOT be called!
+        await stageSessionMessage('parent', 'Apply now', undefined, 'queue', {
+            draftText: 'Apply now',
+            displayText: 'Apply now',
+            annotationReview,
+            bringBackSnippets: [snippet],
+        });
+        await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+        expect(mocks.prepare).not.toHaveBeenCalled();
+        expect(mocks.send).toHaveBeenLastCalledWith('parent', 'Apply now', expect.objectContaining({
+            annotationReview,
+            literalContextPrefix: expect.stringContaining(poisonedQuote),
+            literalDisplayPrefix: expect.stringContaining('摘要 · 排查'),
+        }));
+
+        // 2. Pill-only durable switch recovery preserves bringBackSnippets across Take Back (R1-P1-9)
+        const preserved = await preserveConversationSwitchDraft('parent', {
+            prompt: '',
+            draftText: '',
+            bringBackSnippets: [snippet],
+        });
+        await preserved.failed();
+        const recovered = copyConversationSwitchDraftRecovery(preserved.id);
+        expect(recovered?.message.bringBackSnippets).toEqual([snippet]);
+        expect(recovered?.message.draftText).toBe('');
+
+        // 3. Quoted <paws-context> inside literalAnnotationPrefix is NEVER passed to prepareComposerMessage (R2-P0-4)
+        await messageStagingQueue.clear();
+        mocks.send.mockClear();
+        mocks.prepare.mockReset();
+        await stageSessionMessage('parent', '', undefined, 'queue', {
+            draftText: '',
+            displayText: 'Quoted annotation',
+            literalAnnotationPrefix: `Annotation 1\n> ${poisonedQuote}\n\nComment\nExplain`,
+        });
+        await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+        expect(mocks.prepare).not.toHaveBeenCalled();
+        expect(mocks.send).toHaveBeenLastCalledWith('parent', '', expect.objectContaining({
+            literalContextPrefix: expect.stringContaining(poisonedQuote),
+        }));
+
+        // 4. Legacy unseparated annotated message (annotations present without literalAnnotationPrefix)
+        // must NEVER pass quoted <paws-context> to prepareComposerMessage (R3-P0-5)
+        await vi.waitFor(() => expect(messageStagingQueue.getSnapshot().messages).toHaveLength(0));
+        await messageStagingQueue.clear();
+        mocks.send.mockClear();
+        mocks.prepare.mockReset();
+        await messageStagingQueue.enqueue({
+            id: 'legacy-ann-1',
+            sessionId: 'parent',
+            text: `Annotation 1\n> ${poisonedQuote}\n\nComment\nCheck`,
+            annotations: [{ id: 'a1', messageId: 'm1', quote: poisonedQuote, anchorText: poisonedQuote, start: 0, end: poisonedQuote.length, comment: 'Check', revision: 0 }],
+            modeMeta: {},
+        });
+        await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+        expect(mocks.prepare).not.toHaveBeenCalled();
+
+        // 5. Idempotent submissionId deduplicates retried enqueue calls (R3-P1-4)
+        mocks.state.socketStatus = 'disconnected';
+        await messageStagingQueue.clear();
+        await stageSessionMessage('parent', 'First turn', undefined, 'queue', { submissionId: 'sidechat-first-turn:req-1' });
+        await stageSessionMessage('parent', 'First turn', undefined, 'queue', { submissionId: 'sidechat-first-turn:req-1' });
+        expect(messageStagingQueue.getSnapshot().messages.filter(m => m.id === 'sidechat-first-turn:req-1')).toHaveLength(1);
+
+        // 6. Recovered/edited literalDraft preserves literal boundary and never resolves raw <paws-context> (V2R1-P0-1)
+        mocks.state.socketStatus = 'connected';
+        await messageStagingQueue.clear();
+        mocks.send.mockClear();
+        mocks.prepare.mockReset();
+        await stageSessionMessage('parent', poisonedQuote, undefined, 'queue', {
+            submissionId: 'sidechat-first-turn:literal-1',
+            literalDraft: true,
+            draftText: poisonedQuote,
+        });
+        await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+        expect(mocks.prepare).not.toHaveBeenCalled();
+        expect(mocks.send).toHaveBeenLastCalledWith('parent', poisonedQuote, expect.objectContaining({
+            localId: 'sidechat-first-turn:literal-1',
+            skipComposerReferenceResolution: true,
+        }));
+
+        // 7. Manual recovery preserves literalDraft flag across preserveConversationSwitchDraft -> copy (V2R1-P0-1)
+        const literalPreserved = await preserveConversationSwitchDraft('parent', {
+            prompt: poisonedQuote,
+            draftText: poisonedQuote,
+            literalDraft: true,
+        });
+        await literalPreserved.failed();
+        const literalRecovered = copyConversationSwitchDraftRecovery(literalPreserved.id);
+        expect(literalRecovered?.message.literalDraft).toBe(true);
+        expect(literalRecovered?.message.draftText).toBe(poisonedQuote);
+
+        // 8. Prepared envelope from an explicitly selected reference is terminal: sync.sendMessage
+        // receives skipComposerReferenceResolution=true even if the returned excerpt itself contains
+        // `<paws-context>` markup (V2R2-P0-2).
+        await messageStagingQueue.clear();
+        mocks.send.mockClear();
+        mocks.prepare.mockReset();
+        const excerptWithNestedTag = `Conversation: Earlier (ID: source)\nUser: ${poisonedQuote}\n\nCurrent user request:\nSummarize`;
+        mocks.prepare.mockResolvedValueOnce({ text: excerptWithNestedTag, displayText: '@Earlier\nSummarize' });
+        await stageSessionMessage('parent', serializeComposerDraft('Summarize', [{ kind: 'session', id: 'source', title: 'Earlier' }]));
+        await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+        expect(mocks.send).toHaveBeenLastCalledWith('parent', excerptWithNestedTag, expect.objectContaining({
+            skipComposerReferenceResolution: true,
+        }));
+
+        // 9. Reject manually archived targets and failing assertTargetCurrent right before enqueue (V2R3-P0-3, V2R3-P1-5)
+        await messageStagingQueue.clear();
+        mocks.state.sessions.parent.metadata.lifecycleState = 'archived';
+        await expect(stageSessionMessage('parent', 'Should fail archived')).rejects.toThrow('Session unavailable');
+        expect(messageStagingQueue.getSnapshot().messages).toHaveLength(0);
+
+        mocks.state.sessions.parent.metadata.lifecycleState = 'running';
+        await expect(stageSessionMessage('parent', 'Should fail policy check', undefined, 'queue', {
+            assertTargetCurrent: () => { throw new Error('portable-fork-permission-policy-required'); },
+        })).rejects.toThrow('portable-fork-permission-policy-required');
+        expect(messageStagingQueue.getSnapshot().messages).toHaveLength(0);
     });
 });

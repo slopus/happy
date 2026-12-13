@@ -1,4 +1,5 @@
-import { WebStateDatabase, StorageConflictError, isRebuildableWebKey } from './webStateDatabase';
+import { WebStateDatabase, StorageConflictError, BatchValidationAbortedError, isRebuildableWebKey } from './webStateDatabase';
+export { BatchValidationAbortedError };
 import { isPublicStorage, markPublicStorage } from './publicStorageMode';
 let database: WebStateDatabase | undefined;
 let initializing: Promise<void> | undefined;
@@ -39,12 +40,46 @@ function persist(key: string, value: string | null) {
     optimistic.set(key, value);
     const clearing = key.endsWith('\\@clear');
     const prefix = clearing ? key.slice(0, -'@clear'.length) : undefined;
-    const operation = clearing ? currentDatabase().purgePrefix(prefix!) : currentDatabase().write(key, value);
+    const storePrefix = clearing ? prefix! : `${key.slice(0, key.indexOf('\\') + 1)}`;
+    const clearKey = `${storePrefix}@clear`;
+
+    const priors: Promise<void>[] = [];
+    if (clearing) {
+        // Wait for ALL currently queued writes under this store prefix (plus any prior clear)
+        // before running purgePrefix so an older queued write can never resurrect after clearAll (R3-P1-1).
+        for (const [pendingKey, promise] of pending) {
+            if (pendingKey.startsWith(storePrefix)) {
+                priors.push(promise);
+            }
+        }
+    } else {
+        const priorKey = pending.get(key);
+        if (priorKey) priors.push(priorKey);
+        const priorClear = pending.get(clearKey);
+        if (priorClear) priors.push(priorClear);
+    }
+
+    // Snapshot optimistic keys written before clearAll so later post-clear optimistic writes are preserved.
+    const clearedKeysAtStart = clearing
+        ? new Map([...optimistic.entries()].filter(([k]) => k.startsWith(storePrefix)))
+        : null;
+
+    const run = () => (clearing ? currentDatabase().purgePrefix(prefix!) : currentDatabase().write(key, value));
+    const operation = priors.length > 0
+        ? Promise.all(priors.map(p => p.catch(() => {}))).then(run)
+        : run();
     pending.set(key, operation);
     void operation.then(() => {
         if (pending.get(key) === operation) {
             pending.delete(key); optimistic.delete(key); failed.delete(key);
-            if (prefix) for (const k of optimistic.keys()) if (k.startsWith(prefix) && !pending.has(k)) { optimistic.delete(k); failed.delete(k); }
+            if (clearedKeysAtStart) {
+                for (const [k, snapVal] of clearedKeysAtStart) {
+                    if (!pending.has(k) && optimistic.get(k) === snapVal) {
+                        optimistic.delete(k);
+                        failed.delete(k);
+                    }
+                }
+            }
         }
     }, error => {
         if (pending.get(key) === operation) {
@@ -84,7 +119,83 @@ export async function flushDeviceStorageWrites(store?: MMKV) {
     await Promise.all([...pending].filter(([key]) => matches(key) && !isRebuildableWebKey(key)).map(([, promise]) => promise));
     const error = [...failed].find(([key]) => matches(key)); if (error) throw error[1].error;
 }
+/** Awaits durability for one specific storage key without letting unrelated key conflicts fail independent writes (V2R2-P1-1). */
+export async function flushDeviceStorageKey(store: MMKV, key: string): Promise<void> {
+    if (isPublicStorage()) return;
+    if (key.includes('\\')) throw new Error('Invalid storage key');
+    const fullKey = `${store.id}\\${key}`;
+    const clearKey = `${store.id}\\@clear`;
+    const priorClear = pending.get(clearKey);
+    if (priorClear) await priorClear;
+    const op = pending.get(fullKey);
+    if (op) await op;
+    const error = failed.get(fullKey);
+    if (error) throw error.error;
+}
+export async function writeDeviceStorageKey(store: MMKV, key: string, value: string | null): Promise<void> {
+    if (value === null) store.delete(key);
+    else store.set(key, value);
+    await flushDeviceStorageKey(store, key);
+}
 export async function writeDeviceStorage(store: MMKV, key: string, value: string) { store.set(key, value); await flushDeviceStorageWrites(store); }
+export async function writeDeviceStorageBatch(
+    store: MMKV,
+    entries: ReadonlyArray<{ key: string; value: string }>,
+    options?: { beforeCommit?: () => boolean },
+): Promise<void> {
+    if (entries.length === 0) return;
+    if (isPublicStorage()) {
+        if (options?.beforeCommit && !options.beforeCommit()) {
+            throw new BatchValidationAbortedError();
+        }
+        for (const entry of entries) store.set(entry.key, entry.value);
+        return;
+    }
+    const fullEntries = entries.map(entry => {
+        if (entry.key.includes('\\')) throw new Error('Invalid storage key');
+        return { key: `${store.id}\\${entry.key}`, value: String(entry.value) };
+    });
+    const keys = new Set(fullEntries.map(entry => entry.key));
+    const clearKey = `${store.id}\\@clear`;
+    const priorPromises = [...pending]
+        .filter(([key]) => keys.has(key) || key === clearKey)
+        .map(([, promise]) => promise);
+    const operation = (async () => {
+        if (priorPromises.length > 0) {
+            await Promise.all(priorPromises.map(p => p.catch(() => {})));
+        }
+        // Re-check caller validation AFTER prior per-key writes drain AND inside the IDB transaction (V2R3-P1-8).
+        if (options?.beforeCommit && !options.beforeCommit()) {
+            throw new BatchValidationAbortedError();
+        }
+        for (const key of keys) {
+            const priorError = failed.get(key);
+            if (priorError) throw priorError.error;
+        }
+        await currentDatabase().writeBatch(fullEntries, options);
+    })();
+    for (const key of keys) {
+        pending.set(key, operation);
+    }
+    try {
+        await operation;
+        // Only clear optimistic/failed state for keys that had NO newer write queued after this batch.
+        for (const key of keys) {
+            if (pending.get(key) === operation) {
+                pending.delete(key);
+                optimistic.delete(key);
+                failed.delete(key);
+            }
+        }
+    } catch (error) {
+        for (const key of keys) {
+            if (pending.get(key) === operation) {
+                pending.delete(key);
+            }
+        }
+        throw error;
+    }
+}
 export async function retryWebStorageWrites() {
     const writes = [...failed].filter(([, record]) => !(record.error instanceof StorageConflictError));
     await Promise.all(writes.map(([key, record]) => persist(key, record.value)));

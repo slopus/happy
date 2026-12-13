@@ -142,6 +142,9 @@ vi.mock('@/components/DesktopRightPanel', () => ({
     DesktopRightPanelFrame: 'DesktopRightPanelFrame',
     DesktopRightPanelToggleButton: 'DesktopRightPanelToggleButton',
 }));
+vi.mock('@/components/DesktopPanelResizeHandle', () => ({
+    DesktopPanelResizeHandle: 'DesktopPanelResizeHandle',
+}));
 vi.mock('@/components/DesktopPresenceTransition', () => ({ DesktopPresenceTransition: 'DesktopPresenceTransition' }));
 vi.mock('@/components/RightSwipePanelHost', () => ({ RightSwipePanelHost: 'RightSwipePanelHost' }));
 vi.mock('@/components/EmptyMessages', () => ({ EmptyMessages: 'EmptyMessages' }));

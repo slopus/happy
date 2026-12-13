@@ -575,6 +575,8 @@ export const ca: TranslationStructure = {
         additional: 'Instruccions addicionals',
     },
 
+    sideChat: en.sideChat,
+
     directoryPicker: {
         locations: 'Ubicacions',
         home: 'Carpeta personal',

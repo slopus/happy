@@ -1,7 +1,7 @@
 import { AntigravityModelCatalogSchema, type AntigravityModelCatalog } from '@slopus/happy-wire';
 import { z } from 'zod';
 import { asyncQuestionResponseSchema, type AsyncQuestionAction, type AsyncQuestionResponse } from '@slopus/happy-wire';
-import { PortableContextHeadSchema, type PortableContextHead, ConversationPrepareRequestSchema, ConversationPrepareResponseSchema } from '@slopus/happy-wire';
+import { PortableContextHeadSchema, type PortableContextHead, ConversationPrepareRequestSchema, ConversationPrepareResponseSchema, type SideChatMetadata } from '@slopus/happy-wire';
 import { CodexMagpieCatalogSchema, type CodexMagpieCatalog, ClaudeModelCatalogSchema, type ClaudeModelCatalog } from '@slopus/happy-wire';
 /**
  * Session operations for remote procedure calls
@@ -272,6 +272,8 @@ export interface SpawnSessionOptions {
     parentSessionId?: string;
     /** Happy message id used as the rewind point (only set for "duplicate"). */
     forkedFromMessageId?: string;
+    /** Idempotent client launch token used by daemon spawn-happy-session to dedupe lost-response retries. */
+    launchRequestId?: string;
 }
 
 // Options for forking a Claude session on a machine
@@ -342,7 +344,7 @@ export interface ResumeSessionOptions {
  */
 export async function machineSpawnNewSession(options: SpawnSessionOptions): Promise<SpawnSessionResult> {
     if (isRetiredAgentFlavor(options.agent)) return { type: 'error', errorMessage: 'personal-agent-retired' };
-    const { machineId, directory, traceId, approvedNewDirectoryCreation = false, token, agent, environmentVariables, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId } = options;
+    const { machineId, directory, traceId, approvedNewDirectoryCreation = false, token, agent, environmentVariables, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId, launchRequestId } = options;
     const { magpieModel } = options;
     if (magpieModel && (agent !== 'codex' || resumeClaudeSessionId || resumeCodexThreadId || parentSessionId
         || options.expectedCodexAccountProfileId != null)) {
@@ -355,6 +357,7 @@ export async function machineSpawnNewSession(options: SpawnSessionOptions): Prom
         type: 'spawn-in-directory', directory, traceId, approvedNewDirectoryCreation,
         ...(agent === 'codex' ? {} : { token }), agent, environmentVariables,
         resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId,
+        ...(launchRequestId ? { launchRequestId } : {}),
     }, options.expectedCodexAccountProfileId);
 }
 
@@ -1347,6 +1350,22 @@ export type ForkOptions = {
     retainSelectedTurn?: boolean;
     /** Continue the fork in a different validated working directory. */
     targetDirectory?: string;
+    /** Optional target agent override for cross-agent portable forks (e.g., AGY -> Codex). */
+    targetAgent?: 'claude' | 'codex' | 'gemini' | 'antigravity' | 'opencode';
+    /** Explicit target model/effort/permission overrides when spawning on a different agent. */
+    targetModelMode?: string | null;
+    targetEffortLevel?: string | null;
+    targetFastMode?: boolean;
+    targetPermissionMode?: string | null;
+    /** Codex account binding & Magpie connection pins to prevent silent profile drift. */
+    expectedCodexAccountProfileId?: string | null;
+    magpieModel?: string | null;
+    /** Resume hydration/attachment against an already-spawned target session instead of spawning a duplicate worker. */
+    existingTargetSessionId?: string;
+    /** Optional side-chat linkage metadata written onto the forked session. */
+    sideChat?: SideChatMetadata;
+    /** Override whether to seed the one-shot UI handoff archive (side chats default to clean UI). */
+    seedUiHandoff?: boolean;
     /** Navigate as soon as the target session hydrates and attach portable history in the background. */
     instant?: boolean;
 };

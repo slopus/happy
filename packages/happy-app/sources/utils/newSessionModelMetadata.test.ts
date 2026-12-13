@@ -136,6 +136,32 @@ describe('getLatestSessionModelMetadata', () => {
         expect(getLatestSessionModelMetadata({ sessions, selectedMachineId: null, agent: 'codex', codexAccountProfileId: null })).toBeNull();
         expect(getLatestSessionModelMetadata({ sessions, selectedMachineId: 'mac', agent: 'codex', codexAccountProfileId: 'new-account' })).toBeNull();
     });
+
+    it('never leaks codexMagpieConnection gateway models into native Codex catalogs (V2R1-P2-2)', () => {
+        const native = session({
+            id: 'native',
+            machineId: 'mac',
+            flavor: 'codex',
+            activeAt: 10,
+            models: [{ code: 'gpt-6.1-sol', value: 'Sol' }],
+        });
+        const magpie = session({
+            id: 'magpie',
+            machineId: 'mac',
+            flavor: 'codex',
+            activeAt: 50,
+            models: [{ code: 'magpie-only/gateway-model', value: 'Gateway' }],
+        });
+        magpie.metadata!.codexMagpieConnection = true;
+
+        const latest = getLatestSessionModelMetadata({
+            sessions: [native, magpie],
+            selectedMachineId: 'mac',
+            agent: 'codex',
+            codexAccountProfileId: null,
+        });
+        expect(latest?.models?.map(model => model.code)).toEqual(['gpt-6.1-sol']);
+    });
 });
 
 it('requires an identified machine before borrowing Antigravity history', () => {

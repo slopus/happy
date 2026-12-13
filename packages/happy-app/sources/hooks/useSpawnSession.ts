@@ -6,6 +6,7 @@ import { randomUUID } from 'expo-crypto';
 import { portableNativeSourceIdentity } from '@slopus/happy-wire';
 import { Modal } from '@/modal';
 import { t } from '@/text';
+import { formatBringBackDisplayPrefix, formatBringBackLiteralPrefix, type BringBackSnippet } from '@/components/sideChat/bringBackDraft';
 import { sync, type LocalMessageQueueReceipt } from '@/sync/sync';
 import { storage } from '@/sync/storage';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
@@ -50,6 +51,16 @@ export interface SpawnSessionArgs {
     prompt: string;
     /** Short transcript text when the initial prompt carries hidden instructions. */
     displayText?: string;
+    /** Optional structured annotation review attached alongside the initial prompt. */
+    annotationReview?: import('@/sync/messageStagingQueue').StagedMessage['annotationReview'];
+    /** Literal quoted-annotation prefix prepended strictly after composer reference resolution. */
+    literalAnnotationPrefix?: string;
+    /** Preserves literal provenance so recovered/edited drafts never resolve raw `<paws-context>` tags (V2R1-P0-1). */
+    literalDraft?: boolean;
+    /** Explicit structured references selected in the composer alongside a literal draft body. */
+    composerReferences?: readonly import('@/sync/composerReferences').ComposerReference[];
+    /** Literal side-chat bring-back snippets appended strictly after composer reference resolution. */
+    bringBackSnippets?: readonly BringBackSnippet[];
     /** Image attachments to send with the initial message (claude-only). */
     images?: AttachmentPreview[];
     /** Extra environment passed to daemon-spawned agent process. */
@@ -166,7 +177,7 @@ export function configureSpawnedSession(sessionId: string, args: Pick<SpawnSessi
 
 /** Empty AGY sessions have no first message to apply their launch permission. */
 async function configureEmptyAntigravitySession(sessionId: string, args: SpawnSessionArgs, isCurrent: () => boolean): Promise<void> {
-    if (args.agent !== 'antigravity' || args.continueInCurrentConversation || args.prompt || args.images?.length) return;
+    if (args.agent !== 'antigravity' || args.continueInCurrentConversation || args.prompt || args.images?.length || args.literalAnnotationPrefix || args.bringBackSnippets?.length || args.composerReferences?.length) return;
     assertAccountRuntime();
     if (!isCurrent()) throw new Error('Antigravity launch is no longer current');
     const worker = storage.getState().sessions[sessionId]?.metadata;
@@ -436,8 +447,16 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                     effort: pending.args.effortLevel && pending.args.effortLevel !== 'default' ? pending.args.effortLevel : null,
                     fast: pending.args.fastMode === true,
                 };
+                const bringBackPrefix = formatBringBackLiteralPrefix(pending.args.bringBackSnippets, t('sideChat.bringBackPromptIntro'));
+                const literalContextPrefix = [bringBackPrefix, pending.args.literalAnnotationPrefix].filter(Boolean).join('\n\n') || undefined;
+                const literalDisplayPrefix = formatBringBackDisplayPrefix(pending.args.bringBackSnippets);
                 pending.receipt = await sync.sendMessage(pending.sessionId, pending.args.prompt, { source: 'new_session',
                     ...(pending.args.displayText !== undefined ? { displayText: pending.args.displayText } : {}),
+                    ...(pending.args.annotationReview ? { annotationReview: pending.args.annotationReview } : {}),
+                    ...(pending.args.literalDraft ? { skipComposerReferenceResolution: true } : {}),
+                    ...(pending.args.literalDraft && pending.args.composerReferences?.length ? { explicitComposerReferences: pending.args.composerReferences } : {}),
+                    ...(literalContextPrefix ? { literalContextPrefix } : {}),
+                    ...(literalDisplayPrefix ? { literalDisplayPrefix } : {}),
                     attachments: pending.args.images?.length ? pending.args.images : undefined, modeMeta,
                     deferSending: true, conversationSwitchRequestId: pending.conversation.requestId, isCurrent });
                 pending.queued = true;
@@ -459,7 +478,7 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                 }
             }
             const attachments = pending.args.images?.length ? pending.args.images : undefined;
-            if (pending.args.prompt || attachments) {
+            if (pending.args.prompt || attachments || pending.args.literalAnnotationPrefix || pending.args.bringBackSnippets?.length || pending.args.composerReferences?.length) {
                 try {
                     if (pending.handoff?.context) await pending.handoff.context.verifyCurrent?.();
                     if (!mountedRef.current || pendingHydration.current !== pending) {
@@ -474,8 +493,16 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                     if (pending.conversation) pending.conversation.sendingStarted = true;
                     let receipt: LocalMessageQueueReceipt;
                     try {
+                        const bringBackPrefix = formatBringBackLiteralPrefix(pending.args.bringBackSnippets, t('sideChat.bringBackPromptIntro'));
+                        const literalContextPrefix = [bringBackPrefix, pending.args.literalAnnotationPrefix].filter(Boolean).join('\n\n') || undefined;
+                        const literalDisplayPrefix = formatBringBackDisplayPrefix(pending.args.bringBackSnippets);
                         receipt = await sync.sendMessage(pending.sessionId, pending.args.prompt, { source: 'new_session', attachments,
                             ...(pending.args.displayText !== undefined ? { displayText: pending.args.displayText } : {}),
+                            ...(pending.args.annotationReview ? { annotationReview: pending.args.annotationReview } : {}),
+                            ...(pending.args.literalDraft ? { skipComposerReferenceResolution: true } : {}),
+                            ...(pending.args.literalDraft && pending.args.composerReferences?.length ? { explicitComposerReferences: pending.args.composerReferences } : {}),
+                            ...(literalContextPrefix ? { literalContextPrefix } : {}),
+                            ...(literalDisplayPrefix ? { literalDisplayPrefix } : {}),
                             ...(pending.handoff || assertPrepared ? { isCurrent } : {}),
                             ...(pending.conversation ? { conversationSwitchRequestId: pending.conversation.requestId } : {}),
                         });

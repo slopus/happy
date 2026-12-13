@@ -80,7 +80,79 @@ export class SessionTextStream {
     }
 }
 const empty: readonly SessionTextPreview[] = [];
-const previews = create<{ values: readonly SessionTextPreview[] }>(() => ({ values: empty }));
+const previews = create<{
+    values: readonly SessionTextPreview[];
+    secondary: Record<string, readonly SessionTextPreview[]>;
+}>(() => ({ values: empty, secondary: {} }));
 export const sessionTextStream = new SessionTextStream(values => previews.setState({ values }));
+
+const secondaryStreams = new Map<string, { stream: SessionTextStream; refs: number }>();
+
+export function activateSecondarySessionTextStream(sessionId: string): void {
+    const existing = secondaryStreams.get(sessionId);
+    if (existing) {
+        existing.refs += 1;
+        return;
+    }
+    const stream = new SessionTextStream(values => {
+        previews.setState(state => ({
+            secondary: values.length
+                ? { ...state.secondary, [sessionId]: values }
+                : Object.fromEntries(Object.entries(state.secondary).filter(([key]) => key !== sessionId)),
+        }));
+    });
+    stream.activate(sessionId);
+    secondaryStreams.set(sessionId, { stream, refs: 1 });
+}
+
+export function deactivateSecondarySessionTextStream(sessionId: string): void {
+    const existing = secondaryStreams.get(sessionId);
+    if (!existing) return;
+    existing.refs -= 1;
+    if (existing.refs > 0) return;
+    existing.stream.activate(null);
+    secondaryStreams.delete(sessionId);
+    previews.setState(state => {
+        if (!(sessionId in state.secondary)) return state;
+        const next = { ...state.secondary };
+        delete next[sessionId];
+        return { secondary: next };
+    });
+}
+
+export function clearSecondarySessionTextStreams(): void {
+    for (const entry of secondaryStreams.values()) entry.stream.activate(null);
+    secondaryStreams.clear();
+    previews.setState({ secondary: {} });
+}
+
+export function interruptAllSessionTextStreams(): void {
+    sessionTextStream.interrupt();
+    for (const entry of secondaryStreams.values()) entry.stream.interrupt();
+}
+
+export async function receiveSessionTextStream(data: unknown, decrypt: Decrypt, isCurrent?: () => boolean): Promise<void> {
+    await sessionTextStream.receive(data, decrypt, isCurrent);
+    const parsed = SessionStreamEnvelopeSchema.safeParse(data);
+    if (parsed.success) {
+        const secondary = secondaryStreams.get(parsed.data.sid);
+        if (secondary) await secondary.stream.receive(data, decrypt, isCurrent);
+    }
+}
+
+export function observeDurableSessionTextStream(sessionId: string, messages: readonly NormalizedMessage[]): void {
+    sessionTextStream.observeDurable(sessionId, messages);
+    secondaryStreams.get(sessionId)?.stream.observeDurable(sessionId, messages);
+}
+
+export const getSessionTextPreviews = (sessionId: string): readonly SessionTextPreview[] => {
+    const state = previews.getState();
+    if (state.values[0]?.sessionId === sessionId) return state.values;
+    return state.secondary[sessionId] ?? empty;
+};
+
 export const useSessionTextPreviews = (sessionId: string): readonly SessionTextPreview[] =>
-    previews(state => state.values[0]?.sessionId === sessionId ? state.values : empty);
+    previews(state => {
+        if (state.values[0]?.sessionId === sessionId) return state.values;
+        return state.secondary[sessionId] ?? empty;
+    });

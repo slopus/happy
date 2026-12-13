@@ -22,6 +22,8 @@ vi.mock('./annotationRuntime', async () => {
 });
 import { AnnotationComposer, AnnotatableMessage, AnnotatableFile, prepareAnnotatedMessage, restoreAnnotatedMessage, FileAnnotationPanel, FileAnnotationControls } from './MessageAnnotations.web';
 import { annotationDraftStore } from './annotationRuntime';
+import { recordTransferredAnnotations, resetTransferredAnnotationsForTest } from './annotationTransferTracker';
+import { SideChatHostContext } from '../sideChat/SideChatHostContext';
 import { fileAnnotationSourceId } from './annotationDraft';
 import { FileWorkspaceContext } from '../fileWorkspace/context';
 import { FileWorkspaceController } from '../fileWorkspace/controller';
@@ -290,4 +292,184 @@ it.each(['changed', 'dirty', 'error'])('reports an unlocatable %s file without d
     expect(document.querySelector('[role=alert]')!.textContent).toBe('原文已变化或无法定位，原批注仍保留。');
     expect(document.querySelector('[data-testid=annotation-editor]')).toBeNull();
     expect(annotationDraftStore.getSnapshot(sessionId)).toEqual([item]);
+});
+
+describe('side-chat draggable annotation pills and transferred indicators', () => {
+    afterEach(() => {
+        resetTransferredAnnotationsForTest();
+    });
+
+    it('supports multi-selecting numbered pills and moving them via click fallback', () => {
+        const sessionId = `side-move-${++session}`;
+        const first = annotationDraftStore.add(sessionId, { messageId: 'reply', quote: '第一段', anchorText: '第一段', start: 0, end: 3 }, '先解释');
+        const second = annotationDraftStore.add(sessionId, { messageId: 'reply', quote: '第二段', anchorText: '第二段', start: 3, end: 6 }, '再修复');
+        const onMove = vi.fn();
+
+        act(() => root.render(<AnnotationComposer sessionId={sessionId} onMoveAnnotationsToSideChat={onMove} />));
+        const pills = [...document.querySelectorAll('[data-testid=annotation-drag-pill]')] as HTMLButtonElement[];
+        expect(pills.map(el => el.textContent)).toEqual(['#1', '#2']);
+        expect(document.querySelector('[data-testid=annotation-move-to-side-chat]')).toBeNull();
+
+        act(() => pills[0].click());
+        act(() => pills[1].click());
+        const moveButton = document.querySelector('[data-testid=annotation-move-to-side-chat]') as HTMLButtonElement;
+        expect(moveButton).not.toBeNull();
+        expect(moveButton.textContent).toContain('(2)');
+
+        act(() => moveButton.click());
+        expect(onMove).toHaveBeenCalledWith([first.id, second.id]);
+    });
+
+    it('shows clickable muted transferred badges on parent messages that rebind and pass targetSessionId on click (R1-P2-1)', async () => {
+        const { rebindTransferredTarget } = await import('./annotationTransferTracker');
+        const rootId = `side-root-${++session}`;
+        const execId = `side-exec-${++session}`;
+        const moved = {
+            id: 'moved-1',
+            messageId: 'reply',
+            quote: '应用版本',
+            anchorText: '应用版本',
+            start: 0,
+            end: 4,
+            comment: '解释一下',
+            revision: 0,
+        };
+        recordTransferredAnnotations(rootId, [{
+            annotation: moved,
+            number: 3,
+            targetKey: 'draft-1',
+            targetTitle: '解释原理',
+            tabId: 'tab-draft-3',
+        }]);
+        rebindTransferredTarget(rootId, 'draft-1', 'side-live-99', 'sc-session-side-live-99', 'side-live-99', '解释原理');
+        const focusSideChatTab = vi.fn();
+
+        act(() => root.render(
+            <SideChatHostContext.Provider value={{
+                parentSessionId: execId,
+                parentRootSessionId: rootId,
+                moveAnnotationsToSideChat: vi.fn(),
+                focusSideChatTab,
+                openSideChatPanel: vi.fn(),
+            }}>
+                <AnnotatableMessage sessionId={execId} messageId="reply" enabled>
+                    <p>应用<strong>版本</strong>说明代码。</p>
+                </AnnotatableMessage>
+            </SideChatHostContext.Provider>,
+        ));
+
+        const transferredBadge = document.querySelector('[data-testid=annotation-transferred-badge]') as HTMLButtonElement;
+        expect(transferredBadge).not.toBeNull();
+        expect(transferredBadge.textContent).toBe('✓3');
+        act(() => transferredBadge.click());
+        expect(focusSideChatTab).toHaveBeenCalledWith('sc-session-side-live-99', 'side-live-99');
+    });
+
+    it('supports reverse draggable pills and return-to-main actions in both draft and live side chats', async () => {
+        const { SideChatMessageContext } = await import('../sideChat/SideChatMessageContext');
+        const sideSessionId = `side-live-${++session}`;
+        const first = annotationDraftStore.add(sideSessionId, { messageId: 'm1', quote: '第一段', anchorText: '第一段', start: 0, end: 3 }, '批注 1');
+        const second = annotationDraftStore.add(sideSessionId, { messageId: 'm1', quote: '第二段', anchorText: '第二段', start: 4, end: 7 }, '批注 2');
+        const onReturn = vi.fn();
+
+        act(() => root.render(
+            <SideChatMessageContext.Provider value={{
+                parentSessionId: 'parent-1',
+                sideSessionId,
+                sideChatTitle: '侧聊',
+                sideChatAgentLabel: 'Codex',
+                onBringSingleMessage: vi.fn(),
+                onReturnAnnotationsToParent: onReturn,
+            }}>
+                <AnnotationComposer sessionId={sideSessionId} />
+            </SideChatMessageContext.Provider>,
+        ));
+
+        const pills = [...document.querySelectorAll('[data-testid=annotation-drag-pill]')] as HTMLButtonElement[];
+        expect(pills).toHaveLength(2);
+        expect(pills[0].dataset.transferDirection).toBe('to-main');
+
+        act(() => pills[0].click());
+        const returnBtn = document.querySelector('[data-testid=annotation-return-to-main]') as HTMLButtonElement;
+        expect(returnBtn).not.toBeNull();
+        expect(returnBtn.textContent).toContain('(1)');
+        act(() => returnBtn.click());
+        expect(onReturn).toHaveBeenCalledWith(sideSessionId, [first.id]);
+
+        // Also supports single-row return inside the annotation list popover
+        act(() => (document.querySelector('[data-testid=annotation-summary]') as HTMLButtonElement).click());
+        const returnSingleButtons = [...document.querySelectorAll('[data-testid=annotation-return-single]')] as HTMLButtonElement[];
+        expect(returnSingleButtons).toHaveLength(2);
+        act(() => returnSingleButtons[1].click());
+        expect(onReturn).toHaveBeenLastCalledWith(sideSessionId, [second.id]);
+
+        // Read-only mode freezes summary/edit/remove actions while materializing (V2R1-P1-1)
+        act(() => root.render(
+            <SideChatMessageContext.Provider value={{
+                parentSessionId: 'parent-1',
+                sideSessionId,
+                sideChatTitle: '侧聊',
+                sideChatAgentLabel: 'Codex',
+                onBringSingleMessage: vi.fn(),
+                onReturnAnnotationsToParent: onReturn,
+            }}>
+                <AnnotationComposer sessionId={sideSessionId} readOnly dragDisabled />
+            </SideChatMessageContext.Provider>,
+        ));
+        expect((document.querySelector('[data-testid=annotation-summary]') as HTMLButtonElement).disabled).toBe(true);
+        expect(document.querySelector('[data-testid=annotation-list]')).toBeNull();
+    });
+
+    it('keeps message annotation numbers independent of file annotations and non-colliding across sequential moves (V2R1-P2-10)', async () => {
+        const { resolveMessageAnnotationNumbers } = await import('./annotationTransferTracker');
+        const fileAnn = { id: 'f1', messageId: 'file:a.ts', quote: 'code', anchorText: 'code', start: 0, end: 4, comment: 'c', revision: 0, file: { path: 'a.ts', hash: 'h1' } };
+        const msg1 = { id: 'm1', messageId: 'msg-1', quote: 'one', anchorText: 'one', start: 0, end: 3, comment: 'c1', revision: 0 };
+        const msg2 = { id: 'm2', messageId: 'msg-1', quote: 'two', anchorText: 'two', start: 4, end: 7, comment: 'c2', revision: 0 };
+
+        const initial = resolveMessageAnnotationNumbers([fileAnn, msg1, msg2], []);
+        expect(initial.get('m1')).toBe(1);
+        expect(initial.get('m2')).toBe(2);
+        expect(initial.has('f1')).toBe(false);
+
+        // After moving msg1 (#1), msg2 remains #2 (never collides on #1)
+        const afterFirstMove = resolveMessageAnnotationNumbers([fileAnn, msg2], [{
+            annotation: msg1,
+            number: 1,
+            targetKey: 'draft-1',
+            targetTitle: 'Side',
+            tabId: 't1',
+        }]);
+        expect(afterFirstMove.get('m1')).toBe(1);
+        expect(afterFirstMove.get('m2')).toBe(2);
+    });
+
+    it('shows Return to main inside a live side-chat transcript badge editor (V2R1-P2-9)', async () => {
+        const { SideChatMessageContext } = await import('../sideChat/SideChatMessageContext');
+        const sideSessionId = `side-badge-${++session}`;
+        const item = annotationDraftStore.add(sideSessionId, { messageId: 'm1', quote: 'Live child quote', anchorText: 'Live child quote', start: 0, end: 16 }, 'check');
+        const onReturn = vi.fn();
+
+        act(() => root.render(
+            <SideChatMessageContext.Provider value={{
+                parentSessionId: 'parent-1',
+                sideSessionId,
+                sideChatTitle: '侧聊',
+                sideChatAgentLabel: 'Codex',
+                onBringSingleMessage: vi.fn(),
+                onReturnAnnotationsToParent: onReturn,
+            }}>
+                <AnnotatableMessage sessionId={sideSessionId} messageId="m1" enabled>
+                    <p>Live child quote here</p>
+                </AnnotatableMessage>
+            </SideChatMessageContext.Provider>,
+        ));
+
+        const badge = document.querySelector('[data-testid=annotation-badge]') as HTMLButtonElement;
+        expect(badge).not.toBeNull();
+        act(() => badge.click());
+        const returnBtn = document.querySelector('[data-testid=annotation-editor-return-main]') as HTMLButtonElement;
+        expect(returnBtn).not.toBeNull();
+        act(() => returnBtn.click());
+        expect(onReturn).toHaveBeenCalledWith(sideSessionId, [item.id]);
+    });
 });

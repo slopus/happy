@@ -837,6 +837,8 @@ export const zhHant: TranslationStructure = {
         additional: '補充說明',
     },
 
+    sideChat: en.sideChat,
+
     directoryPicker: {
         locations: '位置',
         home: '個人目錄',

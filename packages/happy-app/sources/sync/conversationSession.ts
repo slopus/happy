@@ -21,7 +21,7 @@ type ConversationIndex = {
     chains: Map<string, string[]>;
 };
 
-/** Build once for list projection; ordinary sessions never cause predecessor walks. */
+/** Build once per snapshot; ordinary sessions never cause quadratic walks. */
 function buildConversationIndex(sessions: SessionMap, values = Object.values(sessions)): ConversationIndex {
     const roots = values.filter(session => session.id === getConversationRootSessionId(session)
         && session.metadata?.conversationActiveSessionId !== undefined);
@@ -68,6 +68,31 @@ function buildConversationIndex(sessions: SessionMap, values = Object.values(ses
         if (!conflictingRoots.has(rootId)) chain.forEach(id => inferredRoots.set(id, rootId));
     }
     return { inferredRoots, claimedIds: new Set(claims.keys()), conflictingIds, conflictingRoots, chains };
+}
+
+export type ConversationSessionResolver = {
+    resolveRoot: (routeId: string) => string | null;
+    resolveActive: (routeId: string) => string | null;
+    /** O(1) chain lookup backed by the prebuilt snapshot index (V2R3-P2-6). */
+    getChain: (routeId: string) => string[] | null;
+};
+
+/** Pre-indexes a sessions snapshot once for O(1) root/active/chain lookups across loops. */
+export function createConversationSessionResolver(sessions: SessionMap, values = Object.values(sessions)): ConversationSessionResolver {
+    const index = buildConversationIndex(sessions, values);
+    return {
+        resolveRoot: (routeId: string) => resolveRootWithIndex(sessions, routeId, index),
+        resolveActive: (routeId: string) => {
+            const rootId = resolveRootWithIndex(sessions, routeId, index);
+            return rootId ? sessions[rootId].metadata?.conversationActiveSessionId ?? rootId : null;
+        },
+        getChain: (routeId: string) => {
+            const rootId = resolveRootWithIndex(sessions, routeId, index);
+            if (!rootId) return null;
+            if ((sessions[rootId].metadata?.conversationActiveSessionId ?? rootId) === rootId) return [rootId];
+            return index.chains.get(rootId)?.slice() ?? null;
+        },
+    };
 }
 
 function resolveRootWithIndex(sessions: SessionMap, routeId: string, index: ConversationIndex): string | null {
@@ -170,7 +195,13 @@ export function projectConversationSessions(sessions: SessionMap): ConversationS
             createdAt: root.createdAt,
             lastMessageAt: active.lastMessageAt ?? root.lastMessageAt,
             lastUserMessageAt: active.lastUserMessageAt ?? root.lastUserMessageAt,
-            metadata: active.metadata ? { ...active.metadata, summary: root.metadata?.summary } : null,
+            metadata: active.metadata
+                ? {
+                    ...active.metadata,
+                    summary: root.metadata?.summary,
+                    ...(root.metadata?.sideChat ? { sideChat: root.metadata.sideChat } : {}),
+                }
+                : null,
         });
     }
     return result;

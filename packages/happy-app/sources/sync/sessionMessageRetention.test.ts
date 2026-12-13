@@ -34,4 +34,21 @@ describe('SessionMessageRetention', () => {
         expect(retention.touch('session-d')).toEqual([]);
         expect(retention.retainedSessionIds()).toEqual(['session-a', 'session-c', 'session-d']);
     });
+
+    it('never evicts pinned visible primary or secondary sessions when 3+ side chats open (R2-P1-5)', () => {
+        const retention = new SessionMessageRetention(3);
+        const pinned = new Set(['parent-1', 'side-1', 'side-2', 'side-3']);
+        const isPinned = (id: string) => pinned.has(id);
+
+        retention.touch('parent-1', isPinned);
+        retention.touch('side-1', isPinned);
+        retention.touch('side-2', isPinned);
+        expect(retention.touch('side-3', isPinned)).toEqual([]);
+        expect(retention.retainedSessionIds()).toContain('parent-1');
+
+        // Once side-1 unpins, prune evicts only the unpinned entry and keeps parent-1
+        pinned.delete('side-1');
+        expect(retention.prune(isPinned)).toEqual(['side-1']);
+        expect(retention.retainedSessionIds()).toEqual(['parent-1', 'side-2', 'side-3']);
+    });
 });

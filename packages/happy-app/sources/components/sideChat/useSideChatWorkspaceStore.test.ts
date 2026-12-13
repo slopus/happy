@@ -1,0 +1,520 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Session } from '@/sync/storageTypes';
+
+const accountState = vi.hoisted(() => ({
+    key: 'acct-a' as string | null,
+    persisted: new Map<string, any[]>(),
+    persistedLayouts: new Map<string, any>(),
+}));
+
+vi.mock('@/auth/accountRuntime', () => ({
+    getActiveAccountKey: () => accountState.key,
+}));
+vi.mock('./sideChatDraftPersistence', () => ({
+    loadPersistedSideChatDrafts: (parentRootId: string) => accountState.persisted.get(`${accountState.key}:${parentRootId}`) ?? [],
+    savePersistedSideChatDrafts: (parentRootId: string, drafts: any[]) => {
+        const key = `${accountState.key}:${parentRootId}`;
+        if (drafts.length === 0) accountState.persisted.delete(key);
+        else accountState.persisted.set(key, JSON.parse(JSON.stringify(drafts)));
+    },
+    loadPersistedSideChatLayout: (parentRootId: string) => accountState.persistedLayouts.get(`${accountState.key}:${parentRootId}`) ?? null,
+    savePersistedSideChatLayout: (parentRootId: string, layout: any) => {
+        const key = `${accountState.key}:${parentRootId}`;
+        if (!layout) accountState.persistedLayouts.delete(key);
+        else accountState.persistedLayouts.set(key, JSON.parse(JSON.stringify(layout)));
+    },
+}));
+
+import { useSideChatWorkspaceStore } from './useSideChatWorkspaceStore';
+import { findPaneByTabId, listLeaves, MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from './splitPaneTree';
+import { parsePersistedSideChatLayoutSnapshot } from './sideChatDraftPersistence.shared';
+
+function makeSideSession(id: string, parentSessionId: string, promotedAt?: number): Session {
+    return {
+        id,
+        seq: 1,
+        createdAt: 1000,
+        updatedAt: 1000,
+        active: true,
+        activeAt: 1000,
+        metadata: {
+            path: '/repo',
+            host: 'mac',
+            flavor: 'codex',
+            summary: { text: `Side ${id}`, updatedAt: 1000 },
+            sideChat: {
+                version: 1,
+                parentSessionId,
+                ...(promotedAt !== undefined ? { promotedAt } : {}),
+            },
+        },
+        metadataVersion: 1,
+        agentState: null,
+        agentStateVersion: 1,
+        thinking: false,
+        thinkingAt: 0,
+        presence: 'online',
+    };
+}
+
+describe('useSideChatWorkspaceStore', () => {
+    beforeEach(() => {
+        accountState.key = 'acct-a';
+        accountState.persisted.clear();
+        accountState.persistedLayouts.clear();
+        useSideChatWorkspaceStore.getState().resetForTest();
+    });
+
+    it('starts with launcher, creates lazy draft, promotes draft in-place, and closes cleanly', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs).toHaveLength(1);
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0].kind).toBe('launcher');
+
+        const draft = store.openNewDraft('parent-1', {
+            agent: 'antigravity',
+            modelMode: 'gemini-4-neon',
+            title: '侧聊',
+        });
+        expect(draft.kind).toBe('sidechat-draft');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].activeTabId).toBe(draft.id);
+
+        store.promoteDraftToSession('parent-1', draft.id, 'session-side-1', '解释双重编码', 'codex');
+        const ws = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        expect(ws.tabs).toHaveLength(1);
+        expect(ws.tabs[0]).toMatchObject({
+            kind: 'sidechat-session',
+            sessionId: 'session-side-1',
+            title: '解释双重编码',
+            agent: 'codex',
+        });
+        expect(ws.activeTabId).toBe(ws.tabs[0].id);
+
+        const closed = store.closeTab('parent-1', ws.tabs[0].id, '打开面板');
+        expect(closed.closedSessionId).toBe('session-side-1');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0].kind).toBe('launcher');
+    });
+
+    it('hydrates unpromoted persisted side chats once and respects user closing them', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const unpromoted = makeSideSession('s-unpromoted', 'parent-1');
+        const promoted = makeSideSession('s-promoted', 'parent-1', 2000);
+
+        store.syncPersistedSideChats('parent-1', [unpromoted, promoted], '打开面板');
+        const tabs = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs;
+        expect(tabs.map(tab => tab.kind === 'sidechat-session' ? tab.sessionId : tab.kind)).toEqual(['s-unpromoted']);
+
+        store.closeTab('parent-1', tabs[0].id, '打开面板');
+        store.syncPersistedSideChats('parent-1', [unpromoted, promoted], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0].kind).toBe('launcher');
+    });
+
+    it('resets workspace state across account switches', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        store.openNewDraft('parent-1', { agent: 'codex', title: '侧聊' });
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1']).toBeDefined();
+
+        accountState.key = 'acct-b';
+        store.ensureAccount();
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1']).toBeUndefined();
+    });
+
+    it('keeps a freshly promoted side-chat tab alive until hydrated, then evicts it if later archived', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const draft = store.openNewDraft('parent-1', { agent: 'codex', title: '侧聊' });
+        store.promoteDraftToSession('parent-1', draft.id, 's-fresh', '刚创建的侧聊', 'codex');
+
+        // Hydration has not arrived yet -> tab must NOT be evicted
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0]).toMatchObject({
+            kind: 'sidechat-session',
+            sessionId: 's-fresh',
+        });
+
+        // Session hydrates -> updates title and records as seen
+        store.syncPersistedSideChats('parent-1', [makeSideSession('s-fresh', 'parent-1')], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0].title).toBe('Side s-fresh');
+
+        // Session later archived/removed -> tab is evicted cleanly
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0].kind).toBe('launcher');
+    });
+
+    it('persists durable UUID drafts across reload without reusing keys (R1-P0-3)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const draft = store.openNewDraft('parent-1', { agent: 'codex', title: '侧聊' });
+        store.updateDraft('parent-1', draft.id, { draftText: '未发送的草稿内容' });
+        const originalDraftKey = draft.draftKey;
+        const originalDraftId = draft.id;
+
+        // Simulate reload: reset in-memory store while persistence remains
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        const restoredTabs = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs;
+        expect(restoredTabs).toHaveLength(1);
+        expect(restoredTabs[0]).toMatchObject({
+            kind: 'sidechat-draft',
+            id: originalDraftId,
+            draftKey: originalDraftKey,
+            draftText: '未发送的草稿内容',
+        });
+
+        // Creating a second draft gets a distinct UUID key, never reusing the first key
+        const second = store.openNewDraft('parent-1', { agent: 'claude', title: '侧聊 2' });
+        expect(second.draftKey).not.toBe(originalDraftKey);
+        expect(second.id).not.toBe(originalDraftId);
+    });
+
+    it('coalesces duplicate tabs atomically on draft promotion and preserves slot & selection (R1-P1-3)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const draft = store.openNewDraft('parent-1', { agent: 'codex', title: '草稿 1' });
+        const other = store.openNewDraft('parent-1', { agent: 'claude', title: '草稿 2' });
+        // Simulate hydration auto-opening sc-session-s-race BEFORE promoteDraftToSession runs
+        store.syncPersistedSideChats('parent-1', [makeSideSession('s-race', 'parent-1')], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs.map(t => t.id)).toContain('sc-session-s-race');
+
+        // Keep user focused on 'other' while draft promotes
+        store.setActiveTab('parent-1', other.id);
+        const promotedId = store.promoteDraftToSession('parent-1', draft.id, 's-race', '竞争侧聊', 'codex');
+        expect(promotedId).toBe('sc-session-s-race');
+
+        const ws = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        const matching = ws.tabs.filter(t => t.kind === 'sidechat-session' && t.sessionId === 's-race');
+        expect(matching).toHaveLength(1);
+        // Preserves draft's original slot (index 0) and user's active tab ('other')
+        expect(ws.tabs[0].id).toBe('sc-session-s-race');
+        expect(ws.activeTabId).toBe(other.id);
+    });
+
+    it('skips a materializing draft when resolving getOrCreateAnnotationTarget (R1-P1-4)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const busyDraft = store.openNewDraft('parent-1', { agent: 'codex', title: '发送中草稿' });
+        store.updateDraft('parent-1', busyDraft.id, { materializing: true });
+
+        const target = store.getOrCreateAnnotationTarget('parent-1', { agent: 'codex', title: '新草稿' });
+        expect(target.tabId).not.toBe(busyDraft.id);
+        expect(target.targetKey).not.toBe(busyDraft.draftKey);
+    });
+
+    it('restores persisted drafts before an early getOrCreateAnnotationTarget or openNewDraft so Move never overwrites saved drafts (R2-P0-2)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const saved = store.openNewDraft('parent-1', { agent: 'codex', title: '已有草稿' });
+        store.updateDraft('parent-1', saved.id, { draftText: '重要未发送内容' });
+
+        // Simulate reload: reset in-memory store, then immediately call Move (getOrCreateAnnotationTarget) BEFORE panel mount
+        store.resetForTest();
+        const target = store.getOrCreateAnnotationTarget('parent-1', { agent: 'claude', title: '新草稿' });
+        expect(target.tabId).toBe(saved.id);
+        expect(target.targetKey).toBe(saved.draftKey);
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs).toHaveLength(1);
+
+        // Calling openNewDraft before panel mount must ALSO merge saved draft rather than overwriting it
+        store.resetForTest();
+        const extra = store.openNewDraft('parent-1', { agent: 'claude', title: '第二草稿' });
+        const tabs = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs;
+        expect(tabs.map(t => t.id)).toEqual([saved.id, extra.id]);
+    });
+
+    it('includes targetSessionId when getOrCreateAnnotationTarget resolves a live side-chat tab (R2-P2-1)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const live = makeSideSession('side-live-7', 'parent-1');
+        store.openSessionTab('parent-1', live);
+        const target = store.getOrCreateAnnotationTarget('parent-1', { agent: 'codex', title: '新草稿' });
+        expect(target).toMatchObject({
+            tabId: 'sc-session-side-live-7',
+            targetKey: 'side-live-7',
+            targetSessionId: 'side-live-7',
+        });
+    });
+
+    it('persists spawnOutcomeUnknown across reload and locks launch identity fields until explicit resetDraftLaunch (R3-P1-3)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const draft = store.openNewDraft('parent-1', { agent: 'codex', title: '中段重载' });
+        const originalLaunchId = draft.launchRequestId;
+        store.updateDraft('parent-1', draft.id, { materializing: true, spawnOutcomeUnknown: true });
+
+        // Simulate reload mid-spawn: restored draft keeps spawnOutcomeUnknown=true and refuses mutating agent
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        const restored = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0];
+        expect(restored.kind).toBe('sidechat-draft');
+        if (restored.kind !== 'sidechat-draft') throw new Error('expected draft');
+        expect(restored.spawnOutcomeUnknown).toBe(true);
+        expect(restored.launchRequestId).toBe(originalLaunchId);
+
+        // Attempting to change agent while launch is locked must be ignored (no config mismatch trap)
+        store.updateDraft('parent-1', restored.id, { agent: 'claude' });
+        const stillLocked = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0];
+        expect(stillLocked.kind === 'sidechat-draft' && stillLocked.agent).toBe('codex');
+
+        // Explicit resetDraftLaunch generates a fresh launchRequestId and unlocks agent changes
+        store.resetDraftLaunch('parent-1', restored.id);
+        store.updateDraft('parent-1', restored.id, { agent: 'claude' });
+        const unlocked = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0];
+        expect(unlocked.kind === 'sidechat-draft' && unlocked.agent === 'claude' && unlocked.launchRequestId !== originalLaunchId).toBe(true);
+    });
+
+    it('restores vertical split ratio, live side chats, promoted tabs, and utility tabs after reload (V3R1-P1-1)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const live = makeSideSession('side-live-1', 'parent-1');
+        const promoted = makeSideSession('side-promoted-2', 'parent-1', 5000);
+        store.syncPersistedSideChats('parent-1', [live, promoted], '打开面板');
+        store.openSessionTab('parent-1', promoted);
+        store.openFilesTab('parent-1', '文件', 'changes');
+
+        // Move live side chat below Main (vertical split) and resize to 0.70
+        store.moveTabToPane('parent-1', 'sc-session-side-live-1', MAIN_SESSION_PANE_ID, 'bottom');
+        const layoutBefore = useSideChatWorkspaceStore.getState().workspaces['parent-1'].layout;
+        expect(layoutBefore.type).toBe('split');
+        if (layoutBefore.type !== 'split') throw new Error('expected split');
+        const verticalSplit = layoutBefore.direction === 'vertical'
+            ? layoutBefore
+            : layoutBefore.first.type === 'split' && layoutBefore.first.direction === 'vertical'
+                ? layoutBefore.first
+                : layoutBefore.second.type === 'split' && layoutBefore.second.direction === 'vertical'
+                    ? layoutBefore.second
+                    : null;
+        expect(verticalSplit).not.toBeNull();
+        store.resizeSplit('parent-1', verticalSplit!.id, 0.70, true);
+
+        // Simulate reload: reset in-memory store, receive an early empty sync before live sessions arrive, then hydrate live sessions
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        store.syncPersistedSideChats('parent-1', [live, promoted], '打开面板');
+
+        const restoredWs = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        expect(restoredWs.tabs.some(t => t.kind === 'files' && t.mode === 'changes')).toBe(true);
+        expect(restoredWs.tabs.some(t => t.id === 'sc-session-side-live-1')).toBe(true);
+        expect(restoredWs.tabs.some(t => t.id === 'sc-session-side-promoted-2')).toBe(true);
+        expect(restoredWs.pendingPersistedLayout).toBeNull();
+
+        // Find the restored vertical branch and verify its exact 0.70 ratio survived reload!
+        const findVertical = (node: any): any => {
+            if (node.type === 'leaf') return null;
+            if (node.direction === 'vertical') return node;
+            return findVertical(node.first) ?? findVertical(node.second);
+        };
+        const restoredVertical = findVertical(restoredWs.layout);
+        expect(restoredVertical).not.toBeNull();
+        expect(restoredVertical.ratio).toBeCloseTo(0.70, 2);
+    });
+
+    it('routes implicit annotation transfer to surviving leaf successor after closing middle tab B from A/B/C (V3R1-P1-2)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const a = store.openNewDraft('parent-1', { agent: 'claude', title: 'Draft A' });
+        const b = store.openNewDraft('parent-1', { agent: 'codex', title: 'Draft B' });
+        const c = store.openNewDraft('parent-1', { agent: 'claude', title: 'Draft C' });
+        store.setActiveTab('parent-1', b.id);
+        store.closeTab('parent-1', b.id, '打开面板');
+
+        const ws = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        const leaf = findPaneByTabId(ws.layout, c.id)!;
+        expect(leaf.activeTabId).toBe(c.id);
+        expect(ws.activeTabId).toBe(c.id);
+        expect(ws.activeTabId).not.toBe(a.id);
+
+        const target = store.getOrCreateAnnotationTarget('parent-1', { agent: 'claude', title: 'New' });
+        expect(target.tabId).toBe(c.id);
+        expect(target.targetKey).toBe(c.draftKey);
+    });
+
+    it('reveals hidden panes on explicit nav, clears stale maximize on sole-tab close, persists tab selection, and focuses side pane initially (V3R1-P2-1/2/3/6/7)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        // V3R1-P2-7: initial launch focuses the side launcher pane, not Main
+        const initWs = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        expect(initWs.focusedPaneId).not.toBe(MAIN_SESSION_PANE_ID);
+
+        const d1 = store.openNewDraft('parent-1', { agent: 'claude', title: 'Draft 1' });
+        const d2 = store.openNewDraft('parent-1', { agent: 'codex', title: 'Draft 2' });
+        // Select older tab d1 and verify reload preserves d1 as active (V3R1-P2-6)
+        store.setActiveTab('parent-1', d1.id);
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-1', [], '打开面板');
+        const afterReload = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        const reloadedLeaf = findPaneByTabId(afterReload.layout, d1.id)!;
+        expect(reloadedLeaf.activeTabId).toBe(d1.id);
+
+        // Maximize Main, then explicitly navigate to d2 -> must unmaximize to reveal d2 (V3R1-P2-2)
+        store.setMaximizedPane('parent-1', MAIN_SESSION_PANE_ID);
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].maximizedPaneId).toBe(MAIN_SESSION_PANE_ID);
+        store.setActiveTab('parent-1', d2.id);
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].maximizedPaneId).toBeNull();
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].maximized).toBe(false);
+
+        // Split d2 into its own leaf, maximize that leaf, then call revealMainPane -> unmaximizes and reveals Main (V3R1-P2-1)
+        store.moveTabToPane('parent-1', d2.id, MAIN_SESSION_PANE_ID, 'bottom');
+        const d2Pane = findPaneByTabId(useSideChatWorkspaceStore.getState().workspaces['parent-1'].layout, d2.id)!;
+        store.setMaximizedPane('parent-1', d2Pane.id);
+        store.revealMainPane('parent-1');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].maximizedPaneId).toBeNull();
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].focusedPaneId).toBe(MAIN_SESSION_PANE_ID);
+
+        // Maximize d2's sole-tab leaf, then close d2 -> must clear maximized & repair focusedPaneId (V3R1-P2-3)
+        store.setMaximizedPane('parent-1', d2Pane.id);
+        store.closeTab('parent-1', d2.id, '打开面板');
+        const afterClose = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        expect(afterClose.maximized).toBe(false);
+        expect(afterClose.maximizedPaneId).toBeNull();
+        expect(listLeaves(afterClose.layout).some(leaf => leaf.id === afterClose.focusedPaneId)).toBe(true);
+        expect(findPaneByTabId(afterClose.layout, MAIN_SESSION_TAB_ID)).not.toBeNull();
+    });
+
+    it('preserves unresolved saved promoted tabs across successive hydration batches, restores focus+maximize, persists closed dismissals, clears maximize on self edge-split, prefers visible leaf over hidden tab, and migrates v1 raw utility trees (V3R2-P1-1/2, V3R2-P2-2/3/4/11)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+
+        // 1. V3R2-P1-1 + V3R2-P2-4: Saved promoted A + B hydrated in TWO successive batches + persisted focus & maximize on B!
+        const promotedA = makeSideSession('prom-a', 'parent-1', 1000);
+        const promotedB = makeSideSession('prom-b', 'parent-1', 2000);
+        store.syncPersistedSideChats('parent-1', [promotedA, promotedB], '打开面板');
+        store.openSessionTab('parent-1', promotedA);
+        store.openSessionTab('parent-1', promotedB);
+        store.moveTabToPane('parent-1', 'sc-session-prom-b', MAIN_SESSION_PANE_ID, 'bottom');
+        const paneBId = findPaneByTabId(useSideChatWorkspaceStore.getState().workspaces['parent-1'].layout, 'sc-session-prom-b')!.id;
+        store.focusPane('parent-1', paneBId);
+        store.setMaximizedPane('parent-1', paneBId);
+
+        store.resetForTest();
+        // Batch 1 arrives with ONLY promotedA (promotedB not hydrated yet)
+        store.syncPersistedSideChats('parent-1', [promotedA], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-1'].pendingPersistedLayout).not.toBeNull();
+        // Batch 2 arrives with BOTH promotedA + promotedB -> B must NOT vanish, and focus + maximize on B must restore!
+        store.syncPersistedSideChats('parent-1', [promotedA, promotedB], '打开面板');
+        const restored = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        expect(restored.tabs.some(t => t.id === 'sc-session-prom-a')).toBe(true);
+        expect(restored.tabs.some(t => t.id === 'sc-session-prom-b')).toBe(true);
+        expect(restored.focusedPaneId).toBe(paneBId);
+        expect(restored.maximizedPaneId).toBe(paneBId);
+        expect(restored.maximized).toBe(true);
+        expect(restored.pendingPersistedLayout).toBeNull();
+
+        // 2. V3R2-P2-2: Self edge-split of a maximized multi-tab pane clears maximize to reveal destination
+        const extraDraft = store.openNewDraft('parent-1', { agent: 'claude', title: 'Multi' }, paneBId);
+        store.setMaximizedPane('parent-1', paneBId);
+        store.moveTabToPane('parent-1', extraDraft.id, paneBId, 'right');
+        const afterSelfSplit = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        expect(afterSelfSplit.maximized).toBe(false);
+        expect(afterSelfSplit.maximizedPaneId).toBeNull();
+
+        // 3. V3R2-P1-2: Leaf [A, C, Main] + leaf 2 with visible B -> close C so Main becomes active in leaf 1 ->
+        //    getOrCreateAnnotationTarget MUST prefer visible B instead of hidden A!
+        store.resetForTest();
+        accountState.persisted.clear();
+        accountState.persistedLayouts.clear();
+        const a = store.openNewDraft('parent-2', { agent: 'claude', title: 'Draft A' });
+        const b = store.openNewDraft('parent-2', { agent: 'codex', title: 'Draft B' });
+        const c = store.openNewDraft('parent-2', { agent: 'claude', title: 'Draft C' });
+        store.moveTabToPane('parent-2', a.id, MAIN_SESSION_PANE_ID, 'center');
+        store.moveTabToPane('parent-2', c.id, MAIN_SESSION_PANE_ID, 'center');
+        // Leaf 1 now has [Main, A, C] with C active; Leaf 2 has [B] visible!
+        // Reorder so Main is directly before C or simply put [A, C, Main]:
+        store.moveTabToPane('parent-2', MAIN_SESSION_TAB_ID, MAIN_SESSION_PANE_ID, 'center', 2);
+        store.setPaneActiveTab('parent-2', MAIN_SESSION_PANE_ID, c.id);
+        store.closeTab('parent-2', c.id, '打开面板');
+        const leaf1AfterClose = findPaneByTabId(useSideChatWorkspaceStore.getState().workspaces['parent-2'].layout, MAIN_SESSION_TAB_ID)!;
+        expect(leaf1AfterClose.activeTabId).toBe(MAIN_SESSION_TAB_ID);
+        const routedTarget = store.getOrCreateAnnotationTarget('parent-2', { agent: 'claude', title: 'Fallback' });
+        expect(routedTarget.tabId).toBe(b.id);
+
+        // 4. V3R2-P2-3: Closing an unpromoted live side chat persists dismissal across reload, while brand-new sessions still auto-open
+        const unpromOld = makeSideSession('unprom-old', 'parent-3');
+        const unpromNew = makeSideSession('unprom-new', 'parent-3');
+        store.syncPersistedSideChats('parent-3', [unpromOld], '打开面板');
+        store.closeTab('parent-3', 'sc-session-unprom-old', '打开面板');
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-3', [unpromOld, unpromNew], '打开面板');
+        const reloadedTabs = useSideChatWorkspaceStore.getState().workspaces['parent-3'].tabs;
+        expect(reloadedTabs.some(t => t.id === 'sc-session-unprom-old')).toBe(false);
+        expect(reloadedTabs.some(t => t.id === 'sc-session-unprom-new')).toBe(true);
+
+        // 5. V3R2-P2-11: Legacy v1 raw SplitPaneNode with utility tab prefixes synthesizes utility descriptors on parse
+        const legacyV1RawTree = {
+            type: 'split',
+            id: 'split-legacy',
+            direction: 'horizontal',
+            ratio: 0.5,
+            first: { type: 'leaf', id: MAIN_SESSION_PANE_ID, tabIds: [MAIN_SESSION_TAB_ID], activeTabId: MAIN_SESSION_TAB_ID },
+            second: { type: 'leaf', id: 'pane-util', tabIds: ['files-1', 'capabilities-1'], activeTabId: 'files-1' },
+        };
+        const migrated = parsePersistedSideChatLayoutSnapshot(legacyV1RawTree);
+        expect(migrated).not.toBeNull();
+        expect(migrated!.utilityTabs).toEqual([
+            { id: 'files-1', kind: 'files', title: '', mode: 'allFiles' },
+            { id: 'capabilities-1', kind: 'capabilities', title: '' },
+        ]);
+    });
+
+    it('merges edits during partial restore, clears archived tombstones with stable fallback pane IDs, preserves saved Main focus, and blocks splits at SPLIT_MAX_LEAVES (V3R3-P1-1, V3R3-P2-1, V3R3-P2-2, V3R3-P2-8)', () => {
+        const store = useSideChatWorkspaceStore.getState();
+
+        // 1. V3R3-P1-1: Create a draft + switch tabs during partial restore (only promoted A hydrated) ->
+        //    when Batch 2 arrives with promoted B, BOTH the new draft AND promoted B survive!
+        const promA = makeSideSession('prom-a-r3', 'parent-r3', 1000);
+        const promB = makeSideSession('prom-b-r3', 'parent-r3', 2000);
+        store.syncPersistedSideChats('parent-r3', [promA, promB], '打开面板');
+        store.openSessionTab('parent-r3', promA);
+        store.openSessionTab('parent-r3', promB);
+        store.moveTabToPane('parent-r3', 'sc-session-prom-b-r3', MAIN_SESSION_PANE_ID, 'bottom');
+
+        store.resetForTest();
+        // Batch 1 arrives with ONLY promA
+        store.syncPersistedSideChats('parent-r3', [promA], '打开面板');
+        const createdDuringRestore = store.openNewDraft('parent-r3', { agent: 'codex', title: 'Mid-restore draft' });
+        store.setActiveTab('parent-r3', 'sc-session-prom-a-r3');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-r3'].pendingPersistedLayout).not.toBeNull();
+        // Batch 2 arrives with promB
+        store.syncPersistedSideChats('parent-r3', [promA, promB], '打开面板');
+        const afterBatch2 = useSideChatWorkspaceStore.getState().workspaces['parent-r3'];
+        expect(afterBatch2.tabs.some(t => t.id === 'sc-session-prom-b-r3')).toBe(true);
+        expect(afterBatch2.tabs.some(t => t.id === createdDuringRestore.id)).toBe(true);
+        expect(afterBatch2.pendingPersistedLayout).toBeNull();
+
+        // 2. V3R3-P2-1: Archived saved session keeps deterministic fallback pane ID across unrelated sync notifications
+        //    and clears cleanly once tombstoned via tombstonedSessionIds
+        store.resetForTest();
+        accountState.persisted.clear();
+        accountState.persistedLayouts.clear();
+        const archivedChild = makeSideSession('archived-child', 'parent-tomb', 1000);
+        store.syncPersistedSideChats('parent-tomb', [archivedChild], '打开面板');
+        store.openSessionTab('parent-tomb', archivedChild);
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-tomb', [], '打开面板');
+        const fallbackPane1 = listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-tomb'].layout)
+            .find(l => l.id !== MAIN_SESSION_PANE_ID)!.id;
+        // Unrelated sync notification while archivedChild hasn't tombstoned yet: fallback pane ID must remain identical!
+        store.syncPersistedSideChats('parent-tomb', [], '打开面板');
+        const fallbackPane2 = listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-tomb'].layout)
+            .find(l => l.id !== MAIN_SESSION_PANE_ID)!.id;
+        expect(fallbackPane2).toBe(fallbackPane1);
+        expect(fallbackPane1).toMatch(/^pane-side-default/);
+        // Now tombstone arrives -> pendingPersistedLayout resolves cleanly to null!
+        store.syncPersistedSideChats('parent-tomb', [], '打开面板', { tombstonedSessionIds: new Set(['archived-child']) });
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-tomb'].pendingPersistedLayout).toBeNull();
+
+        // 3. V3R3-P2-2: Restoring drafts & utilities when Main was saved as focused preserves Main focus!
+        store.resetForTest();
+        accountState.persisted.clear();
+        accountState.persistedLayouts.clear();
+        store.openNewDraft('parent-focus', { agent: 'claude', title: 'Draft 1' });
+        store.openFilesTab('parent-focus', '文件', 'allFiles');
+        store.focusPane('parent-focus', MAIN_SESSION_PANE_ID);
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-focus'].focusedPaneId).toBe(MAIN_SESSION_PANE_ID);
+        store.resetForTest();
+        store.syncPersistedSideChats('parent-focus', [], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-focus'].focusedPaneId).toBe(MAIN_SESSION_PANE_ID);
+
+        // 4. V3R3-P2-8: Explicit splitPaneWithLauncher at SPLIT_MAX_LEAVES (6) is a strict no-op (creates no launcher)
+        store.resetForTest();
+        accountState.persisted.clear();
+        accountState.persistedLayouts.clear();
+        store.syncPersistedSideChats('parent-cap', [], '打开面板');
+        for (let i = 0; i < 4; i += 1) {
+            expect(store.splitPaneWithLauncher('parent-cap', MAIN_SESSION_PANE_ID, 'horizontal', '打开面板')).not.toBeNull();
+        }
+        expect(listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-cap'].layout)).toHaveLength(6);
+        const tabsBeforeCap = useSideChatWorkspaceStore.getState().workspaces['parent-cap'].tabs.length;
+        const blockedSplit = store.splitPaneWithLauncher('parent-cap', MAIN_SESSION_PANE_ID, 'vertical', '打开面板');
+        expect(blockedSplit).toBeNull();
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-cap'].tabs.length).toBe(tabsBeforeCap);
+    });
+});

@@ -16,11 +16,14 @@ export type DesktopRightPanelTab = PanelTab;
 /** Shared desktop pane shell for the workspace tabs and their detail views. */
 export const DesktopRightPanelFrame = React.memo(function DesktopRightPanelFrame({
     children,
+    disableResize = false,
     panelLabel,
     surfaceColor,
     testID = 'desktop-right-panel',
 }: {
     children: React.ReactNode;
+    /** Hide and disable the inner resize handle (e.g. when Side Chat is maximized) (V2R1-P2-5). */
+    disableResize?: boolean;
     panelLabel: string;
     /** The parent owns the photo-skin tint; inner surfaces stay transparent. */
     surfaceColor?: string;
@@ -33,7 +36,7 @@ export const DesktopRightPanelFrame = React.memo(function DesktopRightPanelFrame
             style={[styles.container, resizable && styles.containerResizable, surfaceColor && { backgroundColor: surfaceColor }]}
             testID={testID}
         >
-            {resizable && (
+            {resizable && !disableResize && (
                 <DesktopPanelResizeHandle
                     accessibilityLabel={t('desktopWorkspace.resizePanel', { panel: panelLabel })}
                     offset={0}
@@ -50,6 +53,7 @@ export const DesktopRightPanel = React.memo(function DesktopRightPanel({
     children,
     collapseAccessibilityLabel,
     collapseLabel,
+    disableResize = false,
     onCollapse,
     onTabChange,
     showCollapseButton = true,
@@ -60,6 +64,7 @@ export const DesktopRightPanel = React.memo(function DesktopRightPanel({
     children: React.ReactNode;
     collapseAccessibilityLabel: string;
     collapseLabel: string;
+    disableResize?: boolean;
     onCollapse: () => void;
     onTabChange: (key: string) => void;
     showCollapseButton?: boolean;
@@ -73,7 +78,7 @@ export const DesktopRightPanel = React.memo(function DesktopRightPanel({
     const activePanelLabel = tabs.find((tab) => tab.key === activeTab)?.label ?? tabs[0]?.label ?? 'Panel';
 
     return (
-        <DesktopRightPanelFrame panelLabel={activePanelLabel} surfaceColor={surfaceColor}>
+        <DesktopRightPanelFrame disableResize={disableResize} panelLabel={activePanelLabel} surfaceColor={surfaceColor}>
             <View style={[styles.header, surfaceColor && { backgroundColor: 'transparent' }]}>
                 <PanelTabs activeTab={activeTab} tabs={tabs} onTabChange={onTabChange} testIDPrefix="desktop-right-panel" />
                 {showCollapseButton ? <View style={styles.collapseButtonWrapper}>

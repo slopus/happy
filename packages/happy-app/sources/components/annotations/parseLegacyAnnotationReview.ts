@@ -17,11 +17,16 @@ const LEGACY_LABELS: readonly LegacyLabels[] = [
     { intro: 'Respon a cadascuna de les anotacions següents fent servir el fragment seleccionat corresponent com a context.', annotation: 'Anotació', quote: 'Text seleccionat', comment: 'El teu comentari', additional: 'Instruccions addicionals' },
 ];
 
-function annotationNumber(line: string, labels: LegacyLabels): number | null {
+type ParsedHeading = { isFile: boolean; number: number };
+
+function parseAnnotationHeading(line: string, labels: LegacyLabels): ParsedHeading | null {
     const prefix = `${labels.annotation} `;
     if (!line.startsWith(prefix)) return null;
-    const number = line.slice(prefix.length);
-    return /^[1-9]\d*$/.test(number) && Number.isSafeInteger(Number(number)) ? Number(number) : null;
+    const raw = line.slice(prefix.length);
+    const match = /^(F)?([1-9]\d*)$/.exec(raw);
+    if (!match) return null;
+    const number = Number(match[2]);
+    return Number.isSafeInteger(number) ? { isFile: match[1] === 'F', number } : null;
 }
 
 function isFileLabel(line: string): boolean {
@@ -32,19 +37,20 @@ function isFileLabel(line: string): boolean {
 }
 
 function readSection(lines: readonly string[], start: number, labels: LegacyLabels) {
-    const number = annotationNumber(lines[start] ?? '', labels);
-    if (number === null) return null;
+    const heading = parseAnnotationHeading(lines[start] ?? '', labels);
+    if (!heading) return null;
     let cursor = start + 1;
     let filePath: string | undefined;
     if (lines[cursor] !== labels.quote) {
         if (!isFileLabel(lines[cursor] ?? '') || lines[cursor + 1] !== labels.quote) return null;
         filePath = lines[cursor++];
     }
+    if (heading.isFile && !filePath) return null;
     cursor++;
     const quote: string[] = [];
     while (lines[cursor]?.startsWith('> ')) quote.push(lines[cursor++]!.slice(2));
     if (!quote.length || !quote.join('\n').trim() || lines[cursor] !== '' || lines[cursor + 1] !== labels.comment) return null;
-    return { number, quote: quote.join('\n'), filePath, commentStart: cursor + 2 };
+    return { isFileHeading: heading.isFile, number: heading.number, quote: quote.join('\n'), filePath, commentStart: cursor + 2 };
 }
 
 /** Recover only the complete formatter envelope; uncertain or damaged messages stay plain text. */
@@ -53,17 +59,23 @@ export function parseLegacyAnnotationReview(text: string): AnnotationReview | nu
     if (!labels) return null;
     const lines = text.slice(labels.intro.length + 2).split('\n');
     const items: AnnotationReview['items'][number][] = [];
+    let fileHeadingCount = 0;
+    let plainHeadingCount = 0;
     let start = 0;
     while (start < lines.length) {
         const section = readSection(lines, start, labels);
-        if (!section || section.number !== items.length + 1) return null;
+        if (!section) return null;
+        const expectedNumber = section.isFileHeading ? fileHeadingCount + 1 : plainHeadingCount + 1;
+        if (section.number !== expectedNumber) return null;
+        if (section.isFileHeading) fileHeadingCount += 1;
+        else plainHeadingCount += 1;
         let nextSection: number | undefined;
         const additionalStarts: number[] = [];
         for (let cursor = section.commentStart; cursor + 1 < lines.length; cursor++) {
             if (lines[cursor] !== '') continue;
             const next = cursor + 1;
-            const number = annotationNumber(lines[next] ?? '', labels);
-            if (number !== null) {
+            const nextHeading = parseAnnotationHeading(lines[next] ?? '', labels);
+            if (nextHeading !== null) {
                 // A heading mentioned in a comment is ordinary text unless its quote label
                 // also starts an annotation envelope. A damaged envelope must not be hidden.
                 const quoteStart = lines[next + 1] === labels.quote
@@ -71,7 +83,8 @@ export function parseLegacyAnnotationReview(text: string): AnnotationReview | nu
                 if (!quoteStart && (lines[next + 1]?.startsWith('> ') || lines[next + 1] === labels.comment
                     || lines[next + 1] === '[Workspace file annotation]')) return null;
                 if (quoteStart) {
-                    if (!readSection(lines, next, labels) || number !== section.number + 1) return null;
+                    const expectedNext = nextHeading.isFile ? fileHeadingCount + 1 : plainHeadingCount + 1;
+                    if (!readSection(lines, next, labels) || nextHeading.number !== expectedNext) return null;
                     nextSection = cursor;
                     break;
                 }
@@ -85,7 +98,7 @@ export function parseLegacyAnnotationReview(text: string): AnnotationReview | nu
         const end = nextSection ?? additional ?? lines.length;
         const comment = lines.slice(section.commentStart, end).join('\n');
         if (!comment || comment !== comment.trim()) return null;
-        items.push({ id: `legacy-${section.number}`, messageId: '', quote: section.quote, comment, ...(section.filePath ? { filePath: section.filePath } : {}) });
+        items.push({ id: `legacy-${items.length + 1}`, messageId: '', quote: section.quote, comment, ...(section.filePath ? { filePath: section.filePath } : {}) });
         if (nextSection === undefined) {
             const additionalText = additional === undefined ? '' : lines.slice(additional + 2).join('\n');
             if (additional !== undefined && !additionalText.trim()) return null;

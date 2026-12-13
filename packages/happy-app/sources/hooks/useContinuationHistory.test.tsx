@@ -630,3 +630,42 @@ it('auto-loads pending-fork initial messages at most once and clears transient p
     expect(latest.olderError).toBeNull();
     expect(latest.sections.map(section => section.id)).toEqual(['new', `frozen:new:${archive.snapshot.id}`]);
 });
+
+it('suppresses parent history prefix and auto-fetch for clean side chats while retaining portableContext metadata (R1-P1-7)', async () => {
+    const descriptor = {
+        version: 1 as const,
+        id: 'snap-side-1',
+        sha256: 'b'.repeat(64),
+        rootSessionId: 'parent',
+        sourceSessionId: 'parent',
+        heads: [{ sessionId: 'parent', afterSeq: 0, throughSeq: 5 }],
+    };
+    store.setState({
+        sessions: {
+            parent: { id: 'parent', metadata: { machineId: 'machine', path: '/repo' } },
+            side: {
+                id: 'side',
+                metadata: {
+                    machineId: 'machine',
+                    path: '/repo',
+                    portableFork: 1,
+                    parentSessionId: 'parent',
+                    continuationOfSessionId: 'parent',
+                    portableContext: descriptor,
+                    sideChat: { version: 1, parentSessionId: 'parent', originTitle: '侧聊' },
+                },
+            },
+        },
+        sessionMessages: {
+            parent: page({ messages: [{ id: 'p1', kind: 'user-text', text: 'parent turn' }] }),
+            side: page({ messages: [{ id: 's1', kind: 'user-text', text: 'side turn' }] }),
+        },
+    });
+
+    await mount('side');
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(ensureSessionHydratedWithRetry).not.toHaveBeenCalled();
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalledWith('parent');
+    expect(latest.sections.map(section => section.id)).toEqual(['side']);
+    expect(latest.hasMoreOlder).toBe(false);
+});

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema, PortableContextAttachmentsRetainedSchema } from '@slopus/happy-wire';
 import { messageOptionResponseSchema } from './messageOptionResponses';
-import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema } from "@slopus/happy-wire";
+import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, SideChatMetadataSchema } from "@slopus/happy-wire";
 
 //
 // Agent states
@@ -151,6 +151,9 @@ export const MetadataSchema = z.object({
     crossAgentSourceAgent: z.enum(['claude', 'codex']).optional(),
     parentSessionId: z.string().optional(),
     forkedFromMessageId: z.string().optional(),
+    /** Inherited/explicit fork permission policy persisted in encrypted metadata so reload never reverts to agent defaults. */
+    forkPermissionMode: z.string().optional(),
+    sideChat: SideChatMetadataSchema.optional(),
 }).passthrough();
 
 export type Metadata = z.infer<typeof MetadataSchema>;

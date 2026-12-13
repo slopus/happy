@@ -225,13 +225,55 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
     React.useEffect(() => {
         if (Platform.OS !== 'web' || typeof window === 'undefined') return;
         const onKeyDown = (event: KeyboardEvent) => {
-            if ((!open && !escapePending.current) || event.key !== 'Escape' || event.isComposing) return;
+            if (event.isComposing) return;
+            if ((open || escapePending.current) && event.key === 'Escape') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (event.repeat) return;
+                escapePending.current = true;
+                close();
+                focusTrigger();
+                return;
+            }
+            if (!open || !webPortal) return;
+            const panelEl = panelRef.current as unknown as HTMLElement | null;
+            if (!panelEl) return;
+            const isListOpen = (modelsOpen && !agentsOpen) || agentsOpen;
+            if (!isListOpen) return;
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            const activeEl = document.activeElement as HTMLElement | null;
+            if (activeEl && !panelEl.contains(activeEl)) return;
+            const optionNodes = Array.from(
+                panelEl.querySelectorAll<HTMLElement>('[data-composer-list-option="true"]'),
+            ).filter(node => !node.hasAttribute('disabled') && node.getAttribute('aria-disabled') !== 'true');
+            if (optionNodes.length === 0) return;
+
+            const isSearchInput = Boolean(activeEl && activeEl.getAttribute('data-testid') === 'session-composer-model-search');
+            if (isSearchInput) {
+                if (event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                optionNodes[0].focus();
+                optionNodes[0].scrollIntoView?.({ block: 'nearest' });
+                return;
+            }
+
+            const currentIndex = activeEl ? optionNodes.indexOf(activeEl) : -1;
+            let nextIndex: number;
+            if (event.key === 'ArrowDown') {
+                nextIndex = currentIndex >= 0 ? (currentIndex + 1) % optionNodes.length : 0;
+            } else if (event.key === 'ArrowUp') {
+                nextIndex = currentIndex >= 0
+                    ? (currentIndex - 1 + optionNodes.length) % optionNodes.length
+                    : optionNodes.length - 1;
+            } else if (event.key === 'Home') {
+                nextIndex = 0;
+            } else {
+                nextIndex = optionNodes.length - 1;
+            }
             event.preventDefault();
-            event.stopImmediatePropagation();
-            if (event.repeat) return;
-            escapePending.current = true;
-            close();
-            focusTrigger();
+            const target = optionNodes[nextIndex];
+            target.focus();
+            target.scrollIntoView?.({ block: 'nearest' });
         };
         const onKeyUp = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || !escapePending.current) return;
@@ -239,17 +281,32 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
             event.preventDefault();
             event.stopImmediatePropagation();
         };
+        // Explicit keyboard focus-exit policy: when Tab moves focus outside the popover
+        // and its trigger, close the popover without stealing focus back (V2R1-P2-14).
+        const onFocusIn = (event: FocusEvent) => {
+            if (!open || !webPortal) return;
+            const target = event.target instanceof Node ? event.target : null;
+            if (!target) return;
+            const panelEl = panelRef.current as unknown as HTMLElement | null;
+            const triggerEl = triggerRef.current as unknown as HTMLElement | null;
+            if (panelEl?.contains(target) || triggerEl?.contains(target)) return;
+            close();
+        };
         // Capture before the route's Escape handler and retain keyup ownership
         // after closing, otherwise the same gesture also closes the session.
         window.addEventListener('keydown', onKeyDown, true);
         window.addEventListener('keyup', onKeyUp, true);
-        if (open) window.addEventListener('resize', close);
+        if (open) {
+            window.addEventListener('resize', close);
+            if (typeof document !== 'undefined') document.addEventListener('focusin', onFocusIn, true);
+        }
         return () => {
             window.removeEventListener('keydown', onKeyDown, true);
             window.removeEventListener('keyup', onKeyUp, true);
             window.removeEventListener('resize', close);
+            if (typeof document !== 'undefined') document.removeEventListener('focusin', onFocusIn, true);
         };
-    }, [open, close]);
+    }, [open, close, webPortal, modelsOpen, agentsOpen]);
     const toggle = () => {
         if (open) {
             close();
@@ -521,6 +578,7 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
                                                     <Pressable
                                                         key={option.key}
                                                         testID={`session-composer-model-${option.key}`}
+                                                        {...(isWeb ? { dataSet: { composerListOption: 'true' } } as any : {})}
                                                         {...spaceActivation(() => selectModel(option.key))}
                                                         accessibilityRole="radio"
                                                         accessibilityLabel={[formatComposerModelName(option.name), option.connectionLabel, option.description].filter(Boolean).join(', ')}
@@ -560,6 +618,7 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
                                     <ScrollView style={[styles.modelList, { maxHeight: Math.max(40, placement.maxHeight - 58) }]} keyboardShouldPersistTaps="handled">
                                         {props.agentSwitcher.options.map(agent => (
                                             <Pressable key={agent.key} testID={`session-composer-agent-${agent.key}`}
+                                                {...(isWeb ? { dataSet: { composerListOption: 'true' } } as any : {})}
                                                 accessibilityRole="button" accessibilityState={{ selected: props.agentSwitcher?.id === agent.key }}
                                                 onPress={() => {
                                                     props.agentSwitcher?.onSelect(agent.key);

@@ -1,0 +1,539 @@
+// @vitest-environment jsdom
+import * as React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Session } from '@/sync/storageTypes';
+import { MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from './splitPaneTree';
+import type { SplitTabDragPayload } from './splitTabDrag';
+
+const mocks = vi.hoisted(() => ({
+    accountKey: 'acct-split-test',
+    sessions: {} as Record<string, Session>,
+    activeDrag: null as SplitTabDragPayload | null,
+    dragListeners: new Set<(payload: SplitTabDragPayload | null) => void>(),
+    dropZones: new Map<string, { onZoneChange?: (z: any) => void; onDropTab: (p: SplitTabDragPayload, z: any) => void }>(),
+    draggableTabs: new Map<string, { parentRootId: string; tabId: string; sourcePaneId: string; title: string }>(),
+}));
+
+vi.mock('react-native', () => ({
+    Platform: { OS: 'web', select: (values: Record<string, unknown>) => values.web ?? values.default },
+}));
+vi.mock('react-native-unistyles', async () => {
+    const { appThemes } = await import('@/themePacks');
+    return { useUnistyles: () => ({ theme: appThemes.ginghamDark }) };
+});
+vi.mock('@/auth/accountRuntime', () => ({
+    getActiveAccountKey: () => mocks.accountKey,
+    accountRuntimeCurrent: () => true,
+    accountStorageId: () => 'split-test-storage',
+}));
+vi.mock('@/text', async () => {
+    const { zhHans } = await import('@/text/translations/zh-Hans');
+    return {
+        t: (key: string, params?: unknown) => {
+            const value = key.split('.').reduce((acc: any, part) => acc[part], zhHans);
+            return typeof value === 'function' ? value(params) : value;
+        },
+    };
+});
+vi.mock('@/sync/storage', () => ({
+    storage: {
+        getState: () => ({
+            sessions: mocks.sessions,
+            sessionMessages: {},
+            settings: {},
+            localSettings: { sessionDiscussionModes: {} },
+            updateSessionDraft: vi.fn(),
+        }),
+    },
+    useAllSessions: () => Object.values(mocks.sessions),
+    useLocalSetting: () => ({}),
+    useMachine: () => ({ id: 'm-1', active: true, metadata: { cliAvailability: { claude: true, codex: true } } }),
+    useSetting: (key: string) => key === 'agentDefaultOverrides' ? {} : ({ 'm-1': ['claude', 'codex'] }),
+}));
+vi.mock('@/sync/sync', () => ({
+    sync: {
+        jumpToLatestMessages: vi.fn(),
+        ensureMessagesLoaded: vi.fn(),
+        refreshSessions: vi.fn(),
+        hasPendingOutboxLocalId: () => false,
+    },
+}));
+vi.mock('@/sync/persistence', () => ({ flushSessionDraftsStorage: vi.fn(async () => {}) }));
+vi.mock('@/hooks/useCodexAccounts', () => ({
+    useCodexAccounts: () => ({ loading: false, error: null, bindings: [], profiles: [], reload: vi.fn(async () => true) }),
+}));
+vi.mock('@/hooks/useClaudeModelCatalog', () => ({
+    useClaudeModelCatalog: () => ({ catalog: null, loading: false, error: false, refresh: vi.fn() }),
+}));
+vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
+    useAntigravityModelCatalog: () => ({ catalog: null, loading: false, error: false, refresh: vi.fn(), ensureFresh: vi.fn() }),
+}));
+vi.mock('@/hooks/useMagpieModelCatalog', () => ({
+    useMagpieModelCatalog: () => ({ catalog: null, loading: false, refresh: vi.fn() }),
+}));
+vi.mock('@/components/DesktopReadingWidth', async () => {
+    const ReactModule = await import('react');
+    return { DesktopReadingWidthContext: ReactModule.createContext(720) };
+});
+vi.mock('@/components/MessageComposer', async () => {
+    const ReactModule = await import('react');
+    const MessageComposer = ReactModule.forwardRef((props: any, _ref: any) => (
+        <div data-testid="composer-input-panel">{props.contextContent}</div>
+    ));
+    return { MessageComposer };
+});
+vi.mock('@/sync/sideChatSession', async () => {
+    const { resolvePortableForkAgent } = await import('@/sync/portableForkRuntime');
+    return {
+        resolvePortableForkAgent,
+        listSessionSideChats: (sessions: Record<string, Session>, parentSessionId: string) =>
+            Object.values(sessions).filter(s => s.metadata?.sideChat?.parentSessionId === parentSessionId),
+        materializeSideChatSession: vi.fn(),
+        reconcileSideChatTargetPermissionPolicy: vi.fn(async () => ({ ok: true, permissionMode: null, targetMetadataVersion: 1 })),
+        promoteSideChatSession: vi.fn(),
+        archiveSideChatSession: vi.fn(),
+    };
+});
+vi.mock('@/sync/messageStagingQueueRuntime', () => ({
+    messageStagingQueue: { getSnapshot: () => ({ messages: [], barriers: {} }) },
+    stageSessionMessage: vi.fn(),
+}));
+vi.mock('@/components/annotations/annotationRuntime', async () => {
+    const { createAnnotationDraftStore } = await import('@/components/annotations/annotationDraft');
+    const { useCallback, useSyncExternalStore } = await import('react');
+    let seq = 0;
+    const store = createAnnotationDraftStore({ read: () => undefined, write: () => {}, newId: () => `ann-${++seq}` });
+    return {
+        annotationDraftStore: store,
+        listAnnotationStorageSessionIds: () => [],
+        useMessageAnnotations: (sessionId: string) =>
+            useSyncExternalStore(store.subscribe, useCallback(() => store.getSnapshot(sessionId), [sessionId])),
+    };
+});
+vi.mock('@/components/annotations/MessageAnnotations', () => ({
+    AnnotationComposer: () => <div data-testid="annotation-composer" />,
+    formatAnnotatedMessageFromSnapshot: () => ({ text: '', displayText: '', annotations: [], commit: () => {} }),
+}));
+vi.mock('@/components/annotations/annotationDrag', () => ({
+    getActiveAnnotationDrag: () => null,
+    subscribeAnnotationDragActive: () => () => {},
+    registerAnnotationDropTarget: () => () => {},
+}));
+vi.mock('./sideChatDraftPersistence', async () => {
+    const shared = await import('./sideChatDraftPersistence.shared');
+    return {
+        ...shared,
+        loadPersistedSideChatDrafts: () => [],
+        savePersistedSideChatDrafts: () => {},
+        loadPersistedSideChatLayout: () => null,
+        savePersistedSideChatLayout: () => {},
+        flushPersistedSideChatDrafts: vi.fn(async () => {}),
+        getSideChatFirstTurnReceipt: () => null,
+        hasSideChatFirstTurnReceipt: () => false,
+        recordSideChatFirstTurnReceipt: vi.fn(async () => {}),
+        retireSideChatFirstTurnReceipt: vi.fn(async () => {}),
+    };
+});
+vi.mock('./bringBackRuntime', () => ({ bringBackDraftStore: { add: vi.fn() } }));
+vi.mock('./splitTabDrag', () => ({
+    getActiveSplitTabDrag: () => mocks.activeDrag,
+    subscribeSplitTabDragActive: (listener: (p: SplitTabDragPayload | null) => void) => {
+        mocks.dragListeners.add(listener);
+        return () => { mocks.dragListeners.delete(listener); };
+    },
+    registerDraggableSplitTab: (_el: HTMLElement | null, args: any) => {
+        mocks.draggableTabs.set(args.tabId, {
+            parentRootId: args.parentRootId,
+            tabId: args.tabId,
+            sourcePaneId: args.sourcePaneId,
+            title: args.title,
+        });
+        return () => { mocks.draggableTabs.delete(args.tabId); };
+    },
+    registerSplitPaneDropZone: (_el: HTMLElement | null, args: any) => {
+        mocks.dropZones.set(args.paneId, {
+            onZoneChange: args.onZoneChange,
+            onDropTab: args.onDropTab,
+        });
+        return () => { mocks.dropZones.delete(args.paneId); };
+    },
+}));
+
+import { SideChatSplitStage } from './SideChatWorkspace.web';
+import { useSideChatWorkspaceStore } from './useSideChatWorkspaceStore';
+import type { MainPaneBodyRect } from './SideChatWorkspace';
+
+function makeSession(id: string, parentSessionId?: string): Session {
+    return {
+        id,
+        seq: 1,
+        createdAt: 1000,
+        updatedAt: 1000,
+        active: true,
+        activeAt: 1000,
+        metadata: {
+            path: '/repo',
+            host: 'mac',
+            machineId: 'm-1',
+            flavor: 'claude',
+            summary: { text: parentSessionId ? `Side ${id}` : 'Main Chat', updatedAt: 1000 },
+            ...(parentSessionId ? { sideChat: { version: 1 as const, parentSessionId } } : {}),
+        },
+        metadataVersion: 1,
+        agentState: null,
+        agentStateVersion: 1,
+        thinking: false,
+        thinkingAt: 0,
+        presence: 'online',
+    };
+}
+
+let root: Root;
+let mount: HTMLDivElement;
+
+beforeEach(() => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    mount = document.createElement('div');
+    document.body.append(mount);
+    root = createRoot(mount);
+    useSideChatWorkspaceStore.getState().resetForTest();
+    mocks.sessions = {
+        'parent-1': makeSession('parent-1'),
+        'side-live-1': makeSession('side-live-1', 'parent-1'),
+    };
+    mocks.activeDrag = null;
+    mocks.dragListeners.clear();
+    mocks.dropZones.clear();
+    mocks.draggableTabs.clear();
+});
+
+afterEach(() => {
+    act(() => root.unmount());
+    mount.remove();
+});
+
+describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)', () => {
+    it('supports horizontal + vertical split buttons, 4-edge tab drag onto Main Chat, divider dragging, and zero-remount live session movement', () => {
+        let mountCount = 0;
+        let unmountCount = 0;
+        function ProbeSession({ id }: { id: string }) {
+            React.useEffect(() => {
+                mountCount += 1;
+                return () => { unmountCount += 1; };
+            }, []);
+            return <div data-testid={`live-probe-${id}`}>live:{id}</div>;
+        }
+
+        const reportedMainRects: MainPaneBodyRect[] = [];
+        const onCollapse = vi.fn();
+
+        act(() => root.render(
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <ProbeSession id={id} />}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1200}
+                stageHeight={800}
+                paneSurfaceColor="rgba(18, 24, 33, 0.72)"
+                onMainPaneRectChange={rect => reportedMainRects.push(rect)}
+                renderFilesPane={(mode) => <div data-testid={`files-pane-${mode}`}>files:{mode}</div>}
+                renderCapabilitiesPane={() => <div data-testid="capabilities-pane">caps</div>}
+                onCollapseSplit={onCollapse}
+            />,
+        ));
+
+        // 1. Default state: horizontal split (Main on left, Side live-1 on right) with visible horizontal divider
+        expect(document.querySelector('[data-testid=sidechat-split-stage]')).not.toBeNull();
+        expect(document.querySelector('[data-testid=live-probe-side-live-1]')).not.toBeNull();
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+
+        const initialMainRect = reportedMainRects.at(-1)!;
+        expect(initialMainRect.visible).toBe(true);
+        expect(initialMainRect.x).toBe(0);
+        expect(initialMainRect.width).toBeGreaterThan(500);
+        expect(initialMainRect.height).toBe(800 - 38);
+
+        const hDivider = document.querySelector('[data-direction=horizontal]') as HTMLDivElement;
+        expect(hDivider).not.toBeNull();
+        expect(hDivider.style.cursor).toBe('col-resize');
+
+        // 2. Drag the horizontal divider -> Main Chat width updates live, double-click resets to 50/50
+        const downEv = new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 620 });
+        Object.defineProperty(downEv, 'pointerId', { value: 1 });
+        Object.defineProperty(downEv, 'pointerType', { value: 'mouse' });
+        hDivider.setPointerCapture = vi.fn();
+        hDivider.hasPointerCapture = () => true;
+        hDivider.releasePointerCapture = vi.fn();
+        act(() => { hDivider.dispatchEvent(downEv); });
+        const moveEv = new MouseEvent('pointermove', { bubbles: true, clientX: 500 });
+        Object.defineProperty(moveEv, 'pointerId', { value: 1 });
+        act(() => { hDivider.dispatchEvent(moveEv); });
+        const upEv = new MouseEvent('pointerup', { bubbles: true, clientX: 500 });
+        Object.defineProperty(upEv, 'pointerId', { value: 1 });
+        act(() => { hDivider.dispatchEvent(upEv); });
+        expect(reportedMainRects.at(-1)!.width).toBeLessThan(initialMainRect.width);
+
+        // 3. Drag the live Side Chat tab onto the BOTTOM edge of Main Chat -> converts to TOP/BOTTOM (上下分屏) WITHOUT UNMOUNTING live session!
+        const sideTabMeta = mocks.draggableTabs.get('sc-session-side-live-1')!;
+        expect(sideTabMeta).toBeDefined();
+        act(() => {
+            mocks.activeDrag = { type: 'paws-split-tab-drag', ...sideTabMeta };
+            for (const l of mocks.dragListeners) l(mocks.activeDrag);
+        });
+        const mainDropZone = mocks.dropZones.get(MAIN_SESSION_PANE_ID)!;
+        expect(mainDropZone).toBeDefined();
+        act(() => {
+            mainDropZone.onZoneChange?.('bottom');
+        });
+        expect(document.querySelector(`[data-testid=split-pane-drop-preview-${MAIN_SESSION_PANE_ID}-bottom]`)).not.toBeNull();
+        act(() => {
+            mainDropZone.onDropTab(mocks.activeDrag!, 'bottom');
+            mocks.activeDrag = null;
+            for (const l of mocks.dragListeners) l(null);
+        });
+
+        // Main Chat is now TOP half, live Side Chat is BOTTOM half, vertical divider is row-resize, and ProbeSession NEVER unmounted!
+        const vDivider = document.querySelector('[data-direction=vertical]') as HTMLDivElement;
+        expect(vDivider).not.toBeNull();
+        expect(vDivider.style.cursor).toBe('row-resize');
+        const topMainRect = reportedMainRects.at(-1)!;
+        expect(topMainRect.visible).toBe(true);
+        expect(topMainRect.width).toBe(1200);
+        expect(topMainRect.height).toBeLessThan(400);
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+
+        // 4. Click "左右分屏" button on the Main Chat pane -> adds a 3rd split pane (Launcher) beside Main Chat, then open Files inside it!
+        const splitHBtn = document.querySelector(`[data-testid=split-pane-horizontal-${MAIN_SESSION_PANE_ID}]`) as HTMLButtonElement;
+        act(() => { splitHBtn.click(); });
+        expect(document.querySelectorAll('[data-testid^=split-pane-chrome-]')).toHaveLength(3);
+        expect(document.querySelector('[data-testid=sidechat-launcher-files]')).not.toBeNull();
+        act(() => { (document.querySelector('[data-testid=sidechat-launcher-files]') as HTMLButtonElement).click(); });
+        expect(document.querySelector('[data-testid=files-pane-allFiles]')).not.toBeNull();
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+
+        // 5. Maximize a non-main pane hides Main Chat cleanly; restoring brings it back; Collapse calls onCollapseSplit
+        const sidePaneId = mocks.draggableTabs.get('sc-session-side-live-1')!.sourcePaneId;
+        act(() => { (document.querySelector(`[data-testid=split-pane-maximize-${sidePaneId}]`) as HTMLButtonElement).click(); });
+        expect(reportedMainRects.at(-1)!.visible).toBe(false);
+        act(() => { (document.querySelector(`[data-testid=split-pane-maximize-${sidePaneId}]`) as HTMLButtonElement).click(); });
+        expect(reportedMainRects.at(-1)!.visible).toBe(true);
+
+        // Main tab itself is registered draggable (so Main Chat can be rearranged freely too)
+        expect(mocks.draggableTabs.get(MAIN_SESSION_TAB_ID)).toBeDefined();
+        act(() => { (document.querySelector('[data-testid=sidechat-collapse-split]') as HTMLButtonElement).click(); });
+        expect(onCollapse).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps open side sessions mounted across maximize and collapse, stamps logical pane IDs, restores keyboard focus on close, and keeps drop preview aligned at max leaves (V3R1-P1-4, V3R1-P2-4/7/11/12)', async () => {
+        let mountCount = 0;
+        let unmountCount = 0;
+        const activeHistory: boolean[] = [];
+        function ProbeSession({ id, active }: { id: string; active: boolean }) {
+            activeHistory.push(active);
+            React.useEffect(() => {
+                mountCount += 1;
+                return () => { unmountCount += 1; };
+            }, []);
+            return <div data-testid={`live-probe-${id}`} data-active={String(active)}>live:{id}</div>;
+        }
+
+        const reportedMainRects: MainPaneBodyRect[] = [];
+        const renderStage = (visible = true) => (
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                visible={visible}
+                active={visible}
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id, opts) => <ProbeSession id={id} active={opts?.active ?? true} />}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1200}
+                stageHeight={800}
+                onMainPaneRectChange={rect => reportedMainRects.push(rect)}
+                onCollapseSplit={vi.fn()}
+            />
+        );
+
+        act(() => root.render(renderStage(true)));
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+        expect(reportedMainRects.at(-1)?.paneId).toBe(MAIN_SESSION_PANE_ID);
+
+        // Logical stage + pane IDs match between pane chrome header and sibling body (V3R1-P1-4, V3R1-P2-8)
+        const sideBody = document.querySelector('[data-testid=sidechat-workspace]') as HTMLDivElement;
+        const sidePaneId = sideBody.getAttribute('data-split-pane')!;
+        const sideChrome = document.querySelector(`[data-testid=split-pane-chrome-${sidePaneId}]`) as HTMLDivElement;
+        expect(sideBody.getAttribute('data-split-stage')).toBe('parent-1');
+        expect(sideChrome.getAttribute('data-split-stage')).toBe('parent-1');
+        expect(sideChrome.getAttribute('data-split-pane')).toBe(sidePaneId);
+
+        // Maximizing Main hides side session via display:none + active=false WITHOUT unmounting it (V3R1-P2-4)
+        act(() => { (document.querySelector(`[data-testid=split-pane-maximize-${MAIN_SESSION_PANE_ID}]`) as HTMLButtonElement).click(); });
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+        expect(sideBody.style.display).toBe('none');
+        expect(activeHistory.at(-1)).toBe(false);
+
+        // Restoring Main makes side session visible and active again without remount
+        act(() => { (document.querySelector(`[data-testid=split-pane-maximize-${MAIN_SESSION_PANE_ID}]`) as HTMLButtonElement).click(); });
+        expect(sideBody.style.display).toBe('flex');
+        expect(activeHistory.at(-1)).toBe(true);
+
+        // Collapsing the split stage (`visible={false}`) keeps live session mounted hidden without unmounting (V3R1-P2-4)
+        act(() => root.render(renderStage(false)));
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+        expect(activeHistory.at(-1)).toBe(false);
+        act(() => root.render(renderStage(true)));
+        expect(mountCount).toBe(1);
+        expect(unmountCount).toBe(0);
+        expect(activeHistory.at(-1)).toBe(true);
+
+        // Keyboard-closing an active tab restores DOM focus to the surviving tab instead of document.body (V3R1-P2-12)
+        const store = useSideChatWorkspaceStore.getState();
+        let extraDraft!: ReturnType<typeof store.openNewDraft>;
+        act(() => {
+            extraDraft = store.openNewDraft('parent-1', { agent: 'claude', title: 'Draft Focus' }, sidePaneId);
+        });
+        const closeBtn = document.querySelector(`[data-testid="sidechat-tab-close-${extraDraft.id}"]`) as HTMLButtonElement;
+        expect(closeBtn).not.toBeNull();
+        await act(async () => {
+            closeBtn.focus();
+            closeBtn.click();
+        });
+        const survivingTabBtn = document.querySelector('[data-testid="sidechat-tab-sc-session-side-live-1"]') as HTMLButtonElement;
+        expect(document.activeElement).toBe(survivingTabBtn);
+
+        // At SPLIT_MAX_LEAVES (6), hovering a multi-tab leaf's tab onto another pane's edge shows 'center' merge preview (V3R1-P2-11)
+        act(() => {
+            for (let i = 0; i < 4; i += 1) {
+                store.splitPaneWithLauncher('parent-1', MAIN_SESSION_PANE_ID, 'horizontal', '打开面板');
+            }
+            store.openNewDraft('parent-1', { agent: 'claude', title: 'Multi 2' }, sidePaneId);
+        });
+        const multiDraftId = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs.at(-1)!.id;
+        const multiDragMeta = mocks.draggableTabs.get(multiDraftId)!;
+        act(() => {
+            mocks.activeDrag = { type: 'paws-split-tab-drag', ...multiDragMeta };
+            for (const l of mocks.dragListeners) l(mocks.activeDrag);
+        });
+        act(() => {
+            mocks.dropZones.get(MAIN_SESSION_PANE_ID)?.onZoneChange?.('bottom');
+        });
+        expect(document.querySelector(`[data-testid=split-pane-drop-preview-${MAIN_SESSION_PANE_ID}-center]`)).not.toBeNull();
+        expect(document.querySelector(`[data-testid=split-pane-drop-preview-${MAIN_SESSION_PANE_ID}-bottom]`)).toBeNull();
+    });
+
+    it('keeps ArrowLeft tab switch without stale focus capture revert and shows unavailable state when Files feature is disabled (V3R2-P2-1, V3R2-P2-8)', () => {
+        const renderStage = (withFilesRenderer: boolean) => (
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                visible
+                active
+                canShowFilePanel={withFilesRenderer}
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <div data-testid={`live-${id}`}>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1200}
+                stageHeight={800}
+                onMainPaneRectChange={vi.fn()}
+                renderFilesPane={withFilesRenderer ? (mode) => <div data-testid={`files-pane-${mode}`}>files:{mode}</div> : undefined}
+                renderCapabilitiesPane={() => <div data-testid="capabilities-pane">caps</div>}
+                onCollapseSplit={vi.fn()}
+            />
+        );
+
+        act(() => root.render(renderStage(true)));
+        const store = useSideChatWorkspaceStore.getState();
+        const sidePaneId = (document.querySelector('[data-testid=sidechat-workspace]') as HTMLDivElement).getAttribute('data-split-pane')!;
+        let filesTabId = '';
+        let capsTabId = '';
+        act(() => {
+            filesTabId = store.openFilesTab('parent-1', '文件', 'allFiles', sidePaneId);
+            capsTabId = store.openCapabilitiesTab('parent-1', '能力中心', sidePaneId);
+        });
+        expect(document.querySelector('[data-testid=capabilities-pane]')).not.toBeNull();
+
+        // Press ArrowLeft on Capabilities tab -> focuses Files tab AND keeps Files selected (no stale onFocusCapture snap-back!) (V3R2-P2-1)
+        const capsBtn = document.querySelector(`[data-testid="sidechat-tab-${capsTabId}"]`) as HTMLButtonElement;
+        const filesBtn = document.querySelector(`[data-testid="sidechat-tab-${filesTabId}"]`) as HTMLButtonElement;
+        act(() => {
+            capsBtn.focus();
+            capsBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+        });
+        expect(document.activeElement).toBe(filesBtn);
+        expect(document.querySelector('[data-testid=files-pane-allFiles]')).not.toBeNull();
+        expect(document.querySelector('[data-testid=capabilities-pane]')).toBeNull();
+
+        // Disabling file features while Files tab is selected shows explicit unavailable state + close action (V3R2-P2-8)
+        act(() => root.render(renderStage(false)));
+        expect(document.querySelector('[data-testid=sidechat-files-unavailable]')).not.toBeNull();
+        expect(document.querySelector('[data-testid=sidechat-files-unavailable-close]')).not.toBeNull();
+    });
+
+    it('collapses narrow pane controls into compact overflow menu and disables explicit split buttons at 6 leaves (V3R3-P2-7, V3R3-P2-8)', () => {
+        act(() => root.render(
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                visible
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <div data-testid={`live-${id}`}>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1000}
+                stageHeight={700}
+                onMainPaneRectChange={vi.fn()}
+                onCollapseSplit={vi.fn()}
+            />,
+        ));
+
+        const store = useSideChatWorkspaceStore.getState();
+        act(() => {
+            for (let i = 0; i < 4; i += 1) {
+                store.splitPaneWithLauncher('parent-1', MAIN_SESSION_PANE_ID, 'horizontal', '打开面板');
+            }
+        });
+
+        // With 6 horizontal columns in a 1000px stage (~155px each < 260px), headers switch to compact overflow mode (V3R3-P2-7)
+        const mainHeader = document.querySelector(`[data-testid="split-pane-header-${MAIN_SESSION_PANE_ID}"]`) as HTMLDivElement;
+        expect(mainHeader.getAttribute('data-compact-header')).toBe('true');
+        const moreBtn = document.querySelector(`[data-testid="split-pane-more-${MAIN_SESSION_PANE_ID}"]`) as HTMLButtonElement;
+        expect(moreBtn).not.toBeNull();
+        // Inline split buttons are hidden until overflow opens so the tab strip never shrinks to zero
+        expect(document.querySelector(`[data-testid="split-pane-horizontal-${MAIN_SESSION_PANE_ID}"]`)).toBeNull();
+
+        // Opening the compact overflow menu renders stage-level menu with split buttons disabled at 6 leaves (V3R3-P2-7, V3R3-P2-8)
+        act(() => { moreBtn.click(); });
+        const menu = document.querySelector(`[data-testid="split-pane-more-menu-${MAIN_SESSION_PANE_ID}"]`) as HTMLDivElement;
+        expect(menu).not.toBeNull();
+        const splitHBtn = document.querySelector(`[data-testid="split-pane-horizontal-${MAIN_SESSION_PANE_ID}"]`) as HTMLButtonElement;
+        const splitVBtn = document.querySelector(`[data-testid="split-pane-vertical-${MAIN_SESSION_PANE_ID}"]`) as HTMLButtonElement;
+        expect(splitHBtn.disabled).toBe(true);
+        expect(splitVBtn.disabled).toBe(true);
+    });
+});

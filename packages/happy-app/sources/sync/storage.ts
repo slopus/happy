@@ -97,9 +97,13 @@ export interface SessionRowData {
     id: string;
     /** Actual worker behind a stable logical chat row. */
     executionSessionId?: string;
+    conversationSessionIds?: readonly string[];
     name: string;
     subtitle: string;
     application?: Metadata['application'];
+    sideChat?: Metadata['sideChat'];
+    /** Count of unpromoted ephemeral side chats attached to this parent row. */
+    sideChatCount?: number;
     avatarId: string;
     flavor: string | null;
     state: SessionState;
@@ -129,7 +133,9 @@ export function buildSessionRowData(session: ConversationSessionProjection, unre
     return {
         id: session.id,
         ...(session.executionSessionId ? { executionSessionId: session.executionSessionId } : {}),
+        ...(session.conversationSessionIds ? { conversationSessionIds: session.conversationSessionIds } : {}),
         application: session.metadata?.application,
+        ...(session.metadata?.sideChat ? { sideChat: session.metadata.sideChat } : {}),
         name: getSessionName(session),
         subtitle: getSessionSubtitle(session),
         avatarId: getSessionAvatarId(session),
@@ -256,9 +262,12 @@ interface StorageState {
     // Unread session tracking (memory-only)
     unreadSessionIds: Set<string>;
     currentViewingSessionId: string | null;
+    /** Session ID whose primary route is mounted but visually hidden (e.g. another split pane maximized), so completions still mark unread (V3R2-P2-7). */
+    hiddenViewingSessionId: string | null;
     markSessionRead: (sessionId: string) => void;
     markSessionUnread: (sessionId: string) => void;
     setCurrentViewingSession: (sessionId: string | null) => void;
+    setViewingSessionVisible: (sessionId: string, visible: boolean) => void;
 }
 
 // Helper function to build unified list view data from sessions and machines
@@ -413,6 +422,7 @@ export const storage = create<StorageState>()((set, get) => {
         nativeUpdateStatus: null,
         unreadSessionIds: new Set<string>(),
         currentViewingSessionId: null,
+        hiddenViewingSessionId: null,
         isMutableToolCall: (sessionId: string, callId: string) => {
             const sessionMessages = get().sessionMessages[sessionId];
             if (!sessionMessages) {
@@ -650,7 +660,9 @@ export const storage = create<StorageState>()((set, get) => {
                 const isNowIdle = newSession.thinking !== true
                     && newSession.presence === 'online'
                     && (!newSession.agentState?.requests || Object.keys(newSession.agentState.requests).length === 0);
-                if (isNowIdle && state.currentViewingSessionId !== session.id) {
+                const isActivelyViewed = state.currentViewingSessionId === session.id
+                    && state.hiddenViewingSessionId !== session.id;
+                if (isNowIdle && !isActivelyViewed) {
                     if (!unreadSessionIds.has(session.id)) {
                         unreadSessionIds = new Set(unreadSessionIds);
                         unreadSessionIds.add(session.id);
@@ -1543,7 +1555,7 @@ export const storage = create<StorageState>()((set, get) => {
             };
         }),
         setCurrentViewingSession: (sessionId: string | null) => set((state) => {
-            if (state.currentViewingSessionId === sessionId) return state;
+            if (state.currentViewingSessionId === sessionId && state.hiddenViewingSessionId === null) return state;
             // If switching to a new session, mark it as read
             const readIds = sessionId ? conversationReadSessionIds(state.sessions, sessionId) : [];
             const next = readIds.some(id => state.unreadSessionIds.has(id))
@@ -1552,9 +1564,36 @@ export const storage = create<StorageState>()((set, get) => {
             return {
                 ...state,
                 currentViewingSessionId: sessionId,
+                hiddenViewingSessionId: null,
                 unreadSessionIds: next,
                 ...(next !== state.unreadSessionIds ? {
                     sessionListViewData: buildSessionListViewData(state.sessions, next),
+                } : {}),
+            };
+        }),
+        setViewingSessionVisible: (sessionId: string, visible: boolean) => set((state) => {
+            if (!visible) {
+                if (state.currentViewingSessionId !== sessionId || state.hiddenViewingSessionId === sessionId) {
+                    return state;
+                }
+                return { ...state, hiddenViewingSessionId: sessionId };
+            }
+            const nextHidden = state.hiddenViewingSessionId === sessionId ? null : state.hiddenViewingSessionId;
+            const readIds = state.currentViewingSessionId === sessionId
+                ? conversationReadSessionIds(state.sessions, sessionId)
+                : [];
+            const nextUnread = readIds.some(id => state.unreadSessionIds.has(id))
+                ? (() => { const s = new Set(state.unreadSessionIds); readIds.forEach(id => s.delete(id)); return s; })()
+                : state.unreadSessionIds;
+            if (nextHidden === state.hiddenViewingSessionId && nextUnread === state.unreadSessionIds) {
+                return state;
+            }
+            return {
+                ...state,
+                hiddenViewingSessionId: nextHidden,
+                unreadSessionIds: nextUnread,
+                ...(nextUnread !== state.unreadSessionIds ? {
+                    sessionListViewData: buildSessionListViewData(state.sessions, nextUnread),
                 } : {}),
             };
         }),

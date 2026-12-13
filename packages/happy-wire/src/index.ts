@@ -42,3 +42,4 @@ export * from './conversationWriteFence';
 export * from './conversationSubmission';
 export * from './tailscaleDirect';
 export * from './sessionHistoryDependency';
+export * from './sideChat';
