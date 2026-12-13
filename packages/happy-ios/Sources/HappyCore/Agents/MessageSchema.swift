@@ -549,7 +549,7 @@ public enum MessageSchema {
         "trigger", "tokensBefore", "tokensAfter", "startedAt", "completedAt", "failureReason", "operations", "target", "path", "query", "command",
         "output", "terminalId", "input", "files", "added", "deleted", "hunks", "newStart", "oldStart", "lines", "language", "omittedLines", "omittedFiles",
         "sources", "title", "url", "model", "agentId", "items", "layout", "columns", "root", "document", "artifactId", "version", "artifactType", "shows",
-        "display", "questions", "header", "question", "multiSelect", "options", "label", "description", "answers", "source", "absolutePath",
+        "display", "form", "questions", "header", "question", "multiSelect", "options", "label", "description", "answers", "source", "absolutePath",
     ]
 
     /// `id` if a report may carry it: one the server gave (never

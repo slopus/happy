@@ -57,6 +57,9 @@ actor ChatPlanner {
         /// A channel's people, or a team conversation's members other than
         /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
+        /// The screens' language as the key was made on the main thread:
+        /// the planner's own words (a form's answer row) speak it.
+        var language = AppLocalization.language
     }
 
     /// A row as it was planned, and what from.
@@ -229,6 +232,7 @@ actor ChatPlanner {
             return collaborator(item, agentId: agentId, explanation: explanation, key: key, opened: opened, syntax: syntax)
         }
         if case .actionResult(let result) = item.role { return actionResult(item, result: result, key: key) }
+        if case .formAnswer = item.role { return formAnswer(item, key: key) }
         if case .own(let explanation, let run) = item.role {
             if let run { return pipelineNotice(item, run: run, key: key) }
             return own(item, explanation: explanation, key: key, opened: opened, syntax: syntax)
@@ -463,7 +467,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider, .configuration, .service:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .thinking, .divider, .configuration, .service:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -618,10 +622,10 @@ actor ChatPlanner {
                 let app = key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest)
                 drafts.append(.artifactCard(ChatMediaPlan.ArtifactCard(artifact: artifact, app: app, preview: key.references.previews[artifact.id])))
                 parts.append(.artifactCard)
-            case .genUI(let toolCallId, let document, let pictures, let recorded):
+            case .genUI(let toolCallId, let document, let pictures, let recorded, let form):
                 let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
                 let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment,
-                                              served: key.references.genUIServed, pictures: pictures, recorded: recorded)
+                                              served: key.references.genUIServed, pictures: pictures, recorded: recorded, form: form)
                 drafts.append(.genUIMessage(embed))
                 parts.append(.page(height: embed.height))
                 spoken.append(document.fallback)
@@ -990,6 +994,23 @@ actor ChatPlanner {
         let environment = key.environment
         let tile = result.isFailure ? PipelineRows.tile(PipelineRunState.failed) : PipelineRows.tile(PipelineRunState.succeeded)
         let line = Strings.GenUI.result(result)
+        let lineText = ChatTextStyles.activityText.string(line, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
+        let layout = AgentMessageLayout(
+            width: key.width, maxContentWidth: key.maxContentWidth,
+            verbWidth: nil, textWidth: ChatTextLayout(unwrapped: lineText).size.width, opens: false, body: nil
+        )
+        var items: [ChatDrawItem] = [.icon(tile.icon, size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tile.ink)]
+        items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: line)
+    }
+
+    /// A non-blocking form's answer (`metadata.genUiForm`): a check and
+    /// "Form answered". The card above it shows what was sent; the words
+    /// the agent reads are not shown.
+    static func formAnswer(_ item: ChatItem, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let tile = PipelineRows.tile(PipelineRunState.succeeded)
+        let line = Strings.GenUIForm.formAnswered(language: key.language)
         let lineText = ChatTextStyles.activityText.string(line, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
         let layout = AgentMessageLayout(
             width: key.width, maxContentWidth: key.maxContentWidth,

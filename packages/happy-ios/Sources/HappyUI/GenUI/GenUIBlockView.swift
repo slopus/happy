@@ -183,6 +183,9 @@ final class GenUIAnswers {
 final class GenUIInteraction {
     var onAction: ((_ key: String, _ action: GenUIAction) -> Void)?
     var onViewer: ((_ key: String, _ group: String, _ index: Int) -> Void)?
+    /// A form's option was tapped: its field's name and the option's
+    /// value, nil for "Other" (`GenUIForm.pick`).
+    var onPick: ((_ name: String, _ value: String?) -> Void)?
     /// Draws the document's glyphs again, a saved one's check among them.
     var redraw: (() -> Void)?
     private(set) var answers = GenUIAnswers()
@@ -266,6 +269,8 @@ final class GenUIInteraction {
     /// An element was activated: report it, and if it's in a group, mark it
     /// and close the rest. A closed group reports nothing more.
     func activate(_ key: String, _ action: GenUIAction, group: String?) {
+        // A form's answer is the server's to mark, never a choice made here.
+        if case .submit = action { return onAction?(key, action) ?? () }
         if let group {
             guard chosen[group] == nil else { return }
             answers.choose(group, key: key)
@@ -327,6 +332,12 @@ final class GenUIBlockView: UIView {
     var runs: GenUIRuns? { shown?.runs }
     /// The tool call a conversation shows in it (`apply(_: GenUIMessageEmbed)`).
     var conversationMessage: String?
+    /// The form its document's fields show and send through; nil draws
+    /// them read-only, as first given.
+    var form: GenUIForm? {
+        didSet { if form !== oldValue { bindForm() } }
+    }
+    private var formBinding: GenUIFormBinding?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -393,6 +404,7 @@ final class GenUIBlockView: UIView {
         self.host = host
         snapping = []
         interaction.adopt(built.choices, secrets: built.secrets)
+        bindForm()
         // Built for the appearance of its time; catch up with this one.
         if built.dark != dark { redraw() }
         pictureFiles = files
@@ -401,6 +413,29 @@ final class GenUIBlockView: UIView {
         if window != nil { loadPictures() }
         setNeedsLayout()
         onHeight?(built.plan.size.height)
+    }
+
+    /// The built document's fields, drawn from its form, with their native
+    /// controls laid over them.
+    private func bindForm() {
+        formBinding?.controls.removeFromSuperview()
+        formBinding = nil
+        guard let built, !built.form.isEmpty || built.plan.root.flattened().contains(where: { if case .input = $0.placed.mark { true } else { false } }),
+              let planner = shown?.planner else { return }
+        let form = form ?? {
+            // Not a tool call's: its fields as first given, read-only.
+            let local = GenUIForm(identity: "local")
+            local.update(document: planner.document, state: nil, served: false, call: nil)
+            return local
+        }()
+        let binding = GenUIFormBinding(form: form, nodes: built.form, plan: built.plan) { [weak self] in self?.dark ?? false }
+        formBinding = binding
+        interaction.onPick = { [weak form, weak binding] name, value in
+            guard let form, form.pick(name, value) else { return }
+            binding?.controls.focusOther(name)
+        }
+        addSubview(binding.controls)
+        setNeedsLayout()
     }
 
     /// Reads the built document's pictures, once per build.
@@ -441,6 +476,7 @@ final class GenUIBlockView: UIView {
         super.layoutSubviews()
         guard let built else { return }
         host?.frame = CGRect(origin: .zero, size: built.plan.size)
+        formBinding?.controls.frame = CGRect(origin: .zero, size: built.plan.size)
     }
 }
 

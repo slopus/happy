@@ -18,6 +18,9 @@ public enum GenUIAction: Equatable, Sendable {
     case plugin(id: String)
     /// Open the connection's Billing page; the tap changes nothing.
     case billing
+    /// Send the card's form (FORMS.md): every input's answer, and these
+    /// fixed answers by name, which the server merges in from the card.
+    case submit(values: [String: JSONValue])
     /// A type this client doesn't know, or one that breaks its schema, such
     /// as a secret carrying a value: drawn, never run.
     case unsupported
@@ -45,6 +48,7 @@ public enum GenUIAction: Equatable, Sendable {
                   let id = plugin["id"]?.stringValue, !id.isEmpty else { return nil }
             return .plugin(id: id)
         case "billing": return json.closed("type") ? .billing : nil
+        case "submit": return .submit(values: json["values"]?.objectValue ?? [:])
         default: return nil
         }
     }
@@ -219,7 +223,8 @@ public struct GenUIHost: Equatable, Sendable {
         case .billing: true
         case .secret: origin && server == .happyAgent && secretActions
         case .clusterSecret: origin && server == .cluster && secretActions
-        case .tool, .unsupported: false
+        // Only a tool call's form sends, through its own runtime (`GenUIRuns.forms`).
+        case .tool, .submit, .unsupported: false
         }
     }
 }
@@ -233,17 +238,21 @@ public struct GenUIServed: Equatable, Sendable {
     public var actionResults: Bool
     /// Saves a recorded inline card's secret action through its tool call.
     public var inlineSecretActions: Bool
+    /// Takes a `gen_ui` form's answer through its tool call (FORMS.md).
+    public var forms: Bool
 
-    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false, inlineSecretActions: Bool = false) {
+    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false, inlineSecretActions: Bool = false, forms: Bool = false) {
         self.secretActions = secretActions
         self.plugins = plugins
         self.actionResults = actionResults
         self.inlineSecretActions = inlineSecretActions
+        self.forms = forms
     }
 
     public init(_ capabilities: AgentWire.Health.Capabilities?) {
         self.init(secretActions: capabilities?.artifactSecretActions == true, plugins: capabilities?.plugins == true,
-                  actionResults: capabilities?.artifactActionResults == true, inlineSecretActions: capabilities?.inlineSecretActions == true)
+                  actionResults: capabilities?.artifactActionResults == true, inlineSecretActions: capabilities?.inlineSecretActions == true,
+                  forms: capabilities?.forms == true)
     }
 }
 

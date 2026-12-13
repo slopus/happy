@@ -71,6 +71,7 @@ final class AgentChatUltraList: UIView {
     /// The person sent a message: the next pass that brings a new newest
     /// row scrolls it fully into view.
     private var revealsSend = false
+
     /// The reader opened or folded something: the pass that shows it
     /// stops following too, whatever moved the list since the tap.
     private var holdsPlace = false
@@ -469,6 +470,28 @@ final class AgentChatUltraList: UIView {
             return Place(rowId: row.plan.id, top: frame.minY - insets.top)
         }
         return nil
+    }
+
+    /// Brings `view`, inside one of the rows (a form's field), and `above`
+    /// over it into the rows' visible band, `margin` clear of its edges, by
+    /// moving its row.
+    func reveal(_ view: UIView, above: CGFloat = 0, margin: CGFloat = 16) {
+        guard view.window != nil else { return }
+        var frame = view.convert(view.bounds, to: list)
+        frame.origin.y -= above
+        frame.size.height += above
+        let top = insets.top + margin
+        let bottom = list.bounds.height - insets.bottom - margin
+        let delta = frame.height > bottom - top || frame.minY < top ? frame.minY - top : max(0, frame.maxY - bottom)
+        guard abs(delta) > 0.5 else { return }
+        for index in list.loadedIndexRange {
+            guard let rowView = list.loadedItemView(at: index), view.isDescendant(of: rowView),
+                  let row = list.items[index] as? AgentChatRow else { continue }
+            let rowTop = rowView.convert(rowView.bounds, to: list).minY - insets.top
+            followsNewest = false
+            list.scrollTo(ListScrollTarget(index: index, identity: row.identity, pointOffset: Double(rowTop - delta)), transition: .uiKitScroll())
+            return
+        }
     }
 
     /// The reader opened or folded something: it grows or shrinks under

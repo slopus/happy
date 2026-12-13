@@ -143,6 +143,9 @@ extension AgentWire {
             /// recorded (`request_secret`'s), through
             /// `POST /v0/agents/:agentId/tool-calls/:callId/actions`; missing is none.
             public var inlineSecretActions: Bool?
+            /// Takes a `gen_ui` form's answer
+            /// (`POST /v0/agents/:agentId/tool-calls/:callId/form`); missing is none.
+            public var forms: Bool?
             /// Todo lists, rich documents and calendars made as artifacts
             /// (`POST /v0/artifacts` with no files); missing is none.
             public var collaborativeArtifacts: Bool?
@@ -494,9 +497,13 @@ extension AgentWire {
         /// the service message's compaction block.
         public var tokensBefore: Double?
         public var tokensAfter: Double?
+        /// A `gen_ui` form's state. The server sends it on the call, beside
+        /// its presentation (`Block`'s decoder moves it here); kept here so
+        /// a stored copy holds it too.
+        public var form: GenUIFormState?
         private enum CodingKeys: String, CodingKey {
             case type, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form
         }
 
         /// One `exploration` step: `list` a `target`, `read` a `name`, or
@@ -607,7 +614,7 @@ extension AgentWire {
         case configuration(Configuration)
         case unknown(String)
 
-        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review }
+        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review, form }
         enum ResultKeys: String, CodingKey { case output }
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -631,6 +638,10 @@ extension AgentWire {
                 if let type = presentation?.type, !MessageSchema.knownPresentations.contains(type) {
                     MessageSchema.report(unknownPresentation: type)
                     presentation = nil
+                }
+                // A form's state rides beside its card (FORMS.md); an unreadable one is none.
+                if presentation?.type == "gen_ui", let form = (try? container.decodeIfPresent(GenUIFormState.self, forKey: .form)) ?? nil {
+                    presentation?.form = form
                 }
                 let keepsRaw = ToolRaw.keeps(name: name, presentation: presentation?.type)
                 let result = asks ? try? container.nestedContainer(keyedBy: ResultKeys.self, forKey: .result) : nil
@@ -926,6 +937,9 @@ extension AgentWire {
         /// What a Gen UI element the person acted on came to, on the
         /// message the origin agent was told with.
         public var genUiAction: GenUIActionResult?
+        /// The person's answer to a non-blocking Gen UI form, on the
+        /// message the agent hears it in.
+        public var genUiForm: GenUIFormAnswer?
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -935,7 +949,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -947,6 +961,7 @@ extension AgentWire {
             userId = try container.decodeIfPresent(String.self, forKey: .userId)
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
             genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
+            genUiForm = (try? container.decodeIfPresent(GenUIFormAnswer.self, forKey: .genUiForm)) ?? nil
         }
     }
 

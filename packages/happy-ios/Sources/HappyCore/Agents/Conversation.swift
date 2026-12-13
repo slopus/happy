@@ -24,6 +24,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// element came to (`metadata.genUiAction`), or this phone's
         /// optimistic copy of it: one compact outcome row, its text unread.
         case actionResult(GenUIActionResult)
+        /// The person's answer to a non-blocking Gen UI form, the message
+        /// the agent hears it in (`metadata.genUiForm`): one compact row,
+        /// "Form answered", its text unread.
+        case formAnswer(GenUIFormAnswer)
         /// One tool call of the agent's turn (`Turns.swift`); what it showed
         /// the person (pictures, files, an artifact) is its pieces.
         case tool(Tool)
@@ -98,8 +102,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// `pictures` are what the call showed, by the document's
         /// `media/<n>`; `recorded`, a card the server recorded with the call
         /// (`request_secret`'s), whose secret and plugin elements submit
-        /// through the call.
-        case genUI(toolCallId: String, document: GenUIRenderDocument, pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil)
+        /// through the call. `form`: a form's state as the server keeps it
+        /// with the call (FORMS.md), nil for a card that isn't one or a
+        /// server that keeps none.
+        case genUI(toolCallId: String, document: GenUIRenderDocument, pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil)
         /// A sidebar Prioritizing proposed (a `sidebar_proposal` artifact),
         /// drawn by the sidebar's own rows and answered where it stands.
         case sidebarProposal(artifactId: String)
@@ -2602,6 +2608,15 @@ public actor Conversation {
                                    pieces: trimmed.isEmpty ? [] : [.text(trimmed)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
             return
         }
+        if message.role == "user", message.metadata?.senderAgentId == nil, let answer = message.metadata?.genUiForm {
+            // The answer the server wrote for the person: the card above shows the values.
+            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            made.items = [ChatItem(id: message.id, role: .formAnswer(answer), pieces: trimmed.isEmpty ? [] : [.text(trimmed)],
+                                   delivery: message.status == "pending" ? .pending : .sent, turn: turn, time: message.createdAt,
+                                   author: message.metadata?.userId ?? answer.submittedBy, madeAt: message.createdAt).stamped()]
+            return
+        }
         if message.role == "user", message.metadata?.senderAgentId == nil, let action = message.metadata?.genUiAction, action.isKnown {
             // The person's own words to the agent, drawn as what they tell of.
             let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
@@ -2804,7 +2819,8 @@ public actor Conversation {
         if presentation.type == "gen_ui" {
             let pictures = GenUIPicture.list(presentation.images)
             let recorded = name == GenUIMessage.requestSecret ? GenUIRecordedCard(ownerOnly: arguments?["changeOwner"]?.boolValue == true) : nil
-            return [.genUI(toolCallId: id, document: GenUIMessage.document(presentation.document, pictures: Set(pictures.keys)), pictures: pictures, recorded: recorded)]
+            return [.genUI(toolCallId: id, document: GenUIMessage.document(presentation.document, pictures: Set(pictures.keys)), pictures: pictures, recorded: recorded,
+                           form: presentation.form)]
         }
         if presentation.type == "artifact", let artifactId = presentation.artifactId, presentation.artifactType == "sidebar_proposal" {
             return [.sidebarProposal(artifactId: artifactId)]
