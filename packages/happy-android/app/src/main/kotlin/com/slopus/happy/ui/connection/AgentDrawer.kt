@@ -163,8 +163,9 @@ fun AgentDrawer(
                 }
                 for (row in shortcuts) {
                     val key = MainPanelKey.space(row.id)
-                    DrawerItem(row.title, { PlaceMark(row) }, selected == key, key, { onPlace(row) },
-                        end = { com.slopus.happy.ui.spaces.RemoveSpaceShortcut(row) })
+                    com.slopus.happy.ui.spaces.SpaceShortcut(row, { onPlace(row) }) { modifier, tap ->
+                        DrawerItem(row.title, { PlaceMark(row) }, selected == key, key, tap, modifier = modifier)
+                    }
                 }
             }
             HorizontalDivider(color = colors.divider)
@@ -233,18 +234,18 @@ private fun DrawerItem(
     onClick: () -> Unit,
     count: Int? = null,
     tag: String = AgentDrawerTags.item(key),
-    end: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val colors = HappyTheme.colors
     NavigationDrawerItem(
         label = { Text(label, style = AgentHomeSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         icon = mark,
-        badge = end ?: count?.let { { Text(it.toString(), style = AgentHomeSpec.title, color = colors.textSecondary) } },
+        badge = count?.let { { Text(it.toString(), style = AgentHomeSpec.title, color = colors.textSecondary) } },
         selected = selected,
         onClick = onClick,
         shape = AgentDrawerSpec.itemShape,
         colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = colors.surfaceSelected, unselectedContainerColor = colors.surface),
-        modifier = Modifier.testTag(tag),
+        modifier = modifier.testTag(tag),
     )
 }
 
