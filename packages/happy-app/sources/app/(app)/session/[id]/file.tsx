@@ -6,7 +6,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { Text } from '@/components/StyledText';
 import { SimpleSyntaxHighlighter } from '@/components/SimpleSyntaxHighlighter';
 import { Typography } from '@/constants/Typography';
-import { sessionReadFile, sessionBash } from '@/sync/ops';
+import { sessionBash } from '@/sync/ops';
+import { readSessionTextFile } from '@/sync/readSessionTextFile';
 import { storage, useSessionFileCache } from '@/sync/storage';
 import { Modal } from '@/modal';
 import { useUnistyles, StyleSheet } from 'react-native-unistyles';
@@ -24,15 +25,6 @@ interface FileContent {
     content: string;
     encoding: 'utf8' | 'base64';
     isBinary: boolean;
-}
-
-function decodeBase64ToBytes(base64: string): Uint8Array {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
 }
 
 function decodeUtf8Bytes(bytes: Uint8Array): string {
@@ -108,6 +100,7 @@ const StandaloneFileScreen = React.memo(function StandaloneFileScreen() {
     const requestedColumn = columnParam ? Number.parseInt(columnParam, 10) : null;
     const session = storage.getState().sessions[sessionId!];
     const sessionPath = session?.metadata?.path ?? null;
+    const machineId = session?.metadata?.machineId ?? undefined;
     let rawPath = '';
 
     // Decode base64 path with error handling
@@ -222,6 +215,7 @@ const StandaloneFileScreen = React.memo(function StandaloneFileScreen() {
     // commands do not block the primary text render.
     React.useEffect(() => {
         let isCancelled = false;
+        const abortController = new AbortController();
 
         const loadFile = async () => {
             try {
@@ -241,14 +235,20 @@ const StandaloneFileScreen = React.memo(function StandaloneFileScreen() {
                     return;
                 }
 
-                const response = await sessionReadFile(sessionId, filePath);
+                const response = await readSessionTextFile({
+                    sessionId: sessionId!,
+                    path: filePath,
+                    machineId,
+                    sessionRoot: sessionPath,
+                    withinSessionRoot: resolvedPath?.withinSessionRoot ?? true,
+                    signal: abortController.signal,
+                });
 
                 if (!isCancelled) {
-                    if (response.success && typeof response.content === 'string') {
-                        let rawBytes: Uint8Array;
+                    if (response.success) {
+                        const rawBytes = response.bytes;
                         let decodedContent: string;
                         try {
-                            rawBytes = decodeBase64ToBytes(response.content);
                             decodedContent = decodeUtf8Bytes(rawBytes);
                         } catch (decodeError) {
                             const existingDiff = storage.getState().sessionFileCache[sessionId!]?.[filePath]?.diff ?? null;
@@ -288,8 +288,9 @@ const StandaloneFileScreen = React.memo(function StandaloneFileScreen() {
 
         return () => {
             isCancelled = true;
+            abortController.abort();
         };
-    }, [filePath, isBinaryFile, sessionId]);
+    }, [filePath, isBinaryFile, machineId, resolvedPath?.withinSessionRoot, sessionId, sessionPath]);
 
     // Fetch git diff in the background. This keeps the file body usable even
     // when the path is outside a git repo or the remote shell is slow.

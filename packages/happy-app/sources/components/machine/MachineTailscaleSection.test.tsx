@@ -149,5 +149,9 @@ describe('MachineTailscaleSection (ginghamDark semantic theme tokens)', () => {
             .join('\n');
         expect(renderedText).toContain('jackymac-mini-1.tailfa00b4.ts.net:18450');
         expect(renderedText).toContain(':5173 · vite');
+
+        const itemTitles = tree!.root.findAllByType('Item' as any).map((node: any) => node.props.title);
+        expect(itemTitles).toContain('machine.tailscaleDeviceToggle');
+        expect(itemTitles).toContain('machine.tailscaleTestConnection');
     });
 });

@@ -16,6 +16,51 @@ function isWebRuntime(): boolean {
     return typeof window !== 'undefined' && typeof document !== 'undefined';
 }
 
+function isReactNativeRuntime(): boolean {
+    return !isWebRuntime()
+        && typeof navigator !== 'undefined'
+        && navigator.product === 'ReactNative';
+}
+
+let nativePrefStore: { getString(key: string): string | undefined; set(key: string, value: string): void } | null | undefined;
+
+function getNativePrefStore() {
+    if (nativePrefStore !== undefined) return nativePrefStore;
+    if (!isReactNativeRuntime()) {
+        nativePrefStore = null;
+        return null;
+    }
+    try {
+        // Lazy require avoids importing react-native-mmkv in pure Node unit tests.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { MMKV } = require('@/persistence/deviceStorage') as { MMKV: new (opts?: { id?: string }) => { getString(key: string): string | undefined; set(key: string, value: string): void } };
+        nativePrefStore = new MMKV({ id: 'paws-tailscale-direct' });
+    } catch {
+        nativePrefStore = null;
+    }
+    return nativePrefStore;
+}
+
+function buildDirectFetchInit(signal?: AbortSignal): RequestInit {
+    const init: RequestInit = {
+        method: 'GET',
+        credentials: 'omit',
+        ...(signal ? { signal } : {}),
+    };
+    if (isWebRuntime()) {
+        init.mode = 'cors';
+        init.cache = 'no-store';
+    }
+    return init;
+}
+
+async function readDirectResponseBytes(response: Response): Promise<Uint8Array> {
+    if (typeof response.arrayBuffer === 'function') {
+        return new Uint8Array(await response.arrayBuffer());
+    }
+    return new TextEncoder().encode(await response.text());
+}
+
 export type TailscaleClientReachabilityState = 'idle' | 'probing' | 'direct' | 'fallback';
 
 export interface TailscaleClientReachability {
@@ -47,7 +92,8 @@ export function subscribeTailscaleReachability(listener: () => void): () => void
 export function getTailscaleDevicePreference(): boolean {
     if (memoryDevicePref !== undefined) return memoryDevicePref;
     try {
-        const stored = globalThis.localStorage?.getItem(DEVICE_PREF_KEY);
+        const stored = globalThis.localStorage?.getItem(DEVICE_PREF_KEY)
+            ?? getNativePrefStore()?.getString(DEVICE_PREF_KEY);
         if (stored === 'false') {
             memoryDevicePref = false;
             return false;
@@ -66,6 +112,7 @@ export function setTailscaleDevicePreference(enabled: boolean): void {
     memoryDevicePref = enabled;
     try {
         globalThis.localStorage?.setItem(DEVICE_PREF_KEY, enabled ? 'true' : 'false');
+        getNativePrefStore()?.set(DEVICE_PREF_KEY, enabled ? 'true' : 'false');
     } catch {
         // Ignore restricted storage contexts.
     }
@@ -160,13 +207,10 @@ export async function probeMachineTailscaleDirect(
             if (typeof doFetch !== 'function') {
                 throw new Error('Fetch API is unavailable');
             }
-            const response = await doFetch(`${gatewayOrigin.replace(/\/$/, '')}/v1/health`, {
-                method: 'GET',
-                mode: 'cors',
-                credentials: 'omit',
-                cache: 'no-store',
-                signal: controller.signal,
-            });
+            const response = await doFetch(
+                `${gatewayOrigin.replace(/\/$/, '')}/v1/health`,
+                buildDirectFetchInit(controller.signal),
+            );
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
@@ -235,7 +279,9 @@ type ResolvedGrantOutcome =
 async function resolveDirectFileGrantOutcome(
     options: ResolveDirectFileGrantOptions,
 ): Promise<ResolvedGrantOutcome> {
-    if (!(options.isWeb ?? isWebRuntime())) return { kind: 'unavailable' };
+    if (options.isWeb === false) return { kind: 'unavailable' };
+    const doFetch = options.fetchImpl ?? globalThis.fetch;
+    if (typeof doFetch !== 'function') return { kind: 'unavailable' };
     if (!options.machineId || !getTailscaleDevicePreference()) return { kind: 'unavailable' };
     if (options.signal?.aborted) return { kind: 'unavailable' };
 
@@ -302,18 +348,11 @@ export async function tryFetchDirectFileResult(
     const doFetch = options.fetchImpl ?? globalThis.fetch;
     if (typeof doFetch !== 'function') return { kind: 'fallback' };
     try {
-        const response = await doFetch(grant.url, {
-            method: 'GET',
-            mode: 'cors',
-            credentials: 'omit',
-            cache: 'no-store',
-            signal: options.signal,
-        });
+        const response = await doFetch(grant.url, buildDirectFetchInit(options.signal));
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }
-        const buffer = await response.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
+        const bytes = await readDirectResponseBytes(response);
         if (options.maxBytes !== undefined && bytes.byteLength > options.maxBytes) {
             return { kind: 'too-large', size: bytes.byteLength };
         }

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -285,7 +285,7 @@ export const MachineTailscaleSection = React.memo(function MachineTailscaleSecti
                     />
                 ) : null}
 
-                {Platform.OS === 'web' && snapshot?.status === 'ready' && snapshot.gatewayOrigin ? (
+                {snapshot?.status === 'ready' && snapshot.gatewayOrigin ? (
                     <>
                         <Item
                             title={t('machine.tailscaleDeviceToggle')}

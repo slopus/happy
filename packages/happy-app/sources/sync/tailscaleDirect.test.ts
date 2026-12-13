@@ -245,4 +245,61 @@ describe('tailscaleDirect client engine', () => {
         })).toEqual({ kind: 'not-file' });
         expect(getMachineTailscaleReachability('mac-mini').state).toBe('direct');
     });
+
+    it('works on native mobile runtimes without DOM/window and falls back cleanly when Tailscale is unreachable', async () => {
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url.endsWith('/v1/health')) {
+                return new Response(
+                    JSON.stringify({ ok: true, version: 1, machineId: 'mac-mini' }),
+                    { status: 200, headers: { 'Content-Type': 'application/json' } },
+                );
+            }
+            return new Response('mobile-direct-ok', { status: 200 });
+        });
+        mockIssueGrant.mockResolvedValueOnce({
+            success: true,
+            url: 'https://jackymac-mini-1.tailfa00b4.ts.net:18443/v1/files/m1?token=k1',
+            downloadUrl: 'https://jackymac-mini-1.tailfa00b4.ts.net:18443/v1/files/m1?token=k1&download=1',
+            size: 16,
+            mime: 'text/plain',
+            revision: 'rev-m1',
+            filename: 'notes.md',
+            expiresAt: Date.now() + 60_000,
+        });
+
+        // Omit isWeb in Node/RN environment (typeof document === 'undefined'): must still resolve Tailscale Direct
+        const ok = await tryFetchDirectFileResult({
+            machineId: 'mac-mini',
+            sessionId: 'sess-mobile',
+            path: '/project/notes.md',
+            workingDirectory: '/project',
+            scopeRoot: '/project',
+            maxBytes: 2 * 1024 * 1024,
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        });
+        expect(ok.kind).toBe('bytes');
+        if (ok.kind === 'bytes') {
+            expect(new TextDecoder().decode(ok.bytes)).toBe('mobile-direct-ok');
+        }
+
+        // Explicit isWeb: false still opts out cleanly
+        expect(await tryResolveDirectFileGrant({
+            machineId: 'mac-mini',
+            path: '/project/notes.md',
+            isWeb: false,
+            fetchImpl: fetchMock as unknown as typeof fetch,
+        })).toBeNull();
+
+        // When mobile device does not have Tailscale connected, probe failure falls back to relay cleanly
+        resetTailscaleReachabilityCache();
+        const unreachableFetch = vi.fn(async () => {
+            throw new TypeError('Network request failed');
+        });
+        expect(await tryFetchDirectFileResult({
+            machineId: 'mac-mini',
+            path: '/project/notes.md',
+            fetchImpl: unreachableFetch as unknown as typeof fetch,
+        })).toEqual({ kind: 'fallback' });
+        expect(getMachineTailscaleReachability('mac-mini').state).toBe('fallback');
+    });
 });
