@@ -484,8 +484,9 @@ internal fun AgentHomeCardRow(
         when (val row = item.row) {
             is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
             is AgentFeedRow.Folder -> FolderRow(row)
-            is AgentFeedRow.OpenSpace -> PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) },
-                trailing = { com.slopus.happy.ui.spaces.RemoveSpaceShortcut(row) })
+            is AgentFeedRow.OpenSpace -> com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
+                PlaceRow(row.title, { PlaceMark(row) }, tap, modifier = modifier)
+            }
             AgentFeedRow.Artifacts -> PlaceRow(stringResource(R.string.artifacts_title), { PlaceMark(row) }, onOpenArtifacts)
             AgentFeedRow.Plugins -> PlaceRow(stringResource(R.string.plugins_title), { PlaceMark(row) }, onOpenPlugins)
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
@@ -675,9 +676,9 @@ private fun FeedPlaceRow(unread: Int, onClick: () -> Unit) {
 
 /** Artifacts, the Feed, or a Surface: its [mark] (a glyph on its tile), and its name, its end fading where it runs out of room ([com.slopus.happy.ui.components.TitleFade]); bold with a [count] after it while something in it is unread. */
 @Composable
-private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, count: Int? = null, countLabel: String? = null, trailing: (@Composable () -> Unit)? = null) {
+private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, count: Int? = null, countLabel: String? = null, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
@@ -698,7 +699,6 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
                 .agentTitleBaseline()
                 .testTag(AgentHomeTags.ROW_TITLE),
         )
-        trailing?.invoke()
         if (count != null) {
             Text(
                 count.toString(),

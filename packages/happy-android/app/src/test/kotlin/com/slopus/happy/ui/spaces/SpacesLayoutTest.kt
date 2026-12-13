@@ -1,10 +1,16 @@
 package com.slopus.happy.ui.spaces
 
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.SavedStateHandle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.height
@@ -133,7 +139,8 @@ class SpacesLayoutTest {
         }
     }
 
-    @Test fun accessibleRemovalOnlyRemovesTheChosenShortcut() {
+    @Test fun swipingRevealsRemovalAndAccessibleActionsRemoveOnlyTheChosenShortcut() {
+        var taps = 0
         val shortcuts = OpenedSpaces("c1")
         val catalog = AgentHomeLayoutTest.catalog(Wire.bootstrap())
         val feed = AgentFeed.derive(catalog, spaces = true, feedUnread = 1)
@@ -145,24 +152,80 @@ class SpacesLayoutTest {
                 com.slopus.happy.ui.connection.AgentDrawer(
                     "Example", com.slopus.happy.ui.home.AccountMenu(emptyList()),
                     AgentDrawerItems.of(withOpenedSpaces(feed, "c1")), AgentDrawerItems.HOME,
-                    {}, {}, {}, { fail("Removal must not open a Space") }, {},
+                    {}, {}, {}, { taps++ }, {},
                 )
             }
         }
         val heading = rule.onNodeWithText("Spaces").assertIsDisplayed()
-        val remove = rule.onNodeWithContentDescription("Remove from sidebar, Lunch ballot")
-        assertTrue(heading.bounds.top < remove.bounds.top)
-        remove.assertHasClickAction().assertIsDisplayed()
-        assertTrue(remove.bounds.top < rule.onNodeWithText("Reading list").bounds.top)
+        val row = rule.node("space.shortcut.${first.id}")
+        val remove = rule.onNodeWithText("Remove")
+        assertTrue(heading.bounds.top < row.bounds.top)
+        assertTrue(row.bounds.top < rule.onNodeWithText("Reading list").bounds.top)
         assertTrue(rule.onNodeWithText("Artifacts").bounds.bottom <= heading.bounds.top)
+        remove.assertDoesNotExist()
+        row.performTouchInput { click() }
+        assertEquals(1, taps)
+        row.performTouchInput { down(center); moveBy(Offset(-width * 0.4f, 0f)); cancel() }
+        remove.assertDoesNotExist()
+        row.performTouchInput { swipeLeft(startX = width * 0.75f, endX = width * 0.67f) }
+        remove.assertDoesNotExist()
+        row.performTouchInput { swipeLeft() }
+        remove.assertHasClickAction().assertIsDisplayed()
+        row.performTouchInput { swipeRight() }
+        remove.assertDoesNotExist()
+        row.performTouchInput { swipeLeft() }
+        row.performTouchInput { click() }
+        remove.assertDoesNotExist()
+        row.performTouchInput { swipeLeft() }
         remove.performClick()
         rule.onNodeWithText("Lunch ballot").assertDoesNotExist()
-        rule.onNodeWithText("Reading list").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Remove from sidebar, Reading list").performClick()
+        assertEquals(1, taps)
+        val remaining = rule.onNodeWithText("Reading list").assertIsDisplayed()
+        val custom = remaining.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnIdle { assertTrue(custom.single { it.label == "Remove from sidebar, Reading list" }.action()) }
         heading.assertDoesNotExist()
         rule.onNodeWithText("Home").assertIsDisplayed()
         assertSame(feed, shortcuts.attach(feed, "c1"))
         assertTrue(first.joined == true)
+    }
+
+    @Test fun verticalDragsScrollAndTheDrawerStillClosesOutsideShortcutRows() {
+        val shortcuts = OpenedSpaces("c1")
+        val catalog = AgentHomeLayoutTest.catalog(Wire.bootstrap())
+        val feed = AgentFeed.derive(catalog, spaces = true)
+        for (i in 20 downTo 1) {
+            val item = first.copy(id = "lunchballot" + i.toString().padStart(13, '0'), title = "Shortcut $i")
+            shortcuts.opened(SavedStateHandle(), SpacePage(item, false, 1, item.title, setOf("index.html")))
+        }
+        lateinit var drawer: DrawerState
+        rule.setHappyContent {
+            drawer = rememberDrawerState(DrawerValue.Open)
+            CompositionLocalProvider(LocalOpenedSpaces provides shortcuts) {
+                ModalNavigationDrawer(drawerState = drawer, drawerContent = {
+                    com.slopus.happy.ui.connection.AgentDrawer(
+                        "Example", com.slopus.happy.ui.home.AccountMenu(emptyList()),
+                        AgentDrawerItems.of(withOpenedSpaces(feed, "c1")), AgentDrawerItems.HOME,
+                        {}, {}, {}, { fail("Swipe must not open a Space") }, {},
+                    )
+                }) {}
+            }
+        }
+        val row = rule.node("space.shortcut.${first.id}")
+        row.performTouchInput { swipeLeft() }
+        rule.onNodeWithText("Remove").assertIsDisplayed()
+        assertTrue(drawer.isOpen)
+        row.performTouchInput { swipeRight() }
+        rule.onNodeWithText("Remove").assertDoesNotExist()
+        val lower = rule.onNodeWithText("Shortcut 4")
+        val start = lower.bounds.top
+        row.performTouchInput { swipe(center, center - Offset(0f, height * 2f), durationMillis = 650) }
+        rule.waitForIdle()
+        assertTrue(lower.bounds.top < start)
+        rule.onNodeWithText("Remove").assertDoesNotExist()
+        assertTrue(drawer.isOpen)
+        rule.node(com.slopus.happy.ui.connection.AgentDrawerTags.HEADER).performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assertTrue(drawer.isClosed)
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi")

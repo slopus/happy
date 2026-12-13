@@ -1,16 +1,10 @@
 package com.slopus.happy.ui.spaces
 
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
-import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
@@ -21,10 +15,7 @@ import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.spaces.SpacesClient
-import com.slopus.happy.ui.components.Icon
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.StartedEffect
-import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.conflate
@@ -34,16 +25,21 @@ import kotlinx.coroutines.flow.conflate
 internal class OpenedSpaces(val connectionId: String) {
     private var rows by mutableStateOf(emptyList<AgentFeedRow.OpenSpace>(), referentialEqualityPolicy())
 
+    /** At most one row in this account can be showing its removal action. */
+    var revealed by mutableStateOf<String?>(null)
+
     /** All entry points push a fresh route. Back and data refresh reuse its saved marker. */
     fun opened(entry: SavedStateHandle, page: SpacePage) {
         if (entry.get<Boolean>(RECORDED) == true) return
         entry[RECORDED] = true
+        revealed = null
         val next = AgentFeedRow.OpenSpace(page.space.id, page.title, page.preview)
         // Even when already first, give a reopen a fresh identity so older reads cannot overwrite it.
         rows = listOf(next) + rows.filterNot { it.id == next.id }
     }
 
     fun remove(id: String) {
+        if (revealed == id) revealed = null
         rows = rows.filterNot { it.id == id }
     }
 
@@ -107,11 +103,3 @@ internal fun rememberOpenedSpaces(graph: AppGraph, nav: NavHostController, accou
 
 @Composable
 internal fun withOpenedSpaces(feed: AgentFeed, id: String): AgentFeed = LocalOpenedSpaces.current?.attach(feed, id) ?: feed
-
-@Composable
-internal fun RemoveSpaceShortcut(row: AgentFeedRow.OpenSpace) {
-    val opened = LocalOpenedSpaces.current ?: return
-    IconButton(onClick = { opened.remove(row.id) }, modifier = Modifier.testTag("space.remove.${row.id}")) {
-        Icon(Ionicon.Close, 18.dp, HappyTheme.colors.textSecondary, contentDescription = stringResource(R.string.spaces_remove_shortcut, row.title))
-    }
-}
