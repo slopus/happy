@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import java.util.UUID
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.SavedStateHandle
@@ -31,6 +33,9 @@ import kotlinx.coroutines.flow.map
 @Stable
 internal class OpenedSpaces(val connectionId: String, private val lifetime: String = UUID.randomUUID().toString()) {
     private var removedAt: Long? = null
+    private var removedBounds: Rect? = null
+    private val withdrawn = mutableSetOf<String>()
+    fun guards(position: Offset, now: Long = SystemClock.uptimeMillis()) = !allowOpen(now) && removedBounds?.contains(position) == true
     fun allowOpen(now: Long = SystemClock.uptimeMillis()): Boolean = removedAt?.let { now - it >= 400 } ?: true
     private var rows by mutableStateOf(emptyList<AgentFeedRow.OpenSpace>(), referentialEqualityPolicy())
 
@@ -41,7 +46,8 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
 
     /** All entry points push a fresh route. Back and data refresh reuse its saved marker. */
     fun opened(entry: SavedStateHandle, page: SpacePage) {
-        if (entry.get<String>(RECORDED) == lifetime) return
+        val authorizedAgain = withdrawn.remove(page.space.id)
+        if (entry.get<String>(RECORDED) == lifetime && !authorizedAgain) return
         entry[RECORDED] = lifetime
         revealed = null
         val next = AgentFeedRow.OpenSpace(page.space.id, page.title, page.preview)
@@ -49,8 +55,17 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
         rows = listOf(next) + rows.filterNot { it.id == next.id }
     }
 
-    fun remove(id: String, now: Long = SystemClock.uptimeMillis()) {
+    /** Keep an eligibility marker only for rows removed because access was withdrawn. */
+    fun lostAccess(id: String) {
+        if (rows.any { it.id == id }) withdrawn.add(id)
+        if (revealed == id) revealed = null
+        rows = rows.filterNot { it.id == id }
+    }
+
+    fun remove(id: String, now: Long = SystemClock.uptimeMillis(), bounds: Rect? = null) {
+        withdrawn.remove(id)
         removedAt = now
+        removedBounds = bounds
         if (revealed == id) revealed = null
         rows = rows.filterNot { it.id == id }
     }
@@ -86,8 +101,8 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
                 row.copy(title = it.title, preview = it.previewOnly || row.preview && it.draftVersion != null)
             }
             if (rows.any { it === row }) {
-                if (next == null && revealed == row.id) revealed = null
-                rows = rows.mapNotNull { if (it === row) next else it }
+                if (next == null) lostAccess(row.id)
+                else rows = rows.map { if (it === row) next else it }
             }
         }
     }
@@ -95,6 +110,7 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
     /** Restore pointers only. No names or permissions are shown until the server authorizes a fresh read. */
     fun saved(scope: String) = arrayListOf(scope, lifetime).apply {
         rows.forEach { add((if (it.preview) "p" else "l") + it.id) }
+        withdrawn.forEach { add("w$it") }
     }
 
     companion object {
@@ -102,7 +118,9 @@ internal class OpenedSpaces(val connectionId: String, private val lifetime: Stri
         fun restore(id: String, scope: String, data: List<String>): OpenedSpaces? {
             if (data.size < 2 || data.first() != scope) return null
             return OpenedSpaces(id, data[1]).apply {
-                rows = data.drop(2).filter { Space.validId(it.drop(1)) }.distinctBy { it.drop(1) }
+                val saved = data.drop(2).filter { Space.validId(it.drop(1)) }.distinctBy { it.drop(1) }
+                withdrawn.addAll(saved.filter { it.startsWith('w') }.map { it.drop(1) })
+                rows = saved.filter { it.first() == 'l' || it.first() == 'p' }
                     .map { AgentFeedRow.OpenSpace(it.drop(1), "", it.startsWith('p')) }
             }
         }

@@ -22,6 +22,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -64,6 +68,7 @@ internal fun SpaceShortcut(
     DisposableEffect(shortcuts, row.id) {
         onDispose { if (shortcuts.revealed == row.id) shortcuts.revealed = null }
     }
+    var removeBounds by remember(row.id) { mutableStateOf<Rect?>(null) }
     var drag by remember(row.id) { mutableStateOf<Float?>(null) }
     val amount by animateFloatAsState(drag ?: if (expanded) 1f else 0f,
         animationSpec = if (drag != null) snap() else tween(160), label = "spaceShortcut")
@@ -126,10 +131,28 @@ internal fun SpaceShortcut(
         }
         if (amount > 0f) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
             Box(Modifier.offset(x = width * (1f - amount)).width(width).fillMaxHeight()
+                .onGloballyPositioned { removeBounds = it.boundsInRoot() }
                 .testTag("space.remove.${row.id}").clip(CircleShape)
-                .clickable(enabled = expanded, role = Role.Button, onClickLabel = remove) { shortcuts.remove(row.id) }
+                .clickable(enabled = expanded, role = Role.Button, onClickLabel = remove) { shortcuts.remove(row.id, bounds = removeBounds) }
                 .padding(4.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
                 Text(label, color = ink, style = textStyle, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A second down over Remove can land on a task as the section collapses. Intercept just that area. */
+@Composable
+internal fun Modifier.guardRemovedSpace(shortcuts: OpenedSpaces?): Modifier {
+    if (shortcuts == null) return this
+    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return onGloballyPositioned { coordinates[0] = it }.pointerInput(shortcuts) {
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val layout = coordinates[0]?.takeIf { it.isAttached } ?: return@awaitEachGesture
+            if (shortcuts.guards(layout.localToRoot(first.position))) {
+                first.consume()
+                waitForUpOrCancellation(PointerEventPass.Initial)?.consume()
             }
         }
     }

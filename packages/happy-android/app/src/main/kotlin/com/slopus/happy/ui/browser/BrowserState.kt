@@ -163,7 +163,10 @@ class BrowserState internal constructor() {
     /** Try Again: the address that failed, not the last one that worked. */
     fun retry() {
         if (blocked) return
-        val failed = failedUrl
+        // A Space can only recover to the verified entry document. Never replay a failed navigation
+        // or app API request, including when the connection itself comes back online.
+        val failed = page?.takeIf { it.scope is com.slopus.happy.browser.BrowserProxy.Scope.Space }?.url ?: failedUrl
+        if (page?.scope is com.slopus.happy.browser.BrowserProxy.Scope.Space) failedUrl = failed
         clearFailure()
         reloadedAfterCrash = false
         val view = web

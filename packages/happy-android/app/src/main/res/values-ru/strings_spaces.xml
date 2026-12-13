@@ -31,4 +31,5 @@
     <string name="spaces_memory_allow">Разрешить запись</string>
     <string name="spaces_remove_shortcut">Убрать «%1$s» с боковой панели</string>
     <string name="spaces_preview_ended">Предпросмотр завершён. Доступные версии можно посмотреть в разделе «Артефакты».</string>
+    <string name="spaces_retrying">Не удалось загрузить пространство. Повторная попытка…</string>
 </resources>

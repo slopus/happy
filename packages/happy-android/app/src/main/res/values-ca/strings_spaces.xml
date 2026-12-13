@@ -31,4 +31,5 @@
     <string name="spaces_memory_allow">Permet l’escriptura</string>
     <string name="spaces_remove_shortcut">Treu %1$s de la barra lateral</string>
     <string name="spaces_preview_ended">Aquesta previsualització ha finalitzat. Torna a Artefactes per veure les versions disponibles.</string>
+    <string name="spaces_retrying">No s’ha pogut carregar aquest espai. S’està tornant a provar…</string>
 </resources>
