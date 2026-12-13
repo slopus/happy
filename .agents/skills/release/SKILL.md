@@ -326,7 +326,7 @@ App Store / Play signing identity and an explicit store build number.
 ### Version
 
 Native versions are CalVer `YYYY.M.C` (UTC year, unpadded month, a counter
-from 1 each month), counted per platform. Every variant ships the same
+from 1 each month), shared across iOS and Android. Every variant ships the same
 version, and every build of it differs only by build number. Uploading a
 build, to TestFlight or a Play test track, production included, does not
 move the version: any number of builds of 2026.11.1 can go up. `C` moves
@@ -344,15 +344,16 @@ instead. Before any native build, preview or production, from `main` per
 Step 0:
 
 ```bash
-node scripts/native-version.cjs check ios        # or android
+node scripts/native-version.cjs check ios
+node scripts/native-version.cjs check android
 ```
 
-It prints the checked-in version when that is the upcoming release (the
-highest `C` this UTC month's release tags carry, plus one, else 1). If it
-fails, because a version was released or a new month began, run
-`node scripts/native-version.cjs set ios` (it reads origin's tags and writes
-every file that holds the version), commit, push to `main`, and start Step 0
-again. `next` prints the version without writing anything. Never move or
+Both checks must print the same version. The next counter is one above the
+highest public release on either platform this UTC month, or 1 if none.
+Run `node scripts/native-version.cjs set ios` and `node scripts/native-version.cjs set android`
+when stale. Land the changes together on `main` and restart Step 0. For a
+paired release, build both from the same commit and verify the release versions
+match before upload. Each store keeps its own build numbers. `next` prints the version without writing anything. Never move or
 reuse an existing tag.
 
 For production iOS on headless Macs, use the [local Xcode export](../../../packages/happy-ios/scripts/export/README.md).

@@ -7,9 +7,8 @@
 // rollout). The release flow records that with a tag
 // native-<platform>-<version>-build<N> on the released build, made at
 // release time, never at upload. So the next version is the highest counter
-// this month's public versions carry, plus one, else 1. Each platform counts on
-// its own; tags of other schemes (2.0.0) don't count. Build numbers are not
-// versions and aren't touched.
+// this month's public versions carry, plus one, else 1. Both platforms use the same
+// counter. Legacy tags (2.0.0) are ignored. Store build numbers stay separate.
 //
 //   node scripts/native-version.cjs next <ios|android> [--offline]
 //   node scripts/native-version.cjs check <ios|android> [--offline]
@@ -64,9 +63,10 @@ function taggedVersions(platform, tags) {
 function nextVersion(platform, tags, now = new Date()) {
   const year = now.getUTCFullYear();
   const month = now.getUTCMonth() + 1;
-  const versions = taggedVersions(platformOf(platform), tags);
+  platformOf(platform);
+  const versions = PLATFORMS.flatMap(name => taggedVersions(name, tags));
   for (const release of UNTAGGED_RELEASES) {
-    if (release.platform === platform && Date.parse(release.releasedAt) <= now.getTime()) {
+    if (Date.parse(release.releasedAt) <= now.getTime()) {
       versions.push(checkVersion(release.version));
     }
   }
@@ -85,8 +85,8 @@ function git(args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
-function readTags(platform, { offline = false } = {}) {
-  const pattern = `native-${platform}-*`;
+function readTags({ offline = false } = {}) {
+  const pattern = 'native-*-*-build*';
   const tags = git(['tag', '--list', pattern]).split('\n');
   if (!offline) {
     for (const line of git(['ls-remote', '--tags', '--refs', 'origin', `refs/tags/${pattern}`]).split('\n')) {
@@ -138,16 +138,16 @@ function main(argv) {
   const [command, platform, version] = argv.filter(arg => arg !== '--offline');
   platformOf(platform);
   if (command === 'next') {
-    console.log(nextVersion(platform, readTags(platform, { offline })));
+    console.log(nextVersion(platform, readTags({ offline })));
   } else if (command === 'check') {
-    const next = nextVersion(platform, readTags(platform, { offline }));
+    const next = nextVersion(platform, readTags({ offline }));
     const current = currentVersion(platform);
     if (current !== next) {
       throw new Error(`${platform} is ${current}; the upcoming release is ${next}: run \`node scripts/native-version.cjs set ${platform}\` and land it on main`);
     }
     console.log(current);
   } else if (command === 'set') {
-    const chosen = version ?? nextVersion(platform, readTags(platform, { offline }));
+    const chosen = version ?? nextVersion(platform, readTags({ offline }));
     setVersion(platform, chosen);
     console.log(chosen);
   } else if (command === 'current') {

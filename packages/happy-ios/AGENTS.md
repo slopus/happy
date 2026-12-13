@@ -867,19 +867,18 @@ build number. Production continues the existing `com.ex3ndr.happy` listing; dev
 and preview ship the same number on their own listings.
 
 - The checked-in version is the upcoming release. `C` moves only when a
-  version is released publicly on the App Store; uploading to TestFlight,
+  version is released publicly on the App Store or Google Play. Uploading to TestFlight,
   production builds included, doesn't move it, so any number of builds of
   2026.11.1 go up until 2026.11.1 is released. The next version is the
-  highest `C` this UTC month's release tags carry, plus one, else 1. A
+  highest `C` released on either platform this UTC month, plus one, else 1. A
   month without a release restamps the version to the new month.
 - The build released publicly is tagged `native-ios-<version>-build<N>`
-  when it is released, never at upload (iOS counts on its own; Android has
-  its own tags). Uploads get no tag; their upload ID and binary SHA-256 go
+  when it is released, never at upload. Android has its own release tags. Uploads get no tag; their upload ID and binary SHA-256 go
   in the release report. Tags of other schemes (`2.0.0`) don't count.
 - `node scripts/native-version.cjs next ios` prints the upcoming version
   from the tags; `check ios` fails unless the checked-in version is it;
   `set ios` writes it. Before any release build run `check ios`, and if it
-  fails, `set ios`, commit and land that on `main` first.
+  fails, run `set ios` and `set android` and land both on `main` together.
 - `set` writes `MARKETING_VERSION` in `project.yml`'s base settings (the
   only one there; the Mac app and the App Clip read it too) and the copies
   xtool needs because it doesn't expand `$(VARIABLES)`: the three

@@ -1184,19 +1184,19 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
   Every variant carries the same one, and every build of it differs only
   by its versionCode. The checked-in default (`defaultVersionName` in
   `app/build.gradle.kts`) is the upcoming release. `C` moves only when a
-  version is released publicly (a Play production rollout); uploads to a
+  version is released publicly on Google Play or the App Store. Uploads to a
   test track, production builds included, don't move it. The next version
-  is the highest `C` this UTC month's release tags carry, plus one, else 1,
+  is the highest `C` released on either platform this UTC month, plus one, else 1,
   and a month without a release restamps it to the new month.
 - The build released publicly is tagged
   `native-android-<versionName>-build<versionCode>` when its rollout
-  starts, never at upload; Android counts on its own, and tags of other
+  starts, never at upload. Tags of other
   schemes (`2.0.0`) don't count. Uploads get no tag; their upload record
   goes in the release report.
 - `node scripts/native-version.cjs next android` prints the upcoming
   version from the tags; `check android` fails unless the default is it;
   `set android` writes it. Before any store build run `check android`, and
-  if it fails, `set android`, commit and land that on `main` first.
+  if it fails, run `set android` and `set ios` and land both on `main` together.
 - `HAPPY_VERSION_NAME` or `-Phappy.versionName` overrides the default. A
   signed release or preview build whose versionName isn't CalVer fails in
   `pre<Variant>Build`.
