@@ -93,16 +93,17 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's second button, Sign in to Happy Cloud,
-  under Connect with desktop (`StartViewController`; the Self Hosted /
-  Happy Cloud toggle was removed 2026-12-12, Kirill), and "Connect to
+- **Where.** The first screen's toggle on Happy Cloud, then Sign up
+  (`StartViewController`; the toggle was removed 2026-12-12 and brought
+  back 2026-12-13, Steve), and "Connect to
   Happy Cloud" in the account switcher's
   menu (the list of accounts and servers, under Add) and in Settings
   (`AccountAdding.connectToCloud`). Always offered, in every build: there
   is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
   the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
-  `happy-cloud` are no longer read). Connect with desktop opens desktop
-  setup, whose Scan QR code opens the scanner and whose Paste a link
+  `happy-cloud` are no longer read). Under Start, on either side of the
+  toggle, Scan QR code opens the scanner at once. Pair my computer (Self
+  Hosted) opens desktop setup, whose Scan QR code opens the scanner and whose Paste a link
   takes the same codes typed; either reads a Happy Cloud invite as well
   as a computer's code, a team server's, or Happy Desktop's Cloud
   sign-in (Approving Happy Desktop's sign-in, below). The
