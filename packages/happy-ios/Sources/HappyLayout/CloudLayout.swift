@@ -259,7 +259,8 @@ public struct CloudStageLayout: Equatable, Sendable {
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
                 titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil,
-                letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, scrollsHeader: Bool = false, actions: [Action]) {
+                letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, heroArt: CGRect? = nil, heroTitle: CGFloat? = nil,
+                scrollsHeader: Bool = false, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -307,16 +308,20 @@ public struct CloudStageLayout: Equatable, Sendable {
         var y = pinsActions || raised ? place : min(place, minTop + max(0, room - block))
 
         // A letter's art centred where the screen before had its own, and
-        // its title where that one's was.
-        if letter, let letterTitle { y = letterTitle - (slot > 0 ? slot + artGap : 0) }
+        // its title where that one's was; a hero-anchored step's (`heroArt`,
+        // `heroTitle`: the first screen's mark and title) the same while
+        // its art shows, so the mark stays put from the first screen on.
+        let pinnedTitle = letter ? letterTitle : artShown ? heroTitle : nil
+        let pinnedArt = letter ? letterArt : artShown ? heroArt : nil
+        if let pinnedTitle { y = pinnedTitle - (slot > 0 ? slot + artGap : 0) }
         // Art that goes leaves over the title, fading.
         var artY = artShown ? y : y - artSlot - artGap
-        if letter, let letterArt { artY = letterArt.midY - side / 2 }
+        if let pinnedArt { artY = pinnedArt.midY - side / 2 }
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
         caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
         if slot > 0 { y += slot + artGap }
-        if letter, let letterTitle { y = letterTitle }
+        if let pinnedTitle { y = pinnedTitle }
         self.title = CGRect(x: x, y: y, width: column, height: titleHeight)
         y += titleHeight
         if bodyHeight > 0 || keptBodyRoom > 0 { y += titleGap }
