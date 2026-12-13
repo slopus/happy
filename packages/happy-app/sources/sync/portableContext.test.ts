@@ -143,7 +143,7 @@ describe('portable source history', () => {
         expect(buildPortableContextPreview(snapshot(items), [{ sessionId: 'root', throughSeq: 100, afterSeq: 9 }])).toContain('OLD_NATIVE_FACT');
     });
 
-    it('keeps complete chosen Unicode items while skipping oversized entries', () => {
+    it('keeps complete chosen Unicode items while indexing oversized omitted entries within byteCap', () => {
         const items = portableItemsFromRows('root', [row(1, { role: 'user', content: { type: 'text', text: 'first request' } }),
             row(2, { role: 'user', content: { type: 'text', text: '大'.repeat(40000) } }),
             row(3, { role: 'user', content: { type: 'text', text: 'latest request' } })]);
@@ -151,7 +151,9 @@ describe('portable source history', () => {
         expect(new TextEncoder().encode(preview).length).toBeLessThanOrEqual(2200);
         expect(preview).toContain('latest request');
         expect(preview).toContain('first request');
-        expect(preview).not.toContain('大');
+        expect(preview).toContain('omitted from this import: 1');
+        expect(preview).toContain('itemId=root/2/0');
+        expect(preview).not.toContain('大'.repeat(300));
     });
 });
 

@@ -2,7 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegatedTaskVersionSchema, type DelegationRole, type DelegatedTaskVersion } from '@slopus/happy-wire';
+import {
+    DelegationRoleSchema, DelegatedTaskSummarySchema, DelegatedTaskVersionSchema,
+    DelegatedTaskWorkspaceSchema, DelegationWorkspaceIsolationSchema,
+    type DelegationRole, type DelegatedTaskVersion, type DelegatedTaskWorkspace,
+    type DelegationWorkspaceIsolation,
+} from '@slopus/happy-wire';
 import { logger } from '@/ui/logger';
 
 export type DelegationPhase = 'prepared' | 'spawning' | 'sending' | 'sent';
@@ -16,6 +21,8 @@ export interface StoredDelegationVersion extends DelegatedTaskVersion {
     reportSequence: number;
     turnId?: string;
     cancelRequested?: boolean;
+    attachParentHistory?: boolean;
+    pinnedItemIds?: string[];
 }
 export interface StoredDelegationTask {
     id: string;
@@ -25,6 +32,9 @@ export interface StoredDelegationTask {
     /** This role-shaped route snapshot is task-local and is never saved in roles.json. */
     temporaryRoute?: boolean;
     childSessionId?: string;
+    workspaceIsolation?: DelegationWorkspaceIsolation;
+    workspace?: DelegatedTaskWorkspace;
+    workspaceCreatedByTask?: boolean;
     nonce: string;
     createdAt: number;
     versions: StoredDelegationVersion[];
@@ -41,11 +51,16 @@ const storedVersionSchema = DelegatedTaskVersionSchema.extend({
     reportSequence: z.number().int().nonnegative(),
     turnId: z.string().min(1).max(256).optional(),
     cancelRequested: z.boolean().optional(),
+    attachParentHistory: z.boolean().optional(),
+    pinnedItemIds: z.array(z.string().trim().min(1).max(1024)).max(20).optional(),
 });
 const storedTaskSchema = DelegatedTaskSummarySchema.pick({ id: true, parentSessionId: true, childSessionId: true, title: true }).extend({
     id: DelegatedTaskSummarySchema.shape.id.regex(/^[a-f0-9-]{36}$/),
     role: DelegationRoleSchema,
     temporaryRoute: z.boolean().optional(),
+    workspaceIsolation: DelegationWorkspaceIsolationSchema.optional(),
+    workspace: DelegatedTaskWorkspaceSchema.optional(),
+    workspaceCreatedByTask: z.boolean().optional(),
     nonce: z.string().regex(/^[a-f0-9]{64}$/),
     createdAt: DelegationRoleSchema.shape.createdAt,
     versions: z.array(storedVersionSchema).min(1).max(100),
@@ -101,6 +116,7 @@ export function publicDelegationVersion(value: StoredDelegationVersion): Delegat
         ...(value.intent && value.intent !== 'legacy-explicit' ? { intent: value.intent } : {}), prompt: value.prompt, context: value.context,
         status: value.status, startedAt: value.startedAt, updatedAt: value.updatedAt,
         finishedAt: value.finishedAt, error: value.error, result: value.result,
+        ...(value.attachedHistory ? { attachedHistory: value.attachedHistory } : {}),
     });
 }
 export function createDelegationStore(directory: string) {

@@ -760,4 +760,186 @@ describe('persisted delegation session recovery', () => {
         expect(response).toMatchObject({ success: false, error: expect.stringContaining('Recursive delegation is disabled') });
         runtime.dispose();
     });
+
+    it('binds machineClient receiver on callSessionRpc, verifies workspace binding, mounts+verifies frozen parent history, and persists attachedHistory only after ACK', async () => {
+        vi.spyOn(process, 'kill').mockReturnValue(true);
+        vi.mocked(axios.post).mockReset().mockResolvedValue({ status: 200, data: {} });
+        mocks.waitForReady.mockReset().mockResolvedValue(undefined);
+        const parentTracked: TrackedSession = { happySessionId: 'parent', pid: 111, startedBy: 'daemon',
+            encryption: { encryptionKey: new Uint8Array(32).fill(1), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 } };
+        const childTracked: TrackedSession = { happySessionId: 'child', pid: 222, startedBy: 'daemon',
+            encryption: { encryptionKey: new Uint8Array(32).fill(2), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 } };
+        const parentMetadata = { path: '/project', flavor: 'codex', machineId: 'machine', hostPid: 111 } as Metadata;
+        const childMetadata = { path: '/project--paws-task1', flavor: 'antigravity', machineId: 'machine', hostPid: 222,
+            parentSessionId: 'parent', delegatedTask: { taskId: 'task-one', parentSessionId: 'parent' }, portableContextProtocol: 1 } as Metadata;
+        const archive = {
+            snapshot: {
+                version: 1 as const,
+                id: '44444444-4444-4444-8444-444444444444',
+                rootSessionId: 'parent',
+                sourceSessionId: 'parent',
+                heads: [{ sessionId: 'parent', afterSeq: 0, throughSeq: 2 }],
+                items: [{ id: 'parent/1/0', sourceSessionId: 'parent', seq: 1, role: 'user' as const, text: 'hello' }],
+            },
+            blobKeys: {},
+        };
+        const { createHash } = await import('node:crypto');
+        const sha = createHash('sha256').update(JSON.stringify(archive)).digest('hex');
+
+        // Use a real class instance that inspects `this.socket` inside callSessionRpc —
+        // passing callSessionRpc unbound would immediately throw TypeError!
+        const rpcCalls: string[] = [];
+        let failVerify = false;
+        class StatefulMachineClient {
+            private readonly socket = { connected: true };
+            isConnected() { return this.socket.connected; }
+            async callSessionRpc<T>(_id: string, _enc: unknown, method: string, body: unknown): Promise<T> {
+                if (!this.socket?.connected) throw new Error('Unbound receiver lost socket');
+                rpcCalls.push(method);
+                if (method === 'delegation-prepare') return { model: 'native-neon', effort: 'high' } as T;
+                if (method === 'portable-context-upload') {
+                    const req = body as { action: string };
+                    if (req.action === 'append') return { success: true } as T;
+                    return {
+                        success: true,
+                        descriptor: {
+                            version: 1, id: archive.snapshot.id, sha256: sha,
+                            rootSessionId: 'parent', sourceSessionId: 'parent', heads: archive.snapshot.heads,
+                        },
+                    } as T;
+                }
+                if (method === 'portable-context-verify') {
+                    if (failVerify) throw new Error('thread_read probe failed');
+                    return { verified: true, snapshotId: archive.snapshot.id, sha256: sha, total: 1 } as T;
+                }
+                return { success: true } as T;
+            }
+        }
+
+        const verifyWorkspace = vi.fn(async () => {});
+        const coordinator = {} as Awaited<ReturnType<typeof createDelegationService>>;
+        mocks.createService.mockResolvedValue(coordinator);
+        await createDaemonDelegationRuntime({
+            directory: '/private-test/delegation', machineId: 'machine', serverUrl: 'https://relay.test', token: 'relay-test-token',
+            verifyWorkspace,
+            api: { createCodexSessionGrant: vi.fn(async () => ({ grant: 'g' })) },
+            machineClient: new StatefulMachineClient() as unknown as Pick<ApiMachineClient, 'callSessionRpc' | 'isConnected'>,
+            findSession: id => id === 'parent' ? parentTracked : id === 'child' ? childTracked : undefined,
+            fetchSnapshot: async id => id === 'parent' ? { metadata: parentMetadata, agentState: null } : { metadata: childMetadata, agentState: null },
+            spawn: vi.fn(async () => ({ type: 'success' as const, sessionId: 'child' })),
+            retainRecoveredSession: vi.fn(),
+        });
+        const deps = (mocks.createService.mock.calls.at(-1)![0] as Parameters<typeof createDelegationService>[0]).deps;
+        const persistAttachedHistory = vi.fn(async () => {});
+        const workspace = { mode: 'worktree' as const, directory: '/project--paws-task1', sourceDirectory: '/project', worktreeRoot: '/project--paws-task1', branch: 'paws/task-1', baseCommit: 'abcdef1' };
+        const events: string[] = [];
+        const assertCurrent = vi.fn(async () => { events.push('assertCurrent'); });
+        const assertActive = vi.fn(() => { events.push('assertActive'); });
+        verifyWorkspace.mockImplementation(async () => { events.push('verifyWorkspace'); });
+        vi.mocked(axios.post).mockImplementation(async () => { events.push('axios.post'); return { status: 200, data: {} }; });
+        const sendOptions: DelegationSendOptions = {
+            agent: 'antigravity', permissionMode: 'yolo', model: 'Neon', effort: 'high',
+            expectedDirectory: workspace.directory, workspace,
+            attachedHistory: { archive, sha256: sha },
+            delegation: binding,
+            persistPrepared: vi.fn(async () => {}),
+            persistAttachedHistory,
+            assertCurrent,
+            assertActive,
+        };
+
+        await deps.send('child', 'Run in worktree', localId, sendOptions);
+        expect(verifyWorkspace).toHaveBeenCalledWith({ workspace, actualDirectory: workspace.directory, expectBranch: true });
+        expect(rpcCalls).toEqual(['delegation-prepare', 'portable-context-upload', 'portable-context-upload', 'portable-context-verify']);
+        expect(persistAttachedHistory).toHaveBeenCalledWith(expect.objectContaining({ snapshotId: archive.snapshot.id, sha256: sha, itemCount: 1 }));
+        expect(axios.post).toHaveBeenCalledTimes(1);
+        // Final pre-delivery order must have async assertCurrent BEFORE final verifyWorkspace, followed synchronously by assertActive -> axios.post!
+        expect(events.slice(-4)).toEqual(['assertCurrent', 'verifyWorkspace', 'assertActive', 'axios.post']);
+        // Encrypted delegated payload includes expectedPortableContext so the child enforces the mounted epoch on delivery.
+        const { decodeBase64, decrypt } = await import('@/api/encryption');
+        const postedBody = vi.mocked(axios.post).mock.calls[0][1] as { messages: Array<{ content: string }> };
+        const decryptedPayload = decrypt(childTracked.encryption!.encryptionKey, childTracked.encryption!.encryptionVariant, decodeBase64(postedBody.messages[0].content)) as { meta?: { expectedPortableContext?: unknown } };
+        expect(decryptedPayload.meta?.expectedPortableContext).toEqual({ snapshotId: archive.snapshot.id, sha256: sha });
+
+        // Synchronous assertActive rejection right before POST aborts without posting.
+        vi.mocked(axios.post).mockClear();
+        assertActive.mockImplementationOnce(() => { throw new Error('Cancelled right before POST'); });
+        await expect(deps.send('child', 'Run in worktree', localId, sendOptions)).rejects.toThrow('Cancelled right before POST');
+        expect(axios.post).not.toHaveBeenCalled();
+
+        // If verification fails, never persist attachedHistory and never post turn 1.
+        vi.mocked(axios.post).mockClear();
+        persistAttachedHistory.mockClear();
+        failVerify = true;
+        await expect(deps.send('child', 'Run in worktree', localId, sendOptions)).rejects.toMatchObject({ notDispatched: true });
+        expect(persistAttachedHistory).not.toHaveBeenCalled();
+        expect(axios.post).not.toHaveBeenCalled();
+
+        // Revision (version 2) must STILL verify bound branch (expectBranch: true) both initially AND right before POST.
+        failVerify = false;
+        verifyWorkspace.mockClear();
+        vi.mocked(axios.post).mockClear();
+        const rev2Binding = { ...binding, version: 2, requestId: 'req-v2' };
+        const { delegationLocalId } = await import('./delegation/journal');
+        await deps.send('child', 'Revision 2 in worktree', delegationLocalId(rev2Binding), {
+            ...sendOptions,
+            attachedHistory: undefined,
+            delegation: rev2Binding,
+        });
+        expect(verifyWorkspace).toHaveBeenCalledTimes(2);
+        expect(verifyWorkspace).toHaveBeenLastCalledWith({ workspace, actualDirectory: workspace.directory, expectBranch: true });
+
+        // Branch drift occurring AFTER delegation-prepare (right before HTTP POST) must abort before axios.post!
+        vi.mocked(axios.post).mockClear();
+        verifyWorkspace.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Delegated worktree branch mismatch'));
+        await expect(deps.send('child', 'Branch drifted mid-prepare', delegationLocalId(rev2Binding), {
+            ...sendOptions,
+            attachedHistory: undefined,
+            delegation: rev2Binding,
+        })).rejects.toMatchObject({ notDispatched: true });
+        expect(axios.post).not.toHaveBeenCalled();
+        verifyWorkspace.mockReset().mockResolvedValue(undefined);
+
+        // If parent's portableContextBoundary changes mid-mount (e.g. /clear after freeze), abort before persistAttachedHistory and HTTP POST.
+        vi.mocked(axios.post).mockClear();
+        persistAttachedHistory.mockClear();
+        const clearParentMeta = {
+            ...parentMetadata,
+            portableContextBoundary: { id: '88888888-8888-4888-8888-888888888888', afterSeq: 5 },
+        } as Metadata;
+        let cleared = false;
+        await createDaemonDelegationRuntime({
+            directory: '/private-test/delegation', machineId: 'machine', serverUrl: 'https://relay.test', token: 'relay-test-token',
+            verifyWorkspace,
+            api: { createCodexSessionGrant: vi.fn(async () => ({ grant: 'g' })) },
+            machineClient: new StatefulMachineClient() as unknown as Pick<ApiMachineClient, 'callSessionRpc' | 'isConnected'>,
+            findSession: id => id === 'parent' ? parentTracked : id === 'child' ? childTracked : undefined,
+            fetchSnapshot: async id => {
+                if (id === 'parent') {
+                    return { metadata: cleared ? clearParentMeta : parentMetadata, agentState: null };
+                }
+                return { metadata: childMetadata, agentState: null };
+            },
+            spawn: vi.fn(async () => ({ type: 'success' as const, sessionId: 'child' })),
+            retainRecoveredSession: vi.fn(),
+        });
+        const clearedDeps = (mocks.createService.mock.calls.at(-1)![0] as Parameters<typeof createDelegationService>[0]).deps;
+        cleared = true;
+        await expect(clearedDeps.send('child', 'Stale history must abort', localId, {
+            ...sendOptions,
+            attachedHistory: {
+                archive,
+                sha256: sha,
+                parentAuthority: {
+                    parentId: 'parent',
+                    initialBoundaryJson: 'null',
+                    initialDescriptorJson: 'null',
+                    initialSavedBoundaryJson: 'null',
+                    initialPublishedDescriptorJson: 'null',
+                },
+            },
+        })).rejects.toMatchObject({ notDispatched: true });
+        expect(persistAttachedHistory).not.toHaveBeenCalled();
+        expect(axios.post).not.toHaveBeenCalled();
+    });
 });

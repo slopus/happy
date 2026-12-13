@@ -99,7 +99,7 @@ describe('AGY MCP schema profile through the real SDK', () => {
         properties: {
           payload: {
             type: 'string',
-            description: 'JSON object with canonical delegate_task args (requestId, intent, prompt, and exactly one of roleId/taskId/route; title/context optional).',
+            description: 'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation).',
           },
         },
         required: ['payload'],

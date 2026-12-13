@@ -194,12 +194,30 @@ export function attachmentRoutes(app: Fastify) {
                 }
             }
             const uniquePending = [...new Map(pending.map(attachment => [attachment.retainedRef, attachment] as const)).values()];
-            await mapBounded(uniquePending, 8, attachment => copyRetainedAttachment(attachment.ref, attachment.retainedRef));
-        } catch (error) {
-            const code = (error as { code?: string } | null)?.code;
-            if (['ENOENT', 'NoSuchKey', 'NoSuchObject', 'NotFound'].includes(code ?? '')) {
-                return reply.code(404).send({ error: 'Attachment not found' });
+            const copyResults = await mapBounded(uniquePending, 8, async attachment => {
+                try {
+                    await copyRetainedAttachment(attachment.ref, attachment.retainedRef);
+                    return { retainedRef: attachment.retainedRef, ok: true as const };
+                } catch (error) {
+                    const code = (error as { code?: string } | null)?.code;
+                    if (['ENOENT', 'NoSuchKey', 'NoSuchObject', 'NotFound'].includes(code ?? '')) {
+                        return { retainedRef: attachment.retainedRef, ok: false as const };
+                    }
+                    throw error;
+                }
+            });
+            const missingRefs = new Set(copyResults.filter(item => !item.ok).map(item => item.retainedRef));
+            if (missingRefs.size > 0) {
+                if (!await db.session.findFirst({ where: { id: sessionId, accountId: request.userId } })) {
+                    return reply.code(404).send({ error: 'Session not found' });
+                }
+                const succeeded = retained.filter(attachment => !missingRefs.has(attachment.retainedRef));
+                return reply.code(404).send({
+                    error: 'Attachment not found',
+                    ...(succeeded.length > 0 ? { retained: succeeded } : {}),
+                });
             }
+        } catch (error) {
             return reply.code(503).send({ error: 'Attachment retention failed' });
         }
         // Do not acknowledge a destination removed while storage was copying.

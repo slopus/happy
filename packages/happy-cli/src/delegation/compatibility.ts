@@ -11,6 +11,18 @@ export function projectDelegationSnapshotV1(roles: DelegationRole[], tasks: Dele
     };
 }
 
+export function projectDelegationResponseV2(response: DelegationResponse): DelegationResponse {
+    if (!response.task) return response;
+    const { workspace: _workspace, attachedHistory: _attachedHistory, ...task } = response.task;
+    return {
+        ...response,
+        task: {
+            ...task,
+            history: task.history.map(({ attachedHistory: _versionHistory, ...version }) => version),
+        },
+    };
+}
+
 export function projectDelegationResponseV1(response: DelegationResponse): DelegationResponse {
     if (response.task && (!response.task.roleId || !response.task.model)) return {
         success: false, taskId: response.taskId,
@@ -20,6 +32,14 @@ export function projectDelegationResponseV1(response: DelegationResponse): Deleg
         ...response,
         ...(response.roles ? { roles: projectDelegationSnapshotV1(response.roles, []).roles } : {}),
         ...(response.role && !response.role.model ? { role: undefined } : {}),
-        ...(response.task ? { task: { ...response.task, history: response.task.history.map(({ intent: _intent, ...version }) => version) } } : {}),
+        ...(response.task ? {
+            task: (() => {
+                const { workspace: _workspace, attachedHistory: _attachedHistory, ...task } = response.task;
+                return {
+                    ...task,
+                    history: task.history.map(({ intent: _intent, attachedHistory: _versionHistory, ...version }) => version),
+                };
+            })(),
+        } : {}),
     };
 }

@@ -21,7 +21,7 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     description:
       'Delegate work to a saved roleId, temporary route {agent,model?,effort?}, or taskId revision. Returns immediately; child wakes parent on completion.',
     payloadDescription:
-      'JSON object with canonical delegate_task args (requestId, intent, prompt, and exactly one of roleId/taskId/route; title/context optional).',
+      'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation).',
   },
   agent_roles: {
     description:

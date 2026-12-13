@@ -1527,7 +1527,7 @@ describe('ApiSessionClient v3 messages API migration', () => {
 
     it('enqueues a verified delegated input at most once across input handler rebinding', () => {
         const client = new ApiSessionClient('fake-token', session);
-        const reporter = { acceptMessage: vi.fn(() => true) };
+        const reporter = { acceptMessage: vi.fn(() => true), processorStartupFailed: vi.fn() };
         (client as any).delegationReporter = reporter;
         const first = vi.fn(); client.onUserMessage(first);
         const message = { role: 'user', content: { type: 'text', text: 'scoped task' }, localId: 'delegated-input', meta: { delegation: {} } };
@@ -2358,5 +2358,129 @@ describe('ApiSessionClient v3 messages API migration', () => {
         }));
         expect(await client2.updateMetadataAndVerify(m => ({ ...m, hostPid: 7777 }), { timeoutMs: 200 })).toBe(true);
         await client2.close();
+    });
+
+    it('verifies uploaded portable context through real portable-context-verify RPC and publishes metadata.portableContext', async () => {
+        const { createHash } = await import('node:crypto');
+        const base = makeSession();
+        const session = {
+            ...base,
+            id: `verify-session-${Date.now()}`,
+            metadata: { ...base.metadata, hostPid: process.pid },
+        };
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connected = true;
+        let metaVersion = session.metadataVersion;
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: { metadata?: string; clientRequestId?: string }) => {
+            if (event === 'update-metadata') {
+                metaVersion += 1;
+                return { result: 'success', version: metaVersion, metadata: payload.metadata, clientRequestId: payload.clientRequestId };
+            }
+            return { result: 'success' };
+        });
+
+        const invokeRpc = async (method: string, params: unknown) => {
+            const calls = (client.rpcHandlerManager.registerHandler as unknown as ReturnType<typeof vi.fn>).mock.calls;
+            const entry = [...calls].reverse().find((call: unknown[]) => call[0] === method);
+            if (!entry || typeof entry[1] !== 'function') throw new Error(`RPC handler ${method} not registered`);
+            return await entry[1](params);
+        };
+
+        const archive = {
+            snapshot: {
+                version: 1 as const,
+                id: '66666666-6666-4666-8666-666666666666',
+                rootSessionId: 'parent-x',
+                sourceSessionId: 'parent-x',
+                heads: [{ sessionId: 'parent-x', afterSeq: 0, throughSeq: 1 }],
+                items: [{ id: 'parent-x/1/0', sourceSessionId: 'parent-x', seq: 1, role: 'user' as const, text: 'Frozen user intent' }],
+            },
+            blobKeys: {},
+        };
+        const raw = JSON.stringify(archive);
+        const sha = createHash('sha256').update(raw).digest('hex');
+
+        // Before enablePortableContext, verify must fail loudly.
+        await expect(invokeRpc('portable-context-verify', { snapshotId: archive.snapshot.id, sha256: sha })).rejects.toThrow(/not ready/i);
+
+        await client.enablePortableContext();
+        await invokeRpc('portable-context-upload', { action: 'append', snapshotId: archive.snapshot.id, index: 0, chunk: raw });
+        await invokeRpc('portable-context-upload', { action: 'commit', snapshotId: archive.snapshot.id, chunks: 1, sha256: sha });
+
+        // Wrong digest must fail.
+        await expect(invokeRpc('portable-context-verify', { snapshotId: archive.snapshot.id, sha256: '0'.repeat(64) })).rejects.toThrow(/does not match/);
+
+        // Matching digest runs live thread_read probe and publishes metadata.portableContext + retained marker.
+        const verified = await invokeRpc('portable-context-verify', { snapshotId: archive.snapshot.id, sha256: sha, attachmentsRetained: true });
+        expect(verified).toEqual({ verified: true, snapshotId: archive.snapshot.id, sha256: sha, total: 1 });
+        expect(client.getMetadata()?.portableContext).toMatchObject({ id: archive.snapshot.id, sha256: sha });
+        expect(client.getMetadata()?.portableContextAttachmentsRetained).toEqual({ snapshotId: archive.snapshot.id, sha256: sha });
+
+        // If a remote metadata CAS conflict reveals that metadata.portableContext was replaced by a different snapshot
+        // on the same boundary, portable-context-verify must NOT overwrite that newer remote descriptor on retry.
+        const remoteDescriptor = {
+            version: 1 as const,
+            id: '77777777-7777-4777-8777-777777777777',
+            sha256: 'e'.repeat(64),
+            rootSessionId: 'parent-x',
+            sourceSessionId: 'parent-x',
+            heads: [{ sessionId: 'parent-x', afterSeq: 0, throughSeq: 2 }],
+        };
+        mockSocket.emitWithAck.mockImplementationOnce(async () => {
+            metaVersion += 1;
+            const remoteMeta = { ...client.getMetadata()!, portableContext: remoteDescriptor };
+            return { result: 'version-mismatch', version: metaVersion, metadata: encryptContent(session, remoteMeta) };
+        });
+        await expect(invokeRpc('portable-context-verify', { snapshotId: archive.snapshot.id, sha256: sha })).rejects.toThrow(/epoch changed/i);
+        expect(client.getMetadata()?.portableContext).toEqual(remoteDescriptor);
+
+        // Restore local descriptor match on metadata before testing mid-probe resetPortableContextBoundary race.
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: { metadata?: string; clientRequestId?: string }) => {
+            if (event === 'update-metadata') {
+                metaVersion += 1;
+                return { result: 'success', version: metaVersion, metadata: payload.metadata, clientRequestId: payload.clientRequestId };
+            }
+            return { result: 'success' };
+        });
+        await client.updateMetadataAndAwait(metadata => ({ ...metadata, portableContext: undefined }));
+
+        // If resetPortableContextBoundary races mid-verify (between live probe and metadata CAS),
+        // portable-context-verify must NOT write stale portableContext back onto the cleared session.
+        const internals = client as unknown as {
+            portableContextStore: { read: (input: unknown) => Promise<{ content: Array<{ type: string; text: string }> }> };
+        };
+        const originalRead = internals.portableContextStore.read.bind(internals.portableContextStore);
+        let clearedDuringProbe = false;
+        vi.spyOn(internals.portableContextStore, 'read').mockImplementationOnce(async input => {
+            const result = await originalRead(input);
+            await client.resetPortableContextBoundary();
+            clearedDuringProbe = true;
+            return result;
+        });
+        await expect(invokeRpc('portable-context-verify', { snapshotId: archive.snapshot.id, sha256: sha })).rejects.toThrow(/epoch changed/i);
+        expect(clearedDuringProbe).toBe(true);
+        expect(client.getMetadata()?.portableContext).toBeUndefined();
+        expect(client.getMetadata()?.portableContextAttachmentsRetained).toBeUndefined();
+        expect(client.getMetadata()?.portableContextBoundary).toBeDefined();
+
+        // Delegated message carrying expectedPortableContext must be rejected on delivery after clear!
+        const received: unknown[] = [];
+        const reporter = { acceptMessage: vi.fn(() => true), processorStartupFailed: vi.fn() };
+        (client as unknown as { delegationReporter: typeof reporter }).delegationReporter = reporter;
+        client.onUserMessage(msg => received.push(msg));
+        const deliver = (client as unknown as { pendingMessageCallback?: (msg: unknown, isReplay: boolean) => void }).pendingMessageCallback!;
+        deliver({
+            role: 'user',
+            content: { type: 'text', text: 'stale delegated turn' },
+            localId: 'delegation:1',
+            meta: {
+                delegation: { taskId: 't1', parentSessionId: 'p1', requestId: 'r1', version: 1, nonce: 'n1' },
+                expectedPortableContext: { snapshotId: archive.snapshot.id, sha256: sha },
+            },
+        }, false);
+        expect(reporter.acceptMessage).not.toHaveBeenCalled();
+        expect(received).toHaveLength(0);
+
+        await client.close();
     });
 });

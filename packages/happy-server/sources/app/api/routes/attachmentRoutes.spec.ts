@@ -723,4 +723,22 @@ describe("attachmentRoutes — retain inherited attachments", () => {
             retained: [{ ...source, retainedRef: retainedFirst }],
         });
     });
+
+    it("copies available attachments and returns per-item retained receipts on 404 when a live source has missing files", async () => {
+        app = await createApp();
+        const availableRef = "sessions/source/attachments/available.enc";
+        const missingRef = "sessions/source/attachments/missing-file.enc";
+        state.uploads.set(availableRef, Buffer.from("available-bytes"));
+        const available = { sourceSessionId: "source", ref: availableRef };
+        const missing = { sourceSessionId: "source", ref: missingRef };
+        const expectedRetainedRef = retainedAttachmentRef("target", "source", availableRef);
+
+        const response = await app.inject(request([available, missing]));
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toEqual({
+            error: "Attachment not found",
+            retained: [{ ...available, retainedRef: expectedRetainedRef }],
+        });
+        expect(state.uploads.get(expectedRetainedRef)).toEqual(Buffer.from("available-bytes"));
+    });
 });

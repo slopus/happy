@@ -14,6 +14,7 @@ export * from './appChat';
 export * from './aiServices';
 export * from './applicationSession';
 export * from './portableContext';
+export * from './portableContextPreview';
 
 export * from './goalBoard';
 export * from './goalProjectCanvas';

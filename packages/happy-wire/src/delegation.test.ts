@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     AgentRolesInputSchema, DelegateTaskInputSchema, DelegationRequestSchema,
-    DelegationRoleInputSchema, DelegatedTaskSchema, isDelegatedTaskSettled,
+    DelegationRoleInputSchema, DelegatedTaskSchema, DelegatedTaskSummarySchema, isDelegatedTaskSettled,
     MachineDelegationRolesRequestSchema, DelegationRoleCreateInputSchema, DelegateTaskToolInputSchema,
 } from './delegation';
 
@@ -39,6 +39,11 @@ describe('delegation contracts', () => {
         expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer' }).success).toBe(false);
         expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'automatic' }).success).toBe(true);
         expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'human-approved' }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', attachParentHistory: true, pinnedItemIds: ['root/2/0'], workspaceIsolation: 'auto' }).success).toBe(true);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'automatic', attachParentHistory: true }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'automatic', workspaceIsolation: 'worktree' }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, roleId: 'writer', intent: 'explicit', pinnedItemIds: ['root/2/0'] }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.safeParse({ ...start, taskId: 'same-task', intent: 'explicit', workspaceIsolation: 'worktree' }).success).toBe(false);
     });
 
     it('separates create from stable-ID patch and defaults new roles to manual without requiring a parent', () => {
@@ -64,5 +69,12 @@ describe('delegation contracts', () => {
         expect(isDelegatedTaskSettled(detail.status)).toBe(false);
         expect(isDelegatedTaskSettled('waiting-for-input')).toBe(true);
         expect(isDelegatedTaskSettled('interrupted')).toBe(true);
+        // DelegatedTaskSummarySchema (published inside strict delegationV2) must stay V2-compatible.
+        const { prompt: _p, history: _h, ...summary } = detail;
+        expect(DelegatedTaskSummarySchema.safeParse(summary).success).toBe(true);
+        expect(DelegatedTaskSummarySchema.safeParse({
+            ...summary,
+            workspace: { mode: 'shared', directory: '/repo', sourceDirectory: '/repo' },
+        }).success).toBe(false);
     });
 });

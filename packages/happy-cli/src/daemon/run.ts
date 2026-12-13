@@ -1515,6 +1515,7 @@ export async function startDaemon(): Promise<void> {
     });
     delegationRuntime = await createDaemonDelegationRuntime({
       directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
+      happyHomeDir: configuration.happyHomeDir,
       machineId, serverUrl: configuration.serverUrl, token: credentials.token, api, machineClient: apiMachine,
       idleSleep: childIdleSleep,
       isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
