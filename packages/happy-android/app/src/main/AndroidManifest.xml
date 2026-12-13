@@ -102,7 +102,8 @@
                 <data android:scheme="https" android:host="join.happy.engineering" android:path="/" />
             </intent-filter>
             <!-- A Happy Cloud server's web app link to what it holds, https://<name>.WEB/<the Happy URL's rest>
-                 (agent/CloudWebLinks.kt): the share paths alone, never the web app's own (`/`, `/auth`, `/v0`, `/assets`).
+                 (agent/CloudWebLinks.kt): the share paths alone, never the web app's own (`/`, `/auth`, `/v0`, `/assets`), nor
+                 `/settings/`, whose pages the phone lacks open in a Custom Tab that a claimed path would send back here.
                  A wildcard host verifies against the bare domain's https://WEB/.well-known/assetlinks.json, the same
                  file the invite's `/join` needs. -->
             <intent-filter android:autoVerify="true">
@@ -118,7 +119,6 @@
                 <data android:pathPrefix="/surfaces/" />
                 <data android:pathPrefix="/users/" />
                 <data android:pathPrefix="/spaces/" />
-                <data android:pathPrefix="/settings/" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />

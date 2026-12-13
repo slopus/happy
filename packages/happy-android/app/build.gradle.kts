@@ -63,7 +63,7 @@ val happyCloudApi = providers.environmentVariable("HAPPY_CLOUD_API").orNull?.tak
     ?: "https://api.$happyCloudBase"
 
 // Happy Cloud's web app, where a server's settings the phone has no page for
-// are (<name>.WEB/#/settings/<page>), and whose /join is where invite links
+// are (<name>.WEB/settings/<page>), and whose /join is where invite links
 // live (https://WEB/join#<token>), which every build claims (the main
 // manifest's MainActivity). HAPPY_CLOUD_WEB or -Phappy.cloudWeb points a build
 // at another one.

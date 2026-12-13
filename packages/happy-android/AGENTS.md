@@ -2250,7 +2250,9 @@ change its wire behaviour on Android alone.
   browser (from any page but that web app's own), the scanner and paste
   (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
   paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
-  `/surfaces/`, `/users/`, `/spaces/`, `/settings/`) with `autoVerify`; a
+  `/surfaces/`, `/users/`, `/spaces/`; not `/settings/`, whose pages the
+  phone lacks open in a Custom Tab, which a claimed path would send straight
+  back to the app) with `autoVerify`; a
   wildcard host verifies against the bare domain's
   `https://WEB/.well-known/assetlinks.json`, the file `/join` needs too.
 - **Share links** (desktop 5a4c075c, `agent/HappyShareLinks.kt`): what leaves
@@ -2308,7 +2310,7 @@ change its wire behaviour on Android alone.
   malformed button, are their label as inert text. Pages open as iOS maps them:
   general → Settings, account → Profile, sharing, voice, servers → Happy Cloud's
   servers (Settings elsewhere), members → Members and teams → Teams on Happy Cloud; every other
-  page opens `https://<name>.HAPPY_CLOUD_WEB/#/settings/<page>` in a Custom Tab
+  page opens `https://<name>.HAPPY_CLOUD_WEB/settings/<page>` (a plain path, never `#/`) in a Custom Tab
   on a Happy Cloud server and is inert anywhere else. A conversation's rows
   are parsed for their connection (`AgentSession.settingsPages`, through
   `ConversationRowBuilder.hasPage` and `LiveText`): a settings link to a page

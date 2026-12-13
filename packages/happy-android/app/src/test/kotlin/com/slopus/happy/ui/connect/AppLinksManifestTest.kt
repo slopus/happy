@@ -152,7 +152,7 @@ class AppLinksManifestTest {
         assertEquals(setOf(Intent.CATEGORY_BROWSABLE, Intent.CATEGORY_DEFAULT), filter.categories)
         assertEquals(listOf("https"), filter.data.mapNotNull { it["scheme"] })
         assertEquals(
-            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/surfaces/", "/users/", "/spaces/", "/settings/"),
+            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/surfaces/", "/users/", "/spaces/"),
             filter.data.mapNotNull { it["pathPrefix"] },
         )
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -163,7 +163,6 @@ class AppLinksManifestTest {
             "https://acme.happybases.com/artifacts/r1?version=2",
             "https://acme.happybases.com/agents/a1/files/src/main.ts#L42-L50",
             "https://acme.happybases.com/workspaces/w1/services/s1",
-            "https://acme.happybases.com/settings/members",
         )) {
             assertEquals(link, listOf("com.slopus.happy.MainActivity"), handlers(link))
             assertTrue(link, DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
@@ -174,6 +173,8 @@ class AppLinksManifestTest {
             "https://acme.happybases.com/auth/callback",
             "https://acme.happybases.com/v0/artifacts/r1",
             "https://acme.happybases.com/assets/index.js",
+            // A settings page the phone lacks opens in a Custom Tab: claimed, it would come straight back.
+            "https://acme.happybases.com/settings/members",
             "https://happybases.com/artifacts/r1",
             "http://acme.happybases.com/artifacts/r1",
         )) {
