@@ -17,7 +17,11 @@ final class InstallDesktopLayoutTests: XCTestCase {
         return StartLayout(size: size, safeArea: safe, button: CGSize(width: 120, height: 56), slides: slides, dots: CGSize(width: 120, height: 26))
     }
 
-    private func layout(size: CGSize? = nil, description: CGFloat = 42) -> (InstallDesktopLayout, StartLayout) {
+    /// "1." is narrower than "2.", as in most faces.
+    private let numbers: [Measurable] = [.fixed(width: 14, height: 24), .fixed(width: 16, height: 24)]
+
+    /// The link's step, 250 wide on one line, and a second step of `second` height.
+    private func layout(size: CGSize? = nil, second: CGFloat = 24) -> (InstallDesktopLayout, StartLayout) {
         let size = size ?? phone
         let start = start(size: size)
         let layout = InstallDesktopLayout(
@@ -25,8 +29,8 @@ final class InstallDesktopLayoutTests: XCTestCase {
             safeArea: safe,
             start: start,
             title: .fixed(width: 300, height: 26),
-            link: .fixed(width: 210, height: 20),
-            description: .fixed(width: 290, height: description),
+            numbers: numbers,
+            steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: second)],
             button: CGSize(width: 150, height: 56)
         )
         return (layout, start)
@@ -52,7 +56,7 @@ final class InstallDesktopLayoutTests: XCTestCase {
         let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 200, height: 44),
                                 slides: slides, dots: CGSize(width: 120, height: 26))
         let layout = InstallDesktopLayout(size: phone, safeArea: safe, start: start, title: .fixed(width: 300, height: 26),
-                                          link: .fixed(width: 210, height: 20), description: .fixed(width: 290, height: 42),
+                                          numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
                                           button: CGSize(width: 150, height: 56))
         XCTAssertEqual(start.bottomPadding, 80)
         XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 750, width: 280, height: 44))
@@ -65,25 +69,64 @@ final class InstallDesktopLayoutTests: XCTestCase {
         let (layout, start) = layout()
         XCTAssertEqual(layout.art, start.art.offsetBy(dx: start.gallery.minX, dy: start.gallery.minY))
         XCTAssertEqual(layout.title.minY, layout.art.maxY + 24)
-        XCTAssertEqual(layout.description.minY, layout.title.maxY + 8)
-        XCTAssertEqual(layout.link.minY, layout.description.maxY + 4)
-        for frame in [layout.art, layout.title, layout.description, layout.link, layout.button] {
+        XCTAssertEqual(layout.steps.first?.text.minY, layout.title.maxY + 12)
+        for frame in [layout.art, layout.title, layout.button] {
             XCTAssertEqual(frame.midX, 196.5, accuracy: 0.001)
         }
     }
 
+    /// The two steps are one centred block, as wide as the wider step: the
+    /// numbers start on its left edge in one column, the words start
+    /// together 8 after it, 8 between the steps.
+    func testTheStepsAreOneCentredBlockWithTheNumbersAndTheWordsInColumns() {
+        let (layout, _) = layout()
+        let top = layout.title.maxY + 12
+        // 16 (the wider number) + 8 + 250 (the wider step) = 274, centred in 393.
+        XCTAssertEqual(layout.steps, [
+            .init(number: CGRect(x: 59.5, y: top, width: 16, height: 24), text: CGRect(x: 83.5, y: top, width: 250, height: 24)),
+            .init(number: CGRect(x: 59.5, y: top + 32, width: 16, height: 24), text: CGRect(x: 83.5, y: top + 32, width: 220, height: 24)),
+        ])
+        let block = layout.steps.reduce(CGRect.null) { $0.union($1.number).union($1.text) }
+        XCTAssertEqual(block.midX, 196.5, accuracy: 0.001)
+        XCTAssertEqual(block.width, 274)
+    }
+
+    /// A step too long for the column wraps under its own words, never
+    /// under its number, and the next step starts below all of its lines.
+    func testAStepThatWrapsWrapsUnderItsOwnWords() {
+        let size = CGSize(width: 320, height: 852)
+        let start = start(size: size)
+        // 272 of column, less the numbers' 16 and 8: 248 for the words.
+        let column = min(StartLayout.Metrics.columnMaxWidth, 320 - StartLayout.Metrics.sidePadding * 2)
+        let words = column - 16 - 8
+        let long = Measurable { offered in offered < 300 ? CGSize(width: offered, height: 48) : CGSize(width: 300, height: 24) }
+        let layout = InstallDesktopLayout(size: size, safeArea: safe, start: start, title: .fixed(width: 250, height: 26), numbers: numbers,
+                                          steps: [long, .fixed(width: 200, height: 24)], button: CGSize(width: 150, height: 56))
+        let top = layout.title.maxY + 12
+        let left = (320 - column) / 2
+        XCTAssertEqual(layout.steps, [
+            .init(number: CGRect(x: left, y: top, width: 16, height: 24), text: CGRect(x: left + 24, y: top, width: words, height: 48)),
+            .init(number: CGRect(x: left, y: top + 56, width: 16, height: 24), text: CGRect(x: left + 24, y: top + 56, width: 200, height: 24)),
+        ])
+        // The site's target is the wrapped step, whole.
+        XCTAssertEqual(layout.link, CGRect(x: left + 18, y: top, width: words + 12, height: 48))
+        XCTAssertEqual(layout.linkLabel, CGRect(x: 6, y: 0, width: words, height: 48))
+    }
+
     func testTallerWordsPreserveTheHeroAndScrollWithBothActions() {
-        let (layout, start) = layout(description: 450)
+        let (layout, start) = layout(second: 450)
         XCTAssertEqual(layout.art.minY, start.gallery.minY)
-        XCTAssertEqual(layout.button.minY, layout.link.maxY + 16)
+        XCTAssertEqual(layout.button.minY, layout.steps[1].text.maxY + 16)
         XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
     }
 
-    /// The site is a 40 tall target: 14 either side of its label, no glyph.
+    /// The site is the first step's words, a 40 tall target around their
+    /// middle, 6 either side of them.
     func testTheSiteIsATarget() {
         let (layout, _) = layout()
-        XCTAssertEqual(layout.link.size, CGSize(width: 14 + 210 + 14, height: 40))
-        XCTAssertEqual(layout.linkLabel, CGRect(x: 14, y: 10, width: 210, height: 20))
+        let words = layout.steps[0].text
+        XCTAssertEqual(layout.link, CGRect(x: words.minX - 6, y: words.midY - 20, width: 250 + 12, height: 40))
+        XCTAssertEqual(layout.linkLabel, CGRect(x: 6, y: 8, width: 250, height: 24))
     }
 
     /// A short window: still the slides' place, which now scrolls with 16 around it.
