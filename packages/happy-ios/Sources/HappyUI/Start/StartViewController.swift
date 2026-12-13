@@ -209,6 +209,15 @@ final class StartViewController: UIViewController {
             StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
                                        slides: slides.slides, dots: slides.dotsSize)
         }
+
+        /// The first screen's art square and title top in `view`, under
+        /// the same bar: where every step after it puts its own, so the
+        /// mark never moves through onboarding.
+        func hero(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
+            var insets = view.safeAreaInsets
+            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+            return InstallDesktopLayout.hero(layout(size: view.bounds.size, safeArea: LayoutInsets(insets)))
+        }
     }
 
     private func title(for way: Way) -> String {
