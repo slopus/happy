@@ -12,6 +12,23 @@ labelled unverified. No credentials are stored until the final proof checks.
 The authenticated node name and avatar are fetched before the paired account
 is activated when reachable; otherwise its initial name is “Happy Agent”.
 
+After Emoji match the person is asked nothing more. The screen says it is
+waiting for the computer (a current one asks nothing there; an older one's
+own confirmation is waited for), and stays until the computer's home takes
+its place: no success step, no Done. A pairing made just now also asks the
+computer whether its setup is over (`SetupWait`, `GET /v0/onboarding`, read
+for `completed` alone, three seconds at most before it opens). Only an
+explicit `completed: false` holds the phone, on onboarding's notice over
+home, Continue setup on your computer; it is asked again every few seconds
+while that or home is on screen and the app is in front, and home opens by
+itself on `true`. `true`, no such route, no flag and a refusal all clear the
+mark for good, as does Open anyway; no answer leaves it as it was, and after
+two in a row the wait gives way to home, whose header says what the link is
+doing, until the computer answers again. The mark is the
+connection's own (`AgentConnection.setup`), kept through a restart, set by
+a fresh pairing only, and it ends with a revoked pairing. The phone never
+completes onboarding there.
+
 `AgentHTTPTransport` (still also named `TailcatHTTPTransport`) keeps several
 Tailcat clients for each instance (`TailcatClients`), picked by each
 request's `RequestCategory`: one for

@@ -10,10 +10,11 @@ enum PairingStage: Equatable {
     case connecting
     /// The emoji are up and the person is asked.
     case asking(emoji: [String])
-    /// Emoji match was tapped: the pairing finishes and the computer's
-    /// account is added. The computer asks nothing more.
+    /// Emoji match was tapped, the person's one answer: the pairing
+    /// finishes (an older computer asks there too, and is waited for), the
+    /// computer's account is added, and it opens. Nothing more is asked or
+    /// said here: this stays until home takes its place.
     case pairing(emoji: [String])
-    case paired(emoji: [String])
     /// Failed, expired or cancelled from the computer: why.
     case ended(String)
 }
@@ -24,6 +25,10 @@ enum PairingStage: Equatable {
 /// one quiet status line under them.
 final class AgentPairingView: UIView {
     static let question = "Does your computer show the same four emoji, in this order?"
+    /// After Emoji match, until the computer's home takes this screen's
+    /// place: true of a computer that asks nothing more, and of an older
+    /// one that is still to be answered on.
+    static let waiting = "Waiting for your computer…"
 
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let scrollView = UIScrollView()
@@ -81,10 +86,7 @@ final class AgentPairingView: UIView {
             shownStatus = [(nil, "Only pair if all four match.")]
         case .pairing(let words):
             question.string = Self.question; show(words); faded = true
-            shownStatus = [(false, "Pairing…")]
-        case .paired(let words):
-            question.string = Self.question; show(words); faded = true
-            shownStatus = [(true, "Paired with \(name)")]
+            shownStatus = [(false, Self.waiting)]
         case .ended(let reason):
             question.string = reason; emoji.string = ""; faded = false
             shownStatus = []
@@ -98,7 +100,7 @@ final class AgentPairingView: UIView {
             accept.isHidden = false; decline.isHidden = false
             accept.isOutlined = false
             accept.isEnabled = true; decline.isEnabled = true
-        case .pairing, .paired:
+        case .pairing:
             ended = false
             accept.isHidden = false; decline.isHidden = false
             // The chosen answer keeps only its outline; both wait, faded.
@@ -192,7 +194,9 @@ enum PairingFlow {
 
 }
 
-final class AgentPairingViewController: UIViewController {
+/// An `AccountAddingFlow`: paired, it dissolves into the computer's home
+/// (or its wait for the computer's setup, `SetupWait`) where it stands.
+final class AgentPairingViewController: UIViewController, AccountAddingFlow {
     private let context: AppContext
     private let link: PairingLink
     private let service: PairingService
@@ -210,8 +214,9 @@ final class AgentPairingViewController: UIViewController {
     var previewStage: PairingStage?
     #endif
 
-    init(context: AppContext, link: PairingLink, start: PairingStart = .openedLink) {
-        self.context = context; self.link = link; self.start = start; service = PairingService(link: link)
+    /// `service`: the handshake, a test's own.
+    init(context: AppContext, link: PairingLink, start: PairingStart = .openedLink, service: PairingService? = nil) {
+        self.context = context; self.link = link; self.start = start; self.service = service ?? PairingService(link: link)
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -267,9 +272,11 @@ final class AgentPairingViewController: UIViewController {
             // Proof is valid; account creation now loads authenticated node
             // identity immediately, and the home observes subsequent refreshes.
             expiry?.cancel()
-            try await context.account.addAgentConnection(credentials, name: link.name)
+            // Paired just now: the computer says whether its setup is over
+            // before it opens (`SetupWait`), so it opens on home or on
+            // Continue setup on your computer, with no step between.
+            try await context.account.addAgentConnection(credentials, name: link.name, awaitsSetup: true)
             finished = true
-            screen.show(.paired(emoji: emoji), name: link.name)
             report { Analytics.shared.directPairingCompleted(start: $0) }
         } catch {
             finished = false
@@ -314,8 +321,8 @@ final class AgentPairingViewController: UIViewController {
 #if canImport(UIKit) && DEBUG
 /// The pairing screen in each of its states, with nothing started, for the
 /// harness's screenshots (`-screen pairing -pairingStage …`): `connecting`,
-/// `asking`, `pairing`, `paired`, and its endings `failed`,
-/// `expired`, `rejected` and `used`.
+/// `asking`, `pairing`, and its endings `failed`, `expired`, `rejected`
+/// and `used`.
 public enum AgentPairingPreview {
     @MainActor
     public static func make(context: AppContext, stage: String, name: String = "Kirill’s MacBook Pro") -> UINavigationController {
@@ -332,7 +339,6 @@ public enum AgentPairingPreview {
         pairing.previewStage = switch stage {
         case "asking": .asking(emoji: emoji)
         case "pairing": .pairing(emoji: emoji)
-        case "paired": .paired(emoji: emoji)
         case "failed": .ended(PairingError.unavailable.localizedDescription)
         case "expired": .ended(PairingError.expired.localizedDescription)
         case "rejected": .ended(PairingError.rejected.localizedDescription)

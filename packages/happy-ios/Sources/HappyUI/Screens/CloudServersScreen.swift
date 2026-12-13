@@ -2496,6 +2496,11 @@ public enum CloudScreensPreview {
             if let step = DesktopSignInViewController.preview(name ?? "confirm", context: context) {
                 navigation.setViewControllers([step], animated: false)
             }
+        // A pairing's wait for its computer's setup (`SetupWait`), alone.
+        case "setupWait":
+            let step = OnboardingNoticeViewController.setupWait(context: context)
+            step.navigationItem.hidesBackButton = true
+            navigation.setViewControllers([step], animated: false)
         default: break
         }
         AppCoordinator.applyAppearance(to: navigation.navigationBar)

@@ -5,6 +5,8 @@ import HappyLayout
 import UIKit
 
 /// Projects this connection's walk over home. A new home adopts the same driver.
+/// A pairing whose computer is still being set up walks its one step here
+/// too (`SetupWait`): Continue setup on your computer, until it says so.
 @MainActor
 final class OnboardingPresenter {
     private let session: Session
@@ -70,6 +72,7 @@ final class OnboardingPresenter {
             window.addSubview(cover)
         }
         driver.send(.shown(.home))
+        driver.followSetup()
     }
 
     func homeDisappearing() {
@@ -80,7 +83,7 @@ final class OnboardingPresenter {
         let flow = driver.flow
         if !flow.covered { cover?.removeFromSuperview(); cover = nil }
         guard let home, flow.top != .other else { return }
-        if let onboarding = flow.onboarding {
+        if let onboarding = flow.onboarding, session.isCloud {
             Analytics.shared.onboardingRead(onboarding, connection: id)
             givePicture(onboarding)
         }
@@ -131,7 +134,7 @@ final class OnboardingPresenter {
                     driver.send(.settled)
                 }
             }
-            Analytics.shared.gateShown(gate, stance: stance, connection: id)
+            if session.isCloud { Analytics.shared.gateShown(gate, stance: stance, connection: id) }
         }
         navigation?.progress.set(plan.sequence.count > 1 ? plan.progress : nil, animated: true)
     }
@@ -147,6 +150,9 @@ final class OnboardingPresenter {
             back.accessibilityIdentifier = "onboarding-back"
             bar.leftBarButtonItem = back
         }
+        // A pairing's wait has Open anyway in its own words, under them:
+        // the bar keeps ⋯ and Get help, as a step with nothing to save does.
+        if plan.current?.kind == .setup { return screen }
         if bar.rightBarButtonItem?.accessibilityIdentifier == (plan.blocked ? "onboarding-leave" : "onboarding-exit") { return screen }
         let exit = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.driver.send(.exit) })
         exit.accessibilityLabel = plan.blocked ? Strings.CloudOnboarding.leave : Strings.CloudOnboarding.exit
@@ -193,6 +199,10 @@ final class OnboardingPresenter {
             step = OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: optional)
         case .teammates:
             step = OnboardingTeammatesViewController(context: context, session: session, handle: serverName, optional: optional, web: web)
+        case .setup:
+            let screen = OnboardingNoticeViewController.setupWait(context: context)
+            screen.secondary?.action = { [driver] in driver.send(.exit) }
+            return screen
         case .computer, .paymentMethod, .payment, .unknown:
             let screen = OnboardingNoticeViewController(context: context, notice: notice(for: gate, plan: plan))
             screen.onPrimary = { [weak screen, driver] in
@@ -429,5 +439,15 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     }
 
     func say(_ problem: String?) { warn(problem) }
+
+    /// Continue setup on your computer (`SetupWait`): nothing to do here
+    /// but wait, so no action of its own, only Open anyway.
+    static func setupWait(context: AppContext) -> OnboardingNoticeViewController {
+        typealias Text = Strings.SetupWait
+        let screen = OnboardingNoticeViewController(context: context, notice: .init(scene: .tv, title: Text.title, body: Text.body, primary: "", secondary: Text.openAnyway))
+        screen.keepsActionRoom = false
+        screen.primary.isHidden = true
+        return screen
+    }
 }
 #endif

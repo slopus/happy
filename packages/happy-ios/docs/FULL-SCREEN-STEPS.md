@@ -18,8 +18,8 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Approve sign-in (Happy Desktop's Cloud code) | `DesktopSignInViewController` | `CloudStageLayout` (centered, `steadyBody`) + `DesktopSignInCardLayout` | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
-| Onboarding: notifications, notices | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised) | Status |
-| Agent pairing (connecting, emoji, pairing, paired, ended) | `AgentPairingScreens` | `AgentPairingLayout` (on the gradient, no art, the emoji centred on the screen; Android's `PairingScreen` the same) | Status |
+| Onboarding: notifications, notices; a pairing's Continue setup on your computer (`SetupWait`) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised) | Status |
+| Agent pairing (connecting, emoji, waiting, ended) | `AgentPairingScreens` | `AgentPairingLayout` (on the gradient, no art, the emoji centred on the screen; Android's `PairingScreen` the same) | Status |
 
 `CloudStageViewController` (in `Sources/HappyUI/Screens/CloudServersScreen.swift`) is the base class of every Cloud and onboarding step. It owns the scroll view, the art, title, body, actions and footnote, keyboard following (`keyboardWillChange`, interactive dismissal through the keyboard layout guide), the scroll fade (`placeFade`), toasts (`warn`), the shared pill width (`pill`) and the default ⋯ with Get help (only when the step has no right bar item of its own).
 
@@ -80,12 +80,14 @@ xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScr
 # Approve sign-in, in one state, asking no server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen desktopSignIn -cloudName <state>
 #   loading | confirm | long | approving | approved | expired | invalid | forbidden | offline | busy
+# Continue setup on your computer, a pairing's wait, alone
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen setupWait
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
 #   profile:required | inference | teammates | mobileApp (shows notifications)
 # Connect Agent's pairing screen, with nothing started
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen pairing -pairingStage <stage>
-#   connecting | asking | pairing | paired | failed | expired | rejected | used
+#   connecting | asking | pairing | failed | expired | rejected | used
 ```
 
 Build it with `xcodebuild -project Happy.xcodeproj -target HappyChatHarness -sdk iphonesimulator` after `xcodegen`. Turn the hardware keyboard off for the simulator (`DevicePreferences:<udid>:ConnectHardwareKeyboard` false in `com.apple.iphonesimulator.plist`) so the software keyboard shows. Capture with `xcrun simctl io <udid> screenshot` or `recordVideo`. A pass over every step on an iPhone 17 Pro and an iPhone SE takes about four minutes.
