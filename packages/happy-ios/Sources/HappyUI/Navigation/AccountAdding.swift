@@ -22,7 +22,7 @@ enum AccountAdding {
     }
 
     /// The account menu's Add and Settings' Connect: the first screen,
-    /// with Connect with desktop and Sign in to Happy Cloud
+    /// with its Self Hosted / Happy Cloud toggle
     /// (`StartViewController`), full screen with Close.
     static func connect(context: AppContext, from controller: UIViewController) {
         present(StartViewController(context: context), context: context, from: controller)

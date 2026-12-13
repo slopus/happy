@@ -6,7 +6,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 
 | Screens | View controller | Layout (`Sources/HappyLayout`) | Template it should be |
 |---|---|---|---|
-| First screen (Connect with desktop over Sign in to Happy Cloud) | `StartViewController` | `StartLayout` | Hero |
+| First screen (Self Hosted / Happy Cloud toggle over Start, "or", Scan QR code) | `StartViewController` | `StartLayout` | Hero |
 | Desktop setup (two numbered steps, the first the download link; Scan QR code over Paste a link; its TV is still, `StateSceneView.Play.still`; two fillers, the robot upper left at −12° and the sparkles lower right at +11°, as still, untouchable and hidden from accessibility, one size for the pair, 64 pt shrinking to 44 with the tighter room (about 52 on an iPhone SE), 12 pt clear of the bar, the link and Scan QR code and 6 of the art, each left out when its room can't hold 44) | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`; the steps one centred block, numbers and words in columns) | Hero |
 | Happy Cloud welcome | `CloudWelcomeViewController` | `StartLayout`, measured off a hidden first screen, + `CloudProviderButtonLayout` | Hero |
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
@@ -46,7 +46,7 @@ Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd
 | 4 | Scrolled text and art run under the status bar, back and ⋯ (waitlist with the keyboard up) | `placeFade` masks only `pinsActions` and raised steps; `keepsArt` scrolls the ticket up too | §4.5 |
 | 5 | Titles sit between ~140 and ~420 pt from the top across the flow | Five layouts, three header modes | §2 |
 | 6 | The last action's bottom ranges ~751–802 pt | `StartLayout` keeps 48 over the safe area, `CloudStageLayout` 16 over max(safe area, 16) | §2 bottom line |
-| 7 | Fixed 2026-12-12: desktop setup keeps the first screen's art and button lines, and both screens have two buttons in the same places | `InstallDesktopLayout` takes the art's and Start's places from `StartLayout`; taller words extend the scrolled content | §2 hero line |
+| 7 | Fixed 2026-12-12: desktop setup keeps the first screen's art and button lines, and both screens have two buttons in the same places (the first screen's toggle, back 2026-12-13, sits over them) | `InstallDesktopLayout` takes the art's and Start's places from `StartLayout`; taller words extend the scrolled content | §2 hero line |
 | 8 | Fixed 2026-12-12: the first screen has the standard bar, clear over the gradient, with ⋯ (and Close where it is Connect's) as bar items | `StartViewController` no longer hides the bar; `StartLayout.more` and `close` are unused | §5 |
 | 9 | On an SE the waitlist's button and footnote start below the fold | Ticket + 5 lines + sign-off + field + status + pill + footnote exceed 667 pt | §4.4 |
 | 10 | The invalid-invite toast covers the art on an SE | Toasts sit over the content by design | §10 (acceptable for art only) |
@@ -74,7 +74,7 @@ The debug harness (`HappyChatHarness`) opens every step without a server:
 ```sh
 # one step
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen <name>
-#   start | startInstall | startWelcome | welcome | email | code | test
+#   start | startCloud | startInstall | startWelcome | welcome | email | code | test
 #   waitlist | waitlistTyped | waitlistKeyboard | waitlistReserve | waitlistJoined
 #   create | servers | serversMany | connecting | profile | invite
 # Approve sign-in, in one state, asking no server

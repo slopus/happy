@@ -2455,8 +2455,8 @@ public enum CloudScreensPreview {
             navigation.setViewControllers([invite], animated: false)
         // The first screen, on each side of its toggle; Connect's, with Close;
         // and what each side's Start opens.
-        case "start", "startComputer", "connect":
-            let start = StartViewController(context: context)
+        case "start", "startComputer", "startCloud", "connect":
+            let start = StartViewController(context: context, way: screen == "startCloud" ? .cloud : .computer)
             if screen == "connect" { start.onClose = {} }
             navigation.setViewControllers([start], animated: false)
         case "startWelcome":
