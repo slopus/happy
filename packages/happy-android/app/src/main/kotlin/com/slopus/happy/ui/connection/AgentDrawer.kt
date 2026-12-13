@@ -65,7 +65,7 @@ object AgentDrawerTags {
 
 /**
  * What an agent connection's drawer lists (Steve, every phone): Home, then
- * home's places in a fixed order (Activity, Artifacts, Spaces, Plugins,
+ * home's places in a fixed order (Activity, Artifacts, Plugins,
  * Pipelines, each where the connection has it). Each is keyed as the
  * stack names its root ([MainPanelKey]); Home is [HOME].
  */
@@ -74,11 +74,11 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
     companion object {
         const val HOME = "home"
 
-        private val order = listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.SPACES, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
+        private val order = listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
 
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
-            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) })
+            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(if (it is AgentFeedRow.OpenSpace) MainPanelKey.ARTIFACTS else it.panelKey()) })
         }
 
         /**
@@ -153,7 +153,8 @@ fun AgentDrawer(
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
                     val key = row.panelKey() ?: continue
-                    DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = (row as? AgentFeedRow.Feed)?.unread?.takeIf { it > 0 })
+                    DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = (row as? AgentFeedRow.Feed)?.unread?.takeIf { it > 0 },
+                        end = if (row is AgentFeedRow.OpenSpace) { { com.slopus.happy.ui.spaces.CloseSpaceButton(row) } } else null)
                 }
             }
             HorizontalDivider(color = colors.divider)
@@ -222,12 +223,13 @@ private fun DrawerItem(
     onClick: () -> Unit,
     count: Int? = null,
     tag: String = AgentDrawerTags.item(key),
+    end: (@Composable () -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     NavigationDrawerItem(
         label = { Text(label, style = AgentHomeSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         icon = mark,
-        badge = count?.let { { Text(it.toString(), style = AgentHomeSpec.title, color = colors.textSecondary) } },
+        badge = end ?: count?.let { { Text(it.toString(), style = AgentHomeSpec.title, color = colors.textSecondary) } },
         selected = selected,
         onClick = onClick,
         shape = AgentDrawerSpec.itemShape,
@@ -240,7 +242,7 @@ private fun DrawerItem(
 @Composable
 private fun placeName(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
-    AgentFeedRow.Spaces -> stringResource(R.string.spaces_title)
+    is AgentFeedRow.OpenSpace -> row.title
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
@@ -271,9 +273,9 @@ fun AgentDrawerHost(
     val session = remember(id, ended) { graph.agentSessions.session(id) }
     val open = connection != null && !ended && connection.access == com.slopus.happy.connection.ServerAccess.Active
     val live = session?.feed?.collectAsStateWithLifecycle()?.value
-    val feed = live?.takeIf { open } ?: AgentFeed.Empty
+    val feed = com.slopus.happy.ui.spaces.withOpenedSpaces(live?.takeIf { open } ?: AgentFeed.Empty, id)
     val stack by nav.backStackEntries.collectAsState()
-    val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
+    val root = MainPanel.selected(stack.filter { it.destination !is NavGraph })
     val items = remember(feed) { AgentDrawerItems.of(feed) }
     val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)
@@ -308,7 +310,7 @@ fun HappyDrawerHost(
     onSettings: () -> Unit,
 ) {
     val stack by nav.backStackEntries.collectAsState()
-    val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
+    val root = MainPanel.selected(stack.filter { it.destination !is NavGraph })
     val accounts = rememberAccountMenu(graph)
     val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)

@@ -138,11 +138,13 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
     val syncing = session?.isSyncing?.collectAsStateWithLifecycle()?.value ?: false
     val link = rememberShownLinkState(if (session == null) LinkState.Online else status.linkState(syncing, rememberNetworkPath()))
     val writes = session?.permissions?.collectAsStateWithLifecycle()?.value?.canWrite == true
+    val hasSpaces = session?.spacesAvailable?.collectAsStateWithLifecycle()?.value == true
     com.slopus.happy.ui.feed.WithPictures(graph, route.connectionId) { ArtifactsScreen(
         state = state,
         onBack = { nav.popBackStack() },
         onOpen = { nav.openArtifact(route.connectionId, it.ref) },
         thumbnails = holder.thumbnails,
+        spaces = if (hasSpaces) { query -> com.slopus.happy.ui.spaces.ArtifactSpaces(graph, nav, route.connectionId, query) } else null,
         link = link,
         covers = session?.feedCovers,
         shareLink = { HappyShareLinks.format(HappyLink.Reference(HappyReferenceKind.Artifact, it.id), instanceId(graph, route.connectionId)) },

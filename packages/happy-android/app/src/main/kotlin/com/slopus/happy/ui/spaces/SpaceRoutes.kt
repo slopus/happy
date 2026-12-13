@@ -34,16 +34,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-@Serializable data class SpacesRoute(val connectionId: String)
 @Serializable data class SpaceRoute(val connectionId: String, val id: String, val preview: Boolean = false)
 
 fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
-    page<SpacesRoute> { entry ->
-        val route = entry.toRoute<SpacesRoute>()
-        SpaceHost(graph, nav, route.connectionId) { session, client, refresh, changed ->
-            SpacesEntry(nav, route.connectionId, session, client, refresh, changed)
-        }
-    }
     page<SpaceRoute> { entry ->
         val route = entry.toRoute<SpaceRoute>()
         SpaceHost(graph, nav, route.connectionId) { session, client, refresh, changed ->
@@ -80,9 +73,15 @@ private fun SpaceHost(
 
 /** Server-filtered lists. A new query owns its own pages, so a late answer never replaces a different search. */
 @Composable
-private fun SpacesEntry(nav: NavHostController, connectionId: String, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit) {
+internal fun ArtifactSpaces(graph: AppGraph, nav: NavHostController, connectionId: String, query: String) {
+    SpaceHost(graph, nav, connectionId) { session, client, revision, refresh ->
+        SpacesEntry(nav, connectionId, session, client, revision, refresh, query)
+    }
+}
+
+@Composable
+private fun SpacesEntry(nav: NavHostController, connectionId: String, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit, query: String) {
     val people by session.team.users.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
@@ -116,7 +115,7 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
         }
     }
     SpacesScreen(
-        list, query, { query = it }, people, onBack = { nav.popBackStack() },
+        list, query, people,
         onOpen = { nav.navigate(SpaceRoute(connectionId, it.id, it.previewOnly)) },
         onJoin = { space, join -> run { client.join(space.id, join); refresh() } },
         onMore = { joined ->
@@ -173,6 +172,10 @@ private fun SpaceEntry(
         }
     }
     val shown = page
+    val opened = LocalOpenedSpaces.current
+    if (shown != null && com.slopus.happy.ui.components.LocalPageActive.current && opened?.connectionId == route.connectionId) {
+        LaunchedEffect(opened, shown) { opened.show(shown) }
+    }
     PlaceScaffold(
         title = shown?.title ?: stringResource(R.string.spaces_space),
         subtitle = shown?.let { spaceVersion(it.preview, it.number) }, onBack = { nav.popBackStack() }, tag = "space.viewer",

@@ -107,6 +107,10 @@ class SpacesClient(private val client: AgentClient) {
         return answer.copy(spaces = answer.spaces.filter(Space::supported))
     }
 
+    suspend fun read(id: String): Space = client.decode<Response>("GET", base(id)).space.also {
+        require(it.supported && it.id == id)
+    }
+
     suspend fun page(id: String, preview: Boolean): SpacePage {
         val path = "${base(id)}/versions/${if (preview) "preview" else "latest"}"
         val answer = client.decode<JsonObject>("GET", path)

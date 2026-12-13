@@ -176,7 +176,7 @@ fun TabletShell(
                 val chat = root?.takeIf { it.destination.hasRoute<SessionRoute>() }?.savedStateHandle
                 val started by remember(root) { chat?.getStateFlow<String?>(COMPOSE_STARTED, null) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
                 val shown by remember(root) { chat?.getStateFlow<String?>(SHOWN_CHAT, null) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
-                val selected = remember(root, started, shown) { root?.let(MainPanelKey::of) }
+                val selected = remember(root, started, shown, screens.lastOrNull()) { MainPanel.selected(screens) }
                 Box(Modifier.width(width).fillMaxHeight().testTag(SidebarTags.SIDEBAR)) {
                     CompositionLocalProvider(
                         LocalWindowLayout provides window.sidebar(width, direction),
