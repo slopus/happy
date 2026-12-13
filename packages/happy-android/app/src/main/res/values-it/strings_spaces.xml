@@ -31,4 +31,5 @@
     <string name="spaces_memory_allow">Consenti scrittura</string>
     <string name="spaces_remove_shortcut">Rimuovi %1$s dalla barra laterale</string>
     <string name="spaces_preview_ended">Questa anteprima è terminata. Torna ad Artefatti per vedere le versioni disponibili.</string>
+    <string name="spaces_retrying">Impossibile caricare questo spazio. Nuovo tentativo…</string>
 </resources>

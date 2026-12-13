@@ -3,6 +3,7 @@ package com.slopus.happy.spaces
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.browser.BrowserProblem
 import com.slopus.happy.ui.browser.retrySpaceDocument
+import com.slopus.happy.ui.browser.recoverSpaceDocument
 import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
@@ -90,6 +91,30 @@ class SpacesTest {
         assertEquals(7, tries)
         val refused = runCatching { retrySpaceRead<Unit>({ fail() }) { throw AgentApiException(403, null, null) } }
         assertTrue(refused.exceptionOrNull() is AgentApiException)
+    }
+
+    @Test fun visibleReadsOutlastTheShortRetryBudgetAndStopWhenCancelled() = runBlocking {
+        var failures = 0
+        val pauses = mutableListOf<Long>()
+        val result = visibleSpaceRead({ failures++ }, { pauses += it }) {
+            if (failures < 8) throw AgentApiException(503, null, null)
+            "loaded"
+        }
+        assertEquals("loaded", result)
+        assertEquals(listOf(500L, 1500L, 4000L, 8000L, 16000L, 30000L, 30000L, 30000L), pauses)
+        val stopped = launch {
+            visibleSpaceRead<Unit>({ failures++ }, { awaitCancellation() }) { throw IOException() }
+        }
+        yield()
+        stopped.cancel()
+        stopped.join()
+        assertEquals(9, failures)
+        val denied = runCatching { visibleSpaceRead<Unit>({ fail() }) { throw AgentApiException(403, null, null) } }
+        assertTrue(denied.exceptionOrNull() is AgentApiException)
+        val root = "http://space.invalid/index.html"
+        assertTrue(BrowserProblem.Http(404).recoverSpaceDocument("http://space.invalid/missing", root))
+        assertFalse(BrowserProblem.Http(404).recoverSpaceDocument(root, root))
+        assertTrue(BrowserProblem.Http(503).recoverSpaceDocument(root, root))
     }
 
     @Test fun catalogRefreshRewalksTheLoadedDepthAndRetainsOnlyFreshCursors() = runBlocking {

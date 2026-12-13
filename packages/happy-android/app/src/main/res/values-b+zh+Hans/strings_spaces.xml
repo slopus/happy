@@ -31,4 +31,5 @@
     <string name="spaces_memory_allow">允许写入</string>
     <string name="spaces_remove_shortcut">从侧边栏移除“%1$s”</string>
     <string name="spaces_preview_ended">此预览已结束。请返回作品查看可用版本。</string>
+    <string name="spaces_retrying">无法加载此空间。正在重试…</string>
 </resources>

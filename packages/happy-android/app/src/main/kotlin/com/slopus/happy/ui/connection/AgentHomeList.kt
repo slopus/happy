@@ -49,6 +49,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.slopus.happy.ui.spaces.guardRemovedSpace
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -839,7 +840,7 @@ fun AgentHomeList(
     }
     LazyColumn(
         state = state,
-        modifier = modifier.fillMaxSize().background(HappyTheme.colors.surface).testTag(AgentHomeTags.LIST),
+        modifier = modifier.fillMaxSize().guardRemovedSpace(opened).background(HappyTheme.colors.surface).testTag(AgentHomeTags.LIST),
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)

@@ -60,6 +60,8 @@ import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.slopus.happy.R
+import com.slopus.happy.ui.components.StartedEffect
+import com.slopus.happy.spaces.visibleRetryDelay
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.browser.Browser
 import com.slopus.happy.browser.BrowserCompute
@@ -450,7 +452,10 @@ fun BrowserView(
         ) {
             failure[0]?.let {
                 if (spaceInsets != null) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { com.slopus.happy.ui.artifacts.PlaceMessage(stringResource(R.string.spaces_unavailable)) }
+                    val recovering = it.recoverSpaceDocument(state.failedUrl, state.page?.url)
+                    Box(Modifier.fillMaxSize().background(colors.surface), contentAlignment = Alignment.Center) {
+                        com.slopus.happy.ui.artifacts.PlaceMessage(stringResource(if (recovering) R.string.spaces_retrying else R.string.spaces_unavailable))
+                    }
                 } else BrowserFailurePage(
                     problem = it,
                     computer = computer,
@@ -476,21 +481,26 @@ private fun SpaceLoadRecovery(state: BrowserState, insets: SpaceInsets) {
     val address = state.failedUrl
     val generation = state.generation
     val view = state.web
-    LaunchedEffect(state, problem, address, generation, view, state.loading) {
+    val entry = state.page?.url
+    StartedEffect(state, problem, address, generation, view, state.loading, entry) {
         if (problem == null && !state.loading && view != null) attempts = 0
-        if (problem is BrowserProblem.Http && problem.status in setOf(401, 403, 404, 410) && address == state.page?.url) {
+        if (problem is BrowserProblem.Http && problem.status in setOf(401, 403, 404, 410) && address == entry) {
             insets.documentRefused(problem.status)
-            return@LaunchedEffect
+            return@StartedEffect
         }
-        if (problem == null || !problem.retrySpaceDocument() || attempts >= com.slopus.happy.spaces.spaceReadBackoff.size) return@LaunchedEffect
-        if (address != null && address != state.page?.url) return@LaunchedEffect
-        delay(com.slopus.happy.spaces.spaceReadBackoff[attempts])
-        if (state.web === view && state.problem == problem && state.failedUrl == address && state.generation == generation) {
+        if (problem == null || !problem.recoverSpaceDocument(address, entry)) return@StartedEffect
+        delay(visibleRetryDelay(attempts))
+        if (state.web === view && state.problem == problem && state.failedUrl == address && state.generation == generation &&
+            state.page?.url == entry && !state.loading) {
             attempts++
             state.retry()
         }
     }
 }
+
+/** A missing secondary page is recoverable via the known entry. An unavailable entry is terminal. */
+internal fun BrowserProblem.recoverSpaceDocument(address: String?, entry: String?): Boolean =
+    retrySpaceDocument() || (this is BrowserProblem.Http && entry != null && address != null && address != entry)
 
 internal fun BrowserProblem.retrySpaceDocument() = when (this) {
     is BrowserProblem.Http -> status in 500..599 || status == 408 || status == 429

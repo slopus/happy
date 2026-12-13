@@ -31,4 +31,5 @@
     <string name="spaces_memory_allow">Permitir gravação</string>
     <string name="spaces_remove_shortcut">Remover %1$s da barra lateral</string>
     <string name="spaces_preview_ended">Esta prévia terminou. Volte a Artefatos para ver as versões disponíveis.</string>
+    <string name="spaces_retrying">Não foi possível carregar este espaço. Tentando novamente…</string>
 </resources>

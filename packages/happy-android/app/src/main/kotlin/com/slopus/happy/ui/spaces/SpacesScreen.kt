@@ -79,6 +79,7 @@ internal fun SpacesScreen(
     onMore: (joined: Boolean) -> Unit,
     onRetry: () -> Unit,
     busy: Boolean = false,
+    loading: Boolean = false,
     failed: Boolean = false,
     onPreview: (Space) -> Unit = {},
     onShare: (Space, Set<String>?) -> Unit = { _, _ -> },
@@ -138,7 +139,7 @@ internal fun SpacesScreen(
                     )
                 }
                 if (section.nextPageCursor != null) item {
-                    TextButton(onClick = { onMore(joined) }, enabled = !busy) { Text(stringResource(R.string.common_load_more)) }
+                    TextButton(onClick = { onMore(joined) }, enabled = !busy && !loading) { Text(stringResource(R.string.common_load_more)) }
                 }
             }
         }

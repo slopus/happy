@@ -15,6 +15,7 @@ import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.browser.BrowserProxy
 import com.slopus.happy.spaces.SpaceReadState
+import com.slopus.happy.spaces.visibleSpaceRead
 import com.slopus.happy.spaces.retrySpaceRead
 import com.slopus.happy.spaces.spacePages
 import com.slopus.happy.spaces.transientSpaceRead
@@ -149,8 +150,11 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
             nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
-        onMore = { joined -> if (!loading) { if (joined) joinedDepth++ else discoverDepth++ } },
-        onRetry = refresh, failed = failed, busy = busy || loading,
+        onMore = { joined -> if (!loading && !busy) {
+            loading = true
+            if (joined) joinedDepth++ else discoverDepth++
+        } },
+        onRetry = refresh, failed = failed, busy = busy, loading = loading,
     )
     memory?.let { target ->
         SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },
@@ -167,24 +171,28 @@ private fun SpaceEntry(
     val status by session.status.collectAsStateWithLifecycle()
     var state by remember(route) { mutableStateOf(SpaceReadState()) }
     val shortcuts = LocalOpenedSpaces.current
+    var retrying by remember(route) { mutableStateOf(false) }
     StartedEffect(route, revision) {
         try {
-            val result = retrySpaceRead { client.page(route.id, route.preview) }
+            val result = visibleSpaceRead(onRetry = { retrying = true }) { client.page(route.id, route.preview) }
+            retrying = false
             if (shortcuts?.connectionId == route.connectionId) shortcuts.opened(entry, result)
             state = SpaceReadState(page = result)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            retrying = false
             state = state.failed(route.preview, e)
             if (state.previewEnded) {
                 // Confirm the current edition separately. This never loads it into the preview.
                 shortcuts?.refresh(route.id, client::read)
-            } else if (state.unavailable && !e.transientSpaceRead()) shortcuts?.remove(route.id)
+            } else if (state.unavailable && !e.transientSpaceRead()) shortcuts?.lostAccess(route.id)
         }
     }
     val shown = state.page
     if (shown == null) {
         CardNote(stringResource(when {
+            retrying -> R.string.spaces_retrying
             state.previewEnded -> R.string.spaces_preview_ended
             state.unavailable -> R.string.spaces_unavailable
             else -> R.string.messaging_loading
@@ -196,7 +204,7 @@ private fun SpaceEntry(
             insets.documentRefused = { code ->
                 if (state.page === shown) {
                     state = state.failed(route.preview, AgentApiException(code, null, null))
-                    if (!state.previewEnded) shortcuts?.remove(route.id)
+                    if (!state.previewEnded) shortcuts?.lostAccess(route.id)
                 }
             }
             onDispose { insets.documentRefused = {} }

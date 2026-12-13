@@ -273,9 +273,13 @@ class SpacesLayoutTest {
         restored.revealed = first.id
         restored.refresh { throw AgentApiException(403, null, null) }
         assertNull(restored.revealed)
+        assertTrue(shortcuts().isEmpty())
+        restored.opened(entry, page)
+        assertEquals(first.id, shortcuts().single().id)
+        restored.remove(first.id, now = 1000)
+        restored.lostAccess(first.id)
         restored.opened(entry, page)
         assertTrue(shortcuts().isEmpty())
-        restored.remove(first.id, now = 1000)
         assertFalse(restored.allowOpen(1399))
         assertTrue(restored.allowOpen(1400))
         val reset = OpenedSpaces("c1")
@@ -325,6 +329,42 @@ class SpacesLayoutTest {
         rule.node("space.shortcut.${other.id}").performTouchInput { click() }
         assertEquals(1, taps)
         assertNull(shortcuts.revealed)
+    }
+
+    @Test fun backgroundRefreshLeavesCatalogActionsAvailableAndBlocksOnlyPaging() {
+        var joined = false
+        rule.setHappyContent {
+            SpacesScreen(SpaceList(SpacesPage(emptyList()), SpacesPage(listOf(other), "more")), "", emptyMap(), {},
+                { _, change -> joined = change }, { fail() }, {}, loading = true)
+        }
+        rule.node("space.join.${other.id}").assertIsEnabled().performClick()
+        assertTrue(joined)
+        rule.onNodeWithText("Load more", ignoreCase = true).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("More options").performClick()
+        rule.onNodeWithText("Memory access").assertExists()
+    }
+
+    @Test fun onlyTheAreaUnderRemoveIsProtectedWhenATaskMovesIntoTheGap() {
+        val shortcuts = OpenedSpaces("c1")
+        val feed = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap(
+            tasks = listOf(Wire.task("t1", "Plan lunch", Wire.agent("at1"))),
+            memberships = listOf(Wire.membership("t1", "1")),
+        )), spaces = true)
+        var taps = 0
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalOpenedSpaces provides shortcuts) {
+                AgentHomeList(agentHomeItems(feed), rememberLazyListState(), { taps++ }, PaddingValues(0.dp))
+            }
+        }
+        val task = rule.onNodeWithText("Plan lunch")
+        val box = task.fetchSemanticsNode().boundsInRoot
+        rule.runOnIdle { shortcuts.remove(first.id, bounds = box) }
+        task.performTouchInput { click() }
+        assertEquals(0, taps)
+        assertFalse(shortcuts.guards(Offset(-1f, -1f)))
+        rule.runOnIdle { shortcuts.remove(first.id, now = android.os.SystemClock.uptimeMillis() - 401, bounds = box) }
+        task.performTouchInput { click() }
+        assertEquals(1, taps)
     }
 
     @Test fun noSpacesFilterOnServersWithoutSpaces() {

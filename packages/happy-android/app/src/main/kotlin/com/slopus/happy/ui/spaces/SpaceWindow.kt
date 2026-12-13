@@ -40,9 +40,7 @@ internal fun SpaceWindow(back: () -> Unit, content: @Composable (SpaceInsets) ->
         DisposableEffect(window) {
             val shown = window ?: return@DisposableEffect onDispose {}
             shown.setDimAmount(0f)
-            // The edge-to-edge document treats the keyboard as a safe-area obstruction. Keep its
-            // viewport stable and supply the union below so bars and the keyboard never double count.
-            shown.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            // Keep Compose's dialog soft-input mode. Pre-31 devices need resize for IME insets.
             shown.attributes = shown.attributes.apply {
                 layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS

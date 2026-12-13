@@ -18,6 +18,34 @@ internal fun Exception.transientSpaceRead(): Boolean = when (this) {
 
 internal val spaceReadBackoff = listOf(500L, 1_500L, 4_000L)
 
+/** Visible reads keep trying while STARTED. Cap the delay, so a long outage still recovers automatically. */
+internal fun visibleRetryDelay(attempt: Int): Long = spaceReadBackoff.getOrNull(attempt) ?: when (attempt) {
+    3 -> 8_000L
+    4 -> 16_000L
+    else -> 30_000L
+}
+
+internal suspend fun <T> visibleSpaceRead(
+    onRetry: () -> Unit, pause: suspend (Long) -> Unit = { delay(it) }, read: suspend () -> T,
+): T {
+    var attempt = 0
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        try {
+            val result = read()
+            currentCoroutineContext().ensureActive()
+            return result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (!e.transientSpaceRead()) throw e
+            onRetry()
+            pause(visibleRetryDelay(attempt++))
+        }
+    }
+}
+
 internal suspend fun <T> retrySpaceRead(pause: suspend (Long) -> Unit = { delay(it) }, read: suspend () -> T): T {
     var failures = 0
     while (true) {

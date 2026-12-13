@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.slopus.happy.ui.spaces.guardRemovedSpace
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -156,7 +157,7 @@ fun AgentDrawer(
             androidx.compose.runtime.LaunchedEffect(scroll.isScrollInProgress) {
                 if (scroll.isScrollInProgress) spaces?.revealed = null
             }
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = AgentDrawerSpec.inset)) {
+            Column(Modifier.weight(1f).guardRemovedSpace(spaces).verticalScroll(scroll).padding(horizontal = AgentDrawerSpec.inset)) {
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
                     if (row is AgentFeedRow.OpenSpace) continue
