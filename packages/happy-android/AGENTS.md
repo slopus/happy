@@ -296,7 +296,12 @@ win:
   for the slides and primary action (`StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
-  so its Scan falls where Start is. The code is routed
+  so its Scan falls where Start is. Under "Open Happy on your computer" it
+  has two numbered steps and nothing else (`InstallSteps`): "1." and "2." in
+  one column, each step's words starting on one line and wrapping under
+  themselves, the block centred. "Download Happy from happy.engineering"
+  (the row opens the site) and "Follow setup until you see a QR code.";
+  its TV is still, never played on arrival or on a tap. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
