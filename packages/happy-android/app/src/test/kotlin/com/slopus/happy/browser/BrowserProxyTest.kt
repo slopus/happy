@@ -288,6 +288,8 @@ class BrowserProxyTest {
             assertEquals(200, it.code)
             assertTrue(it.headers("Content-Security-Policy").contains("sandbox allow-scripts; connect-src 'self'"))
             assertFalse(it.headers("Content-Security-Policy").any { csp -> "allow-same-origin" in csp })
+            assertTrue(it.headers("Content-Security-Policy").any { csp -> "webrtc 'block'" in csp && "frame-src 'none'" in csp })
+            assertTrue(it.header("Permissions-Policy").orEmpty().contains("microphone=()"))
             assertEquals("null", it.header("Access-Control-Allow-Origin"))
             assertEquals(null, it.header("Set-Cookie"))
         }

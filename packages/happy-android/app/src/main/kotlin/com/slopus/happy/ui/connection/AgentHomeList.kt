@@ -821,6 +821,10 @@ fun AgentHomeList(
     pins: PinControls? = null,
     messaging: MessagingRowActions? = null,
 ) {
+    val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
+    androidx.compose.runtime.LaunchedEffect(state.isScrollInProgress) {
+        if (state.isScrollInProgress) opened?.revealed = null
+    }
     val reduceMotion = rememberReduceMotion()
     // The call brings a conversation's row on screen here before it presses it ([VoiceTouch.rows]).
     val currentItems by rememberUpdatedState(items)

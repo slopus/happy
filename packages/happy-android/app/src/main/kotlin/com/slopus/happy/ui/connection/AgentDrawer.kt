@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.spaces.openSpace
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -150,7 +151,12 @@ fun AgentDrawer(
     ) {
         Column(Modifier.fillMaxHeight()) {
             AgentDrawerHeader(name, accounts, onSwitchAccount, onConnect)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AgentDrawerSpec.inset)) {
+            val scroll = rememberScrollState()
+            val spaces = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
+            androidx.compose.runtime.LaunchedEffect(scroll.isScrollInProgress) {
+                if (scroll.isScrollInProgress) spaces?.revealed = null
+            }
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = AgentDrawerSpec.inset)) {
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
                     if (row is AgentFeedRow.OpenSpace) continue
@@ -161,7 +167,7 @@ fun AgentDrawer(
                 if (shortcuts.isNotEmpty()) {
                     com.slopus.happy.ui.messaging.MessagingSectionTitle(AgentFeedSection.Spaces, Modifier.padding(top = AgentHomeSpec.cardGap))
                 }
-                for (row in shortcuts) {
+                for (row in shortcuts) androidx.compose.runtime.key(row.id) {
                     val key = MainPanelKey.space(row.id)
                     com.slopus.happy.ui.spaces.SpaceShortcut(row, { onPlace(row) }) { modifier, tap ->
                         DrawerItem(row.title, { PlaceMark(row) }, selected == key, key, tap, modifier = modifier)
@@ -300,7 +306,7 @@ fun AgentDrawerHost(
         onPlace = { row ->
             close()
             // A full-screen Space keeps the exact surface under it for Back.
-            if (row is AgentFeedRow.OpenSpace) route(row)?.let { nav.navigate(it) }
+            if (row is AgentFeedRow.OpenSpace) nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(id, row.id, row.preview))
             else panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },

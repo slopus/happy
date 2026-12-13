@@ -30,4 +30,5 @@
     <string name="spaces_memory_revoke">Cofnij prawo zapisu</string>
     <string name="spaces_memory_allow">Zezwól na zapis</string>
     <string name="spaces_remove_shortcut">Usuń %1$s z paska bocznego</string>
+    <string name="spaces_preview_ended">Podgląd zakończony. Wróć do sekcji Artefakty, aby zobaczyć dostępne wersje.</string>
 </resources>

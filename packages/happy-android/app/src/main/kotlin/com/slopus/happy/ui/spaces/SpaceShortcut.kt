@@ -13,7 +13,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,23 +58,50 @@ internal fun SpaceShortcut(
         with(density) { maxOf(88.dp, measurer.measure(label, textStyle).size.width.toDp() + 36.dp) }
     }
     val expanded = shortcuts.revealed == row.id
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val fill = HappyTheme.colors.textDestructive
+    val ink = if (fill.luminance() > 0.179f) Color.Black else Color.White
+    DisposableEffect(shortcuts, row.id) {
+        onDispose { if (shortcuts.revealed == row.id) shortcuts.revealed = null }
+    }
     var drag by remember(row.id) { mutableStateOf<Float?>(null) }
     val amount by animateFloatAsState(drag ?: if (expanded) 1f else 0f,
         animationSpec = if (drag != null) snap() else tween(160), label = "spaceShortcut")
-    val action = Modifier.semantics {
+    val action = Modifier.onPreviewKeyEvent { event ->
+        val revealKey = if (direction == 1f) Key.DirectionLeft else Key.DirectionRight
+        when {
+            event.type != KeyEventType.KeyDown -> false
+            event.key == Key.Delete || event.key == Key.Menu || event.key == revealKey -> {
+                shortcuts.revealed = row.id
+                true
+            }
+            event.key == Key.Escape && expanded -> { shortcuts.revealed = null; true }
+            else -> false
+        }
+    }.semantics {
         customActions = listOf(CustomAccessibilityAction(remove) { shortcuts.remove(row.id); true })
     }
     Box(Modifier.fillMaxWidth().clipToBounds().testTag("space.shortcut.${row.id}")
-        .pointerInput(shortcuts, row.id, width) {
+        .pointerInput(shortcuts, row.id) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (awaitLongPressOrCancellation(down.id) != null) {
+                    shortcuts.revealed = row.id
+                    waitForUpOrCancellation(PointerEventPass.Initial)?.consume()
+                }
+            }
+        }
+        .pointerInput(shortcuts, row.id, width, direction) {
             val distance = width.toPx()
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val wasOpen = shortcuts.revealed == row.id
+                if (wasOpen) shortcuts.insideDown = down.uptimeMillis
                 var dx = 0f
                 val slop = awaitTouchSlopOrCancellation(down.id) { change, over ->
                     // Leave vertical movement to the list, and right drags on closed rows to the drawer.
-                    if (abs(over.x) > abs(over.y) && (wasOpen || over.x < 0f)) {
-                        dx = over.x
+                    if (abs(over.x) > abs(over.y) && (wasOpen || over.x * direction < 0f)) {
+                        dx = over.x * direction
                         change.consume()
                     }
                 } ?: return@awaitEachGesture
@@ -76,7 +109,7 @@ internal fun SpaceShortcut(
                 drag = (initial - dx / distance).coerceIn(0f, 1f)
                 try {
                     val completed = horizontalDrag(slop.id) { change ->
-                        dx += change.positionChange().x
+                        dx += change.positionChange().x * direction
                         drag = (initial - dx / distance).coerceIn(0f, 1f)
                         change.consume()
                     }
@@ -84,15 +117,19 @@ internal fun SpaceShortcut(
                 } finally { drag = null }
             }
         }) {
-        Box(Modifier.fillMaxWidth().absolutePadding(right = width * amount)) {
-            content(action) { if (expanded) shortcuts.revealed = null else open() }
+        Box(Modifier.fillMaxWidth().padding(end = width * amount)) {
+            content(action) {
+                val closeOnly = shortcuts.revealed == row.id
+                shortcuts.revealed = null
+                if (!closeOnly && shortcuts.allowOpen()) open()
+            }
         }
-        if (amount > 0f) Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.CenterRight) {
-            Box(Modifier.absoluteOffset(x = width * (1f - amount)).width(width).fillMaxHeight()
+        if (amount > 0f) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.offset(x = width * (1f - amount)).width(width).fillMaxHeight()
                 .testTag("space.remove.${row.id}").clip(CircleShape)
                 .clickable(enabled = expanded, role = Role.Button, onClickLabel = remove) { shortcuts.remove(row.id) }
-                .padding(4.dp).background(HappyTheme.colors.textDestructive, CircleShape), contentAlignment = Alignment.Center) {
-                Text(label, color = Color.White, style = textStyle, maxLines = 1)
+                .padding(4.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+                Text(label, color = ink, style = textStyle, maxLines = 1)
             }
         }
     }

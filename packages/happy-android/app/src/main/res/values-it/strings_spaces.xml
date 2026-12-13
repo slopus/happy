@@ -30,4 +30,5 @@
     <string name="spaces_memory_revoke">Revoca scrittura</string>
     <string name="spaces_memory_allow">Consenti scrittura</string>
     <string name="spaces_remove_shortcut">Rimuovi %1$s dalla barra laterale</string>
+    <string name="spaces_preview_ended">Questa anteprima è terminata. Torna ad Artefatti per vedere le versioni disponibili.</string>
 </resources>

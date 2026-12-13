@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.conversation
 
+import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
@@ -604,7 +605,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onLoadOlder = { retry -> conversation.loadOlder(retry) },
                     onOpenArtifact = { row -> nav.openArtifact(route.connectionId, row.ref) },
                     onOpenSpace = if (!spacesAvailable) null else { result ->
-                        nav.navigate(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))
+                        nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(route.connectionId, result.id, result.preview))
                     },
                     genUi = GenUiInline(
                         session.client, conversation.agentId,
