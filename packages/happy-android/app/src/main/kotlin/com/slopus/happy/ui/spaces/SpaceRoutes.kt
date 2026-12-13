@@ -2,6 +2,7 @@ package com.slopus.happy.ui.spaces
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -41,7 +42,7 @@ fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
         val route = entry.toRoute<SpaceRoute>()
         SpaceWindow(back = { nav.popBackStack() }) { insets ->
             SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
-                SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets)
+                SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets, entry.savedStateHandle)
             }
         }
     }
@@ -151,14 +152,17 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
 /** Every launch uses the same full-screen window. No viewer-owned menu, refresh or app-history Back. */
 @Composable
 private fun SpaceEntry(
-    route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, computer: String, insets: SpaceInsets,
+    route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, computer: String, insets: SpaceInsets, entry: SavedStateHandle,
 ) {
     val status by session.status.collectAsStateWithLifecycle()
     var page by remember(route) { mutableStateOf<SpacePage?>(null) }
     var failed by remember(route) { mutableStateOf(false) }
+    val shortcuts = LocalOpenedSpaces.current
     StartedEffect(route, revision) {
         try {
-            page = client.page(route.id, route.preview)
+            val result = client.page(route.id, route.preview)
+            if (shortcuts?.connectionId == route.connectionId) shortcuts.opened(entry, result)
+            page = result
             failed = false
         } catch (e: CancellationException) {
             throw e
@@ -172,8 +176,6 @@ private fun SpaceEntry(
         CardNote(stringResource(if (failed) R.string.spaces_unavailable else R.string.messaging_loading))
         return
     }
-    val opened = LocalOpenedSpaces.current
-    if (opened?.connectionId == route.connectionId) LaunchedEffect(opened, shown) { opened.show(shown) }
     key(shown.space.id, shown.preview, shown.number) {
         BrowserView(
             state = rememberBrowserState(), computer = computer, agentStatus = status, spaceInsets = insets,

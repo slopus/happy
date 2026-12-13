@@ -29,4 +29,5 @@
     <string name="spaces_memory_warning">Los cambios en esta vista previa afectan a la memoria real del equipo.</string>
     <string name="spaces_memory_revoke">Revocar escritura</string>
     <string name="spaces_memory_allow">Permitir escritura</string>
+    <string name="spaces_remove_shortcut">Quitar %1$s de la barra lateral</string>
 </resources>

@@ -82,6 +82,8 @@ import com.slopus.happy.ui.connection.AgentTopBar
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.home.copyToClipboard
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.plugins.StoreChip
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.Dispatchers
@@ -385,7 +387,8 @@ fun ArtifactsScreen(
         Column(Modifier.fillMaxSize()) {
             if (spaces != null) {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
+                    Modifier.contentMaxWidth(LocalWindowLayout.current)
+                        .padding(start = CardListSpec.side, top = 8.dp, end = CardListSpec.side, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     StoreChip(stringResource(R.string.pins_recent), null, !showingSpaces, Modifier.testTag(ArtifactsTags.RECENT)) {

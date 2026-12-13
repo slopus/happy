@@ -29,4 +29,5 @@
     <string name="spaces_memory_warning">Changes made in this preview affect your team’s real Memory.</string>
     <string name="spaces_memory_revoke">Revoke write access</string>
     <string name="spaces_memory_allow">Allow writes</string>
+    <string name="spaces_remove_shortcut">Remove from sidebar, %1$s</string>
 </resources>
