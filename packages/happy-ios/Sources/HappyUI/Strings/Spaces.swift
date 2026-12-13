@@ -32,7 +32,22 @@ extension Strings {
         static let draft = "Draft"
         static let published = "Published"
         static let upstream = "Open original space"
-        static let publishPrompt = "People with access will see this version. Preview data stays separate."
+        static let publishPrompt = "People with access will see this version. Publishing won’t copy the preview’s app data or Memory permissions."
+        static let memoryAllow = "Allow writes"
+        static let memoryRevoke = "Revoke writes"
+        static let memoryUnavailable = "Memory is unavailable to this Space."
+        static func memory(_ preview: Bool) -> String { preview ? "Memory access · Preview" : "Memory access · Live" }
+        static func memoryPrompt(_ status: SpaceApp.Memory, preview: Bool) -> String {
+            if status.canRevoke {
+                let current = status.access == .write ? "This Space can read and change your team’s Memory on your behalf." : "This Space has permission to write, but team policy or availability currently limits access."
+                return current + " Revoking writes restores normal read access where allowed. It won’t undo previous changes."
+            }
+            guard status.access != nil else { return memoryUnavailable }
+            guard status.maySeekWrite else { return "This Space can read Memory. Your team doesn’t allow you to give it write access." }
+            let warning = preview ? "Preview writes change your team’s real Memory." : "Writes change your team’s Memory."
+            let scope = preview ? "this Space’s current and future previews" : "this Space’s current and future published versions"
+            return warning + " This Space can already read Memory. Allow \(scope) to make changes on your behalf until you revoke access?"
+        }
         static let discardPrompt = "This will remove the current draft. This can’t be undone."
         static let serverPrompt = "Everyone on this server will have access to this space and its drafts."
         static let privatePrompt = "Other people will lose access to this space."

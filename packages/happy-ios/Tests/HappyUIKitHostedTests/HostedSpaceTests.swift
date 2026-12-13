@@ -60,6 +60,73 @@ final class HostedSpaceTests: XCTestCase {
         try await expectAccess(false)
     }
 
+    func testMemberConsentRevocationPolicyAndStalePreviewPrompt() async throws {
+        let server = SpaceTestServer()
+        let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "space-memory",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in server })
+        await account.agentConnections.setForeground(false)
+        let origin = "https://space-test.invalid"
+        let connection = try await account.agentConnections.addServer(AgentOrigin(origin),
+            signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "test"), userId: "me"),
+            access: OAuthAccess(token: "test", expiresAt: nil), name: "Spaces")
+        let context = AppContext(account: account, variant: .preview, version: "test")
+        let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
+        await session.store.externalCapabilities(try await session.client.health().capabilities)
+        let screen = SpaceViewController(session: session, id: SpaceTestServer.id, preview: true)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: screen))
+        defer {
+            window.isHidden = true
+            Session.forget(connection.id)
+            Task { try? await account.agentConnections.remove(connection.id) }
+        }
+        func until(_ condition: () -> Bool) async throws {
+            for _ in 0..<100 {
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw BrowserError.timeout
+        }
+        func prompt() async throws -> UIAlertController {
+            try await until { screen.navigationItem.rightBarButtonItem?.menu != nil && screen.presentedViewController == nil }
+            let actions = screen.navigationItem.rightBarButtonItem?.menu?.children.compactMap { $0 as? UIAction }
+            let manage = try XCTUnwrap(actions?.first { $0.identifier.rawValue == "space-memory" })
+            manage.performWithSender(nil, target: nil)
+            try await until { screen.presentedViewController is UIAlertController && screen.presentedViewController?.transitionCoordinator == nil }
+            return try XCTUnwrap(screen.presentedViewController as? UIAlertController)
+        }
+        func select(_ action: UIAlertAction) throws {
+            // Same hosted-test technique as HostedInstantSignOutTests.
+            typealias Handler = @convention(block) (UIAlertAction) -> Void
+            let handler = unsafeBitCast(try XCTUnwrap(action.value(forKey: "handler") as AnyObject?), to: Handler.self)
+            handler(action)
+        }
+        for enabled in [true, false] {
+            let alert = try await prompt()
+            XCTAssertEqual(alert.title, Strings.Spaces.memory(true))
+            if enabled { XCTAssertTrue(alert.message?.contains("team’s real Memory") == true) }
+            let prior = try XCTUnwrap(screen.children.first)
+            let action = try XCTUnwrap(alert.actions.first { $0.title == (enabled ? Strings.Spaces.memoryAllow : Strings.Spaces.memoryRevoke) })
+            alert.dismiss(animated: false)
+            try select(action)
+            try await until { screen.children.first != nil && screen.children.first !== prior }
+        }
+        await server.setMayWrite(false)
+        let denied = try await prompt()
+        XCTAssertEqual(denied.actions.map(\.title), [Strings.Common.ok])
+        denied.dismiss(animated: false)
+        await server.setMayWrite(true)
+        let stale = try await prompt()
+        let allow = try XCTUnwrap(stale.actions.first { $0.title == Strings.Spaces.memoryAllow })
+        await server.setAllowed(false)
+        await session.store.externalEvent(.object(["type": .string("spaces.changed"), "payload": .object([:])]))
+        try await until { screen.children.isEmpty && screen.presentedViewController == nil }
+        try select(allow)
+        try await Task.sleep(for: .milliseconds(150))
+        let writes = await server.memoryChanges
+        XCTAssertEqual(writes, ["PUT", "DELETE"])
+    }
+
     func testOpaquePreviewCanWriteOnlyItsOwnAppAPI() async throws {
         let server = SpaceTestServer()
         let client = AgentClient(transport: server, token: "test-session")
@@ -86,6 +153,9 @@ private actor SpaceTestServer: AgentTransport {
     static let other = "testspace123456789012346"
     private var allowed = true
     func setAllowed(_ allowed: Bool) { self.allowed = allowed }
+    private var mayWrite = true
+    func setMayWrite(_ value: Bool) { mayWrite = value }
+    private(set) var memoryChanges: [String] = []
     private(set) var requests: [BrowserHTTPHead] = []
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
@@ -96,10 +166,22 @@ private actor SpaceTestServer: AgentTransport {
             let answer = #"{"spaces":[\#(allowed ? space : "")],"nextPageCursor":null}"#
             return HTTP1Response(status: 200, body: Data(answer.utf8))
         }
-        guard path == "/v0/spaces/\(Self.id)/versions/preview" else { throw BrowserError.forbidden }
+        let base = "/v0/spaces/\(Self.id)"
+        if path == base + "/preview/api/v1/memory/access", method == "GET" {
+            let write = memoryChanges.last == "PUT"
+            let grant = write ? #"{"access":"write"}"# : "null"
+            let result = #"{"access":"\#(write ? "write" : "read")","maySeekWrite":\#(mayWrite),"grant":\#(grant)}"#
+            return HTTP1Response(status: 200, body: Data(result.utf8))
+        }
+        if path == base + "/preview/memory-access" {
+            memoryChanges.append(method)
+            if method == "DELETE" { return HTTP1Response(status: 204) }
+            return HTTP1Response(status: 200, body: Data(#"{"grant":{"access":"write"}}"#.utf8))
+        }
+        guard path == base + "/versions/preview" else { throw BrowserError.forbidden }
         if !allowed { return HTTP1Response(status: 403, body: Data()) }
         let answer = #"""
-        {"space":{"id":"\#(Self.id)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":3},
+        {"space":{"id":"\#(Self.id)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":3,"joined":false},
          "version":{"number":3,"title":"Test","spaceId":"\#(Self.id)","entryPath":"index.html","files":[{"path":"index.html","mimeType":"text/html","size":500}]}}
         """#
         return HTTP1Response(status: 200, body: Data(answer.utf8))
@@ -118,6 +200,8 @@ private actor SpaceTestServer: AgentTransport {
           const response = await fetch('/api/v1/kv/test', {method:'PUT',headers:{'content-type':'application/json','if-match':'revision'},body:'{}'});
           if (!response.ok || (await response.json()).ok !== true) throw Error('PUT failed');
           if (response.headers.get('Authorization')) throw Error('credentials exposed');
+          const grant = await fetch('/memory-access', {method:'PUT',headers:{'content-type':'application/json'},body:'{"access":"write"}'}).then(r=>r.ok,()=>false);
+          if (grant) throw Error('page granted itself Memory access');
           const escaped = await fetch('https://forbidden.invalid/anything').then(()=>true,()=>false);
           if (escaped) throw Error('offsite');
           document.title = 'finished';

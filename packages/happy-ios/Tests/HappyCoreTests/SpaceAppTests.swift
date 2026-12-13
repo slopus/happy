@@ -69,6 +69,12 @@ final class SpaceAppTests: XCTestCase {
             let files = BrowserFiles.space(id: Self.id, version: 3, preview: preview)
             XCTAssertEqual(try BrowserPolicy.path(target: "/api/v1/kv/test?q=a%20b", files: files), base + (preview ? "/preview" : "") + "/api/v1/kv/test?q=a%20b")
             XCTAssertEqual(try BrowserPolicy.path(target: "/img/logo.png", files: files), base + "/versions/3/files/img/logo.png")
+            XCTAssertEqual(try BrowserPolicy.path(target: "/memory-access", files: files), base + "/versions/3/files/memory-access")
+            for method in ["PUT", "DELETE"] {
+                let grant = BrowserHTTPHead(line: "\(method) /memory-access HTTP/1.1", fields: [("Host", "page.invalid"), ("Origin", "null")])
+                let host = try XCTUnwrap(BrowserPolicy.Authority(url: URL(string: "http://page.invalid/")!))
+                XCTAssertThrowsError(try grant.spacePreflight(files: files, authority: host))
+            }
             for target in ["/api", "/api/v0/foo", "//other", "/api/v1/%2e%2e/owner", "/api/v1/%252e%252e", "/api/v1/a%2fb", "/a\\b"] {
                 XCTAssertThrowsError(try BrowserPolicy.path(target: target, files: files), target)
             }
@@ -101,6 +107,10 @@ private actor SpaceTransport: AgentTransport {
     let enabled: Bool
     private(set) var reads: [String] = []
     private(set) var writes: [(method: String, path: String, ifMatch: String?, json: JSONValue?)] = []
+    enum Policy { case enabled, denied, absent }
+    private var policy = Policy.enabled
+    private var grants = Set<String>()
+    func setPolicy(_ next: Policy) { policy = next }
 
     init(enabled: Bool = true) { self.enabled = enabled }
     func close() {}
@@ -111,6 +121,20 @@ private actor SpaceTransport: AgentTransport {
         let answer: String
         if path == "/v0/health" {
             answer = #"{"capabilities":{"spaces":\#(enabled)}}"#
+        } else if path.hasSuffix("/api/v1/memory/access") || path.hasSuffix("/memory-access") {
+            let check = path.hasSuffix("/api/v1/memory/access")
+            let scope = credential + String(path.dropLast(check ? "/api/v1/memory/access".count : "/memory-access".count))
+            if check && policy == .absent { return HTTP1Response(status: 403, body: Data(#"{"code":"feature_not_installed"}"#.utf8)) }
+            if method == "PUT" {
+                guard policy == .enabled else { return HTTP1Response(status: 403, body: Data()) }
+                grants.insert(scope)
+            }
+            if method == "DELETE" {
+                grants.remove(scope)
+                return HTTP1Response(status: 204, body: Data())
+            }
+            let grant = grants.contains(scope) ? #"{"access":"write"}"# : "null"
+            answer = check ? #"{"access":"\#(grants.contains(scope) ? "write" : "read")","maySeekWrite":\#(policy == .enabled),"grant":\#(grant)}"# : #"{"grant":\#(grant)}"#
         } else if path.hasPrefix("/v0/spaces?") {
             answer = #"{"spaces":[\#(object)],"nextPageCursor":"more","cursor":"1"}"#
         } else if path.hasSuffix("/versions/preview") || path.hasSuffix("/versions/latest") {
@@ -124,6 +148,59 @@ private actor SpaceTransport: AgentTransport {
 }
 
 extension SpaceAppTests {
+    func testMemberMemoryGrantsAreSeparateByViewerSpaceAndScopeAndRevocableWhenAbsent() async throws {
+        let server = SpaceTransport()
+        let client = AgentClient(transport: server, token: "me", signsIn: true)
+        let other = AgentClient(transport: server, token: "another", signsIn: true)
+        let id = Self.id, path = "/v0/spaces/" + id
+        for preview in [true, false] {
+            let base = path + (preview ? "/preview" : "")
+            let before = try await client.spaceMemory(id, preview: preview)
+            XCTAssertEqual(before, .init(access: .read, maySeekWrite: true, canRevoke: false))
+            let checks = await server.reads
+            XCTAssertEqual(checks.last, base + "/api/v1/memory/access")
+            try await client.setSpaceMemoryWrite(id, preview: preview, enabled: true)
+            let mine = try await client.spaceMemory(id, preview: preview)
+            XCTAssertEqual(mine, .init(access: .write, maySeekWrite: false, canRevoke: true))
+            let differentMode = try await client.spaceMemory(id, preview: !preview)
+            let differentSpace = try await client.spaceMemory("testspace123456789012346", preview: preview)
+            let differentUser = try await other.spaceMemory(id, preview: preview)
+            XCTAssertEqual([differentMode, differentSpace, differentUser], [before, before, before])
+            await server.setPolicy(.absent)
+            let offline = try await client.spaceMemory(id, preview: preview)
+            XCTAssertEqual(offline, .init(access: nil, maySeekWrite: false, canRevoke: true))
+            let reads = await server.reads
+            XCTAssertEqual(reads.last, base + "/memory-access")
+            try await client.setSpaceMemoryWrite(id, preview: preview, enabled: false)
+            let gone = try await client.spaceMemory(id, preview: preview)
+            XCTAssertEqual(gone, .init(access: nil, maySeekWrite: false, canRevoke: false))
+            let changes = await server.writes.suffix(2)
+            XCTAssertEqual(changes.map(\.method), ["PUT", "DELETE"])
+            XCTAssertEqual(changes.map(\.path), Array(repeating: base + "/memory-access", count: 2))
+            XCTAssertEqual(changes.map(\.json), [.object(["access": .string("write")]), nil])
+            XCTAssertTrue(changes.allSatisfy { $0.ifMatch == nil })
+            await server.setPolicy(.enabled)
+            let restored = try await client.spaceMemory(id, preview: preview)
+            XCTAssertEqual(restored, before)
+        }
+    }
+
+    func testMemoryPolicyDenialAndSignedOutRequestsFailClosed() async throws {
+        let server = SpaceTransport()
+        let paired = AgentClient(transport: server, token: "device")
+        do { _ = try await paired.spaceMemory(Self.id, preview: false); XCTFail("No signed-in member") } catch BrowserError.forbidden {}
+        do { try await paired.setSpaceMemoryWrite(Self.id, preview: true, enabled: true); XCTFail("No signed-in member") } catch BrowserError.forbidden {}
+        let reads = await server.reads, writes = await server.writes
+        XCTAssertTrue(reads.isEmpty && writes.isEmpty)
+        await server.setPolicy(.denied)
+        let client = AgentClient(transport: server, token: "me", signsIn: true)
+        let denied = try await client.spaceMemory(Self.id, preview: true)
+        XCTAssertEqual(denied, .init(access: .read, maySeekWrite: false, canRevoke: false))
+        do { try await client.setSpaceMemoryWrite(Self.id, preview: true, enabled: true); XCTFail("Denied") } catch AgentClientError.status(403, _, _) {}
+        let unchanged = try await client.spaceMemory(Self.id, preview: true)
+        XCTAssertEqual(unchanged, denied)
+    }
+
     func testCatalogQueriesAndManagerWritesUseTheVisibleRevision() async throws {
         let server = SpaceTransport()
         let client = AgentClient(transport: server, token: "test")

@@ -17,6 +17,8 @@ final class SpaceViewController: UIViewController {
     private var access: Watch?
     private var following: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private var memoryOperation: Task<Void, Never>?
+    private weak var memoryPrompt: UIAlertController?
     private var writing = false
     private let spinner = UIActivityIndicatorView(style: .medium)
     private lazy var reload = UIBarButtonItem(image: Glyphs.image("refresh", size: 20), primaryAction: UIAction(title: Strings.Browser.reload) { [weak self] _ in self?.read(reload: true) })
@@ -31,7 +33,7 @@ final class SpaceViewController: UIViewController {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-    deinit { reading?.cancel(); following?.cancel() }
+    deinit { reading?.cancel(); following?.cancel(); memoryOperation?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -70,6 +72,10 @@ final class SpaceViewController: UIViewController {
     }
 
     private func close() {
+        memoryOperation?.cancel()
+        memoryOperation = nil
+        memoryPrompt?.dismiss(animated: false)
+        memoryPrompt = nil
         browser?.willMove(toParent: nil)
         browser?.web?.stopLoading()
         browser?.view.removeFromSuperview()
@@ -140,6 +146,12 @@ final class SpaceViewController: UIViewController {
         } else if !preview && space.draftVersion != nil {
             options.append(UIAction(title: W.preview) { [weak self] _ in self?.changeScope(true) })
         }
+        if let member = memoryMember, let browser {
+            options.append(UIAction(title: W.memory(preview), identifier: .init("space-memory")) { [weak self, weak browser] _ in
+                guard let browser else { return }
+                self?.manageMemory(member: member, browser: browser)
+            })
+        }
         options.append(action(space, .fork(version: edition.version.number), W.fork, W.forkPrompt))
         if let source = space.forkedFrom, HappyLink.isInstanceID(source.spaceId) {
             options.append(UIAction(title: W.upstream) { [weak self] _ in
@@ -157,8 +169,65 @@ final class SpaceViewController: UIViewController {
         let item = UIBarButtonItem(image: Glyphs.image("more", size: 22), menu: UIMenu(children: options))
         item.accessibilityLabel = W.controls
         item.accessibilityIdentifier = "space-options"
-        item.isEnabled = !writing
+        item.isEnabled = !writing && memoryOperation == nil
         navigationItem.rightBarButtonItems = [item, reload]
+    }
+
+    /// A shared task result has no member context. Joined and Discover
+    /// both do. Which member acts is determined by the signed-in session.
+    private var memoryMember: String? {
+        guard session.client.signsIn, edition?.space.joined != nil, session.snapshot.references.servesSpaces else { return nil }
+        return session.context?.account.agentConnections.userId(for: session.accountID) ?? session.home.userId
+    }
+
+    /// Tie both the read and confirmation to the same WebKit instance. A
+    /// stale menu or prompt cannot move a grant to a new page or account.
+    private func manageMemory(member: String, browser: BrowserViewController, allow: Bool? = nil) {
+        guard !writing, memoryOperation == nil, self.browser === browser, memoryMember == member,
+              navigationController?.topViewController === self else { return }
+        navigationItem.rightBarButtonItem?.isEnabled = false
+        memoryOperation = Task { [client = session.client, id, preview, weak self, weak browser] in
+            defer {
+                if !Task.isCancelled, let self {
+                    memoryOperation = nil
+                    navigationItem.rightBarButtonItem?.isEnabled = !writing
+                }
+            }
+            do {
+                if let allow {
+                    try await client.setSpaceMemoryWrite(id, preview: preview, enabled: allow)
+                    guard !Task.isCancelled, let self, let browser, self.browser === browser, memoryMember == member else { return }
+                    read(reload: true)
+                } else {
+                    let status = try await client.spaceMemory(id, preview: preview)
+                    guard !Task.isCancelled, let self, let browser, self.browser === browser, memoryMember == member,
+                          navigationController?.topViewController === self, presentedViewController == nil else { return }
+                    showMemory(status, member: member, browser: browser)
+                }
+            } catch {
+                guard !Task.isCancelled, let self, let browser, self.browser === browser,
+                      memoryMember == member, navigationController?.topViewController === self else { return }
+                Alerts.show(allow == nil ? W.memoryUnavailable : W.changeFailed, on: self)
+                read()
+            }
+        }
+    }
+
+    private func showMemory(_ status: SpaceApp.Memory, member: String, browser: BrowserViewController) {
+        let message = W.memoryPrompt(status, preview: preview)
+        let alert = UIAlertController(title: W.memory(preview), message: message, preferredStyle: .alert)
+        if status.maySeekWrite || status.canRevoke {
+            let allow = status.maySeekWrite
+            alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+            alert.addAction(UIAlertAction(title: allow ? W.memoryAllow : W.memoryRevoke, style: allow ? .default : .destructive) { [weak self, weak browser] _ in
+                guard let browser else { return }
+                self?.manageMemory(member: member, browser: browser, allow: allow)
+            })
+        } else {
+            alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
+        }
+        memoryPrompt = alert
+        present(alert, animated: true)
     }
 
     /// User grants change one at a time, keeping every other recipient,

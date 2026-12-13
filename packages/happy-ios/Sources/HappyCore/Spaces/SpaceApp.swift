@@ -51,6 +51,15 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
         case publish, discard
         case shareWithServer, shareWithUsers([String])
     }
+
+    /// Effective access is subject to policy. A previous grant can still
+    /// be revoked while Memory is disabled or restricted for this member.
+    public struct Memory: Equatable, Sendable {
+        public enum Access: String, Decodable, Sendable { case read, write }
+        public let access: Access?
+        public let maySeekWrite: Bool
+        public let canRevoke: Bool
+    }
 }
 
 extension AgentClient {
@@ -97,6 +106,48 @@ extension AgentClient {
         let path = try await spacePath(id) + (joined ? "/join" : "/leave")
         let answer = try await decode(JSONValue.self, "POST", path, json: .object([:]))
         guard answer["spaceId"]?.stringValue == id, answer["joined"]?.boolValue == joined else { throw AgentClientError.invalidResponse }
+    }
+
+    private struct MemoryGrant: Decodable { let access: SpaceApp.Memory.Access }
+    private struct MemoryAnswer: Decodable { let grant: MemoryGrant? }
+    private struct MemoryPolicy: Decodable {
+        let access: SpaceApp.Memory.Access
+        let maySeekWrite: Bool
+        let grant: MemoryGrant?
+    }
+
+    private func spaceMemoryBase(_ id: String, preview: Bool) async throws -> String {
+        guard signsIn else { throw BrowserError.forbidden }
+        return try await spacePath(id) + (preview ? "/preview" : "")
+    }
+
+    /// Only the signed-in credential identifies the member. Never infer a
+    /// right to grant writes from a Space role or a stored grant alone.
+    public func spaceMemory(_ id: String, preview: Bool) async throws -> SpaceApp.Memory {
+        let base = try await spaceMemoryBase(id, preview: preview)
+        do {
+            let state = try await decode(MemoryPolicy.self, "GET", base + "/api/v1/memory/access")
+            let granted = state.grant?.access == .write || state.access == .write
+            return .init(access: state.access, maySeekWrite: !granted && state.maySeekWrite, canRevoke: granted)
+        } catch AgentClientError.status(403, _, _) {
+            try Task.checkCancellation()
+            let stored = try await decode(MemoryAnswer.self, "GET", base + "/memory-access")
+            return .init(access: nil, maySeekWrite: false, canRevoke: stored.grant?.access == .write)
+        }
+    }
+
+    /// Grants span versions of just this scope. The management endpoint is
+    /// native-only, outside the page's /api/v1/ bridge. DELETE restores the
+    /// default read policy, including when Memory is currently unavailable.
+    public func setSpaceMemoryWrite(_ id: String, preview: Bool, enabled: Bool) async throws {
+        let path = try await spaceMemoryBase(id, preview: preview) + "/memory-access"
+        if enabled {
+            let answer = try await decode(MemoryAnswer.self, "PUT", path, json: .object(["access": .string("write")]))
+            guard answer.grant?.access == .write else { throw AgentClientError.invalidResponse }
+        } else {
+            let response = try await send("DELETE", path)
+            guard response.status == 204 else { throw AgentClientError.invalidResponse }
+        }
     }
 
     /// A mutation uses exactly the revision that was on screen when the
