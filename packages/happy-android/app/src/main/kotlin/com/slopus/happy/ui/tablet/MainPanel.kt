@@ -172,7 +172,9 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
     }
 
     private fun showRoot(key: String?, navigate: () -> Unit) {
-        val from = nav.currentBackStackEntry?.id
+        val top = nav.currentBackStackEntry
+        if (top != null && top.destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() && MainPanelKey.of(top) == key) return
+        val from = top?.id
         val root = root(nav.screens())
         if (key != null && root != null && MainPanelKey.of(root) == key) {
             while (nav.currentBackStackEntry?.id != root.id) if (!nav.popBackStack()) break
@@ -194,6 +196,12 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
     companion object {
         /** Saved on a main panel root's entry: the sidebar opened it. */
         const val SIDEBAR_ROOT = "mainPanel.sidebarRoot"
+
+        /** An open Space has a row of its own, including when pushed from chat or Artifacts. */
+        fun selected(stack: List<NavBackStackEntry>): String? {
+            val space = stack.lastOrNull()?.takeIf { it.destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() }
+            return (space ?: root(stack))?.let(MainPanelKey::of)
+        }
 
         /** The panel's root in [stack]: the first screen over home, if any. */
         fun root(stack: List<NavBackStackEntry>): NavBackStackEntry? {
@@ -219,7 +227,6 @@ val LocalMainPanel = compositionLocalOf<MainPanel?> { null }
 object MainPanelKey {
     const val SETTINGS = "settings"
     const val ARTIFACTS = "artifacts"
-    const val SPACES = "spaces"
     const val PLUGINS = "plugins"
     const val PIPELINES = "pipelines"
     const val FEED = "feed"
@@ -228,6 +235,7 @@ object MainPanelKey {
     const val TROUBLESHOOT = "troubleshoot"
     fun session(id: String) = "session:$id"
     fun conversation(agentId: String) = "conversation:$agentId"
+    fun space(id: String) = "space:$id"
     fun surface(id: String) = "surface:$id"
     fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
@@ -246,7 +254,7 @@ object MainPanelKey {
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS
-            destination.hasRoute<com.slopus.happy.ui.spaces.SpacesRoute>() -> SPACES
+            destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() -> space(entry.toRoute<com.slopus.happy.ui.spaces.SpaceRoute>().id)
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<AgentFeedRoute>() -> FEED

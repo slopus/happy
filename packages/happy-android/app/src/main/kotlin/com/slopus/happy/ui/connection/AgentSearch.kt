@@ -732,7 +732,6 @@ fun AgentSearchResults(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
-    onOpenSpaces: () -> Unit = {},
     /** Opens what the daemon found that the phone draws no row of; null for what opens nothing (a project, as on home). */
     onOpenHit: (SearchHit) -> (() -> Unit)? = { null },
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures People wear. */
@@ -782,7 +781,6 @@ fun AgentSearchResults(
                         tag = tag,
                         onOpen = onOpenConversation,
                         onOpenArtifacts = onOpenArtifacts,
-                        onOpenSpaces = onOpenSpaces,
                         onOpenPlugins = onOpenPlugins,
                         onOpenPipelines = onOpenPipelines,
                         onOpenSurface = onOpenSurface,

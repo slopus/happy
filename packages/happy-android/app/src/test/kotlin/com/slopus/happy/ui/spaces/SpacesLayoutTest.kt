@@ -2,7 +2,6 @@ package com.slopus.happy.ui.spaces
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +9,12 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.artifacts.ArtifactCatalogFeed
+import com.slopus.happy.ui.artifacts.ArtifactsScreen
+import com.slopus.happy.ui.artifacts.ArtifactsTags
+import kotlinx.coroutines.runBlocking
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpaceMemoryAccess
@@ -41,11 +46,36 @@ class SpacesLayoutTest {
     private val first = Space("lunchballot0000000000001", "html", "Lunch ballot", "1", "rev", 1, null, joined = true)
     private val other = first.copy(id = "lunchballot0000000000002", title = "Reading list", joined = false)
 
-    @Test fun theCapabilityAddsOnePlaceBesideArtifacts() {
+    @Test fun onlyOpenedSpacesAppearBesideArtifactsAndModesShareOneRow() = runBlocking {
         val catalog = AgentHomeLayoutTest.catalog(Wire.bootstrap())
-        fun places(available: Boolean) = AgentDrawerItems.of(AgentFeed.derive(catalog, spaces = available, plugins = true)).places.map { it.panelKey() }
-        assertEquals(listOf(MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS), places(false))
-        assertEquals(listOf(MainPanelKey.ARTIFACTS, MainPanelKey.SPACES, MainPanelKey.PLUGINS), places(true))
+        var closed = ""
+        val opened = OpenedSpaces("c1") { closed = it }
+        fun places(id: String = "c1", available: Boolean = true) = AgentDrawerItems.of(
+            opened.attach(AgentFeed.derive(catalog, spaces = available, plugins = true), id),
+        ).places
+        val baseline = listOf(MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS)
+        assertEquals(baseline, places().map { it.panelKey() })
+        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        opened.show(page)
+        opened.show(page.copy(preview = true, number = 2))
+        assertEquals(listOf(MainPanelKey.ARTIFACTS, MainPanelKey.space(first.id), MainPanelKey.PLUGINS), places().map { it.panelKey() })
+        assertTrue((places()[1] as AgentFeedRow.OpenSpace).preview)
+        assertEquals(baseline, places("other").map { it.panelKey() })
+        assertEquals(baseline, places(available = false).map { it.panelKey() })
+        opened.refresh { first.copy(title = "New title") }
+        assertEquals(AgentFeedRow.OpenSpace(first.id, "New title", false), places()[1])
+        opened.refresh { opened.close(it); first }
+        assertEquals(first.id, closed)
+        assertEquals(baseline, places().map { it.panelKey() })
+        opened.show(page)
+        opened.refresh { throw AgentApiException(404, null, null) }
+        assertEquals(baseline, places().map { it.panelKey() })
+    }
+
+    @Test fun noSpacesFilterOnServersWithoutSpaces() {
+        rule.setHappyContent { ArtifactsScreen(ArtifactCatalogFeed.State(loaded = true), {}, {}) }
+        rule.onNodeWithTag(ArtifactsTags.SPACES).assertDoesNotExist()
+        rule.onNodeWithTag(ArtifactsTags.RECENT).assertDoesNotExist()
     }
 
     @Test fun theResultKeepsTheTranscriptInsetsAndOpensThePreview() {
@@ -65,10 +95,15 @@ class SpacesLayoutTest {
         var change: Pair<String, Boolean>? = null
         var typed = ""
         rule.setHappyContent {
-            var query by remember { mutableStateOf("") }
-            SpacesScreen(SpaceList(SpacesPage(listOf(first)), SpacesPage(listOf(other))), query, { query = it; typed = it },
-                emptyMap(), {}, { opened = it }, { space, join -> change = space.id to join }, {}, {})
+            ArtifactsScreen(ArtifactCatalogFeed.State(loaded = true), {}, {}, spaces = { query ->
+                typed = query
+                SpacesScreen(SpaceList(SpacesPage(listOf(first)), SpacesPage(listOf(other))), query,
+                    emptyMap(), { opened = it }, { space, join -> change = space.id to join }, {}, {})
+            })
         }
+        rule.onNodeWithText("Artifacts").assertExists()
+        rule.node(ArtifactsTags.RECENT).assertIsSelected()
+        rule.node(ArtifactsTags.SPACES).performClick().assertIsSelected()
         val row = rule.node("space.row.${first.id}")
         assertDp("row", 68, row.bounds.height)
         val join = rule.node("space.join.${other.id}")
@@ -80,9 +115,12 @@ class SpacesLayoutTest {
         assertEquals(first.id to false, change)
         rule.onNodeWithText("Lunch ballot").performClick()
         assertEquals(first, opened)
-        rule.node("spaces.search").performClick()
+        rule.node(ArtifactsTags.SEARCH).performClick()
         rule.node(AgentSearchTags.FIELD).performTextInput("read")
+        rule.waitForIdle()
         assertEquals("read", typed)
+        rule.node(ArtifactsTags.RECENT).performClick().assertIsSelected()
+        rule.onNodeWithText("Lunch ballot").assertDoesNotExist()
     }
 
     @Test fun onlyAManagersPreviewCanPublishAfterConfirmation() {

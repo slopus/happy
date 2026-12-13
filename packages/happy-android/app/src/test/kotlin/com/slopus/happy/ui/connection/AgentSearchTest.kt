@@ -43,7 +43,7 @@ class AgentSearchTest {
             is AgentFeedRow.Folder -> row.name
             is AgentFeedRow.Surface -> row.name
             AgentFeedRow.Artifacts -> "Artifacts"
-            AgentFeedRow.Spaces -> "Spaces"
+            is AgentFeedRow.OpenSpace -> null
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
             is AgentFeedRow.Feed -> "Activity"

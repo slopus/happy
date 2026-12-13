@@ -3,6 +3,9 @@ package com.slopus.happy.ui.artifacts
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,6 +82,7 @@ import com.slopus.happy.ui.connection.AgentTopBar
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.home.copyToClipboard
+import com.slopus.happy.ui.plugins.StoreChip
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,6 +95,8 @@ import java.util.Locale
 object ArtifactsTags {
     const val LIST = "artifacts.list"
     const val ROW = "artifacts.row"
+    const val RECENT = "artifacts.recent"
+    const val SPACES = "artifacts.spaces"
     const val SEARCH = "artifacts.search"
     const val SEARCH_BAR = "artifacts.searchBar"
     const val THUMBNAIL = "artifacts.thumbnail"
@@ -334,10 +340,13 @@ fun ArtifactsScreen(
     link: LinkState = LinkState.Online,
     /** An artifact's share link, for its held row's Copy link to artifact; null where the server has no instance id, and then it isn't offered. */
     shareLink: (ArtifactSummary) -> String? = { null },
+    /** Only on a connection offering Spaces. Shares this panel's search, back stack and chrome. */
+    spaces: (@Composable (String) -> Unit)? = null,
     /** Makes a [CollaborativeType] artifact of that title and opens it; null where this Happy Agent makes none, and then there is no +. */
     onNew: (suspend (type: String, title: String) -> Unit)? = null,
 ) {
-    val words = rememberArtifactListWords()
+    var spacesPicked by rememberSaveable { mutableStateOf(false) }
+    val showingSpaces = spacesPicked && spaces != null
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
@@ -347,17 +356,7 @@ fun ArtifactsScreen(
         query = ""
     }
     BackHandler(enabled = searching, onBack = closeSearch)
-    // Today may be yesterday by the time the screen comes back.
-    var day by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        day++
-        onPauseOrDispose { }
-    }
-    val seed = remember { artifactListItems(state, query, words, clock()) }
-    val items by produceState(seed, state, query, words, day) {
-        value = withContext(Dispatchers.Default) { artifactListItems(state, query, words, clock()) }
-    }
-    val searchLabel = stringResource(R.string.artifact_list_search)
+    val searchLabel = stringResource(if (showingSpaces) R.string.spaces_search else R.string.artifact_list_search)
     val locale = LocalConfiguration.current.locales[0]
     PlaceScaffold(
         title = linkStatusWords(link)?.replaceFirstChar { it.titlecase(locale) } ?: stringResource(R.string.artifacts_title),
@@ -365,7 +364,7 @@ fun ArtifactsScreen(
         tag = ArtifactsTags.LIST,
         actions = {
             BarIconButton(Ionicon.SearchOutline, searchLabel, { searching = true }, Modifier.testTag(ArtifactsTags.SEARCH))
-            if (onNew != null) ArtifactNewMenu(onNew)
+            if (!showingSpaces && onNew != null) ArtifactNewMenu(onNew)
         },
         bar = if (!searching) null else {
             {
@@ -373,7 +372,7 @@ fun ArtifactsScreen(
                     tag = ArtifactsTags.SEARCH_BAR,
                     container = HappyTheme.colors.surface,
                     navigationIcon = { BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), closeSearch) },
-                    title = { AgentSearchField(query, { query = it }, placeholder = searchLabel) },
+                    title = { AgentSearchField(query, { query = if (showingSpaces) it.take(256) else it }, placeholder = searchLabel) },
                     actions = {
                         if (query.isNotEmpty()) {
                             BarIconButton(Ionicon.Close, stringResource(R.string.agent_search_clear), { query = "" }, Modifier.testTag(AgentSearchTags.CLEAR))
@@ -383,18 +382,48 @@ fun ArtifactsScreen(
             }
         },
     ) {
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        // The bar's own height; read, not claimed, so the list stays held below the bar.
-        val bar = LocalBarInset.current?.let { it.top - GlassSpec.feather } ?: 0.dp
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = CardListSpec.contentTop, bottom = CardListSpec.contentBottom + bottom),
-        ) {
-            items(items, key = { it.key }, contentType = { it::class }) { item ->
-                when (item) {
-                    is ArtifactListItem.Heading -> CardHeading(item.text, item.afterCard)
-                    is ArtifactListItem.Note -> ArtifactNote(item, bar, Modifier.fillParentMaxSize())
-                    is ArtifactListItem.Row -> ArtifactRow(item, thumbnails, covers, onOpen, shareLink)
+        Column(Modifier.fillMaxSize()) {
+            if (spaces != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StoreChip(stringResource(R.string.pins_recent), null, !showingSpaces, Modifier.testTag(ArtifactsTags.RECENT)) {
+                        if (showingSpaces) { closeSearch(); spacesPicked = false }
+                    }
+                    StoreChip(stringResource(R.string.spaces_title), null, showingSpaces, Modifier.testTag(ArtifactsTags.SPACES)) {
+                        if (!showingSpaces) { closeSearch(); spacesPicked = true }
+                    }
+                }
+            }
+            if (showingSpaces && spaces != null) {
+                spaces(query)
+            } else {
+                val words = rememberArtifactListWords()
+                // Today may be yesterday by the time the screen comes back.
+                var day by remember { mutableIntStateOf(0) }
+                LifecycleResumeEffect(Unit) {
+                    day++
+                    onPauseOrDispose { }
+                }
+                val seed = remember { artifactListItems(state, query, words, clock()) }
+                val items by produceState(seed, state, query, words, day) {
+                    value = withContext(Dispatchers.Default) { artifactListItems(state, query, words, clock()) }
+                }
+                val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                // The bar's own height; read, not claimed, so the list stays held below the bar.
+                val bar = LocalBarInset.current?.let { it.top - GlassSpec.feather } ?: 0.dp
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = CardListSpec.contentTop, bottom = CardListSpec.contentBottom + bottom),
+                ) {
+                    items(items, key = { it.key }, contentType = { it::class }) { item ->
+                        when (item) {
+                            is ArtifactListItem.Heading -> CardHeading(item.text, item.afterCard)
+                            is ArtifactListItem.Note -> ArtifactNote(item, bar, Modifier.fillParentMaxSize())
+                            is ArtifactListItem.Row -> ArtifactRow(item, thumbnails, covers, onOpen, shareLink)
+                        }
+                    }
                 }
             }
         }

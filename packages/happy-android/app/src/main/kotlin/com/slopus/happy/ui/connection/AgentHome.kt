@@ -164,7 +164,6 @@ class AgentHomeActions(
     val onConnect: () -> Unit = onAdd,
     /** Opens the agent's artifacts, one Surface, and one artifact. */
     val onOpenArtifacts: () -> Unit = {},
-    val onOpenSpaces: () -> Unit = {},
     val onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     val onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
@@ -316,7 +315,6 @@ fun AgentHomeScreen(
     val searchEntries = rememberSearchEntries(actions, closeSearch)
     val untitled = stringResource(R.string.session_new_chat)
     val artifacts = stringResource(R.string.artifacts_title)
-    val spaces = stringResource(R.string.spaces_title)
     val feedTitle = stringResource(R.string.feed_title)
     val plugins = stringResource(R.string.plugins_title)
     val pipelines = stringResource(R.string.pipelines_title)
@@ -352,7 +350,7 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
                 AgentFeedRow.Artifacts -> artifacts
-                AgentFeedRow.Spaces -> spaces
+                is AgentFeedRow.OpenSpace -> null
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
@@ -363,7 +361,7 @@ fun AgentHomeScreen(
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
         val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
-            if (AgentFeedRow.Spaces in feed.rows) found else found.copy(hits = found.hits.filterNot { it is SearchHit.Space })
+            if (feed.spaces) found else found.copy(hits = found.hits.filterNot { it is SearchHit.Space })
         }
         agentSearchResults(feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer, people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable)
     }
@@ -456,7 +454,7 @@ fun AgentHomeScreen(
                             selected = sidebar?.selected,
                             onOpen = actions.onOpenConversation,
                             onOpenArtifacts = actions.onOpenArtifacts,
-                            onOpenSpaces = actions.onOpenSpaces,
+                            onOpenSpace = actions.onOpenSpace,
                             onOpenFeed = actions.onOpenFeed,
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
@@ -527,10 +525,6 @@ fun AgentHomeScreen(
                         onOpenConversation = { id ->
                             focus.clearFocus()
                             actions.onOpenConversation(id)
-                        },
-                        onOpenSpaces = {
-                            focus.clearFocus()
-                            actions.onOpenSpaces()
                         },
                         onOpenArtifacts = {
                             focus.clearFocus()
@@ -792,7 +786,6 @@ fun AgentHome(
     onSettingsRow: (AgentSettingsRow) -> Unit,
     onComposeWithPicture: () -> Unit = onCompose,
     onOpenArtifacts: () -> Unit = {},
-    onOpenSpaces: () -> Unit = {},
     onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
     onOpenArtifact: (ArtifactRef) -> Unit = {},
@@ -834,7 +827,7 @@ fun AgentHome(
         )
         return
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
 }
 
 /**
@@ -931,7 +924,6 @@ private fun SignedInAgentHome(
     onSettingsRow: (AgentSettingsRow) -> Unit,
     onComposeWithPicture: () -> Unit,
     onOpenArtifacts: () -> Unit,
-    onOpenSpaces: () -> Unit,
     onOpenSpace: (String, Boolean) -> Unit,
     onOpenSurface: (AgentFeedRow.Surface) -> Unit,
     onOpenArtifact: (ArtifactRef) -> Unit,
@@ -946,7 +938,8 @@ private fun SignedInAgentHome(
     val scope = rememberCoroutineScope()
     val session = remember(id) { graph.agentSessions.session(id) } ?: return
     val people by session.team.users.collectAsStateWithLifecycle()
-    val feed by session.feed.collectAsStateWithLifecycle()
+    val home by session.feed.collectAsStateWithLifecycle()
+    val feed = com.slopus.happy.ui.spaces.withOpenedSpaces(home, id)
     val status by session.status.collectAsStateWithLifecycle()
     val updating by session.homeUpdating.collectAsStateWithLifecycle()
     val draining by session.draining.collectAsStateWithLifecycle()
@@ -971,7 +964,7 @@ private fun SignedInAgentHome(
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
     val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -982,7 +975,6 @@ private fun SignedInAgentHome(
             onAdd = { add?.scan() },
             onConnect = connect,
             onOpenArtifacts = onOpenArtifacts,
-            onOpenSpaces = onOpenSpaces,
             onOpenSpace = onOpenSpace,
             onOpenPlugins = onOpenPlugins,
             onOpenPipelines = onOpenPipelines,
