@@ -58,8 +58,16 @@ sealed interface HappyLink {
     data class Channel(val channelId: String) : HappyLink
 }
 
-/** A parsed Happy URL: [link], and the installation it is locked to when it came in external form. */
-data class HappyUrl(val link: HappyLink, val instanceId: String? = null)
+/**
+ * A parsed Happy URL: [link], and the server it is locked to when it came
+ * from outside a conversation: the installation [instanceId] of an external
+ * form, or the Happy Cloud server named [server] of a web app link
+ * ([CloudWebLinks]). At most one of the two.
+ */
+data class HappyUrl(val link: HappyLink, val instanceId: String? = null, val server: String? = null) {
+    /** Whether it names its server, and so opens on that one alone. */
+    val locked: Boolean get() = instanceId != null || server != null
+}
 
 object HappyUrls {
     /** The settings pages a settings link may name, a closed list (API.md, "Settings links"). */

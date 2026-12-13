@@ -35,6 +35,7 @@
     <string name="team_server_add_name">添加名字</string>
     <string name="happy_link_unknown_title">无法打开此链接</string>
     <string name="happy_link_unknown_server">此链接属于你未连接的 Happy 服务器。</string>
+    <string name="happy_link_unknown_cloud_server">此链接位于 %1$s，这是你尚未在这部手机上加入或登录的 Happy Cloud 服务器。</string>
     <string name="team_server_code_invalid">无法使用此服务器代码。请重新扫描电脑上 Happy 中显示的代码。</string>
     <string name="team_server_error_wrong_server">此代码与它指向的服务器不匹配。</string>
     <string name="team_server_code_path">此服务器设置在某个网址路径下，Android 版 Happy 暂时无法连接这样的服务器。</string>

@@ -397,7 +397,7 @@ private fun rememberLinks(graph: AppGraph, nav: NavHostController, agent: String
         val dark = HappyTheme.colors.dark
         // A share link opens on its own agent connection, or says it isn't one of this phone's.
         return remember(system, dark, happy) {
-            LinkOpener.legacy(context, system, dark) { url -> com.slopus.happy.agent.HappyShareLinks.parse(url) != null && happy?.open(url, "") == true }
+            LinkOpener.legacy(context, system, dark) { url -> (com.slopus.happy.agent.HappyShareLinks.parse(url) != null || com.slopus.happy.agent.CloudWebLinks.parse(url) != null) && happy?.open(url, "") == true }
         }
     }
     val computer = computerName(graph, agent)

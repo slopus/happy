@@ -1561,6 +1561,7 @@ release build adds app.config.js's production intent filter for
 one fingerprint, presumably Play's app-signing key that the React Native app
 verifies with, so a Play-distributed build should verify as it does; a build
 signed with only the upload key won't. A Happy Cloud invite is no app path:
+`https://join.happy.engineering/#<token>` and
 `https://<HAPPY_CLOUD_WEB>/join#<token>`, which every build's main manifest
 claims, and `happy://cloud/join#<token>` open its invite screen, signed in
 or out (`CloudInviteLink.of`; see "Happy Cloud, the one exception"), and
@@ -1849,19 +1850,23 @@ change its wire behaviour on Android alone.
   Enter link manually takes a pasted link. An account with no
   servers never sees the list empty (Steve): the name form comes in its
   place, and its back signs the account out, to the welcome.
-  There is no join with a code: an invite is a private link, in exactly two
-  forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
-  link people are sent) and `happy://cloud/join#<token>` (the web join
+  There is no join with a code: an invite is a private link, in exactly three
+  forms: `https://join.happy.engineering/#<token>` (Steve, 2026-12-13: the
+  link people are sent from now on, its own domain), the older
+  `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com), which keeps
+  working, and `happy://cloud/join#<token>` (the web join
   page's "Open in Happy"), the token 43 characters of base64url and only
   ever the fragment (`CloudInviteLink.of`, `CloudInvite`). One grammar on
   every client (invite contract v2 §5): scheme and host in any case, the
-  raw path exactly `/join` (no `/join/`, nothing percent-encoded), a query
+  raw path exactly `/` on join.happy.engineering and exactly `/join`
+  elsewhere (no `/join/`, nothing percent-encoded), a query
   ignored (links get decorated: `?utm_source=`), the token never read from
   one. At that address a fragment that is missing, misshapen or doubled is
   an invite all the same, shown as "Invalid invitation" with nothing asked;
   user info, a port, another host or another path is no invite at all.
-  There is no separate invite host. Every build
-  claims `/join` on the web host as an `autoVerify` app link, on
+  Every build claims `https://join.happy.engineering` path `/` (its
+  `assetlinks.json` must list the build) and
+  `/join` on the web host as `autoVerify` app links, on
   `MainActivity` in the main manifest, and that path only (`/` is the
   server picker, `<name>.WEB` the servers' web apps); it verifies once
   `https://WEB/.well-known/assetlinks.json` lists the build's package and
@@ -2227,11 +2232,32 @@ change its wire behaviour on Android alone.
   and malformed ones, open nothing. Inside an artifact a Happy link means that
   connection; `openOutside` never hands a Happy URL to the system. A bare
   `happy://` URL in chat (not a Markdown link) isn't a link, as on desktop.
+- **Happy Cloud web app links** (Steve, 2026-12-13; `agent/CloudWebLinks.kt`):
+  on Happy Cloud every link is a plain, non-anonymous link into the server's
+  web app, `https://<name>.WEB/<the Happy URL without happy://>`
+  (`happy://artifacts/<id>?version=2` on `acme` is
+  `https://acme.happybases.com/artifacts/<id>?version=2`), mechanical both
+  ways, no instance id, the rest exactly `HappyUrls`' grammar (`/`, `/auth`,
+  `/v0`, `/assets` and an instance's external form are not links). Every copy
+  and share for a Happy Cloud connection writes one (`shareLink` in
+  `ui/connection/HappyLinks.kt`, the one place that picks the form; no `as`).
+  It parses into a `HappyUrl` locked to its server by name (`server`), which
+  reads, resolves and shimmers as a share link does (`AgentSession.isHere`),
+  and opens only on this person's connection to that server
+  (`HappyLinks.cloudConnectionFor`, `DeepLink.OnCloudServer`); none says it is
+  a Happy Cloud server they haven't joined or signed in to here, with Happy
+  Cloud to go there, and never opens elsewhere. Chat Markdown, the in-app
+  browser (from any page but that web app's own), the scanner and paste
+  (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
+  paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
+  `/surfaces/`, `/users/`, `/spaces/`, `/settings/`) with `autoVerify`; a
+  wildcard host verifies against the bare domain's
+  `https://WEB/.well-known/assetlinks.json`, the file `/join` needs too.
 - **Share links** (desktop 5a4c075c, `agent/HappyShareLinks.kt`): what leaves
-  the app is `https://link.happy.page/#1/<instanceId>/<rest>[?as=…|version=…|lines=…]`,
+  a Happy Agent (local) connection is `https://link.happy.page/#1/<instanceId>/<rest>[?as=…|version=…|lines=…]`,
   carrying the instance link; the grammar is link.happy.page's own, ported
   exactly with the page's vectors (`HappyShareLinksTest`), and anything else is
-  refused whole. Every copy writes one, named by kind ("Copy link to task / bot
+  refused whole. Every copy on such a connection writes one, named by kind ("Copy link to task / bot
   / subtask / subagent / conversation / artifact", `share_link_copy_*`): the
   agent page's bar (`as` from `AgentKind`), the artifact viewer's bar, a held
   artifact row, and a bundled artifact page's share menu. No `instanceId`, no

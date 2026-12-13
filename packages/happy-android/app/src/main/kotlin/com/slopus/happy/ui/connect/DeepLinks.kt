@@ -75,7 +75,14 @@ sealed interface DeepLink {
      */
     data class Instance(val instanceId: String, val link: HappyLink, val pushUserId: String? = null) : DeepLink
 
-    /** [link] on [connectionId], taken by that connection's back stack once it is open (an [Instance] link's, after switching to it). */
+    /**
+     * `https://<server>.<WEB>/<path>`, a Happy Cloud server's web app link
+     * ([com.slopus.happy.agent.CloudWebLinks]): [link] on this person's
+     * connection to the server named [server], and on no other.
+     */
+    data class OnCloudServer(val server: String, val link: HappyLink) : DeepLink
+
+    /** [link] on [connectionId], taken by that connection's back stack once it is open (an [Instance] or [OnCloudServer] link's, after switching to it). */
     data class OnConnection(val connectionId: String, val link: HappyLink) : DeepLink
 
     /**
@@ -123,9 +130,10 @@ sealed interface DeepLink {
  * filter) is the same path. Every app path maps to its screen; a path
  * Android has no screen for opens Home. Null for links that aren't the
  * app's (another scheme or host, or not a URL), and for Happy URLs
- * ([HappyUrls]) not locked to an instance: from outside the app, only an
- * external `happy://<instanceId>/…` link, or the link.happy.page share link
- * carrying one, opens, and a malformed one never.
+ * ([HappyUrls]) not locked to a server: from outside the app, only an
+ * external `happy://<instanceId>/…` link, the link.happy.page share link
+ * carrying one, or a Happy Cloud server's web app link to one
+ * (`https://<server>.<WEB>/…`), opens, and a malformed one never.
  */
 fun parseDeepLink(link: String): DeepLink? {
     if (HappyCode.isAgentPairing(link)) return DeepLink.AgentPairing(PairingLink.canonical(link.trim()))
@@ -137,6 +145,8 @@ fun parseDeepLink(link: String): DeepLink? {
     com.slopus.happy.agent.HappyShareLinks.parse(link.trim())?.let { share ->
         return HappyUrls.parse(share.url)?.let { url -> url.instanceId?.let { DeepLink.Instance(it, url.link) } }
     }
+    // A Happy Cloud server's web app link opens on that server, by name.
+    com.slopus.happy.agent.CloudWebLinks.parse(link.trim())?.let { url -> return DeepLink.OnCloudServer(url.server!!, url.link) }
     // happy-app's own `happy://settings/…` paths keep their screens: from outside, a settings link opens only in its instance form.
     if (HappyUrls.owns(link.trim()) && !APP_SETTINGS.containsMatchIn(link.trim())) {
         val url = HappyUrls.parse(link.trim()) ?: return null

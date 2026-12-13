@@ -1,5 +1,6 @@
 package com.slopus.happy.references
 
+import com.slopus.happy.agent.CloudWebLinks
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.HappyShareLinks
@@ -73,17 +74,18 @@ object HappyReferences {
 
     /**
      * What a link's address names, read from the address itself when it is
-     * drawn or tapped: a Happy URL (`happy://`, `happy-file:`), or a
-     * link.happy.page share link as the Happy URL it carries. Null for a
-     * malformed one and any other address.
+     * drawn or tapped: a Happy URL (`happy://`, `happy-file:`), a
+     * link.happy.page share link as the Happy URL it carries, or a Happy
+     * Cloud server's web app link ([CloudWebLinks]) as the one it maps to,
+     * locked to that server. Null for a malformed one and any other address.
      */
-    fun target(url: String): HappyUrl? = HappyUrls.parse(HappyShareLinks.parse(url)?.url ?: url)
+    fun target(url: String): HappyUrl? = HappyUrls.parse(HappyShareLinks.parse(url)?.url ?: url) ?: CloudWebLinks.parse(url)
 
-    /** The reference [url] names, and the installation it is locked to, if any: null for a file, a settings page or any other address. */
-    fun reference(url: String): Pair<Reference, String?>? {
+    /** The reference [url] names, and the whole parsed URL, which says the server it is locked to, if any: null for a file, a settings page or any other address. */
+    fun reference(url: String): Pair<Reference, HappyUrl>? {
         val target = target(url) ?: return null
         val link = target.link as? HappyLink.Reference ?: return null
-        return link.tagReference() to target.instanceId
+        return link.tagReference() to target
     }
 
     /** Whether [url] names a person: a mention, drawn in the strong face and opening nothing. */
@@ -91,10 +93,11 @@ object HappyReferences {
 
     /**
      * Whether a Markdown link to [url] is the app's own to open: a Happy URL
-     * (`happy://`, `happy-file:`), well-formed or not, or a link.happy.page
-     * share link carrying one. A mention opens nothing.
+     * (`happy://`, `happy-file:`), well-formed or not, a link.happy.page
+     * share link carrying one, or a Happy Cloud server's web app link to
+     * one ([CloudWebLinks]). A mention opens nothing.
      */
-    fun opensInApp(url: String): Boolean = (HappyUrls.owns(url) || HappyShareLinks.parse(url) != null) && !mention(url)
+    fun opensInApp(url: String): Boolean = (HappyUrls.owns(url) || HappyShareLinks.parse(url) != null || CloudWebLinks.parse(url) != null) && !mention(url)
 
     /**
      * The Markdown a message is drawn from (desktop's `messageReferencesResolve`,
@@ -105,7 +108,7 @@ object HappyReferences {
      * with: what it opens and whether it shimmers is read from that address
      * where it is drawn ([target], [References.resolve]). A person reads as "@"
      * and their name. What isn't found, archived, malformed or another
-     * server's ([here] says which installation is this connection's) reads as
+     * server's ([here] says whether a locked link's server is this connection) reads as
      * its placeholder ("an unavailable agent"), never the label: a share link
      * stays a link, so a tap says its server isn't connected, and a `happy://`
      * one is words. As on desktop, a deleted artifact is its last title as
@@ -119,13 +122,13 @@ object HappyReferences {
      * link), a Happy link with words of its own stays exactly as written,
      * opening and shimmering as any other; `[](…)` still reads as the name.
      */
-    fun markdown(text: String, references: References, streaming: Boolean = false, here: ((String) -> Boolean)? = null, labels: Boolean = false): String {
+    fun markdown(text: String, references: References, streaming: Boolean = false, here: ((HappyUrl) -> Boolean)? = null, labels: Boolean = false): String {
         val linked = HappyMarkdownLinks.replace(text) { match ->
             if (match.image || (labels && label(match.label).isNotEmpty())) return@replace null
             val title = if (match.button) " \"button\"" else ""
             fun link(name: String) = "[$name](${match.url}$title)"
-            // What opens nothing: a share link still says so when tapped, a Happy URL is its words.
-            fun unresolved(words: String) = if (match.button || match.url.startsWith(HappyShareLinks.PREFIX)) link(words) else words
+            // What opens nothing: a share or web app link still says so when tapped, a Happy URL is its words.
+            fun unresolved(words: String) = if (match.button || !HappyMarkdownLinks.isHappyUrl(match.url)) link(words) else words
             val url = match.link ?: return@replace if (match.button) null else unresolved(label(references.words.unavailableReference))
             when (val target = url.link) {
                 is HappyLink.Settings -> if (match.button) null else link(SETTINGS)
@@ -135,7 +138,7 @@ object HappyReferences {
                 is HappyLink.Reference -> {
                     val reference = target.tagReference()
                     val placeholder = label(references.placeholder(reference))
-                    if (url.instanceId?.let { here?.invoke(it) != true } == true) return@replace unresolved(placeholder)
+                    if (url.locked && here?.invoke(url) != true) return@replace unresolved(placeholder)
                     val shown = references.view(reference)
                     val name = label(shown.label).ifEmpty { placeholder }
                     when {
@@ -168,14 +171,14 @@ object HappyReferences {
         }
 
     /**
-     * [text] with the Happy links naming this installation ([here]) as the
+     * [text] with the Happy links naming this connection ([here]) as the
      * tags they read as, share links among them, so what they name is read
      * ([ReferenceReader.read]).
      */
-    fun linkTags(text: String, here: ((String) -> Boolean)?): String =
+    fun linkTags(text: String, here: ((HappyUrl) -> Boolean)?): String =
         HappyMarkdownLinks.replace(text) { match ->
             val url = match.link ?: return@replace null
-            if (url.instanceId != null && here?.invoke(url.instanceId) != true) return@replace null
+            if (url.locked && here?.invoke(url) != true) return@replace null
             (url.link as? HappyLink.Reference)?.tagReference()?.let(::tagSource)
         }
 

@@ -114,8 +114,9 @@ class ConnectFlow internal constructor(
     /**
      * A scanned code, where [ScanRoute] sends it, the table every scanner
      * shares: this flow's own is approved, a pairing code pairs, a server's
-     * code signs in to it, a Happy Cloud invite opens on its invite as the
-     * same link from anywhere else does, and anything else is an alert
+     * code signs in to it, a Happy Cloud invite opens on its invite and a
+     * link to what a server holds on that server, as the same link from
+     * anywhere else does, and anything else is an alert
      * naming where it belongs.
      */
     internal suspend fun route(text: String, start: PairingStart) = open(ScanRoute.of(text, kind), start)
@@ -153,6 +154,10 @@ class ConnectFlow internal constructor(
             is ScanRoute.CloudInvite -> {
                 OnboardingSteps.pairClosed()
                 DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
+            }
+            is ScanRoute.Open -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(route.link)
             }
             is ScanRoute.Problem -> alert = when (route.problem) {
                 ScanProblem.AccountNeedsPhone -> Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))

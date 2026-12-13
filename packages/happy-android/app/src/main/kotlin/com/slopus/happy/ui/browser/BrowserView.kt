@@ -620,6 +620,13 @@ private class BrowserClient(
             if (request.hasGesture()) onElsewhere(url)
             return true
         }
+        // So does a Happy Cloud server's web app link to what it holds, from any page but that web app's own.
+        if (request.isForMainFrame && com.slopus.happy.agent.CloudWebLinks.parse(url) != null &&
+            BrowserPolicy.Authority.of(url) != BrowserPolicy.Authority.of(page.url)
+        ) {
+            if (request.hasGesture()) onElsewhere(url)
+            return true
+        }
         // A Happy URL followed in an artifact's page opens in the app (desktop 1ff04853, c6e1caad);
         // a scripted navigation to one, or one on any other page, opens nothing.
         if (com.slopus.happy.agent.HappyUrls.owns(url)) {

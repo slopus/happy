@@ -92,6 +92,34 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${happyCloudWebHost}" android:path="/join" />
             </intent-filter>
+            <!-- A Happy Cloud invite at its own host, https://join.happy.engineering/#<token> (connection/CloudInvite.kt):
+                 the token is the fragment, so the host's one page, `/`, is all a filter can name. It verifies once
+                 https://join.happy.engineering/.well-known/assetlinks.json lists the build's package and certificate. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="join.happy.engineering" android:path="/" />
+            </intent-filter>
+            <!-- A Happy Cloud server's web app link to what it holds, https://<name>.WEB/<the Happy URL's rest>
+                 (agent/CloudWebLinks.kt): the share paths alone, never the web app's own (`/`, `/auth`, `/v0`, `/assets`).
+                 A wildcard host verifies against the bare domain's https://WEB/.well-known/assetlinks.json, the same
+                 file the invite's `/join` needs. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="*.${happyCloudWebHost}" />
+                <data android:pathPrefix="/artifacts/" />
+                <data android:pathPrefix="/agents/" />
+                <data android:pathPrefix="/workspaces/" />
+                <data android:pathPrefix="/projects/" />
+                <data android:pathPrefix="/surfaces/" />
+                <data android:pathPrefix="/users/" />
+                <data android:pathPrefix="/spaces/" />
+                <data android:pathPrefix="/settings/" />
+            </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

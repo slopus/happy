@@ -2,6 +2,7 @@ package com.slopus.happy.references
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentCatalog
+import com.slopus.happy.agent.HappyUrl
 import com.slopus.happy.agent.isArchived
 import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.chat.num
@@ -100,19 +101,20 @@ data class References(
 
     /**
      * The reference a link to [url] names when this connection holds it, read
-     * from the address (a Happy URL or a share link; [here] says which
-     * installation is this connection's): an in-app link, desktop's `link`
-     * view. Null for another server's, for what isn't held (archived, a
-     * project, a person) and for any other address.
+     * from the address (a Happy URL, a share link or a Happy Cloud web app
+     * link; [here] says whether the server a locked one names is this
+     * connection): an in-app link, desktop's `link` view. Null for another
+     * server's, for what isn't held (archived, a project, a person) and for
+     * any other address.
      */
-    fun resolve(url: String, here: (String) -> Boolean): HappyReferences.Reference? {
-        val (reference, instanceId) = HappyReferences.reference(url) ?: return null
-        if (instanceId != null && !here(instanceId)) return null
+    fun resolve(url: String, here: (HappyUrl) -> Boolean): HappyReferences.Reference? {
+        val (reference, target) = HappyReferences.reference(url) ?: return null
+        if (target.locked && !here(target)) return null
         return reference.takeIf { view(it) is View.Link }
     }
 
     /** Whether a link to [url] names a conversation [resolve] finds whose work runs now, one of [busy]'s agent IDs: its label shimmers. */
-    fun busy(url: String, here: (String) -> Boolean, busy: Set<String>): Boolean {
+    fun busy(url: String, here: (HappyUrl) -> Boolean, busy: Set<String>): Boolean {
         if (busy.isEmpty()) return false
         val reference = resolve(url, here) ?: return false
         return entity(reference)?.agentId in busy
@@ -145,7 +147,7 @@ data class References(
         /** Whether [text] may hold a reference at all, a tag, a Happy link or a share link: most messages don't, and are never parsed for one. */
         fun mayHold(text: String): Boolean =
             text.contains("<happy-") || text.contains("happy:", ignoreCase = true) || text.contains("happy-file:", ignoreCase = true) ||
-                text.contains(com.slopus.happy.agent.HappyShareLinks.PREFIX)
+                text.contains(com.slopus.happy.agent.HappyShareLinks.PREFIX) || com.slopus.happy.agent.CloudWebLinks.mayHold(text)
 
         /**
          * `messageReferenceEntities`, from the bots and tasks [catalog] holds,

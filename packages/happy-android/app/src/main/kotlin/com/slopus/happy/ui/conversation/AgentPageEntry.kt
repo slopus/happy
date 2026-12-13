@@ -18,8 +18,6 @@ import com.slopus.happy.agent.AgentFamily
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
-import com.slopus.happy.agent.HappyShareLinks
-import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
 import com.slopus.happy.connection.RequestCategory
@@ -201,9 +199,9 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     )
     val kept = rememberKeptMedia(graph, session, route.agentId)
     val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
-    val instanceId = connections.firstOrNull { it.id == route.connectionId }?.instanceId?.takeIf(HappyUrls::isInstanceId)
+    val connection = connections.firstOrNull { it.id == route.connectionId }
     val kind = state.kind
-    val actions = remember(nav, model, session, route, kept, held, instanceId, kind, editableBot) {
+    val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot) {
         AgentPageActions(
             onBack = { nav.popBackStack() },
             onOpenConversation = { id -> if (id == route.agentId) nav.popBackStack() else nav.openConversation(route.connectionId, id) },
@@ -221,7 +219,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             },
             kept = kept,
             onModeChange = { mode -> held?.setMode(mode) },
-            link = HappyShareLinks.format(HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), instanceId, kind?.shareRole()),
+            link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },
         )
     }

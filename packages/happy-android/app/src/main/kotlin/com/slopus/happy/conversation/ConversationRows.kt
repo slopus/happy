@@ -389,8 +389,8 @@ class ConversationRowBuilder(
     /** The computer's models, which name what a configuration record changed; null leaves their IDs. */
     var catalog: ModeCatalog? = null
 
-    /** Whether an installation is the conversation's connection's: its share links read as its Happy links. Null leaves them web addresses. */
-    var here: ((String) -> Boolean)? = null
+    /** Whether the server a locked link names is the conversation's connection: its share and web app links read as its Happy links. Null leaves them web addresses. */
+    var here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null
 
     /** Told the words of each message built that may name references, so their titles and names are read. */
     var named: ((String) -> Unit)? = null
@@ -489,7 +489,7 @@ class ConversationRowBuilder(
             /** [ConversationRowBuilder.hasPage]. */
             hasPage: ((String) -> Boolean)? = null,
             /** [ConversationRowBuilder.here]. */
-            here: ((String) -> Boolean)? = null,
+            here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null,
             /** [ConversationRowBuilder.catalog]. */
             catalog: ModeCatalog? = null,
         ): List<ConversationRow> {
@@ -615,7 +615,7 @@ class ConversationRowBuilder(
          * [text]'s Markdown with its tags and Happy links (share links among them) by the live names [references]
          * reads, the links still to the addresses written; still [streaming], a tag only partly come is held back.
          */
-        internal fun resolved(text: String, references: References?, streaming: Boolean, here: ((String) -> Boolean)? = null): String = when {
+        internal fun resolved(text: String, references: References?, streaming: Boolean, here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null): String = when {
             references == null -> text
             streaming || References.mayHold(text) -> HappyReferences.markdown(text, references, streaming, here)
             else -> text

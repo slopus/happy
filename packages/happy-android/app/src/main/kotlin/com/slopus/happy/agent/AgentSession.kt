@@ -782,8 +782,19 @@ class AgentSession internal constructor(
         }
     }
 
-    /** Whether [instanceId] is this connection's installation, as its health last said: its share links read as its own. */
-    fun isHere(instanceId: String): Boolean = connections.accounts.value.firstOrNull { it.id == connectionId }?.instanceId == instanceId
+    /**
+     * Whether the server [url] is locked to is this connection: its
+     * installation, as its health last said, or its Happy Cloud server by
+     * name. Its share and web app links read as its own.
+     */
+    fun isHere(url: HappyUrl): Boolean {
+        val connection = connection ?: return false
+        return when {
+            url.instanceId != null -> connection.instanceId == url.instanceId
+            url.server != null -> com.slopus.happy.connection.HappyCloud.serverName(connection.server) == url.server
+            else -> true
+        }
+    }
 
     /** The connection as it is kept now; null once it is gone from the phone. */
     val connection: com.slopus.happy.connection.AgentConnection? get() = connections.accounts.value.firstOrNull { it.id == connectionId }

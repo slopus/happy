@@ -33,8 +33,8 @@ class ReferenceOpener(
     private val connectionId: String,
     private val reader: ReferenceReader?,
     private val happyLinks: HappyLinks?,
-    /** Whether an installation is this connection's: a link locked to it reads as one of its own. */
-    private val here: (String) -> Boolean = { false },
+    /** Whether the server a locked link names is this connection: it reads as one of its own. */
+    private val here: (com.slopus.happy.agent.HappyUrl) -> Boolean = { false },
 ) {
     /** True when [url] was the app's, opened or not; false for any other address. */
     fun open(url: String): Boolean {

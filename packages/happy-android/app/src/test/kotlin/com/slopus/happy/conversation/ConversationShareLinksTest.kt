@@ -23,7 +23,7 @@ import org.junit.Test
 class ConversationShareLinksTest {
     private val instance = "k3x9q2m7p0a4b8c1d5e6f7g2"
     private val other = "m1n2b3v4c5x6z7l8k9j0h1g2"
-    private val here = { id: String -> id == instance }
+    private val here = { url: com.slopus.happy.agent.HappyUrl -> url.instanceId == instance }
     private val references = References(
         agents = mapOf("t1" to References.Entity("Ship the release", "t1")),
         workspaces = mapOf("w1" to References.Entity("Ship the release", "t1")),

@@ -6,8 +6,9 @@ import org.junit.Test
 
 /**
  * Happy Cloud invite links, by the one grammar every Happy client reads
- * (contract v2 §5): exactly two forms carry one, the web host's `/join` and
- * the app's own `happy://cloud/join`, the raw path exactly that, the token
+ * (contract v2 §5): exactly three forms carry one, join.happy.engineering's
+ * `/`, the web host's `/join` and the app's own `happy://cloud/join`, the raw
+ * path exactly that, the token
  * always the whole fragment, a query ignored. At either address a fragment
  * that is missing, misshapen or doubled is a malformed invitation; any
  * other address (another host or path, user info, a port) is no invite
@@ -19,9 +20,12 @@ class CloudInviteTest {
     private fun parse(link: String) = CloudInvite.parse(link, webHost = "happybases.com")
 
     @Test
-    fun theTwoFormsCarryTheToken() {
+    fun theThreeFormsCarryTheToken() {
         assertEquals(43, token.length)
         for (form in listOf(
+            "https://join.happy.engineering/#$token",
+            "https://JOIN.Happy.Engineering/#$token",
+            "https://join.happy.engineering/?utm_source=mail#$token",
             "https://happybases.com/join#$token",
             "https://HAPPYBASES.com/join#$token",
             "HTTPS://happybases.com/join#$token",
@@ -37,7 +41,7 @@ class CloudInviteTest {
     /** Links get decorated on their way (`?utm_source=`, `?fbclid=`): the query is not read, whatever it holds, and the fragment's token stands. */
     @Test
     fun aQueryIsIgnored() {
-        for (address in listOf("https://happybases.com/join", "happy://cloud/join")) {
+        for (address in listOf("https://join.happy.engineering/", "https://happybases.com/join", "happy://cloud/join")) {
             for (query in listOf("?", "?x=1", "?utm_source=mail&fbclid=abc", "?token=wrong", "?a b", "?x={y}|z", "?q=%zz")) {
                 val form = "$address$query#$token"
                 assertEquals(form.replace(token, "…"), CloudInvite(token), link(form))
@@ -48,7 +52,7 @@ class CloudInviteTest {
     /** At the invite's address, but with no token to use: the screen says "Invalid invitation" and asks the API nothing. */
     @Test
     fun atTheAddressAnythingButABareTokenIsMalformed() {
-        for (address in listOf("https://happybases.com/join", "happy://cloud/join")) {
+        for (address in listOf("https://join.happy.engineering/", "https://happybases.com/join", "happy://cloud/join")) {
             for (rest in listOf(
                 "",
                 "#",
@@ -77,8 +81,17 @@ class CloudInviteTest {
     @Test
     fun anotherHostOrPathIsNoInviteLink() {
         for (other in listOf(
-            // A host of its own for invites is gone, and so is its form on the web host.
+            // The invite host is join.happy.engineering, its page `/` alone; no other host of its own.
             "https://join.happybases.com/#$token",
+            "https://join.happy.engineering#$token",
+            "https://join.happy.engineering/join#$token",
+            "https://join.happy.engineering//#$token",
+            "https://join.happy.engineering/x#$token",
+            "https://join.happy.engineering:443/#$token",
+            "https://user@join.happy.engineering/#$token",
+            "http://join.happy.engineering/#$token",
+            "https://x.join.happy.engineering/#$token",
+            "https://join.happy.engineering.evil.example/#$token",
             "https://join.happybases.com/join#$token",
             "https://happybases.com/#$token",
             "https://happybases.com#$token",
@@ -130,6 +143,7 @@ class CloudInviteTest {
     fun aBuildWithoutHappyCloudTakesNone() {
         assertNull(CloudInviteLink.of("https://happybases.com/join#$token", webHost = null))
         assertNull(CloudInviteLink.of("happy://cloud/join#$token", webHost = null))
+        assertNull(CloudInviteLink.of("https://join.happy.engineering/#$token", webHost = null))
     }
 
     @Test

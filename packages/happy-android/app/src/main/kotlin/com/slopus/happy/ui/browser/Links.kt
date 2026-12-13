@@ -329,8 +329,11 @@ internal class Link(private val annotation: LinkAnnotation) {
         is LinkAnnotation.Clickable -> annotation.tag
         else -> null
     }
-    // A share link is the app's own to open, not a page: it has no browser menu (desktop 5a4c075c).
-    val url: String? = target?.takeIf { BrowserPolicy.route(it) == BrowserPolicy.Route.Web && com.slopus.happy.agent.HappyShareLinks.parse(it) == null }
+    // A share link, or a Happy Cloud web app link to what a server holds, is the app's own to open, not a page: it has
+    // no browser menu (desktop 5a4c075c).
+    val url: String? = target?.takeIf {
+        BrowserPolicy.route(it) == BrowserPolicy.Route.Web && com.slopus.happy.agent.HappyShareLinks.parse(it) == null && com.slopus.happy.agent.CloudWebLinks.parse(it) == null
+    }
 
     fun activate(handler: UriHandler) {
         val listener = annotation.linkInteractionListener

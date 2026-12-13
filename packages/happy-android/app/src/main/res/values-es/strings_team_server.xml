@@ -35,6 +35,7 @@
     <string name="team_server_add_name">Añadir tu nombre</string>
     <string name="happy_link_unknown_title">No se puede abrir el enlace</string>
     <string name="happy_link_unknown_server">Este enlace pertenece a un servidor de Happy al que no estás conectado.</string>
+    <string name="happy_link_unknown_cloud_server">Este enlace está en %1$s, un servidor de Happy Cloud al que no te has unido o en el que no has iniciado sesión en este teléfono.</string>
     <string name="team_server_code_invalid">No se puede usar este código de servidor. Vuelve a escanear el código de Happy en tu ordenador.</string>
     <string name="team_server_error_wrong_server">Este código no coincide con el servidor al que apunta.</string>
     <string name="team_server_code_path">Este servidor está configurado en una ruta de una dirección web, y Happy para Android todavía no puede conectarse a él.</string>

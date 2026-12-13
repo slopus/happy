@@ -209,8 +209,8 @@ class Conversation(
     private val attachmentRoute: AttachmentRoute = AttachmentRoute(),
     /** Keeps an uploaded attachment's bytes where its tile reads them, so the sender never downloads its own; called on [io]. */
     private val keepAttachment: (id: String, file: File) -> Unit = { _, _ -> },
-    /** Whether an installation is this conversation's connection's ([ConversationRowBuilder.here]). */
-    private val here: ((String) -> Boolean)? = null,
+    /** Whether the server a locked link names is this conversation's connection ([ConversationRowBuilder.here]). */
+    private val here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null,
     /** The person's model preferences: a new chat opens on their start ([ModelPreferences.startMode]); null, on the catalog's default. */
     private val preferences: StateFlow<ModelPreferences>? = null,
     /** A new chat's first message went with this mode: it is the session's start. */
