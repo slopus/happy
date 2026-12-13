@@ -1508,10 +1508,18 @@ never a paragraph. Where the bars leave less than 708 (a 360 × 640 phone)
 the scene gives way, so the card and Approve show together without a
 scroll. Approve takes no tap for its first 700 ms (`ARM_MILLIS`): it comes
 where Try again was, and a second tap meant for that must not approve.
-Approved ends in Done. On a phone that had nothing on it, Approve has added
-its first connection (`DesktopRequest.arrived`), so the person is signed in
-whatever came back: Continue, Cancel, the bar's Back, the system's Back and
-a request let go any other way all open that server, never the first screen
+Approved has no page and no Done: Approve stays busy while the server it was
+approved for opens (`DesktopRequest.approved`, `AppGraph.openApproved`), and
+that server's home is the next thing seen, on any phone, other accounts or
+not. Its connection waits for the computer (`AgentSession.awaitComputerSetup`,
+below) unless the server already says onboarding is finished. A server that
+doesn't open within 10 s is said as any server that doesn't
+(`CloudConnectingScreen`, `DesktopStep.Unopened`): Try again opens it again
+and never sends the code again; Back to Your servers, the bar's Back and the
+system's Back leave for Your servers. Where Approve was sent and no answer came,
+the person is still signed in: on a phone that had nothing on it
+(`DesktopRequest.arrived`) Cancel, the bar's Back, the system's Back and a
+request let go any other way all open that server, never the first screen
 again. A newer code in its place takes that over (`handOver`, `takeOver`). `DesktopSignInLayoutTest` measures it;
 `DesktopShots` writes every state as pictures to `HAPPY_SHOTS_DIR`, on a
 small and a large phone, light and dark.
@@ -3165,6 +3173,20 @@ is `packages/happy-ios`. The wire keeps its own names
   come first (home says those), and the bar shows the link's status as
   home's does. This is not Happy Cloud's onboarding (`OnboardingFlow`): no
   gates, no walk, and the phone never posts `complete`.
+- **A Happy Cloud server whose setup goes on at a computer.** The desktop
+  code's Approve (and nothing else: a sign-in made on the phone never)
+  sets the same `awaitsSetup` on the approved server's connection, unless
+  its onboarding already says `finished` (`AgentSession.awaitComputerSetup`).
+  The word is then the server's onboarding (`finished`, read by its
+  `OnboardingDriver` on every hello and refresh event, and while the page
+  shows): false waits, true opens home by itself; a failed read changes
+  nothing; a server without gates never waits. Meanwhile the phone's own
+  walk is not attached (no steps, no cover) and the driver's `complete` is
+  refused, so the waiting phone posts no `complete` and skips nothing. The
+  page's way out reads "Continue on this phone" (iOS's): it ends the wait
+  for good and the phone's own onboarding takes over. A walk begun on the
+  phone before the approval is put away (as Save and exit) once the server
+  says finished. Signing in again on the phone clears the wait.
 - **Transport** (`TailcatTransport`): tailcat-kotlin, with iOS's `IdleFlows`
   per client: four newest idle TCP connections, kept for 50 s and watched
   for peer data or EOF. Only exact, self-delimited HTTP/1.1 answers without

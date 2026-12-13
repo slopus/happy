@@ -44,10 +44,10 @@ class DesktopSignInLayoutTest {
     private val offer = DesktopPreview("Lab Mac", "Sam Rivera", "acme", 0)
     private fun tenant(name: String) = DesktopTenant(CloudServer(id = name, name = name, url = "https://$name.happy-clusters.com", displayName = name.replaceFirstChar(Char::uppercase))) { error("unused") }
 
-    private fun show(first: DesktopStep, onward: (() -> Unit)? = null) {
+    private fun show(first: DesktopStep) {
         step = first
         rule.setHappyContent {
-            DesktopSignInScreen(step, { taps += "close" }, { taps += "choose ${it.server.name}" }, { taps += "approve" }, { taps += "retry" }, onward = onward)
+            DesktopSignInScreen(step, { taps += "close" }, { taps += "choose ${it.server.name}" }, { taps += "approve" }, { taps += "retry" })
         }
     }
 
@@ -150,7 +150,6 @@ class DesktopSignInLayoutTest {
         assertDp("cancel alone, in its place", primaryTop + 58.dp, rule.node(CloudTags.SECONDARY).bounds.top)
 
         for ((next, title, action) in listOf(
-            Triple(DesktopStep.Approved, "Sign-in approved", "Done"),
             Triple(DesktopStep.Failed(DesktopIssue.Expired), "Couldn't sign in", "OK"),
             Triple(DesktopStep.Failed(DesktopIssue.Denied), "Couldn't sign in", "OK"),
             Triple(DesktopStep.Failed(DesktopIssue.Unavailable), "Couldn't sign in", "Try again"),
@@ -174,15 +173,6 @@ class DesktopSignInLayoutTest {
         rule.onNodeWithText("Try again").performClick()
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("close", "retry", "close"), taps)
-    }
-
-    @Test
-    fun approvedGoesOnWhereThePhoneHasNoAccountYet() {
-        show(DesktopStep.Approved, onward = { taps += "onward" })
-        rule.onNodeWithText("Your computer will finish signing in by itself.").assertExists()
-        rule.onNodeWithText("Done").assertDoesNotExist()
-        rule.onNodeWithText("Continue").performClick()
-        assertEquals(listOf("onward"), taps)
     }
 
     @Test

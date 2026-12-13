@@ -274,7 +274,9 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                 } else {
                     null
                 }
-                val onboarding = com.slopus.happy.ui.gates.rememberCloudOnboarding(graph, agent.takeUnless { needsProfile })
+                // A server whose home waits for a computer's setup (AgentSession.awaitComputerSetup) has no onboarding here
+                // meanwhile: no steps over home, no cover, and nothing completed from this phone. It comes with home.
+                val onboarding = com.slopus.happy.ui.gates.rememberCloudOnboarding(graph, agent.takeUnless { needsProfile || opened?.awaitsSetup == true })
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)

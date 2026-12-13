@@ -56,7 +56,6 @@ class DesktopShots {
             "choose" to DesktopStep.Choose(listOf(tenant("acme", "Acme"), tenant("studio", "Rivera Studio"))),
             "approve" to DesktopStep.Confirm(DesktopPreview("Sam’s MacBook Pro", "Sam Rivera", "acme", 0)),
             "approving" to DesktopStep.Confirm(DesktopPreview("Sam’s MacBook Pro", "Sam Rivera", "acme", 0), busy = true),
-            "approved" to DesktopStep.Approved,
             "expired" to DesktopStep.Failed(DesktopIssue.Expired),
             "offline" to DesktopStep.Failed(DesktopIssue.Unavailable),
         )

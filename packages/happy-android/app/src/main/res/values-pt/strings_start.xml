@@ -35,8 +35,6 @@
     <string name="desktop_account">Conta</string>
     <string name="desktop_server">Servidor</string>
     <string name="desktop_choose_server">Escolha o servidor para entrar no computador.</string>
-    <string name="desktop_approved">Acesso aprovado</string>
-    <string name="desktop_approved_body">O computador concluirá o acesso sozinho.</string>
     <string name="desktop_code_gone">Este código expirou ou já foi usado. Obtenha um novo código no computador.</string>
     <string name="desktop_denied">Você precisa ser membro ativo de um servidor Happy Cloud para aprovar este acesso.</string>
 </resources>

@@ -35,8 +35,6 @@
     <string name="desktop_account">帳號</string>
     <string name="desktop_server">伺服器</string>
     <string name="desktop_choose_server">選擇要在電腦上登入的伺服器。</string>
-    <string name="desktop_approved">已核准登入</string>
-    <string name="desktop_approved_body">電腦會自動完成登入。</string>
     <string name="desktop_code_gone">此代碼已過期或已使用。請在電腦上取得新代碼。</string>
     <string name="desktop_denied">只有 Happy Cloud 伺服器的有效成員才能核准此次登入。</string>
 </resources>

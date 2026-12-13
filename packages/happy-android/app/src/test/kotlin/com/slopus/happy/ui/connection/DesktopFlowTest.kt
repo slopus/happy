@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +16,14 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.CloudWire
+import com.slopus.happy.agent.FakeAgent
+import com.slopus.happy.agent.Wire
+import com.slopus.happy.connection.AgentConnectionCredentials
+import com.slopus.happy.ui.gates.CloudOnboardingTags
+import kotlinx.serialization.json.JsonObject
+import org.junit.Before
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.DesktopTenants
@@ -106,9 +115,30 @@ class DesktopFlowTest {
     private val bearers = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var failApprove = false
     @Volatile private var access = "active"
+    /** Run as the approval is answered, on its way back to the phone. */
+    @Volatile private var onApprove: (() -> Unit)? = null
     private val http = desktopCloud(asked, bearers, dropped = { failApprove && it.endsWith("/approve") }) { path ->
+        if (path.endsWith("/approve")) onApprove?.invoke()
         """{"access":"$access"}""".takeIf { path == "/v0/server/access" }
     }
+    /** The server `acme` itself, as the phone's connection reaches it: its member is Sam, and its onboarding is what [says] made it. */
+    private val tenant = FakeAgent((AgentClient.json.parseToJsonElement(CloudWire.BOOTSTRAP.replace("\"${Wire.USER}\"", "\"sam\"")) as JsonObject), name = "Acme")
+    /** A computer paired with the phone before any of this. */
+    private val mac = FakeAgent(name = "Mac")
+
+    private fun gate(id: String, status: String) =
+        """{"id":"$id","scope":"member","requirement":"optional","status":"$status","blocking":false,"canComplete":true,"data":{}}"""
+
+    /** What the server says of Sam's onboarding: unfinished with the profile still open, or finished. */
+    private fun says(finished: Boolean) {
+        tenant.resources["/v0/onboarding"] = AgentClient.json.parseToJsonElement(
+            """{"finished":$finished,"gates":[${gate("profile", if (finished) "done" else "open")}]}""",
+        ) as JsonObject
+    }
+
+    /** Everything the phone did to the server's onboarding but read it. */
+    private fun changed() = tenant.calls.filter { it.contains("/v0/onboarding") && it != "GET /v0/onboarding" }
+    private val waiting get() = rule.onAllNodes(hasTestTag(SetupWaitTags.WAITING), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
     private fun show() = rule.setContent {
         dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -128,10 +158,15 @@ class DesktopFlowTest {
         rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
     }
 
+    /** Approve, pressed. */
+    private fun approve() = rule.onNodeWithText("Approve").performClick()
+
     /** The server is open and the first screen is gone, with nothing let go on the way. */
     private fun assertOpened() {
-        val kept = connections.accounts.value.single()
-        rule.waitUntil(15_000) { graph.openAgentId.value == kept.id }
+        // Asked of the screen each time, so the main thread runs what the approval left it meanwhile.
+        rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && connections.accounts.value.any { it.server == tenantOrigin.value } }
+        val kept = connections.accounts.value.single { it.server == tenantOrigin.value }
+        rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && graph.openAgentId.value == kept.id }
         rule.waitUntil(15_000) { rule.onAllNodes(hasText("Sign-in approved")).fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithText("Use Happy Cloud").assertDoesNotExist()
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()
@@ -139,22 +174,146 @@ class DesktopFlowTest {
         assertEquals(1, asked.count { it.endsWith("/approve") })
     }
 
-    /** Approved on a first run, then the system's Back: the person is signed in, so the server opens, not the first screen. */
-    @Test fun systemBackAfterAFirstRunsApprovalOpensTheServer() {
+    /**
+     * Approved on a phone with nothing on it: no page says so and nothing
+     * more is pressed. The server opens, and since its setup goes on at the
+     * computer its home says to continue there, with the way on to the
+     * phone's own. When the computer finishes it, home opens by itself, and
+     * the phone has completed and skipped nothing.
+     */
+    @Test fun approvingOpensTheServerWaitingForTheComputerThenItsHome() {
         offerOnAFirstRun()
-        rule.onNodeWithText("Approve").performClick()
-        await("Sign-in approved")
-        systemBack()
+        approve()
+        await("Continue setup on your computer")
         assertOpened()
+        rule.onNodeWithText("Happy will open here when setup is complete.").assertExists()
+        rule.onNodeWithText("Continue on this phone").assertExists()
+        rule.onNodeWithText("Open anyway").assertDoesNotExist()
+        rule.onNodeWithText("Done").assertDoesNotExist()
+        // The phone's own steps are not shown meanwhile.
+        rule.onNodeWithTag(CloudOnboardingTags.screen("profile")).assertDoesNotExist()
+        val kept = connections.accounts.value.single()
+        assertTrue(kept.awaitsSetup)
+
+        // Finished on the computer, and the server says so as it happens.
+        says(finished = true)
+        runBlocking { tenant.frames.send(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap()))) }
+        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
+        rule.waitUntil(15_000) { !waiting }
+        rule.onNodeWithTag(CloudOnboardingTags.screen("profile")).assertDoesNotExist()
+        assertEquals(kept.id, graph.openAgentId.value)
+        assertEquals(emptyList<String>(), changed())
     }
 
-    /** The bar's Back does the same. */
-    @Test fun theBarsBackAfterAFirstRunsApprovalOpensTheServer() {
+    /** A server whose onboarding is already finished opens its home: nothing waits. */
+    @Test fun approvingForAFinishedServerOpensItsHome() {
+        says(finished = true)
         offerOnAFirstRun()
-        rule.onNodeWithText("Approve").performClick()
-        await("Sign-in approved")
-        rule.onNodeWithTag(HeaderTags.LEFT).performClick()
+        approve()
         assertOpened()
+        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
+        rule.waitForIdle()
+        assertTrue(!waiting)
+        rule.onNodeWithText("Continue setup on your computer").assertDoesNotExist()
+        assertEquals(emptyList<String>(), changed())
+    }
+
+    /** Setup abandoned on the computer: Continue on this phone ends the wait, and the phone's own onboarding takes over. */
+    @Test fun continueOnThisPhoneStartsThePhonesOwnOnboarding() {
+        offerOnAFirstRun()
+        approve()
+        await("Continue on this phone")
+        rule.onNodeWithText("Continue on this phone").performClick()
+        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
+        rule.waitUntilAtLeastOneExists(hasTestTag(CloudOnboardingTags.screen("profile")), 15_000)
+        assertTrue(!waiting)
+        assertEquals(emptyList<String>(), changed())
+    }
+
+    /** The wait is the approved server's own: with a computer already paired and open, that server opens over it and waits; the computer's home is as it was. */
+    @Test fun withAnotherAccountOnThePhoneTheApprovedServerOpensAndWaits() {
+        val paired = runBlocking {
+            connections.add(AgentConnectionCredentials("addr", 24781, "dv1", "token"), "Mac").id.also { graph.open(it).join() }
+        }
+        rule.waitUntil(15_000) { graph.openAgentId.value == paired }
+        open()
+        show()
+        await("Continue with email")
+        login()
+        await("@acme")
+        rule.onNodeWithText("@acme", substring = true).performClick()
+        await("Lab Mac")
+        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
+        approve()
+        await("Continue setup on your computer")
+        val kept = connections.accounts.value.single { it.server == tenantOrigin.value }
+        assertEquals(kept.id, graph.openAgentId.value)
+        assertTrue(kept.awaitsSetup)
+        rule.onNodeWithText("Continue on this phone").assertExists()
+        // The computer paired before is still here, and not waiting for anything.
+        assertTrue(connections.accounts.value.single { it.id == paired }.let { !it.awaitsSetup })
+        assertEquals(1, asked.count { it.endsWith("/approve") })
+        assertEquals(emptyList<String>(), changed())
+    }
+
+    /**
+     * The approved server doesn't open: what any server that doesn't says,
+     * never "Sign-in approved" with a Done. Try again opens it and sends
+     * nothing more of the code; once it opens, it waits for the computer
+     * as it would have.
+     */
+    @Test fun aServerThatDoesNotOpenIsTriedAgainWithoutApprovingAgain() {
+        offerOnAFirstRun()
+        // Kept waiting by its server just as the approval lands: the phone never opens one that is.
+        onApprove = { setAccess(ServerAccess.Waitlisted) }
+        approve()
+        await("Try again")
+        rule.onNodeWithText("Couldn't sign in").assertExists()
+        rule.onNodeWithText("@acme didn't answer in time", substring = true).assertExists()
+        rule.onNodeWithText("Back to Your servers").assertExists()
+        rule.onNodeWithText("Sign-in approved").assertDoesNotExist()
+        rule.onNodeWithText("Done").assertDoesNotExist()
+        rule.onNodeWithText("Approve").assertDoesNotExist()
+        assertNull(graph.openAgentId.value)
+
+        // Still not opening: tried, and said again.
+        rule.onNodeWithText("Try again").performClick()
+        await("Try again")
+        assertNull(graph.openAgentId.value)
+
+        setAccess(ServerAccess.Active)
+        rule.onNodeWithText("Try again").performClick()
+        await("Continue setup on your computer")
+        assertOpened()
+        assertEquals(1, asked.count { it.endsWith("/preview") })
+        assertEquals(emptyList<String>(), changed())
+    }
+
+    /** The way out of one that doesn't open: Your servers, by its button. Nothing is approved again or let go. */
+    private fun leavesForYourServers(leave: () -> Unit) {
+        offerOnAFirstRun()
+        onApprove = { setAccess(ServerAccess.Waitlisted) }
+        approve()
+        await("Try again")
+        leave()
+        await("Your servers")
+        rule.onNodeWithText("Try again").assertDoesNotExist()
+        rule.onNodeWithText("Couldn't sign in").assertDoesNotExist()
+        assertEquals(1, asked.count { it.endsWith("/approve") })
+        assertEquals(0, revoked())
+        assertEquals(1, connections.accounts.value.size)
+    }
+
+    @Test fun aServerThatDoesNotOpenCanBeLeftForYourServers() = leavesForYourServers { rule.onNodeWithText("Back to Your servers").performClick() }
+
+    /** The system's Back is that way out too, and the bar's. */
+    @Test fun systemBackLeavesAServerThatDoesNotOpen() = leavesForYourServers { systemBack() }
+
+    @Test fun theBarsBackLeavesAServerThatDoesNotOpen() = leavesForYourServers { rule.onNodeWithTag(HeaderTags.LEFT).performClick() }
+
+    private fun setAccess(access: ServerAccess) = runBlocking {
+        val id = connections.accounts.value.single { it.server == tenantOrigin.value }.id
+        connections.update(id) { it.copy(access = access) }
     }
 
     /** A server that keeps this member waiting: asked as Approve is pressed, nothing is kept on the phone and nothing approved. */
@@ -175,8 +334,17 @@ class DesktopFlowTest {
     }
     private val graph = AppGraph(
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
-        cloudHttp = http, agentTransport = { offlineTransport },
+        cloudHttp = http, agentTransport = { if (it.oauth != null) tenant else mac },
     )
+
+    @Before fun setUp() {
+        says(finished = false)
+        // MainActivity's onStart: the app is in front, so the server opened is reached.
+        graph.setForeground(true)
+        tenant.frames.trySend(Wire.hello("c0"))
+        mac.frames.trySend(Wire.hello("c0"))
+    }
+
     private val connections get() = graph.agentConnections
     private fun revoked() = asked.count { it == "/revoke" }
     private fun open(link: String = desktopLink) = assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
@@ -204,8 +372,10 @@ class DesktopFlowTest {
         // Asking about the code changes nothing on the phone: it is signed in to no server yet.
         assertTrue(connections.accounts.value.isEmpty())
         rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
-        rule.onNodeWithText("Approve").performClick()
-        await("Sign-in approved")
+        approve()
+        // No page says it was approved: the server it was approved for is the next thing seen.
+        await("Continue setup on your computer")
+        rule.onNodeWithText("Sign-in approved").assertDoesNotExist()
         assertEquals(1, asked.count { it.endsWith("/approve") })
 
         // The phone is signed in to the server chosen, as that member, and Approve went under that connection's own grant.
@@ -227,11 +397,8 @@ class DesktopFlowTest {
         assertEquals(kept.id, later.connection)
         assertEquals(0, revoked())
 
-        // Nothing else on this phone: Continue opens the server, and leaving the screen lets go of nothing either.
-        rule.onNodeWithText("Continue").performClick()
-        rule.waitUntil(15_000) { graph.openAgentId.value == kept.id }
-        rule.waitForIdle()
-        rule.onNodeWithText("Sign-in approved").assertDoesNotExist()
+        // Open by itself, with nothing pressed, and nothing let go as the approval's screen went.
+        assertEquals(kept.id, graph.openAgentId.value)
         assertEquals(1, asked.count { it.endsWith("/approve") })
         assertEquals(0, revoked())
         assertEquals(listOf(kept.id), connections.accounts.value.map { it.id })
@@ -252,10 +419,12 @@ class DesktopFlowTest {
         await("Could not reach the server")
         assertEquals(1, asked.count { it.endsWith("/approve") })
         assertEquals(tenantOrigin.value, connections.accounts.value.single().server)
-        // Signed in all the same: Cancel opens the server, as Back would.
+        // Signed in all the same: Cancel opens the server, as Back would. Nothing says the computer was signed in, so
+        // nothing waits for it: the phone's own onboarding, as any sign-in's.
         rule.onNodeWithText("Cancel").performClick()
         assertOpened()
         assertEquals(1, connections.accounts.value.size)
+        assertTrue(!connections.accounts.value.single().awaitsSetup)
     }
 
     @Test fun warmLinksCanReplaceAnOfferAndCancelWithoutApproval() {

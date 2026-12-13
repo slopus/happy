@@ -35,8 +35,6 @@
     <string name="desktop_account">Konto</string>
     <string name="desktop_server">Serwer</string>
     <string name="desktop_choose_server">Wybierz serwer do zalogowania się na komputerze.</string>
-    <string name="desktop_approved">Logowanie zatwierdzone</string>
-    <string name="desktop_approved_body">Komputer sam dokończy logowanie.</string>
     <string name="desktop_code_gone">Ten kod wygasł lub został już użyty. Pobierz nowy kod na komputerze.</string>
     <string name="desktop_denied">Tylko aktywni członkowie serwera Happy Cloud mogą zatwierdzić logowanie.</string>
 </resources>

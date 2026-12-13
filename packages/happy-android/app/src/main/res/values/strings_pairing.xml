@@ -19,6 +19,8 @@
     <string name="pairing_setup_title">Continue setup on your computer</string>
     <string name="pairing_setup_body">Happy will open here when setup is complete.</string>
     <string name="pairing_setup_open">Open anyway</string>
+    <!-- The same page for a Happy Cloud server a computer was just signed in to from this phone: the way on to the phone's own setup. -->
+    <string name="pairing_setup_here">Continue on this phone</string>
     <!-- Why pairing or a paired agent failed (connection/PairingLink.kt's AgentConnectionException.Reason). -->
     <string name="pairing_error_invalid_code">This code is invalid. Generate a new one in Happy on your computer.</string>
     <string name="pairing_error_update_required">Update Happy to use this code.</string>

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -55,6 +57,7 @@ import com.slopus.happy.connection.DesktopSession
 import com.slopus.happy.connection.DesktopSignInApi
 import com.slopus.happy.connection.DesktopTenant
 import com.slopus.happy.connection.DesktopTenants
+import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.ui.components.Ionicon
@@ -88,7 +91,8 @@ internal sealed interface DesktopStep {
     class Choose(val tenants: List<DesktopTenant>) : DesktopStep
     class Confirm(val preview: DesktopPreview, val busy: Boolean = false) : DesktopStep
     class Failed(val issue: DesktopIssue) : DesktopStep
-    data object Approved : DesktopStep
+    /** Approved, and the server it was approved for didn't open: [reopening] while it is tried again. Nothing here approves anything. */
+    class Unopened(val reopening: Boolean = false) : DesktopStep
 }
 
 internal class DesktopRequest : ViewModel() {
@@ -101,19 +105,44 @@ internal class DesktopRequest : ViewModel() {
     /** The connection Approve added to the phone: the server the person is now signed in to here too. */
     var joined by mutableStateOf<String?>(null)
         private set
+    /**
+     * The server took the approval ([done]), under the phone's connection
+     * [approved]: that server opens then, with no page in between, and the
+     * offer stays as it was pressed (Approve busy) until it has. The code
+     * is spent by then: nothing after this sends it again.
+     */
+    var done by mutableStateOf(false)
+        private set
+    var approved by mutableStateOf<String?>(null)
+        private set
+    /** Each try at opening [approved]: the first as the approval lands, one more for each Try again. */
+    var opens by mutableStateOf(0)
+        private set
+
+    /** [approved] didn't open: said as any server that doesn't, with Try again. */
+    fun unopened() {
+        if (done) step = DesktopStep.Unopened()
+    }
+
+    /** Try again: only the opening, never the approval. */
+    fun reopen() {
+        if ((step as? DesktopStep.Unopened)?.reopening != false) return
+        step = DesktopStep.Unopened(reopening = true)
+        opens++
+    }
 
     /**
      * On a phone that had nothing on it, the first connection, which Approve
      * added: the person is signed in, so every way out of this screen opens
-     * it ([opens]) rather than leaving them on the first screen. Whatever
+     * it ([opener]) rather than leaving them on the first screen. Whatever
      * came back from Approve, or didn't.
      */
     val arrived: String? get() = joined?.takeIf { first == true }
     /** Opens a connection; the fallback for a way out nothing else caught, as this request is let go. */
-    var opens: ((String) -> Unit)? = null
+    var opener: ((String) -> Unit)? = null
 
     /** A newer code takes this one's place: its screen has [arrived] to open, and this one opens nothing as it goes. */
-    fun handOver(): String? = arrived.also { opens = null }
+    fun handOver(): String? = arrived.also { opener = null }
     fun takeOver(arrived: String?) {
         if (arrived == null) return
         first = true
@@ -213,7 +242,9 @@ internal class DesktopRequest : ViewModel() {
             api.approve(it, durable, ready.preview)
             release()
             code = null
-            step = DesktopStep.Approved
+            approved = durable.connection
+            done = true
+            opens = 1
         }
     }
 
@@ -221,7 +252,7 @@ internal class DesktopRequest : ViewModel() {
         work?.cancel()
         release()
         code = null
-        arrived?.let { opens?.invoke(it) }
+        arrived?.let { opener?.invoke(it) }
     }
 }
 
@@ -229,15 +260,47 @@ internal class DesktopRequest : ViewModel() {
 internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
     val request = viewModel<DesktopRequest>(entry)
     val api = graph.desktopSignIn
-    // A phone with nothing on it when the code came, signed in to its first server by Approve: Back, Cancel, Done and
-    // Continue all open that server, never the first screen again with the person signed in.
+    // A phone with nothing on it when the code came, signed in to its first server by an Approve that got no answer:
+    // Back and Cancel open that server, never the first screen again with the person signed in.
     if (request.first == null) request.first = graph.signInSurface() == OnboardingSurface.FirstLaunch
-    request.opens = { graph.open(it) }
+    request.opener = { graph.open(it) }
     val arrived = request.arrived
+    val leave = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
     val close: () -> Unit = if (arrived != null) {
         { graph.open(arrived) }
     } else {
-        { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
+        { leave() }
+    }
+    val step = request.step
+    val unopened = step as? DesktopStep.Unopened
+    // Approved: no page says so. The server it was approved for opens, its home waiting for the computer while its
+    // setup is unfinished (AppGraph.openApproved), and its stack takes this one's place. Each Try again opens it again.
+    val approved = request.approved
+    LaunchedEffect(request.done, request.opens) {
+        if (!request.done) return@LaunchedEffect
+        // Nothing of the phone's to open: the screen is over.
+        val id = approved ?: return@LaunchedEffect leave()
+        if (!graph.openApproved(id).await()) return@LaunchedEffect request.unopened()
+        // Already the open server, so its stack wasn't replaced: its home, not this page.
+        if (nav.currentBackStack.value.contains(entry)) nav.popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
+    }
+    if (unopened != null && approved != null) {
+        // The server didn't open: what any server that doesn't says (CloudConnectingScreen), Try again opening it and
+        // nothing else, and the way out to Your servers, where its row opens it as ever. Back, the system's too, is that way.
+        val handle = graph.agentConnections.accounts.collectAsStateWithLifecycle().value.firstOrNull { it.id == approved }?.server?.let(HappyCloud::handle).orEmpty()
+        val out = { nav.openCloudServers(account) }
+        BackHandler(onBack = out)
+        key(request.opens) {
+            CloudConnectingScreen(
+                handle = handle,
+                failed = ServerAuthException.Reason.TimedOut.takeUnless { unopened.reopening },
+                inBrowser = false,
+                onOpenBrowser = {},
+                onRetry = request::reopen,
+                onBack = out,
+            )
+        }
+        return
     }
     BackHandler(enabled = arrived != null) { arrived?.let { graph.open(it) } }
     val load = { saved: Boolean ->
@@ -251,7 +314,6 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
             }
         }
     }
-    val step = request.step
     LifecycleResumeEffect(request) {
         when (request.step) {
             DesktopStep.SigningIn -> if (account.signedIn()) load(false) else close()
@@ -266,7 +328,6 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
             nav.navigate(CloudRoute)
         }
     }
-    val onward: (() -> Unit)? = close.takeIf { arrived != null && step == DesktopStep.Approved }
     DesktopSignInScreen(
         step = step,
         close = close,
@@ -274,7 +335,6 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
         approve = { request.approve(api) },
         retry = { load((step as? DesktopStep.Failed)?.issue != DesktopIssue.SignIn) },
         image = account::image,
-        onward = onward,
     )
 }
 
@@ -336,11 +396,14 @@ object DesktopSignInSpec {
  *                  sign-in.", and what the server said of the request in a
  *                  card ([DesktopDetails]); Approve, a spinner in it while
  *                  it is sent, and Cancel, which only then is off; Approve
- *                  takes no tap for its first [DesktopSignInSpec.ARM_MILLIS]
- *   approved       "Sign-in approved", where to go on; Done, or Continue
- *                  ([onward]) on a phone with no account yet, which opens
- *                  the server it is now signed in to, as Back and every
- *                  other way out then do ([DesktopRequest.arrived])
+ *                  takes no tap for its first [DesktopSignInSpec.ARM_MILLIS].
+ *                  Once the server takes the approval nothing here says
+ *                  so: Approve stays busy while the server it was for
+ *                  opens ([DesktopRequest.approved]), and that server's
+ *                  home is the next thing seen
+ *                  ([DesktopEntry]). One that doesn't open is said as
+ *                  any server that doesn't ([CloudConnectingScreen]),
+ *                  not here
  *   failed         "Couldn't sign in" and why; OK for a code that is over
  *                  or an account that may not, else Try again or Sign in
  *                  again with Cancel
@@ -355,8 +418,6 @@ internal fun DesktopSignInScreen(
     approve: () -> Unit,
     retry: () -> Unit,
     image: suspend (String) -> ByteArray? = { null },
-    /** After the approval, in Done's place: where a phone with no account yet goes on. */
-    onward: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -373,8 +434,6 @@ internal fun DesktopSignInScreen(
     }
     val primary = when {
         confirm != null -> CloudAction(stringResource(R.string.compute_approve), { if (armed) approve() }, loading = confirm.busy)
-        step == DesktopStep.Approved && onward != null -> CloudAction(stringResource(R.string.common_continue), onward)
-        step == DesktopStep.Approved -> CloudAction(stringResource(R.string.pairing_done), close)
         over -> CloudAction(stringResource(R.string.common_ok), close)
         failed == DesktopIssue.SignIn -> CloudAction(stringResource(R.string.team_server_sign_in_again), retry)
         failed != null -> CloudAction(stringResource(R.string.team_server_try_again), retry)
@@ -388,14 +447,12 @@ internal fun DesktopSignInScreen(
     CloudFrame(
         title = stringResource(when (step) {
             is DesktopStep.Choose -> R.string.cloud_servers_title
-            DesktopStep.Approved -> R.string.desktop_approved
             is DesktopStep.Failed -> R.string.team_server_failed
             else -> R.string.desktop_sign_in
         }),
         body = when {
             confirm != null -> stringResource(R.string.desktop_caution)
             step is DesktopStep.Choose -> stringResource(R.string.desktop_choose_server)
-            step == DesktopStep.Approved -> stringResource(R.string.desktop_approved_body)
             failed != null -> stringResource(when (failed) {
                 DesktopIssue.Invalid -> R.string.pairing_error_invalid_code
                 DesktopIssue.Expired -> R.string.desktop_code_gone
@@ -409,7 +466,7 @@ internal fun DesktopSignInScreen(
         onBack = close,
         art = R.raw.state_tv.takeIf { room >= DesktopSignInSpec.artMinHeight },
         primary = primary,
-        secondary = cancel.takeUnless { step == DesktopStep.Approved || over },
+        secondary = cancel.takeUnless { over },
         menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
         pinActions = true,
         raised = true,

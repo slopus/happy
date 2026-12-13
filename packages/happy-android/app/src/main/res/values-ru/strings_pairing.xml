@@ -18,6 +18,7 @@
     <string name="pairing_setup_title">Продолжите настройку на компьютере</string>
     <string name="pairing_setup_body">Happy откроется здесь, когда настройка завершится.</string>
     <string name="pairing_setup_open">Всё равно открыть</string>
+    <string name="pairing_setup_here">Продолжить на этом телефоне</string>
     <string name="pairing_error_invalid_code">Этот код недействителен. Создайте новый в Happy на компьютере.</string>
     <string name="pairing_error_update_required">Обновите Happy, чтобы использовать этот код.</string>
     <string name="pairing_error_expired">Срок действия кода истёк. Создайте новый в Happy на компьютере.</string>

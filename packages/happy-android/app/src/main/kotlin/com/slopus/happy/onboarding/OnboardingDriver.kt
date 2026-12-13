@@ -25,6 +25,10 @@ class OnboardingDriver(
 ) {
     private val state = MutableStateFlow(OnboardingFlow(onboarding = initial))
     val flow = state.asStateFlow()
+    private val live = MutableStateFlow<CloudOnboarding?>(null)
+
+    /** What the server last answered while this ran: never the kept answer it started from. */
+    val answered = live.asStateFlow()
     private val asks = Channel<Unit>(Channel.CONFLATED)
     private val reads = Mutex()
 
@@ -52,13 +56,18 @@ class OnboardingDriver(
     }
 
     // Serialize background reads, Check again and skips so an older answer cannot undo a newer one.
-    suspend fun check() = reads.withLock { send(Event.Read(read())) }
+    suspend fun check() = reads.withLock { answer(read()) }
+
+    private fun answer(onboarding: CloudOnboarding) {
+        live.value = onboarding
+        send(Event.Read(onboarding))
+    }
 
     suspend fun skip(gate: String, skip: suspend () -> CloudOnboarding) = reads.withLock {
         val flow = state.value
         if (flow.pinned != gate || flow.screen != Screen.Walking) return@withLock
         if (flow.plan?.currentDone == false) {
-            send(Event.Read(skip()))
+            answer(skip())
             asks.trySend(Unit)
         }
         send(Event.Leave(gate))

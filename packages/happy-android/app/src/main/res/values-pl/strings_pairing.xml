@@ -18,6 +18,7 @@
     <string name="pairing_setup_title">Kontynuuj konfigurację na komputerze</string>
     <string name="pairing_setup_body">Happy otworzy się tutaj po zakończeniu konfiguracji.</string>
     <string name="pairing_setup_open">Otwórz mimo to</string>
+    <string name="pairing_setup_here">Kontynuuj na tym telefonie</string>
     <string name="pairing_error_invalid_code">Ten kod jest nieprawidłowy. Wygeneruj nowy w Happy na komputerze.</string>
     <string name="pairing_error_update_required">Zaktualizuj Happy, aby użyć tego kodu.</string>
     <string name="pairing_error_expired">Ten kod wygasł. Wygeneruj nowy w Happy na komputerze.</string>

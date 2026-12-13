@@ -35,8 +35,6 @@
     <string name="desktop_account">Аккаунт</string>
     <string name="desktop_server">Сервер</string>
     <string name="desktop_choose_server">Выберите сервер для входа на компьютере.</string>
-    <string name="desktop_approved">Вход подтверждён</string>
-    <string name="desktop_approved_body">Компьютер завершит вход сам.</string>
     <string name="desktop_code_gone">Срок действия кода истёк или код уже использован. Получите новый код на компьютере.</string>
     <string name="desktop_denied">Подтвердить вход могут только действующие участники сервера Happy Cloud.</string>
 </resources>

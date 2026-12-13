@@ -35,8 +35,6 @@
     <string name="desktop_account">Cuenta</string>
     <string name="desktop_server">Servidor</string>
     <string name="desktop_choose_server">Elige el servidor en el que quieres iniciar sesión en tu ordenador.</string>
-    <string name="desktop_approved">Inicio de sesión aprobado</string>
-    <string name="desktop_approved_body">Tu ordenador terminará de iniciar sesión por sí solo.</string>
     <string name="desktop_code_gone">Este código ha caducado o ya se ha utilizado. Obtén uno nuevo en tu ordenador.</string>
     <string name="desktop_denied">Debes ser miembro activo de un servidor de Happy Cloud para aprobar este inicio de sesión.</string>
 </resources>

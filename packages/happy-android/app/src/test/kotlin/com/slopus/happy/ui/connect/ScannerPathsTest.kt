@@ -185,7 +185,12 @@ class ScannerPathsTest {
         assertNull(graph.agentPairing.value)
         rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
         rule.onNodeWithText("Approve").performClick()
-        await("Sign-in approved")
+        // No page says it was approved: the server it was approved for opens.
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().isNotEmpty() &&
+                graph.agentConnections.accounts.value.singleOrNull()?.id.let { it != null && it == graph.openAgentId.value }
+        }
+        rule.onNodeWithText("Sign-in approved").assertDoesNotExist()
         assertEquals(1, cloudAsked.count { it.endsWith("/approve") })
         // Signed in on the phone too, to the server chosen, and still: the computer collects its sign-in after this.
         assertEquals(listOf(tenantOrigin.value), graph.agentConnections.accounts.value.map { it.server })

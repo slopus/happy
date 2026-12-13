@@ -63,7 +63,11 @@ object SetupWaitSpec {
  * "Continue setup on your computer" (iOS's words) with Open anyway under
  * it, for a computer that never says it is done. Until the computer has
  * said anything ([waiting] false) it only says it is connecting, and Open
- * anyway comes after [SetupWaitSpec.OPEN_AFTER_MILLIS]. Nothing here ends
+ * anyway comes after [SetupWaitSpec.OPEN_AFTER_MILLIS]. A Happy Cloud
+ * server a computer was just signed in to from this phone waits the same
+ * way ([cloud]; [com.slopus.happy.agent.AgentSession.awaitComputerSetup]),
+ * its way out "Continue on this phone" (iOS's): the phone's own
+ * onboarding, for setup abandoned on the computer. Nothing here ends
  * the wait but that button: [onCheck] asks again while the page is resumed
  * and at once on each resume, as a waitlist does ([PollWhileShown]), and
  * home takes this page's place when the answer changes.
@@ -78,10 +82,11 @@ fun AgentSetupWaitHome(
     onAdd: () -> Unit,
     onCheck: suspend () -> Unit,
     onOpen: () -> Unit,
+    cloud: Boolean = false,
 ) {
     PollWhileShown { onCheck() }
     val ground = HappyTheme.colors.surface
-    val open = stringResource(R.string.pairing_setup_open)
+    val open = stringResource(if (cloud) R.string.pairing_setup_here else R.string.pairing_setup_open)
     GlassBarLayout(
         modifier = Modifier.fillMaxSize().background(ground),
         ground = ground,

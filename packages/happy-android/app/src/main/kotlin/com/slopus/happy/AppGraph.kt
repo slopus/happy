@@ -109,10 +109,12 @@ import com.slopus.happy.chat.AgentState
 import com.slopus.happy.sync.SendOptions
 import com.slopus.happy.sync.SendResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -676,6 +678,21 @@ class AppGraph(
         if (agentPairingState.value !== flow) return false
         withTimeoutOrNull(PAIRED_OPEN_MILLIS) { open(id).join() }
         return (openState.value as? OpenAccount.Agent)?.id == id
+    }
+
+    /**
+     * Opens the Happy Cloud server [id] a computer was just signed in to
+     * from this phone (the desktop code's Approve; again for each Try again
+     * of one that didn't open), in place of a page saying so: its home, waiting for the computer while the server's
+     * onboarding is unfinished ([com.slopus.happy.agent.AgentSession.awaitComputerSetup]).
+     * Not the screen's own work, so leaving that screen meanwhile doesn't
+     * stop it. The answer is whether it is the open account once that
+     * settles, as [openPaired]'s.
+     */
+    fun openApproved(id: String): Deferred<Boolean> = scope.async {
+        agentSessions.session(id)?.awaitComputerSetup()
+        withTimeoutOrNull(PAIRED_OPEN_MILLIS) { open(id).join() }
+        (openState.value as? OpenAccount.Agent)?.id == id
     }
 
     /** The pairing screen left. */
