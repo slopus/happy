@@ -113,10 +113,10 @@ object InstallDesktopTags {
  *                      one column, each step's words starting on one
  *                      line and wrapping under themselves, the block as
  *                      wide as its longest line and centred
- *                      ([InstallSteps]). "Download Happy from
- *                      happy.engineering", the domain underlined in the
- *                      title's colour, opens the site; "Follow setup
- *                      until you see a QR code."
+ *                      ([InstallSteps]). "Download Happy on your
+ *                      computer from happy.engineering", the domain
+ *                      underlined in the title's colour, opens the
+ *                      site; "Follow setup until you see a QR code."
  *   robot, sparkles    two more of Happy's scenes, small and still, in the
  *                      room the words leave: the robot over the TV to
  *                      the left, tilted 12 back (beside the TV, a little

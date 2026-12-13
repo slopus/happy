@@ -299,8 +299,9 @@ win:
   so its Scan falls where Start is. Under "Open Happy on your computer" it
   has two numbered steps and nothing else (`InstallSteps`): "1." and "2." in
   one column, each step's words starting on one line and wrapping under
-  themselves, the block centred. "Download Happy from happy.engineering"
-  (the row opens the site) and "Follow setup until you see a QR code.";
+  themselves, the block centred. "Download Happy on your computer from
+  happy.engineering" (the row opens the site; it says which device, and
+  breaks after "computer") and "Follow setup until you see a QR code.";
   its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than
   the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
