@@ -21,7 +21,7 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     /// Happy Cloud's Members and Teams (`roles`, the page's old name).
     case members
     case teams
-    /// The page in the web app, in the system browser.
+    /// The page in the web app, in Safari over the app.
     case web(URL)
     /// A Happy Cloud server's AI providers: the list, the chooser or one
     /// way of adding (`HappyLink.SettingsPage.providers…`).

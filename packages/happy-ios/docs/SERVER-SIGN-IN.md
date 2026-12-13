@@ -990,8 +990,10 @@ ported from happy-agent-client's `happyLinks.ts`.
   secure key form. Every add link accepts `to=private|team`, subject to
   the member's permissions. Bedrock setup remains on desktop.
   Every other page opens
-  `https://<name>.happybases.com/#/settings/<page>` in the system browser
-  on a Happy Cloud server, and nothing elsewhere. Opening one only
+  `https://<name>.happybases.com/settings/<page>` (a plain path, never
+  after a `#`) in Safari over the app (`SFSafariViewController`: the app
+  claims that address, so the system's open would bring it back) on a
+  Happy Cloud server, and nothing elsewhere. Opening one only
   navigates. A malformed or blank-labelled settings link is its words.
 - **Buttons.** A well-formed Happy link titled exactly `button` is lifted
   out of its paragraph, header or list item into `MarkdownBlock.buttons`
