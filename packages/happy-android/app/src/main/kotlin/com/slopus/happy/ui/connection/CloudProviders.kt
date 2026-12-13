@@ -18,7 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -375,6 +375,12 @@ internal object CloudAccountsSpec {
 private fun VendorSection(section: AccountSection, usage: CloudAccountUsage?, now: Long) {
     val colors = HappyTheme.colors
     val reads = usage?.accounts.orEmpty().associateBy { it.id }
+    // Every window's name one column as wide as the widest, so the resets line up as desktop's table does.
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labels = CloudAccountUsage.WINDOWS.map { stringResource(windowLabel(it)) }
+    val labelWidth = with(androidx.compose.ui.platform.LocalDensity.current) {
+        maxOf(CloudAccountsSpec.windowLabel, labels.maxOf { measurer.measure(it, CloudAccountsSpec.line).size.width }.toDp())
+    }
     // The pool is the connection's: it stands for this vendor only where the connection holds no other.
     val pool = usage?.pool?.takeIf { section.connection.credentials.all { it.vendor == section.vendor } && it.windows.isNotEmpty() }
     Column(
@@ -389,13 +395,13 @@ private fun VendorSection(section: AccountSection, usage: CloudAccountUsage?, no
         if (pool != null && pool.accounts >= 2) {
             Text(pluralStringResource(R.plurals.cloud_accounts_average, pool.accounts, pool.accounts), style = CloudAccountsSpec.line, color = colors.textSecondary)
         }
-        for (credential in section.credentials) AccountRow(credential, reads[credential.id], now)
+        for (credential in section.credentials) AccountRow(credential, reads[credential.id], now, labelWidth)
     }
 }
 
 /** "Steve", "Max · Sign-in", then each window: "Weekly  resets Fri 9:00 AM  53% left ◔"; or that it is signed out or paused. */
 @Composable
-private fun AccountRow(credential: com.slopus.happy.agent.CloudCredential, read: CloudAccountUsage.Account?, now: Long) {
+private fun AccountRow(credential: com.slopus.happy.agent.CloudCredential, read: CloudAccountUsage.Account?, now: Long, labelWidth: androidx.compose.ui.unit.Dp) {
     val colors = HappyTheme.colors
     val name = CloudAccountUsage.accountName(credential.label ?: read?.label.orEmpty(), credential.vendor) ?: stringResource(R.string.cloud_accounts_unlabeled)
     val auth = stringResource(
@@ -425,28 +431,21 @@ private fun AccountRow(credential: com.slopus.happy.agent.CloudCredential, read:
         }
         if (!signedOut && !paused) {
             val windows = CloudAccountUsage.WINDOWS.mapNotNull { id -> read?.window(id) }
-            for (window in windows) WindowLine(window, now)
+            for (window in windows) WindowLine(window, now, labelWidth)
         }
     }
 }
 
 /** One window of an account: its name, when it starts over, and what is left. */
 @Composable
-private fun WindowLine(window: CloudAccountUsage.Window, now: Long) {
+private fun WindowLine(window: CloudAccountUsage.Window, now: Long, labelWidth: androidx.compose.ui.unit.Dp) {
     val colors = HappyTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            stringResource(
-                when (window.id) {
-                    CloudAccountUsage.WEEKLY -> R.string.cloud_accounts_window_weekly
-                    CloudAccountUsage.SESSION -> R.string.cloud_accounts_window_session
-                    CloudAccountUsage.FABLE_WEEKLY -> R.string.cloud_accounts_window_fable
-                    else -> R.string.cloud_accounts_window_monthly
-                },
-            ),
+            stringResource(windowLabel(window.id)),
             style = CloudAccountsSpec.line,
             color = colors.text,
-            modifier = Modifier.widthIn(min = CloudAccountsSpec.windowLabel),
+            modifier = Modifier.width(labelWidth),
         )
         Text(
             window.resetsAt?.let { stringResource(R.string.agent_input_usage_popup_resets, com.slopus.happy.ui.conversation.dayTime(it, now)) }
@@ -459,6 +458,13 @@ private fun WindowLine(window: CloudAccountUsage.Window, now: Long) {
         )
         Gauge(window.left, stringResource(R.string.usage_left, window.left))
     }
+}
+
+private fun windowLabel(id: String) = when (id) {
+    CloudAccountUsage.WEEKLY -> R.string.cloud_accounts_window_weekly
+    CloudAccountUsage.SESSION -> R.string.cloud_accounts_window_session
+    CloudAccountUsage.FABLE_WEEKLY -> R.string.cloud_accounts_window_fable
+    else -> R.string.cloud_accounts_window_monthly
 }
 
 /** What is left in words and a ring that drains, toned as the picker's. */
