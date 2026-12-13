@@ -168,7 +168,7 @@ class DesktopFlowTest {
         val kept = connections.accounts.value.single { it.server == tenantOrigin.value }
         rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && graph.openAgentId.value == kept.id }
         rule.waitUntil(15_000) { rule.onAllNodes(hasText("Sign-in approved")).fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText("Use Happy Cloud").assertDoesNotExist()
+        rule.onNodeWithText("Pair my computer").assertDoesNotExist()
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()
         assertEquals(0, revoked())
         assertEquals(1, asked.count { it.endsWith("/approve") })
@@ -329,7 +329,7 @@ class DesktopFlowTest {
         rule.waitUntil(15_000) { revoked() == 1 }
         // Nothing on the phone still: OK goes back where the code came in.
         rule.onNodeWithText("OK").performClick()
-        await("Use Happy Cloud")
+        await("Pair my computer")
         assertNull(graph.openAgentId.value)
     }
     private val graph = AppGraph(
@@ -430,7 +430,7 @@ class DesktopFlowTest {
     @Test fun warmLinksCanReplaceAnOfferAndCancelWithoutApproval() {
         login()
         rule.setContent { HappyApp(graph) }
-        await("Use Happy Cloud")
+        await("Pair my computer")
         open()
         await("@acme")
         rule.onNodeWithText("@acme", substring = true).performClick()
@@ -440,13 +440,13 @@ class DesktopFlowTest {
         // The offer a newer code replaced was never approved: its grant, the phone's for that alone, is let go.
         rule.waitUntil(15_000) { revoked() == 1 }
         rule.onNodeWithText("OK").performClick()
-        await("Use Happy Cloud")
+        await("Pair my computer")
         open()
         await("@acme")
         rule.onNodeWithText("@acme", substring = true).performClick()
         await("Lab Mac")
         rule.onNodeWithText("Cancel").performClick()
-        await("Use Happy Cloud")
+        await("Pair my computer")
         rule.waitUntil(15_000) { revoked() == 2 }
         assertTrue(asked.none { it.endsWith("/approve") })
         // Nothing approved, nothing kept: the phone is signed in to no server.

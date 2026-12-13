@@ -70,7 +70,6 @@ object StartTags {
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
     const val SCAN = "start.scan"
-    const val CLOUD = "start.cloud"
     /** The ⋮ drop-down ([StartMenu]) and its rows; all but Get help only in the self-hosted flow's. */
     const val MENU = "start.menu"
     const val ENTER_LINK = "start.enterLink"
@@ -123,13 +122,12 @@ object StartSpec {
 
 /**
  * The first screen, shown while there is no Happy account and no agent
- * connection. The intro ([intro]: a phone with nothing on it) goes straight
- * to the desktop instructions and scanner, with Use Happy Cloud as an
- * alternative. The same frame holds
- * Connect (the account menu's and Settings',
- * [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the top left
- * ([onClose]): one screen asks where agents run, however the person comes
- * to it, as iOS's StartViewController. No header (Steve's exception,
+ * connection: the slides, then where agents run. Self Hosted's Start goes to
+ * the desktop instructions and scanner ([InstallDesktopScreen]), Happy
+ * Cloud's to its sign-in. The same screen is Connect (the account menu's and
+ * Settings', [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the
+ * top left ([onClose]): one screen asks where agents run, however the person
+ * comes to it. No header (Steve's exception,
  * AGENTS.md): the Grain Gradient fills the window behind the system bars;
  * everything else keeps out of the bars and the cutout. It ignores the
  * keyboard. Its ⋮ is the self-hosted flow's ([StartMore], as
@@ -141,7 +139,6 @@ object StartSpec {
  *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
  *                  Steve) and the toggle:
  *                  what Happy is ([StartSlides]), whichever way is chosen
- * Connect keeps its choice of connection and its shortcut to the scanner:
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Beta pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
@@ -173,13 +170,6 @@ fun StartScreen(
     onServer: (() -> Unit)? = null,
     /** A Happy Cloud server keeps this phone on its waitlist: its toggle's tag says so. */
     waitlist: Boolean = false,
-    /**
-     * The first run's introduction, Continue and Use Happy Cloud. Not a
-     * phone that has something on it and nothing it can open (its only
-     * server keeps it waiting): that one chooses, as Connect does, and
-     * reads the toggle's Waitlist tag.
-     */
-    intro: Boolean = onClose == null,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -220,19 +210,7 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                if (intro) {
-                    // Keep the adjacent desktop step's art and primary button on the same lines.
-                    Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
-                        Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
-                        RoundButton(
-                            title = stringResource(R.string.common_continue),
-                            onClick = { onStart(StartWay.SelfHosted) },
-                            loading = connecting,
-                            modifier = Modifier.testTag(StartTags.CONNECT),
-                        )
-                        SecondaryWay(tint, { onStart(StartWay.Cloud) }, enabled = !connecting, label = R.string.start_cloud, tag = StartTags.CLOUD)
-                    }
-                } else StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
+                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 if (onClose != null) {

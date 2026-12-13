@@ -53,7 +53,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The first run's own scanner (Continue, then Scan QR code) and its Enter
+ * The first run's own scanner (Pair my computer, then Scan QR code) and its Enter
  * link manually, in the whole app with nothing on the phone, reading each
  * code Happy shows: a Happy CLI terminal's and account's (the relay), an
  * agent's `happy://direct?` and the same bundle on `link.happy.page`, and
@@ -92,7 +92,7 @@ class ScannerPathsTest {
 
     private fun open() {
         rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
-        // The intro's Continue: the desktop instructions and their Scan QR code.
+        // The first screen's Start, Self Hosted chosen first: the desktop instructions and their Scan QR code.
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
     }
