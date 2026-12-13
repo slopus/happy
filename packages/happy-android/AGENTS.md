@@ -85,7 +85,8 @@ Preserve credential and push compatibility on upgrades.
   connection**, an account of its own beside relay Happy accounts, shown by
   the agent's own name and avatar (see "Happy Protocol V2" below). It is
   added with the same **"Add"** as a Happy account (scan, routed by the
-  code); the pairing screen is titled "Connect Agent". Never
+  code); the pairing screen is titled "Link your computer", the agent's
+  name under it. Never
   call these "computer" (relay "machine" wording is a separate, legacy
   concept and stays). Call the protocol Happy Protocol V2 in strings, docs
   and prose; never "direct" or "direct mode", except where the wire itself
@@ -309,7 +310,18 @@ win:
   the sparkles under the steps to the right, tilted 11 on. They take no
   room (nothing else moves for them), shrink to the room they have
   (62, or 48 on a short window, down to 44) and are left out below that;
-  they never play, can't be tapped and say nothing to a screen reader. The code is routed
+  they never play, can't be tapped and say nothing to a screen reader.
+  The steps after it stand in its frame (`HeroStep`, Kirill's visual
+  continuity): the pairing ("Link your computer" in its title type, the
+  computer's name right under it, the guidance, the four emoji, They match
+  where Scan QR code is) and "Continue setup on your computer", Local and
+  Cloud (the same still TV, not a monitor glyph; home's bar clear over it
+  for the account menu; Open anyway or Continue on this phone where Scan
+  QR code is). `HeroStep` keeps this screen's words and actions' room,
+  unseen (`InstallWordsRoom`, `InstallActionsRoom`), so the TV, the title's
+  top and the first action fall at the same place on each of them; only
+  words that need more (the emoji) move it up, and past the window it
+  scrolls. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
@@ -3164,7 +3176,8 @@ is `packages/happy-ios`. The wire keeps its own names
   reads the computer's own word: the bootstrap's `onboarding.completed`,
   else `GET /v0/onboarding` (`AgentSession.setupCompleted`, `checkSetup`).
   Only an explicit `false` waits: home is `AgentSetupWaitHome`, "Continue
-  setup on your computer" (iOS's words), asked again while it shows and on
+  setup on your computer" (iOS's words, in "Open Happy on your computer"'s
+  frame and TV: `HeroStep`), asked again while it shows and on
   each resume (`PollWhileShown`; no event says it), and home takes its place
   by itself on `true`. `true`, no flag, a flag that isn't a boolean or a 404
   (an older computer) end the wait for good; a failed ask changes nothing.

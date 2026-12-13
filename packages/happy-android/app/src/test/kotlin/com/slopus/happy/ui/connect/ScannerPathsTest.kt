@@ -119,7 +119,8 @@ class ScannerPathsTest {
     private fun assertPairing() {
         rule.waitUntil(15_000) { graph.agentPairing.value?.state?.value != null }
         assertEquals("Lab Mac", graph.agentPairing.value?.state?.value?.agentName)
-        await("Connect Happy Agent")
+        // The pairing screen, whether it is still linking or has already given up on a computer nobody runs here.
+        rule.waitUntilAtLeastOneExists(hasText("Link your computer") or hasText("Couldn't connect"), 15_000)
         assertTrue(nothingOfTheRelay)
         assertTrue(nothingOfCloud)
     }

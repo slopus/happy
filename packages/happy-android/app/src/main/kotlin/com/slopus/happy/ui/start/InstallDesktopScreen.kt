@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,15 +47,11 @@ import com.slopus.happy.ui.components.LocalBarOnGlass
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -70,8 +64,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.RoundButton
+import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.home.EmptyStateSpec
@@ -148,84 +142,26 @@ fun InstallDesktopScreen(
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
-    val secondary = text.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    val places = remember { InstallPlaces() }
     Box(modifier.fillMaxSize()) {
-        GrainGradient(
-            palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
-            modifier = Modifier.fillMaxSize().testTag(InstallDesktopTags.BACKGROUND),
+        HeroStep(
+            modifier = Modifier.testTag(InstallDesktopTags.BACKGROUND),
+            contentModifier = Modifier.testTag(InstallDesktopTags.CONTENT),
+            // Still: it never plays here, on arrival or on a tap.
+            artModifier = Modifier.onPlaced { places.art = it }.testTag(InstallDesktopTags.ART),
+            words = { InstallWords(onOpenSite, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE), stepsModifier = Modifier.onPlaced { places.steps = it }) },
+            actions = {
+                HeroActionsTop()
+                RoundButton(
+                    title = stringResource(R.string.onboarding_scan_button),
+                    onClick = onScan,
+                    loading = scanning,
+                    modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
+                )
+            },
+            // Takes no room: everything above is where it was.
+            after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },
         )
-        // The first screen's frame (StartScreen): what is in it falls where that screen's is.
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
-        ) {
-            val viewport = maxHeight
-            val art = StartGallerySpec.artFor(maxWidth, maxHeight)
-            val compact = maxHeight < StartGallerySpec.compactHeight
-            val places = remember { InstallPlaces() }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = viewport)
-                    .padding(bottom = StartSpec.cloudBottomPadding)
-                    .testTag(InstallDesktopTags.CONTENT),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // Under the bar, as the first screen's logo row.
-                Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.onPlaced { places.art = it }.testTag(InstallDesktopTags.ART)) {
-                    // Still: it never plays here, on arrival or on a tap.
-                    SceneAnimation(R.raw.state_tv, requested = 0, onReplay = null, size = art)
-                }
-                Spacer(Modifier.height(if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
-                // The slides' words and dots, unseen, keep their room: these words take it.
-                Box(contentAlignment = Alignment.TopCenter) {
-                    Column(Modifier.fillMaxWidth()) {
-                        SlideWordsRoom(StartSlides, own = null, textColor = text, secondaryColor = secondary)
-                        Spacer(Modifier.height((if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap) + StartGallerySpec.dotTarget))
-                    }
-                    // A slide's title and line, in the slides' column.
-                    Column(
-                        Modifier
-                            .padding(horizontal = StartGallerySpec.sidePadding)
-                            .widthIn(max = StartGallerySpec.columnMaxWidth)
-                            .fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_offline_open_step),
-                            style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
-                            color = text,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = StartGallerySpec.titleGap)
-                                .semantics { heading() }
-                                .testTag(InstallDesktopTags.TITLE),
-                        )
-                        InstallSteps(text, secondary, onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).onPlaced { places.steps = it })
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
-                    Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
-                    RoundButton(
-                        title = stringResource(R.string.onboarding_scan_button),
-                        onClick = onScan,
-                        loading = scanning,
-                        modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
-                    )
-                    SecondaryWay(text, {}, enabled = false, tagged = false, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
-                }
-                // Takes no room: everything above is where it was.
-                InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size)
-            }
-        }
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
@@ -243,6 +179,40 @@ fun InstallDesktopScreen(
             }
         }
     }
+}
+
+/** The step's words: its title, in a slide's title type, over the two steps. */
+@Composable
+private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier = Modifier, stepsModifier: Modifier = Modifier, unseenRoom: Boolean = false) {
+    // As room, each text clears its own semantics: nothing of it is read out or found.
+    val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
+    Text(
+        text = stringResource(R.string.onboarding_offline_open_step),
+        style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
+        color = heroText(),
+        textAlign = TextAlign.Center,
+        modifier = unseen
+            .fillMaxWidth()
+            .padding(bottom = StartGallerySpec.titleGap)
+            .semantics { heading() }
+            .then(titleModifier),
+    )
+    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier), unseenRoom)
+}
+
+/**
+ * This step's words and actions, unseen and untouchable, for [HeroStep] to keep
+ * their room on every hero step: the TV and the first action stand where
+ * they stood here, whatever a step says.
+ */
+@Composable
+internal fun InstallWordsRoom() = HeroRoom { InstallWords(onOpenSite = {}, unseenRoom = true) }
+
+@Composable
+internal fun InstallActionsRoom() = HeroRoom {
+    HeroActionsTop()
+    Spacer(Modifier.height(RoundButtonSize.Large.height))
+    SecondaryWay(heroText(), {}, enabled = false, tagged = false)
 }
 
 /** Where the screen's parts were placed, for [InstallFillers], which comes after them in the column. */
@@ -407,7 +377,8 @@ internal object InstallStepsSpec {
  * (the domain underlined, in the title's colour).
  */
 @Composable
-private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier) {
+private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier, unseenRoom: Boolean = false) {
+    val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
     val first = stringResource(R.string.start_install_step_download, domain)
     val second = stringResource(R.string.start_install_step_setup)
@@ -423,7 +394,7 @@ private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, 
     val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.fillMaxWidth().testTag(InstallDesktopTags.DESCRIPTION), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.fillMaxWidth().then(if (unseenRoom) Modifier else Modifier.testTag(InstallDesktopTags.DESCRIPTION)), contentAlignment = Alignment.TopCenter) {
         val numberWidth = numbers.maxOf { measurer.measure(it, style).size.width }
         val gap = with(density) { InstallStepsSpec.numberGap.roundToPx() }
         val room = minOf(constraints.maxWidth - numberWidth - gap, with(density) { InstallStepsSpec.textMaxWidth.roundToPx() }).coerceAtLeast(1)
@@ -434,16 +405,16 @@ private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, 
         Column(verticalArrangement = Arrangement.spacedBy(InstallStepsSpec.stepGap)) {
             steps.forEachIndexed { index, step ->
                 Row(
-                    if (index == 0) {
+                    if (index == 0 && !unseenRoom) {
                         Modifier
                             .testTag(InstallDesktopTags.SITE)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button, onClick = onOpenSite)
                     } else Modifier,
                 ) {
-                    Text(numbers[index], style = style, color = secondary, modifier = Modifier.width(with(density) { numberWidth.toDp() }))
+                    Text(numbers[index], style = style, color = secondary, modifier = unseen.width(with(density) { numberWidth.toDp() }))
                     Spacer(Modifier.width(InstallStepsSpec.numberGap))
-                    Text(step, style = style, color = secondary, modifier = Modifier.width(with(density) { textWidth.toDp() }))
+                    Text(step, style = style, color = secondary, modifier = unseen.width(with(density) { textWidth.toDp() }))
                 }
             }
         }
