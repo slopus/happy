@@ -29,4 +29,5 @@
     <string name="spaces_memory_warning">Le modifiche in questa anteprima incidono sulla memoria reale del team.</string>
     <string name="spaces_memory_revoke">Revoca scrittura</string>
     <string name="spaces_memory_allow">Consenti scrittura</string>
+    <string name="spaces_remove_shortcut">Rimuovi %1$s dalla barra laterale</string>
 </resources>

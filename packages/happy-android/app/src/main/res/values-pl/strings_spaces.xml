@@ -29,4 +29,5 @@
     <string name="spaces_memory_warning">Zmiany w tym podglądzie wpływają na rzeczywistą pamięć zespołu.</string>
     <string name="spaces_memory_revoke">Cofnij prawo zapisu</string>
     <string name="spaces_memory_allow">Zezwól na zapis</string>
+    <string name="spaces_remove_shortcut">Usuń %1$s z paska bocznego</string>
 </resources>

@@ -7,14 +7,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavHostController
-import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.ServerAccess
@@ -31,29 +31,36 @@ import kotlinx.coroutines.flow.conflate
 
 /** A window's open items. Only a successfully opened version adds a row, independent of membership. */
 @Stable
-internal class OpenedSpaces(val connectionId: String, private val dismiss: (String) -> Unit) {
-    private var rows by mutableStateOf(emptyList<AgentFeedRow.OpenSpace>())
+internal class OpenedSpaces(val connectionId: String) {
+    private var rows by mutableStateOf(emptyList<AgentFeedRow.OpenSpace>(), referentialEqualityPolicy())
 
-    fun show(page: SpacePage) {
+    /** All entry points push a fresh route. Back and data refresh reuse its saved marker. */
+    fun opened(entry: SavedStateHandle, page: SpacePage) {
+        if (entry.get<Boolean>(RECORDED) == true) return
+        entry[RECORDED] = true
         val next = AgentFeedRow.OpenSpace(page.space.id, page.title, page.preview)
-        rows = if (rows.none { it.id == next.id }) rows + next else rows.map { if (it.id == next.id) next else it }
+        // Even when already first, give a reopen a fresh identity so older reads cannot overwrite it.
+        rows = listOf(next) + rows.filterNot { it.id == next.id }
     }
 
-    fun close(id: String) {
+    fun remove(id: String) {
         rows = rows.filterNot { it.id == id }
-        dismiss(id)
     }
 
     fun attach(feed: AgentFeed, id: String): AgentFeed {
         if (id != connectionId || !feed.spaces || rows.isEmpty()) return feed
-        val index = feed.rows.indexOf(AgentFeedRow.Artifacts)
+        val index = feed.rows.indexOfFirst { it is AgentFeedRow.Section && it.section == AgentFeedSection.Places }
         if (index < 0) return feed
-        return feed.copy(rows = feed.rows.toMutableList().apply { addAll(index + 1, rows) })
+        return feed.copy(rows = feed.rows.toMutableList().apply {
+            add(index, AgentFeedRow.Section(AgentFeedSection.Spaces))
+            addAll(index + 1, rows)
+        })
     }
 
     /** A refresh may rename or remove an item, never resurrect a closed one or change a newer selection. */
     suspend fun refresh(read: suspend (String) -> Space) {
         for (row in rows) {
+            if (rows.none { it === row }) continue
             val space = try {
                 read(row.id)
             } catch (e: CancellationException) {
@@ -72,6 +79,8 @@ internal class OpenedSpaces(val connectionId: String, private val dismiss: (Stri
             }
         }
     }
+
+    private companion object { const val RECORDED = "space.sidebar.recorded" }
 }
 
 internal val LocalOpenedSpaces = compositionLocalOf<OpenedSpaces?> { null }
@@ -84,13 +93,7 @@ internal fun rememberOpenedSpaces(graph: AppGraph, nav: NavHostController, accou
     val available by session.spacesAvailable.collectAsStateWithLifecycle()
     if (!available || status in setOf(AgentLinkStatus.Revoked, AgentLinkStatus.SignInRequired, AgentLinkStatus.UpdateRequired)) return null
     val opened = remember(nav, session, account.id, account.userId, account.instanceId) {
-        OpenedSpaces(account.id) { id ->
-            val entry = nav.currentBackStackEntry
-            if (entry != null && entry.destination.hasRoute<SpaceRoute>()) {
-                val route = entry.toRoute<SpaceRoute>()
-                if (route.connectionId == account.id && route.id == id) nav.popBackStack()
-            }
-        }
+        OpenedSpaces(account.id)
     }
     StartedEffect(opened) {
         val client = SpacesClient(session.client)
@@ -104,9 +107,9 @@ internal fun rememberOpenedSpaces(graph: AppGraph, nav: NavHostController, accou
 internal fun withOpenedSpaces(feed: AgentFeed, id: String): AgentFeed = LocalOpenedSpaces.current?.attach(feed, id) ?: feed
 
 @Composable
-internal fun CloseSpaceButton(row: AgentFeedRow.OpenSpace) {
+internal fun RemoveSpaceShortcut(row: AgentFeedRow.OpenSpace) {
     val opened = LocalOpenedSpaces.current ?: return
-    IconButton(onClick = { opened.close(row.id) }, modifier = Modifier.testTag("space.close.${row.id}")) {
-        Icon(Ionicon.Close, 18.dp, HappyTheme.colors.textSecondary, contentDescription = stringResource(R.string.browser_close) + " " + row.title)
+    IconButton(onClick = { opened.remove(row.id) }, modifier = Modifier.testTag("space.remove.${row.id}")) {
+        Icon(Ionicon.Close, 18.dp, HappyTheme.colors.textSecondary, contentDescription = stringResource(R.string.spaces_remove_shortcut, row.title))
     }
 }

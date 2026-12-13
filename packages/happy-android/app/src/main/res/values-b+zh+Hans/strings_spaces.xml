@@ -29,4 +29,5 @@
     <string name="spaces_memory_warning">在此预览中所做的更改会影响团队的真实记忆。</string>
     <string name="spaces_memory_revoke">撤销写入权限</string>
     <string name="spaces_memory_allow">允许写入</string>
+    <string name="spaces_remove_shortcut">从侧边栏移除“%1$s”</string>
 </resources>

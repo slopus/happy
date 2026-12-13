@@ -202,12 +202,12 @@ sealed interface FolderMark {
 
 /** Home's sections; [Tasks] is Recent, and each pin group is a [Pinned] section of its own. */
 enum class AgentFeedSection(val key: String) {
-    Places("places"), Bots("bots"), Pinned("pinned"), Tasks("tasks"), Projects("projects"),
+    Spaces("spaces"), Places("places"), Bots("bots"), Pinned("pinned"), Tasks("tasks"), Projects("projects"),
     /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
     Channels("channels"), DirectMessages("dms");
 
-    /** A section with its title over it (the messaging ones); the rest have none, as on iOS. */
-    val titled: Boolean get() = this == Channels || this == DirectMessages
+    /** A section with its title over it (opened Spaces and messaging); the rest have none, as on iOS. */
+    val titled: Boolean get() = this == Spaces || this == Channels || this == DirectMessages
 }
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */

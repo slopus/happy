@@ -29,4 +29,5 @@
     <string name="spaces_memory_warning">このプレビューでの変更は、チームの実際のメモリに反映されます。</string>
     <string name="spaces_memory_revoke">書き込み権限を取り消す</string>
     <string name="spaces_memory_allow">書き込みを許可</string>
+    <string name="spaces_remove_shortcut">サイドバーから「%1$s」を削除</string>
 </resources>

@@ -426,7 +426,7 @@ fun LazyListScope.agentHomeRows(
         )
         when (item) {
             is AgentHomeItem.Gap -> if (item.section.titled) {
-                // Happy Messaging's sections are titled, as desktop's sidebar has them.
+                // Opened Spaces and messaging share the native sidebar section heading.
                 Column(motion.testTag(AgentHomeTags.row(item.key))) {
                     Spacer(Modifier.contentMaxWidth(LocalWindowLayout.current).height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap))
                     MessagingSectionTitle(item.section)
@@ -485,7 +485,7 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
             is AgentFeedRow.Folder -> FolderRow(row)
             is AgentFeedRow.OpenSpace -> PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) },
-                trailing = { com.slopus.happy.ui.spaces.CloseSpaceButton(row) })
+                trailing = { com.slopus.happy.ui.spaces.RemoveSpaceShortcut(row) })
             AgentFeedRow.Artifacts -> PlaceRow(stringResource(R.string.artifacts_title), { PlaceMark(row) }, onOpenArtifacts)
             AgentFeedRow.Plugins -> PlaceRow(stringResource(R.string.plugins_title), { PlaceMark(row) }, onOpenPlugins)
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)

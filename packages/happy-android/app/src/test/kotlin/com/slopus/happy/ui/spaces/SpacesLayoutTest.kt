@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.spaces
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.SavedStateHandle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +22,7 @@ import com.slopus.happy.spaces.Space
 import com.slopus.happy.spaces.SpaceMemoryAccess
 import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.spaces.SpaceTarget
+import com.slopus.happy.ui.cards.CardListSpec
 import com.slopus.happy.ui.browser.BrowserAppMode.Sides
 import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.spaces.SpaceResult
@@ -49,30 +52,103 @@ class SpacesLayoutTest {
     private val first = Space("lunchballot0000000000001", "html", "Lunch ballot", "1", "rev", 1, null, joined = true)
     private val other = first.copy(id = "lunchballot0000000000002", title = "Reading list", joined = false)
 
-    @Test fun onlyOpenedSpacesAppearBesideArtifactsAndModesShareOneRow() = runBlocking {
+    @Test fun onlyExplicitOpensChangeRecencyAndRefreshOrBackCannotRestoreRemovedShortcuts() = runBlocking {
         val catalog = AgentHomeLayoutTest.catalog(Wire.bootstrap())
-        var closed = ""
-        val opened = OpenedSpaces("c1") { closed = it }
-        fun places(id: String = "c1", available: Boolean = true) = AgentDrawerItems.of(
-            opened.attach(AgentFeed.derive(catalog, spaces = available, plugins = true), id),
-        ).places
-        val baseline = listOf(MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS)
-        assertEquals(baseline, places().map { it.panelKey() })
-        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
-        opened.show(page)
-        opened.show(page.copy(preview = true, number = 2))
-        assertEquals(listOf(MainPanelKey.ARTIFACTS, MainPanelKey.space(first.id), MainPanelKey.PLUGINS), places().map { it.panelKey() })
-        assertTrue((places()[1] as AgentFeedRow.OpenSpace).preview)
-        assertEquals(baseline, places("other").map { it.panelKey() })
-        assertEquals(baseline, places(available = false).map { it.panelKey() })
-        opened.refresh { first.copy(title = "New title") }
-        assertEquals(AgentFeedRow.OpenSpace(first.id, "New title", false), places()[1])
-        opened.refresh { opened.close(it); first }
-        assertEquals(first.id, closed)
-        assertEquals(baseline, places().map { it.panelKey() })
-        opened.show(page)
-        opened.refresh { throw AgentApiException(404, null, null) }
-        assertEquals(baseline, places().map { it.panelKey() })
+        val shortcuts = OpenedSpaces("c1")
+        fun feed(id: String = "c1", available: Boolean = true) = shortcuts.attach(
+            AgentFeed.derive(catalog, spaces = available, plugins = true, feedUnread = 2), id,
+        )
+        fun places() = AgentDrawerItems.of(feed()).places
+        val baseline = listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS)
+        val keyA = MainPanelKey.space(first.id)
+        val keyB = MainPanelKey.space(other.id)
+        val a = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        val b = SpacePage(other, false, 1, other.title, setOf("index.html"))
+        val preview = a.copy(space = first.copy(draftVersion = 2), preview = true, number = 2)
+        val originalA = SavedStateHandle()
+        val originalB = SavedStateHandle()
+        val reopenedA = SavedStateHandle()
+        fun order(vararg ids: String) {
+            val wanted = ids.toList() + baseline
+            assertEquals(wanted, places().map { it.panelKey() })
+            assertEquals(wanted, feed().rows.mapNotNull { it.panelKey() })
+        }
+        order()
+        shortcuts.opened(originalA, a)
+        order(keyA)
+        shortcuts.opened(originalB, b)
+        order(keyB, keyA)
+        shortcuts.opened(originalA, a.copy(number = 3)) // returning to an older entry
+        order(keyB, keyA)
+        shortcuts.opened(reopenedA, preview)
+        order(keyA, keyB)
+        assertTrue((places().first() as AgentFeedRow.OpenSpace).preview)
+        assertEquals(baseline, AgentDrawerItems.of(feed("other")).places.map { it.panelKey() })
+        assertEquals(baseline, AgentDrawerItems.of(feed(available = false)).places.map { it.panelKey() })
+        shortcuts.refresh { if (it == first.id) first.copy(title = "New title") else other }
+        assertEquals(AgentFeedRow.OpenSpace(first.id, "New title", false), places().first())
+        shortcuts.opened(originalB, b)
+        order(keyA, keyB)
+        shortcuts.refresh { id ->
+            if (id == first.id) { shortcuts.remove(id); first } else other
+        }
+        order(keyB)
+        shortcuts.opened(originalA, a)
+        shortcuts.opened(reopenedA, preview)
+        shortcuts.refresh { other }
+        order(keyB)
+        shortcuts.opened(SavedStateHandle(), a)
+        order(keyA, keyB)
+        shortcuts.refresh { if (it == first.id) throw AgentApiException(404, null, null) else other }
+        order(keyB)
+    }
+
+    @Test fun accessibleRemovalOnlyRemovesTheChosenShortcut() {
+        val shortcuts = OpenedSpaces("c1")
+        val catalog = AgentHomeLayoutTest.catalog(Wire.bootstrap())
+        val feed = AgentFeed.derive(catalog, spaces = true, feedUnread = 1)
+        for (space in listOf(other, first)) {
+            shortcuts.opened(SavedStateHandle(), SpacePage(space, false, 1, space.title, setOf("index.html")))
+        }
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalOpenedSpaces provides shortcuts) {
+                com.slopus.happy.ui.connection.AgentDrawer(
+                    "Example", com.slopus.happy.ui.home.AccountMenu(emptyList()),
+                    AgentDrawerItems.of(withOpenedSpaces(feed, "c1")), AgentDrawerItems.HOME,
+                    {}, {}, {}, { fail("Removal must not open a Space") }, {},
+                )
+            }
+        }
+        val heading = rule.onNodeWithText("Spaces").assertIsDisplayed()
+        val remove = rule.onNodeWithContentDescription("Remove from sidebar, Lunch ballot")
+        assertTrue(heading.bounds.top < remove.bounds.top)
+        remove.assertHasClickAction().assertIsDisplayed()
+        assertTrue(remove.bounds.top < rule.onNodeWithText("Reading list").bounds.top)
+        assertTrue(rule.onNodeWithText("Reading list").bounds.top < rule.onNodeWithText("Home").bounds.top)
+        remove.performClick()
+        rule.onNodeWithText("Lunch ballot").assertDoesNotExist()
+        rule.onNodeWithText("Reading list").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Remove from sidebar, Reading list").performClick()
+        heading.assertDoesNotExist()
+        rule.onNodeWithText("Home").assertIsDisplayed()
+        assertSame(feed, shortcuts.attach(feed, "c1"))
+        assertTrue(first.joined == true)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun tabletFiltersUseTheSameCenteredColumnAsTheCards() {
+        rule.setHappyContent {
+            com.slopus.happy.ui.layout.ProvideWindowLayout {
+                ArtifactsScreen(ArtifactCatalogFeed.State(loaded = true), {}, {}, spaces = { query ->
+                    SpacesScreen(SpaceList(SpacesPage(listOf(first)), SpacesPage(emptyList())), query,
+                        emptyMap(), {}, { _, _ -> }, {}, {})
+                })
+            }
+        }
+        rule.node(ArtifactsTags.SPACES).performClick()
+        val firstCard = rule.node("space.row.${first.id}").bounds
+        assertTrue(firstCard.left.value > 16f)
+        assertEquals(firstCard.left + CardListSpec.side, rule.node(ArtifactsTags.RECENT).bounds.left)
     }
 
     @Test fun noSpacesFilterOnServersWithoutSpaces() {
@@ -108,6 +184,7 @@ class SpacesLayoutTest {
         rule.node(ArtifactsTags.RECENT).assertIsSelected()
         rule.node(ArtifactsTags.SPACES).performClick().assertIsSelected()
         val row = rule.node("space.row.${first.id}")
+        assertEquals(row.bounds.left + CardListSpec.side, rule.node(ArtifactsTags.RECENT).bounds.left)
         assertDp("row", 68, row.bounds.height)
         val join = rule.node("space.join.${other.id}")
         assertDp("tap", 48, join.bounds.height)

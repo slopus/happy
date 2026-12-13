@@ -111,6 +111,7 @@ class MessagingRowActions(
 @Composable
 fun MessagingSectionTitle(section: AgentFeedSection, modifier: Modifier = Modifier) {
     val title = when (section) {
+        AgentFeedSection.Spaces -> stringResource(R.string.spaces_title)
         AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
         AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
         else -> return
