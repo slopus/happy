@@ -88,6 +88,19 @@ describe('browser completion notifications', () => {
         }
         expect(notifications).toHaveLength(0);
     });
+    it('only notifies after both review and main turn finish', () => {
+        api.startWebCompletionNotifications();
+        const onChange = mocks.subscribe.mock.calls[0][0];
+        const notify = (status: string, updatedAt: number) => onChange({ isDataReady: true, localSettings: mocks.getState().localSettings,
+            sessions: { a: { id: 'a', metadata: { delegationV2: { tasks: [{ parentSessionId: 'a', status, finishedAt: 10, title: 'Review' }] } },
+                agentState: { turnStatus: { status: 'completed', updatedAt } } } } },
+            { isDataReady: true, sessions: { a: { thinking: true } } });
+        notify('running', 5);
+        notify('completed', 5);
+        expect(notifications).toHaveLength(0);
+        notify('completed', 15);
+        expect(notifications).toHaveLength(1);
+    });
     it('notifies a new completed turn even when reconnect skips the running state', () => {
         api.startWebCompletionNotifications();
         const onChange = mocks.subscribe.mock.calls[0][0];

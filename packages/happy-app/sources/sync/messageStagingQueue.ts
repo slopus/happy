@@ -1,3 +1,5 @@
+import { isDelegationWait } from '@/utils/sessionDelegation';
+import type { SessionState } from '@/utils/sessionUtils';
 import { DISCUSSION_INSTRUCTIONS } from './discussionMode';
 import type { MessageAnnotation } from '@/components/annotations/annotationDraft';
 import type { AnnotationReview } from '@/components/annotations/annotationMessage';
@@ -33,7 +35,7 @@ export type StagedMessage = {
 
 export type StagingSession = {
     connected: boolean;
-    state: 'running' | 'permission_required' | 'idle' | 'completed' | 'failed';
+    state: SessionState;
     turnId?: string;
     terminal?: boolean;
     supportsSteer?: boolean;
@@ -224,7 +226,8 @@ export function createMessageStagingQueue(deps: {
                 const saved = commit(state => { const next = { ...state.barriers }; delete next[sid]; return { ...state, barriers: next }; });
                 if (isPromise(saved)) { void saved.then(refresh, () => {}); continue; }
             }
-            if (session.state !== 'idle' && session.state !== 'completed') continue;
+            // The parent yielded its turn. A delegated worker never holds the composer queue.
+            if (session.state !== 'idle' && session.state !== 'completed' && !isDelegationWait(session.state)) continue;
             if (locks.has(sid)) continue;
             const first = snapshot.messages.find(m => m.sessionId === sid && !m.manualRecovery);
             if (first?.status === 'queued') void dispatch(first, false);

@@ -19,6 +19,23 @@ function setup(initial?: StagingSnapshot) {
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 describe('message staging queue', () => {
+    it.each(['waiting_review', 'waiting_delegation', 'delegation_input'] as const)('sends directly in %s but respects the next busy parent turn', async state => {
+        const t = setup();
+        t.update({ state, terminal: true });
+        t.add('follow-up');
+        await tick();
+        expect(t.send).toHaveBeenCalledTimes(1);
+        expect(t.steer).not.toHaveBeenCalled();
+        expect(t.queue.getSnapshot().messages).toHaveLength(0);
+        t.update({ state: 'running', turnId: 'answer', terminal: false });
+        t.add('second');
+        await tick();
+        expect(t.send).toHaveBeenCalledTimes(1);
+        t.update({ state, terminal: true });
+        await tick();
+        expect(t.send).toHaveBeenCalledTimes(2);
+    });
+
     it('retains exact native missing IDs while healing restored healthy URIs', () => {
         const attachment = (id: string) => ({ id, uri: `file:///native-live/${id}.png`, name: `${id}.png`, size: 1, width: 1, height: 1, mimeType: 'image/png' });
         const initial: StagingSnapshot = { messages: [{ id: 'native', sessionId: 's', text: 'synthetic native draft', modeMeta: {}, status: 'failed',

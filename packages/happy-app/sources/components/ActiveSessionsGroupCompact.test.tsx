@@ -253,6 +253,7 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
         mocks.sessions = [
             { ...session, id: 'running', state: 'running', createdAt: today },
             { ...session, id: 'waiting', state: 'permission_required', createdAt: today },
+            { ...session, id: 'review', state: 'waiting_review', createdAt: today },
             { ...session, id: 'done', state: 'completed', createdAt: today },
         ];
         mocks.pinnedOrder = ['running', 'done'];
@@ -260,7 +261,7 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
         act(() => { renderer = TestRenderer.create(<SessionsList desktopSections layoutMode="time" />); });
         const items = () => renderer.root.findByType('FlatList').props.data;
         expect(items().map((item: any) => item.key)).toEqual([
-            'active-start', 'priority-header', 'session-running', 'session-waiting',
+            'active-start', 'priority-header', 'session-running', 'session-waiting', 'session-review',
             expect.stringMatching(/^time-/), 'session-done', 'active-end',
         ]);
         mocks.sessions = mocks.sessions.map(row => row.id === 'running' ? { ...row, state: 'completed' } : row);

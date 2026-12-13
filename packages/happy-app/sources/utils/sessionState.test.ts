@@ -1,9 +1,10 @@
+import type { DelegatedTaskSummary } from '@slopus/happy-wire';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentStateSchema } from '@/sync/storageTypes';
 import { resolveSessionState, useSessionStatus } from './sessionUtils';
 
 vi.mock('react-native-unistyles', () => ({
-    useUnistyles: () => ({ theme: { colors: { accent: '#007aff' } } }),
+    useUnistyles: () => ({ theme: { colors: { accent: '#007aff', permission: { bypass: 'orange' } } } }),
 }));
 vi.mock('@/text', () => ({
     t: (key: string, values?: { count?: number }) => key === 'status.queued'
@@ -206,5 +207,59 @@ describe('useSessionStatus result synchronization', () => {
             state,
             statusText: label,
         });
+    });
+});
+
+describe('delegated work and main-agent availability', () => {
+    const review = { id: 'r', version: 2, parentSessionId: 's', title: 'Code Review Round 2', roleName: 'Codex',
+        status: 'running', startedAt: 1, updatedAt: 3, resultAvailable: false, agent: 'codex' } as const;
+    const session: Parameters<typeof useSessionStatus>[0] = {
+        id: 's', presence: 'online', thinking: false, activeAt: 1, active: true, seq: 1, createdAt: 1,
+        updatedAt: 5, thinkingAt: 5, metadataVersion: 1, agentStateVersion: 1,
+        metadata: { path: '/', host: 'mac', delegationV2: { version: 2, tasks: [review], roles: [] } },
+        agentState: { turnStatus: { status: 'completed', updatedAt: 5 } },
+    };
+    const withTasks = (...tasks: DelegatedTaskSummary[]) => ({
+        ...session, metadata: { ...session.metadata!, delegationV2: { version: 2 as const, tasks, roles: [] } },
+    });
+
+    it('uses the waiting label during transcript sync and normal sending, even after a human follow-up', () => {
+        expect(useSessionStatus(session, true)).toMatchObject({
+            state: 'waiting_review', isConnected: true, statusText: 'status.waitingReview', isPulsing: true,
+        });
+        expect(resolveSessionState({ ...session, thinking: true }).state).toBe('running');
+        expect(resolveSessionState({ ...session, agentState: { queuedMessages: 1 } }).state).toBe('running');
+        expect(resolveSessionState({ ...session, agentState: { requests: { a: { tool: 'A', arguments: {} } } } }).state).toBe('permission_required');
+        expect(resolveSessionState({ ...session, agentState: { turnStatus: { status: 'failed', updatedAt: 6 } } }).state).toBe('failed');
+        expect(resolveSessionState({ ...session, presence: 10 })).toEqual({ state: 'waiting_review', isConnected: false });
+        expect(resolveSessionState({ ...session, metadata: { ...session.metadata!, lifecycleState: 'archived' } }).state).toBe('completed');
+    });
+
+    it('uses the current parent and authoritative snapshot, with a legacy fallback', () => {
+        const legacy = { ...review, roleId: 'critic', model: 'model', title: '第二轮复核', status: 'starting' as const };
+        const metadata = { ...session.metadata!, delegatedTasks: [legacy], delegationV2: undefined };
+        expect(resolveSessionState({ ...session, metadata }).state).toBe('waiting_review');
+        expect(resolveSessionState({ ...session, metadata: { ...metadata, delegationV2: { version: 2, roles: [], tasks: [] } } }).state).toBe('completed');
+        expect(resolveSessionState(withTasks({ ...review, parentSessionId: 'elsewhere' })).state).toBe('completed');
+        expect(resolveSessionState(withTasks({ ...review, status: 'cancelled' })).state).toBe('completed');
+        expect(resolveSessionState(withTasks({ ...review, status: 'waiting-for-input' })).state).toBe('delegation_input');
+        const other = { ...review, id: 'other', title: 'Research' };
+        expect(resolveSessionState(withTasks(review, other)).state).toBe('waiting_delegation');
+        expect(resolveSessionState(withTasks(other, review)).state).toBe('waiting_delegation');
+    });
+
+    it('keeps the handoff open until the parent processes this revision, including after reload', () => {
+        const finished = withTasks({ ...review, status: 'completed', finishedAt: 7, updatedAt: 7, resultAvailable: true });
+        expect(resolveSessionState(finished).state).toBe('waiting_review');
+        const turnStatus = { status: 'completed', updatedAt: 10 };
+        const after = (version: number, received: boolean) => resolveSessionState({ ...finished,
+            agentState: AgentStateSchema.parse({ turnStatus, delegationHandoffs: [{ taskId: 'r', version, received }] }),
+        }).state;
+        expect(after(2, false)).toBe('waiting_review');
+        expect(after(2, true)).toBe('completed');
+        expect(after(1, false)).toBe('completed');
+        expect(resolveSessionState({ ...finished, agentState: AgentStateSchema.parse({ turnStatus }) }).state).toBe('completed');
+        expect(resolveSessionState({ ...finished, agentState: AgentStateSchema.parse({ ...session.agentState,
+            delegationHandoffs: [{ taskId: 'r', version: 2, received: true }] }) }).state).toBe('completed');
     });
 });

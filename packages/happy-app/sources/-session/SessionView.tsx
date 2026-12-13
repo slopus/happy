@@ -2443,7 +2443,7 @@ function SessionViewLoaded({
                     && isCodexSessionFlavor(session.metadata?.flavor)
                     && !hasMoreNewer && session.metadata?.capabilities?.composerPrediction === true
                     && session.agentState?.turnStatus?.status === 'completed'
-                    && sessionStatus.state !== 'running' && sessionStatus.state !== 'permission_required'
+                    && sessionStatus.state === 'completed'
                     && !(session.agentState?.queuedMessages ?? 0)
                     && !stagedSnapshot.messages.some(message => message.sessionId === sessionId)
                     && !stagedSnapshot.barriers[sessionId]

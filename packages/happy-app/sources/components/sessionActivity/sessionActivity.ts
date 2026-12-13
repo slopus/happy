@@ -1,4 +1,5 @@
 import type { Session } from '@/sync/storageTypes';
+import { isDelegationWait } from '@/utils/sessionDelegation';
 import { resolveSessionState } from '@/utils/sessionUtils';
 import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
 import { isRetiredSession } from '@/sync/retiredSessions';
@@ -15,8 +16,8 @@ export function buildSessionActivity(sessions: Session[], unread: ReadonlySet<st
         if (isRetiredSession(session) || isArchivedLifecycleState(session.metadata?.lifecycleState)) continue;
         const resolved = resolveSessionState(session);
         const connected = transportConnected && resolved.isConnected;
-        const unfinished = session.thinking || session.agentState?.turnStatus?.status === 'running' || (session.agentState?.queuedMessages ?? 0) > 0;
-        const category: ActivityCategory | undefined = resolved.state === 'permission_required' || resolved.state === 'failed' ? 'attention'
+        const unfinished = isDelegationWait(resolved.state) || session.thinking || session.agentState?.turnStatus?.status === 'running' || (session.agentState?.queuedMessages ?? 0) > 0;
+        const category: ActivityCategory | undefined = resolved.state === 'permission_required' || resolved.state === 'delegation_input' || resolved.state === 'failed' ? 'attention'
             : unfinished ? connected ? 'running' : 'unknown'
             : unread.has(session.id) ? 'unread' : undefined;
         if (category) rows.push({ session, category, state: resolved.state, connected });

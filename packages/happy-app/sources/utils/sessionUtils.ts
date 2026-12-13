@@ -3,8 +3,9 @@ import { Session } from '@/sync/storageTypes';
 import { t } from '@/text';
 import { buildResumeCommand, buildResumeCommandBlock, ResumeCommandBlock } from './resumeCommand';
 import { isArchivedLifecycleState } from './sessionLifecycle';
+import { getDelegationWait, isDelegationWait, type DelegationWait } from './sessionDelegation';
 
-export type SessionState = 'idle' | 'running' | 'permission_required' | 'failed' | 'completed';
+export type SessionState = DelegationWait | 'idle' | 'running' | 'permission_required' | 'failed' | 'completed';
 
 export interface ResolvedSessionState {
     state: SessionState;
@@ -25,13 +26,16 @@ export function getSessionStateLabel(state: SessionState): string {
     return {
         idle: t('status.idle'),
         running: t('status.running'),
+        waiting_review: t('status.waitingReview'),
+        waiting_delegation: t('status.waitingDelegation'),
+        delegation_input: t('status.delegationInput'),
         permission_required: t('status.permissionRequired'),
         failed: t('status.failed'),
         completed: t('status.completed'),
     }[state];
 }
 
-export function resolveSessionState(session: Pick<Session, 'agentState' | 'presence' | 'thinking'> & Partial<Pick<Session, 'metadata'>>): ResolvedSessionState {
+export function resolveSessionState(session: Pick<Session, 'agentState' | 'presence' | 'thinking'> & Partial<Pick<Session, 'metadata' | 'id'>> & { executionSessionId?: string }): ResolvedSessionState {
     const isOnline = session.presence === "online" && !isArchivedLifecycleState(session.metadata?.lifecycleState);
     const hasPermissions = !!(session.agentState?.requests && Object.keys(session.agentState.requests).length > 0);
     if (hasPermissions) {
@@ -45,13 +49,15 @@ export function resolveSessionState(session: Pick<Session, 'agentState' | 'prese
     if (persisted === 'failed') {
         return { state: 'failed', isConnected: isOnline };
     }
+    const wait = getDelegationWait(session);
+    if (wait) return { state: wait, isConnected: isOnline };
     if (persisted === 'completed') {
         return { state: 'completed', isConnected: isOnline };
     }
     return { state: 'idle', isConnected: isOnline };
 }
 
-/** Resolve the canonical five-state outcome plus an orthogonal connection state. */
+/** Task progress and connection state are independent of main-agent availability. */
 export function useSessionStatus(session: Session, isSyncingResults = false): SessionStatus {
     const { theme } = useUnistyles();
     const resolved = resolveSessionState(session);
@@ -59,6 +65,9 @@ export function useSessionStatus(session: Session, isSyncingResults = false): Se
     const colors: Record<SessionState, string> = {
         idle: resolved.isConnected ? '#34C759' : '#999999',
         running: theme.colors.accent,
+        waiting_review: theme.colors.accent,
+        waiting_delegation: theme.colors.accent,
+        delegation_input: theme.colors.permission.bypass,
         permission_required: '#FF9500',
         failed: '#FF3B30',
         completed: '#34C759',
@@ -80,7 +89,7 @@ export function useSessionStatus(session: Session, isSyncingResults = false): Se
         shouldShowStatus: true,
         statusColor,
         statusDotColor: statusColor,
-        isPulsing: resolved.state === 'running' || resolved.state === 'permission_required' || showResultSyncing,
+        isPulsing: isDelegationWait(resolved.state) || resolved.state === 'running' || resolved.state === 'permission_required' || showResultSyncing,
     };
 }
 

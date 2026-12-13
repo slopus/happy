@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import axios from 'axios';
+import { describe, expect, it, vi } from 'vitest';
 import type { Metadata } from './types';
 import {
+    PushNotificationClient,
     getSessionNotificationBody,
     getSessionNotificationCopy,
     getSessionNotificationTitle,
@@ -71,4 +73,24 @@ describe('getSessionNotificationCopy', () => {
             body: 'Fix push notifications',
         });
     });
+});
+
+it('suppresses completion pushes for the parent of a running review', () => {
+    const client = new PushNotificationClient('test');
+    const send = vi.spyOn(axios, 'post').mockResolvedValue({});
+    const metadata = makeMetadata({ delegationV2: { version: 2, roles: [], tasks: [{
+        id: 'review', version: 1, parentSessionId: 'parent', title: 'Review', roleName: 'Reviewer',
+        status: 'running', startedAt: 1, updatedAt: 2, resultAvailable: false, agent: 'codex',
+    }] } });
+    try {
+        client.sendSessionNotification({ kind: 'done', metadata, data: { sessionId: 'parent' } });
+        expect(send).not.toHaveBeenCalled();
+        client.sendSessionNotification({ kind: 'permission', metadata, data: { sessionId: 'parent' } });
+        expect(send).toHaveBeenCalledOnce();
+        metadata.delegationV2!.tasks[0].status = 'completed';
+        client.sendSessionNotification({ kind: 'done', metadata, data: { sessionId: 'parent' } });
+        expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+        send.mockRestore();
+    }
 });

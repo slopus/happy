@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyPersistedTurnStatus,
+  recordDelegationHandoffs,
   applyQueuedMessageCount,
   clearStaleRunningTurnStatus,
   updateQueuedMessageCount,
 } from './sessionTurnStatus';
 
+import { taskDoneMailId } from '@/delegation/taskDoneMail';
+
 describe('persisted session turn status', () => {
+  it('retains an early review receipt, excludes unrelated and cancelled work, and fences revisions', () => {
+    const review = { id: 'review', version: 1, parentSessionId: 'p', title: 'Review', roleName: 'Reviewer',
+      status: 'running', startedAt: 1, updatedAt: 2, resultAvailable: false, agent: 'codex' } as const;
+    const received = recordDelegationHandoffs({}, 'p', [review, { ...review, id: 'foreign', parentSessionId: 'other' },
+      { ...review, id: 'cancelled', status: 'cancelled' }], 3, ['session-mail:' + taskDoneMailId('review', 1)]);
+    expect(received.delegationHandoffs).toEqual([{ taskId: 'review', version: 1, received: true }]);
+    const completed = { ...review, status: 'completed' as const, finishedAt: 6 };
+    expect(recordDelegationHandoffs(received, 'p', [completed], 4, [])).toEqual(received);
+    expect(recordDelegationHandoffs(received, 'p', [completed], 8, [])).toEqual({});
+    expect(recordDelegationHandoffs(received, 'p', [{ ...review, version: 2 }], 8, []).delegationHandoffs)
+      .toEqual([{ taskId: 'review', version: 2, received: false }]);
+  });
+
   it('preserves unrelated encrypted agent state fields', () => {
     const state = {
       requests: {

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useUnistyles } from 'react-native-unistyles';
 import type { RunningTaskBorderProps } from './RunningTaskBorder';
 import { storage } from '@/sync/storage';
+import { isSessionInProgress } from '@/utils/sessionDelegation';
 import { resolveSessionState } from '@/utils/sessionUtils';
 import { mergeProjectTaskHistory } from '@/sync/mergeProjectTaskHistory';
 import { projectCacheKey, projectHistorySchema, readProjectCache } from '@/sync/projectWorkspaceCache';
@@ -24,7 +25,7 @@ export function RunningTaskBorder({ task, machineId, featurePath }: RunningTaskB
         });
         return history.some(({ sessionId }) => {
             const session = state.sessions[sessionId];
-            return session?.metadata?.machineId === machineId && resolveSessionState(session).state === 'running';
+            return session?.metadata?.machineId === machineId && session.presence === 'online' && isSessionInProgress(resolveSessionState(session).state);
         });
     });
     if (!active) return null;

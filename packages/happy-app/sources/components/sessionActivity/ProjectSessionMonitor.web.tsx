@@ -6,7 +6,8 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { storage } from '@/sync/storage';
 import { isProjectSessionDeleted, subscribeProjectSessionDeletions, getProjectSessionDeletionRevision } from '@/sync/projectSessionLinks';
-import { formatLastSeen, getSessionName } from '@/utils/sessionUtils';
+import { isDelegationWait } from '@/utils/sessionDelegation';
+import { formatLastSeen, getSessionName, getSessionStateLabel } from '@/utils/sessionUtils';
 import { getCurrentLanguage, t } from '@/text';
 import { Typography } from '@/constants/Typography';
 import { GoalBoardButton as Button } from '../goalBoard/GoalBoardButton';
@@ -109,7 +110,7 @@ function SessionMonitorRoot({ scope: initialScope, knownScopes: initialScopes = 
             {!connected && <Text accessibilityLiveRegion="polite" style={styles.connection}>{words.unavailable}</Text>}
             <ScrollView style={styles.scroll} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
                 {!visible.length && <Text style={styles.empty}>{words.empty}</Text>}
-                {visible.map(row => { const session = row.session, machine = machines[session.metadata?.machineId ?? '']; const title = session.metadata?.name || getSessionName(session); const status = row.category === 'attention' ? row.state === 'failed' ? words.failed : words.awaiting : words[row.category]; return <View key={session.id} style={styles.card} testID={`session-activity-row-${session.id}`}>
+                {visible.map(row => { const session = row.session, machine = machines[session.metadata?.machineId ?? '']; const title = session.metadata?.name || getSessionName(session); const status = row.category !== 'unknown' && isDelegationWait(row.state) ? getSessionStateLabel(row.state) : row.category === 'attention' ? row.state === 'failed' ? words.failed : words.awaiting : words[row.category]; return <View key={session.id} style={styles.card} testID={`session-activity-row-${session.id}`}>
                     <View style={styles.between}><View style={styles.line}><View style={[styles.dot, { backgroundColor: colorFor(row.category, theme.colors) }]} /><Text style={[styles.small, { color: colorFor(row.category, theme.colors) }]}>{status}</Text></View><Text style={styles.meta}>{formatLastSeen(session.agentState?.turnStatus?.updatedAt ?? session.lastMessageAt ?? session.updatedAt)}</Text></View>
                     <Text numberOfLines={2} style={styles.rowTitle}>{title}</Text><Text numberOfLines={1} style={styles.small}>{origin(row)}</Text>
                     <View style={styles.between}><View style={[styles.line, { flex: 1, minWidth: 0 }]}><Ionicons name="desktop-outline" size={13} color={theme.colors.textSecondary} /><Text numberOfLines={1} style={[styles.meta, { flexShrink: 1 }]}>{machine?.metadata?.displayName || machine?.metadata?.host || t('projectGoals.machine')}{!row.connected ? ` · ${words.disconnected}` : ''}</Text></View><Button variant="chip" label={words.open} onPress={() => { router.push(`/session/${encodeURIComponent(session.id)}`); }} testID={`session-activity-open-${session.id}`}><Text style={styles.link}>{words.open}</Text><Ionicons name="arrow-forward" size={13} color={theme.colors.textLink} /></Button></View>

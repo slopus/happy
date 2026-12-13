@@ -516,6 +516,7 @@ export type AgentState = {
   claudeThinking?: boolean
   controlledByUser?: boolean | null | undefined
   queuedMessages?: number
+  delegationHandoffs?: { taskId: string; version: number; received: boolean }[]
   turnStatus?: {
     status: 'running' | 'completed' | 'failed' | 'cancelled'
     updatedAt: number

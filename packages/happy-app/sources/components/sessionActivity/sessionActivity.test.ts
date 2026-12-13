@@ -9,6 +9,15 @@ function session(id: string, options: Partial<Session> = {}): Session {
 }
 const pending = { requests: { question: { tool: 'AskUserQuestion', arguments: {}, createdAt: 1 } } } as Session['agentState'];
 describe('real session activity', () => {
+    it('counts a waiting parent once ahead of unread and treats disconnect as unknown', () => {
+        const parent = session('parent', { metadata: { path: '/', host: 'mac', delegationV2: { version: 2, roles: [], tasks: [{
+            id: 'r', version: 1, parentSessionId: 'parent', title: 'Review', roleName: 'Reviewer',
+            status: 'running', startedAt: 1, updatedAt: 2, resultAvailable: false, agent: 'codex',
+        }] } }, agentState: { turnStatus: { status: 'completed', updatedAt: 3 } } });
+        expect(buildSessionActivity([parent], new Set(['parent']), true)).toMatchObject([{ category: 'running', state: 'waiting_review' }]);
+        expect(buildSessionActivity([parent], new Set(), false)[0].category).toBe('unknown');
+    });
+
     it('counts mutually exclusive permission, failure, running and unread outcomes, not task acceptance', () => {
         const rows = buildSessionActivity([
             session('question', { thinking: true, agentState: pending }),

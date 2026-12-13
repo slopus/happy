@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { getCurrentLanguage } from '@/text';
+import { getDelegationWait } from '@/utils/sessionDelegation';
 import { getSessionName } from '@/utils/sessionUtils';
 import { storage } from './storage';
 
@@ -97,7 +98,7 @@ export function startWebCompletionNotifications(): void {
             if (!prior || session === prior) continue;
             const turn = session.agentState?.turnStatus;
             const previousTurn = prior.agentState?.turnStatus;
-            if (turn?.status !== 'completed') continue;
+            if (turn?.status !== 'completed' || getDelegationWait(session)) continue;
             // A newly hydrated idle shell is not an observed task completing.
             if (!previousTurn && prior.thinking !== true) continue;
             // Presence/thinking can expose an OLD completion in the UI. Only a

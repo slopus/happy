@@ -11,6 +11,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android', select: (options: Re
 vi.mock('expo-router', () => ({ useRouter: () => fixture.router }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 vi.mock('./StyledText', () => ({ Text: 'Text' }));
+vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/track', () => ({ trackSessionSwitched: vi.fn() }));
 vi.mock('@/sync/storage', async () => {
     const React = await import('react');
@@ -51,6 +52,9 @@ describe('Android independent session cards', () => {
         expect(text()).toContain('正在同步会话');
         update('alpha', { thinking: true, agentState: { turnStatus: { status: 'running' } } }); expect(text()).toContain('处理中');
         update('alpha', { thinking: true, agentState: { requests: { approval: { tool: 'exec' } } } }); expect(text()).toContain('等待操作');
+        update('alpha', { id: 'alpha', presence: 'online', thinking: false, agentState: { turnStatus: { status: 'completed' } },
+            metadata: { delegationV2: { tasks: [{ status: 'running', parentSessionId: 'alpha', title: 'Review' }] } } });
+        expect(text()).toContain('status.waitingReview');
         update('alpha', { thinking: false, agentState: { turnStatus: { status: 'completed' } } }); expect(text()).toContain('已完成');
     });
     it('opens a child from native home without dismissing an empty stack', async () => {

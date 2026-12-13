@@ -5,6 +5,8 @@ import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from './StyledText';
 import { useSession } from '@/sync/storage';
+import { isDelegationWait } from '@/utils/sessionDelegation';
+import { getSessionStateLabel, resolveSessionState } from '@/utils/sessionUtils';
 import type { SessionLink } from '@/utils/sessionLinks';
 
 export const IndependentSessionCard = React.memo(function IndependentSessionCard({ link }: { link: SessionLink }) {
@@ -12,8 +14,10 @@ export const IndependentSessionCard = React.memo(function IndependentSessionCard
     const navigateToSession = useNavigateToSession();
     const { theme } = useUnistyles();
     const status = session?.agentState?.turnStatus?.status;
-    const waiting = Object.keys(session?.agentState?.requests ?? {}).length > 0;
-    const label = !session ? '正在同步会话' : waiting ? '等待操作' : session.thinking || status === 'running' ? '处理中'
+    const state = session ? resolveSessionState(session).state : undefined;
+    const label = !session ? '正在同步会话' : state === 'permission_required' ? '等待操作'
+        : isDelegationWait(state) ? getSessionStateLabel(state)
+        : state === 'running' || status === 'running' ? '处理中'
         : status === 'completed' ? '已完成' : status === 'failed' ? '执行失败' : status === 'cancelled' ? '已取消' : '已创建';
     return <Pressable accessibilityRole="button" accessibilityLabel={`打开会话：${link.title}`} testID={`independent-session-${link.sessionId}`}
         onPress={() => navigateToSession(link.sessionId)}

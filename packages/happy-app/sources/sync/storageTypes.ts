@@ -164,6 +164,9 @@ export const AgentStateSchema = z.object({
     claudeThinking: z.boolean().optional(),
     controlledByUser: z.boolean().nullish(),
     queuedMessages: z.number().int().nonnegative().optional(),
+    delegationHandoffs: z.array(z.object({
+        taskId: z.string(), version: z.number().int().positive(), received: z.boolean(),
+    })).max(100).optional(),
     turnStatus: z.object({
         status: z.enum(['running', 'completed', 'failed', 'cancelled']),
         updatedAt: z.number(),

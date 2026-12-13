@@ -18,6 +18,9 @@ const labels = {
     status: {
         idle: 'Idle',
         running: 'Running',
+        waiting_review: 'Waiting for review',
+        waiting_delegation: 'Waiting for subagent',
+        delegation_input: 'Subagent needs input',
         permission_required: 'Permission required',
         failed: 'Failed',
         completed: 'Completed',

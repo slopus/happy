@@ -49,7 +49,7 @@ import { readImageSize } from './imageSize';
 import type { PendingAttachment } from '@/utils/MessageQueue2';
 import axios from 'axios';
 import { resolveMediaArtifact } from './mediaArtifact';
-import { applyPersistedTurnStatus, clearStaleRunningTurnStatus } from './sessionTurnStatus';
+import { applyPersistedTurnStatus, clearStaleRunningTurnStatus, recordDelegationHandoffs } from './sessionTurnStatus';
 import { compactAgentState } from './agentStateBudget';
 import type { WorkerSessionStartupLifecycle } from './sessionStartupTrace';
 import { publishPreviewWorkspace } from '@/previews/previewApi';
@@ -1022,12 +1022,13 @@ export class ApiSessionClient extends EventEmitter {
                 this.hasObservedRootTurnLifecycle = true;
                 this.persistTurnStatus('running', envelope.time, envelope.turn);
             } else if (envelope.ev.t === 'turn-end') {
+                const inputs = this.activeRootTurnId === envelope.turn ? this.activeRootLocalIds : undefined;
                 if (this.activeRootTurnId === envelope.turn) {
                     this.activeRootTurnId = undefined;
                     this.activeRootLocalIds = [];
                 }
                 this.hasObservedRootTurnLifecycle = true;
-                this.persistTurnStatus(envelope.ev.status, envelope.time, envelope.turn);
+                this.persistTurnStatus(envelope.ev.status, envelope.time, envelope.turn, inputs);
             }
         }
     }
@@ -1190,12 +1191,18 @@ export class ApiSessionClient extends EventEmitter {
         status: 'running' | 'completed' | 'failed' | 'cancelled',
         updatedAt: number,
         turnId?: string,
+        rootInputs?: readonly string[],
     ): Promise<void> {
-        return this.updateAgentState(currentState => applyPersistedTurnStatus(currentState, {
-            status,
-            updatedAt,
-            ...(turnId ? { turnId } : {}),
-        }));
+        const tasks = this.metadata?.delegationV2?.tasks ?? this.metadata?.delegatedTasks;
+        return this.updateAgentState(currentState => {
+            const next = applyPersistedTurnStatus(currentState, {
+                status, updatedAt, ...(turnId ? { turnId } : {}),
+            });
+            if (next === currentState || !rootInputs || !tasks) return next;
+            const start = currentState.turnStatus;
+            return recordDelegationHandoffs(next, this.sessionId, tasks,
+                start?.status === 'running' && start.turnId === turnId ? start.updatedAt : updatedAt, rootInputs);
+        });
     }
 
     /**

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { taskDoneMailId } from '@/delegation/taskDoneMail';
 import { ApiSessionClient } from './apiSession';
 import { applyCodexReconnectUpdate } from '@/codex/reconnectMetadata';
 import { ApiClient } from './api';
@@ -1328,6 +1329,37 @@ describe('ApiSessionClient v3 messages API migration', () => {
         releaseAck();
         await update;
         expect(settled).toBe(true);
+    });
+
+    it('tracks the exact reviewed version across human turns, late reports and the real mailbox input', async () => {
+        const task = { id: 'review', version: 2, parentSessionId: session.id, title: 'Review', roleName: 'Reviewer',
+            status: 'running', startedAt: 1, updatedAt: 2, resultAvailable: false, agent: 'codex' } as const;
+        session.metadata = { ...session.metadata, delegationV2: { version: 2, roles: [], tasks: [task] } };
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+        let version = 0;
+        let state: AgentState = {};
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: any) => {
+            if (event !== 'update-state') return { result: 'error' };
+            state = decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(payload.agentState)) as AgentState;
+            return { result: 'success', version: ++version, agentState: payload.agentState };
+        });
+        const turn = async (time: number, localId: string) => {
+            const turn = 'root-' + time;
+            client.sendSessionProtocolMessage({ id: 'start-' + time, role: 'agent', time, turn, ev: { t: 'turn-start', localIds: [localId] } });
+            client.sendSessionProtocolMessage({ id: 'end-' + time, role: 'agent', time: time + 1, turn, ev: { t: 'turn-end', status: 'completed' } });
+            await waitForCheck(() => expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: turn }));
+            return state.delegationHandoffs;
+        };
+        const pending = [{ taskId: task.id, version: 2, received: false }];
+        expect(await turn(10, 'dispatch')).toEqual(pending);
+        receiveMetadata({ ...session.metadata, delegationV2: { version: 2, roles: [], tasks: [
+            { ...task, status: 'completed', finishedAt: 15, updatedAt: 15, resultAvailable: true },
+        ] } }, 2);
+        await waitForCheck(() => expect(client.getMetadata()?.delegationV2?.tasks[0].status).toBe('completed'));
+        expect(await turn(20, 'question')).toEqual(pending);
+        expect(await turn(30, 'session-mail:' + taskDoneMailId(task.id, 1))).toEqual(pending);
+        expect(await turn(40, 'session-mail:' + taskDoneMailId(task.id, 2))).toBeUndefined();
     });
 
     it('persists root protocol lifecycle outcomes and keeps them after the normal ready event', async () => {

@@ -1,3 +1,5 @@
+import type { DelegatedTaskSummary } from '@slopus/happy-wire';
+import { taskDoneMailId } from '@/delegation/taskDoneMail';
 import type { AgentState } from './types';
 import type { ApiSessionClient } from './apiSession';
 
@@ -44,6 +46,37 @@ export function applyPersistedTurnStatus(
   }
 
   return { ...state, turnStatus: next };
+}
+
+/**
+ * Commit handoffs with the root outcome, never with a child status write. A
+ * human follow-up can finish after a child without consuming its result.
+ * Conversely report_task_done may be consumed before the child's final event.
+ */
+export function recordDelegationHandoffs(
+  state: AgentState,
+  parentId: string,
+  tasks: readonly DelegatedTaskSummary[],
+  startedAt: number,
+  localIds: readonly string[],
+): AgentState {
+  const previous = state.delegationHandoffs ?? [];
+  const mailInputs = new Set(localIds.filter(id => id.startsWith('session-mail:')));
+  const handoffs: NonNullable<AgentState['delegationHandoffs']> = [];
+  for (const task of tasks) {
+    if (task.parentSessionId !== parentId || task.status === 'cancelled') continue;
+    const prior = previous.find(item => item.taskId === task.id && item.version === task.version);
+    const received = prior?.received === true || (mailInputs.size > 0
+      && mailInputs.has('session-mail:' + taskDoneMailId(task.id, task.version)));
+    // Ignore old history when upgrading or reconnecting. Keep pending versions
+    // across unrelated turns, and forget superseded versions automatically.
+    if (task.finishedAt !== undefined && task.finishedAt < startedAt && (!prior || received)) continue;
+    handoffs.push({ taskId: task.id, version: task.version, received });
+  }
+  if (handoffs.length) return { ...state, delegationHandoffs: handoffs };
+  if (!previous.length) return state;
+  const { delegationHandoffs: _previous, ...rest } = state;
+  return rest;
 }
 
 /** A newly started CLI is authoritative that an inherited running flag is stale. */

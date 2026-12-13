@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { taskDoneMailId } from '@/delegation/taskDoneMail';
 import { deliverGuardedMail } from './guardedDelivery';
 import {
     SESSION_MAIL_MAX_AUTO_HOPS,
@@ -337,7 +338,7 @@ export function createSessionMailboxService(options: {
         // Explicit completion and automatic fallback must also deduplicate on the
         // relay if a response or the local receipt was lost. Keep ordinary request IDs separate.
         const mailId = params.kind === 'task_done' && params.taskId && params.taskVersion
-            ? `mail_${sessionMailInputHash(['task_done', params.taskId, params.taskVersion]).slice(0, 24)}`
+            ? taskDoneMailId(params.taskId, params.taskVersion)
             : deterministicMailId(params.fromSessionId, params.requestId);
         const sessionMail = SessionMailMetaSchema.parse({
             mailId,

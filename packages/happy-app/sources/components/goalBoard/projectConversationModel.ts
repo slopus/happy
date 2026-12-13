@@ -1,6 +1,7 @@
 import type { GoalTaskSession } from '@slopus/happy-wire';
 import type { Session } from '@/sync/storageTypes';
 import { buildSessionActivity } from '../sessionActivity/sessionActivity';
+import { isSessionInProgress } from '@/utils/sessionDelegation';
 import { resolveSessionState } from '@/utils/sessionUtils';
 import { isProjectConversationArchived } from '@/sync/projectConversationLifecycle';
 import { isRetiredSession } from '@/sync/retiredSessions';
@@ -81,9 +82,9 @@ export function buildProjectConversationGroups(
                                 : 'attention'
                             : a.category
                         : resolved
-                          ? resolved === 'permission_required'
+                          ? resolved === 'permission_required' || resolved === 'delegation_input'
                               ? 'attention'
-                              : resolved
+                              : isSessionInProgress(resolved) ? 'running' : resolved
                           : 'history';
                     return {
                         ...row,

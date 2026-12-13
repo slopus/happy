@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/StyledText';
 import { Feather } from '@expo/vector-icons';
+import { isSessionInProgress } from '@/utils/sessionDelegation';
 import { type SessionState, getSessionStateLabel } from '@/utils/sessionUtils';
 import { Typography } from '@/constants/Typography';
 import { StatusDot } from './StatusDot';
@@ -25,13 +26,27 @@ import { ProjectSectionHeader } from './ProjectSectionHeader';
 import { partitionSessionsByPinnedOrder, sortSessionsForList } from '@/utils/sessionPinning';
 import { isSidebarGroupExpanded, setSidebarGroupExpanded } from '@/utils/sidebarGroupExpansion';
 
-const STATUS_CONFIG: Record<SessionState, { color: string; dotColor: string; isPulsing: boolean }> = {
+const STATUS_CONFIG = {
     idle: { color: '#6B7280', dotColor: '#9CA3AF', isPulsing: false },
     running: { color: '#007AFF', dotColor: '#007AFF', isPulsing: true },
     permission_required: { color: '#FF9500', dotColor: '#FF9500', isPulsing: true },
     failed: { color: '#FF3B30', dotColor: '#FF3B30', isPulsing: false },
     completed: { color: '#34C759', dotColor: '#34C759', isPulsing: false },
 };
+
+function statusConfig(state: SessionState, colors: ReturnType<typeof useUnistyles>['theme']['colors']) {
+    if (state === 'waiting_review' || state === 'waiting_delegation') {
+        return { color: colors.accent, dotColor: colors.accent, isPulsing: true };
+    }
+    if (state === 'delegation_input') {
+        return { color: colors.permission.bypass, dotColor: colors.permission.bypass, isPulsing: true };
+    }
+    return STATUS_CONFIG[state];
+}
+
+function isPrioritySession(session: SessionRowData) {
+    return isSessionInProgress(session.state) || session.state === 'permission_required';
+}
 
 interface ActiveSessionsGroupProps {
     layoutMode?: 'projects' | 'time';
@@ -95,13 +110,13 @@ export function useActiveSessionListItems({
     const hasMultipleMachines = machineGroups.length > 1;
     const prioritySessions = React.useMemo(
         () => desktopSections && layoutMode === 'time'
-            ? sessions.filter(session => session.state === 'running' || session.state === 'permission_required')
+            ? sessions.filter(isPrioritySession)
             : [],
         [desktopSections, layoutMode, sessions],
     );
     const timelineSessions = React.useMemo(
         () => desktopSections && layoutMode === 'time'
-            ? sessions.filter(session => session.state !== 'running' && session.state !== 'permission_required')
+            ? sessions.filter(session => !isPrioritySession(session))
             : partitionedSessions.regular,
         [desktopSections, layoutMode, sessions, partitionedSessions.regular],
     );
@@ -204,14 +219,15 @@ export function useActiveSessionListItems({
                     ? projectGroup.sessions.find((candidate) => candidate.id === selectedSessionId)
                     : null;
                 const activitySession = selectedSession ?? projectGroup.sessions.find((candidate) => (
-                    candidate.state === 'permission_required' || candidate.state === 'running' || candidate.hasUnread
+                    isPrioritySession(candidate) || candidate.hasUnread
                 ));
-                const activity = activitySession ? {
+                const config = activitySession && statusConfig(activitySession.state, theme.colors);
+                const activity = activitySession && config ? {
                     color: activitySession.hasUnread && activitySession.state === 'idle'
-                        ? theme.colors.accent : STATUS_CONFIG[activitySession.state].dotColor,
-                    isPulsing: STATUS_CONFIG[activitySession.state].isPulsing,
+                        ? theme.colors.accent : config.dotColor,
+                    isPulsing: config.isPulsing,
                     label: `${getSessionStateLabel(activitySession.state)}${activitySession.isConnected ? '' : ` · ${t('status.disconnected')}`}`,
-                    textColor: STATUS_CONFIG[activitySession.state].color,
+                    textColor: config.color,
                 } : null;
                 items.push({
                     type: 'compact-header', key: `project-${projectGroup.key}`,
@@ -307,7 +323,7 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
     const [actionsAnchor, setActionsAnchor] = React.useState<SessionActionsAnchor | null>(null);
     const disclosure = useSessionRowDisclosure(session.name);
     const presentation = useSessionRowPresentation(session);
-    const baseStatus = STATUS_CONFIG[session.state];
+    const baseStatus = statusConfig(session.state, theme.colors);
     const status = session.hasUnread
         ? { ...baseStatus, dotColor: theme.colors.accent, isPulsing: false }
         : baseStatus;

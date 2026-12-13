@@ -162,6 +162,23 @@ describe('logical conversation sidebar projection', () => {
     const rows = () => storage.getState().sessionListViewData?.flatMap(item => item.type === 'active-sessions' ? item.sessions : item.type === 'session' ? [item.session] : []) ?? [];
     const metadata = { path: '/repo', host: 'mac', machineId: 'machine' };
 
+    it('keeps a projected parent in priority until its active worker finishes the review', () => {
+        const root = { ...session('root', 1, 10), metadata: { ...metadata, conversationActiveSessionId: 'target' } };
+        const review = { id: 'r', version: 2, parentSessionId: 'target', title: '评审', roleName: 'Codex',
+            status: 'running', startedAt: 5, updatedAt: 6, resultAvailable: false, agent: 'codex' } as const;
+        const target = { ...session('target', 2, 30), active: true, presence: 'online' as const,
+            metadata: { ...metadata, conversationRootSessionId: 'root', delegationV2: { version: 2 as const, tasks: [review], roles: [] } },
+            agentState: { turnStatus: { status: 'completed' as const, updatedAt: 30 } } };
+        storage.getState().applySessions([root, target, session('newer', 100, 100)]);
+        expect(rows()[0]).toMatchObject({ id: 'root', state: 'waiting_review', executionPriority: 0 });
+        const done = { ...target, metadataVersion: 2, metadata: { ...target.metadata,
+            delegationV2: { ...target.metadata.delegationV2, tasks: [{ ...review, status: 'completed' as const, finishedAt: 40 }] } } };
+        storage.getState().applySessions([done]);
+        expect(rows()[0].state).toBe('waiting_review');
+        storage.getState().applySessions([{ ...done, agentStateVersion: 3, agentState: { turnStatus: { status: 'completed', updatedAt: 50 } } }]);
+        expect(rows().find(row => row.id === 'root')).toMatchObject({ state: 'completed', executionPriority: 1 });
+    });
+
     it('shows one stable row with the active worker status, root title, and real action identity', () => {
         const root = { ...session('root', 1, 10), metadata: { ...metadata, conversationActiveSessionId: 'target', summary: { text: 'Kept title', updatedAt: 1 } } };
         const target = { ...session('target', 20, 30), active: true, presence: 'online' as const,

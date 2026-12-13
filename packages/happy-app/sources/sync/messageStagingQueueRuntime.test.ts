@@ -17,9 +17,8 @@ const mocks = vi.hoisted(() => ({
     activeAccount: true,
 }));
 vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => mocks.activeAccount }));
-vi.mock('@/utils/sessionUtils', () => ({ resolveSessionState: (session: any) => ({
-    state: session.agentState?.turnStatus?.status ?? 'idle', isConnected: session.presence === 'online',
-}) }));
+vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { colors: {} } }) }));
+vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('./messageStagingQueuePersistence', () => ({
     messageStagingPersistence: { load: () => ({ messages: [], barriers: {} }), save: () => {} },
     initializeMessageStagingPersistence: async () => {}, clearMessageStagingStorage: () => {},
@@ -69,6 +68,18 @@ describe('archive behavior of the wired message staging runtime', () => {
         expect(next.modeMeta).toEqual({});
         expect(next.text).toContain('Discussion mode is now off');
         expect(next.displayText).toBe('Now implement');
+    });
+
+    it('delivers to the main worker without waiting for a running reviewer', async () => {
+        const parent = mocks.state.sessions.app;
+        parent.id = 'app';
+        delete parent.metadata.application;
+        parent.metadata.delegationV2 = { version: 2, roles: [], tasks: [
+            { id: 'task', version: 1, status: 'running', parentSessionId: 'app', title: 'Round 2 review' },
+        ] };
+        await stageSessionMessage('app', 'Any news?');
+        await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledWith('app', 'Any news?', expect.objectContaining({ source: 'chat' })));
+        await vi.waitFor(() => expect(messageStagingQueue.getSnapshot().messages).toHaveLength(0));
     });
 
     it('sends a followup directly to an auto-archived warm session', async () => {

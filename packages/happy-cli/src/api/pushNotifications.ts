@@ -258,6 +258,12 @@ export class PushNotificationClient {
         data?: Record<string, any>
     }): void {
         const scheduledSessionId = typeof params.data?.sessionId === 'string' ? params.data.sessionId : null;
+        // A ready parent can take another message while its reviewers are still working.
+        if (params.kind === 'done' && scheduledSessionId) {
+            const tasks = params.metadata?.delegationV2?.tasks ?? params.metadata?.delegatedTasks;
+            if (tasks?.some(task => task.parentSessionId === scheduledSessionId
+                && (task.status === 'starting' || task.status === 'running' || task.status === 'waiting-for-input'))) return;
+        }
         const scheduledPolicy = scheduledSessionId ? scheduledNotificationPolicy(scheduledSessionId) : undefined;
         if (scheduledPolicy === 'none' || (params.kind === 'done' && scheduledPolicy === 'important')) return;
         const { title, body } = getSessionNotificationCopy(params.kind, params.metadata)

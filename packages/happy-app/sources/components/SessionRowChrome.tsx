@@ -153,6 +153,9 @@ export function useSessionRowPresentation(session: SessionRowData): SessionRowPr
         status: {
             idle: t('status.idle'),
             running: t('status.running'),
+            waiting_review: t('status.waitingReview'),
+            waiting_delegation: t('status.waitingDelegation'),
+            delegation_input: t('status.delegationInput'),
             permission_required: t('status.permissionRequired'),
             failed: t('status.failed'),
             completed: t('status.completed'),
