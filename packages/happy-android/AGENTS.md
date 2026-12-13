@@ -301,7 +301,14 @@ win:
   one column, each step's words starting on one line and wrapping under
   themselves, the block centred. "Download Happy from happy.engineering"
   (the row opens the site) and "Follow setup until you see a QR code.";
-  its TV is still, never played on arrival or on a tap. The code is routed
+  its TV is still, never played on arrival or on a tap. Two more of
+  Happy's scenes stand in the room the words leave, still and smaller than
+  the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
+  back (beside the TV, a little higher, where there is no room over it), and
+  the sparkles under the steps to the right, tilted 11 on. They take no
+  room (nothing else moves for them), shrink to the room they have
+  (62, or 48 on a short window, down to 44) and are left out below that;
+  they never play, can't be tapped and say nothing to a screen reader. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
