@@ -60,7 +60,7 @@ class ExportTests(unittest.TestCase):
         ipa = self.root / 'Happy.ipa'
         def extract(args, **_):
             (Path(args[-1]) / 'Payload/Happy.app').mkdir(parents=True)
-        info = dict(CFBundleIdentifier=archive.BUNDLE, CFBundleShortVersionString='1', CFBundleVersion='2')
+        info = dict(CFBundleIdentifier='org.example.symbols', CFBundleShortVersionString='1', CFBundleVersion='2')
         with patch.object(verify_export.subprocess, 'run', side_effect=extract), \
                 patch.object(verify_export, 'info', return_value=info), \
                 patch.object(verify_export, 'verify_app', return_value={self.uuid}):
@@ -68,7 +68,7 @@ class ExportTests(unittest.TestCase):
                 with ZipFile(ipa, 'w') as z:
                     z.writestr(f'Symbols/{name}.symbols', payload)
                 if name == self.uuid and payload:
-                    self.assertEqual(verify_export.verify(xcarchive, ipa, archive.BUNDLE, archive.TEAM)['symbol_files'], 1)
+                    self.assertEqual(verify_export.verify(xcarchive, ipa, 'org.example.symbols', archive.TEAM)['symbol_files'], 1)
                 else:
                     with self.assertRaisesRegex(SystemExit, 'Missing exported symbols'):
-                        verify_export.verify(xcarchive, ipa, archive.BUNDLE, archive.TEAM)
+                        verify_export.verify(xcarchive, ipa, 'org.example.symbols', archive.TEAM)

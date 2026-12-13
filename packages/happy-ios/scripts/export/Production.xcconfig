@@ -1,0 +1,5 @@
+// Only the production export overlay uses this file. The archive worker
+// supplies the shared mobile inputs in xcodebuild's environment.
+HAPPY_CALL_AGENT_V3_ID = $(ELEVENLABS_AGENT_ID)
+HAPPY_REVENUE_CAT_APPLE_KEY = $(REVENUECAT_IOS_KEY)
+HAPPY_POSTHOG_API_KEY = $(POSTHOG_KEY)

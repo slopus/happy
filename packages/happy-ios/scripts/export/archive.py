@@ -11,10 +11,7 @@ import tempfile
 from uuid import UUID
 
 from ios_keychain import signing_identity
-
-
-TEAM = '466DQWDR8C'
-BUNDLE = 'com.ex3ndr.happy'
+from production import BUNDLE, TEAM, take_mobile_inputs
 
 
 def export_options(identity, profile):
@@ -42,7 +39,7 @@ def install(folder, mobile, uuid):
                 installed.unlink()
 
 
-def build(out, identity, uuid):
+def build(out, identity, uuid, mobile_inputs):
     options = out / 'ExportOptions.plist'
     options.write_bytes(plistlib.dumps(export_options(identity, uuid)))
     archive = out / 'Happy.xcarchive'
@@ -50,7 +47,8 @@ def build(out, identity, uuid):
         subprocess.run(['/usr/bin/xcodebuild', 'archive', '-project', 'packages/happy-ios/Happy.xcodeproj',
                         '-scheme', 'Happy', '-configuration', 'Release', '-destination', 'generic/platform=iOS',
                         '-derivedDataPath', out / 'DerivedData', '-archivePath', archive,
-                        f'HAPPY_DISTRIBUTION_PROFILE={uuid}'], stdout=log, stderr=subprocess.STDOUT, check=True)
+                        f'HAPPY_DISTRIBUTION_PROFILE={uuid}'], env=dict(os.environ, **mobile_inputs),
+                       stdout=log, stderr=subprocess.STDOUT, check=True)
     with (out / 'export.log').open('wb') as log:
         subprocess.run(['/usr/bin/xcodebuild', '-exportArchive', '-archivePath', archive,
                         '-exportOptionsPlist', options, '-exportPath', out / 'export'],
@@ -59,6 +57,9 @@ def build(out, identity, uuid):
 
 def main():
     out = Path(os.environ.pop('HAPPY_OUTPUT'))
+    mobile_inputs = take_mobile_inputs()
+    # Xcode gives this ambient override precedence even over explicit settings.
+    os.environ.pop('XCODE_XCCONFIG_FILE', None)
     if os.environ.pop('APPLE_TEAM_ID') != TEAM or os.environ.pop('APPLE_BUNDLE_ID') != BUNDLE:
         raise ValueError('Expected Happy production signing inputs')
     p12 = b64decode(os.environ.pop('APPLE_DISTRIBUTION_P12_BASE64'))
@@ -80,9 +81,7 @@ def main():
             if not any(hashlib.sha1(c).hexdigest().upper() == identity for c in info['DeveloperCertificates']):
                 raise ValueError('Certificate does not match provisioning profile')
             with install(folder, mobile, info['UUID']):
-                os.environ['HAPPY_CALL_AGENT_V3_ID'] = os.environ.pop('ELEVENLABS_AGENT_ID')
-                os.environ['HAPPY_REVENUE_CAT_APPLE_KEY'] = os.environ.pop('REVENUECAT_IOS_KEY')
-                build(out, identity, info['UUID'])
+                build(out, identity, info['UUID'], mobile_inputs)
 
 
 if __name__ == '__main__':

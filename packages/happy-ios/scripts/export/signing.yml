@@ -1,5 +1,8 @@
 include:
   - path: project.yml
+# The wrapper must never inherit Call.xcconfig's Expo fallback or local overrides.
+configFiles:
+  Release: scripts/export/Production.xcconfig
 targets:
   Happy:
     settings:
