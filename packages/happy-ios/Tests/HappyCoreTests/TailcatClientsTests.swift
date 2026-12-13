@@ -445,6 +445,10 @@ final class TailcatClientsTests: XCTestCase {
             return HTTP1Response(status: 200, body: Data("{}".utf8))
         }
 
+        func send(method: String, path: String, credential: String, body: Data, headers: [String: String], category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
+            try await send(method: method, path: path, credential: credential, body: body, category: category, sent: sent)
+        }
+
         func reset(_ category: RequestCategory) async { seen.append("reset \(category)") }
 
         func close() async {}

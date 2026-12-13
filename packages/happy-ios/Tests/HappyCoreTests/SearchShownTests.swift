@@ -20,7 +20,7 @@ final class SearchShownTests: XCTestCase {
     func testThePhoneAsksAsDesktopDoesForEveryType() throws {
         XCTAssertEqual(Search.request("launch"), .object(["q": .string("launch"), "limit": .number(20)]))
         XCTAssertNil(Search.request("launch")["types"], "every type is searched, as on desktop")
-        XCTAssertEqual(Search.resultTypes.count, 13)
+        XCTAssertEqual(Search.resultTypes.count, 14)
     }
 
     func testAVaultFileSaysWhereItIsOrTheWordsItMatched() throws {
