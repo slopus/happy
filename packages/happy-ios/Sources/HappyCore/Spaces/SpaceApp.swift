@@ -22,6 +22,18 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
         .seconds(AgentConnections.retryDelay(attempt))
     }
 
+    /// A transport failure may clear on its own. An app this client can't
+    /// interpret needs a new edition or a newer client before it can run.
+    public static func shouldRetry(_ error: Error) -> Bool {
+        switch error {
+        case AgentClientError.revoked, AgentClientError.invalidResponse, is DecodingError,
+             BrowserError.malformed, BrowserError.forbidden, BrowserError.tooLarge: false
+        case AgentClientError.status(let code, _, _), BrowserError.upstream(let code):
+            code >= 500 || [408, 425, 429].contains(code)
+        default: true
+        }
+    }
+
     public struct Sharing: Decodable, Equatable, Sendable {
         public enum Kind: String, Decodable, Sendable { case server, users }
         public let kind: Kind
@@ -119,26 +131,48 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
 }
 
 /// One list per connection, independent of membership. Keep the same row
-/// across preview/live changes. Revalidation can only replace existing rows.
+/// across preview/live changes. An open viewer can recover its place after
+/// losing access. Removing the shortcut also removes that right to restore.
 struct OpenedSpaces: Equatable, Sendable {
-    private(set) var items: [SpaceApp.Opened] = []
+    private struct Slot: Equatable, Sendable {
+        let id: String
+        var viewer: UUID?
+        var item: SpaceApp.Opened?
+    }
+    private var slots: [Slot] = []
+    var items: [SpaceApp.Opened] { slots.compactMap(\.item) }
 
-    mutating func open(_ item: SpaceApp.Opened) {
-        guard items.first != item else { return }
+    mutating func open(_ item: SpaceApp.Opened, viewer: UUID? = nil) {
+        let slot = Slot(id: item.id, viewer: viewer, item: item)
+        guard slots.first != slot else { return }
         close(item.id)
-        items.insert(item, at: 0)
+        slots.insert(slot, at: 0)
     }
 
-    mutating func close(_ id: String) { items.removeAll { $0.id == id } }
+    mutating func close(_ id: String) { slots.removeAll { $0.id == id } }
+
+    mutating func restore(_ item: SpaceApp.Opened, viewer: UUID) {
+        guard let index = slots.firstIndex(where: { $0.id == item.id && $0.viewer == viewer && $0.item == nil }) else { return }
+        slots[index].item = item
+    }
+
+    mutating func endViewing(_ viewer: UUID) {
+        guard let index = slots.firstIndex(where: { $0.viewer == viewer }) else { return }
+        if slots[index].item == nil { slots.remove(at: index) }
+        else { slots[index].viewer = nil }
+    }
 
     mutating func reconcile(_ item: SpaceApp.Opened, with space: SpaceApp?) {
-        guard let index = items.firstIndex(of: item) else { return }
-        guard let space, space.id == item.id else { return close(item.id) }
+        guard let index = slots.firstIndex(where: { $0.item == item }) else { return }
         // Publish and discard both clear the draft. Only the shortcut may
         // retarget an authorized live edition, in its original position.
-        let preview = item.preview && space.draftVersion != nil
-        guard preview || space.publishedVersion != nil else { return close(item.id) }
-        items[index] = .init(id: item.id, title: space.title, preview: preview)
+        let preview = item.preview && space?.draftVersion != nil
+        guard let space, space.id == item.id, preview || space.publishedVersion != nil else {
+            if slots[index].viewer != nil { slots[index].item = nil }
+            else { slots.remove(at: index) }
+            return
+        }
+        slots[index].item = .init(id: item.id, title: space.title, preview: preview)
     }
 }
 

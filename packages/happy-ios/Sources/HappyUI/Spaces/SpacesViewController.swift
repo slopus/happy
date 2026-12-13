@@ -47,10 +47,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         list.onSelect = { [weak self] id in self?.select(id) }
         list.makeOverlay = { [weak self] overlay, id in self?.controls(id, join: overlay.kind == "join") }
         list.menu = { [weak self] id in self?.menu(id) }
-        list.accessibilityActions = { [weak self] id in
-            guard let joined = self?.apps[id]?.joined else { return [] }
-            return [UIAccessibilityCustomAction(name: joined ? W.leave : W.join) { [weak self] _ in self?.change(id); return true }]
-        }
+        list.accessibilityActions = { [weak self] id in self?.accessibleActions(id) ?? [] }
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
             guard let self, output.input.width == self.list.contentWidth else { return false }
             if let pending = memorySpace, output.apps[pending.id] != pending { cancelMemory() }
@@ -199,6 +196,12 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
                         self?.replace(note: W.removed)
                         return
                     }
+                    if !SpaceApp.shouldRetry(error) {
+                        self?.reading = nil
+                        self?.pendingMore.removeAll()
+                        if self?.input.joined.count == 0 { self?.replace(note: W.unavailable) }
+                        return
+                    }
                     if self?.input.joined.count == 0 { self?.replace(note: W.unavailable) }
                     try? await Task.sleep(for: SpaceApp.retryDelay(attempt))
                     attempt += 1
@@ -277,6 +280,41 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             }
         }
         return UIMenu(title: space.title, children: options)
+    }
+
+    /// The entire card is one VoiceOver element. Mirror its native menu,
+    /// naming ambiguous actions by edition and resolving the current row at
+    /// activation so a changed revision never runs a stale action.
+    private func accessibleActions(_ id: String) -> [UIAccessibilityCustomAction] {
+        spokenMenu(id).map { name, _ in
+            UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                guard let self, viewIfLoaded?.window != nil, presentedViewController == nil,
+                      session.snapshot.references.servesSpaces,
+                      let action = spokenMenu(id).first(where: { $0.0 == name })?.1 else { return false }
+                action.performWithSender(nil, target: nil)
+                return true
+            }
+        }
+    }
+
+    private func spokenMenu(_ id: String) -> [(String, UIAction)] {
+        guard let space = apps[id], let menu = menu(id) else { return [] }
+        var actions: [(String, UIAction)] = []
+        for element in menu.children {
+            if let action = element as? UIAction { actions.append((action.title, action)) }
+            guard let group = element as? UIMenu else { continue }
+            if group.title == W.sharing, let sharing = space.sharing {
+                actions.append((W.sharing, UIAction(title: W.sharing) { [weak self] _ in
+                    self?.showSharing(space, sharing: sharing)
+                }))
+            } else {
+                for case let action as UIAction in group.children {
+                    let scoped = action.title == W.fork || action.title == W.copyLink
+                    actions.append((scoped ? "\(action.title) · \(group.title)" : action.title, action))
+                }
+            }
+        }
+        return actions
     }
 
     private func change(_ id: String) {
@@ -358,20 +396,39 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
                 guard let members = try? await client.members(), let self else {
                     complete([UIAction(title: W.membersUnavailable, attributes: .disabled) { _ in }]); return
                 }
-                let selected = Set(sharing.userIds ?? [])
-                let actions = members.compactMap { member -> UIAction? in
-                    guard let user = member.userId, user != space.ownerUserId else { return nil }
-                    let included = selected.contains(user)
-                    let name = member.name ?? user
-                    let next = selected.symmetricDifference([user]).sorted()
-                    let change = self.action(space, .shareWithUsers(next), name, W.memberPrompt(name, remove: included, replacesServer: sharing.kind == .server))
-                    change.state = included ? .on : .off
-                    return change
-                }
-                complete(actions)
+                complete(self.memberActions(members, space: space, sharing: sharing))
             }
         }
         return UIMenu(title: W.sharing, children: [onlyMe, everyone, UIMenu(title: W.selected, children: [people])])
+    }
+
+    private func memberActions(_ members: [ServerMember], space: SpaceApp, sharing: SpaceApp.Sharing) -> [UIAction] {
+        let selected = Set(sharing.userIds ?? [])
+        return members.compactMap { member -> UIAction? in
+            guard let user = member.userId, user != space.ownerUserId else { return nil }
+            let included = selected.contains(user)
+            let name = member.name ?? user
+            let next = selected.symmetricDifference([user]).sorted()
+            let change = action(space, .shareWithUsers(next), name, W.memberPrompt(name, remove: included, replacesServer: sharing.kind == .server))
+            change.state = included ? .on : .off
+            return change
+        }
+    }
+
+    private func showSharing(_ space: SpaceApp, sharing: SpaceApp.Sharing) {
+        Task { [weak self, client = session.client] in
+            let members = try? await client.members()
+            guard let self, viewIfLoaded?.window != nil, presentedViewController == nil,
+                  session.snapshot.references.servesSpaces, apps[space.id] == space else { return }
+            let alert = UIAlertController(title: W.sharing, message: members == nil ? W.membersUnavailable : space.title, preferredStyle: .alert)
+            let options = shareMenu(space, sharing: sharing).children.compactMap { $0 as? UIAction }
+            for choice in options + memberActions(members ?? [], space: space, sharing: sharing) {
+                let label = choice.state == .on ? W.selectedOption(choice.title) : choice.title
+                alert.addAction(UIAlertAction(title: label, style: .default) { _ in choice.performWithSender(nil, target: nil) })
+            }
+            alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+            present(alert, animated: true)
+        }
     }
 
     private func action(_ space: SpaceApp, _ change: SpaceApp.Change, _ title: String, _ message: String, destructive: Bool = false) -> UIAction {

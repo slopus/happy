@@ -50,6 +50,32 @@ final class HostedSpaceTests: XCTestCase {
         try await checkUnavailableBack(Strings.Spaces.retrying, preview: false)
     }
 
+    func testUnsupportedEditionStopsRetryingAndKeepsBack() async throws {
+        try await checkUnavailableBack(Strings.Spaces.unsupported, preview: false)
+    }
+
+    func testEscapeCloseWindowAndVoiceOverEscapeDismissTheViewer() async throws {
+        let server = SpaceTestServer()
+        let (_, session) = try await connection(server)
+        let host = UIViewController()
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: host)
+        defer { window.isHidden = true }
+        for input in [UIKeyCommand.inputEscape, "w", "VoiceOver"] {
+            let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: true)
+            host.present(viewer, animated: false)
+            try await waitFor("page loaded for keyboard test") { (viewer.children.first as? BrowserViewController)?.web?.title == "finished" }
+            if input == "VoiceOver" { XCTAssertTrue(viewer.accessibilityPerformEscape()) }
+            else {
+                let command = try XCTUnwrap(viewer.keyCommands?.first { $0.input == input })
+                XCTAssertEqual(command.modifierFlags, input == "w" ? .command : [])
+                XCTAssertTrue(command.wantsPriorityOverSystemBehavior)
+                let selector = try XCTUnwrap(command.action)
+                XCTAssertTrue(UIApplication.shared.sendAction(selector, to: nil, from: command, for: nil))
+            }
+            try await waitFor("dismissed Space") { host.presentedViewController == nil && host.view.window === window }
+        }
+    }
+
     /// The system installs its own unavailable view. Sending a button action
     /// directly wouldn't detect an overlay intercepting the only way out.
     private func checkUnavailableBack(_ text: String, preview: Bool, afterLoad: ((SpaceTestServer) async -> Void)? = nil) async throws {
@@ -58,7 +84,7 @@ final class HostedSpaceTests: XCTestCase {
         let host = UIViewController()
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: host)
         defer { window.isHidden = true }
-        if afterLoad == nil { await server.failReads([503, 503, 503]) }
+        if afterLoad == nil { await server.failReads(text == Strings.Spaces.unsupported ? [200] : [503, 503, 503]) }
         let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: preview)
         host.present(viewer, animated: true)
         try await waitFor("full-screen presentation") { viewer.viewIfLoaded?.window === window && viewer.transitionCoordinator == nil }
@@ -68,6 +94,12 @@ final class HostedSpaceTests: XCTestCase {
             await session.store.externalEvent(.object(["type": .string("spaces.changed")]))
         }
         try await waitFor(text) { (viewer.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)?.text == text }
+        if text == Strings.Spaces.unsupported {
+            try await Task.sleep(for: .milliseconds(1200))
+            let reads = await server.editionReads.count
+            XCTAssertEqual(reads, 1)
+            XCTAssertTrue(viewer.children.isEmpty)
+        }
         try await Task.sleep(for: .milliseconds(350))
         window.layoutIfNeeded()
         let back = try XCTUnwrap(viewer.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "space-back" })
@@ -135,6 +167,34 @@ final class HostedSpaceTests: XCTestCase {
         await session.store.externalOpened(missedBefore: nil)
         try await waitFor("fresh pages after reconnect") { ids().count == 102 && ids().allSatisfy { $0.suffix(3).first == "3" } }
         XCTAssertEqual(Set(ids()).count, 102)
+    }
+
+    func testOpenViewerRestoresReSharedShortcutUntilExplicitRemoval() async throws {
+        let server = SpaceTestServer()
+        let (_, session) = try await connection(server)
+        await session.engine.start()
+        try await waitFor("account live") { session.home.live }
+        let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: true)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: viewer)
+        defer { window.isHidden = true }
+        func listed() -> Bool { session.home.rows.contains { $0.openSpace?.id == SpaceTestServer.id } }
+        try await waitFor("viewer shortcut") { listed() }
+        for manuallyRemoved in [false, true] {
+            if manuallyRemoved {
+                await session.engine.closeSpace(SpaceTestServer.id)
+                try await waitFor("shortcut manually removed") { !listed() }
+            }
+            await server.setAllowed(false)
+            await server.emit("policies.changed")
+            try await waitFor("viewer and shortcut revoked") { viewer.children.isEmpty && !listed() }
+            await server.setAllowed(true)
+            await server.emit("spaces.changed")
+            try await waitFor("re-shared viewer") { (viewer.children.first as? BrowserViewController)?.web?.title == "finished" }
+            if manuallyRemoved {
+                try await Task.sleep(for: .milliseconds(400))
+                XCTAssertFalse(listed())
+            } else { try await waitFor("shortcut restored with the viewer") { listed() } }
+        }
     }
 
     /// Exercise the real shell and engine even on a system that does not
@@ -229,9 +289,59 @@ final class HostedSpaceTests: XCTestCase {
         try await waitFor("lost access retires the shortcut") { list.rows.map(\.id) == original }
     }
 
+    private func sidebarDesktop() throws -> DesktopSnapshot {
+        try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[{"id":"first","name":"Helper","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}},{"id":"second","name":"Planner","status":"active","agent":{"id":"b","workspaceId":"w","status":"idle"}}],"tasks":[{"id":"t","name":"Work","status":"active","agent":{"id":"c","workspaceId":"w","status":"idle"}}],"taskMemberships":[{"taskId":"t"}],"surfaces":[]}"#.utf8))
+    }
+
+    func testRemovingWhileRecyclingOrCarryingDoesNotLockAReopenedShortcut() async throws {
+        let desktop = try sidebarDesktop()
+        let controller = UIViewController()
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: controller)
+        defer { window.isHidden = true }
+        let list = SidebarList()
+        controller.view.addSubview(list)
+        list.frame = controller.view.bounds
+        let a = SpaceApp.Opened(id: SpaceTestServer.id, title: "Ballot", preview: false)
+        let b = SpaceApp.Opened(id: SpaceTestServer.other, title: "Check-in", preview: false)
+        let rows = SidebarRows.make(desktop, settings: [:], openedSpaces: [a, b])
+        list.onReorder = { _ in }
+        var removed: [String] = []
+        list.spaceRemoval = { row in
+            guard let item = row.openSpace else { return nil }
+            return MenuItem(title: Strings.Spaces.removeFromSidebar, icon: "remove-circle-outline") { removed.append(item.id) }
+        }
+        list.apply(rows)
+        window.layoutIfNeeded()
+        await list.settle()
+        let view = try XCTUnwrap(list.view(for: a.row.id))
+        let other = try XCTUnwrap(list.view(for: b.row.id))
+        let original = view.item
+        list.swipeEnded(view, outcome: .open)
+        list.tap(view, at: CGPoint(x: view.box.maxX - 25, y: view.box.midY))
+        XCTAssertFalse(list.swipes(a.row))
+        view.apply(other.item, transition: .none)
+        XCTAssertEqual(view.reveal, 0)
+        try await waitFor("removal of original Space after reuse") { removed == [a.id] }
+        view.apply(original, transition: .none)
+        XCTAssertTrue(list.swipes(a.row))
+        let action = try XCTUnwrap(view.accessibilityCustomActions?.first)
+        XCTAssertTrue(action.actionHandler?(action) == true)
+        let bot = try XCTUnwrap(list.mountedViews.first { $0.row.label == "Helper" })
+        list.openHold(bot)
+        XCTAssertTrue(list.subviews.contains { $0.accessibilityIdentifier == "home-carry" })
+        list.apply(SidebarRows.make(desktop, settings: [:], openedSpaces: [b]))
+        XCTAssertEqual(list.rows, rows, "A drag freezes the displayed rows")
+        list.holdEnded(bot, cancelled: true)
+        try await waitFor("held rows applied") { list.rows.compactMap(\.openSpace) == [b] }
+        list.apply(rows)
+        await list.settle()
+        XCTAssertTrue(list.swipes(a.row))
+        XCTAssertEqual(removed, [a.id, a.id])
+    }
+
     func testOpenedRowsMoveToFrontAndSwipeRemovesOnlyTheShortcut() async throws {
         try XCTSkipUnless(HostedFinger.available, "Touch simulation unavailable")
-        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[{"id":"first","name":"Helper","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}},{"id":"second","name":"Planner","status":"active","agent":{"id":"b","workspaceId":"w","status":"idle"}}],"tasks":[{"id":"t","name":"Work","status":"active","agent":{"id":"c","workspaceId":"w","status":"idle"}}],"taskMemberships":[{"taskId":"t"}],"surfaces":[]}"#.utf8))
+        let desktop = try sidebarDesktop()
         let controller = UIViewController()
         let navigation = UINavigationController(rootViewController: controller)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
@@ -465,8 +575,29 @@ final class HostedSpaceTests: XCTestCase {
             return menu?.children.compactMap { $0 as? UIMenu }.flatMap { $0.children.compactMap { $0 as? UIAction } } ?? []
         }
         try await until { !rowActions().isEmpty }
-        let preview = try XCTUnwrap(rowActions().first { $0.identifier.rawValue == "space-preview" })
-        preview.performWithSender(nil, target: nil)
+        func customActions() -> [UIAccessibilityCustomAction] {
+            panel.list.rowView(SpaceTestServer.id)?.accessibilityCustomActions ?? []
+        }
+        try await until { !customActions().isEmpty }
+        let names = customActions().map(\.name)
+        for required in [Strings.Spaces.preview, Strings.Spaces.live, Strings.Spaces.memory(true), Strings.Spaces.memory(false),
+                         Strings.Spaces.sharing, Strings.Spaces.publish, Strings.Spaces.discard, Strings.Spaces.leave] {
+            XCTAssertTrue(names.contains(required), "Missing VoiceOver action: \(required)")
+        }
+        XCTAssertEqual(names.filter { $0.hasPrefix(Strings.Spaces.fork) }.count, 2)
+        XCTAssertEqual(Set(names).count, names.count)
+        func performCustom(_ name: String) throws {
+            let action = try XCTUnwrap(customActions().first { $0.name == name })
+            XCTAssertTrue(action.actionHandler?(action) == true)
+        }
+        try performCustom(Strings.Spaces.sharing)
+        try await until { screen.presentedViewController is UIAlertController && screen.presentedViewController?.transitionCoordinator == nil }
+        let sharing = try XCTUnwrap(screen.presentedViewController as? UIAlertController)
+        XCTAssertEqual(sharing.title, Strings.Spaces.sharing)
+        XCTAssertTrue(sharing.actions.contains { $0.title == Strings.Spaces.everyone })
+        sharing.dismiss(animated: false)
+        try await until { screen.presentedViewController == nil }
+        try performCustom(Strings.Spaces.preview)
         try await until { screen.presentedViewController is SpaceViewController && screen.presentedViewController?.transitionCoordinator == nil }
         let viewer = try XCTUnwrap(screen.presentedViewController as? SpaceViewController)
         XCTAssertEqual(viewer.modalPresentationStyle, .fullScreen)
@@ -491,8 +622,7 @@ final class HostedSpaceTests: XCTestCase {
         XCTAssertEqual(sections.selectedSegmentIndex, 1)
         func prompt() async throws -> UIAlertController {
             try await until { !rowActions().isEmpty && screen.presentedViewController == nil }
-            let manage = try XCTUnwrap(rowActions().first { $0.identifier.rawValue == "space-memory-preview" })
-            manage.performWithSender(nil, target: nil)
+            try performCustom(Strings.Spaces.memory(true))
             try await until { screen.presentedViewController is UIAlertController && screen.presentedViewController?.transitionCoordinator == nil }
             return try XCTUnwrap(screen.presentedViewController as? UIAlertController)
         }
@@ -590,9 +720,10 @@ private actor SpaceTestServer: AgentTransport {
             """#.utf8))
         }
         if path == "/v0/health" { return HTTP1Response(status: 200, body: Data(#"{"capabilities":{"spaces":true}}"#.utf8)) }
+        if path == "/v0/members" { return HTTP1Response(status: 200, body: Data(#"{"members":[]}"#.utf8)) }
         if path.hasSuffix("/join") || path.hasSuffix("/leave") { membershipChanges += 1 }
         func app(_ id: String, joined: Bool) -> String {
-            #"{"id":"\#(id)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":\#(hasDraft ? "3" : "null"),"joined":\#(joined)}"#
+            #"{"id":"\#(id)","title":"Test","type":"html","ownerUserId":"owner","version":"42a9e04d-42be-4c15-88ed-dc466cb11ccc","publishedVersion":2,"draftVersion":\#(hasDraft ? "3" : "null"),"joined":\#(joined),"sharing":{"kind":"users","userIds":[]}}"#
         }
         if path.hasPrefix("/v0/spaces?joined=") {
             let joined = path.contains("joined=true")

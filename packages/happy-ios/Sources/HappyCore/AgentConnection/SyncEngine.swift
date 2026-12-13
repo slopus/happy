@@ -1241,19 +1241,30 @@ public actor SyncEngine {
 
     /// An open Space belongs to this connection, separate from joining or
     /// leaving the shared app. Only an authorized edition creates a row.
-    public func openedSpace(_ edition: SpaceApp.Edition, preview: Bool) {
+    public func openedSpace(_ edition: SpaceApp.Edition, preview: Bool, viewer: UUID? = nil, restoring: Bool = false) {
         guard servesSpaces, !stopped, edition.version.number == (preview ? edition.space.draftVersion : edition.space.publishedVersion) else { return }
-        let old = openedSpaces
-        openedSpaces.open(.init(id: edition.space.id, title: edition.version.title, preview: preview))
+        let old = openedSpaces.items
+        let item = SpaceApp.Opened(id: edition.space.id, title: edition.version.title, preview: preview)
+        if restoring {
+            guard let viewer else { return }
+            openedSpaces.restore(item, viewer: viewer)
+            guard openedSpaces.items != old else { return }
+        } else { openedSpaces.open(item, viewer: viewer) }
         // An in-flight answer may predate this new authorization, even if
         // the label and scope of the shortcut are unchanged.
         if refreshingSpaces != nil { recheckOpenedSpaces() }
-        if openedSpaces != old { derive() }
+        if openedSpaces.items != old { derive() }
+    }
+
+    public func endedSpaceViewing(_ viewer: UUID) {
+        openedSpaces.endViewing(viewer)
     }
 
     public func closeSpace(_ id: String) {
-        guard !stopped, openedSpaces.items.contains(where: { $0.id == id }) else { return }
+        guard !stopped else { return }
+        let old = openedSpaces.items
         openedSpaces.close(id)
+        guard openedSpaces.items != old else { return }
         if refreshingSpaces != nil { recheckOpenedSpaces() }
         derive()
     }
@@ -1280,7 +1291,7 @@ public actor SyncEngine {
                     do { checked.append((item, try await client.spaceApp(item.id))) }
                     catch {
                         if SpaceApp.lostAccess(error) { checked.append((item, nil)) }
-                        else { retry.append(item) }
+                        else if SpaceApp.shouldRetry(error) { retry.append(item) }
                     }
                 }
                 guard !Task.isCancelled else { return }

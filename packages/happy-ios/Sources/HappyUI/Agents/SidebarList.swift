@@ -129,7 +129,7 @@ final class SidebarList: UIView {
     private var removing = Set<String>()
 
     private func inactive(_ row: Row) -> Bool {
-        row.openSpace != nil && (removing.contains(row.id) || !rows.contains { $0.id == row.id })
+        row.openSpace != nil && (removing.contains(row.id) || !(heldRows ?? rows).contains { $0.id == row.id })
     }
     /// The row a finger carries, and the one being set down after it.
     private var carry: Carry?
@@ -286,6 +286,9 @@ final class SidebarList: UIView {
     /// list takes them in one apply, touching only the rows that changed.
     func apply(_ rows: [Row]) {
         dispatchPrecondition(condition: .onQueue(.main))
+        // Even when the visible list is frozen for a carry, acknowledge
+        // removals now. The landing applies heldRows without calling apply.
+        if !removing.isEmpty { removing.formIntersection(rows.map(\.id)) }
         // A row in a finger's hand stays where the finger put it: what came
         // meanwhile shows once it is set down.
         guard carry == nil, landing == nil else {
@@ -293,7 +296,6 @@ final class SidebarList: UIView {
             return
         }
         self.rows = rows
-        if !removing.isEmpty { removing.formIntersection(rows.map(\.id)) }
         update()
     }
 
@@ -788,10 +790,12 @@ final class SidebarList: UIView {
         if swiped === view { swiped = nil }
         Haptics.play(.putAway)
         if let remove {
-            // Keep this row alive through its exit, even if it scrolls out
-            // of view. Only the ensuing list change unlocks this shortcut.
-            view.setReveal(view.box.width, full: true, animated: true) { [view] in
-                guard view.row.id == row.id else { return }
+            // The action belongs to the original shortcut even if scrolling
+            // reuses its view during the animation. A recycled view must not
+            // hold that shortcut's interaction lock.
+            view.setReveal(view.box.width, full: true, animated: true) { [weak self, view] in
+                guard let self, removing.contains(row.id) else { return }
+                if view.row.id != row.id { removing.remove(row.id) }
                 remove.run()
             }
             return
@@ -810,6 +814,11 @@ final class SidebarList: UIView {
     func closeSwipe(animated: Bool = true) {
         swiped?.setReveal(0, full: false, animated: animated)
         swiped = nil
+    }
+
+    func recycled(_ view: SidebarItemView) {
+        if swiped === view { swiped = nil }
+        view.setReveal(0, full: false, animated: false)
     }
 
     // MARK: Carry

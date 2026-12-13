@@ -34,7 +34,34 @@ final class SpaceAppTests: XCTestCase {
         XCTAssertTrue(SpaceApp.lostAccess(AgentClientError.revoked))
         XCTAssertFalse(SpaceApp.lostAccess(URLError(.timedOut)))
         XCTAssertFalse(SpaceApp.lostAccess(AgentClientError.invalidResponse))
+        XCTAssertFalse(SpaceApp.shouldRetry(AgentClientError.invalidResponse))
+        XCTAssertFalse(SpaceApp.shouldRetry(AgentClientError.status(422, code: nil, message: nil)))
+        XCTAssertTrue(SpaceApp.shouldRetry(URLError(.timedOut)))
+        XCTAssertTrue(SpaceApp.shouldRetry(AgentClientError.status(503, code: nil, message: nil)))
         XCTAssertEqual([0, 1, 2, 5, 500].map(SpaceApp.retryDelay), [1, 2, 4, 30, 30].map { .seconds($0) })
+    }
+
+    func testOnlyTheActiveViewerMayRecoverItsPlaceUntilManualRemoval() {
+        let a = SpaceApp.Opened(id: Self.id, title: "Ballot", preview: true)
+        let b = SpaceApp.Opened(id: "testspace123456789012346", title: "Check-in", preview: false)
+        let viewer = UUID()
+        var opened = OpenedSpaces()
+        opened.open(a, viewer: viewer)
+        opened.open(b)
+        opened.reconcile(a, with: nil)
+        opened.restore(a, viewer: UUID())
+        XCTAssertEqual(opened.items, [b])
+        opened.restore(a, viewer: viewer)
+        XCTAssertEqual(opened.items, [b, a])
+        opened.reconcile(a, with: nil)
+        opened.close(a.id)
+        opened.restore(a, viewer: viewer)
+        XCTAssertEqual(opened.items, [b])
+        opened.open(a, viewer: viewer)
+        opened.reconcile(a, with: nil)
+        opened.endViewing(viewer)
+        opened.restore(a, viewer: viewer)
+        XCTAssertEqual(opened.items, [b])
     }
 
     func testDrawerOnlyListsIndividuallyOpenedSpacesAndReusesTheRowAcrossScopes() throws {

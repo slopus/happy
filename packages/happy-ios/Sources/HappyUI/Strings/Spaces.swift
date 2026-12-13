@@ -16,6 +16,7 @@ extension Strings {
         static let unavailable = "Spaces couldn’t be loaded. Try again."
         static let removed = "This space is no longer available to you."
         static let retrying = "This space couldn’t be opened. Retrying…"
+        static let unsupported = "This version of the space is incomplete or unsupported. Go back and check for an updated version in Artifacts."
         static let draftGone = "This draft is no longer available. It may have been published or discarded. Check Artifacts for a published version."
         static let changeFailed = "The change couldn’t be saved. Check your access and try again."
         static let conflict = "This space changed. Review the latest version and try again."
@@ -29,6 +30,7 @@ extension Strings {
         static let everyone = "Everyone on this server"
         static let privateSpace = "Only me"
         static let selected = "Selected people"
+        static func selectedOption(_ name: String) -> String { "\(name), selected" }
         static let copyLink = "Copy link"
         static let membersUnavailable = "Members couldn’t be loaded."
         static let controls = "Space options"

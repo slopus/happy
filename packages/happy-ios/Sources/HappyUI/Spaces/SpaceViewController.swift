@@ -10,6 +10,8 @@ final class SpaceViewController: UIViewController {
     private typealias W = Strings.Spaces
     private let session: Session
     let id: String
+    private let viewerID = UUID()
+    private var remembered = false
     private var rememberWhenVisible = true
     private let preview: Bool
     private var edition: SpaceApp.Edition?
@@ -47,7 +49,7 @@ final class SpaceViewController: UIViewController {
         back.configuration = configuration
         back.accessibilityLabel = Strings.Browser.back
         back.accessibilityIdentifier = "space-back"
-        back.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+        back.addAction(UIAction { [weak self] _ in self?.goBack() }, for: .touchUpInside)
         view.addSubview(back)
         var offered = session.snapshot.references.servesSpaces
         access = session.watch { [weak self] snapshot in
@@ -77,11 +79,32 @@ final class SpaceViewController: UIViewController {
             access = nil
             following?.cancel()
             reading?.cancel()
+            Task { [engine = session.engine, viewerID] in await engine.endedSpaceViewing(viewerID) }
             close()
         }
     }
 
     override var prefersStatusBarHidden: Bool { true }
+    override var canBecomeFirstResponder: Bool { true }
+
+    /// As in the artifact viewer, keep the host's close commands available
+    /// even while WebKit has focus.
+    override var keyCommands: [UIKeyCommand]? {
+        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(goBack))
+        let close = UIKeyCommand(title: Strings.ArtifactApp.close, action: #selector(goBack), input: "w", modifierFlags: .command)
+        for command in [escape, close] { command.wantsPriorityOverSystemBehavior = true }
+        return [escape, close]
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        goBack()
+        return true
+    }
+
+    @objc private func goBack() {
+        guard !isBeingDismissed, presentingViewController != nil else { return }
+        dismiss(animated: true)
+    }
 
     private var layout: SpacePageLayout {
         SpacePageLayout(width: view.bounds.width, safe: LayoutInsets(view.safeAreaInsets), rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
@@ -98,15 +121,20 @@ final class SpaceViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        becomeFirstResponder()
         remember()
     }
 
-    /// Publish only the initial authorized edition. A delayed refresh must
-    /// never recreate a shortcut the person closed.
+    /// Only the initial open affects recency. Recovery may restore this
+    /// viewer's existing place if the person hasn't removed it.
     private func remember() {
-        guard rememberWhenVisible, let edition, viewIfLoaded?.window != nil else { return }
+        guard rememberWhenVisible, let edition, !isBeingDismissed, viewIfLoaded?.window != nil else { return }
         rememberWhenVisible = false
-        Task { [engine = session.engine, preview] in await engine.openedSpace(edition, preview: preview) }
+        let restoring = remembered
+        remembered = true
+        Task { [engine = session.engine, preview, viewerID] in
+            await engine.openedSpace(edition, preview: preview, viewer: viewerID, restoring: restoring)
+        }
     }
 
     private func close() {
@@ -120,6 +148,7 @@ final class SpaceViewController: UIViewController {
 
     private func unavailable(_ text: String) {
         close()
+        rememberWhenVisible = true
         title = W.title
         spinner.stopAnimating()
         var notice = UIContentUnavailableConfiguration.empty()
@@ -145,6 +174,10 @@ final class SpaceViewController: UIViewController {
                         let missingDraft = preview && (error as? AgentClientError)?.status == 404
                         self?.unavailable(missingDraft ? W.draftGone : W.removed)
                         await self?.session.engine.recheckOpenedSpace(id)
+                        return
+                    }
+                    guard SpaceApp.shouldRetry(error) else {
+                        self?.unavailable(W.unsupported)
                         return
                     }
                     // Keep the authorized page and any unsaved input alive.

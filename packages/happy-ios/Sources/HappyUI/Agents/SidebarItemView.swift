@@ -152,6 +152,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
 
     func apply(_ next: SidebarItem, transition: ListTransition) {
         let previous = item.entry.row
+        if previous.id != next.entry.row.id, reveal > 0 { item.owner?.recycled(self) }
         // The view was made from `item`'s node: only another one draws
         // anew. A row that changed only what isn't drawn keeps it.
         let fresh = next.node !== item.node
