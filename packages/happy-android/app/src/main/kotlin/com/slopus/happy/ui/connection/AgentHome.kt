@@ -164,6 +164,8 @@ class AgentHomeActions(
     val onConnect: () -> Unit = onAdd,
     /** Opens the agent's artifacts, one Surface, and one artifact. */
     val onOpenArtifacts: () -> Unit = {},
+    val onOpenSpaces: () -> Unit = {},
+    val onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     val onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
     /** Opens the person's Feed on this computer. */
@@ -314,6 +316,7 @@ fun AgentHomeScreen(
     val searchEntries = rememberSearchEntries(actions, closeSearch)
     val untitled = stringResource(R.string.session_new_chat)
     val artifacts = stringResource(R.string.artifacts_title)
+    val spaces = stringResource(R.string.spaces_title)
     val feedTitle = stringResource(R.string.feed_title)
     val plugins = stringResource(R.string.plugins_title)
     val pipelines = stringResource(R.string.pipelines_title)
@@ -349,6 +352,7 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Folder -> row.name
                 is AgentFeedRow.Surface -> row.name
                 AgentFeedRow.Artifacts -> artifacts
+                AgentFeedRow.Spaces -> spaces
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
@@ -358,7 +362,9 @@ fun AgentHomeScreen(
             }
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
-        val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }
+        val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
+            if (AgentFeedRow.Spaces in feed.rows) found else found.copy(hits = found.hits.filterNot { it is SearchHit.Space })
+        }
         agentSearchResults(feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer, people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable)
     }
 
@@ -450,6 +456,7 @@ fun AgentHomeScreen(
                             selected = sidebar?.selected,
                             onOpen = actions.onOpenConversation,
                             onOpenArtifacts = actions.onOpenArtifacts,
+                            onOpenSpaces = actions.onOpenSpaces,
                             onOpenFeed = actions.onOpenFeed,
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
@@ -521,6 +528,10 @@ fun AgentHomeScreen(
                             focus.clearFocus()
                             actions.onOpenConversation(id)
                         },
+                        onOpenSpaces = {
+                            focus.clearFocus()
+                            actions.onOpenSpaces()
+                        },
                         onOpenArtifacts = {
                             focus.clearFocus()
                             actions.onOpenArtifacts()
@@ -589,6 +600,7 @@ private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = 
     is SearchHit.Surface -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, hit.name, hit.surfaceType)) } }
     is SearchHit.Todo -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.TODO, "", followsLatest = true)) } }
     is SearchHit.CalendarEvent -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.CALENDAR, "", followsLatest = true)) } }
+    is SearchHit.Space -> { { actions.onOpenSpace(hit.spaceId, hit.publishedVersion == null) } }
     is SearchHit.Artifact -> { { actions.onOpenArtifact(ArtifactRef(hit.artifactId, 1, hit.artifactType, hit.title, followsLatest = true)) } }
     is SearchHit.VaultFile -> { { actions.onOpenVaultItem(hit.surfaceId, hit.fileId, false, hit.name) } }
     is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.surfaceId, hit.folderId, true, hit.name) } }
@@ -604,6 +616,7 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
     return remember(resources, configuration) {
         AgentSearchWords(
             actions = resources.getString(R.string.agent_search_actions),
+            space = resources.getString(R.string.spaces_space),
             settings = resources.getString(R.string.settings_title),
             surfaceType = { type -> resources.getString(surfaceTypeName(type)) },
             artifactType = { type -> resources.getString(artifactTypeName(type)) },
@@ -779,6 +792,8 @@ fun AgentHome(
     onSettingsRow: (AgentSettingsRow) -> Unit,
     onComposeWithPicture: () -> Unit = onCompose,
     onOpenArtifacts: () -> Unit = {},
+    onOpenSpaces: () -> Unit = {},
+    onOpenSpace: (String, Boolean) -> Unit = { _, _ -> },
     onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
     onOpenArtifact: (ArtifactRef) -> Unit = {},
     onOpenFeed: () -> Unit = {},
@@ -819,7 +834,7 @@ fun AgentHome(
         )
         return
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
 }
 
 /**
@@ -916,6 +931,8 @@ private fun SignedInAgentHome(
     onSettingsRow: (AgentSettingsRow) -> Unit,
     onComposeWithPicture: () -> Unit,
     onOpenArtifacts: () -> Unit,
+    onOpenSpaces: () -> Unit,
+    onOpenSpace: (String, Boolean) -> Unit,
     onOpenSurface: (AgentFeedRow.Surface) -> Unit,
     onOpenArtifact: (ArtifactRef) -> Unit,
     onOpenFeed: () -> Unit,
@@ -954,7 +971,7 @@ private fun SignedInAgentHome(
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
     val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpaces, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -965,6 +982,8 @@ private fun SignedInAgentHome(
             onAdd = { add?.scan() },
             onConnect = connect,
             onOpenArtifacts = onOpenArtifacts,
+            onOpenSpaces = onOpenSpaces,
+            onOpenSpace = onOpenSpace,
             onOpenPlugins = onOpenPlugins,
             onOpenPipelines = onOpenPipelines,
             onOpenSurface = onOpenSurface,

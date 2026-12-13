@@ -219,6 +219,7 @@ val LocalMainPanel = compositionLocalOf<MainPanel?> { null }
 object MainPanelKey {
     const val SETTINGS = "settings"
     const val ARTIFACTS = "artifacts"
+    const val SPACES = "spaces"
     const val PLUGINS = "plugins"
     const val PIPELINES = "pipelines"
     const val FEED = "feed"
@@ -245,6 +246,7 @@ object MainPanelKey {
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS
+            destination.hasRoute<com.slopus.happy.ui.spaces.SpacesRoute>() -> SPACES
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<AgentFeedRoute>() -> FEED

@@ -162,6 +162,8 @@ fun CardRow(
     onLongClick: (() -> Unit)? = null,
     /** Marks the whole slot. */
     tag: String = CardListTags.ROW,
+    /** An independent control after the text, vertically centred in the row. */
+    action: (@Composable () -> Unit)? = null,
     /** Drawn over the row inside its slot: a menu anchored to it. */
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -235,6 +237,10 @@ fun CardRow(
                             modifier = Modifier.padding(top = CardListSpec.lineGap).testTag(CardListTags.SUBTITLE),
                         )
                     }
+                }
+                if (action != null) {
+                    Spacer(Modifier.width(CardListSpec.trailingGap))
+                    action()
                 }
             }
             if (!place.last) {

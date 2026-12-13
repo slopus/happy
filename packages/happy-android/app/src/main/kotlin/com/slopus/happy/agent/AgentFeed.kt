@@ -34,6 +34,11 @@ sealed interface AgentFeedRow {
         override val key get() = "artifacts"
     }
 
+    /** Shared apps the person joined or can discover on this server. */
+    data object Spaces : AgentFeedRow {
+        override val key get() = "spaces"
+    }
+
     /** Desktop's Plugins row under Artifacts, where the connection has plugins: those installed and the rest it offers. */
     data object Plugins : AgentFeedRow {
         override val key get() = "plugins"
@@ -157,9 +162,9 @@ sealed interface AgentFeedRow {
     }
 }
 
-/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Plugins or Pipelines. */
+/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Spaces, Plugins or Pipelines. */
 val AgentFeedRow.homePage: Boolean
-    get() = this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this == AgentFeedRow.Plugins ||
+    get() = this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this == AgentFeedRow.Spaces || this == AgentFeedRow.Plugins ||
         this == AgentFeedRow.Pipelines
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
@@ -226,7 +231,7 @@ data class AgentFeed(
         /**
          * iOS's home (SidebarRows.swift), in the agent's own orders, never
          * by activity, so nothing moves while nothing is done: desktop's places
-         * (Activity, Artifacts, Plugins, Pipelines; the phone's drawer's
+         * (Activity, Artifacts, Spaces, Plugins, Pipelines; the phone's drawer's
          * order), then the bots (catalog order; on Happy Cloud every bot is
          * the caller's own conversation, the Chief of Staff's too), then
          * the person's pin groups, each a card under its title with its
@@ -268,6 +273,7 @@ data class AgentFeed(
             returned: Map<String, Long> = emptyMap(),
             /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
             messaging: com.slopus.happy.messaging.MessagingList? = null,
+            spaces: Boolean = false,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -374,10 +380,11 @@ data class AgentFeed(
                 )
             }
 
-            // The drawer's order (Steve): Activity, Artifacts, then Plugins and Pipelines.
+            // The drawer's order (Steve): Activity, Artifacts, Spaces, then Plugins and Pipelines.
             section(AgentFeedSection.Places) {
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
                 rows += AgentFeedRow.Artifacts
+                if (spaces) rows += AgentFeedRow.Spaces
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }

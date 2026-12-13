@@ -1,0 +1,23 @@
+<resources>
+    <string name="spaces_title">Espacios</string>
+    <string name="spaces_space">Espacio</string>
+    <string name="spaces_left">Has salido</string>
+    <string name="spaces_joined">Mis espacios</string>
+    <string name="spaces_draft_version">Borrador v%1$d</string>
+    <string name="spaces_live_version">En vivo v%1$d</string>
+    <string name="spaces_search">Buscar espacios</string>
+    <string name="spaces_no_matches">No hay espacios que coincidan.</string>
+    <string name="spaces_joined_empty">Aquí aparecerán los espacios a los que te unas.</string>
+    <string name="spaces_discover_empty">No hay más espacios por descubrir.</string>
+    <string name="spaces_unavailable">Los espacios no están disponibles. Comprueba tu conexión y tus permisos.</string>
+    <string name="spaces_conflict">Este espacio ha cambiado. Revisa la versión más reciente e inténtalo de nuevo.</string>
+    <string name="spaces_open_live">Abrir versión publicada</string>
+    <string name="spaces_open_draft">Ver borrador</string>
+    <string name="spaces_fork">Crear una copia privada</string>
+    <string name="spaces_sharing">Gestionar acceso</string>
+    <string name="spaces_publish">Publicar borrador</string>
+    <string name="spaces_confirm_publish">Todas las personas con acceso a «%1$s» verán esta versión.</string>
+    <string name="spaces_confirm_discard">¿Descartar el borrador de «%1$s»? Esta acción no se puede deshacer.</string>
+    <string name="spaces_everyone">Todas las personas del servidor</string>
+    <string name="spaces_only_owner">Solo el propietario tiene acceso.</string>
+</resources>

@@ -1,0 +1,23 @@
+<resources>
+    <string name="spaces_title">Spazi</string>
+    <string name="spaces_space">Spazio</string>
+    <string name="spaces_left">Hai lasciato lo spazio</string>
+    <string name="spaces_joined">I miei spazi</string>
+    <string name="spaces_draft_version">Bozza v%1$d</string>
+    <string name="spaces_live_version">Pubblicata v%1$d</string>
+    <string name="spaces_search">Cerca spazi</string>
+    <string name="spaces_no_matches">Nessuno spazio corrispondente.</string>
+    <string name="spaces_joined_empty">Gli spazi a cui ti unisci appariranno qui.</string>
+    <string name="spaces_discover_empty">Non ci sono altri spazi da scoprire.</string>
+    <string name="spaces_unavailable">Spazi non disponibili. Controlla la connessione e i permessi.</string>
+    <string name="spaces_conflict">Questo spazio è cambiato. Controlla la versione più recente e riprova.</string>
+    <string name="spaces_open_live">Apri versione pubblicata</string>
+    <string name="spaces_open_draft">Anteprima bozza</string>
+    <string name="spaces_fork">Crea una copia privata</string>
+    <string name="spaces_sharing">Gestisci accesso</string>
+    <string name="spaces_publish">Pubblica bozza</string>
+    <string name="spaces_confirm_publish">Chiunque abbia accesso a «%1$s» vedrà questa versione.</string>
+    <string name="spaces_confirm_discard">Eliminare la bozza di «%1$s»? L’operazione non può essere annullata.</string>
+    <string name="spaces_everyone">Tutti su questo server</string>
+    <string name="spaces_only_owner">Solo il proprietario può accedere.</string>
+</resources>

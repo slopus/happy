@@ -81,6 +81,9 @@ class HappyLinks internal constructor(
      */
     fun opens(url: String, connectionId: String): Boolean {
         val parsed = HappyUrls.parse(HappyShareLinks.parse(url)?.url ?: url) ?: return false
+        if (parsed.link is HappyLink.Space && parsed.instanceId == null) {
+            return graph.agentSessions.session(connectionId)?.spacesAvailable?.value == true
+        }
         val settings = parsed.link as? HappyLink.Settings ?: return true
         val instanceId = parsed.instanceId
         val id = if (instanceId == null) connectionId else connectionFor(graph.agentConnections.accounts.value, instanceId, openConnection) ?: return true
@@ -102,6 +105,7 @@ class HappyLinks internal constructor(
     }
 
     private fun go(connectionId: String, link: HappyLink) {
+        if (link is HappyLink.Space && graph.agentSessions.session(connectionId)?.spacesAvailable?.value != true) return
         if (link is HappyLink.Settings) nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query) else nav.openHappyLink(connectionId, link)
     }
 
@@ -154,6 +158,7 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
         }
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).
         is HappyLink.Settings -> Unit
+        is HappyLink.Space -> navigate(com.slopus.happy.ui.spaces.SpaceRoute(connectionId, link.id, link.preview))
         is HappyLink.Channel -> openChannel(connectionId, link.channelId)
         // The file itself, in the viewer at its first line (unit files' entry).
         is HappyLink.File -> when (val target = link.target) {

@@ -318,6 +318,11 @@ fun BrowserView(
     LaunchedEffect(shown) {
         shown ?: return@LaunchedEffect
         // A profile of its own where WebView has them: its own cookies, storage and proxy credential.
+        if (shown.scope is BrowserProxy.Scope.Space && !WebViewProfiles.supported) {
+            unsupported = true
+            state.fail(BrowserProblem.Other(unsupportedText), null)
+            return@LaunchedEffect
+        }
         val opened = Browser.proxy.open(shown.scope, isolated = WebViewProfiles.supported)
         var acquired = false
         try {
@@ -381,7 +386,12 @@ fun BrowserView(
                             settings.allowContentAccess = false
                             // New windows become screens of their own (onCreateWindow).
                             settings.setSupportMultipleWindows(true)
-                            webChromeClient = BrowserChromeClient(state, device) { elsewhere(it) }
+                            webChromeClient = if (shown.scope is BrowserProxy.Scope.Space) {
+                                // No external windows, account links, permissions, or device file picker from a Space.
+                                object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView, newProgress: Int) = state.estimate(newProgress / 100f)
+                                }
+                            } else BrowserChromeClient(state, device) { elsewhere(it) }
                             webViewClient = BrowserClient(
                                 page = shown,
                                 state = state,
@@ -523,6 +533,9 @@ private class BrowserClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url.toString()
+        if (page.scope is BrowserProxy.Scope.Space) {
+            return request.url.scheme != "http" || BrowserPolicy.Authority.of(url) != page.scope.authority
+        }
         if (BrowserPolicy.isInPage(url)) return false
         // A Happy Cloud invite is never loaded here, in any frame: its token stays out of the page, its history and its
         // storage. Followed in the page itself (a tap, a redirect, or all there was to show), it opens its invite screen.

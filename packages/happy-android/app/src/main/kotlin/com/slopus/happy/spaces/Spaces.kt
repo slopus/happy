@@ -1,0 +1,140 @@
+package com.slopus.happy.spaces
+
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.decode
+import com.slopus.happy.artifacts.ArtifactFile
+import com.slopus.happy.chat.arr
+import com.slopus.happy.chat.bool
+import com.slopus.happy.chat.obj
+import com.slopus.happy.chat.str
+import com.slopus.happy.conversation.Block
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** One installation's Space. Only a manager's own read carries the sharing policy. */
+@Immutable
+@Serializable
+data class Space(
+    val id: String,
+    val type: String,
+    val title: String,
+    val ownerUserId: String,
+    val version: String,
+    val publishedVersion: Int?,
+    val draftVersion: Int?,
+    val joined: Boolean? = null,
+    val sharing: Sharing? = null,
+) {
+    @Serializable
+    data class Sharing(val kind: String, val userIds: List<String> = emptyList())
+
+    val supported: Boolean get() = validId(id) && type == "html" && title.isNotBlank() &&
+        (publishedVersion == null || publishedVersion > 0) && (draftVersion == null || draftVersion > 0)
+    val previewOnly: Boolean get() = publishedVersion == null && draftVersion != null
+    val managed: Boolean get() = sharing?.kind in setOf("server", "users")
+
+    companion object {
+        private val idPattern = Regex("[a-z][a-z0-9]{23}")
+        fun validId(id: String): Boolean = idPattern.matches(id)
+    }
+}
+
+/** A result card is a pointer, never authority to display the app or to manage it. */
+@Immutable
+data class SpaceResult(val id: String, val title: String, val preview: Boolean, val number: Int?, val joined: Boolean? = null) {
+    companion object {
+        private val tools = setOf("create_space", "save_space_draft", "publish_space", "share_space", "discard_space_draft", "fork_space", "read_space")
+
+        fun of(call: Block.ToolCall): SpaceResult? {
+            if (call.status != "completed") return null
+            val result = call.result.obj ?: return null
+            if (call.name == "join_space" || call.name == "leave_space") {
+                val id = result["spaceId"].str?.takeIf(Space::validId) ?: return null
+                val joined = result["joined"].bool ?: return null
+                if (joined != (call.name == "join_space")) return null
+                return SpaceResult(id, "", false, null, joined)
+            }
+            if (call.name !in tools) return null
+            val value = result["space"].obj ?: return null
+            val space = runCatching { AgentClient.json.decodeFromJsonElement(Space.serializer(), value) }.getOrNull() ?: return null
+            if (!space.supported) return null
+            val preview = space.previewOnly || (space.draftVersion != null && call.name == "save_space_draft")
+            val number = if (preview) space.draftVersion else space.publishedVersion
+            return SpaceResult(space.id, space.title, preview, number ?: return null)
+        }
+    }
+}
+
+@Serializable
+data class SpacesPage(val spaces: List<Space>, val nextPageCursor: String? = null)
+
+/** A single immutable version and the paths the proxy is allowed to serve from it. */
+data class SpacePage(val space: Space, val preview: Boolean, val number: Int, val title: String, val files: Set<String>)
+
+/** All management calls are native. Never retry an edit against a newer draft or a different audience. */
+class SpacesClient(private val client: AgentClient) {
+    @Serializable private class Response(val space: Space)
+
+    private fun base(id: String): String {
+        require(Space.validId(id))
+        return "/v0/spaces/$id"
+    }
+
+    suspend fun list(joined: Boolean, query: String, cursor: String? = null): SpacesPage {
+        val path = buildString {
+            append("/v0/spaces?joined=$joined&limit=50")
+            if (query.isNotBlank()) append("&q=${AgentClient.escape(query.trim())}")
+            if (cursor != null) append("&pageCursor=${AgentClient.escape(cursor)}")
+        }
+        val answer = client.decode<SpacesPage>("GET", path)
+        return answer.copy(spaces = answer.spaces.filter(Space::supported))
+    }
+
+    suspend fun page(id: String, preview: Boolean): SpacePage {
+        val path = "${base(id)}/versions/${if (preview) "preview" else "latest"}"
+        val answer = client.decode<JsonObject>("GET", path)
+        val space = AgentClient.json.decodeFromJsonElement(Space.serializer(), answer.getValue("space"))
+        require(space.supported && space.id == id)
+        val version = requireNotNull(answer["version"].obj)
+        val number = requireNotNull(if (preview) space.draftVersion else space.publishedVersion)
+        require(version["spaceId"].str == id && version["number"] == JsonPrimitive(number) && version["entryPath"].str == "index.html")
+        val files = version["files"].arr.orEmpty().mapNotNull(ArtifactFile::parse).map { it.path }.toSet()
+        require("index.html" in files)
+        return SpacePage(space, preview, number, version["title"].str ?: space.title, files)
+    }
+
+    suspend fun join(id: String, join: Boolean) {
+        val answer = client.decode<JsonObject>("POST", "${base(id)}/${if (join) "join" else "leave"}", JsonObject(emptyMap()))
+        require(answer["spaceId"].str == id && answer["joined"].bool == join)
+    }
+
+    suspend fun fork(page: SpacePage): Space {
+        val answer = client.decode<Response>("POST", "${base(page.space.id)}/fork", buildJsonObject { put("version", page.number) })
+        return answer.space.also { require(it.supported && it.id != page.space.id && it.previewOnly) }
+    }
+
+    suspend fun draft(space: Space, publish: Boolean): Space = edit(space, "POST", if (publish) "publish" else "discard", buildJsonObject {
+        put("draftVersion", requireNotNull(space.draftVersion))
+    })
+
+    suspend fun share(space: Space, users: Set<String>?): Space = edit(space, "PUT", "sharing", buildJsonObject {
+        put("kind", if (users == null) "server" else "users")
+        if (users != null) put("userIds", JsonArray(users.map(::JsonPrimitive)))
+    })
+
+    private suspend fun edit(space: Space, method: String, action: String, body: JsonObject): Space {
+        require(space.managed && space.version.matches(Regex("[0-9a-fA-F-]{36}")))
+        val answer = client.decode<Response>(method, "${base(space.id)}/$action", body, headers = mapOf("If-Match" to space.version))
+        return answer.space.also { require(it.supported && it.id == space.id) }
+    }
+
+    companion object {
+        fun changes(event: AgentEvent) = event.type in setOf(AgentEvent.HELLO, "spaces.changed", "member.updated") || event.type.startsWith("team.")
+    }
+}

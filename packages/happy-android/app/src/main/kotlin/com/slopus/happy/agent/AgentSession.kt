@@ -390,6 +390,10 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(FeedLibrary.RESOURCE, value) } },
     )
 
+    /** Only the explicit health flag enables Spaces. Never probe a server that did not offer them. */
+    private val spacesAvailability = keptCapability("spaces-available")
+    val spacesAvailable: StateFlow<Boolean> get() = spacesAvailability.available
+
     /** Whether home lists Plugins: bootstrap health's `capabilities.plugins`. */
     private val pluginsAvailability = keptCapability(com.slopus.happy.plugins.PluginsAvailability.RESOURCE)
     val pluginsAvailable: StateFlow<Boolean> get() = pluginsAvailability.available
@@ -551,12 +555,14 @@ class AgentSession internal constructor(
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogState, pinChanges, ::Pair), intents.pending, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null)) { users, plugins, pipelines, channels -> FeedExtras(users, plugins, pipelines, channels) },
+        combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null), spacesAvailable) { users, plugins, pipelines, channels, spaces ->
+            FeedExtras(users, plugins, pipelines, channels, spaces)
+        },
     ) { (catalog, changes), pending, (git, tasks), feedUnread, extras ->
         val (pins, returned) = shownPins(catalog, changes)
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
-            plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels,
+            plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels, spaces = extras.spaces,
         )
     }
         .distinctUntilChanged()
@@ -1340,6 +1346,7 @@ class AgentSession internal constructor(
         val info = AgentIdentity.bootstrap(bootstrap.health, bootstrap.config, known?.name.orEmpty())
         bootstrapConfig = bootstrap.config ?: JsonObject(emptyMap())
         client.noteHealth(bootstrap.health ?: JsonObject(emptyMap()))
+        spacesAvailability.noteHealth(info.spaces)
         pluginsAvailability.noteHealth(info.plugins)
         pipelinesAvailability.noteHealth(info.pipelines)
         featuresAvailability.noteHealth(info.features)
@@ -1784,4 +1791,5 @@ private data class FeedExtras(
     val plugins: Boolean,
     val pipelines: Boolean,
     val channels: com.slopus.happy.messaging.MessagingList?,
+    val spaces: Boolean,
 )

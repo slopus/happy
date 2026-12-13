@@ -1,0 +1,23 @@
+<resources>
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_space">Space</string>
+    <string name="spaces_left">Left</string>
+    <string name="spaces_joined">Joined</string>
+    <string name="spaces_draft_version">Draft v%1$d</string>
+    <string name="spaces_live_version">Live v%1$d</string>
+    <string name="spaces_search">Search Spaces</string>
+    <string name="spaces_no_matches">No matching Spaces.</string>
+    <string name="spaces_joined_empty">Spaces you join will appear here.</string>
+    <string name="spaces_discover_empty">No other Spaces to discover.</string>
+    <string name="spaces_unavailable">Spaces are unavailable. Check your connection and access.</string>
+    <string name="spaces_conflict">This Space changed. Review the latest version and try again.</string>
+    <string name="spaces_open_live">Open live version</string>
+    <string name="spaces_open_draft">Preview draft</string>
+    <string name="spaces_fork">Fork as private draft</string>
+    <string name="spaces_sharing">Manage access</string>
+    <string name="spaces_publish">Publish draft</string>
+    <string name="spaces_confirm_publish">Everyone with access to “%1$s” will see this version.</string>
+    <string name="spaces_confirm_discard">Discard the draft of “%1$s”? This cannot be undone.</string>
+    <string name="spaces_everyone">Everyone on this server</string>
+    <string name="spaces_only_owner">Only the owner has access.</string>
+</resources>

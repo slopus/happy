@@ -12,6 +12,8 @@ import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -90,6 +92,14 @@ class BrowserWebViewDeviceTest {
                 val api = Regex("^/v0/artifacts/([a-z0-9]+)/api/echo$").find(target)
                 when {
                     method == "CONNECT" -> output.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()).also { output.flush() }
+                    target.startsWith("/v0/spaces/") && target.endsWith("/files/index.html") -> answer(
+                        "text/html",
+                        """<html><title>loading</title><script>
+                        fetch('/api/v1/kv/ballot',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':'version'},body:'{}'})
+                            .then(r=>r.text()).then(t=>document.title=self.origin+':'+t).catch(()=>document.title='failed')
+                        </script></html>""",
+                    )
+                    target.endsWith("/api/v1/kv/ballot") -> answer("text/plain", if ("/preview/" in target) "draft" else "published")
                     file != null -> answer(
                         "text/html",
                         "<html><head><title>loading</title></head><body><script>" +
@@ -171,6 +181,24 @@ class BrowserWebViewDeviceTest {
         val deadline = System.currentTimeMillis() + 30_000
         while (titles[name] != expected && errors[name] == null && System.currentTimeMillis() < deadline) Thread.sleep(100)
         assertEquals("$name (error: ${errors[name]})", expected, titles[name])
+    }
+
+    /** Real WebView preflight and opaque origins on two versions open at the same time. */
+    @Test fun aSpaceAndItsPreviewCanOnlyWriteTheirOwnStore() {
+        assumeTrue("WebView has profiles", WebViewProfiles.supported)
+        val space = Space("lunchballot0000000000001", "html", "Ballot", "user", "revision", 1, 2)
+        val opened = listOf(false, true).map { preview ->
+            val bundle = SpacePage(space, preview, if (preview) 2 else 1, space.title, setOf("index.html"))
+            val page = BrowserPage.artifact({ BrowserProxy.Scope.Space(client, it, bundle) }, space.id, "index.html")
+            page to proxy.open(page.scope, isolated = true)
+        }
+        assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
+        opened.forEachIndexed { index, (page, session) -> show(index.toString(), page, session) }
+        await("0", "null:published")
+        await("1", "null:draft")
+        assertEquals(2, daemon.heads.count { it.startsWith("PUT ") })
+        assertTrue(daemon.heads.all { it.contains("Authorization: Bearer device-token") && !it.startsWith("OPTIONS ") })
+        opened.forEach { it.second.close() }
     }
 
     @Test fun twoArtifactPagesInTheirOwnProfilesLoadTheirOwnFilesAndApi() {
