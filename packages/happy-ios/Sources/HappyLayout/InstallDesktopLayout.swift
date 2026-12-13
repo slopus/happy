@@ -14,7 +14,7 @@ import CoreGraphics
 ///     24 (16 in a short window)
 ///     Open Happy on your computer
 ///     12
-///     1.  Download Happy from happy.engineering   the site, a 40 tall target
+///     1.  Download Happy on your computer from happy.engineering   the site, a 40 tall target
 ///     8
 ///     2.  Follow setup until you see a QR code.
 ///

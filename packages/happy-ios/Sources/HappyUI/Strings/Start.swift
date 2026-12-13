@@ -29,7 +29,7 @@ extension Strings {
         public static let pasteMessage = "Paste the link from Happy Desktop on your computer."
         /// Open Happy on your computer's two steps (Kirill's choice, as
         /// Android's); the first ends in the site, a link.
-        public static let stepDownloadPrefix = "Download Happy from "
+        public static let stepDownloadPrefix = "Download Happy on your computer from "
         public static let stepFollow = "Follow setup until you see a QR code."
 
         /// happy-desktop's welcome deck (happy-desktop-app
