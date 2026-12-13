@@ -26,7 +26,7 @@ enum GenUIActionRunner {
             PluginScreens.open(pluginId: id, session: session, from: controller)
         case .billing:
             BillingViewController.open(session: session, from: controller)
-        case .message, .secret, .clusterSecret, .tool, .unsupported:
+        case .message, .secret, .clusterSecret, .tool, .submit, .unsupported:
             return false
         }
         return true

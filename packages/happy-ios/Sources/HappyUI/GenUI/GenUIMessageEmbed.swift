@@ -23,9 +23,11 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     /// What the call showed, by the document's `media/<n>`.
     var pictures: [String: GenUIPicture]
     var recorded: GenUIRecordedCard?
+    /// A form's state as the server keeps it with the call (FORMS.md).
+    var form: GenUIFormState?
 
     init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?,
-         served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil) {
+         served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil) {
         self.agentId = agentId
         self.toolCallId = toolCallId
         self.document = document
@@ -33,6 +35,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         self.served = served
         self.pictures = pictures
         self.recorded = recorded
+        self.form = form
         planner = GenUIMessagePlanners.planner(agentId: agentId, toolCallId: toolCallId, document: document, traits: GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2))
     }
 
@@ -62,12 +65,16 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         let host = GenUIHost(server: .happyAgent, origin: agentId != nil, secretActions: false, plugins: served.plugins)
         var runs = GenUIRuns(host: host, sends: agentId != nil, forms: false)
         runs.messageOnly = true
+        runs.submits = sendsForm
         return runs
     }
 
+    /// Its `submit` elements send: a call's form, on a server that takes answers.
+    var sendsForm: Bool { agentId != nil && served.forms && document.isForm }
+
     static func == (a: Self, b: Self) -> Bool {
         a.agentId == b.agentId && a.toolCallId == b.toolCallId && a.document == b.document && a.width == b.width && a.served == b.served
-            && a.pictures == b.pictures && a.recorded == b.recorded && a.planner === b.planner
+            && a.pictures == b.pictures && a.recorded == b.recorded && a.form == b.form && a.planner === b.planner
     }
 }
 
@@ -136,9 +143,19 @@ extension GenUIBlockView {
         let runs = embed.runs
         let card = embed.card
         let ownerOnly = embed.recorded?.ownerOnly ?? false
+        // A call's form: shared by every view of the call, its state the server's.
+        if embed.document.isForm {
+            let form = GenUIForm.of(identity: embed.identity)
+            form.update(document: embed.document, state: embed.form, served: embed.sendsForm,
+                        call: embed.agentId.map { (agentId: $0, callId: embed.toolCallId) })
+            self.form = form
+        } else {
+            form = nil
+        }
         interaction.onAction = { [weak self] key, action in
-            guard let self, let agentId = embed.agentId, runs(action),
-                  let host = self.messageHost else { return }
+            guard let self, let agentId = embed.agentId, runs(action) else { return }
+            if case .submit = action { return self.form?.submit(element: key) ?? () }
+            guard let host = self.messageHost else { return }
             if let card {
                 switch action {
                 case .clusterSecret: return host.genUIMessage(form: action, key: key, card: card, ownerOnly: ownerOnly, in: self)
@@ -158,6 +175,7 @@ extension GenUIBlockView {
     func sharesAnswers() {
         guard let identity = conversationMessage, let client = messageHost?.genUIClient else { return }
         interaction.use(.message(client, identity: identity))
+        form?.client = client
     }
 
     /// The conversation's media, which a card's pictures are read through.

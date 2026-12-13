@@ -59,7 +59,7 @@ public enum GenUIMessage {
         // Unlike old artifact documents, this new contract requires a version.
         guard json["genuiRender"]?.numberValue == 1,
               (json["elements"]?.objectValue?.count ?? 0) <= GenUIRenderDocument.maxElements,
-              (json["elements"]?.objectValue ?? [:]).values.allSatisfy({ $0["type"]?.stringValue != "image" || $0["props"]?["file"]?.stringValue.map(pictures.contains) == true }),
+              (json["elements"]?.objectValue ?? [:]).values.allSatisfy({ shows($0, pictures) }),
               let bytes = try? JSONEncoder().encode(json), bytes.count <= 4 * 1024 * 1024,
               var parsed = GenUIRenderDocument.parse(json),
               parsed.viewers.values.joined().allSatisfy({ pictures.contains($0.file) }) else {
@@ -67,6 +67,19 @@ public enum GenUIMessage {
         }
         parsed.fallback = fallback(parsed.fallback)
         return parsed
+    }
+
+    /// Whether every picture `element` draws is one the call showed: an
+    /// `image`'s file, and each picture a form's options carry.
+    private static func shows(_ element: JSONValue, _ pictures: Set<String>) -> Bool {
+        switch element["type"]?.stringValue {
+        case "image": return element["props"]?["file"]?.stringValue.map(pictures.contains) == true
+        case "input":
+            return (element["props"]?["options"]?.arrayValue ?? []).allSatisfy { option in
+                option["image"].map { $0["file"]?.stringValue.map(pictures.contains) == true } ?? true
+            }
+        default: return true
+        }
     }
 
     private static func fallback(_ text: String?) -> String {
@@ -83,7 +96,7 @@ public enum GenUIMessage {
         switch action {
         case .message, .copy, .plugin, .billing: true
         case .open(let address): opens(address)
-        case .tool, .secret, .clusterSecret, .unsupported: false
+        case .tool, .secret, .clusterSecret, .submit, .unsupported: false
         }
     }
 

@@ -103,6 +103,8 @@ public struct GenUIRenderDocument: Equatable, Sendable {
             case "spark": kind = GenUISpark(props).map(GenUINode.Kind.spark)
             case "plot": kind = GenUIPlot(props).map(GenUINode.Kind.plot)
             case "code": kind = props["text"]?.stringValue.map { .code(GenUICode(text: $0, language: props["language"]?.stringValue, title: props["title"]?.stringValue)) }
+            // A form's field (FORMS.md); one this client can't answer is dropped.
+            case "input": kind = GenUIInput(props).map(GenUINode.Kind.input)
             default: kind = nil
             }
             return kind.map { GenUINode(key: key, kind: $0) }
@@ -162,6 +164,7 @@ public struct GenUINode: Equatable, Sendable {
         case spark(GenUISpark)
         case plot(GenUIPlot)
         case code(GenUICode)
+        case input(GenUIInput)
     }
 }
 

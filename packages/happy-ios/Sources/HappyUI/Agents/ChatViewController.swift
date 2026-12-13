@@ -2636,6 +2636,18 @@ extension ChatViewController: ChatMediaProviding, ChatFaceProviding {
     var faceImages: Images? { session.images }
 }
 
+extension ChatViewController: GenUIFieldRevealing {
+    /// A form's field took the keyboard: it is brought clear of the
+    /// composer now, and again once the keyboard has carried the composer up.
+    func genUIReveal(_ field: UIView, above: CGFloat) {
+        ultra.reveal(field, above: above)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak field] in
+            guard let field, field.window != nil else { return }
+            self?.ultra.reveal(field, above: above)
+        }
+    }
+}
+
 extension ChatViewController: GenUIMessageActing {
     var genUIClient: AgentClient { session.client }
 

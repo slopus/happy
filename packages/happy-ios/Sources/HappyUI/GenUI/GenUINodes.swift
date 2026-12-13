@@ -25,6 +25,8 @@ struct GenUIBuilt: @unchecked Sendable {
     /// Each picture's node and file, and how long its longer side is drawn
     /// in points once it covers its box.
     let images: [(node: UltraNode, file: String, side: CGFloat)]
+    /// A form's parts drawn from its state (`GenUIForm`).
+    let form: GenUIFormNodes
 }
 
 /// A choice's nodes: what its group's answer changes.
@@ -91,6 +93,10 @@ struct GenUIRuns: Equatable, Sendable {
     /// A form to open the secret actions in.
     var forms: Bool
     var messageOnly = false
+    /// A tool call's form whose server takes answers (`capabilities.forms`):
+    /// its `submit` elements send. Whether the form is still open is the
+    /// form's to say when one is pressed.
+    var submits = false
 
     init(host: GenUIHost, sends: Bool, forms: Bool = false) {
         self.host = host
@@ -102,6 +108,7 @@ struct GenUIRuns: Equatable, Sendable {
     static let reporting = GenUIRuns(host: GenUIHost(server: .happyAgent, origin: true, secretActions: true, plugins: true), sends: true, forms: true)
 
     func callAsFunction(_ action: GenUIAction) -> Bool {
+        if case .submit = action { return submits }
         if messageOnly && !GenUIMessage.enables(action) { return false }
         guard host.enables(action) else { return false }
         switch action {
@@ -150,6 +157,7 @@ final class GenUINodeBuilder {
     private var secrets: [String: GenUIChoiceNodes] = [:]
     private var snaps: [(node: UltraScrollNode, stops: [CGFloat])] = []
     private var images: [(node: UltraNode, file: String, side: CGFloat)] = []
+    private var form = GenUIFormNodes()
 
     private init(interaction: GenUIInteraction, dark: Bool, runs: GenUIRuns, words: GenUIWords) {
         self.interaction = interaction
@@ -164,7 +172,8 @@ final class GenUINodeBuilder {
     static func build(_ plan: GenUIPlan, interaction: GenUIInteraction, dark: Bool, runs: GenUIRuns, words: GenUIWords = GenUIWords()) -> GenUIBuilt {
         let builder = GenUINodeBuilder(interaction: interaction, dark: dark, runs: runs, words: words)
         let root = builder.node(plan.root, absolute: false)
-        return GenUIBuilt(plan: plan, root: root, dark: dark, drawn: builder.drawn, choices: builder.choices, secrets: builder.secrets, snaps: builder.snaps, images: builder.images)
+        return GenUIBuilt(plan: plan, root: root, dark: dark, drawn: builder.drawn, choices: builder.choices, secrets: builder.secrets, snaps: builder.snaps,
+                          images: builder.images, form: builder.form)
     }
 
     /// The longer side, in points, of `image` scaled to cover `box`; the
@@ -213,7 +222,140 @@ final class GenUINodeBuilder {
         case .press(let press): return self.press(placed, press, style)
         case .button(let button): return self.button(placed, button, style)
         case .copy(let text, let rect): return copy(text, rect, style)
+        case .input: return holding(UltraNode(style: style), placed.children)
+        case .field: return field(placed.frame.size, style)
+        // The switch itself is native (`GenUIFormControls`).
+        case .toggle: return UltraNode(style: style)
+        case .option(let option): return self.option(placed, option, style)
+        case .fieldNote(let note): return fieldNote(placed, note, style)
+        case .formStatus(let environment): return formStatus(environment, style)
         }
+    }
+
+    /// A typed field's box; what is typed in it is a native control over it.
+    private func field(_ size: CGSize, _ style: Style) -> UltraNode {
+        var style = style
+        style.backgroundColor = Color(Palette.button)
+        style.borderRadius = GenUIFormMetrics.fieldRadius
+        let node = UltraNode(style: style)
+        var ring = self.style(CGRect(origin: .zero, size: size))
+        ring.borderColor = Color(Palette.divider)
+        ring.borderWidth = 1
+        ring.borderRadius = GenUIFormMetrics.fieldRadius
+        ring.pointerEvents = .none
+        let border = UltraNode(style: ring)
+        node.addChild(border)
+        form.boxes.append(border)
+        return node
+    }
+
+    /// One option: tapped, it is picked or let go (`GenUIInteraction.onPick`).
+    private func option(_ placed: GenUIPlaced, _ option: GenUIOptionMark, _ style: Style) -> UltraNode {
+        var style = style
+        let size = placed.frame.size
+        switch option.look {
+        case .chip:
+            style.backgroundColor = Color(Palette.button)
+            style.borderRadius = GenUIMetrics.buttonRadius
+        case .card:
+            style.backgroundColor = Color(Palette.button)
+            style.borderRadius = GenUIFormMetrics.cardRadius
+            style.overflow = .hidden
+        case .radio, .check:
+            break
+        }
+        let node = UltraNode(style: style)
+        // A list row's pressed ground reaches past its words into the card's gaps.
+        var ground: UltraNode?
+        if option.look == .radio || option.look == .check {
+            var groundStyle = self.style(CGRect(origin: .zero, size: size).insetBy(dx: -8, dy: 0))
+            groundStyle.borderRadius = 8
+            groundStyle.pointerEvents = .none
+            let made = UltraNode(style: groundStyle)
+            node.addChild(made)
+            ground = made
+        }
+        for child in placed.children {
+            let content = self.node(child)
+            content.accessibility.hidden = true
+            node.addChild(content)
+        }
+        let cell = GenUIFormCell()
+        var indicator: UltraNode?
+        if let rect = option.indicator {
+            let made = UltraNode(style: self.style(rect))
+            let look = option.look
+            formDraws(made) { _ in GenUIFormMarks.indicator(look, cell.look, in: CGRect(origin: .zero, size: rect.size)) }
+            node.addChild(made)
+            indicator = made
+        }
+        // The ring a picked chip or card takes, over its content.
+        var ring: UltraNode?
+        if option.look == .chip || option.look == .card {
+            var ringStyle = self.style(CGRect(origin: .zero, size: size))
+            ringStyle.borderColor = Color(Palette.divider)
+            ringStyle.borderWidth = 1
+            ringStyle.borderRadius = option.look == .chip ? GenUIMetrics.buttonRadius : GenUIFormMetrics.cardRadius
+            ringStyle.pointerEvents = .none
+            let made = UltraNode(style: ringStyle)
+            node.addChild(made)
+            ring = made
+        }
+        node.accessibility = Accessibility(label: option.label, role: .button, isElement: true)
+        let name = option.name
+        let value = option.value
+        node.onPress = { [weak interaction = self.interaction] in interaction?.onPick?(name, value) }
+        if let ground {
+            node.onPressIn = { [weak cell] in if cell?.look.enabled == true { ground.updateStyle { $0.backgroundColor = Color(Palette.rowPressed) } } }
+            node.onPressOut = { ground.updateStyle { $0.backgroundColor = nil } }
+        } else {
+            node.pressedOpacity = 0.7
+        }
+        form.options.append(GenUIOptionNodes(key: placed.key, mark: option, node: node, cell: cell, indicator: indicator, ring: ring))
+        return node
+    }
+
+    /// The line under a field: its help, or its error in the danger tone.
+    private func fieldNote(_ placed: GenUIPlaced, _ note: GenUIFieldNoteMark, _ style: Style) -> UltraNode {
+        let node = UltraNode(style: style)
+        let cell = GenUIFormCell()
+        let help = note.help
+        let lines = note.lines
+        let environment = note.environment
+        formDraws(node) { bounds in
+            if let error = cell.look.text {
+                let string = GenUIFormText.string(error, GenUIFormText.note, GenUITone.danger.text, in: environment, lines: lines)
+                ChatTextLayout(string, width: bounds.width, maxLines: lines).draw(at: .zero)
+            } else {
+                help?.layout.draw(at: .zero)
+            }
+        }
+        node.accessibility = Accessibility(label: help?.plain ?? "", role: .text)
+        form.notes.append(GenUINoteNodes(name: note.name, node: node, cell: cell, help: help?.plain))
+        return node
+    }
+
+    /// The line under a form's card: its state.
+    private func formStatus(_ environment: TextEnvironment?, _ style: Style) -> UltraNode {
+        let node = UltraNode(style: style)
+        let cell = GenUIFormCell()
+        formDraws(node) { bounds in
+            guard let text = cell.look.text else { return }
+            let color = cell.look.tone.map { $0 == .muted ? Palette.genuiTertiary : $0.text } ?? Palette.genuiTertiary
+            let string = GenUIFormText.string(text, GenUIFormText.note, color, in: environment, lines: 1)
+            ChatTextLayout(string, width: bounds.width, maxLines: 1).draw(at: .zero)
+        }
+        node.accessibility = Accessibility(label: "", role: .text)
+        form.status = GenUIStatusNodes(node: node, cell: cell)
+        return node
+    }
+
+    /// Like `draws`, and drawn again whenever the form changes.
+    private func formDraws(_ node: UltraNode, _ make: @escaping @Sendable (CGRect) -> Void) {
+        let factory: @Sendable (Bool) -> any Drawing = { dark in GenUIDrawing(dark: dark, body: make) }
+        node.drawing = factory(dark)
+        drawn.append((node, factory))
+        form.drawn.append((node, factory))
     }
 
     private func holding(_ node: UltraNode, _ children: [GenUIPlaced]) -> UltraNode {
@@ -358,7 +500,8 @@ final class GenUINodeBuilder {
             node.onPressIn = { ground.updateStyle { $0.backgroundColor = Color(Palette.rowPressed) } }
             node.onPressOut = { ground.updateStyle { $0.backgroundColor = nil } }
         }
-        if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .press(ground: ground)) }
+        if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .press(ground: ground)) }
+        else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .press(ground: ground)) }
         if action.marksDone { secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .press(ground: ground), plugin: action.opensPlugin) }
         return node
     }
@@ -410,7 +553,8 @@ final class GenUINodeBuilder {
         let group = button.group
         node.onPress = { [weak interaction = self.interaction] in interaction?.activate(key, action, group: group) }
         node.pressedOpacity = 0.6
-        if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil)) }
+        if case .submit = action { form.submits[key] = GenUIChoiceNodes(group: "", node: node, look: .button(saved: nil)) }
+        else if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil)) }
         if action.marksDone { secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), plugin: action.opensPlugin) }
         return node
     }

@@ -48,6 +48,8 @@ public final class AgentClient: Sendable {
     public let featureRefusals = FeatureRefusals()
     /// Gen UI `plugin` elements' submissions: one each, under the same IDs.
     public let pluginSubmissions = GenUIPluginSubmissions()
+    /// Gen UI forms' answers: one each, under the same ID on every try.
+    public let formSubmissions = GenUIFormSubmissions()
     /// The agents whose delivered notifications go: the person wrote there.
     public let pushClears = CloudPushClears()
 
