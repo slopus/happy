@@ -10,6 +10,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -226,11 +229,18 @@ class TailcatClientsTest {
 
     private val checks = Collections.synchronizedList(mutableListOf<Client>())
 
-    private fun watched(checkEveryMillis: Long = TailcatClients.CHECK_EVERY_MILLIS) = TailcatClients(
+    /**
+     * Watches on the test's virtual time: the test's own steps then come
+     * between them exactly, never after a quiet window a slow (cold) JVM let
+     * run out on the wall clock.
+     */
+    private fun TestScope.watched(checkEveryMillis: Long = TailcatClients.CHECK_EVERY_MILLIS) = TailcatClients(
         connect = { category, key -> Client(category, key.publicKey).also { made += it } },
         disconnect = { it.closed = true },
         check = { checks += it },
         checkEveryMillis = checkEveryMillis,
+        watchContext = StandardTestDispatcher(testScheduler),
+        now = { testScheduler.currentTime },
     )
 
     /**
@@ -239,7 +249,7 @@ class TailcatClientsTest {
      * brought bytes back meanwhile, has it checked never.
      */
     @Test
-    fun aStalledRequestChecksItsClientOnceAndAnAnsweredOneNever() = runBlocking {
+    fun aStalledRequestChecksItsClientOnceAndAnAnsweredOneNever() = runTest {
         val clients = watched()
         val query = clients.lease(RequestCategory.Query)
         val answered = query.watch(quietMillis = 100)
@@ -263,7 +273,7 @@ class TailcatClientsTest {
 
     /** A check whose relay answers lets go of nothing: the client and its key stay, and the next request goes over it. */
     @Test
-    fun aCheckTheRelayAnswersReconnectsNothing() = runBlocking {
+    fun aCheckTheRelayAnswersReconnectsNothing() = runTest {
         val clients = watched(checkEveryMillis = 10)
         val stream = clients.lease(RequestCategory.Realtime)
         val silence = stream.watch(quietMillis = 50, repeating = true)
@@ -278,7 +288,7 @@ class TailcatClientsTest {
 
     /** A client let go of after a failure is checked no more on its old leases' behalf. */
     @Test
-    fun aResetClientIsNotChecked() = runBlocking {
+    fun aResetClientIsNotChecked() = runTest {
         val clients = watched()
         val query = clients.lease(RequestCategory.Query)
         val stalled = query.watch(quietMillis = 50)
