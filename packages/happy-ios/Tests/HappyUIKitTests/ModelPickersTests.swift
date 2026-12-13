@@ -188,6 +188,33 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertEqual(ModelPickers.details(usage["claude-work"], now: now).map(\.label), ["Week", "Updated 2 min ago"])
     }
 
+    /// On Happy Cloud a connection is the group ("Any account") and its
+    /// own accounts are listed a step in under it, each a choice; the one
+    /// the chat is on is checked in place of the group.
+    func testACloudConnectionsAccountsSitUnderIt() {
+        let codex = menus.services.first { $0.id == "codex" }!
+        let pools = ["codex": [CloudProvider.Credential(id: "s", vendor: "codex", kind: "oauth", label: "Codex Steve"),
+                               CloudProvider.Credential(id: "a", vendor: "codex", kind: "oauth", label: "Codex Ada")]]
+        let content = ModelPickers.accountsContent(codex, menus: menus, usage: [:], pools: pools, pinned: "a", pickable: true)
+        guard case .option(let key, _, let detail, let checked, _, _) = content.lines[0] else { return XCTFail() }
+        XCTAssertEqual(key, ModelPickers.key(.provider, "codex"))
+        XCTAssertEqual(detail, "Any account")
+        XCTAssertFalse(checked)
+        let members = content.lines.compactMap { line -> (key: String, label: String, checked: Bool, pickable: Bool)? in
+            if case .member(let key, let label, let checked, _, let pickable, _) = line { (key, label, checked, pickable) } else { nil }
+        }
+        XCTAssertEqual(members.map { $0.label }, ["Steve", "Ada"])
+        XCTAssertEqual(members.map { $0.checked }, [false, true])
+        XCTAssertEqual(members.map { $0.pickable }, [true, true])
+        XCTAssertEqual(ModelPickers.member(key: members[1].key)?.pool, "codex")
+        XCTAssertEqual(ModelPickers.member(key: members[1].key)?.credential, "a")
+        XCTAssertEqual(content.selected, 2, "the list opens on the pinned account")
+        // Not pinned, the group is checked; without a way to pin, the accounts are no choice.
+        let any = ModelPickers.accountsContent(codex, menus: menus, usage: [:], pools: pools)
+        XCTAssertEqual(any.selected, 0)
+        XCTAssertFalse(any.lines.contains { if case .member(_, _, _, _, true, _) = $0 { true } else { false } })
+    }
+
     func testEachPickIsTheModeItNames() {
         let models = options(ModelPickers.modelContent(menus, usage: [:]).lines)
         let opus = models.first { $0.label == "Opus 5 1M" }!

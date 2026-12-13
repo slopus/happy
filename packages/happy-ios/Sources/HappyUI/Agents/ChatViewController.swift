@@ -1190,6 +1190,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }()
     /// The model or effort list while it is open.
     private(set) var picker: PickerPresenter?
+    /// On Happy Cloud, the account this chat runs on, as last read.
+    private var cloudAccount: CloudChatAccount?
     /// The permission modes for the detail over this screen, a pick going
     /// the way the header's More menu sent it (`choose`); nil until the
     /// catalog is in.
@@ -2574,6 +2576,7 @@ extension ChatViewController: AgentInputCardDelegate {
             self?.choose(key)
         }
         picker.pools = session.models.pools
+        followCloudAccount(picker)
         picker.onClose = { [weak self, weak picker] in
             if let self, self.picker === picker { self.picker = nil }
         }
@@ -2582,6 +2585,40 @@ extension ChatViewController: AgentInputCardDelegate {
         self.picker = picker
         picker.show(in: view)
         ModelPickers.opened(session.models, mode: mode)
+    }
+
+    /// On Happy Cloud, the account this chat is on, read as its list opens,
+    /// and the way to move it to another (`/v0/agents/:id/account`). A
+    /// cluster without account pinning lists the accounts for their usage.
+    private func followCloudAccount(_ picker: PickerPresenter) {
+        guard !session.models.pools.isEmpty else { return }
+        let client = session.client
+        let agentId = media.agentId
+        let adopt: @MainActor (CloudChatAccount?) -> Void = { [weak self, weak picker] account in
+            self?.cloudAccount = account
+            guard let picker else { return }
+            picker.pinned = account.flatMap { account in picker.pools.keys.lazy.compactMap { account.member(on: $0) }.first }
+        }
+        adopt(cloudAccount)
+        Task { @MainActor [weak picker] in
+            guard let account = try? await client.cloudChatAccount(agentId: agentId), let picker else { return }
+            adopt(account)
+            picker.onMember = { [weak picker] pool, credential in
+                let vendor = credential.flatMap { id in picker?.pools[pool]?.first { $0.id == id }?.vendor }
+                Task { @MainActor in
+                    let answer: CloudChatAccount?
+                    if let credential, let vendor {
+                        answer = try? await client.requestCloudChatAccount(agentId: agentId, .init(connectionId: pool, vendor: vendor, credentialId: credential))
+                    } else {
+                        answer = try? await client.withdrawCloudChatAccount(agentId: agentId)
+                    }
+                    // A refusal puts the check back where the chat is.
+                    var read = answer
+                    if read == nil { read = try? await client.cloudChatAccount(agentId: agentId) }
+                    if let read { adopt(read) }
+                }
+            }
+        }
     }
 
     func agentInputCard(_ card: AgentInputCardView, didOpenMenuIn chip: AgentInputChip) {

@@ -20,6 +20,16 @@ private struct UsageParityNoSocket: WebSocketConnector {
 /// weeks (`/v0/usage/members`), the reader an owner who sees them all.
 private actor UsageParityServer: AgentTransport {
     private let now = Date().timeIntervalSince1970 * 1000
+    /// The chat's account: on Steve's, unless `-pin` asks for another.
+    private var requested: String?
+    private let pin: String?
+
+    init(pin: String? = nil) { self.pin = pin }
+
+    private var chatAccount: String {
+        let target = (requested ?? pin).map { #"{"connectionId":"claude-code","vendor":"claude-code","credentialId":"\#($0)"}"# } ?? "null"
+        return #"{"current":{"connectionId":"claude-code","modelId":"anthropic/opus-5","account":{"vendor":"claude-code","credentialId":"c1","label":"Claude Code Steve","private":false,"ownerUserId":null}},"requested":\#(target)}"#
+    }
     private func at(minutes: Double) -> Double { (now + minutes * 60_000).rounded() }
 
     private static let people = [("steve", "Steve Korshakov"), ("ada", "Ada Lovelace"), ("grace", "Grace Hopper"), ("linus", "Linus Pauling"), ("mae", "Mae Jemison")]
@@ -113,6 +123,13 @@ private actor UsageParityServer: AgentTransport {
         case ("GET", "/v0/cloud/providers"): return ok(providers)
         case ("GET", "/v0/usage"): return ok(#"{"providers":[]}"#)
         case ("GET", "/v0/usage/members"): return ok(members)
+        case ("GET", let route) where route.hasSuffix("/account") && route.hasPrefix("/v0/agents/"): return ok(chatAccount)
+        case ("PUT", let route) where route.hasSuffix("/account") && route.hasPrefix("/v0/agents/"):
+            requested = body.flatMap { try? JSONValue.decode($0) }?["credentialId"]?.stringValue
+            return ok(chatAccount)
+        case ("DELETE", let route) where route.hasSuffix("/account") && route.hasPrefix("/v0/agents/"):
+            requested = nil
+            return ok(chatAccount)
         case ("GET", "/v0/users"):
             let users = Self.people.map { #"{"id":"\#($0.0)","name":"\#($0.1)"}"# }.joined(separator: ",")
             return ok(#"{"users":[\#(users)]}"#)
@@ -133,7 +150,8 @@ private actor UsageParityServer: AgentTransport {
 /// default), `usage` (Settings › Usage as each person's activity;
 /// `-person ada` for one, `-tokens` to count tokens) or `chat` (a
 /// conversation on the team's Claude accounts; `-picker` opens the model
-/// list, `-picker accounts` the accounts under it). `-dark` is dark mode.
+/// list, `-picker accounts` the accounts under it; `-pin c2` has the chat
+/// asked onto Ada's account). `-dark` is dark mode.
 @MainActor
 final class UsageParityHarness {
     private var account: AccountController?
@@ -144,7 +162,10 @@ final class UsageParityHarness {
     }
 
     private func open(window: HarnessWindow, arguments: [String]) async {
-        let server = UsageParityServer()
+        func value(_ flag: String) -> String? {
+            arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) && !arguments[$0 + 1].hasPrefix("-") ? arguments[$0 + 1] : nil }
+        }
+        let server = UsageParityServer(pin: value("-pin"))
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/usage-parity",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -152,9 +173,6 @@ final class UsageParityHarness {
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: UsageParityOffline(), connector: UsageParityNoSocket()
         )
         self.account = account
-        func value(_ flag: String) -> String? {
-            arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) && !arguments[$0 + 1].hasPrefix("-") ? arguments[$0 + 1] : nil }
-        }
         do {
             let origin = HappyCloud.server(named: "acme")
             let connection = try await account.agentConnections.addServer(AgentOrigin(origin),

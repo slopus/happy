@@ -350,6 +350,10 @@ extension Strings {
     public static let selectSpeed = "Select speed"
     public static let selectEffortAndSpeed = "Select effort and speed"
     public static func accountsOf(_ service: String) -> String { "\(service) account" }
+    /// A Happy Cloud connection as a choice: the provider picks which of its accounts.
+    public static let anyAccount = "Any account"
+    /// Under a connection's accounts: a pick is where a chat starts, not a promise.
+    public static let fallsBack = "A chat moves to another account if its own is refused."
     /// A service's heading, read aloud: its account and each window it shows.
     public static func headingLabel(_ service: String, _ account: String, _ windows: [String]) -> String {
         (["\(service) account: \(account)"] + windows).joined(separator: ", ")

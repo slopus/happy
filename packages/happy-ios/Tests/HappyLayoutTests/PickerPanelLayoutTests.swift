@@ -22,7 +22,7 @@ final class PickerPanelLayoutTests: XCTestCase {
         XCTAssertEqual(M.radius, 24)
         XCTAssertEqual(M.modelsMaxWidth, 250)
         XCTAssertEqual(M.accountsMinWidth, 250)
-        XCTAssertEqual(M.accountsMaxWidth, 280)
+        XCTAssertEqual(M.accountsMaxWidth, 320)
     }
 
     /// Two services, each a heading over its models, a hairline between

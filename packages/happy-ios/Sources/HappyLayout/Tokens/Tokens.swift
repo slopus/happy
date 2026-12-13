@@ -163,6 +163,8 @@ public enum PickerMetrics {
     /// past the line's padding, picked or not.
     public static let check: CGFloat = 15
     public static let checkColumn: CGFloat = 23
+    /// A Happy Cloud account under its connection: a step in, as a child.
+    public static let memberIndent: CGFloat = 20
     /// Between a name and the gauge after it.
     public static let checkGap: CGFloat = 8
     /// A heading: its service, 5, its account (at most 110 wide), its
@@ -193,7 +195,7 @@ public enum PickerMetrics {
     public static let modelsMaxWidth: CGFloat = 250
     public static let effortsMinWidth: CGFloat = 160
     public static let accountsMinWidth: CGFloat = 250
-    public static let accountsMaxWidth: CGFloat = 280
+    public static let accountsMaxWidth: CGFloat = 320
 }
 
 public enum Metrics {

@@ -127,6 +127,95 @@ extension AgentClient {
             return read
         }
     }
+
+    /// `GET /v0/agents/:agentId/account`: the account a chat runs on and the
+    /// one it was asked to move to. Nil on a cluster without account pinning.
+    public func cloudChatAccount(agentId: String) async throws -> CloudChatAccount? {
+        try await chatAccount("GET", agentId: agentId)
+    }
+
+    /// `PUT /v0/agents/:agentId/account`: moves the chat to `target` at its
+    /// next exchange.
+    public func requestCloudChatAccount(agentId: String, _ target: CloudChatAccount.Target) async throws -> CloudChatAccount? {
+        try await chatAccount("PUT", agentId: agentId, json: .object([
+            "connectionId": .string(target.connectionId), "vendor": .string(target.vendor), "credentialId": .string(target.credentialId),
+        ]))
+    }
+
+    /// `DELETE /v0/agents/:agentId/account`: withdraws the request, so the
+    /// provider picks the account again.
+    public func withdrawCloudChatAccount(agentId: String) async throws -> CloudChatAccount? {
+        try await chatAccount("DELETE", agentId: agentId)
+    }
+
+    private func chatAccount(_ method: String, agentId: String, json: JSONValue? = nil) async throws -> CloudChatAccount? {
+        let response: HTTP1Response
+        do {
+            response = try await send(method, "/v0/agents/\(Self.escape(agentId))/account", json: json)
+        } catch AgentClientError.status(404, _, _) where method == "GET" {
+            return nil
+        }
+        // DELETE may answer with nothing: the chat is read again.
+        guard let value = try? JSONValue.decode(response.body), value.objectValue != nil else {
+            return method == "GET" ? CloudChatAccount() : try await cloudChatAccount(agentId: agentId)
+        }
+        return CloudChatAccount.read(value)
+    }
+}
+
+/// What a Happy Cloud chat runs on (desktop's
+/// `HappyAgentCloudChatAccountState`): the connection and account of its
+/// last exchange, and the account it was asked to move to at its next.
+public struct CloudChatAccount: Equatable, Sendable {
+    /// An account to move a chat to: a credential of a connection.
+    public struct Target: Equatable, Sendable {
+        public var connectionId: String
+        public var vendor: String
+        public var credentialId: String
+
+        public init(connectionId: String, vendor: String, credentialId: String) {
+            self.connectionId = connectionId; self.vendor = vendor; self.credentialId = credentialId
+        }
+    }
+
+    /// The connection of the chat's last exchange and its credential (none
+    /// on an operator connection).
+    public struct Current: Equatable, Sendable {
+        public var connectionId: String
+        public var credentialId: String?
+
+        public init(connectionId: String, credentialId: String?) { self.connectionId = connectionId; self.credentialId = credentialId }
+    }
+
+    /// Nil before the chat's first turn.
+    public var current: Current?
+    /// Taken at the chat's next exchange on that connection, then cleared.
+    public var requested: Target?
+
+    public init(current: Current? = nil, requested: Target? = nil) {
+        self.current = current
+        self.requested = requested
+    }
+
+    /// The account the chat is on, or moves to, on `connection` (desktop's
+    /// `composerCloudAccountOf` member): the request first, then where it is.
+    public func member(on connection: String) -> String? {
+        if let requested, requested.connectionId == connection { return requested.credentialId }
+        return current?.connectionId == connection ? current?.credentialId : nil
+    }
+
+    static func read(_ value: JSONValue) -> CloudChatAccount {
+        func text(_ value: JSONValue?) -> String? { value?.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        var account = CloudChatAccount()
+        if let current = value["current"], let connection = text(current["connectionId"]) {
+            account.current = Current(connectionId: connection, credentialId: text(current["account"]?["credentialId"]))
+        }
+        if let requested = value["requested"], let connection = text(requested["connectionId"]),
+           let vendor = text(requested["vendor"]), let credential = text(requested["credentialId"]) {
+            account.requested = Target(connectionId: connection, vendor: vendor, credentialId: credential)
+        }
+        return account
+    }
 }
 
 /// A Happy Cloud account's own name: its label without the service, plan
