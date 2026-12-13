@@ -49,12 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
@@ -220,11 +218,19 @@ internal object WebViewProxyOverride {
  * The in-app browser's page (iOS's `BrowserViewController`, 34aa464e1): a
  * page that reaches everything through the computer, never the phone's
  * network. It fills its place, the loading bar ([BrowserProgressBar]) on
- * its top edge, and pulling it down reloads. A page that doesn't open is
+ * its top edge. Nothing of the app's sits between the page and its
+ * touches or its frames: no pull to reload (a page that never scrolls, a
+ * map, a sheet, would lose every downward drag to it) and no glass over it
+ * ([com.slopus.happy.ui.artifacts.PlaceScaffold]'s `solid`). A page that doesn't open is
  * covered by the error page ([BrowserFailurePage]), whose Try Again loads
  * the address that failed; with no way to route it (no connection, a
  * WebView without proxy support) no page is made at all. Its buttons are
  * [BrowserControls] over the same [state], in whichever bar holds them.
+ *
+ * Not built yet: Telegram's minimised mini
+ * app. Swiped down, the page would fold to a strip over the conversation's
+ * composer, its WebView alive, and open again as it was; until then a page
+ * closed is gone, its profile with it.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -407,32 +413,20 @@ fun BrowserView(
                             app?.prepare(this, shown.url)
                             if (shown.scope is BrowserProxy.Scope.Space) spaceInsets?.prepare(this, shown.url)
                         }
-                        SwipeRefreshLayout(ctx).apply {
-                            setColorSchemeColors(colors.text.toArgb())
-                            setProgressBackgroundColorSchemeColor(colors.surfaceHigh.toArgb())
-                            isEnabled = embedded
-                            setOnRefreshListener {
-                                state.refreshing = true
-                                state.pulled()
-                            }
-                            // Matching its parent, never wrapping its content: WebView gives a page whose height wraps no viewport, so vh, svh and dvh are 0.
-                            addView(web, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                            state.web = web
-                            state.load(state.opening() ?: shown.url, web)
-                        }
+                        // Matching its parent, never wrapping its content: WebView gives a page whose height wraps no viewport, so vh, svh and dvh are 0.
+                        web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        state.web = web
+                        state.load(state.opening() ?: shown.url, web)
+                        web
                     },
-                    update = { layout -> if (layout.isRefreshing != state.refreshing) layout.isRefreshing = state.refreshing },
-                    onRelease = { layout ->
-                        val view = layout.getChildAt(1) as? WebView ?: layout.getChildAt(0) as? WebView
-                        if (view != null) {
-                            view.stopLoading()
-                            val profile = WebViewProfiles.of(view)
-                            if (state.web === view) state.web = null
-                            app?.released(view)
-                            spaceInsets?.released(view)
-                            view.destroy()
-                            profile?.let(WebViewProfiles::delete)
-                        }
+                    onRelease = { view ->
+                        view.stopLoading()
+                        val profile = WebViewProfiles.of(view)
+                        if (state.web === view) state.web = null
+                        app?.released(view)
+                        spaceInsets?.released(view)
+                        view.destroy()
+                        profile?.let(WebViewProfiles::delete)
                     },
                     modifier = Modifier.fillMaxSize().then(if (embedded) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier).testTag(BrowserTags.WEB),
                 )

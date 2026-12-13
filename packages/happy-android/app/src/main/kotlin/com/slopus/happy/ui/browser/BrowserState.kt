@@ -52,9 +52,6 @@ class BrowserState internal constructor() {
     /** Where the page is now. */
     var url by mutableStateOf<String?>(null)
         private set
-    /** Pull to refresh's spinner. */
-    var refreshing by mutableStateOf(false)
-        internal set
     /** The page being shown, once it was prepared. */
     var page by mutableStateOf<BrowserPage?>(null)
         internal set
@@ -142,21 +139,9 @@ class BrowserState internal constructor() {
         if (loading) {
             view.stopLoading()
             loading = false
-            refreshing = false
             progress = progress.hide()
             return
         }
-        reload(view)
-    }
-
-    /** Pull to refresh: always loads again, never stops. */
-    fun pulled() {
-        if (blocked) {
-            refreshing = false
-            return
-        }
-        val view = web
-        if (view == null || problem != null) return retry()
         reload(view)
     }
 
@@ -239,7 +224,6 @@ class BrowserState internal constructor() {
 
     internal fun finished() {
         loading = false
-        refreshing = false
         navigation()
         // A failure says so before WebView finishes: only a load that ended without one fills the bar.
         if (problem == null) {
@@ -321,7 +305,6 @@ class BrowserState internal constructor() {
         failedUrl = address ?: failedUrl ?: start
         progress = progress.hide()
         loading = false
-        refreshing = false
         navigation()
         // Back with its compute, the page's server may still be starting: a few more tries, then Try Again.
         val tries = reopenTries
