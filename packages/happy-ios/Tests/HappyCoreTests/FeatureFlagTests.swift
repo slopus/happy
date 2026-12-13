@@ -18,6 +18,20 @@ final class FeatureFlagTests: XCTestCase {
         XCTAssertFalse(flag.isOn(optedOut: false))
     }
 
+    /// Happy Desktop's two onboarding flags are off until PostHog says yes.
+    func testDesktopOnboardingFlagsAreOffUnanswered() {
+        XCTAssertEqual(FeatureFlag.desktopLocalOneQR.key, "desktop-local-one-qr")
+        XCTAssertEqual(FeatureFlag.desktopCloudQRSignIn.key, "desktop-cloud-qr-signin")
+        for key in [FeatureFlag.desktopLocalOneQRKey, FeatureFlag.desktopCloudQRSignInKey] {
+            let flag = FeatureFlag(key: key)
+            XCTAssertFalse(flag.isOn(optedOut: false))
+            flag.isAnswering = true
+            XCTAssertFalse(flag.isOn(optedOut: false), "asked, no answer yet")
+            flag.store(true)
+            XCTAssertTrue(flag.isOn(optedOut: false))
+        }
+    }
+
     func testAHarnessAnswerNeedsNoAsk() {
         let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.fixedAnswer = true
