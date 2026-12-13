@@ -2360,7 +2360,8 @@ export async function startDaemon(): Promise<void> {
             directory: join(configuration.happyHomeDir, 'conversation-candidate-retirements', machineId),
             retained: () => findTrackedSessionById(targetId), verify,
             callSessionRpc: (id, encryption, method, body) => apiMachine.callSessionRpc(id, encryption, method, body),
-            captureProcessTree: captureNativeProcessTree, awaitProcessTreeExit: awaitNativeProcessTreeExit });
+            captureProcessTree: captureNativeProcessTree,
+            awaitProcessTreeExit: tree => awaitNativeProcessTreeExit(tree, findTrackedSessionById(targetId)?.childProcess) });
         } else {
           await stopConversationWriter(target, verify);
         }

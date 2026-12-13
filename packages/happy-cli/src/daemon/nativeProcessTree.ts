@@ -1,5 +1,5 @@
 /** Read-only lifetime evidence for an authenticated unsent candidate; never signals processes. */
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -81,11 +81,30 @@ export async function captureNativeProcessTree(pid: number): Promise<NativeProce
 }
 
 /** Bounded local lifetime observation only; no relay queries, signals or effect retries. */
-export async function awaitNativeProcessTreeExit(tree: NativeProcessTree): Promise<void> {
+export async function awaitNativeProcessTreeExit(tree: NativeProcessTree, host?: ChildProcess): Promise<void> {
     const deadline = Date.now() + 5000;
     for (;;) {
         if (nativeProcessTreeHasExited(tree, await readTable())) return;
-        if (Date.now() >= deadline) throw new Error('Captured native process lifetimes remain alive; cancellation is pending.');
+        if (Date.now() >= deadline) {
+            // A tracked worker can still be flushing its outbox after the short
+            // observation window. Its exit wakes this same cancellation request.
+            // Never accept the event alone as proof that the sidecars are gone.
+            if (host?.pid === tree.rootPid) {
+                if (host.exitCode === null && host.signalCode === null) {
+                    await new Promise<void>(resolve => {
+                        const done = () => {
+                            clearTimeout(timer);
+                            host.off('exit', done);
+                            resolve();
+                        };
+                        const timer = setTimeout(done, 15_000);
+                        host.once('exit', done);
+                    });
+                }
+                if (nativeProcessTreeHasExited(tree, await readTable())) return;
+            }
+            throw new Error('Captured native process lifetimes remain alive; cancellation is pending.');
+        }
         await new Promise(resolve => setTimeout(resolve, 100));
     }
 }

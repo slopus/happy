@@ -852,6 +852,32 @@ describe('ApiSessionClient v3 messages API migration', () => {
         await client.close();
     });
 
+    it('does not leave shutdown deadlines alive after the outbox and ping are acknowledged', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        vi.useFakeTimers();
+        mockSocket.emit.mockImplementation((event: string, ack: () => void) => { if (event === 'ping') ack(); });
+        await client.flush();
+        expect(mockSocket.emit).toHaveBeenCalledWith('ping', expect.any(Function));
+        expect(vi.getTimerCount()).toBe(0);
+        vi.useRealTimers();
+        await client.close();
+    });
+
+    it('still bounds a missing ping acknowledgement during shutdown', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        vi.useFakeTimers();
+        const done = vi.fn();
+        const flushing = client.flush().then(done);
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(done).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        await flushing;
+        expect(done).toHaveBeenCalledOnce();
+        expect(vi.getTimerCount()).toBe(0);
+        vi.useRealTimers();
+        await client.close();
+    });
+
     it('rejects strict outbox flush when delivery is not acknowledged', async () => {
         const client = new ApiSessionClient('fake-token', session);
         mockAxiosPost.mockImplementationOnce(() => new Promise(() => {}));

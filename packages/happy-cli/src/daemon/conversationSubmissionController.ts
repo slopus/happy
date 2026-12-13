@@ -85,21 +85,30 @@ export async function createConversationSubmissionController(options: { journal:
                 // Recovery intentionally skips native preparation: the original
                 // POST may already have made the same worker busy.
                 let receipts: Receipts;
-                try { receipts = await deps.post(copy(entry)); }
-                catch (error) {
-                    if (!(error instanceof ConversationSubmissionFailure) || !error.definitelyUnsent
-                        || error.code !== 'changed' || entry.guardRefreshCount === 1) throw error;
-                    // Only an explicit zero-admission fence rejection permits
-                    // replacing guarded POST bytes. Persist the one-time budget
-                    // before replanning; an unknown/partial ACK never enters here.
-                    await guarded(entry, async () => {
-                        await save(entry, 'prepared', 'preparing', { guardRefreshCount: 1 });
-                        await deps.validate(entry.request, entry.sourceSeq);
-                        const messages = await deps.plan(copy(entry));
-                        await save(entry, 'posting', 'delivering', { messages });
-                    });
-                    if (disposed || cancelled(entry)) return;
-                    receipts = await deps.post(copy(entry));
+                // Antigravity can publish two successive startup updates after
+                // prepare. Allow one extra replan only in this uninterrupted
+                // dispatch. The durable spent flag still fences every restart.
+                const refreshLimit = entry.guardRefreshCount ? 0 : entry.request.configuration.agent === 'antigravity' ? 2 : 1;
+                for (let refresh = 0; ; refresh++) {
+                    try {
+                        receipts = await deps.post(copy(entry));
+                        break;
+                    } catch (error) {
+                        if (!(error instanceof ConversationSubmissionFailure) || !error.definitelyUnsent
+                            || error.code !== 'changed' || refresh >= refreshLimit) throw error;
+                        // Only a definitive empty rejection can unfreeze the guard.
+                        // Keep the exact original IDs and ciphertext on every retry.
+                        await guarded(entry, async () => {
+                            await save(entry, 'prepared', 'preparing', { guardRefreshCount: 1 });
+                            await deps.validate(entry.request, entry.sourceSeq);
+                            const messages = await deps.plan(copy(entry));
+                            const prior = entry.messages![0].conversationGuard;
+                            const next = messages[0].conversationGuard;
+                            if (refresh > 0 && next.targetMetadataVersion <= prior.targetMetadataVersion) throw error;
+                            await save(entry, 'posting', 'delivering', { messages });
+                        });
+                        if (disposed || cancelled(entry)) return;
+                    }
                 }
                 if (disposed) return;
                 const ids = entry.request.localIds;

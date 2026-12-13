@@ -1351,10 +1351,11 @@ export async function runAcp(opts: {
           logAcp('muted', `  /${command.name}${formatOptionalDetail(command.description, 160)}`);
         }
       }
-      session.updateMetadata((currentMetadata) => ({
-        ...currentMetadata,
-        slashCommands: commandNames,
-      }));
+      session.updateMetadata(current => {
+        const previous = current.slashCommands;
+        if (previous?.length === commandNames.length && previous.every((name, i) => name === commandNames[i])) return current;
+        return { ...current, slashCommands: commandNames };
+      });
     }
 
     if (msg.type === 'event' && msg.name === 'config_options_update') {
@@ -1798,7 +1799,12 @@ export async function runAcp(opts: {
       metadata: () => boundSession === session && !shouldExit ? boundSession.getMetadata() ?? null : null,
       prepare: async (request, assertCurrent) => {
         if (readOnlyLocked) throw new Error('Read-only delegated worker cannot accept interactive conversation preparation');
-        return { ...await prepareConfiguration(request, assertCurrent), permissionMode: request.permissionMode };
+        const config = await prepareConfiguration(request, assertCurrent);
+        // Catalog and command events can queue writes while the configuration
+        // ACK is in flight. Drain them before the daemon snapshots its guard.
+        await boundSession.awaitPendingMetadata();
+        assertCurrent();
+        return { ...config, permissionMode: request.permissionMode };
       },
     }));
     boundSession.rpcHandlerManager.registerHandler('delegation-abort', async (request: { expectedTurnId?: string; localId: string }) => {

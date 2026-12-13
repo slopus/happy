@@ -263,6 +263,44 @@ describe('durable conversation input runtime', () => {
         expect(await queue.handle({ action: 'read', rootId: 'root', requestId: f.request.record.requestId })).toMatchObject({ success: true, submission: { status: 'completed', deliveryConfirmed: true } });
     });
 
+    it('delivers Antigravity input once after two successive startup metadata conflicts', async () => {
+        const f = await fixture('antigravity', 'dataKey'); const queue = await f.create();
+        f.rejectGuards(2); f.ready();
+        await queue.handle(f.request); await queue.settled();
+        expect(f.callSessionRpc).toHaveBeenCalledOnce();
+        expect(f.posts.map(p => p.body.messages[0].conversationGuard.targetMetadataVersion)).toEqual([2, 3, 4]);
+        for (const post of f.posts) {
+            expect(post.body.messages.map((m: any) => [m.localId, m.content])).toEqual(f.messages.map(m => [m.localId, m.content]));
+        }
+        expect(f.stored.size).toBe(2);
+        expect(f.snapshots.root.metadata.conversationActiveSessionId).toBe('target');
+        expect(await queue.handle(f.request)).toMatchObject({ submission: { status: 'completed', deliveryConfirmed: true } });
+        expect(f.posts).toHaveLength(3);
+    });
+
+    it.each(['busy', 'exhausted', 'lost-ack'] as const)('guards Antigravity recovery after repeated conflicts: %s', async kind => {
+        const f = await fixture('antigravity'); const queue = await f.create();
+        let conflicts = 0;
+        f.rejectGuards(kind === 'exhausted' ? 3 : 2, () => {
+            if (++conflicts === 2 && kind === 'busy') f.snapshots.target.agentState!.turnStatus!.status = 'running';
+        });
+        if (kind === 'lost-ack') f.dropAck();
+        f.ready(); await queue.handle(f.request); await queue.settled();
+        await queue.dispose();
+        const recovered = await f.create(); recovered.recover(); await recovered.settled();
+        expect(f.callSessionRpc).toHaveBeenCalledOnce();
+        if (kind === 'lost-ack') {
+            expect(f.posts).toHaveLength(4);
+            expect(f.posts[3].body).toEqual(f.posts[2].body);
+            expect(f.stored.size).toBe(2);
+            expect(f.snapshots.root.metadata.conversationActiveSessionId).toBe('target');
+        } else {
+            expect(f.posts).toHaveLength(kind === 'busy' ? 2 : 3);
+            expect(f.stored.size).toBe(0);
+            expect(await recovered.handle(f.request)).toMatchObject({ submission: { status: 'failed', deliveryConfirmed: false } });
+        }
+    });
+
     it('stops after a second definitive empty rejection and permits unsent cancellation without a recovery loop', async () => {
         const f = await fixture(); const queue = await f.create(); f.rejectGuards(2); f.ready();
         await queue.handle(f.request); await queue.settled(); queue.recover(); await queue.settled();

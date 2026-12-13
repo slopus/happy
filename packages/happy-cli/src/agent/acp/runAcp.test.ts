@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => {
     beginDelegationRetirement: vi.fn(),
     declareDelegationSupport: vi.fn(),
     updateMetadata: vi.fn(),
+    awaitPendingMetadata: vi.fn(async () => {}),
     updateMetadataAndAwait: vi.fn(async (_handler: (metadata: any) => any) => {}),
     sendSessionDeath: vi.fn(),
     flush: vi.fn(async () => {}),
@@ -1229,6 +1230,29 @@ describe('runAcp', () => {
       await expect(mocks.sessionHandlers.get('delegation-prepare')!({ permissionMode: 'default' })).rejects.toThrow(/bound delegated/);
       expect(mocks.backendState.prompts).toEqual([]);
     } finally { start(); acknowledge(); await mocks.getKillHandler()!(); await run; }
+  });
+
+  it('drains startup metadata behind the configuration ACK and skips identical command snapshots', async () => {
+    mocks.backendState.startSessionMessages = [delegationConfig()];
+    let release!: () => void;
+    mocks.mockSession.awaitPendingMetadata.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const run = runDelegationWorker(false); bindConversationCandidate();
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      let ready = false;
+      const result = mocks.sessionHandlers.get('conversation-prepare')!(conversationRequest).then(() => { ready = true; });
+      await vi.waitFor(() => expect(mocks.mockSession.awaitPendingMetadata).toHaveBeenCalledOnce());
+      expect(mocks.mockSession.updateMetadataAndAwait).toHaveBeenCalledOnce();
+      expect(ready).toBe(false);
+      emitBackend({ type: 'event', name: 'available_commands', payload: [{ name: 'goal' }] });
+      const update = mocks.mockSession.updateMetadata.mock.calls.at(-1)![0];
+      const first = update(mocks.mockSession.getMetadata());
+      expect(first.slashCommands).toEqual(['goal']);
+      expect(update(first)).toBe(first);
+      release(); await result;
+      expect(ready).toBe(true);
+      expect(mocks.backendState.prompts).toEqual([]);
+    } finally { release?.(); await mocks.getKillHandler()!(); await run; }
   });
 
   it('rejects a conversation context replaced while metadata acknowledgement is pending', async () => {

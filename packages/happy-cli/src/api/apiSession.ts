@@ -1572,6 +1572,11 @@ export class ApiSessionClient extends EventEmitter {
         return true;
     }
 
+    /** Wait behind writes already queued by native startup without publishing another version. */
+    async awaitPendingMetadata(): Promise<void> {
+        await this.metadataLock.inLock(() => {});
+    }
+
     async updateMetadataAndAwait(handler: (metadata: Metadata) => Metadata): Promise<void> {
         await this.updateMetadataAndVerify(handler);
     }
@@ -1804,21 +1809,20 @@ export class ApiSessionClient extends EventEmitter {
      */
     async flush(): Promise<void> {
         await this.scheduledRunTracker.flush();
-        await Promise.race([
-            this.sendSync.invalidateAndAwait(),
-            delay(10000)
-        ]);
-        if (!this.socket.connected) {
-            return;
+        // A completed flush must not keep an otherwise idle worker alive until
+        // the losing outbox and ping deadlines fire during candidate retirement.
+        const bounded = async (work: Promise<void>) => {
+            let timer: NodeJS.Timeout | undefined;
+            try {
+                await Promise.race([work, new Promise<void>(resolve => { timer = setTimeout(resolve, 10_000); })]);
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+        await bounded(this.sendSync.invalidateAndAwait());
+        if (this.socket.connected) {
+            await bounded(new Promise<void>(resolve => { this.socket.emit('ping', () => resolve()); }));
         }
-        return new Promise((resolve) => {
-            this.socket.emit('ping', () => {
-                resolve();
-            });
-            setTimeout(() => {
-                resolve();
-            }, 10000);
-        });
     }
 
     /**

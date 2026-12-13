@@ -1,10 +1,32 @@
-import { describe, expect, it } from 'vitest';
-import { nativeProcessTreeFromTable, nativeProcessTreeHasExited, sameNativeProcessTree } from './nativeProcessTree';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { describe, expect, it, vi } from 'vitest';
+import { awaitNativeProcessTreeExit, captureNativeProcessTree, nativeProcessTreeFromTable, nativeProcessTreeHasExited, sameNativeProcessTree } from './nativeProcessTree';
 
 const before = '100 1 100 Sun Nov 29 01:00:00 2026\n101 100 100 Sun Nov 29 01:00:01 2026\n102 101 102 Sun Nov 29 01:00:02 2026\n900 1 900 Sun Nov 29 00:00:00 2026';
 // Linux kernel processes may legitimately appear in the full ps table with PGID 0.
 const unrelatedLinuxProcesses = '2 0 0 Sun Nov 29 00:00:00 2026\n3 2 0 Sun Nov 29 00:00:00 2026';
 describe('authenticated candidate process lifetime evidence', () => {
+    it('finishes the original cancellation on a late tracked exit and checks every remaining lifetime', async () => {
+        const host = spawn(process.execPath, ['-e', 'process.stdin.resume(); console.log("ready")'], { detached: true });
+        const exited = once(host, 'exit');
+        try {
+            await once(host.stdout, 'data');
+            const tree = await captureNativeProcessTree(host.pid!);
+            // Advance the local observation deadline only. Keep real ps and OS exit events.
+            vi.useFakeTimers({ toFake: ['Date'] });
+            const waiting = awaitNativeProcessTreeExit(tree, host);
+            vi.setSystemTime(Date.now() + 6_000);
+            await vi.waitFor(() => expect(host.listenerCount('exit')).toBe(2));
+            host.stdin.end();
+            await waiting;
+            expect(host.listenerCount('exit')).toBe(0);
+        } finally {
+            vi.useRealTimers();
+            host.stdin.end();
+            await exited;
+        }
+    });
     it('captures and observes the authenticated subtree despite unrelated Linux PGID-zero processes', () => {
         const tree = nativeProcessTreeFromTable(100, before + '\n' + unrelatedLinuxProcesses);
         expect(tree).toEqual(nativeProcessTreeFromTable(100, before));
