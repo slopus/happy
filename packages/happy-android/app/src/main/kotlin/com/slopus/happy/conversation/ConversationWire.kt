@@ -319,6 +319,8 @@ sealed interface Block {
         val review: ToolReview? = null,
         val elevated: Boolean? = null,
         val cut: Boolean = false,
+        /** A `gen_ui` form's state, as the server keeps it beside the presentation (`form`); [com.slopus.happy.genui.GenUiForm] reads it. */
+        val form: JsonObject? = null,
     ) : Block {
         val running: Boolean get() = status == "running"
         val failed: Boolean get() = status == "failed"
@@ -442,6 +444,7 @@ sealed interface Block {
                         review = ToolReview.parse(o["review"]),
                         elevated = o["elevated"].bool,
                         cut = arguments?.cut == true || result?.cut == true,
+                        form = o["form"].obj,
                     )
                 }
                 "file" -> {
@@ -479,6 +482,8 @@ data class Message(
     val pipelineRun: JsonObject? = null,
     /** A Gen UI action's result the computer told the origin agent with (`metadata.genUiAction`), kept as sent; [com.slopus.happy.genui.GenUiActionResult] reads it. */
     val genUiAction: JsonObject? = null,
+    /** A Gen UI form's answer this person's message tells the agent of (`metadata.genUiForm`), kept as sent. */
+    val genUiForm: JsonObject? = null,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -540,6 +545,7 @@ data class Message(
                 senderAgentExplanation = o["metadata"].obj?.get("senderAgentExplanation").str,
                 pipelineRun = o["metadata"].obj?.get("pipelineRun").obj,
                 genUiAction = o["metadata"].obj?.get("genUiAction").obj,
+                genUiForm = o["metadata"].obj?.get("genUiForm").obj,
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,

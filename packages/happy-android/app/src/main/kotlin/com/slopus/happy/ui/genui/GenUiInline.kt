@@ -80,4 +80,7 @@ class GenUiInline(
 
     /** Where a recorded inline card's secret form saves (`request_secret`'s). */
     val secrets = GenUiSecretApi(client)
+
+    /** Where a `gen_ui` call's form is sent (FORMS.md). */
+    val forms = GenUiFormApi(client)
 }

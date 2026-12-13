@@ -227,6 +227,8 @@ class GenUiHost(
     val usesLocalSave: (Action) -> Boolean = { it is Action.Secret || it is Action.ClusterSecret },
     /** A chosen action that can open again without changing the group's choice. */
     val repeatChoice: (Action) -> Boolean = { false },
+    /** The document's form, where this host keeps one (a `gen_ui` tool call's); null draws inputs read-only and `submit` disabled. */
+    val form: GenUiFormHost? = null,
 )
 
 /**
@@ -237,6 +239,9 @@ class GenUiHost(
 @Stable
 class GenUiState {
     internal val chosen: SnapshotStateMap<String, String> = mutableStateMapOf()
+
+    /** The form's local edits, kept with the document so a card scrolled away and back keeps them. */
+    val form = FormDraft()
 
     /** Settles [group] on [key], as a tap would; the first choice stands. */
     fun choose(group: String, key: String) {
@@ -293,6 +298,9 @@ object GenUiTags {
 /** One document being drawn: its elements, the host, and what was done to it. */
 internal class GenUiScope(val document: RenderDocument, val host: GenUiHost, val state: GenUiState) {
     val chosen: SnapshotStateMap<String, String> get() = state.chosen
+
+    /** The form's inputs, in document order. */
+    val inputs: List<Pair<String, Element.Input>> by lazy { com.slopus.happy.genui.GenUiForms.inputs(document) }
 }
 
 internal val LocalGenUi = staticCompositionLocalOf<GenUiScope?> { null }
@@ -376,6 +384,7 @@ internal fun Draw(key: String, modifier: Modifier = Modifier, first: Boolean = t
         is Element.Spark -> SparkView(e, modifier)
         is Element.Plot -> PlotView(e, modifier)
         is Element.Code -> CodeView(key, e, modifier)
+        is Element.Input -> InputView(key, e, modifier)
     }
 }
 
@@ -767,7 +776,7 @@ private fun PillView(e: Element.Pill, modifier: Modifier) {
 
 /** Whether [key] may still be activated, and whether it is its group's choice. */
 @Immutable
-private data class ChoiceState(val enabled: Boolean, val chosen: Boolean)
+internal data class ChoiceState(val enabled: Boolean, val chosen: Boolean)
 
 @Composable
 private fun choiceState(key: String, group: String?, action: Action? = null): ChoiceState {
@@ -805,14 +814,15 @@ private fun GenUiScope.activate(key: String, group: String?, action: Action) {
 private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     val colors = HappyTheme.colors
     val scope = LocalGenUi.current ?: return
-    val runs = scope.host.supports(e.action)
-    val state = choiceState(key, e.group, e.action).let { if (runs) it else it.copy(enabled = false) }
+    val submit = e.action is Action.Submit
+    val runs = submit || scope.host.supports(e.action)
+    val state = if (submit) submitState(key) else choiceState(key, e.group, e.action).let { if (runs) it else it.copy(enabled = false) }
     // A neutral button is the app's own text colour; a toned one takes the tone's ink for its fill
     // and glyph, and the tone's text colour for its word.
     val shared = LocalGenUiColors.current
     val toneColor = if (e.tone == Tone.Neutral) colors.text else shared.ink(e.tone)
     val wordColor = if (e.tone == Tone.Neutral) colors.text else shared.text(e.tone)
-    val onClick = { scope.activate(key, e.group, e.action) }
+    val onClick = { if (submit) scope.submit(key) else scope.activate(key, e.group, e.action) }
     val primary = e.variant == ButtonVariant.Primary
     val onFill = if (colors.dark) Color.Black else Color.White
     val fg = if (primary) onFill else toneColor
@@ -828,17 +838,26 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     val marked = state.chosen
     // A plugin's check means set up alone: choosing one only opened its page, which its outline shows.
     val icon = when {
+        submit && marked -> IconName.Check
         glyph == null -> null
         failed -> IconName.X
         saved || marked && !plugin -> IconName.Check
         else -> glyph
     }
+    // A submit that may be marked chosen keeps room for the check it gains, so the mark never widens it (M2).
+    val reserve = submit && glyph == null
     val said = stringResource(if (failed) R.string.genui_failed else if (plugin) R.string.genui_plugin_set_up else R.string.genui_saved)
     val glyphColor = if (failed) shared.ink(Tone.Danger) else fg
     val content: @Composable RowScope.() -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            icon?.let { GenUiIcon(it, 16.dp, glyphColor, Modifier.testTag(GenUiTags.GLYPH + it.name)) }
-            Text(e.label, style = GenUiSpec.button, color = word, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(contentAlignment = Alignment.Center) {
+            if (reserve) Row(Modifier.alpha(0f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(16.dp))
+                Text(e.label, style = GenUiSpec.button, maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                icon?.let { GenUiIcon(it, 16.dp, glyphColor, Modifier.testTag(GenUiTags.GLYPH + it.name)) }
+                Text(e.label, style = GenUiSpec.button, color = word, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
     val faded = (if (!state.enabled && !state.chosen) modifier.alpha(0.4f) else modifier)
@@ -872,8 +891,9 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
 private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
     val colors = HappyTheme.colors
     val scope = LocalGenUi.current ?: return
-    val state = choiceState(key, e.group, e.action)
-    val action = e.action?.takeIf(scope.host.supports)
+    val submit = e.action is Action.Submit
+    val state = if (submit) submitState(key) else choiceState(key, e.group, e.action)
+    val action = if (submit) e.action else e.action?.takeIf(scope.host.supports)
     val (reach, radius) = when (e.role) {
         PressRole.Plain -> 0.dp to 8.dp
         PressRole.Item -> 8.dp to 10.dp
@@ -894,7 +914,7 @@ private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
     }
     if (action != null) {
         // No clip: it would cut into a card's last line at the corners.
-        m = m.clickable(enabled = state.enabled, role = Role.Button) { scope.activate(key, e.group, action) }
+        m = m.clickable(enabled = state.enabled, role = Role.Button) { if (submit) scope.submit(key) else scope.activate(key, e.group, action) }
     }
     if (!state.enabled && !state.chosen) m = m.alpha(0.4f)
     CompositionLocalProvider(LocalTappable provides (action != null)) {

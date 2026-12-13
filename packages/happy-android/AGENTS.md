@@ -3089,6 +3089,26 @@ Successful buttons show a check (the plugin's default glyph is a link),
 failures an x; a done button still opens its action. Known outcomes in
 chat are rendered as a compact result line.
 
+Forms (happy-cluster docs/genui/FORMS.md): the `input` primitive
+(`Element.Input`, drawn by `ui/genui/GenUiInput`) and the `submit` action
+live in `gen_ui` tool calls only, never artifacts (`GenUiActions` disables
+`submit` there). The call's `form` (`Block.ToolCall.form`, kept on the phone,
+`ConversationRow.GenUi.form`) is the truth and arrives with
+`message.updated`; a host without one (`GenUiHost.form` null) or a server
+without health's `capabilities.forms` draws the inputs read-only and
+`submit` disabled. Edits are local (`GenUiState.form`, a `FormDraft`);
+`genui/GenUiForms` checks fields, builds the POST's `values` (every input,
+never a submit's fixed `values`; a `submitOnPick` select is its own
+element) and reads 200/409/422. `GenUiFormApi` sends under one ID across
+retries. Submitted shows the recorded values and marks the pressed
+element with a check that its button reserved room for, so the card never
+changes height; expired, cancelled and a failed send add a note under the
+card. The person's answer message (`metadata.genUiForm`) is one "Form
+answered" line that opens to its words. Gyms: `-e genui.form
+open|submitted|expired|cancelled|none` and `-e genui.reply 200|409|422|fail`
+on `GenUiGymActivity`; `-e genui.only form` on `GenUiChatGymActivity`
+submits through an in-memory computer.
+
 Cost: `bench/GenUiBenchmark` (androidTest, a `-Phappy.debuggable=false`
 chatbench build as research/telegram-chat.md runs it) flings the chat gym
 against plain rows in ABBA rounds (`genui_scroll`; `-e window F` compares a

@@ -98,4 +98,26 @@
     <string name="genui_cluster_moved">已移动 %1$s</string>
     <string name="genui_cluster_moved_told">它的值没有改变。已通知提出请求的智能体。</string>
     <string name="genui_cluster_move_already">它已经在那里了。</string>
+    <!-- Gen UI forms (ui/genui/GenUiInput) -->
+    <string name="genui_form_answered">已回答表单</string>
+    <string name="genui_form_expired">此表单已过期。</string>
+    <string name="genui_form_cancelled">此表单已取消。</string>
+    <string name="genui_form_closed">此表单已关闭。</string>
+    <string name="genui_form_send_failed">无法发送。请重试。</string>
+    <string name="genui_form_choose">选择…</string>
+    <string name="genui_form_pick_date">选择日期</string>
+    <string name="genui_form_clear">清除</string>
+    <string name="genui_form_required">必填</string>
+    <string name="genui_form_required_on">开启后才能继续</string>
+    <string name="genui_form_too_short">至少 %1$d 个字符</string>
+    <string name="genui_form_too_long">最多 %1$d 个字符</string>
+    <string name="genui_form_email">请输入电子邮件地址</string>
+    <string name="genui_form_url">请输入以 https:// 开头的网址</string>
+    <string name="genui_form_number">请输入数字</string>
+    <string name="genui_form_below_min">至少 %1$s</string>
+    <string name="genui_form_above_max">最多 %1$s</string>
+    <string name="genui_form_date">请按 YYYY-MM-DD 输入日期</string>
+    <string name="genui_form_too_few">至少选择 %1$d 项</string>
+    <string name="genui_form_too_many">最多选择 %1$d 项</string>
+    <string name="genui_form_other_empty">请输入你的回答</string>
 </resources>

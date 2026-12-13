@@ -102,6 +102,7 @@ data class KeptConversation(
                 message.senderAgentExplanation?.let { put("senderAgentExplanation", it) }
                 message.pipelineRun?.let { put("pipelineRun", it) }
                 message.genUiAction?.let { put("genUiAction", it) }
+                message.genUiForm?.let { put("genUiForm", it) }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }
@@ -133,6 +134,7 @@ data class KeptConversation(
                 put("name", block.name)
                 put("status", block.status)
                 block.presentation?.let { put("presentation", presentationJson(it)) }
+                block.form?.let { put("form", it) }
                 block.arguments?.let { put("arguments", it) }
                 // As history's omitToolData: a presented call's result is read again when opened.
                 val result = block.result?.takeIf { block.presentation == null }

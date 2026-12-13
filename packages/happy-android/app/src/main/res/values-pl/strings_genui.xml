@@ -98,4 +98,26 @@
     <string name="genui_cluster_moved">Przeniesiono %1$s</string>
     <string name="genui_cluster_moved_told">Jego wartości się nie zmieniły. Agent, który prosił, został powiadomiony.</string>
     <string name="genui_cluster_move_already">Już tam jest.</string>
+    <!-- Gen UI forms (ui/genui/GenUiInput) -->
+    <string name="genui_form_answered">Formularz wypełniony</string>
+    <string name="genui_form_expired">Ten formularz wygasł.</string>
+    <string name="genui_form_cancelled">Ten formularz został anulowany.</string>
+    <string name="genui_form_closed">Ten formularz jest zamknięty.</string>
+    <string name="genui_form_send_failed">Nie udało się wysłać. Spróbuj ponownie.</string>
+    <string name="genui_form_choose">Wybierz…</string>
+    <string name="genui_form_pick_date">Wybierz datę</string>
+    <string name="genui_form_clear">Wyczyść</string>
+    <string name="genui_form_required">Wymagane</string>
+    <string name="genui_form_required_on">Włącz, aby kontynuować</string>
+    <string name="genui_form_too_short">Co najmniej %1$d znaków</string>
+    <string name="genui_form_too_long">Najwyżej %1$d znaków</string>
+    <string name="genui_form_email">Wpisz adres e-mail</string>
+    <string name="genui_form_url">Wpisz adres strony zaczynający się od https://</string>
+    <string name="genui_form_number">Wpisz liczbę</string>
+    <string name="genui_form_below_min">Co najmniej %1$s</string>
+    <string name="genui_form_above_max">Najwyżej %1$s</string>
+    <string name="genui_form_date">Wpisz datę w formacie RRRR-MM-DD</string>
+    <string name="genui_form_too_few">Wybierz co najmniej %1$d</string>
+    <string name="genui_form_too_many">Wybierz najwyżej %1$d</string>
+    <string name="genui_form_other_empty">Wpisz swoją odpowiedź</string>
 </resources>

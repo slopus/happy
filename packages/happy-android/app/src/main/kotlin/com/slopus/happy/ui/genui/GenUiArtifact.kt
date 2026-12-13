@@ -92,7 +92,7 @@ fun rememberGenUiArtifactHost(
                     is Action.Plugin -> plugin?.invoke(action.id, results?.beginPlugin(key, action.id))
                     is Action.ClusterSecret -> secrets?.open(key, action)
                     is Action.Billing -> billing?.invoke()
-                    is Action.Tool, is Action.Unsupported -> Unit
+                    is Action.Tool, is Action.Submit, is Action.Unsupported -> Unit
                 }
             },
             onView = { _, viewer ->
