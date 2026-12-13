@@ -184,7 +184,7 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         let site = app.links["install-desktop-site"]
         XCTAssertTrue(site.exists, "happy.engineering is missing")
-        XCTAssertEqual(site.label, "Download Happy from happy.engineering")
+        XCTAssertEqual(site.label, "Download Happy on your computer from happy.engineering")
         XCTAssertTrue(app.staticTexts["Follow setup until you see a QR code."].exists)
         pause(3.5)
         capture("4-install-desktop")
