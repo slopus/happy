@@ -296,8 +296,11 @@ class AgentConnectionsTest {
 
     private val recorded = Collections.synchronizedList(ArrayList<AnalyticsEvent>())
 
+    /** The connections a pairing opened by itself, in order. */
+    private val opened = Collections.synchronizedList(ArrayList<String>())
+
     private fun flow(daemon: FakeDaemon, accounts: AgentConnections = accounts(), start: PairingStart = PairingStart.Scan) =
-        PairingFlow(scope, accounts, "Pixel 9", start, makeTransport = { daemon }, now = { PAIRING_NOW }, record = { event, _ -> recorded += event })
+        PairingFlow(scope, accounts, "Pixel 9", start, makeTransport = { daemon }, now = { PAIRING_NOW }, record = { event, _ -> recorded += event }, onPaired = { opened += it.id })
 
     private suspend inline fun <reified S : PairingState> PairingFlow.await(): S =
         withTimeout(10_000) { state.first { it is S } as S }
@@ -319,6 +322,73 @@ class AgentConnectionsTest {
         // Leaving the finished pairing rejects nothing.
         flow.close()
         assertFalse(pairing.rejected)
+    }
+
+    /**
+     * One "They match" on the phone, and once the computer has confirmed too
+     * (not before) the kept connection opens by itself, once: nothing more is
+     * pressed. It is kept as freshly paired, so its home can wait for the
+     * computer's own setup, and stays so across a restart.
+     */
+    @Test
+    fun aPairingOpensByItselfOnlyOnceBothSidesConfirm() = runBlocking {
+        val pairing = FakeDaemon(desktopConfirmsAfterPolls = 3)
+        transport = { pairing }
+        val accounts = accounts()
+        val flow = flow(pairing, accounts)
+        flow.start(pairingCode())
+        flow.await<PairingState.Compare>()
+        assertTrue("nothing opens before the person says they match", opened.isEmpty())
+        // A second tap while the first is on its way is nothing.
+        flow.confirm()
+        flow.confirm()
+        val paired = flow.await<PairingState.Paired>()
+        withTimeout(10_000) { while (opened.isEmpty()) kotlinx.coroutines.delay(10) }
+        assertEquals(listOf(paired.account.id), opened.toList())
+        // The computer was asked until it had confirmed too, before anything opened.
+        assertTrue(pairing.calls.count { it.startsWith("GET ${PairingService.ROUTE}") } >= 2)
+        assertEquals(1, pairing.calls.count { it == "POST ${PairingService.ROUTE}/confirm" })
+        assertTrue(paired.account.awaitsSetup)
+        assertTrue(accounts().accounts.value.single().awaitsSetup)
+        flow.close()
+        assertEquals(1, opened.size)
+    }
+
+    /** A pairing that didn't finish opens nothing and keeps nothing: a mismatch, leaving, an expired code, a computer that can't prove itself. */
+    @Test
+    fun aPairingThatDidNotFinishOpensNothing() = runBlocking {
+        val mismatched = flow(FakeDaemon())
+        mismatched.start(pairingCode())
+        mismatched.await<PairingState.Compare>()
+        mismatched.reject()
+        mismatched.confirm()
+        val left = flow(FakeDaemon(desktopConfirmsAfterPolls = 1_000))
+        left.start(pairingCode())
+        left.await<PairingState.Compare>()
+        left.confirm()
+        left.close()
+        val expired = flow(FakeDaemon())
+        expired.start(pairingCode(e = PAIRING_NOW - 1))
+        expired.confirm()
+        val forged = flow(FakeDaemon(badDaemonMac = true))
+        forged.start(pairingCode())
+        forged.await<PairingState.Compare>()
+        forged.confirm()
+        assertEquals(AgentConnectionException.Reason.InvalidProof, forged.await<PairingState.Failed>().reason)
+        kotlinx.coroutines.delay(200)
+        assertTrue(opened.isEmpty())
+        assertTrue(accounts().accounts.value.isEmpty())
+    }
+
+    /** Only a pairing made here is kept as freshly paired: a connection kept any other way, or one this phone already had, never waits. */
+    @Test
+    fun onlyAFreshPairingAwaitsSetup() = runBlocking {
+        val accounts = accounts()
+        val kept = accounts.add(credentials(), "Paired agent")
+        assertFalse(kept.awaitsSetup)
+        // The same handshake read again changes nothing of it.
+        assertFalse(accounts.add(credentials(), "Paired agent", fresh = true).awaitsSetup)
+        assertFalse(accounts().accounts.value.single().awaitsSetup)
     }
 
     @Test

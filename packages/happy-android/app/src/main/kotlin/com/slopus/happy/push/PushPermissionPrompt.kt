@@ -50,7 +50,9 @@ fun PushPermissionPromptEffect(graph: AppGraph, nav: NavHostController, connecti
     val home = entry?.destination?.hasRoute<HomeRoute>() == true
     val services = remember(context) { PushServices.get(context) }
     PushPermissionPromptEffect(
-        asks = home && asksForPushPermission(accounts.firstOrNull { it.id == connectionId }, happyAccount = auth is AuthState.SignedIn),
+        // Not over the page a freshly paired computer's setup is waited on: its home asks, once it is on screen.
+        asks = home && accounts.none { it.id == connectionId && it.awaitsSetup } &&
+            asksForPushPermission(accounts.firstOrNull { it.id == connectionId }, happyAccount = auth is AuthState.SignedIn),
         supported = { services.fcm.supported },
         permission = rememberNotificationPermission(),
         onGranted = graph.cloudPush::refresh,

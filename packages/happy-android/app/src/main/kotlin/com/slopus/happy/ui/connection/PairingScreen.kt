@@ -73,8 +73,9 @@ internal object PairingSpec {
  * rejects an unfinished pairing). By [state]: a spinner while the keys are
  * exchanged; the four emoji at 40 under "Check that … shows the same four
  * emoji", with "They match" and "They don't match"; the emoji with a
- * spinner under them while the agent confirms; the paired agent with Done;
- * or why it failed with Done. The middle (the emoji, else the spinner or
+ * spinner under them while the agent confirms; the paired agent's name over
+ * a spinner while it opens (by itself: there is no Done to press); or why
+ * it failed with Done. The middle (the emoji, else the spinner or
  * the outcome) is centred on the screen, what leads into it over it and the
  * rest under it ([AroundMiddle]), in a column at most 440 wide, 24 in from
  * the sides.
@@ -159,11 +160,9 @@ fun PairingScreen(
             }
         }
         is PairingState.Paired -> {
+            // Nothing to press: confirmed on both sides, the connection opens by itself (PairingFlow's onPaired).
             middle = { Line(stringResource(R.string.pairing_paired, state.account.name), title) }
-            below = {
-                Line(stringResource(R.string.pairing_paired_detail), body, secondary = true)
-                RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE))
-            }
+            below = { Spinner() }
         }
         is PairingState.Failed -> {
             middle = { Line(stringResource(R.string.pairing_failed), title) }

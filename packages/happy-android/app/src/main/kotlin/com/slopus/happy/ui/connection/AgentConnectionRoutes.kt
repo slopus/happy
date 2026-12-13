@@ -160,17 +160,15 @@ private fun Pairing(graph: AppGraph, nav: NavHostController) {
         onConfirm = { flow?.confirm() },
         onReject = { flow?.reject() },
         onBack = { nav.popBackStack() },
-        onDone = {
-            // A new connection opens, as on iOS; a failed pairing just leaves.
-            (state as? PairingState.Paired)?.let { graph.open(it.account.id) } ?: nav.popBackStack()
-        },
+        // A failed pairing's Done just leaves. A kept one opens by itself (AppGraph.startAgentPairing), and its home replaces this stack.
+        onDone = { nav.popBackStack() },
     )
 }
 
 /**
  * The pairing this screen shows, kept by its back stack entry: popping the
- * screen, by Back, Done or the system, rejects a pairing that hadn't
- * finished. Recomposition and configuration changes don't.
+ * screen, by Back, a failed one's Done or the system, rejects a pairing
+ * that hadn't finished. Recomposition and configuration changes don't.
  */
 private class PairingHolder(private val graph: AppGraph) : ViewModel() {
     var flow: PairingFlow? = graph.agentPairing.value

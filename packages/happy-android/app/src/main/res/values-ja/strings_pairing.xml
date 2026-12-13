@@ -15,6 +15,9 @@
     <string name="pairing_paired_detail">ここかコンピューターの Happy で削除するまで接続されたままです。</string>
     <string name="pairing_failed">接続できませんでした</string>
     <string name="pairing_done">完了</string>
+    <string name="pairing_setup_title">パソコンで設定を続けてください</string>
+    <string name="pairing_setup_body">設定が完了すると、ここで Happy が開きます。</string>
+    <string name="pairing_setup_open">このまま開く</string>
     <string name="pairing_error_invalid_code">このコードは無効です。コンピューターの Happy で新しいコードを生成してください。</string>
     <string name="pairing_error_update_required">このコードを使うには Happy を更新してください。</string>
     <string name="pairing_error_expired">このコードは期限切れです。コンピューターの Happy で新しいコードを生成してください。</string>

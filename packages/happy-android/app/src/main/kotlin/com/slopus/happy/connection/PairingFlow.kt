@@ -43,7 +43,8 @@ sealed interface PairingState {
 /**
  * One pairing from a scanned or pasted `happy://direct?` code to a kept
  * agent: connect and exchange keys, show the emoji, and on the person's
- * word wait for the agent's confirmation before keeping anything.
+ * word wait for the agent's confirmation before keeping anything; kept, it
+ * opens by itself ([onPaired]).
  * Closing at any point before that rejects the pairing. Closing records
  * how it ended: `mobile_pairing_completed`, `_failed` and why, or `_cancelled`.
  */
@@ -59,6 +60,8 @@ class PairingFlow(
     private val surface: OnboardingSurface = OnboardingSurface.AddAccount,
     /** Each event of the pairing, as the computer's ([AnalyticsAccount.MyComputer]). */
     private val record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record,
+    /** Both sides confirmed and the connection is kept: it opens, with nothing more asked of the person. */
+    private val onPaired: (AgentConnection) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow<PairingState?>(null)
     val state: StateFlow<PairingState?> = mutableState.asStateFlow()
@@ -98,7 +101,10 @@ class PairingFlow(
         run(compare.agentName) {
             val credentials = service.confirm()
             transport?.close()
-            mutableState.value = PairingState.Paired(accounts.add(credentials, link.name))
+            // Freshly paired: its home waits while the computer says its own setup isn't done ([AgentConnection.awaitsSetup]).
+            val account = accounts.add(credentials, link.name, fresh = true)
+            mutableState.value = PairingState.Paired(account)
+            onPaired(account)
         }
     }
 

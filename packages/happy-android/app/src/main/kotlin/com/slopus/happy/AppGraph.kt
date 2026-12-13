@@ -659,7 +659,8 @@ class AppGraph(
     /** Starts connecting the agent behind a `happy://direct?` code, replacing any unfinished pairing. */
     fun startAgentPairing(code: String, start: PairingStart) {
         agentPairingState.value?.close()
-        agentPairingState.value = PairingFlow(scope, agentConnections, deviceName, start, surface = signInSurface()).also { it.start(code) }
+        // Confirmed on both sides, it opens: no Done, and never back to the screen the code was scanned from.
+        agentPairingState.value = PairingFlow(scope, agentConnections, deviceName, start, surface = signInSurface(), onPaired = { open(it.id) }).also { it.start(code) }
     }
 
     /** The pairing screen left. */
