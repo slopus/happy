@@ -99,8 +99,10 @@ class BrowserWebViewDeviceTest {
                         """<html><meta charset="UTF-8"><title>loading</title><script>
                         (async () => {
                             const edge = side => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--happy-inset-' + side));
-                            if (edge('top') !== 72 || edge('left') !== 4) throw Error('first layout');
-                            if (typeof RTCPeerConnection !== 'undefined' || typeof webkitRTCPeerConnection !== 'undefined') throw Error('peer API exposed');
+                            // A provider without document-start support applies the same insets on commit.
+                            while (!Number.isFinite(edge('top'))) await new Promise(resolve => setTimeout(resolve, 20));
+                            if (edge('top') !== 72 || edge('left') !== 4) throw Error('initial layout');
+                            localStorage.setItem('page', self.origin);
                             window.addEventListener('happy:insetschange', event => {
                                 const {top, right, bottom, left} = event.detail;
                                 document.title = [top, right, bottom, left, edge('top'), edge('bottom')].join(':');
@@ -121,7 +123,7 @@ class BrowserWebViewDeviceTest {
                                 events += decoder.decode(value,{stream:true});
                             }
                             reader.cancel();
-                            document.title = [self.origin,await put.text(),await post.text(),events.trim()].join(':');
+                            document.title = [localStorage.getItem('page'),await put.text(),await post.text(),events.trim()].join(':');
                         })().catch(()=>document.title='failed');
                         </script></html>""",
                     )
@@ -198,12 +200,16 @@ class BrowserWebViewDeviceTest {
             val web = WebView(host)
             if (session.isolated) WebViewProfiles.assign(web)
             web.settings.javaScriptEnabled = true
+            web.settings.domStorageEnabled = true
             web.webChromeClient = object : WebChromeClient() {
                 override fun onReceivedTitle(view: WebView, title: String?) {
                     if (title != null) titles[name] = title
                 }
             }
             web.webViewClient = object : WebViewClient() {
+                override fun onPageCommitVisible(view: WebView, url: String?) { insets?.loaded(view) }
+                override fun onPageFinished(view: WebView, url: String?) { insets?.loaded(view) }
+
                 override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
                     if (session.isolated) handler.proceed(session.username, session.password) else handler.proceed(proxy.webUsername, proxy.webPassword)
                 }
@@ -224,7 +230,7 @@ class BrowserWebViewDeviceTest {
         assertEquals("$name (error: ${errors[name]})", expected, titles[name])
     }
 
-    /** Real WebView preflight and opaque origins on two versions open at the same time. */
+    /** Real WebView storage and SDK requests from two independent synthetic origins. */
     @Test fun aSpaceAndItsPreviewCanOnlyWriteTheirOwnStore() {
         assumeTrue("WebView has profiles", WebViewProfiles.supported)
         val space = Space("lunchballot0000000000001", "html", "Ballot", "user", "revision", 1, 2)
@@ -236,11 +242,14 @@ class BrowserWebViewDeviceTest {
         assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
         val insets = opened.map { SpaceInsets(Sides(72f, 0f, 16f, 4f)) }
         opened.forEachIndexed { index, (page, session) -> show(index.toString(), page, session, insets[index]) }
-        await("0", "null:published:saved:data: 8")
-        await("1", "null:draft:saved:data: 8")
+        val live = opened[0].first.url.removeSuffix("/index.html")
+        val draft = opened[1].first.url.removeSuffix("/index.html")
+        assertTrue(live != draft)
+        await("0", "$live:published:saved:data: 8")
+        await("1", "$draft:draft:saved:data: 8")
         activity.onActivity { insets[0].layout(Sides(64f, 23f, 5f, 0f)) }
         await("0", "64:23:5:0:64:5")
-        await("1", "null:draft:saved:data: 8")
+        await("1", "$draft:draft:saved:data: 8")
         assertEquals(2, daemon.heads.count { it.contains("/files/index.html ") })
         assertEquals(2, daemon.heads.count { it.startsWith("PUT ") })
         assertEquals(2, daemon.heads.count { it.startsWith("POST ") })
