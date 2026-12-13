@@ -5,12 +5,24 @@ import {
     AgentRolesInputSchema,
     DelegateTaskToolInputSchema,
     DelegatedTaskTargetInputSchema,
+    DelegationBatchArtifactInputSchema,
+    DelegationBatchJudgeSpecSchema,
+    DelegationBatchModeSchema,
+    DelegationBatchReviewerSpecSchema,
+    DelegationBatchToolInputSchema,
     DelegationRoleCreateInputSchema,
     DelegationRolePatchSchema,
+    type DelegationBatchResponse,
     type DelegationResponse,
 } from '@slopus/happy-wire';
 
-export const DELEGATION_MCP_TOOL_NAMES = ['agent_roles', 'delegate_task', 'read_delegated_task', 'cancel_delegated_task'] as const;
+export const DELEGATION_MCP_TOOL_NAMES = [
+    'agent_roles',
+    'delegate_task',
+    'read_delegated_task',
+    'cancel_delegated_task',
+    'delegation_batch',
+] as const;
 export type DelegationMcpToolName = typeof DELEGATION_MCP_TOOL_NAMES[number];
 /** The daemon's ten minute event wait expires before either MCP transport does. */
 export const DELEGATION_MCP_TIMEOUT_MS = 11 * 60_000;
@@ -48,6 +60,36 @@ export function registerDelegationMcpTools(server: McpServer, invoke: Invoke): v
         description: 'Request cancellation of a delegated task owned by this parent session. Use the taskId returned by delegate_task. Keep draft/result history; a cancellation request is not a confirmed stop until the executor reports a terminal lifecycle. Do not silently switch executor or model on cancellation or failure.',
         inputSchema: DelegatedTaskTargetInputSchema,
     }, async args => invoke('cancel_delegated_task', DelegatedTaskTargetInputSchema.parse(args)));
+
+    server.registerTool('delegation_batch', {
+        title: 'Run or Manage Parallel Blind Review Batch',
+        description: 'Run or manage a 2-5 reviewer isolated read-only blind review or parallel proposal batch against one frozen artifact (git-commit, git-patch, or document). action="start" (requires intent="explicit") freezes the artifact, launches independent reviewers without parent history or sibling visibility, seals results once at completion or deadline, and dispatches at most one anonymous evidence-checking judge (set judge="none" to skip); yield after start and wait for the single final <paws-session-mail> summary. action="read" inspects status/results once (never poll); action="seal" seals completed reviewers early; action="cancel" cancels one slot (with slotId="reviewer-A") or the entire batch (without slotId).',
+        inputSchema: z.object({
+            action: z.enum(['start', 'read', 'seal', 'cancel']),
+            requestId: DelegatedTaskTargetInputSchema.shape.taskId.optional(),
+            intent: z.literal('explicit').optional(),
+            title: z.string().trim().min(1).max(200).optional(),
+            mode: DelegationBatchModeSchema.optional(),
+            artifact: DelegationBatchArtifactInputSchema.optional(),
+            reviewers: z.array(DelegationBatchReviewerSpecSchema).min(2).max(5).optional(),
+            judge: DelegationBatchJudgeSpecSchema.optional(),
+            deadlineMs: z.number().int().min(30_000).max(1_800_000).optional(),
+            minCompleted: z.number().int().min(1).max(5).optional(),
+            batchId: DelegatedTaskTargetInputSchema.shape.taskId.optional(),
+            slotId: z.string().regex(/^reviewer-[A-E]$/).optional(),
+        }).strict(),
+    }, async args => invoke('delegation_batch', DelegationBatchToolInputSchema.parse(args)));
+}
+
+export function delegationBatchToolResponse(response: DelegationBatchResponse): CallToolResult {
+    const failed = !response.success || response.batch?.status === 'failed';
+    return {
+        isError: failed,
+        content: [{
+            type: 'text',
+            text: JSON.stringify(response),
+        }],
+    };
 }
 
 /** Return the current artifact without copying every historical prompt/result into the parent context. */

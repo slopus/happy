@@ -942,4 +942,141 @@ describe('persisted delegation session recovery', () => {
         expect(persistAttachedHistory).not.toHaveBeenCalled();
         expect(axios.post).not.toHaveBeenCalled();
     });
+
+    it('enforces blind read-only permissions (Codex read-only & AGY readOnly ACK), strips parent system prompt, and allows cross-agent read-only from default parent', async () => {
+        const parentKey = new Uint8Array(32).fill(5);
+        const childKey = new Uint8Array(32).fill(6);
+        const parentMetadata = {
+            machineId: 'machine', path: '/workspace', host: 'h', flavor: 'antigravity', hostPid: process.pid,
+        } as Metadata;
+        const codexChildMeta = {
+            machineId: 'machine', path: '/workspace', host: 'h', flavor: 'codex', hostPid: process.pid,
+            parentSessionId: 'parent', delegatedTask: { taskId: 'blind-t1', parentSessionId: 'parent' },
+        } as Metadata;
+        const agyChildMeta = {
+            machineId: 'machine', path: '/workspace', host: 'h', flavor: 'antigravity', hostPid: process.pid,
+            parentSessionId: 'parent', delegatedTask: { taskId: 'blind-t2', parentSessionId: 'parent' },
+        } as Metadata;
+        const parentTracked = {
+            startedBy: 'daemon' as const, happySessionId: 'parent', pid: process.pid,
+            happySessionMetadataFromLocalWebhook: parentMetadata,
+            encryption: { encryptionKey: parentKey, encryptionVariant: 'dataKey' as const, seq: 1, metadataVersion: 1, agentStateVersion: 1 },
+        };
+        const codexChildTracked = {
+            startedBy: 'daemon' as const, happySessionId: 'child-codex', pid: process.pid,
+            happySessionMetadataFromLocalWebhook: codexChildMeta,
+            encryption: { encryptionKey: childKey, encryptionVariant: 'dataKey' as const, seq: 1, metadataVersion: 1, agentStateVersion: 1 },
+        };
+        const agyChildTracked = {
+            startedBy: 'daemon' as const, happySessionId: 'child-agy', pid: process.pid,
+            happySessionMetadataFromLocalWebhook: agyChildMeta,
+            encryption: { encryptionKey: childKey, encryptionVariant: 'dataKey' as const, seq: 1, metadataVersion: 1, agentStateVersion: 1 },
+        };
+
+        const preparePayloads: Array<{ sessionId: string; payload: unknown }> = [];
+        let ackCodexReadOnly = false;
+        let ackAgyReadOnly = false;
+        const machineClient = {
+            isConnected: () => true,
+            callSessionRpc: vi.fn(async (sessionId: string, _enc: unknown, method: string, payload: unknown) => {
+                if (method === 'delegation-context') {
+                    return { agent: 'antigravity', permissionMode: 'default', appendSystemPrompt: 'PARENT SECRET BIAS', hostPid: process.pid };
+                }
+                if (method === 'delegation-prepare') {
+                    preparePayloads.push({ sessionId, payload });
+                    if (sessionId === 'child-agy') {
+                        return { model: 'gemini-4-neon', ...(ackAgyReadOnly ? { readOnly: true } : {}) };
+                    }
+                    return { model: 'gpt-6.3', effort: 'high', ...(ackCodexReadOnly ? { readOnly: true } : {}) };
+                }
+                return { success: true };
+            }),
+        };
+
+        vi.mocked(axios.post).mockReset().mockResolvedValue({ data: {} });
+        await createDaemonDelegationRuntime({
+            directory: '/private-test/delegation', machineId: 'machine', serverUrl: 'https://relay.test', token: 'relay-test-token',
+            api: { createCodexSessionGrant: vi.fn(async () => ({ grant: 'g' })) },
+            machineClient: machineClient as unknown as Pick<ApiMachineClient, 'callSessionRpc' | 'isConnected'>,
+            findSession: id => id === 'parent' ? parentTracked : id === 'child-codex' ? codexChildTracked : id === 'child-agy' ? agyChildTracked : undefined,
+            fetchSnapshot: async id => {
+                if (id === 'parent') return { metadata: parentMetadata, agentState: null };
+                if (id === 'child-codex') return { metadata: codexChildMeta, agentState: null };
+                return { metadata: agyChildMeta, agentState: null };
+            },
+            spawn: vi.fn(async () => ({ type: 'success' as const, sessionId: 'child-codex' })),
+            retainRecoveredSession: vi.fn(),
+        });
+        const deps = (mocks.createService.mock.calls.at(-1)![0] as Parameters<typeof createDelegationService>[0]).deps;
+        const { delegationLocalId } = await import('./delegation/journal');
+        const { decodeBase64, decrypt } = await import('@/api/encryption');
+
+        // 1. Default Antigravity parent CAN spawn read-only Codex blind reviewer!
+        const codexRole = { id: 'r1', name: 'R', description: 'D', agent: 'codex' as const, autoDelegate: false, createdAt: 1, updatedAt: 1 };
+        await expect(deps.spawn({ id: 'parent', agent: 'antigravity', directory: '/workspace', permissionMode: 'default' }, codexRole, {}, { readOnly: true }))
+            .resolves.toBe('child-codex');
+
+        // 2a. Codex blind send FAILS LOUDLY if worker does not acknowledge readOnly: true!
+        const codexBinding = { taskId: 'blind-t1', parentSessionId: 'parent', requestId: 'req-1', version: 1, nonce: 'a'.repeat(64) };
+        await expect(deps.send('child-codex', 'Blind prompt', delegationLocalId(codexBinding), {
+            agent: 'codex',
+            permissionMode: 'yolo',
+            readOnly: true,
+            stripParentSystemPrompt: true,
+            appendSystemPrompt: 'PARENT SECRET BIAS',
+            delegation: codexBinding,
+            persistPrepared: vi.fn(async () => {}),
+            assertCurrent: vi.fn(async () => {}),
+        })).rejects.toThrow(/read-only enforcement/i);
+        expect(axios.post).not.toHaveBeenCalled();
+
+        // 2b. Once Codex worker returns readOnly: true ACK, delivery succeeds with permissionMode='read-only' and stripped prompt!
+        ackCodexReadOnly = true;
+        await deps.send('child-codex', 'Blind prompt', delegationLocalId(codexBinding), {
+            agent: 'codex',
+            permissionMode: 'yolo',
+            readOnly: true,
+            stripParentSystemPrompt: true,
+            appendSystemPrompt: 'PARENT SECRET BIAS',
+            delegation: codexBinding,
+            persistPrepared: vi.fn(async () => {}),
+            assertCurrent: vi.fn(async () => {}),
+        });
+        expect(preparePayloads.at(-1)).toEqual({ sessionId: 'child-codex', payload: { model: undefined, permissionMode: 'read-only', readOnly: true } });
+        const posted = vi.mocked(axios.post).mock.calls[0][1] as { messages: Array<{ content: string }> };
+        const decrypted = decrypt(childKey, 'dataKey', decodeBase64(posted.messages[0].content)) as { meta?: Record<string, unknown> };
+        expect(decrypted.meta?.permissionMode).toBe('read-only');
+        expect(decrypted.meta?.appendSystemPrompt).toBeUndefined();
+
+        // 3. Antigravity blind send FAILS LOUDLY if worker does not acknowledge readOnly: true!
+        const agyBinding = { taskId: 'blind-t2', parentSessionId: 'parent', requestId: 'req-2', version: 1, nonce: 'b'.repeat(64) };
+        vi.mocked(axios.post).mockClear();
+        await expect(deps.send('child-agy', 'Blind prompt AGY', delegationLocalId(agyBinding), {
+            agent: 'antigravity',
+            permissionMode: 'bypassPermissions',
+            readOnly: true,
+            stripParentSystemPrompt: true,
+            delegation: agyBinding,
+            persistPrepared: vi.fn(async () => {}),
+            assertCurrent: vi.fn(async () => {}),
+        })).rejects.toThrow(/read-only enforcement/i);
+        expect(axios.post).not.toHaveBeenCalled();
+
+        // 4. Once Antigravity worker returns readOnly: true ACK, delivery succeeds with permissionMode='default'!
+        ackAgyReadOnly = true;
+        await deps.send('child-agy', 'Blind prompt AGY', delegationLocalId(agyBinding), {
+            agent: 'antigravity',
+            permissionMode: 'bypassPermissions',
+            readOnly: true,
+            stripParentSystemPrompt: true,
+            delegation: agyBinding,
+            persistPrepared: vi.fn(async () => {}),
+            assertCurrent: vi.fn(async () => {}),
+        });
+        expect(preparePayloads.at(-1)).toEqual({
+            sessionId: 'child-agy',
+            payload: { model: undefined, permissionMode: 'default', readOnly: true },
+        });
+        expect(axios.post).toHaveBeenCalledTimes(1);
+    });
 });

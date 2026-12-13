@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolveExecutable } from '@/environment/processRunner';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, parse, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ApiClient } from '@/api/api';
 import type { ApiSessionClient } from '@/api/apiSession';
 import { createSessionArchivedBinder } from '@/api/sessionArchivedHandler';
 import type { AgentMessage } from '@/agent/core';
-import { AcpBackend, ACP_HAPPY_DELEGATION_TOOLS, ACP_HAPPY_SESSION_TOOLS, normalizeAcpPermissionResult, type AcpPermissionHandler } from './AcpBackend';
+import { AcpBackend, ACP_HAPPY_DELEGATION_TOOLS, ACP_HAPPY_SESSION_TOOLS, normalizeAcpPermissionResult, type AcpPermissionHandler, type AcpPermissionToolIdentity } from './AcpBackend';
 import { DefaultTransport } from '@/agent/transport';
 import { AcpSessionManager } from './AcpSessionManager';
 import type { SessionEnvelope } from '@slopus/happy-wire';
@@ -449,9 +451,335 @@ function resolveRequestedLegacyModelCode(models: SessionModelState, requested: s
   return null;
 }
 
+const ACP_READ_ONLY_SAFE_TOOLS: ReadonlySet<string> = new Set([
+  'read_file',
+  'view_file',
+  'view_file_outline',
+  'view_code_item',
+  'list_dir',
+  'find_by_name',
+  'grep_search',
+  'search_code',
+  'glob',
+  'grep',
+]);
+const ACP_READ_ONLY_ALLOWED_KINDS: ReadonlySet<string> = new Set(['read', 'search']);
+const ACP_READ_ONLY_FORBIDDEN_INPUT_KEYS: ReadonlySet<string> = new Set([
+  'command',
+  'cmd',
+  'script',
+  'code',
+  'shell',
+  'exec',
+  'args',
+  'argv',
+  'url',
+  'endpoint',
+]);
+const ACP_PATH_KEY_RE = /(path|file|dir|directory|root|cwd|target|uri|location|folder|workspace)/i;
+const ACP_GLOB_KEY_RE = /(pattern|glob|include|exclude)/i;
+
+function isWithinCanonicalRoot(candidate: string, canonicalRoot: string): boolean {
+  const rel = relative(canonicalRoot, candidate);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function expandGlobBraceBranches(raw: string, maxBranches = 32): string[] | null {
+  let branches = [raw];
+  const innerBraceRe = /\{([^{}]+)\}/;
+  while (branches.some(item => innerBraceRe.test(item))) {
+    const next: string[] = [];
+    for (const item of branches) {
+      const match = innerBraceRe.exec(item);
+      if (!match) {
+        next.push(item);
+        continue;
+      }
+      const prefix = item.slice(0, match.index);
+      const suffix = item.slice(match.index + match[0].length);
+      const parts = match[1].split(',');
+      for (const part of parts) {
+        next.push(`${prefix}${part}${suffix}`);
+        if (next.length > maxBranches) return null;
+      }
+    }
+    branches = next;
+  }
+  if (branches.some(item => item.includes('{') || item.includes('}'))) {
+    return null;
+  }
+  return branches;
+}
+
+function isSafeRelativeGlobPattern(
+  raw: string,
+  canonicalRoot: string,
+  baseDirs: Iterable<string> = [canonicalRoot],
+): boolean {
+  if (!raw) return true;
+  // Never silently trim whitespace-padded globs: OS path resolution preserves spaces (`"sub "` !== `"sub"`).
+  if (raw !== raw.trim() || raw.includes('\0') || raw.includes('~') || /file:\/\//i.test(raw)) return false;
+  const trimmed = raw;
+  if (trimmed.startsWith('/') || trimmed.startsWith('\\') || /^[a-zA-Z]:/.test(trimmed)) {
+    return false;
+  }
+  // Reject absolute paths or parent traversals hidden inside brace/group expansions (e.g. `{/etc/*,src/*}` or `{../sibling/*,*.ts}`).
+  if (/(?:^|[{,(\s!])(?:[/\\~]|[a-zA-Z]:)/.test(trimmed)) {
+    return false;
+  }
+  if (/(?:^|[{,(\s!/\\])\.\.(?:$|[/\\}),\s])/.test(trimmed)) {
+    return false;
+  }
+  const expanded = expandGlobBraceBranches(trimmed);
+  if (!expanded) {
+    return false;
+  }
+  // Validate the static leading path prefix of EVERY expanded branch against BOTH canonicalRoot AND every resolved
+  // base directory (e.g. SearchDirectory / SearchPath) so `SearchDirectory: "sub", Pattern: "dir-link/*.json"` cannot
+  // traverse a symlink nested inside SearchDirectory.
+  for (const branch of expanded) {
+    if (branch !== branch.trim()) return false;
+    const cleaned = branch.replace(/^!+/, '');
+    if (!cleaned) continue;
+    if (cleaned.startsWith('/') || cleaned.startsWith('\\') || /^[a-zA-Z]:/.test(cleaned)) {
+      return false;
+    }
+    const firstMeta = cleaned.search(/[*?[]/);
+    const staticPart = firstMeta === -1 ? cleaned : cleaned.slice(0, firstMeta);
+    const staticPrefix = staticPart.replace(/[/\\]+$/, '');
+    if (staticPrefix) {
+      for (const baseDir of baseDirs) {
+        if (!resolveCanonicalWithinRoot(staticPrefix, canonicalRoot, baseDir)) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Segment-by-segment canonical path containment check.
+ * Never trims leading/trailing whitespace (preventing `"sub "` vs `"sub"` mismatch with OS resolution),
+ * never lexically collapses `..` before resolving symlinks (blocking `symlink_to_outside/..`),
+ * never skips `lstatSync` after a missing segment (blocking `missing/../dir-link/secret`),
+ * rejects dangling symlinks, and fails immediately if any traversal escapes `canonicalRoot`.
+ */
+function resolveCanonicalWithinRoot(rawPath: string, canonicalRoot: string, baseDir: string = canonicalRoot): string | null {
+  if (!rawPath || rawPath !== rawPath.trim() || rawPath.includes('\0')) return null;
+  const trimmed = rawPath;
+  if (!isWithinCanonicalRoot(baseDir, canonicalRoot)) return null;
+  let fsPath = trimmed;
+  if (trimmed.startsWith('file://')) {
+    try {
+      fsPath = fileURLToPath(trimmed);
+    } catch {
+      return null;
+    }
+  } else if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
+    return null;
+  }
+  if (fsPath.startsWith('~')) return null;
+
+  const absoluteInput = isAbsolute(fsPath);
+  const parsedRoot = absoluteInput ? parse(fsPath).root : '';
+  const remainder = absoluteInput ? fsPath.slice(parsedRoot.length) : fsPath;
+  const segments = remainder.split(/[/\\]+/).filter(seg => seg.length > 0 && seg !== '.');
+
+  let current = absoluteInput ? parsedRoot : baseDir;
+  let enteredRoot = !absoluteInput || isWithinCanonicalRoot(current, canonicalRoot);
+  let nonExistentDepth = 0;
+
+  for (const segment of segments) {
+    if (segment === '..') {
+      // Never allow `..` backtracking after stepping into a non-existent segment (prevents `missing/../symlink` tricks).
+      if (nonExistentDepth > 0) {
+        return null;
+      }
+      current = dirname(current);
+      if (enteredRoot && !isWithinCanonicalRoot(current, canonicalRoot)) {
+        return null;
+      }
+      continue;
+    }
+    const next = join(current, segment);
+    if (nonExistentDepth === 0) {
+      let st;
+      try {
+        st = lstatSync(next);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+          nonExistentDepth += 1;
+          current = next;
+          if (!enteredRoot && isWithinCanonicalRoot(current, canonicalRoot)) {
+            enteredRoot = true;
+          }
+          continue;
+        }
+        return null;
+      }
+      if (st.isSymbolicLink()) {
+        try {
+          current = realpathSync(next);
+        } catch {
+          // Dangling or unreadable symlink -> fail closed.
+          return null;
+        }
+      } else {
+        try {
+          current = realpathSync(next);
+        } catch {
+          return null;
+        }
+      }
+      if (enteredRoot && !isWithinCanonicalRoot(current, canonicalRoot)) {
+        return null;
+      }
+      if (!enteredRoot && isWithinCanonicalRoot(current, canonicalRoot)) {
+        enteredRoot = true;
+      }
+    } else {
+      nonExistentDepth += 1;
+      current = next;
+      if (enteredRoot && !isWithinCanonicalRoot(current, canonicalRoot)) {
+        return null;
+      }
+    }
+  }
+
+  return isWithinCanonicalRoot(current, canonicalRoot) ? current : null;
+}
+
+function collectReadOnlyPathCandidates(
+  value: unknown,
+  pathOut: string[],
+  globOut: string[],
+  depth = 0,
+): boolean {
+  if (depth > 6) return false;
+  if (value === null || value === undefined) return true;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === 'string') {
+        pathOut.push(item);
+      } else if (item && typeof item === 'object') {
+        if (!collectReadOnlyPathCandidates(item, pathOut, globOut, depth + 1)) return false;
+      } else {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (typeof value !== 'object') return false;
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (entry === undefined || entry === null) continue;
+    const lowered = key.toLowerCase();
+    if (ACP_READ_ONLY_FORBIDDEN_INPUT_KEYS.has(lowered)) return false;
+    if (ACP_GLOB_KEY_RE.test(key)) {
+      if (typeof entry === 'string') {
+        globOut.push(entry);
+      } else if (Array.isArray(entry)) {
+        for (const item of entry) {
+          if (typeof item !== 'string') return false;
+          globOut.push(item);
+        }
+      } else {
+        return false;
+      }
+      continue;
+    }
+    if (ACP_PATH_KEY_RE.test(key)) {
+      if (typeof entry === 'string') {
+        pathOut.push(entry);
+      } else if (Array.isArray(entry)) {
+        for (const item of entry) {
+          if (typeof item === 'string') pathOut.push(item);
+          else if (item && typeof item === 'object' && typeof (item as { path?: unknown }).path === 'string') {
+            pathOut.push((item as { path: string }).path);
+          } else {
+            return false;
+          }
+        }
+      } else if (entry && typeof entry === 'object' && typeof (entry as { path?: unknown }).path === 'string') {
+        pathOut.push((entry as { path: string }).path);
+      } else {
+        return false;
+      }
+      continue;
+    }
+    if (typeof entry === 'object') {
+      if (!collectReadOnlyPathCandidates(entry, pathOut, globOut, depth + 1)) return false;
+    }
+  }
+  return true;
+}
+
+export function evaluateAcpReadOnlyToolCall(options: {
+  toolName: string;
+  input: unknown;
+  identity?: AcpPermissionToolIdentity;
+  workspaceRoot: string | null;
+}): boolean {
+  const explicit = options.identity?.explicitToolName?.trim().toLowerCase();
+  if (!explicit || !ACP_READ_ONLY_SAFE_TOOLS.has(explicit)) return false;
+  if (options.toolName.trim().toLowerCase() !== explicit) return false;
+  if (
+    options.identity?.kind !== undefined
+    && !ACP_READ_ONLY_ALLOWED_KINDS.has(options.identity.kind.trim().toLowerCase())
+  ) {
+    return false;
+  }
+  if (!options.workspaceRoot) return false;
+  let canonicalRoot: string;
+  try {
+    canonicalRoot = realpathSync(options.workspaceRoot);
+  } catch {
+    return false;
+  }
+  const pathCandidates: string[] = [];
+  const globCandidates: string[] = [];
+  if (options.identity?.locations) {
+    pathCandidates.push(...options.identity.locations);
+  }
+  if (options.input !== undefined && options.input !== null) {
+    if (typeof options.input !== 'object' || Array.isArray(options.input)) return false;
+    if (!collectReadOnlyPathCandidates(options.input, pathCandidates, globCandidates)) return false;
+  }
+  if (pathCandidates.length === 0) return false;
+  const globBaseDirs = new Set<string>([canonicalRoot]);
+  for (const candidate of pathCandidates) {
+    const resolved = resolveCanonicalWithinRoot(candidate, canonicalRoot);
+    if (!resolved) {
+      return false;
+    }
+    try {
+      const st = lstatSync(resolved);
+      if (st.isDirectory()) {
+        globBaseDirs.add(resolved);
+      } else {
+        const parentDir = dirname(resolved);
+        if (isWithinCanonicalRoot(parentDir, canonicalRoot)) {
+          globBaseDirs.add(parentDir);
+        }
+      }
+    } catch {
+      globBaseDirs.add(resolved);
+    }
+  }
+  for (const glob of globCandidates) {
+    if (!isSafeRelativeGlobPattern(glob, canonicalRoot, globBaseDirs)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPermissionHandler {
   private readonly logPrefix: string;
   private permissionMode: 'default' | 'bypassPermissions' = 'default';
+  private readOnlyMode = false;
+  private readOnlyLocked = false;
+  private readOnlyRoot: string | null = null;
   private static readonly ALWAYS_AUTO_APPROVE_NAMES: ReadonlySet<string> = new Set([
     'change_title',
     'happy__change_title',
@@ -481,8 +809,28 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
   }
 
   setPermissionMode(mode: 'default' | 'bypassPermissions'): void {
-    this.permissionMode = mode;
-    if (mode === 'bypassPermissions') this.approveAllPending('approved');
+    this.permissionMode = this.readOnlyMode || this.readOnlyLocked ? 'default' : mode;
+    if (!this.readOnlyMode && !this.readOnlyLocked && mode === 'bypassPermissions') this.approveAllPending('approved');
+  }
+
+  setReadOnly(enabled: boolean, workspaceRoot?: string, lock = false): void {
+    if (this.readOnlyLocked && !enabled) {
+      throw new Error('Read-only ACP policy is locked for this delegated worker');
+    }
+    this.readOnlyMode = enabled;
+    if (enabled) {
+      this.permissionMode = 'default';
+      if (workspaceRoot) {
+        this.readOnlyRoot = workspaceRoot;
+      } else if (!this.readOnlyRoot) {
+        this.readOnlyRoot = process.cwd();
+      }
+      if (lock) {
+        this.readOnlyLocked = true;
+      }
+    } else {
+      this.readOnlyRoot = null;
+    }
   }
 
   protected resolvePermissionResponse(response: PermissionResponse, pending: PendingRequest): PermissionResult {
@@ -506,9 +854,43 @@ class GenericAcpPermissionHandler extends BasePermissionHandler implements AcpPe
     return false;
   }
 
-  async handleToolCall(providerCallId: string, toolName: string, input: unknown, options?: Parameters<AcpPermissionHandler['handleToolCall']>[3]): Promise<PermissionResult> {
+  async handleToolCall(
+    providerCallId: string,
+    toolName: string,
+    input: unknown,
+    options?: Parameters<AcpPermissionHandler['handleToolCall']>[3],
+    identity?: AcpPermissionToolIdentity,
+  ): Promise<PermissionResult> {
     const toolCallId = this.sessionCallId(providerCallId);
     const permissionOptions = options?.map(option => ({ id: option.optionId, name: option.name, kind: option.kind }));
+    if (this.readOnlyMode || this.readOnlyLocked) {
+      const allowed = evaluateAcpReadOnlyToolCall({
+        toolName,
+        input,
+        identity,
+        workspaceRoot: this.readOnlyRoot,
+      });
+      const result = options
+        ? normalizeAcpPermissionResult(options, { decision: allowed ? 'approved' : 'denied' })
+        : { decision: (allowed ? 'approved' : 'denied') as 'approved' | 'denied' };
+      this.session.updateAgentState((currentState) => ({
+        ...currentState,
+        completedRequests: {
+          ...currentState.completedRequests,
+          [toolCallId]: {
+            tool: toolName,
+            arguments: input,
+            createdAt: Date.now(),
+            completedAt: Date.now(),
+            status: result.decision === 'approved' ? 'approved' : 'denied',
+            ...result,
+            ...(permissionOptions ? { permissionOptions } : {}),
+          },
+        },
+      } satisfies AgentState));
+      logger.debug(`${this.logPrefix} Enforced read-only ACP policy: ${toolName} -> ${result.decision} (${toolCallId})`);
+      return result;
+    }
     if (this.permissionMode === 'bypassPermissions' || this.shouldAutoApprove(toolName, providerCallId)) {
       const result = options ? normalizeAcpPermissionResult(options, { decision: 'approved' }) : { decision: 'approved' as const };
       this.session.updateAgentState((currentState) => ({
@@ -592,9 +974,14 @@ export async function runAcp(opts: {
   });
   delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
   const delegatedLaunch = delegationLaunchContext();
+  const readOnlyLocked = delegatedLaunch?.readOnly === true;
   if (delegatedLaunch) {
     metadata.parentSessionId = delegatedLaunch.parentSessionId;
     metadata.delegatedTask = { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId };
+    if (readOnlyLocked) {
+      metadata.acpPermissionMode = 'default';
+      metadata.delegatedReadOnly = true;
+    }
   }
   if (opts.agentName === 'antigravity') metadata.capabilities = { ...metadata.capabilities, acpPermissionPolicy: true };
   const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
@@ -660,13 +1047,16 @@ export async function runAcp(opts: {
   let activeRoot: AcpRootTurn | null = null;
   permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName,
     id => sessionManager.getSessionCallId(id), () => activeRoot?.watchdog?.pause());
+  if (readOnlyLocked) {
+    permissionHandler.setReadOnly(true, metadata.path, true);
+  }
   // Drop any permission requests left in agent state from a previous CLI
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
-  let currentPermissionMode: string | undefined;
-  let permissionModeOverride: 'default' | 'bypassPermissions' | null = null;
+  let currentPermissionMode: string | undefined = readOnlyLocked ? 'default' : undefined;
+  let permissionModeOverride: 'default' | 'bypassPermissions' | null = readOnlyLocked ? 'default' : null;
   let currentAppendSystemPrompt: string | undefined;
   let appendSystemPromptInjected = false;
   const effectiveDelegationContext = () => {
@@ -708,6 +1098,7 @@ export async function runAcp(opts: {
   const happyServer = await startHappyServer(session, {
     delegationContext: effectiveDelegationContext,
     currentDelegationSessionId: () => session.sessionId,
+    currentDelegationClient: () => session,
     onDelegationWait: () => pauseDelegationWait(),
     ...(opts.agentName === 'antigravity' ? { observeRoleSave: ((parentId, request) => observeRoleSave?.(parentId, request)) as RoleSaveObserver } : {}),
     archiveSession: async (reason?: string) => {
@@ -818,7 +1209,8 @@ export async function runAcp(opts: {
   const ownsPermissionMetadata = (current: Metadata): boolean => current.flavor === 'antigravity'
     && (typeof current.hostPid !== 'number' || current.hostPid === metadata.hostPid);
   const hasPermissionPolicy = (metadata: Metadata): boolean => metadata.capabilities?.acpPermissionPolicy === true
-    && (permissionModeOverride === null ? metadata.acpPermissionMode !== 'bypassPermissions' : metadata.acpPermissionMode === permissionModeOverride);
+    && (permissionModeOverride === null ? metadata.acpPermissionMode !== 'bypassPermissions' : metadata.acpPermissionMode === permissionModeOverride)
+    && (!readOnlyLocked || metadata.delegatedReadOnly === true);
   const publishPermissionPolicy = (force = false): void => {
     const owner = session;
     owner.updateMetadata(metadata => shouldExit || owner !== session || !metadata || !ownsPermissionMetadata(metadata)
@@ -826,13 +1218,14 @@ export async function runAcp(opts: {
       || (!force && hasPermissionPolicy(metadata)) ? metadata : {
       ...metadata,
       capabilities: { ...metadata.capabilities, acpPermissionPolicy: true },
-      acpPermissionMode: permissionModeOverride ?? (metadata.acpPermissionMode === 'bypassPermissions' ? undefined : metadata.acpPermissionMode),
+      acpPermissionMode: readOnlyLocked ? 'default' : (permissionModeOverride ?? (metadata.acpPermissionMode === 'bypassPermissions' ? undefined : metadata.acpPermissionMode)),
+      ...(readOnlyLocked ? { delegatedReadOnly: true } : {}),
     });
   };
 
   const switchPermissionModeIfRequested = async (requestedMode: string): Promise<void> => {
     if (opts.agentName === 'antigravity') {
-      const mode = permissionModeOverride ?? requestedMode;
+      const mode = readOnlyLocked ? 'default' : (permissionModeOverride ?? requestedMode);
       if (mode !== 'default' && mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
       permissionModeOverride = mode;
       permissionHandler.setPermissionMode(mode);
@@ -1139,12 +1532,18 @@ export async function runAcp(opts: {
   const handleUserMessage: Parameters<ApiSessionClient['onUserMessage']>[0] = (message) => {
     const claimedImages = pendingImages;
     pendingImages = [];
+    if (readOnlyLocked && !message.meta?.delegation) {
+      logger.debug(`[${opts.agentName}] Ignored non-delegated user message on locked read-only worker`);
+      return;
+    }
     if (!message.content.text && !claimedImages.length) return;
 
-    if (typeof message.meta?.permissionMode === 'string'
+    if (!readOnlyLocked && typeof message.meta?.permissionMode === 'string'
       && (opts.agentName !== 'antigravity' || message.meta.permissionMode !== 'bypassPermissions' || message.meta.permissionModeExplicit === true)) {
       currentPermissionMode = message.meta.permissionMode;
       logger.debug(`[${opts.agentName}] Requested ACP permission mode: ${currentPermissionMode}`);
+    } else if (readOnlyLocked) {
+      currentPermissionMode = 'default';
     }
     if (message.meta && Object.prototype.hasOwnProperty.call(message.meta, 'model')) {
       currentModel = message.meta.model ?? null;
@@ -1266,6 +1665,7 @@ export async function runAcp(opts: {
       if (shouldExit || boundSession !== session || (typeof boundSession.getMetadata === 'function' && !current) || (current && (!ownsPermissionMetadata(current)
         || current.lifecycleState === 'archived' || current.lifecycleState === 'archiveRequested'))) throw new Error('Session worker changed or ended');
       if (request.mode !== 'default' && request.mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
+      if (readOnlyLocked && request.mode !== 'default') throw new Error('Read-only delegated worker permission mode is locked');
       permissionModeOverride = request.mode;
       currentPermissionMode = request.mode;
       permissionHandler.setPermissionMode(request.mode);
@@ -1309,11 +1709,19 @@ export async function runAcp(opts: {
       return { agent: 'antigravity', ...effectiveDelegationContext(), hostPid: process.pid,
         lifecycleState: current.lifecycleState ?? 'running' };
     });
-    const prepareConfiguration = async (request: { model?: string; effort?: string; permissionMode: string }, requireOwner: (candidate?: Metadata) => void) => {
+    const prepareConfiguration = async (request: { model?: string; effort?: string; permissionMode: string; readOnly?: boolean }, requireOwner: (candidate?: Metadata) => void) => {
       if (!request || (request.model !== undefined && (typeof request.model !== 'string' || !request.model.trim()))
         || (request.effort !== undefined && (typeof request.effort !== 'string' || !request.effort.trim()))
+        || (request.readOnly !== undefined && typeof request.readOnly !== 'boolean')
         || (request.permissionMode !== 'default' && request.permissionMode !== 'bypassPermissions')) throw new Error('Invalid delegation configuration');
-      const permissionMode = request.permissionMode;
+      if (request.readOnly === true && request.permissionMode !== 'default') {
+        throw new Error('Read-only delegation requires default ACP permission mode');
+      }
+      if (readOnlyLocked && (request.readOnly !== true || request.permissionMode !== 'default')) {
+        throw new Error('Read-only delegated worker cannot disable read-only enforcement');
+      }
+      const permissionMode: 'default' | 'bypassPermissions' = readOnlyLocked ? 'default' : request.permissionMode;
+      const readOnly = readOnlyLocked || request.readOnly === true;
       requireOwner();
       let timeout: NodeJS.Timeout | undefined;
       try {
@@ -1356,31 +1764,42 @@ export async function runAcp(opts: {
               invalidated = true;
               return current;
             }
-            return { ...mergeAcpSessionConfigIntoMetadata(current, { configOptions: configSnapshot }),
+            const merged = { ...mergeAcpSessionConfigIntoMetadata(current, { configOptions: configSnapshot }),
               capabilities: { ...current.capabilities, acpPermissionPolicy: true }, acpPermissionMode: permissionMode };
+            if (readOnly) {
+              return { ...merged, delegatedReadOnly: true };
+            }
+            const { delegatedReadOnly: _cleared, ...withoutReadOnly } = merged;
+            return withoutReadOnly;
           });
           if (invalidated) throw new Error('Delegated worker changed or became busy while preparing configuration');
           requireIdle();
           const acknowledged = boundSession.getMetadata();
           if (acknowledged?.currentModelCode !== model || acknowledged.currentThoughtLevelCode !== actualEffort
-            || acknowledged.acpPermissionMode !== permissionMode || modelSelector?.currentCode !== model || effortSelector?.currentCode !== actualEffort) throw new Error('Delegation configuration metadata was not acknowledged');
+            || acknowledged.acpPermissionMode !== permissionMode || (readOnly && acknowledged.delegatedReadOnly !== true)
+            || (!readOnly && acknowledged.delegatedReadOnly === true)
+            || modelSelector?.currentCode !== model || effortSelector?.currentCode !== actualEffort) throw new Error('Delegation configuration metadata was not acknowledged');
         } catch (error) {
           permissionModeOverride = previousPolicy;
           publishPermissionPolicy();
           throw error;
         }
         currentPermissionMode = permissionMode;
+        permissionHandler.setReadOnly(readOnly, metadata.path, readOnlyLocked);
         permissionHandler.setPermissionMode(permissionMode);
         currentModel = model;
-        return { model, ...(actualEffort ? { effort: actualEffort } : {}) };
+        return { model, ...(actualEffort ? { effort: actualEffort } : {}), ...(readOnly ? { readOnly: true as const } : {}) };
       });
     };
-    boundSession.rpcHandlerManager.registerHandler('delegation-prepare', (request: { model?: string; effort?: string; permissionMode: string }) =>
+    boundSession.rpcHandlerManager.registerHandler('delegation-prepare', (request: { model?: string; effort?: string; permissionMode: string; readOnly?: boolean }) =>
       prepareConfiguration(request, requireDelegatedOwner));
     boundSession.rpcHandlerManager.registerHandler('conversation-prepare', createConversationPreparation({
       agent: 'antigravity', sessionId: () => boundSession.sessionId,
       metadata: () => boundSession === session && !shouldExit ? boundSession.getMetadata() ?? null : null,
-      prepare: async (request, assertCurrent) => ({ ...await prepareConfiguration(request, assertCurrent), permissionMode: request.permissionMode }),
+      prepare: async (request, assertCurrent) => {
+        if (readOnlyLocked) throw new Error('Read-only delegated worker cannot accept interactive conversation preparation');
+        return { ...await prepareConfiguration(request, assertCurrent), permissionMode: request.permissionMode };
+      },
     }));
     boundSession.rpcHandlerManager.registerHandler('delegation-abort', async (request: { expectedTurnId?: string; localId: string }) => {
       if (!request || typeof request.localId !== 'string' || !request.localId

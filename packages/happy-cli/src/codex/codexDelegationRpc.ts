@@ -9,9 +9,10 @@ const requestSchema = z.object({
     model: z.string().trim().min(1).max(256).optional(),
     effort: z.string().trim().min(1).max(100).optional(),
     permissionMode: z.string().refine(isRemoteCodexPermissionMode, 'Unsupported Codex permission mode'),
+    readOnly: z.boolean().optional(),
 }).strict();
 
-export type PreparedCodexDelegation = { model: string; effort?: ReasoningEffort; permissionMode: PermissionMode };
+export type PreparedCodexDelegation = { model: string; effort?: ReasoningEffort; permissionMode: PermissionMode; readOnly?: true };
 export type CodexDelegationState = {
     metadata: Pick<Metadata, 'delegatedTask' | 'application' | 'lifecycleState' | 'currentModelCode' | 'currentThoughtLevelCode'> | null;
     applicationBound: boolean;
@@ -40,6 +41,7 @@ export function createCodexDelegationPreparation(deps: {
     state(): CodexDelegationState;
     catalog(): Model[] | null;
     apply(configuration: PreparedCodexDelegation, assertIdle: () => void): Promise<void>;
+    lockedReadOnly?: boolean;
 }) {
     let readyResolve!: () => void;
     let readyReject!: (error: unknown) => void;
@@ -48,8 +50,10 @@ export function createCodexDelegationPreparation(deps: {
     let preparing = false;
     function assertOwned(authorizeConversation?: () => void) {
         const state = deps.state();
-        if (authorizeConversation) authorizeConversation();
-        else if (!state.metadata?.delegatedTask) throw new Error('Only a delegated task worker can prepare delegation');
+        if (authorizeConversation) {
+            if (deps.lockedReadOnly) throw new Error('Read-only delegated worker cannot accept interactive conversation preparation');
+            authorizeConversation();
+        } else if (!state.metadata?.delegatedTask) throw new Error('Only a delegated task worker can prepare delegation');
         if (!state.metadata) throw new Error('Worker metadata is unavailable');
         if (state.applicationBound || state.metadata.application) throw new Error('Application-bound sessions cannot prepare delegation');
         if (state.shouldExit || ['archived', 'archiveRequested'].includes(state.metadata.lifecycleState ?? '')) throw new Error('Delegated worker is stopping or archived');
@@ -61,8 +65,15 @@ export function createCodexDelegationPreparation(deps: {
             throw new Error('Delegated worker must be idle before changing its model');
         }
     }
-    async function prepare(input: unknown, authorizeConversation?: () => void): Promise<{ model: string; effort?: ReasoningEffort }> {
+    async function prepare(input: unknown, authorizeConversation?: () => void): Promise<{ model: string; effort?: ReasoningEffort; readOnly?: true }> {
             const request = requestSchema.parse(input);
+            if (deps.lockedReadOnly && (request.readOnly !== true || request.permissionMode !== 'read-only')) {
+                throw new Error('Read-only delegated worker cannot weaken its read-only policy');
+            }
+            if (request.readOnly === true && request.permissionMode !== 'read-only') {
+                throw new Error('Read-only Codex delegation requires read-only permission mode');
+            }
+            const effectiveReadOnly = deps.lockedReadOnly === true || request.readOnly === true;
             assertOwned(authorizeConversation);
             await ready;
             if (preparing) throw new Error('A delegated model preparation is already in progress');
@@ -93,9 +104,14 @@ export function createCodexDelegationPreparation(deps: {
                 if (!isReasoningEffort(effort) || !model.supportedReasoningEfforts.some(option => option.reasoningEffort === effort)) {
                     throw new Error(`Reasoning effort is unavailable for this Codex model: ${effort}`);
                 }
-                await deps.apply({ model: model.model, effort, permissionMode: request.permissionMode as PermissionMode }, () => assertIdle(authorizeConversation));
+                await deps.apply({
+                    model: model.model,
+                    effort,
+                    permissionMode: request.permissionMode as PermissionMode,
+                    ...(effectiveReadOnly ? { readOnly: true as const } : {}),
+                }, () => assertIdle(authorizeConversation));
                 assertIdle(authorizeConversation);
-                return { model: model.model, effort };
+                return { model: model.model, effort, ...(effectiveReadOnly ? { readOnly: true as const } : {}) };
             } finally { preparing = false; }
     }
     return {

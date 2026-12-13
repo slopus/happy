@@ -39,6 +39,14 @@ export interface StoredDelegationTask {
     budget?: DelegatedTaskBudget;
     decisionGate?: DelegatedDecisionGate;
     gateHistory?: DelegatedDecisionGate[];
+    /** Internal batch coordination & blind-isolation policies (never exposed in V1/V2 wire snapshots). */
+    batchId?: string;
+    batchSlotId?: string;
+    batchRole?: 'reviewer' | 'judge';
+    forceReadOnly?: boolean;
+    stripParentSystemPrompt?: boolean;
+    suppressParentMail?: boolean;
+    workspaceOwnedByBatch?: boolean;
     nonce: string;
     createdAt: number;
     versions: StoredDelegationVersion[];
@@ -68,6 +76,13 @@ const storedTaskSchema = DelegatedTaskSummarySchema.pick({ id: true, parentSessi
     budget: DelegatedTaskBudgetSchema.optional(),
     decisionGate: DelegatedDecisionGateSchema.optional(),
     gateHistory: z.array(DelegatedDecisionGateSchema).max(20).optional(),
+    batchId: z.string().regex(safeId).optional(),
+    batchSlotId: z.string().regex(safeId).optional(),
+    batchRole: z.enum(['reviewer', 'judge']).optional(),
+    forceReadOnly: z.boolean().optional(),
+    stripParentSystemPrompt: z.boolean().optional(),
+    suppressParentMail: z.boolean().optional(),
+    workspaceOwnedByBatch: z.boolean().optional(),
     nonce: z.string().regex(/^[a-f0-9]{64}$/),
     createdAt: DelegationRoleSchema.shape.createdAt,
     versions: z.array(storedVersionSchema).min(1).max(100),
@@ -176,6 +191,9 @@ export function createDelegationStore(directory: string) {
             const name = `task-${task.id}.json`;
             if (unreadableTasks.has(name)) throw new Error(`Cannot overwrite unreadable delegation task record; repair or move the original file and reload tasks first: ${name}`);
             writeDelegationJson(tasksDirectory, name, task);
+        },
+        hasUnreadableTasks(): boolean {
+            return unreadableTasks.size > 0;
         },
     };
 }

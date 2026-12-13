@@ -516,7 +516,11 @@ export async function runCodex(opts: {
     // Create session
     //
 
-    const initialPermissionMode = scheduledPermission ?? boundMode?.permissionMode ?? opts.permissionMode ?? DEFAULT_CODEX_PERMISSION_MODE;
+    const delegatedLaunch = delegationLaunchContext();
+    const readOnlyLocked = delegatedLaunch?.readOnly === true;
+    const initialPermissionMode: PermissionMode = readOnlyLocked
+        ? 'read-only'
+        : (scheduledPermission ?? boundMode?.permissionMode ?? opts.permissionMode ?? DEFAULT_CODEX_PERMISSION_MODE);
     let discoveredSkills: string[] = [];
     try {
         discoveredSkills = applicationPolicy ? [] : await discoverCodexSkillNames({ cwd: process.cwd() });
@@ -565,10 +569,13 @@ export async function runCodex(opts: {
         }
     }
     const hydratedMetadata = mergeReconnectMetadata(localMetadata, reconnectServerMetadata);
-    const delegatedLaunch = delegationLaunchContext();
     if (delegatedLaunch) {
         hydratedMetadata.parentSessionId = delegatedLaunch.parentSessionId;
         hydratedMetadata.delegatedTask = { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId };
+        if (readOnlyLocked) {
+            hydratedMetadata.currentOperatingModeCode = 'read-only';
+            hydratedMetadata.delegatedReadOnly = true;
+        }
     }
     let codexPawsOriginToken = hydratedMetadata.codexPawsOriginToken ?? randomUUID();
     const metadata = {
@@ -761,18 +768,23 @@ export async function runCodex(opts: {
     // resolveCodexExecutionPolicy() — or worse, an attacker-chosen valid value
     // could escalate sandbox scope (issue #1092).
     const applyPermissionMode = (mode: PermissionMode, source: string) => {
-        currentPermissionMode = mode;
-        permissionHandler?.setPermissionMode(mode);
+        const effectiveMode: PermissionMode = readOnlyLocked ? 'read-only' : mode;
+        if (readOnlyLocked && mode !== 'read-only') {
+            logger.debug(`[Codex] Blocked permission mode change to ${mode} from ${source} on locked read-only worker`);
+        }
+        currentPermissionMode = effectiveMode;
+        permissionHandler?.setPermissionMode(effectiveMode);
         session.updateMetadata((currentMetadata) => {
-            if (currentMetadata.currentOperatingModeCode === mode) {
+            if (currentMetadata.currentOperatingModeCode === effectiveMode && (!readOnlyLocked || currentMetadata.delegatedReadOnly === true)) {
                 return currentMetadata;
             }
             return {
                 ...currentMetadata,
-                currentOperatingModeCode: mode,
+                currentOperatingModeCode: effectiveMode,
+                ...(readOnlyLocked ? { delegatedReadOnly: true } : {}),
             };
         });
-        logger.debug(`[Codex] Permission mode updated from ${source} to: ${mode}`);
+        logger.debug(`[Codex] Permission mode updated from ${source} to: ${effectiveMode}`);
     };
 
     const resetCurrentModeDefaults = () => {
@@ -829,6 +841,10 @@ export async function runCodex(opts: {
     });
     session.onUserMessage((message) => {
         if (delegationRetiring) return;
+        if (readOnlyLocked && !message.meta?.delegation) {
+            if (message.localId) session.discardUserInputs([message.localId]);
+            return;
+        }
         const scheduledWorkerId = message.meta?.scheduledRun?.workerInstanceId;
         if (scheduledWorkerId && scheduledWorkerId !== getWorkerInstanceId()) {
             // Delivered scheduled prompt was bound to a different attested worker instance; reject without running.
@@ -855,8 +871,12 @@ export async function runCodex(opts: {
             const isScheduledMessage = Boolean(message.meta?.scheduledRun);
             // Resolve permission mode (validate against Codex-native modes).
             // Scheduled turns enforce their task permission ceiling per-turn without mutating the user's interactive mode.
-            let messagePermissionMode = currentPermissionMode;
-            if (message.meta?.permissionMode) {
+            let messagePermissionMode = readOnlyLocked ? ('read-only' as PermissionMode) : currentPermissionMode;
+            if (readOnlyLocked) {
+                if (message.meta?.permissionMode && message.meta.permissionMode !== 'read-only') {
+                    logger.debug(`[Codex] Ignored permission mode override ${String(message.meta.permissionMode)} on locked read-only worker`);
+                }
+            } else if (message.meta?.permissionMode) {
                 const incoming = message.meta.permissionMode as PermissionMode;
                 if (isRemoteCodexPermissionMode(incoming)) {
                     messagePermissionMode = incoming;
@@ -1324,6 +1344,9 @@ export async function runCodex(opts: {
     session.rpcHandlerManager.registerHandler<{ mode: string }, boolean>('setPermissionMode', async (request) => {
         if (delegationRetiring) throw new Error('Delegated worker is retiring');
         const incoming = request?.mode;
+        if (readOnlyLocked && incoming !== 'read-only') {
+            throw new Error('Read-only delegated worker permission mode is locked');
+        }
         return applyCodexRpcPermissionMode(incoming, client.sandboxEnabled,
             mode => applyPermissionMode(mode, 'session rpc'));
     });
@@ -1545,6 +1568,7 @@ export async function runCodex(opts: {
     try {
         startedHappyServer = await raceMagpieDeadline(startHappyServer(session, {
             currentDelegationSessionId: () => session.sessionId,
+            currentDelegationClient: () => session,
             delegationContext: () => ({ permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt }),
             archiveSession: async (reason?: string) => {
                 setTimeout(() => {
@@ -1563,6 +1587,7 @@ export async function runCodex(opts: {
         lifecycleState: session.getMetadata()?.lifecycleState });
     session.rpcHandlerManager.registerHandler('delegation-context', delegationContextHandler);
     delegationPreparation = createCodexDelegationPreparation({
+        lockedReadOnly: readOnlyLocked,
         state: () => ({ metadata: session.getMetadata() ?? null, applicationBound: !!applicationPolicy,
             thinking, pending: pending !== null, queueSize: messageQueue.size(), pendingUserInputs: session.hasPendingUserInputs(),
             activeRootTurnId: session.getCurrentRootTurnId() ?? null, shouldExit: shouldExit || delegationRetiring }),
@@ -1581,13 +1606,15 @@ export async function runCodex(opts: {
                     try { assertIdle(); } catch { invalidated = true; return meta; }
                     return { ...mergeCodexSessionConfigIntoMetadata(meta, { models: codexModelCatalog, modelsUpdatedAt,
                         currentModel: prepared.model, currentEffort: prepared.reasoningEffort }),
-                        codexThreadId: prepared.threadId, currentOperatingModeCode: configuration.permissionMode };
+                        codexThreadId: prepared.threadId, currentOperatingModeCode: configuration.permissionMode,
+                        ...(configuration.readOnly ? { delegatedReadOnly: true } : {}) };
                 });
                 if (invalidated || session !== targetSession) throw new Error('Delegated worker changed or became busy while preparing its model');
                 assertIdle();
                 const acknowledged = targetSession.getMetadata();
                 if (acknowledged?.codexThreadId !== prepared.threadId || acknowledged.currentModelCode !== prepared.model
-                    || acknowledged.currentThoughtLevelCode !== prepared.reasoningEffort || acknowledged.currentOperatingModeCode !== configuration.permissionMode) {
+                    || acknowledged.currentThoughtLevelCode !== prepared.reasoningEffort || acknowledged.currentOperatingModeCode !== configuration.permissionMode
+                    || (configuration.readOnly && acknowledged.delegatedReadOnly !== true)) {
                     throw new Error('Delegated model configuration was not acknowledged');
                 }
             } });

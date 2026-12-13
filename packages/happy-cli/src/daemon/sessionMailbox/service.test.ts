@@ -1157,4 +1157,68 @@ describe('Security, durability, and edge-case hardening', () => {
             taskId: v1.taskId,
         });
     });
+
+    it('enforces blind batch sibling isolation and delivers exactly one idempotent batch summary mail to parent', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'paws-mailbox-blind-'));
+        directories.push(dir);
+        const delivered: Array<{ toSessionId: string; localId: string; text: string; sessionMail: unknown }> = [];
+        const blindMembership = new Map<string, { batchId: string; slotId?: string; role: 'reviewer' | 'judge'; parentSessionId: string }>([
+            ['blind-a', { batchId: 'b1', slotId: 'reviewer-A', role: 'reviewer', parentSessionId: 'parent-1' }],
+            ['blind-b', { batchId: 'b1', slotId: 'reviewer-B', role: 'reviewer', parentSessionId: 'parent-1' }],
+        ]);
+        const mailbox = createSessionMailboxService({
+            directory: dir,
+            deps: {
+                inspectSession: async id => ({
+                    sessionId: id,
+                    title: id,
+                    agent: 'codex',
+                    ...(id !== 'parent-1' ? { parentSessionId: 'parent-1' } : {}),
+                    status: 'active',
+                    deliverable: true,
+                }),
+                deliverMessage: async input => {
+                    delivered.push({ toSessionId: input.toSessionId, localId: input.localId, text: input.text, sessionMail: input.sessionMail });
+                },
+                resolveBlindBatchMembership: id => blindMembership.get(id),
+            },
+        });
+        disposers.push(() => mailbox.dispose());
+        mailbox.registerLink({ childSessionId: 'blind-a', parentSessionId: 'parent-1', source: 'delegation', taskId: 't-a', title: 'Reviewer A', agent: 'codex' });
+        mailbox.registerLink({ childSessionId: 'blind-b', parentSessionId: 'parent-1', source: 'delegation', taskId: 't-b', title: 'Reviewer B', agent: 'antigravity' });
+        mailbox.registerLink({ childSessionId: 'normal-c', parentSessionId: 'parent-1', source: 'delegation', taskId: 't-c', title: 'Normal Child', agent: 'codex' });
+
+        // Blind reviewers MUST see zero peers (no siblings, no parent).
+        expect((await mailbox.listLinkedSessions({ sessionId: 'blind-a' })).sessions).toEqual([]);
+        // Normal sibling MUST NOT see blind reviewers in its linked sessions.
+        expect((await mailbox.listLinkedSessions({ sessionId: 'normal-c' })).sessions?.map(s => s.sessionId)).toEqual(['parent-1']);
+
+        // Direct messages to/from blind members are rejected.
+        expect(await mailbox.sendMessage({
+            fromSessionId: 'blind-a', toSessionId: 'blind-b', requestId: 'm1', kind: 'message', subject: 'Peek', body: 'Hello',
+        })).toMatchObject({ success: false, delivered: false, reason: 'not_linked' });
+        expect(await mailbox.sendMessage({
+            fromSessionId: 'normal-c', toSessionId: 'blind-a', requestId: 'm2', kind: 'message', subject: 'Leak', body: 'Hint',
+        })).toMatchObject({ success: false, delivered: false, reason: 'not_linked' });
+
+        // reportTaskDone from blind reviewer MUST NOT wake parent.
+        expect(await mailbox.reportTaskDone({
+            fromSessionId: 'blind-a', requestId: 'done-1', status: 'succeeded', summary: 'Early result',
+        })).toMatchObject({ success: false, delivered: false, reason: 'not_linked' });
+        expect(delivered).toHaveLength(0);
+
+        // deliverBatchSummary delivers ONE idempotent summary mail to parent.
+        const first = await mailbox.deliverBatchSummary({
+            batchId: 'b1', sealedRevision: 1, parentSessionId: 'parent-1',
+            title: 'Blind review', subject: '并行盲审已完成：Blind review', body: 'Judge synthesis here',
+        });
+        expect(first).toMatchObject({ success: true, delivered: true });
+        const second = await mailbox.deliverBatchSummary({
+            batchId: 'b1', sealedRevision: 1, parentSessionId: 'parent-1',
+            title: 'Blind review', subject: '并行盲审已完成：Blind review', body: 'Judge synthesis here',
+        });
+        expect(second).toMatchObject({ success: true, delivered: true, duplicate: true });
+        expect(delivered).toHaveLength(1);
+        expect(delivered[0].text).toContain('Judge synthesis here');
+    });
 });

@@ -10,6 +10,8 @@ import { Metadata } from '@/api/types';
 import { configuration } from '@/configuration';
 import type { CodexEffort } from '@/modules/common/registerCommonHandlers';
 import {
+  DelegationBatchRequestSchema,
+  DelegationBatchResponseSchema,
   DelegationRequestSchema,
   DelegationResponseSchema,
   ListLinkedSessionsResponseSchema,
@@ -21,6 +23,8 @@ import {
   SessionMailSendRequestSchema,
   SessionMailSendResponseSchema,
   type DelegationAction,
+  type DelegationBatchRequest,
+  type DelegationBatchResponse,
   type DelegationResponse,
   type ListLinkedSessionsResponse,
   type SessionMailActivityRequest,
@@ -80,7 +84,14 @@ async function daemonPost(path: string, body?: any, requestTimeout?: number, aut
     });
     
     if (!response.ok) {
-      const errorMessage = `Request failed: ${path}, HTTP ${response.status}`;
+      let bodyError: string | undefined;
+      try {
+        const parsed = await response.json();
+        if (parsed && typeof parsed === 'object' && typeof (parsed as { error?: unknown }).error === 'string' && (parsed as { error: string }).error.trim()) {
+          bodyError = (parsed as { error: string }).error.trim();
+        }
+      } catch { /* non-JSON error body */ }
+      const errorMessage = bodyError || `Request failed: ${path}, HTTP ${response.status}`;
       logger.debug(`[CONTROL CLIENT] ${errorMessage}`);
       return {
         error: errorMessage
@@ -411,6 +422,29 @@ export async function launchDelegationDaemonSession(
     success: false,
     error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid delegation response from daemon',
     ...('taskId' in request ? { taskId: request.taskId } : {}),
+  };
+}
+
+export async function callDelegationBatchDaemon(
+  parentSessionId: string,
+  action: DelegationBatchRequest extends infer R ? (R extends { parentSessionId: string } ? Omit<R, 'parentSessionId'> : never) : never,
+  proof?: string,
+): Promise<DelegationBatchResponse> {
+  const request = DelegationBatchRequestSchema.parse({ ...action, parentSessionId });
+  if (!proof) {
+    return {
+      success: false,
+      error: 'Delegation batch session authentication proof is unavailable. Legacy shared-key sessions require a daemon-spawned or reconnected session under the current daemon (or dataKey encryption).',
+      ...('batchId' in request ? { batchId: request.batchId } : {}),
+    };
+  }
+  const response = await daemonPost('/delegation-batch', request, 120_000, `PawsBatch ${proof}`);
+  const parsed = DelegationBatchResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    error: typeof response?.error === 'string' ? response.error.slice(0, 4_000) : 'Invalid delegation batch response from daemon',
+    ...('batchId' in request ? { batchId: request.batchId } : {}),
   };
 }
 

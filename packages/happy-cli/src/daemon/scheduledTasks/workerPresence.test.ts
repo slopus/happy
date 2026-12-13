@@ -31,6 +31,11 @@ it('fails closed when worker identity or process access is unavailable', () => {
     expect(scheduledWorkerPresence(-1, probe)).toBe('unknown');
     expect(probe).not.toHaveBeenCalled();
     expect(scheduledWorkerPresence(123, () => { throw Object.assign(new Error('permission denied'), { code: 'EPERM' }); })).toBe('unknown');
+    expect(hasUntrustedProcessInjectionEnv({ HAPPY_DAEMON_CONTROL_SECRET: 'a'.repeat(64) })).toBe(true);
+    const sanitizedEnv: Record<string, string | undefined> = { HAPPY_DAEMON_CONTROL_SECRET: 'a'.repeat(64), SAFE_VAR: '1' };
+    stripUntrustedProcessInjectionEnv(sanitizedEnv);
+    expect(sanitizedEnv.HAPPY_DAEMON_CONTROL_SECRET).toBeUndefined();
+    expect(sanitizedEnv.SAFE_VAR).toBe('1');
 });
 
 it('verifies live IPC worker attestation and rejects legacy, exited, PID-reused, version-conflicted, and sandbox-mismatched workers', () => {
@@ -262,6 +267,47 @@ it('cryptographically authenticates /session-started IPC via production applySes
         simulatePsTimeout = true;
         await postSessionStarted({ sessionId: 'sess-ext-ok', metadata: { hostPid: 8888 } }, 403);
         await postSessionStarted({ sessionId: 'sess-ext-ok', metadata: { hostPid: 5003 } }, 403);
+        // Even with a valid account-level controlProof, an external caller on another PID MUST NOT evict or hijack a live owner!
+        await postSessionStarted({
+            sessionId: 'sess-ext-ok',
+            metadata: { hostPid: 8888 },
+            scheduledRuntime: {
+                perTurnPermissions: 1,
+                instanceId: 'ext-hijack-with-account-proof',
+                sandboxEnabled: false,
+                controlProof: scheduledTaskControlProof(daemonToken),
+            },
+        }, 403);
+        // Same-PID session switch OR same-PID/same-session encryption overwrite with account-level controlProof is rejected while live!
+        await postSessionStarted({
+            sessionId: 'sess-ext-different-id',
+            metadata: { hostPid: 7777 },
+            scheduledRuntime: {
+                perTurnPermissions: 1,
+                instanceId: 'ext-clobber-with-account-proof',
+                sandboxEnabled: false,
+                controlProof: scheduledTaskControlProof(daemonToken),
+            },
+        }, 403);
+        await postSessionStarted({
+            sessionId: 'sess-ext-ok',
+            metadata: { hostPid: 7777 },
+            encryption: {
+                encryptionKey: encodeBase64(new Uint8Array(32).fill(0xee)),
+                encryptionVariant: 'dataKey',
+                seq: 1,
+                metadataVersion: 1,
+                agentStateVersion: 1,
+            },
+            scheduledRuntime: {
+                perTurnPermissions: 1,
+                instanceId: 'ext-key-replace-attempt',
+                sandboxEnabled: false,
+                controlProof: scheduledTaskControlProof(daemonToken),
+            },
+        }, 403);
+        expect(trackedByPid.get(7777)?.scheduledRuntime?.instanceId).toBe('ext-inst-1');
+        expect(trackedByPid.get(7777)?.encryption).toBeUndefined();
         simulatePsTimeout = false;
         expect(trackedByPid.get(7777)?.happySessionId).toBe('sess-ext-ok');
         expect(trackedByPid.get(8888)).toBeUndefined();
@@ -398,6 +444,18 @@ it('cryptographically authenticates /session-started IPC via production applySes
         //     - Authorized reconnect child (expectedSessionId set) cannot claim a different session without burning token (403),
         //       and succeeds (200) only for its authorized target sessionId.
         await postSessionStarted({ sessionId: 'sess-persisted-pre-rpc', metadata: { hostPid: 6199 } }, 403);
+        expect(trackedByPid.get(6199)).toBeUndefined();
+        // Even with valid account-level controlProof, an external caller MUST NOT preempt a live/unverified persisted owner!
+        await postSessionStarted({
+            sessionId: 'sess-persisted-pre-rpc',
+            metadata: { hostPid: 6199 },
+            scheduledRuntime: {
+                perTurnPermissions: 1,
+                instanceId: 'ext-preempt-persisted',
+                sandboxEnabled: false,
+                controlProof: scheduledTaskControlProof(daemonToken),
+            },
+        }, 403);
         expect(trackedByPid.get(6199)).toBeUndefined();
         await postSessionStarted({ sessionId: 'sess-unrelated-pid-squat', metadata: { hostPid: 6100 } }, 403);
         expect(trackedByPid.get(6100)).toBeUndefined();

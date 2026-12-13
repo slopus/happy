@@ -32,6 +32,8 @@ export interface TrackedSession {
   scheduledRuntime?: ScheduledWorkerRuntimeClaim;
   /** Daemon-memory-only verified owner record (from encrypted RPC recovery or authenticated /session-started IPC). */
   verifiedOwner?: { processStartTime: string | null };
+  /** Daemon-memory-only per-session random control secret issued on /session-started to bind legacy callers. */
+  controlSecret?: string;
   /** One-time per-child secret passed via child env to cryptographically authenticate /session-started. */
   expectedAttestationToken?: string;
   /** Authorized target session ID when daemon intentionally spawns a reconnect replacement; undefined for fresh spawns. */

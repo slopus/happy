@@ -9,9 +9,10 @@ import { runArtifactTurn } from '@/modules/artifacts/turn';
 import { logger } from '@/ui/logger'
 import { createScheduledRunTracker } from './scheduledRun';
 import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
+import { delegationBatchControlProof, getDaemonControlSecret } from '@/daemon/delegation/batchAuth';
 import { createDelegationReporter } from '@/daemon/delegation/journal';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
-import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegationTaskGovernanceSummarySchema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
+import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegationTaskGovernanceSummarySchema, DelegationBatchSummarySchema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { z } from 'zod';
 import { scheduleJournalDirectory } from '@/daemon/scheduledTasks/journal';
@@ -141,6 +142,7 @@ type PendingOutboxMessage = {
 
 export class ApiSessionClient extends EventEmitter {
     private readonly delegationReporter: ReturnType<typeof createDelegationReporter> | null;
+    private readonly delegationReadOnlyLocked: boolean;
     private delegationRetiring = false;
     private readonly scheduledRunTracker: ReturnType<typeof createScheduledRunTracker>;
     private scheduledTurnDispatchCount = 0;
@@ -150,6 +152,7 @@ export class ApiSessionClient extends EventEmitter {
     private activeRootLocalIds: readonly string[] = [];
     private readonly startupLifecycle: WorkerSessionStartupLifecycle | undefined;
     private readonly token: string;
+    private daemonControlSecret: string | null = null;
     readonly sessionId: string;
     readonly artifactRuntime: ReturnType<typeof createArtifactRuntime>;
     private metadata: Metadata | null;
@@ -157,6 +160,7 @@ export class ApiSessionClient extends EventEmitter {
     private delegationSupport: 'codex' | 'antigravity' | null = null;
     private readonly delegatedBinding: Metadata['delegatedTask'];
     private publishedDelegation: Pick<Metadata, 'delegationRoles' | 'delegatedTasks' | 'delegationV2' | 'delegationGovernanceV1'> | null = null;
+    private publishedDelegationBatches: Metadata['delegationBatchesV1'] | null = null;
     private delegationMetadataRepairQueued = false;
     private delegationMetadataRepairRequested = false;
     private agentState: AgentState | null;
@@ -230,6 +234,8 @@ export class ApiSessionClient extends EventEmitter {
         this.sessionId = session.id;
         const delegatedLaunch = delegationLaunchContext();
         this.delegatedBinding = delegatedLaunch ? { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId } : undefined;
+        this.daemonControlSecret = delegatedLaunch ? null : (getDaemonControlSecret() ?? null);
+        this.delegationReadOnlyLocked = delegatedLaunch?.readOnly === true;
         this.delegationReporter = delegatedLaunch ? createDelegationReporter({ descriptor: delegatedLaunch, sessionId: session.id }) : null;
         this.initialMessageSeq = session.seq;
         this.metadata = session.metadata;
@@ -382,6 +388,20 @@ export class ApiSessionClient extends EventEmitter {
                 delegationV2,
                 ...(delegationGovernanceV1 ? { delegationGovernanceV1 } : {}),
             };
+            return { success: true };
+        });
+        this.rpcHandlerManager.registerHandler('delegation-batch-publish', async (input: unknown) => {
+            const schema = z.object({ batches: z.array(DelegationBatchSummarySchema).max(20) }).strict();
+            const parsed = schema.parse(input);
+            if (parsed.batches.some(batch => batch.parentSessionId !== this.sessionId)) {
+                throw new Error('Delegation batch belongs to another parent session');
+            }
+            const delegationBatchesV1 = { version: 1 as const, batches: parsed.batches };
+            await this.updateMetadataAndAwait(metadata => ({ ...metadata, delegationBatchesV1 }));
+            if (JSON.stringify(this.metadata?.delegationBatchesV1) !== JSON.stringify(delegationBatchesV1)) {
+                throw new Error('Delegation batch publication was not acknowledged');
+            }
+            this.publishedDelegationBatches = delegationBatchesV1;
             return { success: true };
         });
         registerArtifactHandlers(this.rpcHandlerManager, this.artifactRuntime.getStore, this.metadata.path);
@@ -568,6 +588,10 @@ export class ApiSessionClient extends EventEmitter {
     onUserMessage(callback: (data: UserMessage) => void, onFileEvent?: (data: FileEventMessage) => void) {
         this.pendingMessageCallback = (message, isReplay) => {
             if (this.delegationRetiring) return;
+            if (this.delegationReadOnlyLocked && !message.meta?.delegation) {
+                logger.debug(`[apiSession] Dropped non-delegated user message on locked read-only worker ${this.sessionId}`);
+                return;
+            }
             if (message.meta?.delegation) {
                 if (message.meta.expectedPortableContext) {
                     const active = this.portableContextStore.getPublishedDescriptor();
@@ -658,6 +682,22 @@ export class ApiSessionClient extends EventEmitter {
 
     getScheduledTaskControlProof(): string {
         return scheduledTaskControlProof(this.token);
+    }
+
+    setDaemonControlSecret(secret: string | undefined): void {
+        if (typeof secret === 'string' && /^[a-f0-9]{64}$/.test(secret)) {
+            this.daemonControlSecret = secret;
+        }
+    }
+
+    getDelegationBatchControlProof(sessionId: string = this.sessionId): string | undefined {
+        return delegationBatchControlProof({
+            token: this.token,
+            sessionId,
+            encryptionVariant: this.encryptionVariant,
+            sessionEncryptionKey: this.encryptionKey,
+            controlSecret: this.daemonControlSecret ?? undefined,
+        });
     }
 
     discardUserInputs(localIds: readonly string[]) {
@@ -1491,6 +1531,9 @@ export class ApiSessionClient extends EventEmitter {
             if (metadata.delegationGovernanceV1 === undefined && this.publishedDelegation.delegationGovernanceV1 !== undefined) {
                 updated = { ...updated, delegationGovernanceV1: this.publishedDelegation.delegationGovernanceV1 };
             }
+        }
+        if (this.publishedDelegationBatches && metadata.delegationBatchesV1 === undefined) {
+            updated = { ...updated, delegationBatchesV1: this.publishedDelegationBatches };
         }
         return updated;
     }

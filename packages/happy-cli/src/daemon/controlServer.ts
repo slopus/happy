@@ -22,6 +22,7 @@ import {
 import type { createMotionContextControlHandler, createMotionActivityControlHandler } from '@/modules/motionWorkbench/contextTools';
 import type { createProjectCanvasControlHandler } from './projectCanvasLocal';
 import type { createSessionMailboxControlHandler } from './sessionMailbox/auth';
+import type { createDelegationBatchControlHandler } from './delegation/batchAuth';
 import type { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
 import { hasUntrustedProcessInjectionEnv, ScheduledRuntimeIpcSchema, type ScheduledRuntimeIpcPayload } from './scheduledTasks/attestation';
 
@@ -31,6 +32,7 @@ export function startDaemonControlServer({
   getChildren,
   launchIndependentSession,
   delegation,
+  delegationBatch,
   sessionMailbox,
   projectCanvas,
   motionProjectContext,
@@ -44,6 +46,7 @@ export function startDaemonControlServer({
   getChildren: () => TrackedSession[];
   launchIndependentSession?: (parentSessionId: string, task: IndependentTask, context?: DelegationContext) => Promise<IndependentTaskResult>;
   delegation?: (request: DelegationRequest, context?: DelegationContext) => Promise<DelegationResponse>;
+  delegationBatch?: ReturnType<typeof createDelegationBatchControlHandler>;
   sessionMailbox?: ReturnType<typeof createSessionMailboxControlHandler>;
   projectCanvas?: ReturnType<typeof createProjectCanvasControlHandler>;
   motionProjectContext?: ReturnType<typeof createMotionContextControlHandler>;
@@ -213,6 +216,12 @@ export function startDaemonControlServer({
       const context = delegationContextSchema.safeParse(delegationContext);
       if (!parsed.success || (delegationContext !== undefined && !context.success)) return reply.code(400).send({ success: false, error: 'Invalid delegation request' });
       return delegation(parsed.data, context.success ? context.data : undefined);
+    });
+
+    app.post('/delegation-batch', { bodyLimit: 512 * 1024 }, async (request, reply) => {
+      if (!delegationBatch) return reply.code(503).send({ success: false, error: 'Delegation batches are unavailable in this daemon' });
+      const { status, result } = await delegationBatch(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
     });
 
     app.post('/session-mail/list', { bodyLimit: 16 * 1024 }, async (request, reply) => {

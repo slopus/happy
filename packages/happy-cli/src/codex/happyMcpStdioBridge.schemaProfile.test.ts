@@ -31,7 +31,7 @@ describe('Happy MCP schema profiles through real STDIO', () => {
     await agy.client.connect(agy.transport);
     const compatible = await agy.client.listTools();
 
-    for (const name of ['agent_roles', 'delegate_task', 'project_canvas_change', 'schedule_task']) {
+    for (const name of ['agent_roles', 'delegate_task', 'delegation_batch', 'project_canvas_change', 'schedule_task']) {
       const orig = original.tools.find(tool => tool.name === name)!;
       const comp = compatible.tools.find(tool => tool.name === name)!;
       expect(orig.inputSchema.properties).not.toHaveProperty('payload');
@@ -41,18 +41,18 @@ describe('Happy MCP schema profiles through real STDIO', () => {
         required: ['payload'],
         additionalProperties: false,
       });
-      expect(JSON.stringify(comp).length).toBeLessThan(600);
+      expect(Buffer.byteLength(JSON.stringify(comp), 'utf8')).toBeLessThan(600);
     }
 
     const otherTools = (catalog: typeof original) =>
-      catalog.tools.filter(tool => !['agent_roles', 'delegate_task', 'project_canvas_change', 'schedule_task'].includes(tool.name));
+      catalog.tools.filter(tool => !['agent_roles', 'delegate_task', 'delegation_batch', 'project_canvas_change', 'schedule_task'].includes(tool.name));
     expect(otherTools(compatible).map(tool => tool.name)).toEqual(otherTools(original).map(tool => tool.name));
     for (const tool of otherTools(compatible)) {
       expect(tool.inputSchema).not.toHaveProperty('$schema');
       expect((tool.description ?? '').length).toBeLessThanOrEqual(200);
     }
-    const totalAgyBytes = compatible.tools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-    expect(totalAgyBytes).toBeLessThanOrEqual(AGY_EAGER_CATALOG_BUDGET_BYTES);
+    const totalAgyUtf8Bytes = Buffer.byteLength(JSON.stringify(compatible.tools), 'utf8');
+    expect(totalAgyUtf8Bytes).toBeLessThanOrEqual(AGY_EAGER_CATALOG_BUDGET_BYTES);
   });
 
   it.each([{ args: ['--schema-profile', 'unknown'] }, { args: ['--schema-profile'] }])('rejects an unsupported or missing profile before accepting a connection: %j', async ({ args }) => {

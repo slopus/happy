@@ -33,7 +33,7 @@ async function forwardHappyToolCall(
     const client = await ensureHttpClient();
     return await (name === 'delegate_task'
       ? client.callTool({ name, arguments: args }, undefined, { timeout: DELEGATION_MCP_TIMEOUT_MS })
-      : PROJECT_CANVAS_MCP_TOOLS.some(tool => tool === name) || name === 'thread_attachment' || name === 'motion_project_context'
+      : PROJECT_CANVAS_MCP_TOOLS.some(tool => tool === name) || name === 'thread_attachment' || name === 'motion_project_context' || name === 'delegation_batch'
         ? client.callTool({ name, arguments: args }, undefined, { timeout: 125_000 })
         : client.callTool({ name, arguments: args })) as CallToolResult;
   } catch (error) {

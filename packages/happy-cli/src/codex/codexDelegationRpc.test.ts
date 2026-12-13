@@ -194,6 +194,31 @@ describe('Codex delegated worker preparation', () => {
         rejectWrite(failure);
         await expect(pending).rejects.toBe(failure);
     });
+
+    it('P1-3: enforces lockedReadOnly, rejects weakening prepare or interactive conversation prepare, and returns readOnly ACK', async () => {
+        const locked = createCodexDelegationPreparation({
+            state: () => state,
+            catalog: () => catalog,
+            apply,
+            lockedReadOnly: true,
+        });
+        locked.ready();
+
+        // Missing readOnly: true or non-read-only permission mode MUST be rejected!
+        await expect(locked.prepare({ model: 'Sol', effort: 'high', permissionMode: 'read-only' })).rejects.toThrow(/read-only/i);
+        await expect(locked.prepare({ model: 'Sol', effort: 'high', permissionMode: 'read-only', readOnly: false })).rejects.toThrow(/read-only/i);
+        await expect(locked.prepare({ model: 'Sol', effort: 'high', permissionMode: 'yolo', readOnly: true })).rejects.toThrow(/read-only/i);
+        await expect(locked.prepareConversation({ model: 'Sol', permissionMode: 'read-only', readOnly: true }, vi.fn())).rejects.toThrow(/interactive conversation/i);
+        expect(apply).not.toHaveBeenCalled();
+
+        // Explicit read-only + readOnly: true succeeds and returns readOnly: true ACK!
+        await expect(locked.prepare({ model: 'Sol', effort: 'high', permissionMode: 'read-only', readOnly: true }))
+            .resolves.toEqual({ model: 'gpt-observed', effort: 'high', readOnly: true });
+        expect(apply).toHaveBeenCalledWith(
+            { model: 'gpt-observed', effort: 'high', permissionMode: 'read-only', readOnly: true },
+            expect.any(Function),
+        );
+    });
 });
 
 describe('Codex delegated input cancellation', () => {

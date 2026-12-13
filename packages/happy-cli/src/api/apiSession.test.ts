@@ -2484,4 +2484,64 @@ describe('ApiSessionClient v3 messages API migration', () => {
 
         await client.close();
     });
+
+    it('publishes delegationBatchesV1 via delegation-batch-publish RPC and preserves it across legacy metadata omissions', async () => {
+        const base = makeSession();
+        const session = { ...base, id: `batch-pub-${Date.now()}`, metadata: { ...base.metadata, hostPid: process.pid } };
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connected = true;
+        let metaVersion = session.metadataVersion;
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: { metadata?: string; clientRequestId?: string }) => {
+            if (event === 'update-metadata') {
+                metaVersion += 1;
+                return { result: 'success', version: metaVersion, metadata: payload.metadata, clientRequestId: payload.clientRequestId };
+            }
+            return { result: 'success' };
+        });
+        const calls = (client.rpcHandlerManager.registerHandler as unknown as ReturnType<typeof vi.fn>).mock.calls;
+        const publishBatch = [...calls].reverse().find((call: unknown[]) => call[0] === 'delegation-batch-publish')![1];
+
+        const batchSummary = {
+            id: 'batch-1',
+            parentSessionId: session.id,
+            title: 'Blind PR review',
+            mode: 'blind-review' as const,
+            status: 'running' as const,
+            round: 1,
+            artifact: { kind: 'document' as const, bundleId: '11111111-1111-4111-8111-111111111111', sha256: 'a'.repeat(64) },
+            deadlineAt: 1700000600000,
+            minCompleted: 2,
+            sealedRevision: 0,
+            createdAt: 1700000000000,
+            updatedAt: 1700000000000,
+            members: [
+                { slotId: 'reviewer-A', anonymousLabel: 'Reviewer A', taskId: 't1', version: 1, roleName: 'R1', agent: 'codex' as const, status: 'running' as const, startedAt: 1700000000000, updatedAt: 1700000000000, includedInSeal: false },
+                { slotId: 'reviewer-B', anonymousLabel: 'Reviewer B', taskId: 't2', version: 1, roleName: 'R2', agent: 'antigravity' as const, status: 'running' as const, startedAt: 1700000000000, updatedAt: 1700000000000, includedInSeal: false },
+            ],
+        };
+        await expect(publishBatch({ batches: [{ ...batchSummary, parentSessionId: 'other-parent' }] })).rejects.toThrow(/another parent/i);
+        await expect(publishBatch({ batches: [batchSummary] })).resolves.toEqual({ success: true });
+        expect(client.getMetadata()?.delegationBatchesV1).toEqual({ version: 1, batches: [batchSummary] });
+
+        // Partial metadata edit omitting delegationBatchesV1 preserves the published snapshot.
+        await client.updateMetadataAndAwait(m => {
+            const { delegationBatchesV1: _dropped, ...rest } = m;
+            return { ...rest, name: 'Renamed session' };
+        });
+        expect(client.getMetadata()?.name).toBe('Renamed session');
+        expect(client.getMetadata()?.delegationBatchesV1).toEqual({ version: 1, batches: [batchSummary] });
+
+        // Session-bound batch control proof: legacy requires daemon-issued controlSecret, never signs with bare shared master secret!
+        if (session.encryptionVariant === 'legacy') {
+            expect(client.getDelegationBatchControlProof()).toBeUndefined();
+            client.setDaemonControlSecret('c'.repeat(64));
+        }
+        const proof1 = client.getDelegationBatchControlProof();
+        const proofOther = client.getDelegationBatchControlProof('other-session');
+        expect(proof1).toMatch(/^[a-f0-9]{64}$/);
+        expect(proofOther).toMatch(/^[a-f0-9]{64}$/);
+        expect(proof1).not.toBe(proofOther);
+
+        await client.close();
+    });
 });

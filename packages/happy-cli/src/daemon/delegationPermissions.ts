@@ -13,3 +13,14 @@ export function delegationPermissionMode(parent: { agent: DelegationAgent; permi
     }
     return target === 'antigravity' ? 'bypassPermissions' : 'yolo';
 }
+
+/**
+ * Enforced read-only permission configuration for blind review and judge sessions.
+ * Codex enforces read-only natively; Antigravity keeps acpPermissionMode='default'
+ * for legacy metadata compatibility while requiring explicit readOnly enforcement ACK.
+ */
+export function blindReadOnlyPermissionMode(target: DelegationAgent): { permissionMode: string; readOnly: true } {
+    return target === 'codex'
+        ? { permissionMode: 'read-only', readOnly: true }
+        : { permissionMode: 'default', readOnly: true };
+}

@@ -147,6 +147,7 @@ type ExtendedRequestPermissionRequest = RequestPermissionRequest & {
 // Keep this permission allowlist bounded even if more MCP tools are registered.
 export const ACP_HAPPY_DELEGATION_TOOLS = [
   'agent_roles', 'delegate_task', 'read_delegated_task', 'cancel_delegated_task',
+  'delegation_batch',
 ] as const satisfies readonly DelegationMcpToolName[];
 export const ACP_HAPPY_SESSION_TOOLS = [
   'start_session', 'list_linked_sessions', 'report_task_done', 'send_session_message',
@@ -251,6 +252,15 @@ export function normalizeIncomingAcpMessage<T>(message: T): T {
   return message;
 }
 
+export interface AcpPermissionToolIdentity {
+  /** Trusted explicit tool identity asserted by the ACP subprocess (never a kind/title fallback). */
+  explicitToolName?: string;
+  /** ACP toolCall/request category (`read`, `search`, `edit`, `execute`, `other`, etc.). */
+  kind?: string;
+  /** File paths declared in `toolCall.locations`. */
+  locations?: readonly string[];
+}
+
 export function normalizeAcpPermissionRequest(
   params: RequestPermissionRequest,
   createFallbackId: () => string = randomUUID,
@@ -260,6 +270,7 @@ export function normalizeAcpPermissionRequest(
   toolCallId: string;
   input: Record<string, unknown>;
   options: NonNullable<ExtendedRequestPermissionRequest['options']>;
+  identity: AcpPermissionToolIdentity;
 } {
   const extendedParams = params as ExtendedRequestPermissionRequest;
   const toolCall = extendedParams.toolCall;
@@ -273,8 +284,25 @@ export function normalizeAcpPermissionRequest(
   // These identities are asserted by the trusted ACP subprocess, not user input.
   const nativeHappyToolName = toolCall?.kind === 'other' && !hasExplicitToolName
     ? nativeHappyPermissionTitles.get(toolCall.title ?? '') : undefined;
-  const toolName = (typeof explicitToolName === 'string' && explicitToolName) || nativeHappyToolName
+  const trustedExplicitToolName = (typeof explicitToolName === 'string' && explicitToolName.trim())
+    ? explicitToolName.trim()
+    : undefined;
+  const toolName = trustedExplicitToolName || nativeHappyToolName
     || toolCall?.kind || toolCall?.title || extendedParams.kind || 'Unknown tool';
+  const kind = typeof toolCall?.kind === 'string' && toolCall.kind.trim()
+    ? toolCall.kind.trim()
+    : (typeof extendedParams.kind === 'string' && extendedParams.kind.trim() ? extendedParams.kind.trim() : undefined);
+  const rawLocations = Array.isArray((toolCall as { locations?: unknown } | undefined)?.locations)
+    ? ((toolCall as { locations?: unknown[] }).locations ?? [])
+    : [];
+  const locations = rawLocations.flatMap((entry) => {
+    // Preserve raw path strings without `.trim()` so read-only path containment checks see exact OS path bytes.
+    if (typeof entry === 'string' && entry.length > 0) return [entry];
+    if (entry && typeof entry === 'object' && typeof (entry as { path?: unknown }).path === 'string' && (entry as { path: string }).path.length > 0) {
+      return [(entry as { path: string }).path];
+    }
+    return [];
+  });
   const toolCallId = toolCall?.id || toolCall?.toolCallId || createFallbackId();
   let input: Record<string, unknown> = {};
   if (toolCall) {
@@ -289,6 +317,11 @@ export function normalizeAcpPermissionRequest(
     toolCallId,
     input,
     options: extendedParams.options || [],
+    identity: {
+      ...(trustedExplicitToolName ? { explicitToolName: trustedExplicitToolName } : {}),
+      ...(kind ? { kind } : {}),
+      ...(locations.length > 0 ? { locations } : {}),
+    },
   };
 }
 
@@ -357,6 +390,7 @@ export interface AcpPermissionHandler {
     toolName: string,
     input: unknown,
     options?: RequestPermissionRequest['options'],
+    identity?: AcpPermissionToolIdentity,
   ): Promise<{ decision: 'approved' | 'approved_for_session' | 'denied' | 'abort'; optionId?: string }>;
 }
 
@@ -831,6 +865,7 @@ export class AcpBackend implements AgentBackend {
                 toolName,
                 input,
                 options,
+                normalized.identity,
               );
               return acpPermissionResponse(options, result);
             } catch (error) {

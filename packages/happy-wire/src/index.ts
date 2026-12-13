@@ -34,6 +34,7 @@ export * from './codexMagpieCatalog';
 export * from './scheduledTasks';
 export * from './scheduledTaskWebhook';
 export * from './delegation';
+export * from './delegationBatch';
 export * from './sessionMail';
 export * from './motionWorkbench';
 

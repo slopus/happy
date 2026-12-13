@@ -62,13 +62,17 @@ import {
   applySessionStartedWebhook,
   hasUntrustedProcessInjectionEnv,
   SCHEDULED_ATTESTATION_ENV,
+  SESSION_CONTROL_SECRET_ENV,
   stripUntrustedProcessInjectionEnv,
   type ScheduledRuntimeIpcPayload,
 } from './scheduledTasks/attestation';
+import { DELEGATION_REPORTER_ENV } from './delegation/journal';
 import { readProcessStartTime } from './scheduledTasks/workerPresence';
 import { LAUNCH_ENV_FILE_ENV, writeLaunchEnvFile } from '@/utils/launchEnvFile';
 import { unlinkSync } from 'node:fs';
 import { createDaemonDelegationRuntime } from './delegationRuntime';
+import { createDelegationBatchControlHandler } from './delegation/batchAuth';
+import { createDelegationBatchService, type DelegationBatchService } from './delegation/batchService';
 import { createIdleSleepManager, parseIdleSleepTimeoutMs } from './sessionMailbox/idleSleep';
 import { createSessionMailboxControlHandler } from './sessionMailbox/auth';
 import { createDaemonSessionMailboxRuntime, type SessionMailboxService } from './sessionMailbox/service';
@@ -378,6 +382,22 @@ export async function startDaemon(): Promise<void> {
       logger.debug(`[DAEMON RUN] Session webhook: ${sessionId}, PID: ${pid}, started by: ${sessionMetadata.startedBy || 'unknown'}, hasEncryption: ${!!encryption}`);
       logger.debug(`[DAEMON RUN] Current tracked sessions before webhook: ${Array.from(pidToTrackedSession.keys()).join(', ')}`);
 
+      // Never allow another PID to evict or duplicate any live tracked session owner (dataKey or legacy).
+      for (const [trackedPid, tracked] of pidToTrackedSession.entries()) {
+        if (trackedPid !== pid && tracked.happySessionId === sessionId) {
+          let ownerAlive = true;
+          try {
+            process.kill(trackedPid, 0);
+          } catch (err) {
+            ownerAlive = (err as NodeJS.ErrnoException)?.code === 'EPERM';
+          }
+          if (ownerAlive) {
+            logger.debug(`[DAEMON RUN] Rejected cross-PID /session-started for live session ${sessionId} owned by PID ${trackedPid}`);
+            return false;
+          }
+        }
+      }
+
       // Apply verified state transition BEFORE startup trace consumption, persistence, or awaiter resolution
       // so spoofed/invalid /session-started requests can neither burn pending tokens nor clobber live sessions.
       const applied = applySessionStartedWebhook({
@@ -406,6 +426,13 @@ export async function startDaemon(): Promise<void> {
           awaiter(undefined, scheduledRuntime.startupError);
         }
         return true;
+      }
+
+      // Defense-in-depth: delegated children must never retain a daemon controlSecret.
+      // Non-delegated daemon workers receive their RAM-only controlSecret directly via child env at spawn time
+      // (never minted or echoed over localhost /session-started HTTP).
+      if (sessionMetadata.delegatedTask) {
+        applied.trackedSession.controlSecret = undefined;
       }
 
       startupIntegration.processWebhook(pid, sessionId, () => {
@@ -671,6 +698,10 @@ export async function startDaemon(): Promise<void> {
           const tmuxEnv = startupIntegration.buildWorkerEnvironment(
             'tmux', process.env, extraEnv, trace?.traceId,
           ) as Record<string, string>;
+          const isDelegatedTmuxChild = Boolean(tmuxEnv[DELEGATION_REPORTER_ENV]);
+          const tmuxControlSecret = !isDelegatedTmuxChild && !hasUntrustedProcessInjectionEnv(options.environmentVariables)
+            ? randomBytes(32).toString('hex')
+            : undefined;
           const sessionEnv = (codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(tmuxEnv)) : tmuxEnv) as Record<string, string>;
           if (codexLaunch) {
             for (const key of CODEX_ACCOUNT_UNSET_ENV) {
@@ -678,10 +709,13 @@ export async function startDaemon(): Promise<void> {
             }
           }
           // Sanitize the final merged environment (preserving only the daemon's own trusted NODE_EXTRA_CA_CERTS)
-          // BEFORE injecting the one-time token into the private 0600 launch env file (never in tmux argv).
+          // BEFORE injecting the one-time token and RAM-only control secret into the private 0600 launch env file.
           stripUntrustedProcessInjectionEnv(sessionEnv, process.env);
           if (tmuxAttestationToken) {
             sessionEnv[SCHEDULED_ATTESTATION_ENV] = tmuxAttestationToken;
+          }
+          if (tmuxControlSecret) {
+            sessionEnv[SESSION_CONTROL_SECRET_ENV] = tmuxControlSecret;
           }
           if (agent === 'codex' && sessionEnv.HTTP_PROXY) {
             logger.debug(`[DAEMON RUN] Applied Codex network proxy from HAPPY_CODEX_PROXY_URL/CODEX_PROXY_URL`);
@@ -734,6 +768,7 @@ export async function startDaemon(): Promise<void> {
               pid: tmuxResult.pid, // Real PID from tmux -P flag
               tmuxSessionId: tmuxResult.sessionId,
               ...(tmuxAttestationToken ? { expectedAttestationToken: tmuxAttestationToken } : {}),
+              ...(tmuxControlSecret ? { controlSecret: tmuxControlSecret } : {}),
               ...(authorizedExpectedSessionId ? { expectedSessionId: authorizedExpectedSessionId } : {}),
               directoryCreated,
               message: directoryCreated
@@ -906,6 +941,7 @@ export async function startDaemon(): Promise<void> {
       trace,
       codexLaunch,
       allowScheduledAttestation = true,
+      allowSessionControlSecret = true,
       expectedSessionId,
     }: {
       agent: SpawnSessionOptions['agent'];
@@ -917,16 +953,24 @@ export async function startDaemon(): Promise<void> {
       trace?: DaemonStartupTraceContext;
       codexLaunch?: CodexAccountLaunch;
       allowScheduledAttestation?: boolean;
+      allowSessionControlSecret?: boolean;
       expectedSessionId?: string;
     }): Promise<SpawnSessionResult> => {
       const canAttestAgent = agent === 'claude' || agent === 'codex';
       const expectedAttestationToken = (allowScheduledAttestation && canAttestAgent) ? randomBytes(32).toString('hex') : undefined;
       const finalEnv: NodeJS.ProcessEnv = startupIntegration.buildWorkerEnvironment('regular', {}, env, trace?.traceId);
+      const isDelegatedChild = Boolean(finalEnv[DELEGATION_REPORTER_ENV]);
+      const sessionControlSecret = (allowSessionControlSecret && !isDelegatedChild)
+        ? randomBytes(32).toString('hex')
+        : undefined;
       // Sanitize the final merged worker environment (preserving only the daemon's own trusted NODE_EXTRA_CA_CERTS)
-      // BEFORE injecting the one-time attestation token.
+      // BEFORE injecting the one-time attestation token and RAM-only per-child control secret.
       stripUntrustedProcessInjectionEnv(finalEnv, process.env);
       if (expectedAttestationToken) {
         finalEnv[SCHEDULED_ATTESTATION_ENV] = expectedAttestationToken;
+      }
+      if (sessionControlSecret) {
+        finalEnv[SESSION_CONTROL_SECRET_ENV] = sessionControlSecret;
       }
       const happyProcess = startupIntegration.spawnWorker(agent, args, {
         cwd,
@@ -954,6 +998,7 @@ export async function startDaemon(): Promise<void> {
         pid: happyProcess.pid,
         childProcess: happyProcess,
         ...(expectedAttestationToken ? { expectedAttestationToken } : {}),
+        ...(sessionControlSecret ? { controlSecret: sessionControlSecret } : {}),
         ...(expectedSessionId ? { expectedSessionId } : {}),
         directoryCreated,
         message,
@@ -1256,6 +1301,7 @@ export async function startDaemon(): Promise<void> {
           cwd: launch.cwd,
           env: codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(env)) : env,
           codexLaunch,
+          allowSessionControlSecret: !metadata.delegatedTask,
           expectedSessionId: happySessionId,
         });
         }, {
@@ -1339,6 +1385,7 @@ export async function startDaemon(): Promise<void> {
     });
     let sessionMailboxRuntime: SessionMailboxService | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
+    let delegationBatchRuntime: DelegationBatchService | undefined;
     let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
     let scheduledTasksMcpHandler: ReturnType<typeof createScheduledTaskMcpControlHandler> | undefined;
 
@@ -1370,6 +1417,7 @@ export async function startDaemon(): Promise<void> {
       if (session?.happySessionId) {
         sessionMailboxRuntime?.sessionExited(session.happySessionId);
         void delegationRuntime?.workerExited(session.happySessionId)
+          .then(() => delegationBatchRuntime?.onWorkerExited(session.happySessionId!))
           .catch(() => logger.debug('[DELEGATION] Worker exit receipt could not be reconciled'));
       }
       const awaiter = pidToAwaiter.get(pid);
@@ -1390,6 +1438,25 @@ export async function startDaemon(): Promise<void> {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
         return delegationRuntime.handle(request, context, { authority: 'agent-mcp' });
       },
+      delegationBatch: createDelegationBatchControlHandler({
+        token: credentials.token,
+        resolveSessionAuth: id => {
+          const tracked = findTrackedSessionById(id);
+          if (!tracked?.encryption) return null;
+          return {
+            encryptionKey: tracked.encryption.encryptionKey,
+            encryptionVariant: tracked.encryption.encryptionVariant,
+            ...(tracked.controlSecret ? { controlSecret: tracked.controlSecret } : {}),
+            delegated: Boolean(tracked.happySessionMetadataFromLocalWebhook?.delegatedTask),
+          };
+        },
+        handle: async request => {
+          if (!delegationBatchRuntime) {
+            return { success: false, error: 'The delegation batch coordinator is still starting' };
+          }
+          return delegationBatchRuntime.handle(request);
+        },
+      }),
       sessionMailbox: createSessionMailboxControlHandler(credentials.token, {
         listLinkedSessions: async request => sessionMailboxRuntime
           ? sessionMailboxRuntime.listLinkedSessions(request)
@@ -1512,6 +1579,7 @@ export async function startDaemon(): Promise<void> {
         : Promise.resolve(null),
       resolveChildTask: childSessionId => delegationRuntime?.findLatestTaskByChildSessionId(childSessionId),
       listDelegationLinks: () => delegationRuntime?.listTaskLinks() ?? [],
+      resolveBlindBatchMembership: childSessionId => delegationRuntime?.findBlindBatchMembership(childSessionId),
     });
     delegationRuntime = await createDaemonDelegationRuntime({
       directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
@@ -1530,7 +1598,16 @@ export async function startDaemon(): Promise<void> {
             agent: info.agent,
           });
         },
+        onTaskStatusChanged: info => {
+          if (info.batchId) {
+            delegationBatchRuntime?.onTaskEvent(info);
+          }
+        },
         onTaskSettled: info => {
+          if (info.batchId || info.suppressParentMail) {
+            delegationBatchRuntime?.onTaskEvent(info);
+            return;
+          }
           void sessionMailboxRuntime?.handleTaskSettled(info).catch(error => {
             logger.warn('[SESSION MAILBOX] Auto-fallback task completion delivery failed', {
               taskId: info.task.id,
@@ -1574,6 +1651,24 @@ export async function startDaemon(): Promise<void> {
         : Promise.resolve(null),
       spawn: spawnSession,
     });
+    delegationBatchRuntime = await createDelegationBatchService({
+      directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
+      deferStartupDispatch: true,
+      deps: {
+        resolveParent: (id, options) => delegationRuntime!.resolveParentForBatch(id, options),
+        getRole: roleId => delegationRuntime!.getRole(roleId),
+        startBatchTask: input => delegationRuntime!.startBatchTask(input),
+        findTaskByRequestId: (parentId, requestId, expectedBatch) => delegationRuntime!.findTaskByRequestId(parentId, requestId, expectedBatch),
+        isTaskWorkspaceSafeToReclaim: (parentId, taskId) => delegationRuntime!.isTaskWorkspaceSafeToReclaim(parentId, taskId),
+        hasUnreadableTasks: () => delegationRuntime!.hasUnreadableTasks(),
+        readBatchTask: (parentId, taskId) => delegationRuntime!.readBatchTask(parentId, taskId),
+        cancelBatchTask: (parentId, taskId) => delegationRuntime!.cancelBatchTask(parentId, taskId),
+        isChildProcessAlive: childId => delegationRuntime!.isChildProcessAlive(childId),
+        publishBatches: (parentId, batches) => delegationRuntime!.publishBatches(parentId, batches),
+        deliverBatchSummary: input => sessionMailboxRuntime!.deliverBatchSummary(input),
+      },
+    });
+    delegationRuntime.setBatchReadGuard((batchId, taskId) => Boolean(delegationBatchRuntime?.canReadBatchTaskResult(batchId, taskId)));
     const nativeHooks = createOwnerNativeSessionHooks({
       serverUrl: configuration.serverUrl, credentials, machine,
       resolveSessionEncryption: id => findTrackedSessionById(id)?.encryption ?? null,
@@ -2358,8 +2453,12 @@ export async function startDaemon(): Promise<void> {
       resolveMotionSession: motionSessionResolver,
       getMotionSessionAuthority: motionSessionResolver.currentAuthority,
       delegation: request => delegationRuntime!.handle(request, undefined, { authority: 'human-app' }),
+      delegationBatch: request => delegationBatchRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
-      delegationConnected: () => delegationRuntime?.republish(),
+      delegationConnected: () => {
+        delegationRuntime?.republish();
+        delegationBatchRuntime?.onRelayConnected();
+      },
       queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,
       conversationInputConnected: () => conversationSubmissions?.recover(),
       continueWithAgent,
@@ -2543,6 +2642,7 @@ export async function startDaemon(): Promise<void> {
         await drainCodexFinalizers();
         await nativeHooks.dispose();
         await conversationSubmissions?.dispose();
+        delegationBatchRuntime?.dispose();
         delegationRuntime?.dispose();
         sessionMailboxRuntime?.dispose();
         childIdleSleep.dispose();
@@ -2655,6 +2755,7 @@ export async function startDaemon(): Promise<void> {
 
       await nativeHooks.dispose();
       await conversationSubmissions?.dispose();
+      delegationBatchRuntime?.dispose();
       delegationRuntime?.dispose();
       sessionMailboxRuntime?.dispose();
       childIdleSleep.dispose();

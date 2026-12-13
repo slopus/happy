@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { startDaemonControlServer } from './controlServer';
+import { callDelegationBatchDaemon } from './controlClient';
+import { createDelegationBatchControlHandler, delegationBatchControlProof } from './delegation/batchAuth';
 import { createSessionMailboxControlHandler, sessionMailControlProof } from './sessionMailbox/auth';
 
 describe('startDaemonControlServer', () => {
@@ -162,6 +164,86 @@ describe('startDaemonControlServer', () => {
     expect((await post('/session-mail/list', { sessionId: 'a'.repeat(20 * 1024) }, authHeader)).status).toBe(413);
     expect(handlers.sendMessage).toHaveBeenCalledTimes(1);
     expect(handlers.reportTaskDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('P1-1 & P1-F: authenticates /delegation-batch with per-session proof for dataKey & legacy sessions and blocks spoofing', async () => {
+    const token = 'daemon-secret-token';
+    const parentKey = new Uint8Array(32).fill(0x11);
+    const otherSessionKey = new Uint8Array(32).fill(0x22);
+    const sharedLegacyMaster = new Uint8Array(32).fill(0x99);
+    const legacyParentSecret = 'a'.repeat(64);
+    const legacyChildSecret = 'b'.repeat(64);
+    const sessions = new Map<string, { encryptionKey: Uint8Array; encryptionVariant: 'legacy' | 'dataKey'; controlSecret?: string; delegated?: boolean }>([
+      ['parent-1', { encryptionKey: parentKey, encryptionVariant: 'dataKey' }],
+      ['child-1', { encryptionKey: otherSessionKey, encryptionVariant: 'dataKey', delegated: true }],
+      ['legacy-parent', { encryptionKey: sharedLegacyMaster, encryptionVariant: 'legacy', controlSecret: legacyParentSecret }],
+      ['legacy-no-secret', { encryptionKey: sharedLegacyMaster, encryptionVariant: 'legacy' }],
+      ['legacy-child', { encryptionKey: sharedLegacyMaster, encryptionVariant: 'legacy', controlSecret: legacyChildSecret, delegated: true }],
+    ]);
+    const handleBatch = vi.fn(async () => ({ success: true, batches: [] }));
+    const { port, stop } = await startDaemonControlServer({
+      getChildren: () => [],
+      stopSession: () => false,
+      spawnSession: vi.fn(),
+      delegationBatch: createDelegationBatchControlHandler({
+        token,
+        resolveSessionAuth: id => sessions.get(id) ?? null,
+        handle: handleBatch,
+      }),
+      requestShutdown: () => {},
+      onHappySessionWebhook: () => true,
+    });
+    stopServer = stop;
+
+    const post = (body: unknown, authorization?: string, path = '/delegation-batch') => fetch(`http://127.0.0.1:${port}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) },
+      body: JSON.stringify(body),
+    });
+
+    // /session-started NEVER echoes controlSecret over HTTP (it is injected only via daemon child env at spawn time).
+    const startedRes = await post({ sessionId: 'legacy-parent', metadata: { hostPid: process.pid } }, undefined, '/session-started');
+    expect(startedRes.status).toBe(200);
+    expect(await startedRes.json()).toEqual({ status: 'ok' });
+
+    const validParentAuth = `PawsBatch ${delegationBatchControlProof({ token, sessionId: 'parent-1', encryptionVariant: 'dataKey', sessionEncryptionKey: parentKey })}`;
+    const childKeySpoofingParentAuth = `PawsBatch ${delegationBatchControlProof({ token, sessionId: 'parent-1', encryptionVariant: 'dataKey', sessionEncryptionKey: otherSessionKey })}`;
+    const childOwnAuth = `PawsBatch ${delegationBatchControlProof({ token, sessionId: 'child-1', encryptionVariant: 'dataKey', sessionEncryptionKey: otherSessionKey })}`;
+    const validLegacyParentAuth = `PawsBatch ${delegationBatchControlProof({ token, sessionId: 'legacy-parent', encryptionVariant: 'legacy', controlSecret: legacyParentSecret })}`;
+    const legacyChildSpoofingParentAuth = `PawsBatch ${delegationBatchControlProof({ token, sessionId: 'legacy-parent', encryptionVariant: 'legacy', controlSecret: legacyChildSecret })}`;
+
+    // Legacy proof MUST NOT be derivable without a per-session controlSecret!
+    expect(delegationBatchControlProof({ token, sessionId: 'legacy-no-secret', encryptionVariant: 'legacy', sessionEncryptionKey: sharedLegacyMaster })).toBeUndefined();
+
+    // Missing header, wrong key, delegated child, and legacy spoofing ALL fail 401!
+    expect((await post({ action: 'list', parentSessionId: 'parent-1' })).status).toBe(401);
+    expect((await post({ action: 'list', parentSessionId: 'parent-1' }, 'PawsBatch not-hex')).status).toBe(401);
+    expect((await post({ action: 'list', parentSessionId: 'parent-1' }, childKeySpoofingParentAuth)).status).toBe(401);
+    expect((await post({ action: 'list', parentSessionId: 'parent-1' }, childOwnAuth)).status).toBe(401);
+    expect((await post({ action: 'list', parentSessionId: 'child-1' }, childOwnAuth)).status).toBe(401);
+    expect((await post({ action: 'list', parentSessionId: 'legacy-parent' }, legacyChildSpoofingParentAuth)).status).toBe(401);
+    const legacyNoSecretRes = await post({ action: 'list', parentSessionId: 'legacy-no-secret' }, validLegacyParentAuth);
+    expect(legacyNoSecretRes.status).toBe(401);
+    expect((await legacyNoSecretRes.json() as { error?: string }).error).toMatch(/Legacy session requires a daemon-spawned or reconnected session/i);
+    expect((await post({ action: 'unknown-session' as any, parentSessionId: 'unknown-session' }, validParentAuth)).status).toBe(400);
+    expect((await post({ action: 'list', parentSessionId: 'unknown-session' }, validParentAuth)).status).toBe(401);
+    expect(handleBatch).not.toHaveBeenCalled();
+
+    // Valid dataKey AND valid legacy session-bound proofs succeed!
+    const okDataKey = await post({ action: 'list', parentSessionId: 'parent-1' }, validParentAuth);
+    expect(okDataKey.status).toBe(200);
+    expect(await okDataKey.json()).toEqual({ success: true, batches: [] });
+    const okLegacy = await post({ action: 'list', parentSessionId: 'legacy-parent' }, validLegacyParentAuth);
+    expect(okLegacy.status).toBe(200);
+    expect(handleBatch).toHaveBeenCalledTimes(2);
+
+    // Invalid body with valid auth format fails 400.
+    expect((await post({ action: 'invalid', parentSessionId: 'parent-1' }, validParentAuth)).status).toBe(400);
+
+    // P2-2: Missing proof returns actionable legacy guidance directly to callers.
+    const missingProof = await callDelegationBatchDaemon('legacy-no-secret', { action: 'list' }, undefined);
+    expect(missingProof.success).toBe(false);
+    expect(missingProof.error).toMatch(/Legacy shared-key sessions require a daemon-spawned or reconnected session/i);
   });
 
 });

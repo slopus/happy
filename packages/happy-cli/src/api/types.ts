@@ -1,5 +1,5 @@
 import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, SessionMailMetaSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
-import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
+import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2, DelegationBatchesSnapshotV1 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
 import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
@@ -418,7 +418,9 @@ export type Metadata = {
   delegatedTasks?: Array<DelegatedTaskSummary & { roleId: string; model: string }>;
   delegationV2?: DelegationSnapshotV2;
   delegationGovernanceV1?: DelegationGovernanceSnapshotV1;
+  delegationBatchesV1?: DelegationBatchesSnapshotV1;
   delegatedTask?: { taskId: string; parentSessionId: string };
+  delegatedReadOnly?: boolean;
   codexAsyncQuestionResponses?: Record<string, AsyncQuestionResponse>;
   goalBoard?: GoalBoardBinding;
   goalAssociationRevision?: number;

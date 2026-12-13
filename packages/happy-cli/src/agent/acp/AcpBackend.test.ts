@@ -644,4 +644,19 @@ describe('AcpBackend plan and Antigravity update_steps handling', () => {
     expect(emitted.filter((m) => m.type === 'status' && m.status === 'idle')).toHaveLength(1);
     await backend.dispose();
   });
+
+  it('preserves raw whitespace in toolCall.locations without silently trimming paths', () => {
+    const normalized = normalizeAcpPermissionRequest({
+      sessionId: 'session-1',
+      toolCall: {
+        toolCallId: 'call-space',
+        toolName: 'read_file',
+        kind: 'read',
+        locations: [{ path: 'sub /escape-link/task.json' }, ' /etc/passwd '],
+        rawInput: { Path: 'src/index.ts' },
+      } as any,
+      options: [],
+    }, () => 'fallback-id');
+    expect(normalized.identity?.locations).toEqual(['sub /escape-link/task.json', ' /etc/passwd ']);
+  });
 });

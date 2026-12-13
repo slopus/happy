@@ -7,6 +7,7 @@ import { scheduledTaskControlProof } from './mcpControlHandler';
 import { readProcessStartTime, scheduledWorkerPresence } from './workerPresence';
 
 export const SCHEDULED_ATTESTATION_ENV = 'HAPPY_SCHEDULED_ATTESTATION_TOKEN';
+export const SESSION_CONTROL_SECRET_ENV = 'HAPPY_DAEMON_CONTROL_SECRET';
 const DAEMON_INITIAL_CWD = process.cwd();
 
 export const UNTRUSTED_PROCESS_INJECTION_ENV_KEYS = [
@@ -29,10 +30,11 @@ export const UNTRUSTED_PROCESS_INJECTION_ENV_KEYS = [
     'PYTHONSTARTUP',
     'HAPPY_LAUNCH_ENV_FILE',
     SCHEDULED_ATTESTATION_ENV,
+    SESSION_CONTROL_SECRET_ENV,
 ] as const;
 
-const UNTRUSTED_PROCESS_INJECTION_ENV_RE = /^(NODE_|LD_|DYLD_|GLIBC_|GCONV_|MALLOC_|BASH_ENV$|ENV$|ZDOTDIR$|PYTHONSTARTUP$|HAPPY_LAUNCH_ENV_FILE$|HAPPY_SCHEDULED_ATTESTATION_TOKEN$)/i;
-const CALLER_RESERVED_SPAWN_ENV_RE = /^(NODE_|LD_|DYLD_|GLIBC_|GCONV_|MALLOC_|BASH_ENV$|ENV$|ZDOTDIR$|PYTHONSTARTUP$|HAPPY_LAUNCH_ENV_FILE$|HAPPY_SCHEDULED_ATTESTATION_TOKEN$|HAPPY_RECONNECT_)/i;
+const UNTRUSTED_PROCESS_INJECTION_ENV_RE = /^(NODE_|LD_|DYLD_|GLIBC_|GCONV_|MALLOC_|BASH_ENV$|ENV$|ZDOTDIR$|PYTHONSTARTUP$|HAPPY_LAUNCH_ENV_FILE$|HAPPY_SCHEDULED_ATTESTATION_TOKEN$|HAPPY_DAEMON_CONTROL_SECRET$)/i;
+const CALLER_RESERVED_SPAWN_ENV_RE = /^(NODE_|LD_|DYLD_|GLIBC_|GCONV_|MALLOC_|BASH_ENV$|ENV$|ZDOTDIR$|PYTHONSTARTUP$|HAPPY_LAUNCH_ENV_FILE$|HAPPY_SCHEDULED_ATTESTATION_TOKEN$|HAPPY_DAEMON_CONTROL_SECRET$|HAPPY_RECONNECT_)/i;
 
 /** Returns true when caller-supplied spawn env vars could inject code, hijack startup, or forge internal daemon reconnect identity. */
 export function hasUntrustedProcessInjectionEnv(env?: Record<string, string | undefined>): boolean {
@@ -215,7 +217,7 @@ export function applySessionStartedWebhook(params: {
     daemonToken: string;
     probeStartTime?: (pid: number) => string | null;
     probePresence?: (pid: number) => 'running' | 'stopped' | 'unknown';
-}): { accepted: boolean; trackedSession?: TrackedSession; isDaemonSpawned: boolean } {
+}): { accepted: boolean; authenticated?: boolean; trackedSession?: TrackedSession; isDaemonSpawned: boolean } {
     const { pidToTrackedSession, persistedSessions, sessionId, sessionMetadata, encryption, scheduledRuntime, daemonToken } = params;
     const probeStartTime = params.probeStartTime ?? readProcessStartTime;
     const probePresence = params.probePresence ?? scheduledWorkerPresence;
@@ -310,18 +312,20 @@ export function applySessionStartedWebhook(params: {
         existingSession.happySessionMetadataFromLocalWebhook = sessionMetadata;
         existingSession.encryption = encryption;
         existingSession.scheduledRuntime = liveScheduledRuntime;
-        return { accepted: true, trackedSession: existingSession, isDaemonSpawned: true };
+        return { accepted: true, authenticated, trackedSession: existingSession, isDaemonSpawned: true };
     }
 
-    // Reject spoofed scheduledRuntime claims on external PIDs, and never let an unauthenticated call
-    // clobber, cross-PID evict, or preempt a still-live (or unprovably-dead) verified/persisted owner.
+    // Reject spoofed scheduledRuntime claims on external PIDs. Because external `controlProof` is account-level
+    // (not session-bound), NEVER let ANY external caller — even with a valid account-level controlProof —
+    // overwrite a live protected owner on the same PID (preventing same-PID/same-session key replacement),
+    // nor cross-PID evict, duplicate, or preempt a still-live (or unprovably-dead) protected/persisted owner.
     if (scheduledRuntime && !authenticated) {
         return { accepted: false, trackedSession: existingSession, isDaemonSpawned: false };
     }
-    if (existingSession && !authenticated && isProtectedLiveSessionOwner(pid, existingSession, probeStartTime, probePresence)) {
+    if (existingSession && isProtectedLiveSessionOwner(pid, existingSession, probeStartTime, probePresence)) {
         return { accepted: false, trackedSession: existingSession, isDaemonSpawned: false };
     }
-    if (!authenticated && (hasOtherProtectedLiveOwner() || hasLiveOrUnverifiedPersistedOwner() || isPidReservedByPersistedOwner())) {
+    if (hasOtherProtectedLiveOwner() || hasLiveOrUnverifiedPersistedOwner() || isPidReservedByPersistedOwner()) {
         return { accepted: false, trackedSession: existingSession, isDaemonSpawned: false };
     }
 
@@ -340,5 +344,5 @@ export function applySessionStartedWebhook(params: {
         pid,
     };
     pidToTrackedSession.set(pid, trackedSession);
-    return { accepted: true, trackedSession, isDaemonSpawned: false };
+    return { accepted: true, authenticated, trackedSession, isDaemonSpawned: false };
 }

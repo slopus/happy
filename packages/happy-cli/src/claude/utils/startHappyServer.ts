@@ -30,6 +30,7 @@ import {
     callDaemonMotionProjectContext,
     callDaemonProjectCanvas,
     callDaemonScheduledTasksMcp,
+    callDelegationBatchDaemon,
     launchDelegationDaemonSession,
     launchIndependentDaemonSession,
     listLinkedDaemonSessions,
@@ -46,16 +47,19 @@ import {
     AgentRolesInputSchema,
     DelegateTaskInputSchema,
     DelegatedTaskTargetInputSchema,
+    DelegationBatchToolInputSchema,
     ReportTaskDoneInputSchema,
     SendSessionMessageInputSchema,
     type DelegationAction,
+    type DelegationBatchRequest,
+    type DelegationBatchResponse,
     type DelegationResponse,
     type ListLinkedSessionsResponse,
     type ReportTaskDoneInput,
     type SendSessionMessageInput,
     type SessionMailSendResponse,
 } from '@slopus/happy-wire';
-import { DELEGATION_MCP_TOOL_NAMES, delegationToolResponse, registerDelegationMcpTools } from '@/delegation/mcpTools';
+import { DELEGATION_MCP_TOOL_NAMES, delegationBatchToolResponse, delegationToolResponse, registerDelegationMcpTools } from '@/delegation/mcpTools';
 import {
     SESSION_MAIL_MCP_TOOL_NAMES,
     registerSessionMailMcpTools,
@@ -66,11 +70,14 @@ import { boundedRoleSaveInput, roleFromSaveReceipt, roleSaveReceipt, type RoleSa
 import { PORTABLE_CONTEXT_TOOL_NAMES, registerPortableContextTools, type PortableContextToolName } from '@/continuation/portableContextTools';
 import { PortableThreadReadSchema, PortableThreadAttachmentSchema } from '@slopus/happy-wire';
 
+type DelegationBatchAction = DelegationBatchRequest extends infer R ? (R extends { parentSessionId: string } ? Omit<R, 'parentSessionId'> : never) : never;
+
 type HappyMcpHandlers = {
     portableContext: (name: PortableContextToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     scheduledTasks: (name: ScheduledTaskMcpToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     startSession: (task: IndependentTask) => Promise<IndependentTaskResult>;
     delegation: (action: DelegationAction) => Promise<DelegationResponse>;
+    delegationBatch: (action: DelegationBatchAction) => Promise<DelegationBatchResponse>;
     listLinkedSessions: () => Promise<ListLinkedSessionsResponse>;
     reportTaskDone: (input: ReportTaskDoneInput) => Promise<SessionMailSendResponse>;
     sendSessionMessage: (input: SendSessionMessageInput) => Promise<SessionMailSendResponse>;
@@ -196,6 +203,10 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
     });
 
     registerDelegationMcpTools(mcp, async (name, args) => {
+        if (name === 'delegation_batch') {
+            const input = DelegationBatchToolInputSchema.parse(args);
+            return delegationBatchToolResponse(await handlers.delegationBatch(input));
+        }
         let action: DelegationAction;
         if (name === 'agent_roles') {
             const input = AgentRolesInputSchema.parse(args);
@@ -445,6 +456,7 @@ export async function startHappyServer(
     options?: {
         delegationContext?: () => DelegationContext;
         currentDelegationSessionId?: () => string;
+        currentDelegationClient?: () => Pick<ApiSessionClient, 'sessionId' | 'getDelegationBatchControlProof'>;
         onDelegationWait?: () => (() => void);
         observeRoleSave?: RoleSaveObserver;
         archiveSession?: (reason?: string) => Promise<{ success: boolean; error?: string }>;
@@ -529,6 +541,18 @@ export async function startHappyServer(
             } finally {
                 release?.();
             }
+        },
+        delegationBatch: async action => {
+            if (isAutomatedScheduledTurn() && action.action !== 'read' && action.action !== 'list') {
+                return {
+                    success: false,
+                    error: 'Delegation batch launch, seal, and cancel actions are disabled during automated or webhook runs.',
+                };
+            }
+            const activeClient = options?.currentDelegationClient?.() ?? client;
+            const parentSessionId = options?.currentDelegationSessionId?.() ?? activeClient.sessionId;
+            const proof = activeClient.getDelegationBatchControlProof?.(parentSessionId);
+            return callDelegationBatchDaemon(parentSessionId, action, proof);
         },
         changeTitle: async (title: string) => {
             logger.debug('[happyMCP] Changing title to:', title);

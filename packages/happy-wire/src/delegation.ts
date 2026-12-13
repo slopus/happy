@@ -166,6 +166,9 @@ export const DelegatedTaskWorkspaceSchema = z.object({
     gitCommonDir: z.string().trim().min(1).max(4096).optional(),
     branch: z.string().trim().min(1).max(256).optional(),
     baseCommit: z.string().regex(/^[a-f0-9]{7,64}$/).optional(),
+    detached: z.literal(true).optional(),
+    expectedCommit: z.string().regex(/^[a-f0-9]{7,64}$/).optional(),
+    expectedPatchSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 export type DelegatedTaskWorkspace = z.infer<typeof DelegatedTaskWorkspaceSchema>;
 

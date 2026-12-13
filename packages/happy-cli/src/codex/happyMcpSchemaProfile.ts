@@ -26,6 +26,12 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     payloadDescription:
       'JSON delegate_task args (requestId, intent, prompt, roleId|taskId|route; optional title, context, attachParentHistory, pinnedItemIds, workspaceIsolation, maxRevisions, severityGate).',
   },
+  delegation_batch: {
+    description:
+      'Run/manage 2-5 read-only blind reviewers on a frozen artifact with atomic seal and optional anonymous judge.',
+    payloadDescription:
+      'JSON: {action:"start",requestId,intent:"explicit",title,artifact,reviewers[2..5],mode?,judge?,deadlineMs?,minCompleted?} | {action:"read"|"seal"|"cancel",batchId,slotId?}.',
+  },
   agent_roles: {
     description:
       'List, create, update, or delete saved Paws agent roles on this machine (never executes tasks). Null model/effort in patch clears defaults.',
@@ -46,7 +52,7 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
   },
 };
 
-const MAX_AGY_DESCRIPTION_CHARS = 200;
+const MAX_AGY_DESCRIPTION_CHARS = 148;
 const STRIPPED_SCHEMA_KEYS = new Set([
   '$schema',
   'format',

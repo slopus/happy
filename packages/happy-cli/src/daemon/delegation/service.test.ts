@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEnvelope, DelegationRoleV1Schema, type DelegationRoleInput } from '@slopus/happy-wire';
+import { createEnvelope, DelegatedTaskSchema, DelegationRoleV1Schema, type DelegationRoleInput } from '@slopus/happy-wire';
 import { createDelegationService, DelegationDeliveryError, type DelegationDependencies, type DelegationParent, type DelegationSendOptions } from './service';
 import { createDelegationReporter, DELEGATION_REPORTER_ENV, parseDelegationReporterDescriptor, readDelegationReports } from './journal';
 import { writeDelegationJson } from './store';
@@ -1283,5 +1283,107 @@ describe('persistent delegation coordinator', () => {
         expect(v2Read.success).toBe(true);
         expect(v2Read.task?.decisionGate).toBeUndefined();
         expect(v2Read.task?.budget).toBeUndefined();
+    });
+
+    it('P1-3, P1-6, P1-11: binds readOnly launch descriptor, pre-validates batch prompts before mutating state, redacts unsealed batch reads, and blocks direct batch cancel', async () => {
+        const f = await fixture();
+        const spawnedEnvs: Array<Record<string, string>> = [];
+        const origSpawn = f.deps.spawn;
+        f.deps.spawn = vi.fn(async (p, r, env, opts) => {
+            spawnedEnvs.push(env);
+            return origSpawn(p, r, env, opts);
+        });
+
+        // P1-6: Oversized prompt (> 100k wire max) fails BEFORE inserting into tasks, saving, publishing, or dispatching!
+        await expect(f.service.startBatchTask({
+            parent: f.parent,
+            requestId: 'oversized-batch-task',
+            title: 'Too huge',
+            route: { agent: 'codex' },
+            prompt: 'X'.repeat(100_005),
+            batchId: '11111111-1111-1111-1111-111111111111',
+            batchSlotId: 'reviewer-A',
+            batchRole: 'reviewer',
+        })).rejects.toThrow();
+        expect(f.deps.spawn).not.toHaveBeenCalled();
+        expect(f.service.findTaskByRequestId(f.parent.id, 'oversized-batch-task')).toBeUndefined();
+
+        // P1-3 & P1-11: Normal batch task spawns with readOnly: true in DELEGATION_REPORTER_ENV, redacts result before seal, and blocks direct cancel.
+        let batchSealed = false;
+        f.service.setBatchReadGuard(() => batchSealed);
+        const started = await f.service.startBatchTask({
+            parent: f.parent,
+            requestId: 'batch-member-req-1',
+            title: 'Reviewer A',
+            route: { agent: 'codex' },
+            prompt: 'Inspect frozen snapshot',
+            batchId: '11111111-1111-1111-1111-111111111111',
+            batchSlotId: 'reviewer-A',
+            batchRole: 'reviewer',
+        });
+        const sent = await f.nextSent(0);
+        const parsedDescriptor = parseDelegationReporterDescriptor(spawnedEnvs[0][DELEGATION_REPORTER_ENV]);
+        expect(parsedDescriptor?.readOnly).toBe(true);
+        expect(f.service.findTaskByRequestId(f.parent.id, 'batch-member-req-1')?.task.id).toBe(started.task.id);
+
+        // Direct cancel via cancel_delegated_task MUST be rejected!
+        const directCancel = await f.service.handle({
+            action: 'cancel',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            taskId: started.task.id,
+        });
+        expect(directCancel.success).toBe(false);
+        expect(directCancel.error).toMatch(/delegation_batch/i);
+
+        // Reviewer completes before batch seal -> public read_delegated_task MUST redact BOTH top-level and history[].result,
+        // AND conform strictly to DelegatedTaskSchema (zero unknown fields like history[].resultAvailable)!
+        finish(sent, 'Secret unsealed reviewer draft');
+        const redactedRead = await f.service.handle({
+            action: 'read',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            taskId: started.task.id,
+        });
+        expect(redactedRead.success).toBe(true);
+        expect(redactedRead.task?.status).toBe('completed');
+        expect(redactedRead.task?.result).toBeUndefined();
+        expect(redactedRead.task?.resultAvailable).toBe(false);
+        expect(redactedRead.task?.history[0].result).toBeUndefined();
+        expect('resultAvailable' in redactedRead.task!.history[0]).toBe(false);
+        expect(() => DelegatedTaskSchema.parse(redactedRead.task)).not.toThrow();
+
+        // P1-B: findTaskByRequestId with expectedBatch MUST reject a normal (non-batch) task that shares the same requestId!
+        const nonBatch = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            requestId: 'batch-judge.11111111-1111-1111-1111-111111111111.1',
+            intent: 'explicit',
+            route: { agent: 'codex' },
+            prompt: 'Ordinary task with colliding requestId',
+        });
+        expect(nonBatch.success).toBe(true);
+        expect(f.service.findTaskByRequestId(f.parent.id, 'batch-judge.11111111-1111-1111-1111-111111111111.1', {
+            batchId: '11111111-1111-1111-1111-111111111111',
+            batchSlotId: 'judge',
+            batchRole: 'judge',
+        })).toBeUndefined();
+        // Also check isTaskWorkspaceSafeToReclaim fails closed while child is alive and succeeds once child exits!
+        expect(await f.service.isTaskWorkspaceSafeToReclaim(f.parent.id, started.task.id)).toBe(false);
+        f.alive.delete(sent.child);
+        expect(await f.service.isTaskWorkspaceSafeToReclaim(f.parent.id, started.task.id)).toBe(true);
+
+        // Once batch seals, result becomes readable!
+        batchSealed = true;
+        const sealedRead = await f.service.handle({
+            action: 'read',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            taskId: started.task.id,
+        });
+        expect(sealedRead.task?.result?.text).toBe('Secret unsealed reviewer draft');
+        expect(sealedRead.task?.history[0].result?.text).toBe('Secret unsealed reviewer draft');
+        expect(sealedRead.task?.resultAvailable).toBe(true);
     });
 });

@@ -107,7 +107,7 @@ describe('AGY MCP schema profile through the real SDK', () => {
       },
     });
 
-    for (const name of ['agent_roles', 'project_canvas_change', 'schedule_task']) {
+    for (const name of ['agent_roles', 'delegation_batch', 'project_canvas_change', 'schedule_task']) {
       const orig = ordinaryTools.find(tool => tool.name === name)!;
       const comp = agyTools.find(tool => tool.name === name)!;
       expect(orig.inputSchema.properties).not.toHaveProperty('payload');
@@ -117,12 +117,12 @@ describe('AGY MCP schema profile through the real SDK', () => {
         required: ['payload'],
         additionalProperties: false,
       });
-      expect(JSON.stringify(comp).length).toBeLessThan(600);
+      expect(Buffer.byteLength(JSON.stringify(comp), 'utf8')).toBeLessThan(600);
     }
 
-    // Hard CI ceiling: keep total AGY catalog well inside Antigravity's eager per-server budget.
-    const totalAgyBytes = agyTools.reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-    expect(totalAgyBytes).toBeLessThanOrEqual(AGY_EAGER_CATALOG_BUDGET_BYTES);
+    // Hard CI ceiling: keep total AGY catalog (true serialized UTF-8 bytes) well inside Antigravity's eager per-server budget.
+    const totalAgyUtf8Bytes = Buffer.byteLength(JSON.stringify(agyTools), 'utf8');
+    expect(totalAgyUtf8Bytes).toBeLessThanOrEqual(AGY_EAGER_CATALOG_BUDGET_BYTES);
   });
 
   it('unwraps the exact payload and preserves request identity and metadata before the original validator', async () => {
@@ -246,11 +246,19 @@ describe('AGY MCP schema profile through the real SDK', () => {
     const scheduleTaskArgs = { title: 'Monitor', prompt: 'Check status', scheduleType: 'interval', intervalMinutes: 5 };
     expect(await client.callTool({ name: 'schedule_task', arguments: { payload: JSON.stringify(scheduleTaskArgs) } }))
       .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
+    const batchArgs = {
+      action: 'start', requestId: 'b-1', intent: 'explicit', title: 'Blind check',
+      artifact: { kind: 'document', subject: 'Spec' },
+      reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+    };
+    expect(await client.callTool({ name: 'delegation_batch', arguments: { payload: JSON.stringify(batchArgs) } }))
+      .toMatchObject({ content: [{ type: 'text', text: 'forwarded' }] });
     expect(forwarded).toEqual([
       { name: 'agent_roles', arguments: { action: 'list' } },
       { name: 'agent_roles', arguments: roleUpdateArgs },
       { name: 'project_canvas_change', arguments: canvasChangeArgs },
       { name: 'schedule_task', arguments: scheduleTaskArgs },
+      { name: 'delegation_batch', arguments: { ...batchArgs, mode: 'blind-review' } },
     ]);
   });
 

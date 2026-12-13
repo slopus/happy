@@ -9,7 +9,13 @@ export const DELEGATION_REPORTER_ENV = 'HAPPY_DELEGATION_REPORTER';
 export const DELEGATION_RESULT_TEXT_LIMIT = 64_000;
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/);
 const nonce = z.string().regex(/^[a-f0-9]{64}$/);
-const descriptorSchema = z.object({ directory: z.string().refine(isAbsolute), taskId: id, parentSessionId: id, nonce }).strict();
+const descriptorSchema = z.object({
+    directory: z.string().refine(isAbsolute),
+    taskId: id,
+    parentSessionId: id,
+    nonce,
+    readOnly: z.literal(true).optional(),
+}).strict();
 export type DelegationReporterDescriptor = z.infer<typeof descriptorSchema>;
 export const DelegationMessageBindingSchema = z.object({
     taskId: id, parentSessionId: id, requestId: id, version: z.number().int().positive().max(100), nonce,

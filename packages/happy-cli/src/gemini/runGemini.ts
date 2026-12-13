@@ -564,6 +564,7 @@ export async function runGemini(opts: {
       ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
     }),
     currentDelegationSessionId: () => session.sessionId,
+    currentDelegationClient: () => session,
     archiveSession: async (reason?: string) => {
       setTimeout(() => {
         void handleKillSession(reason || 'Requested by user');

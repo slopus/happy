@@ -10,16 +10,17 @@ import type { TrackedSession } from './types';
 import { createDelegationService, DelegationDeliveryError, type DelegationLifecycleHooks } from './delegation/service';
 import type { IdleSleepManager } from './sessionMailbox/idleSleep';
 import { DelegationMessageBindingSchema, delegationLocalId, waitForDelegationReady } from './delegation/journal';
-import { delegationPermissionMode } from './delegationPermissions';
+import { blindReadOnlyPermissionMode, delegationPermissionMode } from './delegationPermissions';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { cleanupUnusedDelegatedWorktree, provisionDelegatedWorkspace, verifyDelegatedWorkspaceBinding } from './delegation/worktree';
 import { buildFrozenParentArchive, mountFrozenArchiveToChild, readParentLocalPortableState } from './delegation/portableHistory';
 import { collectDelegatedDiffStats } from './delegation/diffStats';
+import type { DelegationBatchSummary } from '@slopus/happy-wire';
 
 const runtimeContextSchema = z.object({ agent: z.enum(['codex', 'antigravity']), permissionMode: z.string(),
     appendSystemPrompt: z.string().optional(), hostPid: z.number().int().positive(), lifecycleState: z.string().optional() });
 const nativeCode = z.string().trim().min(1).max(256).refine(value => !/[\u0000-\u001f]/.test(value));
-const preparedSchema = z.object({ model: nativeCode, effort: nativeCode.optional() });
+const preparedSchema = z.object({ model: nativeCode, effort: nativeCode.optional(), readOnly: z.boolean().optional() });
 const grantSchema = z.object({ grant: z.string().min(1).max(8192).refine(value => !/\s/.test(value)) });
 const retirementReplySchema = z.object({ retiring: z.literal(true) }).strict();
 const retirementTurnSchema = z.string().min(1).max(256).optional();
@@ -209,10 +210,14 @@ export async function createDaemonDelegationRuntime(input: {
                     await (input.verifyWorkspace ?? verifyDelegatedWorkspaceBinding)({
                         workspace: spawnOptions.workspace,
                         actualDirectory: targetDirectory,
-                        expectBranch: true,
+                        expectBranch: !spawnOptions.workspace.detached,
                     });
                 }
-                delegationPermissionMode(parent, role.agent);
+                if (spawnOptions?.readOnly) {
+                    blindReadOnlyPermissionMode(role.agent);
+                } else {
+                    delegationPermissionMode(parent, role.agent);
+                }
                 if (role.agent === 'codex') {
                     try { grant = grantSchema.parse(await input.api.createCodexSessionGrant({ machineId: input.machineId })); }
                     catch (error) {
@@ -263,15 +268,25 @@ export async function createDaemonDelegationRuntime(input: {
                     await (input.verifyWorkspace ?? verifyDelegatedWorkspaceBinding)({
                         workspace: options.workspace,
                         actualDirectory: childActualDirectory,
-                        expectBranch: true,
+                        expectBranch: !options.workspace.detached,
                     });
                 }
-                mode = delegationPermissionMode({ agent: parentSnapshot.metadata.flavor as 'codex' | 'antigravity', permissionMode: options.permissionMode }, options.agent);
+                const blindPolicy = options.readOnly ? blindReadOnlyPermissionMode(options.agent) : undefined;
+                mode = blindPolicy
+                    ? blindPolicy.permissionMode
+                    : delegationPermissionMode({ agent: parentSnapshot.metadata.flavor as 'codex' | 'antigravity', permissionMode: options.permissionMode }, options.agent);
                 await waitForDelegationReady({ descriptor: { directory: join(input.directory, 'journal'), taskId: options.delegation.taskId,
                     parentSessionId: options.delegation.parentSessionId, nonce: options.delegation.nonce }, sessionId: childId, hostPid: child.pid });
                 assertSameWorker(childId, child);
-                prepared = preparedSchema.parse(await input.machineClient.callSessionRpc(childId, child.encryption, 'delegation-prepare',
-                    { model: options.model, ...(options.effort ? { effort: options.effort } : {}), permissionMode: mode }, 30_000));
+                prepared = preparedSchema.parse(await input.machineClient.callSessionRpc(childId, child.encryption, 'delegation-prepare', {
+                    model: options.model,
+                    ...(options.effort ? { effort: options.effort } : {}),
+                    permissionMode: mode,
+                    ...(options.readOnly ? { readOnly: true } : {}),
+                }, 30_000));
+                if (options.readOnly && prepared.readOnly !== true) {
+                    throw new DelegationDeliveryError(`${options.agent} worker did not confirm read-only enforcement for blind review`);
+                }
                 if (options.attachedHistory) {
                     const authority = options.attachedHistory.parentAuthority ?? {
                         parentId: options.delegation.parentSessionId,
@@ -361,7 +376,7 @@ export async function createDaemonDelegationRuntime(input: {
                     await (input.verifyWorkspace ?? verifyDelegatedWorkspaceBinding)({
                         workspace: options.workspace,
                         actualDirectory: childActualDirectory,
-                        expectBranch: true,
+                        expectBranch: !options.workspace.detached,
                     });
                 }
                 await assertParentHistoryAuthority?.();
@@ -376,7 +391,7 @@ export async function createDaemonDelegationRuntime(input: {
                     role: 'user', content: { type: 'text', text: prompt }, meta: {
                         sentFrom: 'paws-delegation', permissionMode: mode, permissionModeExplicit: true,
                         model: prepared.model, ...(prepared.effort ? { effort: prepared.effort } : {}),
-                        ...(options.appendSystemPrompt ? { appendSystemPrompt: options.appendSystemPrompt } : {}),
+                        ...(!options.stripParentSystemPrompt && options.appendSystemPrompt ? { appendSystemPrompt: options.appendSystemPrompt } : {}),
                         ...(confirmedAttachedHistory ? { expectedPortableContext: { snapshotId: confirmedAttachedHistory.snapshotId, sha256: confirmedAttachedHistory.sha256 } } : {}),
                         delegation: options.delegation,
                     },
@@ -500,6 +515,13 @@ export async function createDaemonDelegationRuntime(input: {
                     ? { tasks, roles }
                     : projectDelegationSnapshotV1(roles, tasks);
             await input.machineClient.callSessionRpc(parentId, parent.encryption, 'delegation-publish', payload);
+        },
+        async publishBatches(parentId: string, batches: DelegationBatchSummary[]) {
+            const parent = ownedSession(parentId);
+            const snapshot = await input.fetchSnapshot(parentId, parent);
+            checkedSnapshot(parent, snapshot);
+            if (parent.recovered) await nativeContext(parentId, parent, snapshot);
+            await input.machineClient.callSessionRpc(parentId, parent.encryption, 'delegation-batch-publish', { batches });
         },
     } });
 }

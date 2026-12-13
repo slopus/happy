@@ -7,6 +7,7 @@ import { ConversationSubmissionRequestSchema, extractSessionHistoryDependencies,
 import type { NativeToolResultPage } from '@/continuation/recoverToolResult';
 import type { PortableContextExportPage } from '@/continuation/portableContextStore';
 import {
+    DelegationBatchRequestSchema,
     DelegationRequestSchema,
     MachineDelegationRolesRequestSchema,
     TAILSCALE_DIRECT_RPC_METHODS,
@@ -15,6 +16,8 @@ import {
     TailscaleLocalPreviewCloseRequestSchema,
     TailscaleLocalPreviewOpenRequestSchema,
     TailscaleStatusRequestSchema,
+    type DelegationBatchRequest,
+    type DelegationBatchResponse,
     type DelegationRequest,
     type DelegationResponse,
     type MachineDelegationRolesRequest,
@@ -149,6 +152,7 @@ type MachineRpcHandlers = {
     resolveMotionSession?: (sessionId: string) => Promise<MotionMachineSession>;
     getMotionSessionAuthority?: (sessionId: string) => string | undefined;
     delegation?: (request: DelegationRequest) => Promise<DelegationResponse>;
+    delegationBatch?: (request: DelegationBatchRequest) => Promise<DelegationBatchResponse>;
     delegationRoles?: (request: MachineDelegationRolesRequest) => Promise<DelegationResponse>;
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
@@ -292,6 +296,7 @@ export class ApiMachineClient {
 
     setRPCHandlers({
         delegation,
+        delegationBatch,
         delegationRoles,
         delegationConnected,
         queueConversationInput,
@@ -345,6 +350,7 @@ export class ApiMachineClient {
             return parsed.success ? queueConversationInput(parsed.data) : Promise.resolve({ success: false as const, errorCode: 'invalid-request' as const });
         });
         if (delegation) this.rpcHandlerManager.registerHandler('delegation', (input: unknown) => delegation(DelegationRequestSchema.parse(input)));
+        if (delegationBatch) this.rpcHandlerManager.registerHandler('delegation-batch', (input: unknown) => delegationBatch(DelegationBatchRequestSchema.parse(input)));
         if (delegationRoles) this.rpcHandlerManager.registerHandler('delegation-roles', (input: unknown) => delegationRoles(MachineDelegationRolesRequestSchema.parse(input)));
         if (this.socket?.connected) {
             this.advertiseDelegation();

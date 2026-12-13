@@ -76,6 +76,12 @@ export interface SessionMailboxDependencies {
         title?: string;
         agent?: string;
     }>;
+    resolveBlindBatchMembership?(sessionId: string): {
+        batchId: string;
+        slotId?: string;
+        role: 'reviewer' | 'judge';
+        parentSessionId: string;
+    } | undefined;
 }
 
 export interface RegisterSessionLinkInput {
@@ -459,6 +465,13 @@ export function createSessionMailboxService(options: {
                         error: 'Session mail is unavailable for application-bound or sandboxed sessions',
                     };
                 }
+                if (deps.resolveBlindBatchMembership?.(request.sessionId)) {
+                    return {
+                        success: true,
+                        sessionId: request.sessionId,
+                        sessions: [],
+                    };
+                }
 
                 const related = new Map<string, { relation: LinkedSessionRelation; link?: StoredSessionLink }>();
                 const selfParent = resolveParentOf(request.sessionId, selfInfo);
@@ -466,9 +479,10 @@ export function createSessionMailboxService(options: {
                     related.set(selfParent, { relation: 'parent' });
                 }
                 for (const link of linksByChild.values()) {
+                    const peerBlind = deps.resolveBlindBatchMembership?.(link.childSessionId);
                     if (link.parentSessionId === request.sessionId && link.childSessionId !== request.sessionId) {
                         related.set(link.childSessionId, { relation: 'child', link });
-                    } else if (selfParent && link.parentSessionId === selfParent && link.childSessionId !== request.sessionId) {
+                    } else if (selfParent && link.parentSessionId === selfParent && link.childSessionId !== request.sessionId && !peerBlind) {
                         related.set(link.childSessionId, { relation: 'sibling', link });
                     }
                 }
@@ -558,6 +572,15 @@ export function createSessionMailboxService(options: {
                             delivered: false,
                             reason: 'not_linked',
                             error: 'Session mail is unavailable for unverified, application-bound, or sandboxed sessions',
+                        };
+                    }
+
+                    if (deps.resolveBlindBatchMembership?.(request.fromSessionId) || deps.resolveBlindBatchMembership?.(request.toSessionId)) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'Direct session mail is disabled for blind review batch members',
                         };
                     }
 
@@ -662,6 +685,14 @@ export function createSessionMailboxService(options: {
                             error: 'Session mail is unavailable for unverified, application-bound, or sandboxed sessions',
                         };
                     }
+                    if (deps.resolveBlindBatchMembership?.(request.fromSessionId)) {
+                        return {
+                            success: false,
+                            delivered: false,
+                            reason: 'not_linked',
+                            error: 'Blind review batch members report results via their final response; parent notifications are managed by the batch coordinator.',
+                        };
+                    }
 
                     const childTask = deps.resolveChildTask?.(request.fromSessionId);
                     const fromLink = linksByChild.get(request.fromSessionId);
@@ -764,6 +795,10 @@ export function createSessionMailboxService(options: {
             if (!['completed', 'failed', 'interrupted'].includes(input.status)) return null;
             return serialize(async () => {
                 if (disposed) return null;
+                const candidateChildId = input.childSessionId ?? input.task.childSessionId;
+                if (candidateChildId && deps.resolveBlindBatchMembership?.(candidateChildId)) {
+                    return null;
+                }
                 const key = doneMailKey(input.task.id, input.version);
                 if (state.doneMailByTaskVersion[key]) {
                     return null;
@@ -804,6 +839,63 @@ export function createSessionMailboxService(options: {
                     body,
                     autoFallback: true,
                     hopCount,
+                });
+            });
+        },
+        async deliverBatchSummary(input: {
+            batchId: string;
+            sealedRevision: number;
+            parentSessionId: string;
+            title: string;
+            subject: string;
+            body: string;
+        }): Promise<SessionMailSendResponse | null> {
+            return serialize(async () => {
+                if (disposed) return null;
+                const parentInfo = await deps.inspectSession(input.parentSessionId);
+                if (!parentInfo || parentInfo.application || parentInfo.sandbox || parentInfo.status === 'archived' || !parentInfo.deliverable) {
+                    return {
+                        success: false,
+                        delivered: false,
+                        toSessionId: input.parentSessionId,
+                        reason: 'target_archived',
+                        error: 'Parent session is archived or unavailable for batch summary delivery',
+                    };
+                }
+                const fromSessionId = `batch-${input.batchId}`.slice(0, 128);
+                const requestId = `batch-done.${input.batchId}.${input.sealedRevision}`;
+                const subject = clampSubject(input.subject);
+                const body = input.body.slice(0, AUTO_FALLBACK_TEXT_LIMIT);
+                const inputHash = sessionMailInputHash({
+                    op: 'batch_summary',
+                    batchId: input.batchId,
+                    sealedRevision: input.sealedRevision,
+                });
+                const requestKey = JSON.stringify([fromSessionId, requestId]);
+                const existing = mailsByRequestKey.get(requestKey);
+                if (existing?.delivered) {
+                    return {
+                        success: true,
+                        delivered: true,
+                        mailId: existing.mailId,
+                        toSessionId: existing.toSessionId,
+                        hopCount: existing.hopCount,
+                        duplicate: true,
+                    };
+                }
+                return deliverMail({
+                    requestId,
+                    inputHash,
+                    kind: 'task_done',
+                    fromSessionId,
+                    fromTitle: input.title,
+                    fromAgent: 'paws-batch',
+                    toSessionId: input.parentSessionId,
+                    taskId: input.batchId,
+                    subject,
+                    body,
+                    autoFallback: true,
+                    hopCount: 1,
                 });
             });
         },
@@ -915,6 +1007,7 @@ export function createDaemonSessionMailboxRuntime(input: {
     ): Promise<{ metadata: Metadata; metadataVersion: number; agentState: AgentState | null; active?: boolean } | null>;
     resolveChildTask?: SessionMailboxDependencies['resolveChildTask'];
     listDelegationLinks?: SessionMailboxDependencies['listDelegationLinks'];
+    resolveBlindBatchMembership?: SessionMailboxDependencies['resolveBlindBatchMembership'];
 }): SessionMailboxService {
     return createSessionMailboxService({
         directory: input.directory,
@@ -923,6 +1016,7 @@ export function createDaemonSessionMailboxRuntime(input: {
         deps: {
             resolveChildTask: input.resolveChildTask,
             listDelegationLinks: input.listDelegationLinks,
+            resolveBlindBatchMembership: input.resolveBlindBatchMembership,
             async inspectSession(sessionId) {
                 const tracked = input.findSession(sessionId);
                 if (!tracked) return null;

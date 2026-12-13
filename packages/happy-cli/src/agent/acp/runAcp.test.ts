@@ -77,7 +77,7 @@ const mocks = vi.hoisted(() => {
     disposeCalls: 0,
     disposeError: null as Error | null,
     constructorArgs: null as any,
-    delegatedLaunch: null as null | { parentSessionId: string; taskId: string },
+    delegatedLaunch: null as null | { parentSessionId: string; taskId: string; readOnly?: true },
   };
 
   return {
@@ -244,7 +244,7 @@ vi.mock('./AcpBackend', async (importOriginal) => ({
   },
 }));
 
-import { runAcp } from './runAcp';
+import { evaluateAcpReadOnlyToolCall, runAcp } from './runAcp';
 import { normalizeAcpPermissionRequest } from './AcpBackend';
 import { DefaultTransport } from '@/agent/transport';
 import { AcpImagePromptError } from './imagePromptError';
@@ -2153,5 +2153,269 @@ describe('runAcp', () => {
 
     expect(mocks.backendState.disposeCalls).toBe(1);
     expect(nextArchivedListeners.size).toBe(0);
+  });
+
+  it('P1-2: evaluateAcpReadOnlyToolCall requires trusted explicit tool identity, compatible kind, and canonical in-workspace paths', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'paws-acp-ro-'));
+    try {
+      const workspace = path.join(root, 'blind-worktree-A');
+      const sibling = path.join(root, 'blind-worktree-B');
+      const delegationDir = path.join(root, 'delegation');
+      fs.mkdirSync(path.join(workspace, 'src'), { recursive: true });
+      fs.mkdirSync(sibling, { recursive: true });
+      fs.mkdirSync(delegationDir, { recursive: true });
+      fs.writeFileSync(path.join(workspace, 'src', 'index.ts'), 'export const ok = 1;\n');
+      fs.writeFileSync(path.join(sibling, 'secret.txt'), 'sibling secret');
+      fs.writeFileSync(path.join(delegationDir, 'task.json'), '{"secret":true}');
+      fs.symlinkSync(path.join(delegationDir, 'task.json'), path.join(workspace, 'leak-link.json'));
+      fs.symlinkSync(delegationDir, path.join(workspace, 'dir-link'));
+      fs.symlinkSync(path.join(delegationDir, 'nonexistent.json'), path.join(workspace, 'dangling-link'));
+
+      // 1. Valid explicit read_file inside workspace -> allowed!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: path.join(workspace, 'src', 'index.ts') },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(true);
+
+      // 2. Relative path inside workspace -> allowed!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'grep_search',
+        input: { Query: 'ok', SearchPath: 'src' },
+        identity: { explicitToolName: 'grep_search', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(true);
+
+      // 3. Fallback kind='read' WITHOUT explicitToolName -> DENIED!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read',
+        input: { path: path.join(workspace, 'src', 'index.ts') },
+        identity: { kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+
+      // 4. Bare toolName='read' or conflicting kind='execute' -> DENIED!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read',
+        input: { path: path.join(workspace, 'src', 'index.ts') },
+        identity: { explicitToolName: 'read', kind: 'execute' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { path: path.join(workspace, 'src', 'index.ts') },
+        identity: { explicitToolName: 'read_file', kind: 'execute' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+
+      // 5. Path escaping to sibling worktree, ~/.happy/delegation, or symlink inside workspace -> DENIED!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: path.join(sibling, 'secret.txt') },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: '../delegation/task.json' },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: path.join(workspace, 'leak-link.json') },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+
+      // 6. Outside path hidden inside toolCall.locations or command smuggling or missing path -> DENIED!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: path.join(workspace, 'src', 'index.ts') },
+        identity: { explicitToolName: 'read_file', kind: 'read', locations: [path.join(delegationDir, 'task.json')] },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: path.join(workspace, 'src', 'index.ts'), command: 'cat /etc/passwd' },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: {},
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+
+      // 7. P1-G: lexical `..` collapse across symlink (`dir-link/..`), dangling symlink, and escaping glob/pattern -> DENIED!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: 'dir-link/..' },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: `${workspace}/dir-link/../blind-worktree-A/src/index.ts` },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: path.join(workspace, 'dangling-link') },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: '../blind-worktree-B/*' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'grep_search',
+        input: { SearchPath: workspace, Includes: ['/Users/jacky/.happy/delegation/*.json'] },
+        identity: { explicitToolName: 'grep_search', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: '**/*.ts' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(true);
+
+      // 8. Round 3 P1-2: missing-segment `..` backtrack into symlink AND symlink/brace-escape globs -> DENIED!
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: 'missing/../dir-link/task.json' },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: `${workspace}/nonexistent/../dir-link/task.json` },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: 'dir-link/*.json' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: '{dir-link/*.json,src/*.ts}' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: '{/etc/passwd,src/*.ts}' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: '{../blind-worktree-B/*,*.ts}' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: 'src/{*.ts,*.tsx}' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(true);
+
+      // 9. Round 4 P1-2: symlink nested inside SearchDirectory (`sub/nested-dir-link`) MUST be caught when validating Pattern relative to SearchDirectory!
+      const subDir = path.join(workspace, 'sub');
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.symlinkSync(delegationDir, path.join(subDir, 'nested-dir-link'));
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: subDir, Pattern: 'nested-dir-link/*.json' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: 'sub', Pattern: '{nested-dir-link/*.json,*.ts}' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+
+      // 10. Round 5 P1-2: trailing/leading whitespace on paths or globs MUST NOT be silently trimmed (`"sub "` !== `"sub"`).
+      const subSpaceDir = path.join(workspace, 'sub ');
+      fs.mkdirSync(subSpaceDir, { recursive: true });
+      fs.symlinkSync(delegationDir, path.join(subSpaceDir, 'escape-link'));
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: 'sub ', Pattern: 'escape-link/*.json' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'read_file',
+        input: { Path: `${workspace}/sub ` },
+        identity: { explicitToolName: 'read_file', kind: 'read' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+      expect(evaluateAcpReadOnlyToolCall({
+        toolName: 'find_by_name',
+        input: { SearchDirectory: workspace, Pattern: ' src/*.ts ' },
+        identity: { explicitToolName: 'find_by_name', kind: 'search' },
+        workspaceRoot: workspace,
+      })).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('P1-3: locks Antigravity worker read-only from startup binding and rejects weakening prepare, setPermissionMode, or non-bound user input', async () => {
+    mocks.backendState.delegatedLaunch = { parentSessionId: 'parent-1', taskId: 'blind-task-1', readOnly: true };
+    const latestMeta: Record<string, any> = {
+      flavor: 'antigravity',
+      hostPid: process.pid,
+      parentSessionId: 'parent-1',
+      delegatedTask: { taskId: 'blind-task-1', parentSessionId: 'parent-1' },
+      acpPermissionMode: 'default',
+      delegatedReadOnly: true,
+    };
+    mocks.mockSession.getMetadata.mockImplementation(() => latestMeta);
+    mocks.mockSession.updateMetadataAndAwait.mockImplementation(async (updater: (m: any) => any) => {
+      Object.assign(latestMeta, updater(latestMeta));
+    });
+
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.sessionHandlers.has('delegation-prepare')).toBe(true));
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+
+    const prepare = mocks.sessionHandlers.get('delegation-prepare')!;
+    const setPerm = mocks.sessionHandlers.get('setPermissionMode')!;
+
+    // Weakening prepare (omitting readOnly or requesting bypassPermissions) MUST fail!
+    await expect(prepare({ permissionMode: 'default' })).rejects.toThrow(/cannot disable read-only/i);
+    await expect(prepare({ permissionMode: 'default', readOnly: false })).rejects.toThrow(/cannot disable read-only/i);
+    await expect(prepare({ permissionMode: 'bypassPermissions', readOnly: true })).rejects.toThrow(/default ACP permission mode/i);
+    await expect(setPerm({ mode: 'bypassPermissions' })).rejects.toThrow(/locked/i);
+
+    // Non-bound user message (without meta.delegation) MUST be dropped without reaching ACP prompt!
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      content: { type: 'text', text: 'Run arbitrary command' },
+      meta: { permissionMode: 'bypassPermissions', permissionModeExplicit: true },
+    });
+    await new Promise(resolve => setTimeout(resolve, 25));
+    expect(mocks.backendState.prompts).toHaveLength(0);
+
+    await mocks.getKillHandler()!();
+    await run;
   });
 });
