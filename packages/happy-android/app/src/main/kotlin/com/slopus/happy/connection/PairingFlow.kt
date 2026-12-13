@@ -32,7 +32,12 @@ sealed interface PairingState {
     /** The phone said they match; waiting for the agent to say so too. */
     data class Confirming(override val agentName: String, val emoji: List<String>) : PairingState
 
-    data class Paired(val account: AgentConnection) : PairingState {
+    /**
+     * Kept. [opening], it is being opened, with nothing asked of the
+     * person; false once that didn't happen (refused, or too long), so
+     * the page never spins on: it offers Done, which tries again.
+     */
+    data class Paired(val account: AgentConnection, val opening: Boolean = true) : PairingState {
         override val agentName get() = account.name
     }
 
@@ -44,7 +49,7 @@ sealed interface PairingState {
  * One pairing from a scanned or pasted `happy://direct?` code to a kept
  * agent: connect and exchange keys, show the emoji, and on the person's
  * word wait for the agent's confirmation before keeping anything; kept, it
- * opens by itself ([onPaired]).
+ * opens by itself ([open]).
  * Closing at any point before that rejects the pairing. Closing records
  * how it ended: `mobile_pairing_completed`, `_failed` and why, or `_cancelled`.
  */
@@ -60,8 +65,13 @@ class PairingFlow(
     private val surface: OnboardingSurface = OnboardingSurface.AddAccount,
     /** Each event of the pairing, as the computer's ([AnalyticsAccount.MyComputer]). */
     private val record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record,
-    /** Both sides confirmed and the connection is kept: it opens, with nothing more asked of the person. */
-    private val onPaired: (AgentConnection) -> Unit = {},
+    /**
+     * Both sides confirmed and the connection is kept: opens it, with
+     * nothing more asked of the person, and says whether it is now the
+     * open one. Only the pairing on screen opens anything: never one
+     * closed or replaced meanwhile.
+     */
+    private val open: suspend (AgentConnection) -> Boolean = { true },
 ) {
     private val mutableState = MutableStateFlow<PairingState?>(null)
     val state: StateFlow<PairingState?> = mutableState.asStateFlow()
@@ -73,6 +83,8 @@ class PairingFlow(
     /** The person said the emoji don't match. */
     private var mismatch = false
     private var reported = false
+    /** The screen left, or another pairing took this one's place: nothing more is shown, and nothing opens. */
+    private var closed = false
 
     fun start(code: String) {
         if (mutableState.value != null) return
@@ -103,9 +115,35 @@ class PairingFlow(
             transport?.close()
             // Freshly paired: its home waits while the computer says its own setup isn't done ([AgentConnection.awaitsSetup]).
             val account = accounts.add(credentials, link.name, fresh = true)
-            mutableState.value = PairingState.Paired(account)
-            onPaired(account)
+            opening(account)
         }
+    }
+
+    /** Done on a kept connection that didn't open by itself: tries again. */
+    fun reopen() {
+        val paired = mutableState.value as? PairingState.Paired ?: return
+        if (paired.opening) return
+        scope.launch { opening(paired.account) }
+    }
+
+    /** Shows [account] as kept and opens it; one that didn't open stops spinning. Nothing of it once [closed]. */
+    private suspend fun opening(account: AgentConnection) {
+        if (!show(PairingState.Paired(account))) return
+        val opened = try {
+            open(account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (!opened) show(PairingState.Paired(account, opening = false))
+    }
+
+    /** [state] on screen, unless the pairing was [closed]: whether it is. */
+    private fun show(state: PairingState): Boolean = synchronized(this) {
+        if (closed) return false
+        mutableState.value = state
+        true
     }
 
     /** The emoji don't match: the agent is told, and nothing is kept. */
@@ -118,6 +156,7 @@ class PairingFlow(
 
     /** The screen went away. An unfinished pairing is rejected. */
     fun close() {
+        synchronized(this) { closed = true }
         if (mutableState.value !is PairingState.Paired) stop()
         report()
     }

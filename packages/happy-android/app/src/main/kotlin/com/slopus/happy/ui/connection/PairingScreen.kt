@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,8 +75,10 @@ internal object PairingSpec {
  * exchanged; the four emoji at 40 under "Check that … shows the same four
  * emoji", with "They match" and "They don't match"; the emoji with a
  * spinner under them while the agent confirms; the paired agent's name over
- * a spinner while it opens (by itself: there is no Done to press); or why
- * it failed with Done. The middle (the emoji, else the spinner or
+ * a spinner while it opens (by itself: there is no Done to press, and
+ * Back, the bar's and the system's, does nothing until it has, so the
+ * person is never left on the screen the code was scanned from), or with
+ * Done if it didn't; or why it failed with Done. The middle (the emoji, else the spinner or
  * the outcome) is centred on the screen, what leads into it over it and the
  * rest under it ([AroundMiddle]), in a column at most 440 wide, 24 in from
  * the sides.
@@ -160,9 +163,17 @@ fun PairingScreen(
             }
         }
         is PairingState.Paired -> {
-            // Nothing to press: confirmed on both sides, the connection opens by itself (PairingFlow's onPaired).
             middle = { Line(stringResource(R.string.pairing_paired, state.account.name), title) }
-            below = { Spinner() }
+            below = if (state.opening) {
+                // Nothing to press: confirmed on both sides, the connection opens by itself (PairingFlow's open).
+                { Spinner() }
+            } else {
+                // It didn't open by itself: Done opens it.
+                {
+                    Line(stringResource(R.string.pairing_paired_detail), body, secondary = true)
+                    RoundButton(stringResource(R.string.pairing_done), onDone, Modifier.testTag(PairingTags.DONE))
+                }
+            }
         }
         is PairingState.Failed -> {
             middle = { Line(stringResource(R.string.pairing_failed), title) }
@@ -173,6 +184,9 @@ fun PairingScreen(
         }
     }
 
+    // Kept and opening: there is nothing to go back to but the screen the code was scanned from.
+    val opening = (state as? PairingState.Paired)?.opening == true
+    BackHandler(enabled = opening) {}
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -191,7 +205,7 @@ fun PairingScreen(
         }
         // The onboarding steps' bar: back in a round glass control, over the gradient, with the screen's name.
         Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-            CloudBar(ink = ink, onBack = onBack, end = null)
+            CloudBar(ink = ink, onBack = onBack.takeUnless { opening }, end = null)
             Text(
                 stringResource(R.string.pairing_title),
                 style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold),

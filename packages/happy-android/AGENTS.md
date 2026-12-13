@@ -3133,9 +3133,13 @@ is `packages/happy-ios`. The wire keeps its own names
   checks its MAC before anything is kept; `PairingFlow` is the one state
   machine over it (Connecting, Compare, Confirming, Paired, Failed), and a
   pairing is one "They match" on each device: once both confirmed and the
-  connection is kept, the flow opens it itself (`onPaired`, `AppGraph.open`).
-  The Paired page has nothing to press; never add a Done or Connect there,
-  or a way back to the screen the code was scanned from. `AgentIdentity` reads health
+  connection is kept, the flow opens it itself (`open`, `AppGraph.openPaired`):
+  only the pairing on screen does, never one closed or replaced meanwhile.
+  While it opens the Paired page has nothing to press and Back, the bar's
+  and the system's, does nothing, so nobody lands on the screen the code was
+  scanned from. Never add a Done or Connect to that path. An open that is
+  refused or takes over 10 s stops the spinner (`Paired.opening` false):
+  only then is there a Done, which tries again (`reopen`). `AgentIdentity` reads health
   (protocol 27 or later) and `config.node`; `AgentConnections` keeps each
   connection's credentials Keystore-encrypted, apart from relay credentials.
 - **A computer still being set up.** `PairingFlow` keeps its connection as

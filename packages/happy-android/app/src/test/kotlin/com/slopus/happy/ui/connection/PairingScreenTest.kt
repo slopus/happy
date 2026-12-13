@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.connection
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -7,6 +10,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,14 +43,18 @@ class PairingScreenTest {
         var rejected = 0
         var done = 0
         var back = 0
+        // The system's Back, as the stack under the screen would take it.
+        var left = 0
+        lateinit var system: OnBackPressedDispatcher
         rule.setHappyContent {
+            system = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            BackHandler { left++ }
             PairingScreen(state, onConfirm = { confirmed++ }, onReject = { rejected++ }, onBack = { back++ }, onDone = { done++ })
         }
         rule.onNode(isHeading(), useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Connect Happy Agent").assertExists()
         rule.node(PairingTags.SPINNER).assertExists()
         rule.onNodeWithText("Steve's Mac", substring = true).assertExists()
-        val idle = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
 
         state = PairingState.Compare("Steve's Mac", emoji)
         rule.node(PairingTags.EMOJI).assertContentDescriptionEquals("🌀 👗 ⏳ 👟")
@@ -55,25 +63,44 @@ class PairingScreenTest {
         rule.node(PairingTags.MISMATCH).performClick()
         assertEquals(1, confirmed)
         assertEquals(1, rejected)
+        // Back leaves, which rejects the pairing: the bar's and the system's.
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.runOnIdle { system.onBackPressed() }
+        assertEquals(1, back)
+        assertEquals(1, left)
 
         state = PairingState.Confirming("Steve's Mac", emoji)
         rule.node(PairingTags.EMOJI).assertExists()
         rule.node(PairingTags.SPINNER).assertExists()
         rule.node(PairingTags.MATCH).assertDoesNotExist()
 
-        // Paired: it opens by itself, so there is nothing to press. No Done, no Connect.
-        state = PairingState.Paired(AgentConnection(id = "c1", name = "Studio", addedAt = 0))
+        // Paired: it opens by itself, so there is nothing to press. No Done, no Connect, and no way back to the
+        // screen the code was scanned from while the account switches.
+        val kept = AgentConnection(id = "c1", name = "Studio", addedAt = 0)
+        state = PairingState.Paired(kept)
         rule.onNodeWithText("Connected to Studio").assertExists()
         rule.node(PairingTags.SPINNER).assertExists()
         rule.node(PairingTags.DONE).assertDoesNotExist()
         rule.node(PairingTags.MATCH).assertDoesNotExist()
-        assertEquals("only Back can be pressed, as while connecting", idle, rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals("nothing can be pressed", 0, rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size)
+        rule.runOnIdle { system.onBackPressed() }
+        assertEquals(1, left)
         assertEquals(0, done)
+
+        // It didn't open by itself: no spinner left turning, Done opens it, and Back works again.
+        state = PairingState.Paired(kept, opening = false)
+        rule.onNodeWithText("Connected to Studio").assertExists()
+        rule.node(PairingTags.SPINNER).assertDoesNotExist()
+        rule.node(PairingTags.DONE).performClick()
+        assertEquals(1, done)
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.runOnIdle { system.onBackPressed() }
+        assertEquals(2, back)
+        assertEquals(2, left)
 
         state = PairingState.Failed("Steve's Mac", "This pairing code has expired.")
         rule.onNodeWithText("This pairing code has expired.").assertExists()
         rule.node(PairingTags.DONE).performClick()
-        assertEquals(1, done)
-        assertEquals(0, back)
+        assertEquals(2, done)
     }
 }

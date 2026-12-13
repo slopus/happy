@@ -160,9 +160,16 @@ private fun Pairing(graph: AppGraph, nav: NavHostController) {
         onConfirm = { flow?.confirm() },
         onReject = { flow?.reject() },
         onBack = { nav.popBackStack() },
-        // A failed pairing's Done just leaves. A kept one opens by itself (AppGraph.startAgentPairing), and its home replaces this stack.
-        onDone = { nav.popBackStack() },
+        // A failed pairing's Done just leaves. A kept one opens by itself (AppGraph.startAgentPairing) and its home
+        // replaces this stack; one that didn't has Done, which opens it.
+        onDone = { if (state is PairingState.Paired) flow?.reopen() else nav.popBackStack() },
     )
+    // Kept and already the open account, so its stack isn't replaced: its home, not this page.
+    val open by graph.openAccount.collectAsStateWithLifecycle()
+    val paired = (state as? PairingState.Paired)?.account?.id
+    LaunchedEffect(paired, open) {
+        if (paired != null && (open as? com.slopus.happy.OpenAccount.Agent)?.id == paired) nav.popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
+    }
 }
 
 /**
