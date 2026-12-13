@@ -64,9 +64,9 @@ object AgentDrawerTags {
 }
 
 /**
- * What an agent connection's drawer lists (Steve, every phone): opened Space shortcuts, Home,
- * then home's places in a fixed order (Activity, Artifacts, Plugins,
- * Pipelines, each where the connection has it). Each is keyed as the
+ * What an agent connection's drawer lists (Steve, every phone): Home, then home's places
+ * in a fixed order (Activity, Artifacts, Plugins, Pipelines, each where
+ * the connection has it), then shortcuts to the opened Spaces. Each is keyed as the
  * stack names its root ([MainPanelKey]); Home is [HOME].
  */
 @Immutable
@@ -79,7 +79,7 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
             val shortcuts = feed.rows.filterIsInstance<AgentFeedRow.OpenSpace>()
-            return AgentDrawerItems(shortcuts + places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) })
+            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) } + shortcuts)
         }
 
         /**
@@ -151,19 +151,20 @@ fun AgentDrawer(
         Column(Modifier.fillMaxHeight()) {
             AgentDrawerHeader(name, accounts, onSwitchAccount, onConnect)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AgentDrawerSpec.inset)) {
-                val shortcuts = items.places.filterIsInstance<AgentFeedRow.OpenSpace>()
-                if (shortcuts.isNotEmpty()) com.slopus.happy.ui.messaging.MessagingSectionTitle(AgentFeedSection.Spaces)
-                for (row in shortcuts) {
-                    val key = MainPanelKey.space(row.id)
-                    DrawerItem(row.title, { PlaceMark(row) }, selected == key, key, { onPlace(row) },
-                        end = { com.slopus.happy.ui.spaces.RemoveSpaceShortcut(row) })
-                }
-                if (shortcuts.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.heightIn(min = AgentHomeSpec.cardGap))
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
                     if (row is AgentFeedRow.OpenSpace) continue
                     val key = row.panelKey() ?: continue
                     DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = (row as? AgentFeedRow.Feed)?.unread?.takeIf { it > 0 })
+                }
+                val shortcuts = items.places.filterIsInstance<AgentFeedRow.OpenSpace>()
+                if (shortcuts.isNotEmpty()) {
+                    com.slopus.happy.ui.messaging.MessagingSectionTitle(AgentFeedSection.Spaces, Modifier.padding(top = AgentHomeSpec.cardGap))
+                }
+                for (row in shortcuts) {
+                    val key = MainPanelKey.space(row.id)
+                    DrawerItem(row.title, { PlaceMark(row) }, selected == key, key, { onPlace(row) },
+                        end = { com.slopus.happy.ui.spaces.RemoveSpaceShortcut(row) })
                 }
             }
             HorizontalDivider(color = colors.divider)

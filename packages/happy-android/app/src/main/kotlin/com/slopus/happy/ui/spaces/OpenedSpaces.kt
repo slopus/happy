@@ -49,8 +49,10 @@ internal class OpenedSpaces(val connectionId: String) {
 
     fun attach(feed: AgentFeed, id: String): AgentFeed {
         if (id != connectionId || !feed.spaces || rows.isEmpty()) return feed
-        val index = feed.rows.indexOfFirst { it is AgentFeedRow.Section && it.section == AgentFeedSection.Places }
-        if (index < 0) return feed
+        // Follow Places and the entire Bots block, before the first pinned group, task, or project.
+        val index = feed.rows.indexOfFirst {
+            it is AgentFeedRow.Section && it.section != AgentFeedSection.Places && it.section != AgentFeedSection.Bots
+        }.let { if (it < 0) feed.rows.size else it }
         return feed.copy(rows = feed.rows.toMutableList().apply {
             add(index, AgentFeedRow.Section(AgentFeedSection.Spaces))
             addAll(index + 1, rows)
