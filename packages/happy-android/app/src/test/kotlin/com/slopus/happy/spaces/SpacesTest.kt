@@ -1,5 +1,12 @@
 package com.slopus.happy.spaces
 
+import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.browser.BrowserProblem
+import com.slopus.happy.ui.browser.retrySpaceDocument
+import java.io.IOException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.yield
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.FakeAgent
@@ -38,7 +45,65 @@ class SpacesTest {
         fun changed(type: String) = SpacesClient.changes(AgentEvent(null, type, json("{}")))
         assertTrue(changed("spaces.changed"))
         assertTrue(changed(AgentEvent.HELLO))
+        for (type in listOf("policies.changed", "roles.changed", "role.updated", "members.changed", "member.removed", "team.changed")) {
+            assertTrue(type, changed(type))
+        }
         assertFalse(changed("artifacts.changed"))
+    }
+
+    @Test fun transientRechecksRetainTheExactDocumentAndConfirmedLossDropsIt() {
+        val live = Space(id, "html", "Lunch ballot", "owner", revision, 1, 2)
+        val page = SpacePage(live, true, 2, live.title, setOf("index.html"))
+        val state = SpaceReadState(page)
+        assertSame(state, state.failed(true, IOException("offline")))
+        assertSame(state, state.failed(true, AgentApiException(503, null, null)))
+        for (code in listOf(401, 403, 404, 410)) {
+            val refusal = AgentApiException(code, null, null)
+            val ended = state.failed(true, refusal)
+            assertNull(ended.page)
+            assertEquals(code in setOf(404, 410), ended.previewEnded)
+            assertTrue(state.failed(false, refusal).unavailable)
+            assertFalse(BrowserProblem.Http(code).retrySpaceDocument())
+        }
+        assertTrue(BrowserProblem.Http(502).retrySpaceDocument())
+        assertTrue(BrowserProblem.TimedOut.retrySpaceDocument())
+        assertFalse(BrowserProblem.Insecure.retrySpaceDocument())
+    }
+
+    @Test fun readsHaveABoundedBackoffAndCancellationInvalidatesTheRetry() = runBlocking {
+        val pauses = mutableListOf<Long>()
+        var tries = 0
+        val result = runCatching {
+            retrySpaceRead<Unit>({ pauses += it }) { tries++; throw IOException("offline") }
+        }
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertEquals(listOf(500L, 1500L, 4000L), pauses)
+        assertEquals(4, tries)
+        val answer = retrySpaceRead({}) { if (++tries == 5) throw AgentApiException(502, null, null) else "recovered" }
+        assertEquals("recovered", answer)
+        val canceled = launch {
+            retrySpaceRead<Unit>({ awaitCancellation() }) { tries++; throw IOException() }
+        }
+        yield()
+        canceled.cancel()
+        canceled.join()
+        assertEquals(7, tries)
+        val refused = runCatching { retrySpaceRead<Unit>({ fail() }) { throw AgentApiException(403, null, null) } }
+        assertTrue(refused.exceptionOrNull() is AgentApiException)
+    }
+
+    @Test fun catalogRefreshRewalksTheLoadedDepthAndRetainsOnlyFreshCursors() = runBlocking {
+        val first = Space(id, "html", "Lunch ballot", "owner", revision, 1, 2)
+        val second = first.copy(id = id.dropLast(1) + "2")
+        val calls = mutableListOf<String?>()
+        val list = spacePages(2) { cursor ->
+            calls += cursor
+            if (cursor == null) SpacesPage(listOf(first), "new") else SpacesPage(listOf(first, second), "next")
+        }
+        assertEquals(listOf(null, "new"), calls)
+        assertEquals(listOf(first, second), list.spaces)
+        assertEquals("next", list.nextPageCursor)
+        assertNull(spacePages(8) { SpacesPage(listOf(first), "repeat") }.nextPageCursor)
     }
 
     @Test fun linksKeepTheirLabelsAndRouteOnlyValidIdsAndKnownModes() {

@@ -100,6 +100,7 @@ class BrowserWebViewDeviceTest {
                         (async () => {
                             const edge = side => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--happy-inset-' + side));
                             if (edge('top') !== 72 || edge('left') !== 4) throw Error('first layout');
+                            if (typeof RTCPeerConnection !== 'undefined' || typeof webkitRTCPeerConnection !== 'undefined') throw Error('peer API exposed');
                             window.addEventListener('happy:insetschange', event => {
                                 const {top, right, bottom, left} = event.detail;
                                 document.title = [top, right, bottom, left, edge('top'), edge('bottom')].join(':');

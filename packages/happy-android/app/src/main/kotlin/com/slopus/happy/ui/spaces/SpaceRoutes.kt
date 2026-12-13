@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
@@ -13,11 +14,13 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.browser.BrowserProxy
-import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpaceReadState
+import com.slopus.happy.spaces.retrySpaceRead
+import com.slopus.happy.spaces.spacePages
+import com.slopus.happy.spaces.transientSpaceRead
+import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.spaces.SpaceTarget
-import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.spaces.SpacesClient
-import com.slopus.happy.spaces.SpacesPage
 import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.ui.artifacts.computerName
 import com.slopus.happy.ui.browser.BrowserPage
@@ -37,10 +40,17 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class SpaceRoute(val connectionId: String, val id: String, val preview: Boolean = false)
 
+/** All taps and links go through one guard. Preserve the surface below the full-screen route. */
+internal fun NavHostController.openSpace(route: SpaceRoute) {
+    val current = currentBackStackEntry
+    if (current != null && current.destination.hasRoute<SpaceRoute>() && current.toRoute<SpaceRoute>() == route) return
+    navigate(route)
+}
+
 fun NavGraphBuilder.spaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SpaceRoute> { entry ->
         val route = entry.toRoute<SpaceRoute>()
-        SpaceWindow(back = { nav.popBackStack() }) { insets ->
+        SpaceWindow(back = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }) { insets ->
             SpaceHost(graph, route.connectionId) { session, client, revision, _ ->
                 SpaceEntry(route, session, client, revision, computerName(graph, route.connectionId), insets, entry.savedStateHandle)
             }
@@ -55,14 +65,15 @@ private fun SpaceHost(
     content: @Composable (AgentSession, SpacesClient, Int, () -> Unit) -> Unit,
 ) {
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
-    val session = remember(connectionId, accounts) { if (accounts.any { it.id == connectionId }) graph.agentSessions.session(connectionId) else null }
+    val account = accounts.firstOrNull { it.id == connectionId && !it.sessionEnded && !it.signInRequired && it.access == ServerAccess.Active }
+    val session = remember(account) { account?.let { graph.agentSessions.session(it.id) } }
     val available = session?.spacesAvailable?.collectAsStateWithLifecycle()?.value == true
     val status = session?.status?.collectAsStateWithLifecycle()?.value
     if (session == null || !available || status == AgentLinkStatus.Revoked || status == AgentLinkStatus.SignInRequired || status == AgentLinkStatus.UpdateRequired) {
         CardNote(stringResource(R.string.spaces_unavailable))
         return
     }
-    key(session, accounts.firstOrNull { it.id == connectionId }?.userId) {
+    key(session, account?.userId, account?.instanceId) {
         val client = remember { SpacesClient(session.client) }
         var revision by remember { mutableIntStateOf(0) }
         StartedEffect(session) {
@@ -90,22 +101,29 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
     var memory by remember { mutableStateOf<SpaceTarget?>(null) }
     var list by remember(query) { mutableStateOf<SpaceList?>(null) }
     var failed by remember(query) { mutableStateOf(false) }
-    StartedEffect(query, revision) {
+    var joinedDepth by remember(query) { mutableIntStateOf(1) }
+    var discoverDepth by remember(query) { mutableIntStateOf(1) }
+    var loading by remember(query) { mutableStateOf(false) }
+    StartedEffect(query, revision, joinedDepth, discoverDepth) {
+        loading = true
         if (query.isNotBlank()) delay(250)
         try {
             val answer = kotlinx.coroutines.coroutineScope {
-                val joined = async { client.list(true, query) }
-                val discover = async { client.list(false, query) }
+                val joined = async { spacePages(joinedDepth) { cursor -> retrySpaceRead { client.list(true, query, cursor) } } }
+                val discover = async { spacePages(discoverDepth) { cursor -> retrySpaceRead { client.list(false, query, cursor) } } }
                 SpaceList(joined.await(), discover.await())
             }
             list = answer
             failed = false
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            list = null
+        } catch (e: Exception) {
+            if (!e.transientSpaceRead()) {
+                list = null
+                memory = null
+            }
             failed = true
-        }
+        } finally { loading = false }
     }
     fun run(action: suspend () -> Unit) {
         if (busy) return
@@ -120,27 +138,19 @@ private fun SpacesEntry(nav: NavHostController, connectionId: String, session: A
     }
     SpacesScreen(
         list, query, people,
-        onOpen = { nav.navigate(SpaceRoute(connectionId, it.id, it.previewOnly)) },
+        onOpen = { nav.openSpace(SpaceRoute(connectionId, it.id, it.previewOnly)) },
         onJoin = { space, join -> run { client.join(space.id, join); refresh() } },
-        onPreview = { nav.navigate(SpaceRoute(connectionId, it.id, preview = true)) },
+        onPreview = { nav.openSpace(SpaceRoute(connectionId, it.id, preview = true)) },
         onShare = { space, users -> run { client.share(space, users); refresh() } },
         onDraft = { space, publish -> run { client.draft(space, publish); refresh() } },
         onFork = { target -> run {
             val fork = client.fork(target)
             refresh()
-            nav.navigate(SpaceRoute(connectionId, fork.id, preview = true))
+            nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
-        onMore = { joined ->
-            val current = list
-            if (current != null) run {
-                val before = if (joined) current.joined else current.discover
-                val more = client.list(joined, query, before.nextPageCursor)
-                val page = SpacesPage((before.spaces + more.spaces).distinctBy(Space::id), more.nextPageCursor)
-                if (list === current) list = if (joined) current.copy(joined = page) else current.copy(discover = page)
-            }
-        },
-        onRetry = refresh, failed = failed, busy = busy,
+        onMore = { joined -> if (!loading) { if (joined) joinedDepth++ else discoverDepth++ } },
+        onRetry = refresh, failed = failed, busy = busy || loading,
     )
     memory?.let { target ->
         SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },
@@ -155,28 +165,42 @@ private fun SpaceEntry(
     route: SpaceRoute, session: AgentSession, client: SpacesClient, revision: Int, computer: String, insets: SpaceInsets, entry: SavedStateHandle,
 ) {
     val status by session.status.collectAsStateWithLifecycle()
-    var page by remember(route) { mutableStateOf<SpacePage?>(null) }
-    var failed by remember(route) { mutableStateOf(false) }
+    var state by remember(route) { mutableStateOf(SpaceReadState()) }
     val shortcuts = LocalOpenedSpaces.current
     StartedEffect(route, revision) {
         try {
-            val result = client.page(route.id, route.preview)
+            val result = retrySpaceRead { client.page(route.id, route.preview) }
             if (shortcuts?.connectionId == route.connectionId) shortcuts.opened(entry, result)
-            page = result
-            failed = false
+            state = SpaceReadState(page = result)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            page = null
-            failed = true
+        } catch (e: Exception) {
+            state = state.failed(route.preview, e)
+            if (state.previewEnded) {
+                // Confirm the current edition separately. This never loads it into the preview.
+                shortcuts?.refresh(route.id, client::read)
+            } else if (state.unavailable && !e.transientSpaceRead()) shortcuts?.remove(route.id)
         }
     }
-    val shown = page
+    val shown = state.page
     if (shown == null) {
-        CardNote(stringResource(if (failed) R.string.spaces_unavailable else R.string.messaging_loading))
+        CardNote(stringResource(when {
+            state.previewEnded -> R.string.spaces_preview_ended
+            state.unavailable -> R.string.spaces_unavailable
+            else -> R.string.messaging_loading
+        }))
         return
     }
     key(shown.space.id, shown.preview, shown.number) {
+        DisposableEffect(insets, shown) {
+            insets.documentRefused = { code ->
+                if (state.page === shown) {
+                    state = state.failed(route.preview, AgentApiException(code, null, null))
+                    if (!state.previewEnded) shortcuts?.remove(route.id)
+                }
+            }
+            onDispose { insets.documentRefused = {} }
+        }
         BrowserView(
             state = rememberBrowserState(), computer = computer, agentStatus = status, spaceInsets = insets,
             prepare = {

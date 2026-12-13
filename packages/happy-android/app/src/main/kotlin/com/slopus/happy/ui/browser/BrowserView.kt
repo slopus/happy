@@ -252,6 +252,7 @@ fun BrowserView(
     spaceInsets: SpaceInsets? = null,
 ) {
     val embedded = app == null && spaceInsets == null
+    if (spaceInsets != null) SpaceLoadRecovery(state, spaceInsets)
     state.artifactLink = artifactLink
     val colors = HappyTheme.colors
     var pageSession by remember { mutableStateOf<BrowserProxy.Page?>(null) }
@@ -321,7 +322,8 @@ fun BrowserView(
     LaunchedEffect(shown) {
         shown ?: return@LaunchedEffect
         // A profile of its own where WebView has them: its own cookies, storage and proxy credential.
-        if (shown.scope is BrowserProxy.Scope.Space && !WebViewProfiles.supported) {
+        if (shown.scope is BrowserProxy.Scope.Space && (!WebViewProfiles.supported || spaceInsets == null ||
+                !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))) {
             unsupported = true
             state.fail(BrowserProblem.Other(unsupportedText), null)
             return@LaunchedEffect
@@ -392,6 +394,7 @@ fun BrowserView(
                             webChromeClient = if (shown.scope is BrowserProxy.Scope.Space) {
                                 // No external windows, account links, permissions, or device file picker from a Space.
                                 object : WebChromeClient() {
+                                    override fun onPermissionRequest(request: android.webkit.PermissionRequest) = request.deny()
                                     override fun onProgressChanged(view: WebView, newProgress: Int) = state.estimate(newProgress / 100f)
                                 }
                             } else BrowserChromeClient(state, device) { elsewhere(it) }
@@ -463,6 +466,37 @@ fun BrowserView(
             HappyAlert(Alert(title, message, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = { state.cantOpen = null })
         }
     }
+}
+
+/** Retry a failed Space document GET only while that failure is current. Never replay an SDK request. */
+@Composable
+private fun SpaceLoadRecovery(state: BrowserState, insets: SpaceInsets) {
+    var attempts by remember(state) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val problem = state.problem
+    val address = state.failedUrl
+    val generation = state.generation
+    val view = state.web
+    LaunchedEffect(state, problem, address, generation, view, state.loading) {
+        if (problem == null && !state.loading && view != null) attempts = 0
+        if (problem is BrowserProblem.Http && problem.status in setOf(401, 403, 404, 410) && address == state.page?.url) {
+            insets.documentRefused(problem.status)
+            return@LaunchedEffect
+        }
+        if (problem == null || !problem.retrySpaceDocument() || attempts >= com.slopus.happy.spaces.spaceReadBackoff.size) return@LaunchedEffect
+        if (address != null && address != state.page?.url) return@LaunchedEffect
+        delay(com.slopus.happy.spaces.spaceReadBackoff[attempts])
+        if (state.web === view && state.problem == problem && state.failedUrl == address && state.generation == generation) {
+            attempts++
+            state.retry()
+        }
+    }
+}
+
+internal fun BrowserProblem.retrySpaceDocument() = when (this) {
+    is BrowserProblem.Http -> status in 500..599 || status == 408 || status == 429
+    BrowserProblem.NoNetwork, BrowserProblem.ComputerUnreachable, BrowserProblem.ServerNotResponding,
+    BrowserProblem.TimedOut, BrowserProblem.HostNotFound -> true
+    else -> false
 }
 
 /** Whether the phone has a network at all (iOS's `LinkState.waitingForNetwork`, inverted), following changes. */
@@ -614,7 +648,7 @@ private class BrowserClient(
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        if (request.isForMainFrame) state.failed(error.errorCode, error.description?.toString().orEmpty(), request.url.toString())
+        if (request.isForMainFrame && (spaceInsets == null || state.web === view)) state.failed(error.errorCode, error.description?.toString().orEmpty(), request.url.toString())
     }
 
     /**
@@ -626,6 +660,11 @@ private class BrowserClient(
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
         if (!request.isForMainFrame) return
         val headers = response.responseHeaders.orEmpty().mapKeys { it.key.lowercase() }
+        if (spaceInsets != null) {
+            // Do not treat a daemon's JSON or HTML error as a successfully loaded Space.
+            if (state.web === view) state.fail(BrowserProblem.Http(response.statusCode), request.url.toString())
+            return
+        }
         val hasBody = !response.mimeType.isNullOrEmpty() && headers["content-length"]?.trim() != "0"
         state.answered(response.statusCode, headers["x-happy-proxy-error"], hasBody, response.reasonPhrase, request.url.toString())
     }

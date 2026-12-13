@@ -1,5 +1,15 @@
 package com.slopus.happy.ui.spaces
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.slopus.happy.ui.connection.AgentHomeList
+import com.slopus.happy.ui.connection.agentHomeItems
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
@@ -242,6 +252,79 @@ class SpacesLayoutTest {
         val firstCard = rule.node("space.row.${first.id}").bounds
         assertTrue(firstCard.left.value > 16f)
         assertEquals(firstCard.left + CardListSpec.side, rule.node(ArtifactsTags.RECENT).bounds.left)
+    }
+
+    @Test fun restoringPointersReauthorizesBeforeShowingNamesAndNeverResurrectsARemoval() = runBlocking {
+        val feed = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap()), spaces = true)
+        val before = OpenedSpaces("c1")
+        val page = SpacePage(first.copy(draftVersion = 2), true, 2, first.title, setOf("index.html"))
+        val entry = SavedStateHandle()
+        before.opened(entry, page)
+        val data = before.saved("scope")
+        assertFalse(data.contains(first.title))
+        assertNull(OpenedSpaces.restore("c2", "other", data))
+        val restored = requireNotNull(OpenedSpaces.restore("c1", "scope", data))
+        fun shortcuts() = restored.attach(feed, "c1").rows.filterIsInstance<AgentFeedRow.OpenSpace>()
+        assertTrue(shortcuts().isEmpty())
+        restored.refresh { first }
+        assertEquals(AgentFeedRow.OpenSpace(first.id, first.title, false), shortcuts().single())
+        restored.opened(entry, page)
+        assertFalse(shortcuts().single().preview)
+        restored.revealed = first.id
+        restored.refresh { throw AgentApiException(403, null, null) }
+        assertNull(restored.revealed)
+        restored.opened(entry, page)
+        assertTrue(shortcuts().isEmpty())
+        restored.remove(first.id, now = 1000)
+        assertFalse(restored.allowOpen(1399))
+        assertTrue(restored.allowOpen(1400))
+        val reset = OpenedSpaces("c1")
+        reset.opened(entry, page)
+        assertEquals(1, reset.attach(feed, "c1").rows.filterIsInstance<AgentFeedRow.OpenSpace>().size)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun tabletRowsMirrorTheirGestureAndOfferLongPressAndKeyboardRemoval() {
+        val feed = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap()), spaces = true)
+        val shortcuts = OpenedSpaces("c1")
+        val page = SpacePage(first, false, 1, first.title, setOf("index.html"))
+        shortcuts.opened(SavedStateHandle(), page.copy(space = other, title = other.title))
+        shortcuts.opened(SavedStateHandle(), page)
+        var taps = 0
+        lateinit var mode: InputModeManager
+        rule.setHappyContent {
+            mode = androidx.compose.ui.platform.LocalInputModeManager.current
+            CompositionLocalProvider(LocalOpenedSpaces provides shortcuts, LocalLayoutDirection provides LayoutDirection.Rtl) {
+                AgentHomeList(agentHomeItems(withOpenedSpaces(feed, "c1")), rememberLazyListState(), {}, PaddingValues(0.dp),
+                    onOpenSpace = { _, _ -> taps++ })
+            }
+        }
+        val row = rule.node("space.shortcut.${first.id}")
+        row.performTouchInput { click() }
+        assertEquals(1, taps)
+        row.performTouchInput { down(center); moveBy(Offset(width * 0.4f, 0f)); cancel() }
+        rule.onNodeWithText("Remove").assertDoesNotExist()
+        row.performTouchInput { swipeRight(startX = width * 0.15f, endX = width * 0.8f) }
+        rule.waitForIdle()
+        assertEquals("RTL gesture", first.id, shortcuts.revealed)
+        val action = rule.onNodeWithText("Remove").assertIsDisplayed()
+        assertTrue(action.bounds.right < row.bounds.left + row.bounds.width / 2)
+        row.performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.15f) }
+        action.assertDoesNotExist()
+        row.performTouchInput { longClick() }
+        action.assertIsDisplayed()
+        assertEquals(1, taps)
+        row.performTouchInput { click() }
+        action.assertDoesNotExist()
+        val label = rule.onNodeWithText(first.title)
+        rule.runOnIdle { mode.requestInputMode(InputMode.Keyboard) }
+        label.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        label.performKeyInput { pressKey(Key.Delete) }
+        action.assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        rule.node("space.shortcut.${other.id}").performTouchInput { click() }
+        assertEquals(1, taps)
+        assertNull(shortcuts.revealed)
     }
 
     @Test fun noSpacesFilterOnServersWithoutSpaces() {

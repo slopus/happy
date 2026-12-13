@@ -30,4 +30,5 @@
     <string name="spaces_memory_revoke">Revoca l’escriptura</string>
     <string name="spaces_memory_allow">Permet l’escriptura</string>
     <string name="spaces_remove_shortcut">Treu %1$s de la barra lateral</string>
+    <string name="spaces_preview_ended">Aquesta previsualització ha finalitzat. Torna a Artefactes per veure les versions disponibles.</string>
 </resources>

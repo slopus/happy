@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.messaging.openChannel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -158,7 +159,7 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
         }
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).
         is HappyLink.Settings -> Unit
-        is HappyLink.Space -> navigate(com.slopus.happy.ui.spaces.SpaceRoute(connectionId, link.id, link.preview))
+        is HappyLink.Space -> openSpace(com.slopus.happy.ui.spaces.SpaceRoute(connectionId, link.id, link.preview))
         is HappyLink.Channel -> openChannel(connectionId, link.channelId)
         // The file itself, in the viewer at its first line (unit files' entry).
         is HappyLink.File -> when (val target = link.target) {

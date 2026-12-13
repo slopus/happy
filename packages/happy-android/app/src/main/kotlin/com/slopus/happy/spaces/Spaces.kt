@@ -185,6 +185,8 @@ class SpacesClient(private val client: AgentClient) {
     }
 
     companion object {
-        fun changes(event: AgentEvent) = event.type in setOf(AgentEvent.HELLO, "spaces.changed", "member.updated") || event.type.startsWith("team.")
+        private val accessEvents = setOf("policies", "policy", "roles", "role", "members", "member", "team")
+        fun changes(event: AgentEvent) = event.type == AgentEvent.HELLO || event.type == "spaces.changed" ||
+            event.type.substringBefore('.') in accessEvents
     }
 }

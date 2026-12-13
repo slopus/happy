@@ -65,7 +65,8 @@ internal object SpaceBridge {
         }
         // Every document keeps an opaque origin, including errors or replies without a server sandbox.
         return HttpHead(head.line, fields + cors + listOf(
-            "Content-Security-Policy" to "sandbox allow-scripts",
+            "Content-Security-Policy" to "sandbox allow-scripts; webrtc 'block'; frame-src 'none'; worker-src 'none'; object-src 'none'",
+            "Permissions-Policy" to "camera=(), microphone=(), geolocation=(), display-capture=()",
             "Cache-Control" to "no-store", "Referrer-Policy" to "no-referrer", "Connection" to "close",
         ))
     }

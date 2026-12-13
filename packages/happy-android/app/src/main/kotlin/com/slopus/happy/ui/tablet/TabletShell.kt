@@ -154,6 +154,8 @@ fun TabletShell(
         val drawing = drawer != null && !shows
         if (panel.drawer != drawing) panel.drawer = drawing
         val drawerState = rememberDrawerState(DrawerValue.Closed)
+        val shortcuts = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
+        LaunchedEffect(entry, drawing, drawerState.targetValue) { shortcuts?.revealed = null }
         val scope = rememberCoroutineScope()
         panel.onOpenDrawer = { if (panel.drawer) scope.launch { drawerState.open() } }
         LaunchedEffect(drawing) { if (!drawing) drawerState.snapTo(DrawerValue.Closed) }
@@ -168,7 +170,14 @@ fun TabletShell(
         val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         val atRoot = home >= 0 && (screens.size == home + 1 || (screens.size == home + 2 && panel.opened(screens.last())))
 
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().pointerInput(shortcuts) {
+            // A tap outside all shortcut rows dismisses the action without consuming the tap.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                if (shortcuts?.insideDown != down.uptimeMillis) shortcuts?.revealed = null
+            }
+        }) {
             if (shows && !hidden) {
                 val width = TabletShellSpec.sidebarWidth(window.width)
                 val root = MainPanel.root(screens)
@@ -208,6 +217,7 @@ fun TabletShell(
                             LocalMainPanel provides panel,
                             content = content,
                         )
+                        if (shortcuts?.revealed != null) BackHandler { shortcuts.revealed = null }
                     }
                 }
             }
