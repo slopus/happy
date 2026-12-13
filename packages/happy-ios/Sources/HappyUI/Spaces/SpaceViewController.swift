@@ -10,7 +10,8 @@ import UIKit
 final class SpaceViewController: UIViewController {
     private typealias W = Strings.Spaces
     private let session: Session
-    private let id: String
+    let id: String
+    private var rememberWhenVisible = true
     private var preview: Bool
     private var edition: SpaceApp.Edition?
     private var browser: BrowserViewController?
@@ -71,6 +72,18 @@ final class SpaceViewController: UIViewController {
         spinner.setLayoutFrame(ArtifactMediaLayout.spinner(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)))
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        remember()
+    }
+
+    /// A delayed update or reload must never recreate a closed shortcut.
+    private func remember() {
+        guard rememberWhenVisible, let edition, viewIfLoaded?.window != nil else { return }
+        rememberWhenVisible = false
+        Task { [engine = session.engine, preview] in await engine.openedSpace(edition, preview: preview) }
+    }
+
     private func close() {
         memoryOperation?.cancel()
         memoryOperation = nil
@@ -114,6 +127,7 @@ final class SpaceViewController: UIViewController {
                     view.setNeedsLayout()
                 }
                 self.edition = edition
+                remember()
                 title = edition.version.title
                 navigationItem.subtitle = W.version(edition.version.number, preview: preview)
                 spinner.stopAnimating()
@@ -128,6 +142,7 @@ final class SpaceViewController: UIViewController {
 
     private func changeScope(_ preview: Bool) {
         close()
+        rememberWhenVisible = true
         self.preview = preview
         read()
     }

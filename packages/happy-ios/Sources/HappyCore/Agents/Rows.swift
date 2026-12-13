@@ -131,6 +131,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var surfaceType: String?
     /// The artifact a Surface kept for one opens (desktop's `surfaceTargetOpen`).
     public var artifactId: String?
+    /// A Space the user opened on this account, in its last chosen scope.
+    public var openSpace: SpaceApp.Opened?
     /// When the conversation last did something (ms since 1970, to the
     /// minute): what search's recent conversations are ordered by.
     public var activityTime: Double?

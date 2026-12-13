@@ -8,14 +8,31 @@ final class SpaceAppTests: XCTestCase {
     static let revision = "42a9e04d-42be-4c15-88ed-dc466cb11ccc"
     static let object = #"{"id":"\#(id)","type":"html","title":"Ballot","version":"\#(revision)","ownerUserId":"user","publishedVersion":1,"draftVersion":2,"sharing":{"kind":"users","userIds":[]}}"#
 
-    func testSpacesAreACapabilityGatedPlaceBesideArtifacts() throws {
+    func testDrawerOnlyListsIndividuallyOpenedSpacesAndReusesTheRowAcrossScopes() throws {
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"{"cursor":"c","projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#.utf8))
-        for enabled in [false, true] {
-            let rows = SidebarRows.make(desktop, settings: [:], spaces: enabled, plugins: true)
-            let items = Drawer.items(rows, home: Drawer.homeRow(label: "Home"))
-            XCTAssertEqual(items.compactMap(\.targetKind), enabled ? ["home", "artifacts", "spaces", "plugins"] : ["home", "artifacts", "plugins"])
-            XCTAssertFalse(Drawer.home(rows).contains { $0.targetKind == "spaces" })
+        let live = SpaceApp.Opened(id: Self.id, title: "Live", preview: false)
+        let draft = SpaceApp.Opened(id: Self.id, title: "Draft", preview: true)
+        let space = try JSONDecoder().decode(SpaceApp.self, from: Data(Self.object.utf8))
+        var opened = OpenedSpaces()
+        func drawer(_ account: OpenedSpaces) -> [Row] {
+            let rows = SidebarRows.make(desktop, settings: [:], openedSpaces: account.items, plugins: true)
+            XCTAssertFalse(Drawer.home(rows).contains { $0.openSpace != nil })
+            return Drawer.items(rows, home: Drawer.homeRow(label: "Home"))
         }
+        opened.open(live)
+        opened.open(draft)
+        opened.open(draft)
+        XCTAssertEqual(drawer(opened).compactMap(\.targetKind), ["home", "artifacts", "plugins", "openSpace"])
+        XCTAssertEqual(drawer(opened).compactMap(\.openSpace), [draft])
+        XCTAssertEqual(drawer(OpenedSpaces()).compactMap(\.targetKind), ["home", "artifacts", "plugins"])
+        opened.reconcile(live, with: nil)
+        XCTAssertEqual(opened.items, [draft])
+        opened.close(Self.id)
+        opened.reconcile(draft, with: space)
+        XCTAssertTrue(opened.items.isEmpty)
+        opened.open(live)
+        opened.reconcile(live, with: nil)
+        XCTAssertTrue(opened.items.isEmpty)
     }
 
     func testLinkKeepsItsModeAndLabelAndNeverCrossesInstallations() throws {

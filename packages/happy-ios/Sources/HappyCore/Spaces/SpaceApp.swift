@@ -60,6 +60,41 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
         public let maySeekWrite: Bool
         public let canRevoke: Bool
     }
+
+    public struct Opened: Equatable, Sendable {
+        public let id: String
+        public let title: String
+        public let preview: Bool
+
+        var row: Row {
+            let key = "open-space:" + id
+            var row = Row(id: key, nodeId: key, kind: .space, label: title, mark: .glyph("layers"), targetKind: "openSpace")
+            row.openSpace = self
+            row.targetId = id
+            return row
+        }
+    }
+}
+
+/// One list per connection, independent of membership. Keep the same row
+/// across preview/live changes. Revalidation can only replace existing rows.
+struct OpenedSpaces: Equatable, Sendable {
+    private(set) var items: [SpaceApp.Opened] = []
+
+    mutating func open(_ item: SpaceApp.Opened) {
+        if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item }
+        else { items.append(item) }
+    }
+
+    mutating func close(_ id: String) { items.removeAll { $0.id == id } }
+
+    mutating func reconcile(_ item: SpaceApp.Opened, with space: SpaceApp?) {
+        guard items.contains(item) else { return }
+        guard let space, space.id == item.id, (item.preview ? space.draftVersion : space.publishedVersion) != nil else {
+            return close(item.id)
+        }
+        open(.init(id: item.id, title: space.title, preview: item.preview))
+    }
 }
 
 extension AgentClient {

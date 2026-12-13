@@ -133,6 +133,13 @@ final class PhoneDrawer: NSObject {
         list.images = images
         list.accessibilityIdentifier = "drawer-list"
         list.onSelect = { [weak self] row in self?.select(row) }
+        list.menu = { [weak self] row in
+            self?.agentHome?.openSpaceMenu(row) { [weak self] in
+                guard let self, shownId == row.id else { return }
+                if let artifacts = agentHome?.rows.first(where: { $0.targetKind == "artifacts" }) { select(artifacts) }
+                else { showHome() }
+            }
+        }
         foot.images = images
         foot.accessibilityIdentifier = "drawer-foot"
         foot.onSelect = { [weak self] row in self?.select(row) }

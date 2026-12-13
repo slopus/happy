@@ -9,7 +9,7 @@ import Foundation
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
     /// Cloud server's Plugins and Pipelines after the person's own.
-    public static let placeKinds = ["feed", "artifacts", "spaces", "plugins", "pipelines"]
+    public static let placeKinds = ["feed", "artifacts", "plugins", "pipelines"]
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"
@@ -29,7 +29,7 @@ public enum Drawer {
     public static func items(_ rows: [Row], home: Row) -> [Row] {
         let top = rows.filter { $0.depth == 0 && $0.kind == .space }
         let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind } }
-        let surfaces = top.filter { $0.targetKind == "surface" }
+        let surfaces = top.filter { $0.targetKind == "surface" || $0.openSpace != nil }
         let divider = surfaces.isEmpty ? [] : [Row(id: surfacesId, nodeId: surfacesId, kind: .separator, label: "")]
         return [home] + places + divider + surfaces
     }
@@ -40,7 +40,7 @@ public enum Drawer {
     /// on), each group parted from the one before. Search still finds what
     /// went.
     public static func home(_ rows: [Row]) -> [Row] {
-        let drawn = Set(placeKinds + ["surface"])
+        let drawn = Set(placeKinds + ["surface", "openSpace"])
         var kept: [Row] = []
         var keeping = true
         for row in rows {

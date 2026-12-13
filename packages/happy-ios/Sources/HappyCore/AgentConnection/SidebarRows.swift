@@ -23,7 +23,7 @@ public enum SidebarRows {
     /// have said yet, with when (`Recent`). `brought`: tasks opened here
     /// and being joined or restored (`TaskAccess`), with when: listed, live
     /// and first in Recent, until the server says.
-    public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, spaces: Bool = false, plugins: Bool = false, pipelines: Bool = false,
+    public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
                             returned: [String: Double] = [:], messaging: [Row] = [], brought: [String: Double] = [:]) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
@@ -98,15 +98,13 @@ public enum SidebarRows {
             rows.append(row)
         }
         rows.append(Row(id: "direct:artifacts", nodeId: "direct:artifacts", kind: .space, label: "Artifacts", mark: .glyph("doc"), targetKind: "artifacts"))
-        if spaces {
-            rows.append(Row(id: "direct:spaces", nodeId: "direct:spaces", kind: .space, label: "Spaces", mark: .glyph("layers"), targetKind: "spaces"))
-        }
         if plugins {
             rows.append(Row(id: "direct:plugins", nodeId: "direct:plugins", kind: .space, label: "Plugins", mark: .glyph("plugin"), targetKind: "plugins"))
         }
         if pipelines {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: "Pipelines", mark: .glyph("pipeline"), targetKind: "pipelines"))
         }
+        rows += openedSpaces.map(\.row)
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         rows += messaging
         separator("direct:bots")

@@ -6,8 +6,8 @@ import UIKit
 final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private typealias W = Strings.Spaces
     private let session: Session
-    private let list = CardListView()
-    private let search = UISearchController(searchResultsController: nil)
+    let list = CardListView()
+    lazy var reloadItem = UIBarButtonItem(image: Glyphs.image("refresh", size: 20), primaryAction: UIAction(title: Strings.Browser.reload) { [weak self] _ in self?.refresh() })
     private var input = SpaceListInput()
     private var pipeline: ApplyPipeline<SpaceListInput, Applied, Output>?
     private var apps: [String: SpaceApp] = [:]
@@ -20,8 +20,6 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     init(session: Session) {
         self.session = session
         super.init(nibName: nil, bundle: nil)
-        title = W.title
-        navigationItem.largeTitleDisplayMode = .never
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -36,7 +34,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         super.viewDidLoad()
         followsTextSize()
         view.backgroundColor = UIColor(Palette.groupedGround)
-        view.accessibilityIdentifier = "direct-spaces"
+        view.accessibilityIdentifier = "artifacts-spaces"
         list.accessibilityIdentifier = "spaces-list"
         view.addSubview(list)
         list.onSelect = { [weak self] id in self?.select(id) }
@@ -46,17 +44,6 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             guard let joined = self?.apps[id]?.joined else { return [] }
             return [UIAccessibilityCustomAction(name: joined ? W.leave : W.join) { [weak self] _ in self?.change(id); return true }]
         }
-        HeaderBar.edge(list.edge, in: self)
-        search.searchResultsUpdater = self
-        search.obscuresBackgroundDuringPresentation = false
-        search.searchBar.placeholder = W.search
-        search.searchBar.searchTextField.accessibilityIdentifier = "spaces-search-field"
-        navigationItem.searchController = search
-        navigationItem.hidesSearchBarWhenScrolling = false
-        navigationItem.preferredSearchBarPlacement = .integratedButton
-        navigationItem.searchBarPlacementAllowsToolbarIntegration = false
-        definesPresentationContext = true
-        navigationItem.rightBarButtonItem = UIBarButtonItem(image: Glyphs.image("refresh", size: 20), primaryAction: UIAction(title: Strings.Browser.reload) { [weak self] _ in self?.refresh() })
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
             guard let self, output.input.width == self.list.contentWidth else { return false }
             self.apps = output.apps

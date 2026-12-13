@@ -8,6 +8,7 @@ extension Strings {
         static let discover = "Discover"
         static let join = "Join"
         static let leave = "Leave Space"
+        static let close = "Close Space"
         static let loading = "Loading spaces…"
         static let empty = "No spaces yet. Ask an agent to make one."
         static let noMatches = "No spaces match your search."

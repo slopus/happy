@@ -157,7 +157,7 @@ final class HomeViewController: UIViewController {
         sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onArchive = { [weak self] row in self?.archive(row) }
-        sidebar.menu = { [weak self] row in self?.pinMenu(for: row) }
+        sidebar.menu = { [weak self] row in self?.openSpaceMenu(row) ?? self?.pinMenu(for: row) }
         sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
@@ -479,7 +479,7 @@ final class HomeViewController: UIViewController {
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
         let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, query: query).prefix(HappyCore.Search.foundLimit))
         let names = searchNames()
-        let servesSpaces = searchRows.contains { $0.targetKind == "spaces" }
+        let servesSpaces = session?.snapshot.references.servesSpaces == true
         let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
         let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { ($0.result.key, $0.result.rank) })
         var rows: [Row] = []
@@ -756,7 +756,7 @@ final class HomeViewController: UIViewController {
         if let chat = shown as? ChatViewController, !chat.shownAgentId.isEmpty {
             return rows.first { ($0.kind == .space || $0.kind == .session) && $0.targetKind != "surface" && $0.agentId == chat.shownAgentId }?.id
         }
-        if shown is SpacesViewController || shown is SpaceViewController { return rows.first { $0.targetKind == "spaces" }?.id }
+        if let viewer = shown as? SpaceViewController { return rows.first { $0.openSpace?.id == viewer.id }?.id }
         if shown is ArtifactsViewController { return rows.first { $0.targetKind == "artifacts" }?.id }
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
@@ -798,7 +798,7 @@ final class HomeViewController: UIViewController {
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
                 show(controller, for: row, animated: animated)
             }
-        case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
+        case .space where row.openSpace != nil || Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
@@ -914,14 +914,29 @@ final class HomeViewController: UIViewController {
     /// sidebar, the phone's drawer (`PhoneDrawer`).
     func place(_ row: Row) -> UIViewController? {
         guard let session else { return nil }
+        if let item = row.openSpace {
+            guard session.snapshot.references.servesSpaces, rows.contains(where: { $0.openSpace == item }) else { return nil }
+            return SpaceViewController(session: session, id: item.id, preview: item.preview, title: item.title)
+        }
         switch row.targetKind {
         case "artifacts": return ArtifactsViewController(session: session)
-        case "spaces": return SpacesViewController(session: session)
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
         default: return nil
         }
+    }
+
+    func openSpaceMenu(_ row: Row, closed: (() -> Void)? = nil) -> [[MenuItem]]? {
+        guard let item = row.openSpace, let session else { return nil }
+        return [[MenuItem(title: Strings.Spaces.close, icon: "close") { [weak self, weak session] in
+            guard let self, let session, self.session === session else { return }
+            Task { await session.engine.closeSpace(item.id) }
+            if let closed { closed() }
+            else if (shownBeside as? SpaceViewController)?.id == item.id, let artifacts = rows.first(where: { $0.targetKind == "artifacts" }) {
+                open(artifacts, animated: false)
+            }
+        }]]
     }
 
     /// The screen a Surface's row opens (`SurfaceKinds.opensScreen`): the

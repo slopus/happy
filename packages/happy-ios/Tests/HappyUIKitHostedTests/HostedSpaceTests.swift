@@ -18,9 +18,23 @@ final class HostedSpaceTests: XCTestCase {
     }
 
     func testJoinedAndDiscoverReconcileWithoutManualRefresh() async throws {
-        try await exerciseAccessChanges(make: SpacesViewController.init(session:)) { screen, visible in
-            guard let list = screen.view.subviews.compactMap({ $0 as? CardListView }).first else { return false }
-            let ids = list.items.map(\.id)
+        var selected = false
+        try await exerciseAccessChanges(make: ArtifactsViewController.init(session:)) { screen, visible in
+            guard let sections = screen.navigationItem.titleView as? UISegmentedControl else {
+                return selected && !visible && screen.children.isEmpty && screen.navigationItem.searchController?.searchBar.placeholder == Strings.Artifacts.search
+            }
+            if !selected {
+                XCTAssertEqual(sections.titleForSegment(at: 0), Strings.Artifacts.title)
+                XCTAssertEqual(sections.titleForSegment(at: 1), Strings.Spaces.title)
+                for index in [1, 0, 1] {
+                    sections.selectedSegmentIndex = index
+                    sections.sendActions(for: .valueChanged)
+                    XCTAssertEqual(screen.navigationItem.searchController?.searchBar.placeholder, index == 0 ? Strings.Artifacts.search : Strings.Spaces.search)
+                }
+                selected = true
+            }
+            guard let panel = screen.children.compactMap({ $0 as? SpacesViewController }).first else { return false }
+            let ids = panel.list.items.map(\.id)
             if !visible { return ids == ["spaces:note"] }
             return ids.filter { !$0.hasPrefix("spaces:") } == [SpaceTestServer.id, SpaceTestServer.other]
         }

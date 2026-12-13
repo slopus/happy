@@ -107,6 +107,8 @@ public actor SyncEngine {
     /// home lists them under Plugins. Kept beside `plugins`.
     private var pipelines = false
     private var servesSpaces = false
+    private var openedSpaces = OpenedSpaces()
+    private var refreshingSpaces: Task<Void, Never>?
     /// What is available to the person's whole account, by its feature
     /// plugins (cloud only): read on every connect and on coming back to
     /// the foreground, replaced by each `features.updated`, kept for the
@@ -505,6 +507,8 @@ public actor SyncEngine {
 
     public func stop() async {
         stopped = true
+        refreshingSpaces?.cancel()
+        openedSpaces = OpenedSpaces()
         // Before the pause, which would let them ask the computer.
         client.servedHealth.close()
         spaces.chatsFirst.end()
@@ -698,6 +702,7 @@ public actor SyncEngine {
                         await viewers.opened(hello)
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
+                        recheckOpenedSpaces()
                         if cloud { await messaging.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
@@ -719,6 +724,9 @@ public actor SyncEngine {
                     }
                     await spaces.externalEvent(event)
                     guard current(generation) else { return }
+                    if let type = event["type"]?.stringValue, type == "spaces.changed" || Permissions.refreshEvents.contains(where: type.hasPrefix) {
+                        recheckOpenedSpaces()
+                    }
                     if cloud, event["type"]?.stringValue?.hasPrefix(MessagingRules.eventPrefix) == true {
                         await messaging.receive(event, cursor: frame.id)
                     }
@@ -986,6 +994,10 @@ public actor SyncEngine {
             self.plugins = plugins
             self.pipelines = pipelines
             self.servesSpaces = servesSpaces
+            if !servesSpaces {
+                refreshingSpaces?.cancel()
+                openedSpaces = OpenedSpaces()
+            }
             let value: JSONValue = .object(["plugins": .bool(plugins), "pipelines": .bool(pipelines), "spaces": .bool(servesSpaces)])
             try? await database.commit(.init(value: value, cursor: nil), named: "capabilities")
         }
@@ -1226,6 +1238,48 @@ public actor SyncEngine {
         }
     }
 
+    /// An open Space belongs to this connection, separate from joining or
+    /// leaving the shared app. Only an authorized edition creates a row.
+    public func openedSpace(_ edition: SpaceApp.Edition, preview: Bool) {
+        guard servesSpaces, !stopped, edition.version.number == (preview ? edition.space.draftVersion : edition.space.publishedVersion) else { return }
+        let old = openedSpaces
+        openedSpaces.open(.init(id: edition.space.id, title: edition.version.title, preview: preview))
+        if openedSpaces != old { derive() }
+    }
+
+    public func closeSpace(_ id: String) {
+        guard !stopped, openedSpaces.items.contains(where: { $0.id == id }) else { return }
+        openedSpaces.close(id)
+        derive()
+    }
+
+    /// Also retire inaccessible shortcuts while the viewer is closed. A
+    /// transient network failure leaves the shortcut available to retry.
+    private func recheckOpenedSpaces() {
+        refreshingSpaces?.cancel()
+        guard !openedSpaces.items.isEmpty else { return }
+        refreshingSpaces = Task { [weak self, client, items = openedSpaces.items] in
+            try? await Task.sleep(for: .milliseconds(220))
+            var checked: [(SpaceApp.Opened, SpaceApp?)] = []
+            for item in items {
+                guard !Task.isCancelled else { return }
+                do { checked.append((item, try await client.spaceApp(item.id))) }
+                catch AgentClientError.revoked { checked.append((item, nil)) }
+                catch AgentClientError.status(let status, _, _) where [403, 404, 410].contains(status) { checked.append((item, nil)) }
+                catch { continue }
+            }
+            guard !Task.isCancelled else { return }
+            await self?.applyCheckedSpaces(checked)
+        }
+    }
+
+    private func applyCheckedSpaces(_ checked: [(SpaceApp.Opened, SpaceApp?)]) {
+        guard !Task.isCancelled, !stopped, servesSpaces else { return }
+        let old = openedSpaces
+        for (item, space) in checked { openedSpaces.reconcile(item, with: space) }
+        if old != openedSpaces { derive() }
+    }
+
     private func derive(publishing: Bool = true) {
         snapshot.loaded = desktop != nil
         snapshot.features = features
@@ -1235,7 +1289,7 @@ public actor SyncEngine {
             var returned = self.returned
             desktop.taskPins = overlay.pins(desktop.taskPins, returned: &returned)
             snapshot.taskPins = desktop.taskPins
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, spaces: servesSpaces, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
                                                               messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]
