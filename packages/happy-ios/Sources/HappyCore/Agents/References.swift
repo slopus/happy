@@ -89,6 +89,9 @@ public struct References: Equatable, Sendable {
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?
+    /// The Happy Cloud server the conversation is on, by name: a server web
+    /// link naming another one reads as its words.
+    public var server: String?
     /// File links (canonical URLs) found not to open here: their words.
     public var closedFiles: Set<String> = []
     /// The agents whose work runs now, by ID: a link to one shimmers.
@@ -196,10 +199,11 @@ public struct References: Equatable, Sendable {
     }
 
     private func linked(in text: String) -> [HappyLink.Reference] {
-        guard Self.holds(text, "happy://") || Self.holds(text, "https://link.happy.page/#") else { return [] }
-        let links = HappyMarkdownLinks.matches(text).compactMap(\.link) + HappyShareLink.bare(in: text).compactMap { ChatLinks.happyLink($0.url) }
+        guard Self.holds(text, "happy://") || Self.holds(text, "https://link.happy.page/#") || CloudWebLink.mayHold(text) else { return [] }
+        let links = HappyMarkdownLinks.matches(text).compactMap(\.link) + ChatLinks.bare(in: text).compactMap { ChatLinks.happyLink($0.url) }
         return links.compactMap { link in
-            guard link.instanceId == nil || link.instanceId == instanceId, case .reference(let reference) = link.target else { return nil }
+            guard link.instanceId == nil || link.instanceId == instanceId, link.server == nil || link.server == server,
+                  case .reference(let reference) = link.target else { return nil }
             return reference
         }
     }

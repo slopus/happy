@@ -25,6 +25,9 @@ enum HappyScan {
         case serverShown
         /// A Happy Cloud invite went to its invite screen.
         case cloudInvite
+        /// A Happy link (a share link, a Happy Cloud server's web link)
+        /// went where it opens, as from outside the app.
+        case happyLink
         /// Left, failed or refused; whatever needed saying was said.
         case ended
     }
@@ -118,6 +121,13 @@ enum HappyScan {
                 NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["invite": invite])
             }
             return .cloudInvite
+        }
+        // A link to something on a server opens there, or says why it can't (`AppCoordinator`).
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if HappyShareLink.parse(trimmed) != nil || CloudWebLink.parse(trimmed) != nil {
+            log.debug("code is a Happy link")
+            NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["link": trimmed])
+            return .happyLink
         }
         let route = route(text, intent: intent, context: context)
         // Neither the input (even a malformed fragment) nor the route is safe to log.

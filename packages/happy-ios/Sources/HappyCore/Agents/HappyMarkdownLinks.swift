@@ -7,8 +7,8 @@ import HappyWire
 /// `@slopus/happy-agent-client`'s `parseHappyLinks` finds them. Never in
 /// fenced code or a code span, never after a backslash, and never across
 /// a blank line. Only destinations under the `happy` or `happy-file`
-/// scheme, and link.happy.page share links, are Happy links; every other
-/// link is left as written.
+/// scheme, link.happy.page share links and Happy Cloud servers' web links
+/// (`CloudWebLink`) are Happy links; every other link is left as written.
 public enum HappyMarkdownLinks {
     public struct Match: Equatable, Sendable {
         /// The Markdown between the brackets, as written.
@@ -16,7 +16,7 @@ public enum HappyMarkdownLinks {
         /// The destination as written.
         public var url: String
         /// Nil when the destination is malformed; a share link's is the
-        /// instance link it carries.
+        /// instance link it carries, a server web link's names its server.
         public var link: HappyLink?
         /// Titled exactly `button`.
         public var button: Bool
@@ -124,7 +124,8 @@ public enum HappyMarkdownLinks {
         }
         let url = String(decoding: units[destination], as: UTF16.self)
         let shared = HappyShareLink.parse(url)
-        guard HappyLink.isHappyURL(url) || shared != nil else { return nil }
+        let web = CloudWebLink.parse(url)
+        guard HappyLink.isHappyURL(url) || shared != nil || web != nil else { return nil }
         var title: String?
         let beforeTitle = index
         while index < end, isSpace(units[index]) { index += 1 }
@@ -147,7 +148,7 @@ public enum HappyMarkdownLinks {
         return Match(
             label: String(decoding: units[(at + 1)..<labelEnd], as: UTF16.self),
             url: url,
-            link: shared.map { HappyLink($0.url) } ?? HappyLink(url),
+            link: shared.map { HappyLink($0.url) } ?? web ?? HappyLink(url),
             button: title == "button",
             source: String(decoding: units[start..<index], as: UTF16.self),
             start: start, end: index
@@ -178,10 +179,17 @@ public enum ChatLinks {
         case words
     }
 
-    /// The Happy link `url` is, a share link read as the instance link it carries.
+    /// The Happy link `url` is, a share link read as the instance link it
+    /// carries and a server web link as the link naming its server.
     public static func happyLink(_ url: String) -> HappyLink? {
         if let shared = HappyShareLink.parse(url) { return HappyLink(shared.url) }
+        if let web = CloudWebLink.parse(url) { return web }
         return HappyLink(url)
+    }
+
+    /// Each share link and server web link written out bare in `text`, in order.
+    public static func bare(in text: String) -> [(range: NSRange, url: String)] {
+        (HappyShareLink.bare(in: text) + CloudWebLink.bare(in: text)).sorted { $0.range.location < $1.range.location }
     }
 
     /// Where `url` goes in a conversation whose links `references` read.
@@ -192,6 +200,7 @@ public enum ChatLinks {
         // Only a share link leaves the app, so only one is routed (desktop's rule).
         let unresolved: Kind = HappyLink.isHappyURL(url) ? .words : .elsewhere(link)
         if let named = link.instanceId, named != references.instanceId { return unresolved }
+        if let named = link.server, named != references.server { return unresolved }
         switch link.target {
         case .settings:
             return .here(link, busy: false)

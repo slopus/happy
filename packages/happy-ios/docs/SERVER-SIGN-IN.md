@@ -344,10 +344,15 @@ split contract (v1, frozen 2026-11-15).
   your profile) says why on Connecting, with Try Again and Back to
   servers, never Create again, whose name is taken now.
 - **Invite links** (`CloudInviteLink`, `CloudInviteViewController`). An
-  invite is a private link in one of two forms, and both open in the app
+  invite is a private link in one of three forms, and all open in the app
   and finish there, with no browser but a provider's own sign-in sheet:
-  - `https://happybases.com/join#<token>`, the link people are sent: a
-    universal link. Every variant claims `applinks:happybases.com` (the
+  - `https://join.happy.engineering/#<token>`, the link people are sent
+    now: a universal link on a host of its own (`HappyCloud.join`), its
+    path `/` or none, the token only ever the fragment. Every variant
+    claims `applinks:join.happy.engineering`.
+  - `https://happybases.com/join#<token>`, the link people were sent
+    before, still taken: a universal link. Every variant claims
+    `applinks:happybases.com` (the
     web host, `HappyCloud.web`); the host's
     `/.well-known/apple-app-site-association` lists the apps for `/join`
     only, so its other pages (the server picker at `/`) stay the
@@ -356,6 +361,20 @@ split contract (v1, frozen 2026-11-15).
     takes `/join` alone and ignores anything else that arrives.
   - `happy://cloud/join#<token>`, what the web page's Open in Happy
     opens; it needs no association file.
+- **Server links** (`CloudWebLink`). A Happy Cloud server's links are
+  plain addresses in its web app, `https://<name>.happybases.com/<rest>`
+  for `happy://<rest>` (`/artifacts/<id>?version=2`, `/agents/<id>`,
+  `/agents/<id>/files/<path>#L42-L50`, `/settings/<page>`…), with no
+  instance ID: Copy Link on a cloud server makes one; a Happy Agent
+  installation keeps link.happy.page. Every variant claims
+  `applinks:*.happybases.com`; each server host's site association lists
+  the Happy link paths only. One opens, from outside the app, the
+  scanner, Paste a link, a message or the app's browser, only on the
+  connection signed in to the server it names (`InstanceLinkRoute`),
+  never another; a waitlisted one shows its waitlist, and a server not
+  on this phone says so and offers Happy Cloud's sign-in. The grammar is
+  `HappyLink`'s, read exactly: a query it doesn't know, a port, another
+  spelling, and the link is none.
 
   Beside them, **`happy://cloud/servers`** (`CloudLink.servers`): what
   the web's join page opens once someone has joined in a phone's

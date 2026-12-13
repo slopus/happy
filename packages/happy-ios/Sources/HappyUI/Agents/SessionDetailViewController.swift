@@ -277,7 +277,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         let role = row.flatMap { HappyShareLink.Role($0) } ?? detail.map { $0.subtask ? .subtask : .subagent }
         guard role != linkRole || navigationItem.rightBarButtonItem == nil else { return }
         linkRole = role
-        navigationItem.rightBarButtonItem = CopyLinkItem.make(.reference(.init(kind: .agent, id: agentId)), as: role, instanceId: session.instanceId, identifier: "detail-copy-link")
+        navigationItem.rightBarButtonItem = CopyLinkItem.make(.reference(.init(kind: .agent, id: agentId)), as: role, in: session, identifier: "detail-copy-link")
     }
 
     /// A task or a bot is renamed; Happy only on a Happy Cloud server, whose

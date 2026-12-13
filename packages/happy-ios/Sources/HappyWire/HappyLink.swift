@@ -76,6 +76,10 @@ public struct HappyLink: Equatable, Sendable {
     public var target: Target
     /// Present only on an instance link: the installation it names.
     public var instanceId: String?
+    /// Present only on a Happy Cloud server's web link
+    /// (`https://<server>.<web>/…`): the name of the server it names. The
+    /// canonical `url` leaves it out, as the web link's path does.
+    public var server: String?
     /// An add-provider page's choices: navigation only, never a secret.
     public var providerOptions = ProviderOptions()
 
@@ -87,8 +91,8 @@ public struct HappyLink: Equatable, Sendable {
         public init(vendor: String? = nil, destination: String? = nil) { self.vendor = vendor; self.destination = destination }
     }
 
-    public init(_ target: Target, instanceId: String? = nil, providerOptions: ProviderOptions = ProviderOptions()) {
-        self.target = target; self.instanceId = instanceId; self.providerOptions = providerOptions
+    public init(_ target: Target, instanceId: String? = nil, server: String? = nil, providerOptions: ProviderOptions = ProviderOptions()) {
+        self.target = target; self.instanceId = instanceId; self.server = server; self.providerOptions = providerOptions
     }
 
     public static let maxLength = 4096

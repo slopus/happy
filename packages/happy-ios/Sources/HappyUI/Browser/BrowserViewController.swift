@@ -629,7 +629,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             return .cancel
         }
         if BrowserPolicy.isInPage(url) { return .allow }
-        if mainFrame, action.navigationType == .linkActivated, HappyShareLink.parse(url.absoluteString) != nil {
+        if mainFrame, action.navigationType == .linkActivated,
+           HappyShareLink.parse(url.absoluteString) != nil || CloudWebLink.parse(url.absoluteString) != nil {
             openHappyLink(url.absoluteString)
             return .cancel
         }
@@ -680,8 +681,11 @@ extension UIViewController {
         // browser is made for it: its token is in no web view, no history
         // and no other app.
         if let invite = CloudInviteLink(url: url) { return openCloudInvite(invite) }
-        // A share link is a Happy link, opened in the app and never in a browser.
-        if HappyShareLink.parse(url.absoluteString) != nil { return openHappyLink(url.absoluteString) }
+        // A share link or a server's web link is a Happy link, opened in
+        // the app and never in a browser.
+        if HappyShareLink.parse(url.absoluteString) != nil || CloudWebLink.parse(url.absoluteString) != nil {
+            return openHappyLink(url.absoluteString)
+        }
         let session = session ?? browserConnection()
         guard BrowserPolicy.route(url, connected: session != nil) != .system else { UIApplication.shared.open(url); return }
         let browser = BrowserViewController(url: url, session: session, agentID: agentID)
@@ -731,9 +735,10 @@ extension UIView {
 }
 
 extension UIViewController {
-    /// A Happy link, `happy://<instanceId>/…` or a link.happy.page share
-    /// link, opened as one from outside the app opens (`InstanceLinkRoute`):
-    /// on the connection to the server it names, or not at all.
+    /// A Happy link, `happy://<instanceId>/…`, a link.happy.page share
+    /// link or a Happy Cloud server's web link, opened as one from outside
+    /// the app opens (`InstanceLinkRoute`): on the connection to the server
+    /// it names, or not at all.
     func openHappyLink(_ text: String) {
         NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: view.window, userInfo: ["link": text])
     }

@@ -252,7 +252,9 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
                 guard let self, apps[id] == space else { return }
                 present(SpaceViewController(session: session, id: id, preview: preview, title: space.title), animated: true)
             }]
-            if let link = HappyLink(.reference(.init(kind: .space, id: id, preview: preview)), instanceId: session.instanceId).url {
+            let spaceLink = HappyLink(.reference(.init(kind: .space, id: id, preview: preview)), instanceId: session.instanceId)
+            // A Happy Cloud server's is its web app's address.
+            if let link = HappyCloud.serverName(session.server).flatMap({ CloudWebLink.format(spaceLink, server: $0) }) ?? spaceLink.url {
                 group.append(UIAction(title: W.copyLink, image: Glyphs.image("link-outline")) { _ in CopyLinkItem.copy(link) })
             }
             if let member = memoryMember, space.joined != nil {

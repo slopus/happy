@@ -93,9 +93,11 @@ targets:
         # Every variant has aps-environment "development", as the RN app's
         # expo-notifications plugin writes it; signing for distribution
         # replaces it with the profile's "production". Every variant
-        # opens Happy Cloud's invite links (applinks:happybases.com, whose
-        # site association lists /join only); production also has
-        # app.happy.engineering and link.happy.page.
+        # opens Happy Cloud's invite links (applinks:join.happy.engineering,
+        # and applinks:happybases.com, whose site association lists /join)
+        # and its servers' links (applinks:*.happybases.com, the Happy link
+        # paths); production also has app.happy.engineering and
+        # link.happy.page.
         #
         # HAPPY_GOOGLE_CLIENT is the variant's own iOS OAuth client for
         # Continue with Google (public, not a secret): the Info.plists make

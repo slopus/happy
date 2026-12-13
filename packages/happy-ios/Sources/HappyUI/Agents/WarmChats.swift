@@ -373,6 +373,7 @@ final class WarmChats {
         var references = references
         references.subagents = chat.snapshot.subagentTitles
         references.instanceId = instanceId
+        references.server = HappyCloud.serverName(server)
         // As its screen opens it: runs of calls grouped, every finished turn folded.
         var memory = ToolSections.Memory()
         let items = TurnFold.shown(chat.snapshot.items, working: chat.snapshot.working, queued: chat.snapshot.queued, grouped: groupsToolCalls(), expanded: [], memory: &memory, spaces: references.servesSpaces)
