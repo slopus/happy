@@ -35,6 +35,47 @@ afterEach(() => {
 });
 
 describe('desktop app stack presentation', () => {
+    it('renders one copy of each plain rail page without changing history or the modal background', () => {
+        (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+        const routes = [
+            { key: 'home1', name: 'index' },
+            { key: 'taskDetail', name: 'scheduled-tasks', params: { taskId: 'example' } },
+            { key: 'tasks1', name: 'scheduled-tasks' },
+            { key: 'home2', name: 'index', params: {} },
+            { key: 'tasks2', name: 'scheduled-tasks' },
+            { key: 'settings', name: 'settings/index' },
+        ];
+        mocks.state = { key: 'app', routes, index: 5, desktopModalBaseKey: 'tasks2' };
+        act(() => { renderer = TestRenderer.create(<DesktopStackNavigator children={null} />); });
+        const background = () => renderer.root.findAllByType('NativeStackView')[0].props.state;
+        expect(background().routes.map((r: any) => r.key)).toEqual(['taskDetail', 'home2', 'tasks2']);
+        expect(background().routes[background().index]).toBe(routes[4]);
+        expect(mocks.state.routes).toHaveLength(6);
+
+        // Browser Back can still restore the original route and its parameters.
+        mocks.state = { key: 'app', routes: routes.slice(0, 3), index: 2 };
+        act(() => renderer.update(<DesktopStackNavigator children={null} />));
+        expect(background()).toBe(mocks.state);
+        expect(background().routes[background().index].key).toBe('tasks1');
+    });
+
+    it('leaves the narrow Web stack intact and preserves parameterized project screens on desktop', () => {
+        (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+        const routes = [
+            { key: 'catalog1', name: 'projects' },
+            { key: 'detail', name: 'projects', params: { project: '/example' } },
+            { key: 'home', name: 'index' },
+            { key: 'catalog2', name: 'projects' },
+        ];
+        mocks.state = { key: 'app', routes, index: 3 };
+        mocks.windowWidth = 390;
+        act(() => { renderer = TestRenderer.create(<DesktopStackNavigator children={null} />); });
+        expect(renderer.root.findByType('NativeStackView').props.state).toBe(mocks.state);
+        mocks.windowWidth = 1440;
+        act(() => renderer.update(<DesktopStackNavigator children={null} />));
+        expect(renderer.root.findByType('NativeStackView').props.state.routes).toEqual(routes.slice(1));
+    });
+
     it('uses a bounded tool dialog and leaves the status to the detail body', () => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
         mocks.state = { key: 'app', index: 1, routes: [
@@ -292,7 +333,8 @@ it('keeps exactly one Bots workspace when routes are removed and re-created', ()
     expect(mounted).toHaveBeenCalledTimes(1);
     update([home]);
     expect(renderer.root.findByProps({ testID: 'persistent-bots-workspace' }).props.style[1].display).toBe('none');
-    update([home, { key: 'bots-second', name: 'bots' }]);
+    update([home, { key: 'bots-first', name: 'bots' }, { key: 'home2', name: 'index' }, { key: 'bots-second', name: 'bots' }]);
+    expect(renderer.root.findByType('NativeStackView').props.state.routes.map((r: any) => r.key)).toEqual(['home2', 'bots-second']);
     expect(renderer.root.findByProps({ testID: 'persistent-bots-workspace' }).props.style[1].display).toBe('flex');
     expect(mounted).toHaveBeenCalledTimes(1);
     expect(disposed).not.toHaveBeenCalled();

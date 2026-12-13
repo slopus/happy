@@ -27,6 +27,24 @@ import { DesktopSettingsBreadcrumb } from './desktopSettings/DesktopSettingsBrea
 
 const SETTINGS_COMPACT_SIDEBAR_BREAKPOINT = 880;
 
+// NativeStackView on Web mounts even display:none routes. Keep browser history
+// intact, but don't keep rendering every prior visit to a plain rail destination.
+const railPages = new Set(['index', 'scheduled-tasks', 'bots', 'projects']);
+function desktopPresentationState(state: StackNavigationState<ParamListBase>) {
+    if (state.index !== state.routes.length - 1) return state;
+    const seen = new Set<string>();
+    const hidden = new Set<string>();
+    for (let i = state.index; i >= 0; i--) {
+        const route = state.routes[i];
+        if (!railPages.has(route.name) || (route.params && Object.keys(route.params).length)) continue;
+        if (seen.has(route.name)) hidden.add(route.key);
+        seen.add(route.name);
+    }
+    if (!hidden.size) return state;
+    const routes = state.routes.filter(route => !hidden.has(route.key));
+    return { ...state, routes, index: routes.length - 1 };
+}
+
 const HeaderIconButton = React.memo(function HeaderIconButton({
     accessibilityLabel,
     onPress,
@@ -171,7 +189,10 @@ export function DesktopStackNavigator({ children, initialRouteName, screenOption
             });
         }
     }, [visible, navigation, close, roleSettings, settingsModal, start, state.index, state.key]);
-    const backgroundState = visible ? { ...state, preloadedRoutes: [], routes: state.routes.slice(0, start), index: start - 1 } : state;
+    const backgroundState = React.useMemo(() => {
+        const background = start >= 0 ? { ...state, preloadedRoutes: [], routes: state.routes.slice(0, start), index: start - 1 } : state;
+        return width >= WEB_TABLET_MIN_WIDTH ? desktopPresentationState(background) : background;
+    }, [state, start, width]);
     const modalState = visible ? { ...state, preloadedRoutes: [], routes: modalRoutes, index: state.index - start } : state;
     const modalDescriptors = React.useMemo(() => Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, {
         ...descriptor, options: { ...descriptor.options, headerShown: false },
@@ -186,7 +207,7 @@ export function DesktopStackNavigator({ children, initialRouteName, screenOption
     const botsRenderer = React.useRef<(() => React.ReactNode) | null>(null);
     const botsRoute = state.routes.find(route => route.name === 'bots');
     if (!botsRenderer.current && botsRoute) botsRenderer.current = descriptors[botsRoute.key].render;
-    const botsActive = state.routes[backgroundState.index]?.name === 'bots';
+    const botsActive = backgroundState.routes[backgroundState.index]?.name === 'bots';
     const backgroundDescriptors = React.useMemo(() => Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key,
         descriptor.route.name === 'bots' ? { ...descriptor, render: () => <React.Fragment /> } : descriptor,
     ])), [descriptors]);

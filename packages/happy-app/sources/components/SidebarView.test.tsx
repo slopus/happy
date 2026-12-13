@@ -345,16 +345,36 @@ describe('SidebarView Agent space exit', () => {
         act(() => renderer.unmount());
     });
 
-    it('selects only Bots and returns Home without changing the saved sidebar pin', () => {
-        mocks.pathname = '/bots';
+    it.each([
+        ['/bots', 'sidebar-bots-button'],
+        ['/scheduled-tasks', 'sidebar-scheduled-tasks-button'],
+    ])('returns Home from %s without changing the saved sidebar pin', (path, selectedId) => {
+        mocks.pathname = path;
+        for (const pinned of [false, true]) {
+            vi.clearAllMocks();
+            mocks.leftPinned = pinned;
+            let renderer: any;
+            act(() => { renderer = TestRenderer.create(<SidebarView closeDrawerOnNavigate={false} desktopDensity desktopPrimaryNavigation desktopSecondaryVisible={false} />); });
+            const rail = renderer.root.findByProps({ testID: 'desktop-navigation-rail' });
+            const selected = rail.findAllByType('Pressable').filter((node: any) => node.props.accessibilityState?.selected);
+            expect(selected.map((node: any) => node.props.testID)).toEqual([selectedId]);
+            act(() => rail.findByProps({ testID: 'sidebar-session-list-button' }).props.onPress());
+            expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/');
+            expect(mocks.toggleLeftSidebar).not.toHaveBeenCalled();
+            act(() => renderer.unmount());
+        }
+    });
+
+    it('keeps the other desktop destinations accessible from scheduled tasks', () => {
+        mocks.pathname = '/scheduled-tasks';
         let renderer: any;
-        act(() => { renderer = TestRenderer.create(<SidebarView desktopDensity desktopPrimaryNavigation desktopSecondaryVisible={false} />); });
-        const button = (id: string) => renderer.root.findAllByType('Pressable').find((node: any) => node.props.testID === id);
-        expect(button('sidebar-bots-button').props.accessibilityState.selected).toBe(true);
-        expect(button('sidebar-session-list-button').props.accessibilityState.selected).toBe(false);
-        act(() => renderer.root.findByProps({ testID: 'sidebar-session-list-button' }).props.onPress());
-        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/');
-        expect(mocks.toggleLeftSidebar).not.toHaveBeenCalled();
+        act(() => { renderer = TestRenderer.create(<SidebarView closeDrawerOnNavigate={false} desktopDensity desktopPrimaryNavigation desktopSecondaryVisible={false} />); });
+        const press = (id: string) => act(() => renderer.root.findByProps({ testID: id }).props.onPress());
+        press('sidebar-bots-button');
+        press('sidebar-project-goals-button');
+        expect(mocks.navigate.mock.calls).toEqual([['/bots'], ['/projects']]);
+        press('sidebar-plugins-button');
+        expect(renderer.root.findByType('PluginMarketplaceModal').props.visible).toBe(true);
         act(() => renderer.unmount());
     });
 

@@ -454,6 +454,7 @@ export const SidebarView = React.memo(({
     }, [pathname]);
     const botsActive = pathname === '/bots' || pathname.startsWith('/bots/');
     const scheduledTasksActive = pathname === '/scheduled-tasks';
+    const hasOwnSidebar = pathname === '/projects' || botsActive || scheduledTasksActive;
     const advisorSidebarActive = railNavigation && (mobileNavigation ? mobilePanel === 'advisor' : pathname === '/relationship-advisor');
     const navigation = useNavigation();
     const realtimeStatus = useRealtimeStatus();
@@ -540,7 +541,7 @@ export const SidebarView = React.memo(({
 
     const openDesktopSessionLists = () => {
         setDesktopSidebarMode(desktopSidebarListMode);
-        if (desktopPrimaryNavigation && (pathname === '/projects' || botsActive)) {
+        if (desktopPrimaryNavigation && hasOwnSidebar) {
             go('/');
             return;
         }
@@ -710,7 +711,7 @@ export const SidebarView = React.memo(({
                 icon="home-outline"
                 label={t('common.home')}
                 onPress={openDesktopSessionLists}
-                selected={pathname !== '/projects' && !advisorSidebarActive && !botsActive && !scheduledTasksActive && desktopSidebarMode !== 'archive'}
+                selected={!hasOwnSidebar && !advisorSidebarActive && desktopSidebarMode !== 'archive'}
                 testID="sidebar-session-list-button"
             />}
             <DesktopRailItem
