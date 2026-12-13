@@ -18,16 +18,17 @@ enum PairingStage: Equatable {
     case ended(String)
 }
 
-/// The pairing screen's content (`AgentPairingLayout`): the computer's name,
-/// the question over the emoji, the two answers as equal pills, and one
-/// quiet status line under them.
+/// The pairing screen's content (`AgentPairingLayout`) on the first
+/// screen's Grain Gradient: the computer's name, the question over the
+/// emoji in the middle of the screen, the two answers as equal pills, and
+/// one quiet status line under them.
 final class AgentPairingView: UIView {
     static let question = "Does your computer show the same four emoji, in this order?"
 
+    private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let scrollView = UIScrollView()
-    let image = UIImageView()
-    let heading = StyledLabel(style: TextStyles.restorePath, color: Palette.textSecondary, alignment: .center)
-    let question = StyledLabel(style: TextStyles.startSlideBody, color: Palette.text, alignment: .center)
+    let heading = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary, alignment: .center)
+    let question = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     let emoji = PairingEmojiLabel()
     /// The answers look alike: neither is the filled primary.
     let decline = RoundButton(title: "Don’t match")
@@ -36,9 +37,9 @@ final class AgentPairingView: UIView {
     private var checks: [IconView] = []
     private var spinners: [UIActivityIndicatorView] = []
     /// Measured for kept room; never shown.
-    private let questionRoom = StyledLabel(style: TextStyles.startSlideBody, color: Palette.text, alignment: .center)
+    private let questionRoom = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     private let emojiRoom = PairingEmojiLabel()
-    private let statusRoom = StyledLabel(style: TextStyles.restorePath, color: Palette.textSecondary)
+    private let statusRoom = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary)
     /// Each line's mark: nil none, true a checkmark, false a spinner.
     private var shownStatus: [(done: Bool?, text: String)] = []
     /// Back takes the answers' place once pairing has ended.
@@ -46,24 +47,21 @@ final class AgentPairingView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(Palette.groupedBackground)
+        addSubview(gradient)
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = false
         addSubview(scrollView)
-        image.image = UIImage.happy("logo-black")?.withRenderingMode(.alwaysTemplate)
-        image.tintColor = UIColor(Palette.headerTint)
-        image.contentMode = .scaleAspectFit
-        image.clipsToBounds = true
         questionRoom.string = Self.question
         emojiRoom.string = "🙂"
         statusRoom.string = "Waiting"
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
         for button in [decline, accept] { button.glass = .regular }
-        for child in [image, heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
+        for child in [heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
         for _ in 0..<2 {
-            let label = StyledLabel(style: TextStyles.restorePath, color: Palette.textSecondary)
+            let label = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary)
             let check = IconView(.ionicons("checkmark-circle"), size: AgentPairingLayout.Metrics.mark, tint: Palette.success)
             let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.color = UIColor(Palette.startTextSecondary)
             spinner.hidesWhenStopped = true
             for child in [label, check, spinner] as [UIView] { scrollView.addSubview(child) }
             statusLabels.append(label); checks.append(check); spinners.append(spinner)
@@ -112,6 +110,8 @@ final class AgentPairingView: UIView {
             decline.isEnabled = true
         }
         decline.title = ended ? "Back" : "Don’t match"
+        // On the gradient in its ink; an outline change sets the theme's.
+        for button in [decline, accept] { button.label.color = Palette.startText }
         if faded { accept.alpha = 0.55; decline.alpha = 0.55 }
         for (index, label) in statusLabels.enumerated() {
             let line = index < shownStatus.count ? shownStatus[index] : nil
@@ -142,9 +142,12 @@ final class AgentPairingView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let layout = layout()
+        gradient.setLayoutFrame(bounds)
         scrollView.setLayoutFrame(bounds)
         if scrollView.contentSize != layout.contentSize { scrollView.contentSize = layout.contentSize }
-        image.setLayoutFrame(layout.logo); image.layer.cornerRadius = layout.logo.width / 2
+        // The gradient runs clear under the bar, as on the first screen's
+        // steps; only content that scrolls under it gets the bar's edge.
+        if #available(iOS 26.0, *) { scrollView.topEdgeEffect.isHidden = layout.contentSize.height <= bounds.height }
         heading.setLayoutFrame(layout.title); question.setLayoutFrame(layout.question); emoji.setLayoutFrame(layout.emoji)
         accept.setLayoutFrame(layout.accept)
         decline.setLayoutFrame(ended ? layout.single : layout.decline)
@@ -217,6 +220,12 @@ final class AgentPairingViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = Strings.AccountKind.connectAgent
+        // The gradient shows through the bar, as on the first screen's steps.
+        let bar = UINavigationBarAppearance()
+        bar.configureWithTransparentBackground()
+        navigationItem.standardAppearance = bar
+        navigationItem.scrollEdgeAppearance = bar
+        navigationItem.compactAppearance = bar
         #if DEBUG
         if let previewStage { screen.show(previewStage, name: link.name); return }
         #endif
