@@ -38,6 +38,47 @@ final class HostedSpaceTests: XCTestCase {
         return (context, session)
     }
 
+    func testBackRemainsTappableAfterAccessIsRemoved() async throws {
+        try await checkUnavailableBack(Strings.Spaces.removed, preview: false) { await $0.setAllowed(false) }
+    }
+
+    func testBackRemainsTappableAfterDraftDisappears() async throws {
+        try await checkUnavailableBack(Strings.Spaces.draftGone, preview: true) { await $0.finishDraft() }
+    }
+
+    func testBackRemainsTappableDuringInitialLoadRetries() async throws {
+        try await checkUnavailableBack(Strings.Spaces.retrying, preview: false)
+    }
+
+    /// The system installs its own unavailable view. Sending a button action
+    /// directly wouldn't detect an overlay intercepting the only way out.
+    private func checkUnavailableBack(_ text: String, preview: Bool, afterLoad: ((SpaceTestServer) async -> Void)? = nil) async throws {
+        let server = SpaceTestServer()
+        let (_, session) = try await connection(server)
+        let host = UIViewController()
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: host)
+        defer { window.isHidden = true }
+        if afterLoad == nil { await server.failReads([503, 503, 503]) }
+        let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: preview)
+        host.present(viewer, animated: true)
+        try await waitFor("full-screen presentation") { viewer.viewIfLoaded?.window === window && viewer.transitionCoordinator == nil }
+        if let afterLoad {
+            try await waitFor("loaded Space") { (viewer.children.first as? BrowserViewController)?.web?.title == "finished" }
+            await afterLoad(server)
+            await session.store.externalEvent(.object(["type": .string("spaces.changed")]))
+        }
+        try await waitFor(text) { (viewer.contentUnavailableConfiguration as? UIContentUnavailableConfiguration)?.text == text }
+        try await Task.sleep(for: .milliseconds(350))
+        window.layoutIfNeeded()
+        let back = try XCTUnwrap(viewer.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "space-back" })
+        let point = back.convert(CGPoint(x: back.bounds.midX, y: back.bounds.midY), to: window)
+        let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+        XCTAssertTrue(hit === back || hit.isDescendant(of: back), "Back hit \(type(of: hit)) during \(text)")
+        try XCTSkipUnless(HostedFinger.available, "Touch simulation unavailable")
+        try await HostedFinger.tap(at: point, in: window)
+        try await waitFor("Back returns from \(text)") { host.presentedViewController == nil && host.view.window === window }
+    }
+
     func testRecheckKeepsUnsavedWebInputRetriesAndNeverFallsBackToLive() async throws {
         let server = SpaceTestServer()
         let (_, session) = try await connection(server)
