@@ -211,6 +211,59 @@ final class SetupWaitTests: XCTestCase {
         XCTAssertNil(old.setup)
     }
 
+    /// A Happy Cloud server whose sign-in on Happy Desktop was approved
+    /// here says it in its onboarding's `finished`; one from before gates
+    /// doesn't say. Asking is a GET and nothing else.
+    func testAServerSaysItInItsOnboardingAndIsOnlyRead() async throws {
+        let open = #"{"finished":false,"completed":true,"blocking":[],"gates":[{"id":"mobileApp","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"registered":false}}]}"#
+        let server = SetupComputer(open)
+        let client = AgentClient(transport: server, token: "token")
+        var said = await client.serverSetup()
+        XCTAssertEqual(said.answer, .incomplete, "optional steps still open: unfinished, whatever `completed` says")
+        XCTAssertEqual(said.onboarding?.gates.map(\.id), ["mobileApp"], "kept for the phone's own walk")
+        XCTAssertEqual(said.body, Data(open.utf8))
+        await server.say(#"{"finished":true,"blocking":[],"gates":[]}"#)
+        said = await client.serverSetup()
+        XCTAssertEqual(said.answer, .complete)
+        // Before gates, and anything unreadable: nothing to hold the phone by.
+        for body in ["{}", #"{"steps":{"profile":{"done":false}}}"#, "not json"] {
+            await server.say(body)
+            said = await client.serverSetup()
+            XCTAssertEqual(said.answer, .unsaid, body)
+        }
+        await server.say(nil)
+        said = await client.serverSetup()
+        XCTAssertEqual(said.answer, .unsaid, "no such route")
+        await server.say("{}", status: 503)
+        said = await client.serverSetup()
+        XCTAssertEqual(said.answer, .unreachable)
+        XCTAssertNil(said.onboarding)
+        await server.revoke()
+        said = await client.serverSetup()
+        XCTAssertEqual(said.answer, .unsaid, "signed out, it is not held; its own notice shows")
+        await server.go(down: true)
+        said = await client.serverSetup()
+        XCTAssertEqual(said.answer, .unreachable)
+        let asked = await server.asked
+        XCTAssertEqual(Set(asked), ["GET /v0/onboarding"])
+    }
+
+    /// The first answer wins, and a slow one is never waited for past the limit.
+    func testAnAnswerIsNeverWaitedForPastItsLimit() async throws {
+        let clock = ContinuousClock()
+        var started = clock.now
+        let quick = await SetupWait.first(within: .seconds(5), else: "late") { "said" }
+        XCTAssertEqual(quick, "said")
+        XCTAssertLessThan(clock.now - started, .seconds(1), "no fixed wait: as long as the answer takes")
+        started = clock.now
+        let slow = await SetupWait.first(within: .milliseconds(100), else: "late") {
+            try? await Task.sleep(for: .seconds(5))
+            return "said"
+        }
+        XCTAssertEqual(slow, "late")
+        XCTAssertLessThan(clock.now - started, .seconds(2))
+    }
+
     func testTheClientAsksWithAGetAndNothingElse() async throws {
         let computer = SetupComputer(#"{"completed":false}"#)
         let client = AgentClient(transport: computer, token: "token")

@@ -12,6 +12,16 @@ import HappyWire
 ///
 /// A connection paired before this, or signed in to, has no mark and is
 /// never asked. The person can always open it anyway, which clears it too.
+///
+/// A Happy Cloud server is marked the same way, and only one way: Happy
+/// Desktop's sign-in to it was approved from this phone
+/// (`AgentConnections.approveDesktopSignIn`), so its setup is the
+/// computer's to walk. Its own `GET /v0/onboarding` says the rest
+/// (`Answer.init(_:)`): unfinished holds the phone on the same step,
+/// finished clears the mark, and Continue on this phone clears it too,
+/// for the phone's own walk. A server signed in to on the phone alone is
+/// never marked. While it is held the phone completes and skips nothing
+/// there.
 public enum SetupWait: String, Codable, Equatable, Sendable {
     /// Not said yet: it opens as any connection does, and is asked.
     case checking
@@ -44,49 +54,62 @@ public enum SetupWait: String, Codable, Equatable, Sendable {
             }
         }
 
+        /// A Happy Cloud server's onboarding, read for whether it is over:
+        /// its `finished`. One from before gates doesn't say.
+        public init(_ onboarding: Onboarding) {
+            self = onboarding.legacy ? .unsaid : onboarding.finished ? .complete : .incomplete
+        }
+
         /// Asks, giving up after `limit` whether or not the request has
         /// let go by then: a pairing never waits longer to open.
         static func ask(within limit: Duration = .seconds(3), _ request: @escaping @Sendable () async throws -> HTTP1Response) async -> Answer {
-            let first = First()
-            return await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    first.wait(continuation)
-                    let asking = Task {
-                        let response = try? await request()
-                        first.say(response.map { Answer(status: $0.status, body: $0.body) } ?? .unreachable)
-                    }
-                    Task {
-                        try? await Task.sleep(for: limit)
-                        asking.cancel()
-                        first.say(.unreachable)
-                    }
-                }
-            } onCancel: {
-                first.say(.unreachable)
+            await SetupWait.first(within: limit, else: .unreachable) {
+                (try? await request()).map { Answer(status: $0.status, body: $0.body) } ?? .unreachable
             }
         }
+    }
 
-        /// The first answer said, once.
-        private final class First: @unchecked Sendable {
-            private let lock = NSLock()
-            private var waiting: CheckedContinuation<Answer, Never>?
-            private var said: Answer?
-            func wait(_ continuation: CheckedContinuation<Answer, Never>) {
-                let early: Answer? = lock.withLock {
-                    if said == nil { waiting = continuation }
-                    return said
+    /// What `operation` answers, or `late` once `limit` has passed (or the
+    /// asking is cancelled), whether or not `operation` has let go by
+    /// then: nothing here waits longer than `limit`, and never a moment
+    /// longer than the answer takes.
+    public static func first<T: Sendable>(within limit: Duration, else late: T, _ operation: @escaping @Sendable () async -> T) async -> T {
+        let first = First<T>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                first.wait(continuation)
+                let asking = Task { first.say(await operation()) }
+                Task {
+                    try? await Task.sleep(for: limit)
+                    asking.cancel()
+                    first.say(late)
                 }
-                if let early { continuation.resume(returning: early) }
             }
-            func say(_ answer: Answer) {
-                let waiting: CheckedContinuation<Answer, Never>? = lock.withLock {
-                    guard said == nil else { return nil }
-                    said = answer
-                    defer { self.waiting = nil }
-                    return self.waiting
-                }
-                waiting?.resume(returning: answer)
+        } onCancel: {
+            first.say(late)
+        }
+    }
+
+    /// The first answer said, once.
+    private final class First<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: CheckedContinuation<T, Never>?
+        private var said: T?
+        func wait(_ continuation: CheckedContinuation<T, Never>) {
+            let early: T? = lock.withLock {
+                if said == nil { waiting = continuation }
+                return said
             }
+            if let early { continuation.resume(returning: early) }
+        }
+        func say(_ answer: T) {
+            let waiting: CheckedContinuation<T, Never>? = lock.withLock {
+                guard said == nil else { return nil }
+                said = answer
+                defer { self.waiting = nil }
+                return self.waiting
+            }
+            waiting?.resume(returning: answer)
         }
     }
 
@@ -127,6 +150,35 @@ extension AgentClient {
         let transport = transport, token = token
         return await SetupWait.Answer.ask(within: .seconds(10)) {
             try await transport.request(method: "GET", path: "/v0/onboarding", credential: token, body: nil, headers: [:], category: .query)
+        }
+    }
+
+    /// What a Happy Cloud server says of its setup now, with the
+    /// onboarding it sent where it could be read (`OnboardingCache`). Only
+    /// a read: nothing is completed or skipped by asking.
+    public func serverSetup() async -> ServerSetup {
+        await SetupWait.first(within: .seconds(10), else: ServerSetup(answer: .unreachable)) { [self] in
+            do {
+                let read = try await onboardingAnswer()
+                return ServerSetup(answer: .init(read.onboarding), onboarding: read.onboarding, body: read.body)
+            } catch AgentClientError.invalidResponse, AgentClientError.revoked {
+                // Nothing to go by; and one signed out is not held, its own notice shows.
+                return ServerSetup(answer: .unsaid)
+            } catch AgentClientError.status(let status, _, _) {
+                return ServerSetup(answer: .init(status: status, body: Data()))
+            } catch {
+                // Offline or timed out.
+                return ServerSetup(answer: .unreachable)
+            }
+        }
+    }
+
+    public struct ServerSetup: Sendable {
+        public var answer: SetupWait.Answer
+        public var onboarding: Onboarding?
+        public var body: Data?
+        public init(answer: SetupWait.Answer, onboarding: Onboarding? = nil, body: Data? = nil) {
+            self.answer = answer; self.onboarding = onboarding; self.body = body
         }
     }
 }

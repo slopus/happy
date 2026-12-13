@@ -121,6 +121,9 @@ extension AgentConnections {
         return try await DesktopSignIn(session: session, link: link)
     }
 
+    /// Approves, once: the request is posted a single time, and a failure
+    /// is thrown, never tried again here. Approved, the connection that
+    /// approved is marked to wait for the computer's setup.
     public func approveDesktopSignIn(_ preview: DesktopSignIn) async throws {
         struct Answer: Decodable { let approved: Bool }
         let shown = preview.session
@@ -128,5 +131,8 @@ extension AgentConnections {
               current.name == shown.name, current.member == shown.member else { throw DesktopSignIn.Failure.signInRequired }
         let data = try await current.post(preview.link, approvingBefore: preview.expiresAt)
         guard (try? JSONDecoder().decode(Answer.self, from: data))?.approved == true else { throw DesktopSignIn.Failure.invalid }
+        // The computer walks this server's setup from here: the phone
+        // waits for it there (`SetupWait`), this connection alone.
+        awaitSetup(current.id)
     }
 }

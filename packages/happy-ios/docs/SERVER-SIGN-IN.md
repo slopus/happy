@@ -669,7 +669,8 @@ split contract (v1, frozen 2026-11-15).
     drops the request. With one server, or the one in use, it is asked at
     once; with several and none in use, the person chooses. The server
     signed in to on the way is a lasting one, saved with its own grant as
-    any server joined is, and opened when the step ends (Done or Cancel).
+    any server joined is, and opened when the step ends (approved, or
+    Cancel).
     Nothing in this flow removes it or revokes its grant: Happy Desktop's
     session is checked against the phone's when it is redeemed, so the
     phone stays signed in. Only Settings' Sign out revokes a server's
@@ -694,7 +695,23 @@ split contract (v1, frozen 2026-11-15).
     both offer Scan new code, which reads the next one on the same step
     for the same account. 403 offers another account; 429 and anything
     else offer Try again; 401 renews the token once, then asks to sign
-    in. Cancel, in the bar, approves nothing.
+    in. Cancel, in the bar, approves nothing and holds nothing.
+  - Approved, there is no step that says so: the server that approved
+    opens at once (`CloudScreens.open`). Its setup is the computer's to
+    walk now, so that connection alone is marked (`SetupWait`, kept
+    through a restart) and its `GET /v0/onboarding` is read once, for
+    no longer than 3 seconds (no fixed wait: as long as it takes). While
+    `finished` is false it opens on Continue setup on your computer
+    ("Happy will open here when setup is complete."), which follows the
+    server's onboarding events, reconnects and the app coming back, and
+    opens the server by itself once it is finished. Continue on this
+    phone clears the mark and starts the server's own steps on the
+    phone, as a sign-in here has them. Finished, or a server from before
+    gates, it opens on its home. Not said in time, it opens as it is and
+    the wait comes up when the server says so. While held, the phone
+    only reads: it never completes or skips onboarding there, and a slow
+    or failed read never approves again. A server signed in to on the
+    phone alone is never marked.
   - Scanned from Your servers with no server here yet, the sign-in runs
     in the app's one connect flow; closed with nothing opened, the flow
     goes back to that list (`returnsFlow`). The step is presented over

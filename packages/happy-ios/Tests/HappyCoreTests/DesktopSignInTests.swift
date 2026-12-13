@@ -101,6 +101,38 @@ final class DesktopSignInTests: XCTestCase {
         catch { XCTAssertEqual(error as? DesktopSignIn.Failure, .invalid) }
     }
 
+    /// Only an approval that went through marks its connection to wait for
+    /// the computer's setup (`SetupWait`), once, and that is kept; reading
+    /// the request, a refusal, and signing in to a server mark nothing.
+    func testOnlyAnApprovedSignInMarksItsConnectionForTheComputersSetup() async throws {
+        let (connections, account) = try await session()
+        let (_, other) = try await session()
+        func mark() -> SetupWait? { connections.accounts.first { $0.id == account }?.setup }
+        XCTAssertNil(mark(), "signing in marks nothing")
+        http.onRaw(preview, valid)
+        let result = try await connections.previewDesktopSignIn(link, on: account)
+        XCTAssertNil(mark(), "reading the request marks nothing")
+        http.onRaw(approve, #"{"approved":false}"#)
+        do { try await connections.approveDesktopSignIn(result); XCTFail() } catch {}
+        XCTAssertNil(mark(), "a refusal marks nothing")
+        http.onRaw(approve, #"{"approved":true}"#)
+        try await connections.approveDesktopSignIn(result)
+        XCTAssertEqual(mark(), .checking)
+        XCTAssertEqual(http.requests(approve).count, 2, "each approval is posted once")
+        XCTAssertTrue(connections.accounts.filter { $0.id != account }.allSatisfy { $0.setup == nil })
+        XCTAssertNotEqual(other, account)
+
+        // What the server says of its onboarding moves the mark, as a computer's answer does.
+        XCTAssertEqual(connections.heardSetup(.unreachable, for: account), .checking)
+        XCTAssertEqual(connections.heardSetup(.incomplete, for: account), .waiting)
+        // Approving again while it waits keeps it waiting.
+        let again = try await connections.previewDesktopSignIn(link, on: account)
+        try await connections.approveDesktopSignIn(again)
+        XCTAssertEqual(mark(), .waiting)
+        XCTAssertNil(connections.heardSetup(.complete, for: account))
+        XCTAssertNil(mark())
+    }
+
     func testApprovalIsBoundToOriginalSessionAndRequiresPositiveResponse() async throws {
         let (connections, account) = try await session()
         http.onRaw(preview, valid)

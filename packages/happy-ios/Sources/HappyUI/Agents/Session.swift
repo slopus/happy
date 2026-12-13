@@ -25,7 +25,9 @@ final class Session {
     /// open Settings.
     private(set) weak var context: AppContext?
     lazy var onboarding = OnboardingDriver(client: client, id: accountID, server: server, setup: setup)
-    /// A pairing's wait for its computer's setup; nil for a server signed in to.
+    /// The connection's wait for its computer's setup (`SetupWait`): a
+    /// pairing's, or a server's whose sign-in on Happy Desktop this phone
+    /// approved. A server signed in to here alone is never marked.
     private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
@@ -192,7 +194,7 @@ final class Session {
         placeholderSeed = account.agentConnections.placeholderSeed(for: accountID) ?? accountID
         server = account.agentConnections.server(for: accountID)
         isCloud = HappyCloud.isCloud(server)
-        setup = server != nil ? nil : OnboardingDriver.Setup(
+        setup = OnboardingDriver.Setup(
             wait: { [weak account] in account?.agentConnections.accounts.first { $0.id == accountID }?.setup },
             heard: { [weak account] in account?.agentConnections.heardSetup($0, for: accountID) },
             end: { [weak account] in account?.agentConnections.endSetupWait(accountID) }

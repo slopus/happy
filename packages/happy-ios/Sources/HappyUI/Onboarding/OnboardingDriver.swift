@@ -14,9 +14,10 @@ final class OnboardingDriver {
     var previous: String?
     weak var presenter: OnboardingPresenter?
 
-    /// A pairing's wait for its computer's setup (`SetupWait`), which this
-    /// walk shows in onboarding's place: the connection's mark, what its
-    /// computer says of it, and Open anyway.
+    /// A connection's wait for its computer's setup (`SetupWait`), which
+    /// this walk shows in onboarding's place: the connection's mark, what
+    /// its computer says of it, and the way past it (Open anyway; on a
+    /// server, Continue on this phone).
     struct Setup {
         var wait: @MainActor () -> SetupWait?
         var heard: @MainActor (SetupWait.Answer) -> SetupWait?
@@ -25,6 +26,16 @@ final class OnboardingDriver {
     private let setup: Setup?
     /// Still held, or still to be asked.
     var awaitsSetup: Bool { setup?.wait() != nil }
+    /// The walk is the wait's (`Onboarding.setup`), not a server's own: a
+    /// pairing's always is; a server's only while its mark stands
+    /// (`hold`), and its own again once that is cleared (`release`). While
+    /// it is, nothing is completed or skipped on the server from here.
+    private(set) var holds: Bool
+    /// A held server's own onboarding as last read, for when it is let go.
+    private var under: Onboarding?
+    /// How long a server just approved from is given to say whether its
+    /// setup is over before it opens anyway (`hold`).
+    static var holdLimit: Duration = .seconds(3)
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
     private var following: Task<Void, Never>?
@@ -39,28 +50,78 @@ final class OnboardingDriver {
         self.id = id
         self.server = server
         self.setup = setup
-        flow = OnboardingFlow(onboarding: setup.map { Onboarding.setup($0.wait()) } ?? server.flatMap(OnboardingCache.read))
+        let wait = setup?.wait()
+        holds = setup != nil && (server == nil || wait != nil)
+        flow = OnboardingFlow(onboarding: holds ? Onboarding.setup(wait) : server.flatMap(OnboardingCache.read))
     }
 
     func send(_ event: OnboardingFlow.Event) {
         let before = flow
         let effect = flow.step(event)
-        if let setup {
-            // Open anyway, or ✕: no longer held, now or after a restart.
-            if case .exit = event, before.screen == .walking { setup.end() }
+        if holds, let setup {
             // Setup is the computer's to complete, never the phone's.
             if let effect { flow.step(.completed(effect.ticket, nil)) }
+            // Open anyway, or Continue on this phone: no longer held, now
+            // or after a restart. A server's own steps follow, on the phone.
+            if case .exit = event, before.screen == .walking {
+                setup.end()
+                if server != nil {
+                    release()
+                    Task { try? await read() }
+                }
+            }
         } else if let effect {
             complete(effect.ticket)
         }
         if flow != before { presenter?.render() }
     }
 
+    /// Happy Desktop's sign-in to this server was approved from this phone
+    /// a moment ago, and the connection marked for it: the walk is the
+    /// wait's from here. The server is asked once whether its setup is
+    /// over, for no longer than `limit` and not a moment longer than its
+    /// answer takes; not said by then, it opens as it is and what it says
+    /// arrives when it does. Only a read is sent.
+    func hold() async {
+        let limit = Self.holdLimit
+        guard server != nil, setup?.wait() != nil else { return }
+        if !holds {
+            let top = flow.top
+            holds = true
+            silences = 0
+            flow = OnboardingFlow(onboarding: Onboarding.setup(setup?.wait()))
+            flow.step(.shown(top))
+            presenter?.render()
+        }
+        _ = await SetupWait.first(within: limit, else: false) { @MainActor [weak self] in
+            (try? await self?.read()) != nil
+        }
+        // What it said is known before its home shows: the wait comes up
+        // over a covered home, never after a glimpse of it.
+        send(.opened())
+        presenter?.coverHome()
+    }
+
+    /// A held server's mark is gone (it said its setup is over, or the
+    /// person chose the phone): the walk is its own onboarding again, as
+    /// last read, from where a walk starts.
+    private func release() {
+        guard holds, server != nil else { return }
+        let top = flow.top
+        holds = false
+        silences = 0
+        flow = OnboardingFlow()
+        flow.step(.shown(top))
+        if let onboarding = under ?? server.flatMap(OnboardingCache.read), let effect = flow.step(.read(onboarding)) { complete(effect.ticket) }
+        under = nil
+    }
+
     /// Asks a waiting pairing's computer again and again, only while its
     /// home or its wait is on screen and the app is in front: nothing tells
     /// the phone that setup ended. Ends with the mark, or with home.
     func followSetup() {
-        guard awaitsSetup, following == nil else { return }
+        // A server says so itself: its events and its reconnects read it again (`Session.followCloud`).
+        guard server == nil, awaitsSetup, following == nil else { return }
         following = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, awaitsSetup, presenter != nil else { break }
@@ -105,15 +166,35 @@ final class OnboardingDriver {
             if queue.isEmpty { reading = false } else { queue.removeFirst().resume() }
         }
         try Task.checkCancellation()
-        if let setup {
+        if holds, let setup {
             // Asked only while marked; what it says moves the mark and the walk with it.
             var wait = setup.wait()
             if wait != nil {
-                let answer = await client.setupAnswer()
+                let answer: SetupWait.Answer
+                if let server {
+                    // A server says it in its onboarding, which is kept for when the wait is over.
+                    let read = await client.serverSetup()
+                    if let body = read.body { OnboardingCache.keep(body, for: server) }
+                    if let onboarding = read.onboarding { under = onboarding }
+                    answer = read.answer
+                } else {
+                    answer = await client.setupAnswer()
+                }
+                // Let go meanwhile (Continue on this phone): the walk is the server's own.
+                guard holds else {
+                    if let under { send(.read(under)) }
+                    return
+                }
                 silences = answer == .unreachable ? silences + 1 : 0
                 wait = setup.heard(answer)
                 // Offline is home's to say, not this step's.
                 if silences >= Self.silencesBeforeHome { wait = nil }
+            }
+            // A server's mark gone (it said so, or it was revoked): its own walk from here.
+            if server != nil, setup.wait() == nil {
+                release()
+                presenter?.render()
+                return
             }
             if let onboarding = Onboarding.setup(wait) { send(.read(onboarding)) }
             return
@@ -129,6 +210,8 @@ final class OnboardingDriver {
         } else {
             let answer = try await client.onboardingAnswer()
             if let server { OnboardingCache.keep(answer.body, for: server) }
+            // Held meanwhile (Happy Desktop's sign-in approved): kept for later, the wait's walk stands.
+            guard !holds else { under = answer.onboarding; return }
             send(.read(answer.onboarding))
         }
     }

@@ -236,28 +236,30 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertEqual(before, 0)
         step.primary.tapped()
         step.primary.tapped()
-        await settle("approved") { step.stage == .approved }
-        XCTAssertEqual(step.titleLabel.string, Strings.DesktopSignIn.approved)
-        XCTAssertEqual(step.details?.computer, "Alex’s laptop", "what was approved stays in sight")
+        // Approved, the server opens by itself: no step says so, and there is nothing to press.
+        XCTAssertEqual(step.stage, .approving)
+        XCTAssertFalse(step.cancel.isEnabled, "nothing is left to cancel")
+        let kept = try XCTUnwrap(connections.desktopSignInAccounts.first)
+        await settle("the server opened") { connections.activeID == kept.id }
+        await quiet()
+        XCTAssertEqual(step.stage, .approving, "the step had no other state on the way")
+        XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.approve)
         let after = await cloud.count("POST /v0/desktop-signin/approve")
         XCTAssertEqual(after, 1)
+        // A server that says nothing of its setup (this one answers `{}`) holds nothing.
+        XCTAssertNil(connections.accounts.first { $0.id == kept.id }?.setup)
+        let completed = await daemon.requests.filter { $0.hasPrefix("POST /v0/onboarding") }
+        XCTAssertEqual(completed, [], "nothing is completed or skipped from here")
 
         // Happy Desktop's session is checked against the phone's: the
         // server signed in to on the way is a lasting one, kept with its
-        // own grant, and nothing here signs it out, before Done or after.
-        let kept = try XCTUnwrap(connections.desktopSignInAccounts.first)
+        // own grant, and nothing here signs it out.
         XCTAssertEqual(connections.desktopSignInAccounts.count, 1)
-        XCTAssertEqual(connections.credential(for: kept.id)?.signIn?.grant.refreshToken, "r-acme")
-        XCTAssertEqual(step.primary.title, Strings.DesktopSignIn.finish)
-        XCTAssertNil(step.navigationItem.leftBarButtonItem, "nothing is left to cancel")
-        step.primary.tapped()
-        await settle("the server opened") { connections.activeID == kept.id }
-        await quiet()
         XCTAssertEqual(connections.desktopSignInAccounts.map(\.id), [kept.id])
         XCTAssertFalse(connections.signedOut(kept.id))
         XCTAssertEqual(connections.credential(for: kept.id)?.signIn?.grant.refreshToken, "r-acme")
         let revoked = await cloud.requests.filter { $0.url.path == "/revoke" }.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
-        XCTAssertEqual(revoked, [], "approving and Done revoke nothing, the accounts session included")
+        XCTAssertEqual(revoked, [], "approving revokes nothing, the accounts session included")
     }
 
     /// Cancel after signing in on the way approves nothing, and the
@@ -282,6 +284,7 @@ final class CloudFlowDriverTests: XCTestCase {
         let approvals = await cloud.count("POST /v0/desktop-signin/approve")
         XCTAssertEqual(approvals, 0)
         XCTAssertEqual(connections.desktopSignInAccounts.count, 1)
+        XCTAssertTrue(connections.accounts.allSatisfy { $0.setup == nil }, "a server signed in to on the phone is never held for a computer")
         let revoked = await cloud.requests.filter { $0.url.path == "/revoke" }.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
         XCTAssertEqual(revoked, [], "Cancel revokes nothing")
     }

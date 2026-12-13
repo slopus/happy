@@ -179,9 +179,20 @@ final class DesktopSignInCard: UIView {
 /// shows, and what it shows comes from the account's own server, never
 /// from the code.
 ///
+/// Approved, there is nothing more to say here and no step that says so:
+/// the server that approved opens at once, as any server on the phone
+/// does (`CloudScreens.open`), over this step. Its setup is the
+/// computer's to walk now (`SetupWait`), so while its onboarding isn't
+/// finished it opens on Continue setup on your computer, which opens the
+/// server by itself once it is; a server already set up opens on its
+/// home. Approve spins until then, for no longer than the server takes to
+/// say which (3 seconds at most), and nothing is approved twice: the
+/// request is posted once, and after it only the server's onboarding is
+/// read.
+///
 /// The card keeps its room while the request is read, and every state's
-/// title is one line, so reading, asking, approving and the answer all
-/// sit in the same places. The account's row switches the account where
+/// title is one line, so reading, asking and approving all sit in the
+/// same places. The account's row switches the account where
 /// the answer wasn't the one meant. The line over the card is the
 /// warning: a code proves nothing about who shows it, so only one on the
 /// person's own computer is approved, never a link someone sent.
@@ -194,12 +205,14 @@ final class DesktopSignInCard: UIView {
 /// its navigation retains this step until a server is ready to open.
 /// Closing or replacing the presentation drops the request with it. The
 /// server signed in to on the way stays on the phone either way, as any
-/// server joined does: Happy Desktop's session is checked against the
-/// phone's, so nothing here ever signs the phone out of it.
+/// server joined does, and Cancel opens it with nothing approved and
+/// nothing held: Happy Desktop's session is checked against the phone's,
+/// so nothing here ever signs the phone out of it.
 final class DesktopSignInViewController: CloudStageViewController {
     /// What the step shows; `details` beside it are the request as last read.
     enum Stage: Equatable {
-        case loading, confirm, approving, approved
+        /// `approving` lasts from Approve until the server opens over the step.
+        case loading, confirm, approving
         case failed(DesktopSignIn.Failure)
     }
 
@@ -300,8 +313,8 @@ final class DesktopSignInViewController: CloudStageViewController {
         card.onSwitchAccount = switches ? { [weak self] in self?.chooseAccount() } : nil
         primary.isLoading = stage == .approving
         primary.isEnabled = stage != .loading
-        // Nothing is left to cancel once it is approved: Done is the way on.
-        navigationItem.leftBarButtonItem = stage == .approved ? nil : cancel
+        navigationItem.leftBarButtonItem = cancel
+        // Nothing is left to cancel once Approve is tapped.
         cancel.isEnabled = stage != .approving
         switch stage {
         case .loading:
@@ -312,10 +325,6 @@ final class DesktopSignInViewController: CloudStageViewController {
             titleLabel.string = copy.title
             bodyLabel.string = copy.body
             primary.title = copy.approve
-        case .approved:
-            titleLabel.string = copy.approved
-            bodyLabel.string = copy.done
-            primary.title = copy.finish
         case .failed(let failure):
             titleLabel.string = copy.failed(failure)
             bodyLabel.string = copy.reason(failure)
@@ -371,7 +380,7 @@ final class DesktopSignInViewController: CloudStageViewController {
     }
 
     /// Called instead of switching the root out from under the pending
-    /// confirmation. Opening this connection waits for Done or Cancel.
+    /// confirmation. Opening this connection waits for Approve or Cancel.
     /// The step comes in once nothing is moving in the navigation (a push
     /// still under way, a sheet going), as the flow's own screens do.
     func resume(on id: String, in navigation: CloudNavigationController) {
@@ -446,14 +455,37 @@ final class DesktopSignInViewController: CloudStageViewController {
         stop()
         show(.approving, details: shown(preview))
         work = Task { [weak self, connections = context.account.agentConnections] in
-            do {
-                try await connections.approveDesktopSignIn(preview)
-                guard let self, !Task.isCancelled else { return }
-                show(.approved, details: details)
-                done()
-            } catch {
+            // Posted once. Only a failure of this request comes back to the
+            // step; nothing after it is read as one, or asks again.
+            do { try await connections.approveDesktopSignIn(preview) }
+            catch {
                 if !Task.isCancelled { self?.problem(error) }
+                return
             }
+            guard let self, !Task.isCancelled else { return }
+            await approved()
+        }
+    }
+
+    /// Approved: the server that approved opens over this step, with no
+    /// step of its own. It was marked to wait for the computer's setup
+    /// (`AgentConnections.approveDesktopSignIn`); it is asked once whether
+    /// that is over, so it opens on the wait or on its home, and opens
+    /// either way when it doesn't say in time. Approve keeps spinning
+    /// until it does.
+    private func approved() async {
+        finished = true
+        expiry?.cancel(); expiry = nil
+        guard let navigation = navigationController as? CloudNavigationController, let connection else { return }
+        await Session.session(for: connection, context: context)?.onboarding.hold()
+        // Put away meanwhile, it opens nothing; the server stays marked for when it is opened.
+        guard !Task.isCancelled, navigation.viewControllers.contains(self) else { return }
+        navigation.desktopSignIn = nil
+        let returns = returnsFlow
+        // Not this step's work: opening takes the step away, which ends that.
+        Task { [context] in
+            do { try await CloudScreens.open(connection, context: context, from: self) }
+            catch { Self.close(navigation, then: returns) }
         }
     }
 
@@ -477,11 +509,6 @@ final class DesktopSignInViewController: CloudStageViewController {
             guard let self, let connection else { return }
             if failure == .forbidden { chooseAccount() } else { load(connection) }
         }
-    }
-
-    private func done() {
-        finished = true
-        primary.onTap = { [weak self] in self?.finish() }
     }
 
     /// The scanner, for the new code Happy Desktop shows after one that
@@ -520,8 +547,8 @@ extension DesktopSignInViewController {
     /// The step in one state with nothing asked of any server, for the
     /// harness's screenshots (`-cloudScreen desktopSignIn…`): `stage` is
     /// `loading`, `confirm`, `long` (names that need two lines),
-    /// `approving`, `approved`, `expired`, `invalid`, `forbidden`,
-    /// `offline` or `busy`.
+    /// `approving`, `expired`, `invalid`, `forbidden`, `offline` or
+    /// `busy`.
     static func preview(_ stage: String, context: AppContext) -> DesktopSignInViewController? {
         let value = String(repeating: "A", count: 43)
         guard let link = DesktopSignInLink(DesktopSignInLink.prefix + value + "." + value) else { return nil }
@@ -532,7 +559,6 @@ extension DesktopSignInViewController {
         case "confirm": (.confirm, details)
         case "long": (.confirm, long)
         case "approving": (.approving, details)
-        case "approved": (.approved, details)
         case "expired": (.failed(.expired), nil)
         case "invalid": (.failed(.invalid), nil)
         case "forbidden": (.failed(.forbidden), nil)

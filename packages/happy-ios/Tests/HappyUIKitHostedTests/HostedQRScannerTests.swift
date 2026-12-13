@@ -416,7 +416,9 @@ final class HostedQRScannerTests: XCTestCase {
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(network.asked("POST /v0/desktop-signin/preview").last?.body)) as? [String: String])
         XCTAssertEqual(body["requestId"], CanonicalBase64URL.encode(Data(repeating: 6, count: 32)))
         step.primary.tapped()
-        try await wait { step.stage == .approved }
+        // Approved, the server opens by itself: the step has no state that says so.
+        try await wait { network.asked("POST /v0/desktop-signin/approve").count == 1 }
+        XCTAssertEqual(step.stage, .approving)
         XCTAssertEqual(network.asked("POST /v0/desktop-signin/approve").count, 1)
     }
 
@@ -455,7 +457,9 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertEqual(network.requests.map { "\($0.method) \($0.url.absoluteString)" }, ["POST \(server)/v0/desktop-signin/preview"])
 
         step.primary.tapped()
-        try await wait { step.stage == .approved }
+        // Approved, the server opens by itself: the step has no state that says so.
+        try await wait { network.asked("POST /v0/desktop-signin/approve").count == 1 }
+        XCTAssertEqual(step.stage, .approving)
         XCTAssertEqual(network.requests.map { "\($0.method) \($0.url.absoluteString)" },
                        ["POST \(server)/v0/desktop-signin/preview", "POST \(server)/v0/desktop-signin/approve"])
         for request in network.requests {

@@ -23,9 +23,6 @@ extension Strings {
         static let choose = "Choose an account"
         /// The chooser's way to an account this phone doesn't have yet.
         static let another = "Sign in with another account"
-        static let approved = "Sign-in approved"
-        static let done = "Continue in Happy Desktop on your computer."
-        static let finish = "Done"
         static let retry = "Try again"
         /// After a code that is over: the scanner, for the new one.
         static let rescan = "Scan new code"

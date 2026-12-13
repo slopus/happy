@@ -79,9 +79,11 @@ xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScr
 #   create | servers | serversMany | connecting | profile | invite
 # Approve sign-in, in one state, asking no server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen desktopSignIn -cloudName <state>
-#   loading | confirm | long | approving | approved | expired | invalid | forbidden | offline | busy
+#   loading | confirm | long | approving | expired | invalid | forbidden | offline | busy
 # Continue setup on your computer, a pairing's wait, alone
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen setupWait
+# A Cloud server approved from Happy Desktop's code: Continue on this phone
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen setupWait -cloudName cloud
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
 #   profile:required | inference | teammates | mobileApp (shows notifications)

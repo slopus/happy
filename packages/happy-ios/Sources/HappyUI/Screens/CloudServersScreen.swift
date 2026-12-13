@@ -2343,7 +2343,8 @@ final class CloudField: UIView {
 /// the address in `name`), `invite` (the invite link in `name`, signed
 /// out; `inviteSignedIn` under the token), `start`, `startInstall` and
 /// `startWelcome` (the first screen and what its two buttons open), and
-/// `desktopSignIn` (approving Happy Desktop's sign-in, its state in `name`). `http` is where the welcome's
+/// `desktopSignIn` (approving Happy Desktop's sign-in, its state in `name`), and `setupWait` (Continue setup
+/// on your computer; a server's with `name` "cloud"). `http` is where the welcome's
 /// sign-ins and the invite's requests go. On
 /// `email`, `send` taps Send code once the address is in, and `code` is
 /// then typed into the code step, as a person would: the phone's run
@@ -2496,9 +2497,11 @@ public enum CloudScreensPreview {
             if let step = DesktopSignInViewController.preview(name ?? "confirm", context: context) {
                 navigation.setViewControllers([step], animated: false)
             }
-        // A pairing's wait for its computer's setup (`SetupWait`), alone.
+        // The wait for a computer's setup (`SetupWait`), alone: a pairing's,
+        // or with `name` "cloud" a server's whose sign-in on Happy Desktop
+        // was approved here.
         case "setupWait":
-            let step = OnboardingNoticeViewController.setupWait(context: context)
+            let step = OnboardingNoticeViewController.setupWait(context: context, server: name == "cloud")
             step.navigationItem.hidesBackButton = true
             navigation.setViewControllers([step], animated: false)
         default: break
