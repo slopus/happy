@@ -2,6 +2,7 @@ package com.slopus.happy.spaces
 
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.browser.BrowserProblem
+import com.slopus.happy.ui.browser.SpaceRecoveryBudget
 import com.slopus.happy.ui.browser.retrySpaceDocument
 import com.slopus.happy.ui.browser.recoverSpaceDocument
 import java.io.IOException
@@ -26,6 +27,9 @@ import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
 import com.slopus.happy.search.SearchHit
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -115,6 +119,31 @@ class SpacesTest {
         assertTrue(BrowserProblem.Http(404).recoverSpaceDocument("http://space.invalid/missing", root))
         assertFalse(BrowserProblem.Http(404).recoverSpaceDocument(root, root))
         assertTrue(BrowserProblem.Http(503).recoverSpaceDocument(root, root))
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun aBriefEntrySuccessCannotKeepRetryingAMissingSecondaryPage() = runTest {
+        val budget = SpaceRecoveryBudget()
+        for (wait in listOf(500L, 1_500L)) {
+            assertEquals(wait, budget.nextDelay(secondary = true))
+            budget.retried(secondary = true)
+            // index.html finishes, then immediately leaves for the same missing page.
+            val entry = launch { budget.loaded() }
+            advanceTimeBy(50)
+            entry.cancelAndJoin()
+        }
+        assertNull(budget.nextDelay(secondary = true))
+        for (wait in listOf(500L, 1_500L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L)) {
+            assertEquals(wait, budget.nextDelay(secondary = false))
+            budget.retried(secondary = false)
+        }
+        val stable = launch { budget.loaded() }
+        advanceTimeBy(9_999)
+        assertEquals(500L, budget.nextDelay(secondary = false))
+        assertNull(budget.nextDelay(secondary = true))
+        advanceTimeBy(1)
+        stable.join()
+        assertEquals(500L, budget.nextDelay(secondary = true))
     }
 
     @Test fun catalogRefreshRewalksTheLoadedDepthAndRetainsOnlyFreshCursors() = runBlocking {

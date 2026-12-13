@@ -346,7 +346,9 @@ class BrowserState internal constructor() {
         val before = link
         link = next
         // The computer is back: what failed for want of it opens by itself.
-        if (next == BrowserLink.Online && before != BrowserLink.Online &&
+        // Space recovery has its own foreground-only retry budget, including after a network change.
+        if (page?.scope !is com.slopus.happy.browser.BrowserProxy.Scope.Space &&
+            next == BrowserLink.Online && before != BrowserLink.Online &&
             (problem == BrowserProblem.ComputerUnreachable || problem == BrowserProblem.NoNetwork)
         ) {
             retry()
