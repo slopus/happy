@@ -997,7 +997,8 @@ public actor SyncEngine {
             self.servesSpaces = servesSpaces
             if !servesSpaces {
                 refreshingSpaces?.cancel()
-                openedSpaces = OpenedSpaces()
+                refreshingSpaces = nil
+                openedSpaces.lostCapability()
             }
             let value: JSONValue = .object(["plugins": .bool(plugins), "pipelines": .bool(pipelines), "spaces": .bool(servesSpaces)])
             try? await database.commit(.init(value: value, cursor: nil), named: "capabilities")

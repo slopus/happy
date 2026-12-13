@@ -12,8 +12,8 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
     /// Unreachable servers and malformed responses don't establish a loss of access.
     public static func lostAccess(_ error: Error) -> Bool {
         switch error {
-        case AgentClientError.revoked: true
-        case AgentClientError.status(let status, _, _): [401, 403, 404, 410].contains(status)
+        case AgentClientError.revoked, BrowserError.forbidden: true
+        case AgentClientError.status(let status, _, _), BrowserError.upstream(let status): [401, 403, 404, 410].contains(status)
         default: false
         }
     }
@@ -151,8 +151,17 @@ struct OpenedSpaces: Equatable, Sendable {
 
     mutating func close(_ id: String) { slots.removeAll { $0.id == id } }
 
+    /// Keep only a title-free place for a viewer still on screen. Recovery
+    /// requires a fresh authorized edition from this same connection.
+    mutating func lostCapability() {
+        slots.removeAll { $0.viewer == nil }
+        for index in slots.indices { slots[index].item = nil }
+    }
+
     mutating func restore(_ item: SpaceApp.Opened, viewer: UUID) {
-        guard let index = slots.firstIndex(where: { $0.id == item.id && $0.viewer == viewer && $0.item == nil }) else { return }
+        // The shortcut may have become live when a previous draft ended.
+        // This same preview viewer has now read a new draft successfully.
+        guard let index = slots.firstIndex(where: { $0.id == item.id && $0.viewer == viewer }) else { return }
         slots[index].item = item
     }
 

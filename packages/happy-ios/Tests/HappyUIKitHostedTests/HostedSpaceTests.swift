@@ -103,12 +103,42 @@ final class HostedSpaceTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(350))
         window.layoutIfNeeded()
         let back = try XCTUnwrap(viewer.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "space-back" })
+        XCTAssertEqual(back.accessibilityValue, text)
         let point = back.convert(CGPoint(x: back.bounds.midX, y: back.bounds.midY), to: window)
         let hit = try XCTUnwrap(window.hitTest(point, with: nil))
         XCTAssertTrue(hit === back || hit.isDescendant(of: back), "Back hit \(type(of: hit)) during \(text)")
         try XCTSkipUnless(HostedFinger.available, "Touch simulation unavailable")
         try await HostedFinger.tap(at: point, in: window)
         try await waitFor("Back returns from \(text)") { host.presentedViewController == nil && host.view.window === window }
+    }
+
+    func testInvalidRechecksKeepInputAndWaitForTheNextEventButRefusalClosesThePage() async throws {
+        let server = SpaceTestServer()
+        let (_, session) = try await connection(server)
+        let viewer = SpaceViewController(session: session, id: SpaceTestServer.id, preview: false)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: viewer)
+        defer { window.isHidden = true }
+        func web() -> WKWebView? { (viewer.children.first as? BrowserViewController)?.web }
+        func change() async { await session.store.externalEvent(.object(["type": .string("spaces.changed")])) }
+        try await waitFor("authorized live page") { web()?.title == "finished" }
+        let original = try XCTUnwrap(web())
+        _ = try await original.evaluateJavaScript("document.body.appendChild(document.createElement('input')).value='unsaved'")
+        for status in [200, 400, 422] {
+            let initial = await server.editionReads.count
+            await server.failReads([status]) // A 200 with an empty body fails decoding.
+            await change()
+            try await waitFor("edition recheck") { await server.editionReads.count > initial }
+            try await Task.sleep(for: .milliseconds(1200))
+            let reads = await server.editionReads.count
+            XCTAssertEqual(reads, initial + 1, "Invalid editions should not start a retry loop")
+            XCTAssertTrue(web() === original)
+            XCTAssertNil(viewer.contentUnavailableConfiguration)
+            let input = try await original.evaluateJavaScript("document.querySelector('input').value") as? String
+            XCTAssertEqual(input, "unsaved")
+        }
+        await server.failReads([401])
+        await change()
+        try await waitFor("authorization refused") { web() == nil && viewer.contentUnavailableConfiguration != nil }
     }
 
     func testRecheckKeepsUnsavedWebInputRetriesAndNeverFallsBackToLive() async throws {
@@ -179,6 +209,16 @@ final class HostedSpaceTests: XCTestCase {
         defer { window.isHidden = true }
         func listed() -> Bool { session.home.rows.contains { $0.openSpace?.id == SpaceTestServer.id } }
         try await waitFor("viewer shortcut") { listed() }
+        await server.finishDraft()
+        await server.emit("spaces.changed")
+        try await waitFor("expired preview with live shortcut") {
+            viewer.children.isEmpty && session.home.rows.compactMap(\.openSpace).first?.preview == false
+        }
+        await server.newDraft()
+        await server.emit("spaces.changed")
+        try await waitFor("authorized new preview restores the preview shortcut") {
+            !viewer.children.isEmpty && session.home.rows.compactMap(\.openSpace).first?.preview == true
+        }
         for manuallyRemoved in [false, true] {
             if manuallyRemoved {
                 await session.engine.closeSpace(SpaceTestServer.id)
@@ -685,6 +725,7 @@ private actor SpaceTestServer: AgentTransport {
     func setAllowed(_ allowed: Bool) { self.allowed = allowed }
     private var hasDraft = true
     func finishDraft() { hasDraft = false }
+    func newDraft() { hasDraft = true }
     private var failures: [Int] = []
     func failReads(_ codes: [Int]) { failures = codes }
     private(set) var editionReads: [String] = []

@@ -154,6 +154,12 @@ final class SpaceViewController: UIViewController {
         var notice = UIContentUnavailableConfiguration.empty()
         notice.text = text
         contentUnavailableConfiguration = notice
+        // Move VoiceOver off the vanished document and read the reason with
+        // its way out. Don't steal focus again on each retry of the same state.
+        if back.accessibilityValue != text {
+            back.accessibilityValue = text
+            UIAccessibility.post(notification: .screenChanged, argument: back)
+        }
     }
 
     private func read() {
@@ -177,7 +183,9 @@ final class SpaceViewController: UIViewController {
                         return
                     }
                     guard SpaceApp.shouldRetry(error) else {
-                        self?.unavailable(W.unsupported)
+                        // A bad answer doesn't revoke the running edition.
+                        // Wait for the next event without retrying or reloading.
+                        if self?.edition == nil { self?.unavailable(W.unsupported) }
                         return
                     }
                     // Keep the authorized page and any unsaved input alive.
@@ -206,6 +214,7 @@ final class SpaceViewController: UIViewController {
             view.setNeedsLayout()
         }
         self.edition = edition
+        back.accessibilityValue = nil
         contentUnavailableConfiguration = nil
         remember()
         title = edition.version.title

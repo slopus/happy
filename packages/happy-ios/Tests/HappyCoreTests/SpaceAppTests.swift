@@ -32,6 +32,8 @@ final class SpaceAppTests: XCTestCase {
             XCTAssertEqual(SpaceApp.lostAccess(AgentClientError.status(code, code: nil, message: nil)), code <= 410)
         }
         XCTAssertTrue(SpaceApp.lostAccess(AgentClientError.revoked))
+        XCTAssertTrue(SpaceApp.lostAccess(BrowserError.forbidden))
+        XCTAssertTrue(SpaceApp.lostAccess(BrowserError.upstream(401)))
         XCTAssertFalse(SpaceApp.lostAccess(URLError(.timedOut)))
         XCTAssertFalse(SpaceApp.lostAccess(AgentClientError.invalidResponse))
         XCTAssertFalse(SpaceApp.shouldRetry(AgentClientError.invalidResponse))
@@ -62,6 +64,29 @@ final class SpaceAppTests: XCTestCase {
         opened.endViewing(viewer)
         opened.restore(a, viewer: viewer)
         XCTAssertEqual(opened.items, [b])
+    }
+
+    func testCapabilityCycleRetainsOnlyAnActiveViewersPlaceAndRestoresItsAuthorizedScope() throws {
+        let viewer = UUID()
+        let preview = SpaceApp.Opened(id: Self.id, title: "Private preview", preview: true)
+        let other = SpaceApp.Opened(id: "testspace123456789012346", title: "Check-in", preview: false)
+        var opened = OpenedSpaces()
+        opened.open(other)
+        opened.open(preview, viewer: viewer)
+        opened.lostCapability()
+        XCTAssertTrue(opened.items.isEmpty)
+        opened.restore(other, viewer: viewer)
+        XCTAssertTrue(opened.items.isEmpty)
+        opened.restore(preview, viewer: viewer)
+        let published = Self.object.replacingOccurrences(of: "\"draftVersion\":2", with: "\"draftVersion\":null")
+        opened.reconcile(preview, with: try JSONDecoder().decode(SpaceApp.self, from: Data(published.utf8)))
+        XCTAssertEqual(opened.items.first?.preview, false)
+        opened.restore(preview, viewer: viewer)
+        XCTAssertEqual(opened.items, [preview])
+        opened.close(preview.id)
+        opened.lostCapability()
+        opened.restore(preview, viewer: viewer)
+        XCTAssertTrue(opened.items.isEmpty)
     }
 
     func testDrawerOnlyListsIndividuallyOpenedSpacesAndReusesTheRowAcrossScopes() throws {
