@@ -585,6 +585,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.isDataReady = false;
         mocks.zenMode = false;
         mocks.nativeBack = null;
+        mocks.session.metadata.flavor = 'codex';
         (mocks.session.metadata as any).goalBoard = undefined;
         mocks.sessionAvailable = true;
         mocks.fileDiffsSidebarEnabled = false;
@@ -1490,6 +1491,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1099;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         mocks.desktopRightPanelCollapsed = true;
         let renderer: any;
 
@@ -1603,6 +1605,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         act(() => {
@@ -1647,6 +1650,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         await act(async () => {
@@ -1723,6 +1727,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         const Focus = mocks.focusContext.Provider;
         const tree = (focused: boolean) => <Focus value={focused}><SessionView id="session-1" /></Focus>;
         let renderer: any;
@@ -1751,6 +1756,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         act(() => {
@@ -1785,6 +1791,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         await act(async () => {
@@ -1844,6 +1851,7 @@ describe('SessionView Agent-space boundary', () => {
     ] as const)('shares one reading surface with the right pane for %s (reduced transparency: %s)', (skin, reduced, color) => {
         mocks.isDataReady = true; mocks.fileDiffsSidebarEnabled = true;
         mocks.windowWidth = 2048; mocks.isTablet = true; mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         mocks.desktopSkinId = skin; mocks.reducedTransparency = reduced;
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
@@ -1862,6 +1870,7 @@ describe('SessionView Agent-space boundary', () => {
     ] as const)('keeps the %s pane surface behind both inspectors (reduced: %s)', async (skin, reduced, color) => {
         mocks.isDataReady = true; mocks.fileDiffsSidebarEnabled = true;
         mocks.windowWidth = 2048; mocks.isTablet = true; mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         mocks.desktopSkinId = skin; mocks.reducedTransparency = reduced;
         mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Visible message' }];
         let renderer: any;
@@ -1924,6 +1933,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         act(() => {
@@ -2060,6 +2070,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         mocks.sessionMessages = [{
             kind: 'agent-text',
             id: 'message-one',
@@ -2207,6 +2218,7 @@ describe('SessionView Agent-space boundary', () => {
     it('does not restore the retired chip in file overlays and keeps parent/workspace links', async () => {
         mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.windowWidth = 1400;
         mocks.isTablet = true; mocks.fileDiffsSidebarEnabled = true;
+        mocks.session.metadata.flavor = 'openclaw';
         (mocks.session.metadata as any).goalBoard = { featurePath: '/goal/feature', parentSessionId: 'parent-1' };
         let renderer: any;
         await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
@@ -2324,6 +2336,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         act(() => {
@@ -2368,6 +2381,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.windowWidth = 1400;
         mocks.isTablet = true;
         mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'openclaw';
         let renderer: any;
 
         act(() => {
@@ -2390,6 +2404,82 @@ describe('SessionView Agent-space boundary', () => {
         expect(toggle.props.accessibilityLabel).toBe('desktopWorkspace.showPanel');
         act(() => toggle.props.onPress());
         expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+
+        act(() => renderer.unmount());
+    });
+
+    it('fuses 1-click Sidebar entry into Main Session header and mounts unified Orca Split Stage with fuseMainHeader on portable PC Web sessions (Scheme A)', async () => {
+        const { useSideChatWorkspaceStore } = await import('@/components/sideChat/useSideChatWorkspaceStore');
+        useSideChatWorkspaceStore.setState({ workspaces: {} });
+
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1400;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'codex';
+        mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Visible message' }];
+        mocks.desktopRightPanelCollapsed = true;
+        let renderer: any;
+
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+
+        // 1. Collapsed single-pane suppresses detached global right-panel toggle and renders fused MainHeaderSplitControls inline
+        expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-toggle-button' })).toHaveLength(0);
+        const collapsedControls = renderer.root.findByType('MainHeaderSplitControls');
+        expect(collapsedControls.props.splitOpen).toBe(false);
+        expect(renderer.root.findAllByType('MainPaneDragHandle')).toHaveLength(0);
+
+        // 2. Clicking 1-click Sidebar populates a ready-to-type Side Chat draft and expands right panel in 1 step
+        act(() => collapsedControls.props.onOpenSidebar());
+        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+        const ws = useSideChatWorkspaceStore.getState().workspaces['session-1'];
+        expect(ws?.tabs).toHaveLength(1);
+        expect(ws?.tabs[0].kind).toBe('sidechat-draft');
+
+        // 3. Expanded Orca Split Stage passes fuseMainHeader=true, renders MainPaneDragHandle + rounded 20px Main card when fusedHeader=true
+        act(() => {
+            renderer.unmount();
+            mocks.desktopRightPanelCollapsed = false;
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        const stage = renderer.root.findByType('SideChatSplitStage');
+        expect(stage.props.visible).toBe(true);
+        expect(stage.props.fuseMainHeader).toBe(true);
+
+        act(() => {
+            stage.props.onMainPaneRectChange({
+                visible: true,
+                paneId: 'pane-main',
+                x: 0,
+                y: 0,
+                width: 700,
+                height: 800,
+                fusedHeader: true,
+                canSplitMore: true,
+                isMaximized: false,
+                isCollapseHost: false,
+            });
+        });
+
+        expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-toggle-button' })).toHaveLength(0);
+        expect(renderer.root.findAllByType('MainPaneDragHandle')).toHaveLength(1);
+        expect(renderer.root.findByType('MainHeaderSplitControls').props).toMatchObject({
+            splitOpen: true,
+            fusedHeader: true,
+            canSplitMore: true,
+        });
+        const mainStyle = [renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean);
+        expect(mainStyle).toContainEqual(expect.objectContaining({ borderRadius: 20, top: 0, height: 800 }));
+
+        // 4. Opening a Subagent inspector suspends Orca Split Stage cleanly and returns to it on Back
+        act(() => mocks.openSubagent?.({ id: 'agent-one', title: 'Reviewer', status: 'completed' }));
+        expect(renderer.root.findByType('SubagentInspectorPanel')).toBeDefined();
+        expect(renderer.root.findAllByType('SideChatSplitStage')).toHaveLength(0);
+        act(() => renderer.root.findByType('SubagentInspectorPanel').props.onBack());
+        expect(renderer.root.findAllByType('SubagentInspectorPanel')).toHaveLength(0);
+        expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
 
         act(() => renderer.unmount());
     });
@@ -2736,3 +2826,11 @@ describe('reply relay screen ownership', () => {
 vi.mock('@/components/fileWorkspace/SessionFileWorkspaceProvider', () => ({ SessionFileWorkspaceProvider: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/fileWorkspace/FileWorkspace', () => ({ FileWorkspace: (props: any) => React.createElement('FileWorkspace', props), FileWorkspaceResizeHandle: (props: any) => React.createElement('FileWorkspaceResizeHandle', props) }));
 vi.mock('@/components/fileWorkspace/WorkspaceDirectoryTree', () => ({ WorkspaceDirectoryTree: () => null }));
+vi.mock('@/components/sideChat/MainHeaderSplitControls', () => ({
+    MainHeaderSplitControls: (props: any) => React.createElement('MainHeaderSplitControls', props),
+    MainPaneDragHandle: (props: any) => React.createElement('MainPaneDragHandle', props),
+}));
+vi.mock('@/components/sideChat/SideChatWorkspace', () => ({
+    SideChatWorkspace: (props: any) => React.createElement('SideChatWorkspace', props),
+    SideChatSplitStage: (props: any) => React.createElement('SideChatSplitStage', props),
+}));

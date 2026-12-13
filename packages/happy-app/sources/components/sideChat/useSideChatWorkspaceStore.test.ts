@@ -517,4 +517,49 @@ describe('useSideChatWorkspaceStore', () => {
         expect(blockedSplit).toBeNull();
         expect(useSideChatWorkspaceStore.getState().workspaces['parent-cap'].tabs.length).toBe(tabsBeforeCap);
     });
+
+    it('ensureDefaultSidePane opens a ready-to-type draft on fresh/launcher workspaces, preserves existing tabs, unmaximizes Main on reopen, and honors vertical forceNewSplit', () => {
+        const store = useSideChatWorkspaceStore.getState();
+
+        // 1. Fresh workspace with only blank launcher -> promotes directly to ready-to-type draft (no launcher left behind)
+        store.syncPersistedSideChats('parent-oneclick', [], '打开面板');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-oneclick'].tabs[0].kind).toBe('launcher');
+        const created = store.ensureDefaultSidePane('parent-oneclick', { agent: 'codex', title: '侧聊' });
+        expect(created).not.toBeNull();
+        const ws1 = useSideChatWorkspaceStore.getState().workspaces['parent-oneclick'];
+        expect(ws1.tabs).toHaveLength(1);
+        expect(ws1.tabs[0].kind).toBe('sidechat-draft');
+        expect(ws1.layout.type).toBe('split');
+        if (ws1.layout.type === 'split') {
+            expect(ws1.layout.direction).toBe('horizontal');
+        }
+
+        // 2. Subsequent ensureDefaultSidePane preserves existing tabs without duplicating drafts
+        const reopened = store.ensureDefaultSidePane('parent-oneclick', { agent: 'codex', title: '侧聊' });
+        expect(reopened).toBeNull();
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-oneclick'].tabs).toHaveLength(1);
+
+        // 3. If Main was maximized before collapsing, reopening clears maximize so the side pane becomes visible
+        store.setMaximizedPane('parent-oneclick', MAIN_SESSION_PANE_ID);
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-oneclick'].maximizedPaneId).toBe(MAIN_SESSION_PANE_ID);
+        store.ensureDefaultSidePane('parent-oneclick', { agent: 'codex', title: '侧聊' });
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-oneclick'].maximizedPaneId).toBeNull();
+
+        // 4. Vertical forceNewSplit splits Main vertically with a fresh ready-to-type draft
+        const vertDraft = store.ensureDefaultSidePane('parent-oneclick', { agent: 'claude', title: '侧聊' }, { direction: 'vertical', forceNewSplit: true });
+        expect(vertDraft).not.toBeNull();
+        const wsVert = useSideChatWorkspaceStore.getState().workspaces['parent-oneclick'];
+        expect(wsVert.tabs).toHaveLength(2);
+        expect(wsVert.focusedPaneId).not.toBe(MAIN_SESSION_PANE_ID);
+
+        // 5. Fresh workspace with vertical direction creates a 2-leaf vertical split directly
+        store.syncPersistedSideChats('parent-vert-fresh', [], '打开面板');
+        const directVert = store.ensureDefaultSidePane('parent-vert-fresh', { agent: 'codex', title: '侧聊' }, { direction: 'vertical' });
+        expect(directVert).not.toBeNull();
+        const wsFreshVert = useSideChatWorkspaceStore.getState().workspaces['parent-vert-fresh'];
+        expect(wsFreshVert.layout.type).toBe('split');
+        if (wsFreshVert.layout.type === 'split') {
+            expect(wsFreshVert.layout.direction).toBe('vertical');
+        }
+    });
 });

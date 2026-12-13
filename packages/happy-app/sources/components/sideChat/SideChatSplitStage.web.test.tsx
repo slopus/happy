@@ -261,7 +261,7 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         expect(initialMainRect.visible).toBe(true);
         expect(initialMainRect.x).toBe(0);
         expect(initialMainRect.width).toBeGreaterThan(500);
-        expect(initialMainRect.height).toBe(800 - 38);
+        expect(initialMainRect.height).toBe(800 - 48);
 
         const hDivider = document.querySelector('[data-direction=horizontal]') as HTMLDivElement;
         expect(hDivider).not.toBeNull();
@@ -313,12 +313,15 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         expect(mountCount).toBe(1);
         expect(unmountCount).toBe(0);
 
-        // 4. Click "左右分屏" button on the Main Chat pane -> adds a 3rd split pane (Launcher) beside Main Chat, then open Files inside it!
+        // 4. Click "左右分屏" button on the Main Chat pane -> directly opens a ready-to-type 3rd Side Chat split pane (1 step, no launcher detour), then open Files via '+' menu!
         const splitHBtn = document.querySelector(`[data-testid=split-pane-horizontal-${MAIN_SESSION_PANE_ID}]`) as HTMLButtonElement;
         act(() => { splitHBtn.click(); });
         expect(document.querySelectorAll('[data-testid^=split-pane-chrome-]')).toHaveLength(3);
-        expect(document.querySelector('[data-testid=sidechat-launcher-files]')).not.toBeNull();
-        act(() => { (document.querySelector('[data-testid=sidechat-launcher-files]') as HTMLButtonElement).click(); });
+        const createdDraftPaneId = useSideChatWorkspaceStore.getState().workspaces['parent-1'].focusedPaneId;
+        const addBtn = document.querySelector(`[data-testid=split-pane-add-${createdDraftPaneId}]`) as HTMLButtonElement;
+        act(() => { addBtn.click(); });
+        expect(document.querySelector(`[data-testid=split-pane-add-menu-${createdDraftPaneId}]`)).not.toBeNull();
+        act(() => { (document.querySelector(`[data-testid=split-pane-add-files-${createdDraftPaneId}]`) as HTMLButtonElement).click(); });
         expect(document.querySelector('[data-testid=files-pane-allFiles]')).not.toBeNull();
         expect(mountCount).toBe(1);
         expect(unmountCount).toBe(0);
@@ -535,5 +538,99 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         const splitVBtn = document.querySelector(`[data-testid="split-pane-vertical-${MAIN_SESSION_PANE_ID}"]`) as HTMLButtonElement;
         expect(splitHBtn.disabled).toBe(true);
         expect(splitVBtn.disabled).toBe(true);
+    });
+
+    it('fuses Main pane header when single-tab, auto-reveals tab strip on merge, promotes blank initial launcher, and dismisses Add popover via Escape/outside click (Scheme A)', async () => {
+        const reportedMainRects: MainPaneBodyRect[] = [];
+        // Start with a fresh parent that has no live side sessions yet (only blank initial launcher).
+        mocks.sessions = {
+            'parent-fresh': {
+                ...mocks.sessions['parent-1'],
+                id: 'parent-fresh',
+                metadata: { ...mocks.sessions['parent-1'].metadata!, flavor: 'claude', name: 'Fresh Main' },
+            },
+        };
+        const renderFresh = (visible = true) => (
+            <SideChatSplitStage
+                parentRootSessionId="parent-fresh"
+                parentExecutionSessionId="parent-fresh"
+                parentConversationSessionIds={['parent-fresh']}
+                parentSession={mocks.sessions['parent-fresh']}
+                visible={visible}
+                active={visible}
+                fuseMainHeader
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <div data-testid={`live-${id}`}>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1200}
+                stageHeight={800}
+                onMainPaneRectChange={rect => reportedMainRects.push(rect)}
+                renderFilesPane={(mode) => <div data-testid={`files-pane-${mode}`}>files:{mode}</div>}
+                renderCapabilitiesPane={() => <div data-testid="capabilities-pane">caps</div>}
+                onCollapseSplit={vi.fn()}
+            />
+        );
+
+        act(() => root.render(renderFresh(true)));
+
+        // 1. Fresh stage with fuseMainHeader auto-promotes blank launcher straight to a ready-to-type Side Chat draft (1-step UX)
+        const wsAfterOpen = useSideChatWorkspaceStore.getState().workspaces['parent-fresh'];
+        expect(wsAfterOpen.tabs).toHaveLength(1);
+        expect(wsAfterOpen.tabs[0].kind).toBe('sidechat-draft');
+
+        // 2. Single-tab Main pane omits the redundant Orca tab header and occupies the full card height (y=0, height=800, fusedHeader=true)
+        expect(document.querySelector(`[data-testid="split-pane-header-${MAIN_SESSION_PANE_ID}"]`)).toBeNull();
+        const fusedRect = reportedMainRects.at(-1)!;
+        expect(fusedRect.visible).toBe(true);
+        expect(fusedRect.fusedHeader).toBe(true);
+        expect(fusedRect.y).toBe(0);
+        expect(fusedRect.height).toBe(800);
+        expect(fusedRect.isCollapseHost).toBe(false);
+
+        // 3. Clicking '+' on the side pane opens the stage-level Add menu; Escape closes it and restores focus to '+'
+        const sidePaneId = (document.querySelector('[data-testid=sidechat-workspace]') as HTMLDivElement).getAttribute('data-split-pane')!;
+        const sideAddBtn = document.querySelector(`[data-testid="split-pane-add-${sidePaneId}"]`) as HTMLButtonElement;
+        act(() => { sideAddBtn.click(); });
+        expect(document.querySelector(`[data-testid="split-pane-add-menu-${sidePaneId}"]`)).not.toBeNull();
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        });
+        expect(document.querySelector(`[data-testid="split-pane-add-menu-${sidePaneId}"]`)).toBeNull();
+        expect(document.activeElement).toBe(sideAddBtn);
+
+        // 4. Merging a side tab into Main pane auto-reveals the Orca tab header (fusedHeader=false, y=48, height=752)
+        const draftTabId = wsAfterOpen.tabs[0].id;
+        act(() => {
+            useSideChatWorkspaceStore.getState().moveTabToPane('parent-fresh', draftTabId, MAIN_SESSION_PANE_ID, 'center');
+            useSideChatWorkspaceStore.getState().setPaneActiveTab('parent-fresh', MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID);
+        });
+        expect(document.querySelector(`[data-testid="split-pane-header-${MAIN_SESSION_PANE_ID}"]`)).not.toBeNull();
+        const mergedRect = reportedMainRects.at(-1)!;
+        expect(mergedRect.fusedHeader).toBe(false);
+        expect(mergedRect.y).toBe(48);
+        expect(mergedRect.height).toBe(800 - 48);
+
+        // 5. Moving that tab back out to the LEFT of Main restores fusedHeader=true AND makes Main the top-right collapse host!
+        act(() => {
+            useSideChatWorkspaceStore.getState().moveTabToPane('parent-fresh', draftTabId, MAIN_SESSION_PANE_ID, 'left');
+        });
+        expect(document.querySelector(`[data-testid="split-pane-header-${MAIN_SESSION_PANE_ID}"]`)).toBeNull();
+        const rightMainRect = reportedMainRects.at(-1)!;
+        expect(rightMainRect.fusedHeader).toBe(true);
+        expect(rightMainRect.y).toBe(0);
+        expect(rightMainRect.height).toBe(800);
+        expect(rightMainRect.isCollapseHost).toBe(true);
+
+        // 6. Explicitly closing the last side tab while visible stays on fallback launcher (does not immediately resurrect a draft)
+        const closeDraftBtn = document.querySelector(`[data-testid="sidechat-tab-close-${draftTabId}"]`) as HTMLButtonElement;
+        await act(async () => { closeDraftBtn.click(); });
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-fresh'].tabs[0].kind).toBe('launcher');
+
+        // 7. Collapsing and reopening promotes that blank launcher to a fresh ready-to-type draft again
+        act(() => root.render(renderFresh(false)));
+        act(() => root.render(renderFresh(true)));
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-fresh'].tabs[0].kind).toBe('sidechat-draft');
     });
 });

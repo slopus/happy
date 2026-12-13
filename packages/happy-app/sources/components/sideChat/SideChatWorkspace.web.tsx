@@ -85,6 +85,7 @@ import {
     computeSplitLayout,
     createInitialSplitTree,
     findPaneById,
+    findPaneByTabId,
     listLeaves,
     MAIN_SESSION_PANE_ID,
     MAIN_SESSION_TAB_ID,
@@ -110,7 +111,7 @@ import {
     SplitVerticalIcon,
 } from './SideChatSplitControls.web';
 
-const PANE_HEADER_HEIGHT = 38;
+const PANE_HEADER_HEIGHT = 48;
 
 function useActiveSplitTabDrag(): SplitTabDragPayload | null {
     return React.useSyncExternalStore(
@@ -2783,6 +2784,7 @@ export function SideChatSplitStage({
     parentSession,
     active,
     visible = true,
+    fuseMainHeader = false,
     canShowFilePanel,
     onOpenFiles,
     onOpenCapabilities,
@@ -2838,7 +2840,8 @@ export function SideChatSplitStage({
     const openLinkedTab = useSideChatWorkspaceStore(state => state.openLinkedTab);
     const openFilesTab = useSideChatWorkspaceStore(state => state.openFilesTab);
     const openCapabilitiesTab = useSideChatWorkspaceStore(state => state.openCapabilitiesTab);
-    const splitPaneWithLauncher = useSideChatWorkspaceStore(state => state.splitPaneWithLauncher);
+    const splitPaneWithNewDraft = useSideChatWorkspaceStore(state => state.splitPaneWithNewDraft);
+    const ensureDefaultSidePane = useSideChatWorkspaceStore(state => state.ensureDefaultSidePane);
     const moveTabToPane = useSideChatWorkspaceStore(state => state.moveTabToPane);
     const resizeSplit = useSideChatWorkspaceStore(state => state.resizeSplit);
     const resetSplitRatio = useSideChatWorkspaceStore(state => state.resetSplitRatio);
@@ -2853,10 +2856,14 @@ export function SideChatSplitStage({
     const tabStripRefs = React.useRef(new Map<string, HTMLDivElement | null>());
     const tabRefs = React.useRef(new Map<string, HTMLButtonElement | null>());
     const launcherPrimaryRefs = React.useRef(new Map<string, HTMLButtonElement | null>());
+    const addTriggerRefs = React.useRef(new Map<string, HTMLButtonElement | null>());
+    const moreTriggerRefs = React.useRef(new Map<string, HTMLButtonElement | null>());
     const pendingFocusRestoreRef = React.useRef(false);
+    const userClosedTabWhileVisibleRef = React.useRef(false);
     const [hoveredTabId, setHoveredTabId] = React.useState<string | null>(null);
     const [hoveredAction, setHoveredAction] = React.useState<string | null>(null);
     const [openOverflowPaneId, setOpenOverflowPaneId] = React.useState<string | null>(null);
+    const [openAddMenuPaneId, setOpenAddMenuPaneId] = React.useState<string | null>(null);
 
     React.useEffect(() => {
         syncPersistedSideChats(parentRootSessionId, linkedSessions, t('sideChat.openPanel'), { tombstonedSessionIds });
@@ -2987,15 +2994,50 @@ export function SideChatSplitStage({
                 if (!latestTarget || latestTarget.materializing) return;
                 if (annotationDraftStore.getSnapshot(latestTarget.draftKey).length > 0) return;
                 clearTransferredForTarget(parentRootSessionId, latestTarget.draftKey);
+                userClosedTabWhileVisibleRef.current = true;
                 pendingFocusRestoreRef.current = restoreFocus;
                 closeTab(parentRootSessionId, tabId, t('sideChat.openPanel'));
             });
             return;
         }
 
+        userClosedTabWhileVisibleRef.current = true;
         pendingFocusRestoreRef.current = restoreFocus;
         closeTab(parentRootSessionId, tabId, t('sideChat.openPanel'));
     }, [closeTab, parentRootSessionId, returnDraftAnnotationsToCurrentParent, updateDraft]);
+
+    const prevStageVisibleRef = React.useRef(stageVisible);
+    React.useEffect(() => {
+        const wasVisible = prevStageVisibleRef.current;
+        prevStageVisibleRef.current = stageVisible;
+        if (!stageVisible) {
+            userClosedTabWhileVisibleRef.current = false;
+            return;
+        }
+        if (!fuseMainHeader || !workspace?.restoredDrafts) return;
+        const mainPaneId = findPaneByTabId(workspace.layout, MAIN_SESSION_TAB_ID)?.id;
+        // Reopening via Option+S while Main was previously maximized unmaximizes Main so the side pane appears.
+        if (!wasVisible && mainPaneId && workspace.maximizedPaneId === mainPaneId) {
+            ensureDefaultSidePane(parentRootSessionId, draftDefaults());
+            return;
+        }
+        if (userClosedTabWhileVisibleRef.current) return;
+        if (workspace.pendingPersistedLayout !== null) return;
+        if (workspace.tabs.length > 0 && workspace.tabs.every(tab => tab.kind === 'launcher')) {
+            ensureDefaultSidePane(parentRootSessionId, draftDefaults());
+        }
+    }, [
+        draftDefaults,
+        ensureDefaultSidePane,
+        fuseMainHeader,
+        parentRootSessionId,
+        stageVisible,
+        workspace?.layout,
+        workspace?.maximizedPaneId,
+        workspace?.pendingPersistedLayout,
+        workspace?.restoredDrafts,
+        workspace?.tabs,
+    ]);
 
     const tabs: SideChatTab[] = workspace?.tabs ?? [];
     const tabById = React.useMemo(() => new Map(tabs.map(tab => [tab.id, tab])), [tabs]);
@@ -3029,12 +3071,18 @@ export function SideChatSplitStage({
         const targetTabId = survivingPane?.activeTabId;
         if (!survivingPane || !targetTabId) return;
         const targetTab = tabById.get(targetTabId);
-        const focusTarget = survivingPane.tabIds.length === 1 && targetTab?.kind === 'launcher'
+        let focusTarget: HTMLElement | null | undefined = survivingPane.tabIds.length === 1 && targetTab?.kind === 'launcher'
             ? (launcherPrimaryRefs.current.get(survivingPane.id) ?? tabRefs.current.get(targetTabId))
             : tabRefs.current.get(targetTabId);
+        if (!focusTarget && fuseMainHeader && targetTabId === MAIN_SESSION_TAB_ID && survivingPane.tabIds.length === 1 && typeof document !== 'undefined') {
+            focusTarget = (
+                document.querySelector<HTMLElement>(`[data-testid="split-pane-add-${survivingPane.id}"]`)
+                ?? document.querySelector<HTMLElement>(`[data-testid="split-pane-more-${survivingPane.id}"]`)
+            );
+        }
         focusTarget?.focus({ preventScroll: true });
         revealPaneTab(survivingPane.id, targetTabId);
-    }, [focusedPaneId, layoutRoot, revealPaneTab, stageVisible, tabById, workspace?.activeTabId]);
+    }, [focusedPaneId, fuseMainHeader, layoutRoot, revealPaneTab, stageVisible, tabById, workspace?.activeTabId]);
 
     const computed = React.useMemo(
         () => computeSplitLayout(layoutRoot, stageWidth, stageHeight, {
@@ -3044,43 +3092,10 @@ export function SideChatSplitStage({
         [layoutRoot, maximizedPaneId, stageHeight, stageWidth],
     );
 
-    // Sync Main Chat's exact body rectangle so SessionView positions `desktop-workspace-main`
-    // cleanly without ever unmounting or losing state. Suppress reporting while stage is collapsed (V3R1-P2-4).
-    const mainLeafRect = React.useMemo(
-        () => computed.leaves.find(leaf => leaf.pane.tabIds.includes(MAIN_SESSION_TAB_ID)) ?? null,
-        [computed.leaves],
-    );
-    const lastReportedMainRectRef = React.useRef<MainPaneBodyRect | null>(null);
-    React.useLayoutEffect(() => {
-        if (!stageVisible) {
-            lastReportedMainRectRef.current = null;
-            return;
-        }
-        const next: MainPaneBodyRect = mainLeafRect && mainLeafRect.pane.activeTabId === MAIN_SESSION_TAB_ID
-            ? {
-                visible: true,
-                paneId: mainLeafRect.pane.id,
-                x: mainLeafRect.x,
-                y: mainLeafRect.y + PANE_HEADER_HEIGHT,
-                width: mainLeafRect.width,
-                height: Math.max(0, mainLeafRect.height - PANE_HEADER_HEIGHT),
-            }
-            : { visible: false, paneId: mainLeafRect?.pane.id, x: 0, y: 0, width: 0, height: 0 };
-        const prev = lastReportedMainRectRef.current;
-        if (
-            prev
-            && prev.visible === next.visible
-            && prev.paneId === next.paneId
-            && prev.x === next.x
-            && prev.y === next.y
-            && prev.width === next.width
-            && prev.height === next.height
-        ) {
-            return;
-        }
-        lastReportedMainRectRef.current = next;
-        onMainPaneRectChange(next);
-    }, [mainLeafRect, onMainPaneRectChange, stageVisible]);
+    const atMaxLeaves = Math.max(
+        listLeaves(layoutRoot).length,
+        workspace?.pendingPersistedLayout ? listLeaves(workspace.pendingPersistedLayout).length : 0,
+    ) >= SPLIT_MAX_LEAVES;
 
     // Identify the top-rightmost visible pane for hosting the global "Collapse split" action.
     const topRightPaneId = React.useMemo(() => {
@@ -3092,6 +3107,77 @@ export function SideChatSplitStage({
             return best;
         }).pane.id;
     }, [computed.leaves]);
+
+    // Sync Main Chat's exact body rectangle so SessionView positions `desktop-workspace-main`
+    // cleanly without ever unmounting or losing state. When `fuseMainHeader` is enabled and Main
+    // pane holds only MAIN_SESSION_TAB_ID, omit the extra Orca tab bar so Main Chat's native header
+    // sits seamlessly at y = mainLeafRect.y with zero double header (Scheme A).
+    const mainLeafRect = React.useMemo(
+        () => computed.leaves.find(leaf => leaf.pane.tabIds.includes(MAIN_SESSION_TAB_ID)) ?? null,
+        [computed.leaves],
+    );
+    const isMainLeafFused = Boolean(
+        fuseMainHeader
+        && mainLeafRect
+        && mainLeafRect.pane.tabIds.length === 1
+        && mainLeafRect.pane.activeTabId === MAIN_SESSION_TAB_ID,
+    );
+    const lastReportedMainRectRef = React.useRef<MainPaneBodyRect | null>(null);
+    React.useLayoutEffect(() => {
+        if (!stageVisible) {
+            lastReportedMainRectRef.current = null;
+            return;
+        }
+        const mainHeaderOffset = isMainLeafFused ? 0 : PANE_HEADER_HEIGHT;
+        const mainIsCollapseHost = Boolean(
+            mainLeafRect
+            && mainLeafRect.pane.id === topRightPaneId
+            && (computed.leaves.length > 1 || maximizedPaneId === mainLeafRect.pane.id),
+        );
+        const next: MainPaneBodyRect = mainLeafRect && mainLeafRect.pane.activeTabId === MAIN_SESSION_TAB_ID
+            ? {
+                visible: true,
+                paneId: mainLeafRect.pane.id,
+                x: mainLeafRect.x,
+                y: mainLeafRect.y + mainHeaderOffset,
+                width: mainLeafRect.width,
+                height: Math.max(0, mainLeafRect.height - mainHeaderOffset),
+                fusedHeader: isMainLeafFused,
+                canSplitMore: !atMaxLeaves,
+                isMaximized: maximizedPaneId === mainLeafRect.pane.id,
+                isCollapseHost: mainIsCollapseHost,
+            }
+            : {
+                visible: false,
+                paneId: mainLeafRect?.pane.id,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                fusedHeader: false,
+                canSplitMore: !atMaxLeaves,
+                isMaximized: false,
+                isCollapseHost: false,
+            };
+        const prev = lastReportedMainRectRef.current;
+        if (
+            prev
+            && prev.visible === next.visible
+            && prev.paneId === next.paneId
+            && prev.x === next.x
+            && prev.y === next.y
+            && prev.width === next.width
+            && prev.height === next.height
+            && prev.fusedHeader === next.fusedHeader
+            && prev.canSplitMore === next.canSplitMore
+            && prev.isMaximized === next.isMaximized
+            && prev.isCollapseHost === next.isCollapseHost
+        ) {
+            return;
+        }
+        lastReportedMainRectRef.current = next;
+        onMainPaneRectChange(next);
+    }, [atMaxLeaves, computed.leaves.length, isMainLeafFused, mainLeafRect, maximizedPaneId, onMainPaneRectChange, stageVisible, topRightPaneId]);
 
     // Build flat active non-main tab entries across ALL open leaves (not just visible leaves),
     // PLUS any inactive sibling tab currently owning an in-flight voice dictation (`dictatingTabIds`)
@@ -3149,41 +3235,57 @@ export function SideChatSplitStage({
     );
 
     const cardSurface = paneSurfaceColor ?? c.surface;
-    const atMaxLeaves = Math.max(
-        listLeaves(layoutRoot).length,
-        workspace?.pendingPersistedLayout ? listLeaves(workspace.pendingPersistedLayout).length : 0,
-    ) >= SPLIT_MAX_LEAVES;
     const COMPACT_PANE_HEADER_WIDTH = 260;
 
     React.useEffect(() => {
         if (!stageVisible) {
             setOpenOverflowPaneId(null);
+            setOpenAddMenuPaneId(null);
             return;
         }
-        if (!openOverflowPaneId) return;
-        const leaf = computed.leaves.find(item => item.pane.id === openOverflowPaneId);
-        if (!leaf || leaf.width >= COMPACT_PANE_HEADER_WIDTH) {
-            setOpenOverflowPaneId(null);
+        if (openOverflowPaneId) {
+            const leaf = computed.leaves.find(item => item.pane.id === openOverflowPaneId);
+            if (!leaf || leaf.width >= COMPACT_PANE_HEADER_WIDTH) {
+                setOpenOverflowPaneId(null);
+            }
         }
-    }, [computed.leaves, openOverflowPaneId, stageVisible]);
+        if (openAddMenuPaneId) {
+            const leaf = computed.leaves.find(item => item.pane.id === openAddMenuPaneId);
+            if (!leaf || leaf.width < COMPACT_PANE_HEADER_WIDTH) {
+                setOpenAddMenuPaneId(null);
+            }
+        }
+    }, [computed.leaves, openAddMenuPaneId, openOverflowPaneId, stageVisible]);
 
     React.useEffect(() => {
-        if (!openOverflowPaneId || typeof document === 'undefined') return;
-        const onPointerDown = (event: MouseEvent) => {
+        if ((!openOverflowPaneId && !openAddMenuPaneId) || typeof document === 'undefined') return;
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.button !== 0) return;
             const target = event.target instanceof Element ? event.target : null;
             if (target?.closest('[data-split-pane-overflow-root="true"]')) return;
+            if (target?.closest('[data-split-pane-add-root="true"]')) return;
             setOpenOverflowPaneId(null);
+            setOpenAddMenuPaneId(null);
         };
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setOpenOverflowPaneId(null);
+            if (event.key !== 'Escape' || event.isComposing) return;
+            event.stopPropagation();
+            const restoreTrigger = openAddMenuPaneId
+                ? addTriggerRefs.current.get(openAddMenuPaneId)
+                : openOverflowPaneId
+                    ? moreTriggerRefs.current.get(openOverflowPaneId)
+                    : null;
+            setOpenOverflowPaneId(null);
+            setOpenAddMenuPaneId(null);
+            restoreTrigger?.focus({ preventScroll: true });
         };
-        document.addEventListener('mousedown', onPointerDown, true);
+        document.addEventListener('pointerdown', onPointerDown, true);
         document.addEventListener('keydown', onKeyDown, true);
         return () => {
-            document.removeEventListener('mousedown', onPointerDown, true);
+            document.removeEventListener('pointerdown', onPointerDown, true);
             document.removeEventListener('keydown', onKeyDown, true);
         };
-    }, [openOverflowPaneId]);
+    }, [openAddMenuPaneId, openOverflowPaneId]);
 
     const headerButtonStyle = (key: string, highlighted = false, disabled = false): React.CSSProperties => ({
         border: 0,
@@ -3243,6 +3345,10 @@ export function SideChatSplitStage({
         () => (openOverflowPaneId ? computed.leaves.find(item => item.pane.id === openOverflowPaneId) ?? null : null),
         [computed.leaves, openOverflowPaneId],
     );
+    const openAddMenuLeaf = React.useMemo(
+        () => (openAddMenuPaneId ? computed.leaves.find(item => item.pane.id === openAddMenuPaneId) ?? null : null),
+        [computed.leaves, openAddMenuPaneId],
+    );
 
     return (
         <div
@@ -3265,18 +3371,18 @@ export function SideChatSplitStage({
                 const isPaneFocused = pane.id === focusedPaneId;
                 const isPaneMaximized = maximizedPaneId === pane.id;
                 const isMainOwner = pane.tabIds.includes(MAIN_SESSION_TAB_ID);
+                const isPaneFusedMain = Boolean(
+                    fuseMainHeader
+                    && isMainOwner
+                    && pane.tabIds.length === 1
+                    && pane.activeTabId === MAIN_SESSION_TAB_ID,
+                );
                 const compactHeader = leaf.width < COMPACT_PANE_HEADER_WIDTH;
                 const isCollapseHost = pane.id === topRightPaneId || (!isMainOwner && computed.leaves.length === 1);
-                const paneActiveTab = pane.activeTabId && pane.activeTabId !== MAIN_SESSION_TAB_ID
-                    ? tabById.get(pane.activeTabId)
-                    : undefined;
 
                 const handlePaneAdd = () => {
-                    if (paneActiveTab?.kind === 'launcher') {
-                        openNewDraft(parentRootSessionId, draftDefaults(), pane.id);
-                        return;
-                    }
-                    openLauncher(parentRootSessionId, t('sideChat.openPanel'), pane.id);
+                    setOpenOverflowPaneId(null);
+                    setOpenAddMenuPaneId(curr => (curr === pane.id ? null : pane.id));
                 };
 
                 const handlePaneTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -3325,6 +3431,7 @@ export function SideChatSplitStage({
                             pointerEvents: 'auto',
                         }}
                     >
+                        {!isPaneFusedMain && (
                         <div
                             data-testid={`split-pane-header-${pane.id}`}
                             data-compact-header={compactHeader ? 'true' : 'false'}
@@ -3398,6 +3505,7 @@ export function SideChatSplitStage({
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
                                 {compactHeader ? (
                                     <button
+                                        ref={el => { moreTriggerRefs.current.set(pane.id, el); }}
                                         type="button"
                                         data-testid={`split-pane-more-${pane.id}`}
                                         data-split-pane-overflow-root="true"
@@ -3405,7 +3513,10 @@ export function SideChatSplitStage({
                                         aria-expanded={openOverflowPaneId === pane.id}
                                         aria-label={t('sideChat.moreActions')}
                                         title={t('sideChat.moreActions')}
-                                        onClick={() => setOpenOverflowPaneId(curr => (curr === pane.id ? null : pane.id))}
+                                        onClick={() => {
+                                            setOpenAddMenuPaneId(null);
+                                            setOpenOverflowPaneId(curr => (curr === pane.id ? null : pane.id));
+                                        }}
                                         onMouseEnter={() => setHoveredAction(`more:${pane.id}`)}
                                         onMouseLeave={() => setHoveredAction(curr => (curr === `more:${pane.id}` ? null : curr))}
                                         style={headerButtonStyle(`more:${pane.id}`, openOverflowPaneId === pane.id)}
@@ -3415,14 +3526,18 @@ export function SideChatSplitStage({
                                 ) : (
                                     <>
                                         <button
+                                            ref={el => { addTriggerRefs.current.set(pane.id, el); }}
                                             type="button"
                                             data-testid={`split-pane-add-${pane.id}`}
+                                            data-split-pane-add-root="true"
+                                            aria-haspopup="menu"
+                                            aria-expanded={openAddMenuPaneId === pane.id}
                                             aria-label={t('sideChat.openPanel')}
                                             title={t('sideChat.openPanel')}
                                             onClick={handlePaneAdd}
                                             onMouseEnter={() => setHoveredAction(`add:${pane.id}`)}
                                             onMouseLeave={() => setHoveredAction(curr => (curr === `add:${pane.id}` ? null : curr))}
-                                            style={{ ...headerButtonStyle(`add:${pane.id}`), fontSize: 16 }}
+                                            style={{ ...headerButtonStyle(`add:${pane.id}`, openAddMenuPaneId === pane.id), fontSize: 16 }}
                                         >
                                             +
                                         </button>
@@ -3435,7 +3550,7 @@ export function SideChatSplitStage({
                                             aria-disabled={atMaxLeaves || undefined}
                                             onClick={() => {
                                                 if (!atMaxLeaves) {
-                                                    splitPaneWithLauncher(parentRootSessionId, pane.id, 'horizontal', t('sideChat.openPanel'));
+                                                    splitPaneWithNewDraft(parentRootSessionId, pane.id, 'horizontal', draftDefaults());
                                                 }
                                             }}
                                             onMouseEnter={() => setHoveredAction(`sh:${pane.id}`)}
@@ -3453,7 +3568,7 @@ export function SideChatSplitStage({
                                             aria-disabled={atMaxLeaves || undefined}
                                             onClick={() => {
                                                 if (!atMaxLeaves) {
-                                                    splitPaneWithLauncher(parentRootSessionId, pane.id, 'vertical', t('sideChat.openPanel'));
+                                                    splitPaneWithNewDraft(parentRootSessionId, pane.id, 'vertical', draftDefaults());
                                                 }
                                             }}
                                             onMouseEnter={() => setHoveredAction(`sv:${pane.id}`)}
@@ -3493,6 +3608,7 @@ export function SideChatSplitStage({
                                 )}
                             </div>
                         </div>
+                        )}
                     </div>
                 );
             })}
@@ -3674,7 +3790,126 @@ export function SideChatSplitStage({
                 />
             ))}
 
-            {/* Layer 5: Clamped Compact Pane Header Overflow Menu (never clipped by narrow leaf overflow:hidden; V3R3-P2-7) */}
+            {/* Layer 5A: Stage-level Add Panel Popover Menu for pane '+' trigger */}
+            {stageVisible && openAddMenuLeaf && (() => {
+                const pane = openAddMenuLeaf.pane;
+                const menuWidth = 184;
+                const menuLeft = Math.max(8, Math.min(openAddMenuLeaf.x + openAddMenuLeaf.width - menuWidth - 8, stageWidth - menuWidth - 8));
+                const menuTop = Math.max(8, Math.min(openAddMenuLeaf.y + PANE_HEADER_HEIGHT - 2, Math.max(8, stageHeight - 210)));
+                return (
+                    <div
+                        data-testid={`split-pane-add-menu-${pane.id}`}
+                        data-split-pane-add-root="true"
+                        role="menu"
+                        style={{
+                            position: 'absolute',
+                            left: menuLeft,
+                            top: menuTop,
+                            width: menuWidth,
+                            zIndex: 35,
+                            pointerEvents: 'auto',
+                            borderRadius: 12,
+                            padding: 4,
+                            background: c.surface,
+                            border: `1px solid ${c.divider}`,
+                            boxShadow: `0 10px 28px ${c.shadow.color}`,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2,
+                            boxSizing: 'border-box',
+                        }}
+                    >
+                        <button
+                            type="button"
+                            role="menuitem"
+                            data-testid={`split-pane-add-sidechat-${pane.id}`}
+                            onClick={() => {
+                                setOpenAddMenuPaneId(null);
+                                openNewDraft(parentRootSessionId, draftDefaults(), pane.id);
+                            }}
+                            onMouseEnter={() => setHoveredAction(`add-sc:${pane.id}`)}
+                            onMouseLeave={() => setHoveredAction(curr => (curr === `add-sc:${pane.id}` ? null : curr))}
+                            style={overflowMenuItemStyle(`add-sc:${pane.id}`)}
+                        >
+                            <span>{t('sideChat.newSideChat')}</span>
+                        </button>
+                        {canShowFilePanel && (
+                            <>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    data-testid={`split-pane-add-files-${pane.id}`}
+                                    onClick={() => {
+                                        setOpenAddMenuPaneId(null);
+                                        if (renderFilesPane) {
+                                            openFilesTab(parentRootSessionId, t('sideChat.filesItem'), 'allFiles', pane.id);
+                                        } else {
+                                            onOpenFiles('allFiles');
+                                        }
+                                    }}
+                                    onMouseEnter={() => setHoveredAction(`add-files:${pane.id}`)}
+                                    onMouseLeave={() => setHoveredAction(curr => (curr === `add-files:${pane.id}` ? null : curr))}
+                                    style={overflowMenuItemStyle(`add-files:${pane.id}`)}
+                                >
+                                    <span>{t('sideChat.filesItem')}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    data-testid={`split-pane-add-diff-${pane.id}`}
+                                    onClick={() => {
+                                        setOpenAddMenuPaneId(null);
+                                        if (renderFilesPane) {
+                                            openFilesTab(parentRootSessionId, t('sideChat.diffItem'), 'changes', pane.id);
+                                        } else {
+                                            onOpenFiles('changes');
+                                        }
+                                    }}
+                                    onMouseEnter={() => setHoveredAction(`add-diff:${pane.id}`)}
+                                    onMouseLeave={() => setHoveredAction(curr => (curr === `add-diff:${pane.id}` ? null : curr))}
+                                    style={overflowMenuItemStyle(`add-diff:${pane.id}`)}
+                                >
+                                    <span>{t('sideChat.diffItem')}</span>
+                                </button>
+                            </>
+                        )}
+                        <button
+                            type="button"
+                            role="menuitem"
+                            data-testid={`split-pane-add-capabilities-${pane.id}`}
+                            onClick={() => {
+                                setOpenAddMenuPaneId(null);
+                                if (renderCapabilitiesPane) {
+                                    openCapabilitiesTab(parentRootSessionId, t('sideChat.capabilitiesItem'), pane.id);
+                                } else {
+                                    onOpenCapabilities();
+                                }
+                            }}
+                            onMouseEnter={() => setHoveredAction(`add-cap:${pane.id}`)}
+                            onMouseLeave={() => setHoveredAction(curr => (curr === `add-cap:${pane.id}` ? null : curr))}
+                            style={overflowMenuItemStyle(`add-cap:${pane.id}`)}
+                        >
+                            <span>{t('sideChat.capabilitiesItem')}</span>
+                        </button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            data-testid={`split-pane-add-linked-${pane.id}`}
+                            onClick={() => {
+                                setOpenAddMenuPaneId(null);
+                                openLinkedTab(parentRootSessionId, t('sideChat.linkedItems'), pane.id);
+                            }}
+                            onMouseEnter={() => setHoveredAction(`add-linked:${pane.id}`)}
+                            onMouseLeave={() => setHoveredAction(curr => (curr === `add-linked:${pane.id}` ? null : curr))}
+                            style={overflowMenuItemStyle(`add-linked:${pane.id}`)}
+                        >
+                            <span>{t('sideChat.linkedItems')}</span>
+                        </button>
+                    </div>
+                );
+            })()}
+
+            {/* Layer 5B: Clamped Compact Pane Header Overflow Menu (never clipped by narrow leaf overflow:hidden; V3R3-P2-7) */}
             {stageVisible && openOverflowLeaf && (() => {
                 const pane = openOverflowLeaf.pane;
                 const isPaneMaximized = maximizedPaneId === pane.id;
@@ -3702,7 +3937,7 @@ export function SideChatSplitStage({
                             padding: 4,
                             background: c.surface,
                             border: `1px solid ${c.divider}`,
-                            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.24)',
+                            boxShadow: `0 10px 28px ${c.shadow.color}`,
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 2,
@@ -3737,7 +3972,7 @@ export function SideChatSplitStage({
                             onClick={() => {
                                 if (atMaxLeaves) return;
                                 setOpenOverflowPaneId(null);
-                                splitPaneWithLauncher(parentRootSessionId, pane.id, 'horizontal', t('sideChat.openPanel'));
+                                splitPaneWithNewDraft(parentRootSessionId, pane.id, 'horizontal', draftDefaults());
                             }}
                             onMouseEnter={() => setHoveredAction(`m-sh:${pane.id}`)}
                             onMouseLeave={() => setHoveredAction(curr => (curr === `m-sh:${pane.id}` ? null : curr))}
@@ -3755,7 +3990,7 @@ export function SideChatSplitStage({
                             onClick={() => {
                                 if (atMaxLeaves) return;
                                 setOpenOverflowPaneId(null);
-                                splitPaneWithLauncher(parentRootSessionId, pane.id, 'vertical', t('sideChat.openPanel'));
+                                splitPaneWithNewDraft(parentRootSessionId, pane.id, 'vertical', draftDefaults());
                             }}
                             onMouseEnter={() => setHoveredAction(`m-sv:${pane.id}`)}
                             onMouseLeave={() => setHoveredAction(curr => (curr === `m-sv:${pane.id}` ? null : curr))}

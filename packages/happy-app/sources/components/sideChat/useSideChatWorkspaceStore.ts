@@ -185,6 +185,11 @@ type SideChatWorkspaceStoreState = {
         defaults: SideChatDraftDefaults,
         placement?: SplitPlacement,
     ) => SideChatDraftTab | null;
+    ensureDefaultSidePane: (
+        parentRootId: string,
+        defaults: SideChatDraftDefaults,
+        options?: { direction?: SplitDirection; forceNewSplit?: boolean },
+    ) => SideChatDraftTab | null;
     moveTabToPane: (
         parentRootId: string,
         tabId: string,
@@ -1488,6 +1493,169 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                 pendingPersistedFocusedPaneId: nextPending ? (findPaneByTabId(nextPending, draftTab.id)?.id ?? split.paneId) : null,
                 pendingPersistedMaximizedPaneId: null,
                 focusedPaneId: split.paneId,
+                hasPersistedFocus: true,
+                maximized: false,
+                maximizedPaneId: null,
+            };
+            savePersistedSideChatDrafts(parentRootId, toPersistedDrafts(parentRootId, nextTabs));
+            persistWorkspaceState(parentRootId, nextWs);
+            return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
+        });
+        return createdDraft;
+    },
+
+    ensureDefaultSidePane: (parentRootId, defaults, options) => {
+        let createdDraft: SideChatDraftTab | null = null;
+        set((state) => {
+            const { accountKey, workspaces } = resolveAccountWorkspaces(state);
+            const current = ensureRestoredWorkspace(workspaces, parentRootId);
+            const direction: SplitDirection = options?.direction ?? 'horizontal';
+            const hasRealContent = current.tabs.some(tab => tab.kind !== 'launcher') || current.pendingPersistedLayout !== null;
+
+            if (hasRealContent && !options?.forceNewSplit) {
+                const mainPaneId = findPaneByTabId(current.layout, MAIN_SESSION_TAB_ID)?.id;
+                if (mainPaneId && current.maximizedPaneId === mainPaneId) {
+                    const nextWs: SideChatParentWorkspace = {
+                        ...current,
+                        maximized: false,
+                        maximizedPaneId: null,
+                        pendingPersistedMaximizedPaneId: null,
+                    };
+                    persistWorkspaceState(parentRootId, nextWs);
+                    return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
+                }
+                return state;
+            }
+
+            if (hasRealContent && options?.forceNewSplit) {
+                const effectiveLeafCount = Math.max(
+                    listLeaves(current.layout).length,
+                    current.pendingPersistedLayout ? listLeaves(current.pendingPersistedLayout).length : 0,
+                );
+                if (effectiveLeafCount >= SPLIT_MAX_LEAVES) return state;
+
+                const mainPaneId = findPaneByTabId(current.layout, MAIN_SESSION_TAB_ID)?.id ?? MAIN_SESSION_PANE_ID;
+                const id = makeTabId('draft');
+                const draftTab: SideChatDraftTab = {
+                    id,
+                    kind: 'sidechat-draft',
+                    draftKey: `sidechat-draft:${parentRootId}:${id}`,
+                    launchRequestId: uuid(),
+                    title: defaults.title,
+                    agent: defaults.agent,
+                    modelMode: defaults.modelMode ?? null,
+                    effortLevel: defaults.effortLevel ?? null,
+                    fastMode: defaults.fastMode ?? false,
+                    expectedCodexAccountProfileId: defaults.expectedCodexAccountProfileId,
+                    magpieModel: defaults.magpieModel,
+                    targetPermissionMode: defaults.targetPermissionMode,
+                    discussionMode: Boolean(defaults.discussionMode),
+                    draftText: '',
+                    pendingTargetSessionId: null,
+                    pendingTargetAttached: false,
+                    firstTurnAccepted: false,
+                    firstTurnProtocolVersion: 2,
+                    spawnOutcomeUnknown: false,
+                    materializing: false,
+                    error: null,
+                    createdAt: Date.now(),
+                };
+                createdDraft = draftTab;
+                const nextTabs = [...current.tabs, draftTab];
+                const paired = createPairedNodeIdGenerators();
+                const split = splitPaneWithNewTab(current.layout, mainPaneId, direction, draftTab.id, {
+                    placement: 'after',
+                    ratio: 0.5,
+                    createId: paired.forCurrent,
+                });
+                const nextLayout = normalizeWorkspaceLayout(split.root, nextTabs);
+                let nextPending: SplitPaneNode | null = null;
+                if (current.pendingPersistedLayout) {
+                    const pendingSource = findPaneByTabId(current.pendingPersistedLayout, MAIN_SESSION_TAB_ID)?.id
+                        ?? findPaneById(current.pendingPersistedLayout, mainPaneId)?.id
+                        ?? listLeaves(current.pendingPersistedLayout)[0]?.id;
+                    const pendingSplit = pendingSource
+                        ? splitPaneWithNewTab(current.pendingPersistedLayout, pendingSource, direction, draftTab.id, {
+                            placement: 'after',
+                            ratio: 0.5,
+                            createId: paired.forPending,
+                        }).root
+                        : current.pendingPersistedLayout;
+                    nextPending = layoutReferencesUnloadedLiveTabs(pendingSplit, nextTabs) ? pendingSplit : null;
+                }
+                const nextWs: SideChatParentWorkspace = {
+                    ...current,
+                    tabs: nextTabs,
+                    activeTabId: draftTab.id,
+                    layout: nextLayout,
+                    pendingPersistedLayout: nextPending,
+                    pendingPersistedFocusedPaneId: nextPending ? (findPaneByTabId(nextPending, draftTab.id)?.id ?? split.paneId) : null,
+                    pendingPersistedMaximizedPaneId: null,
+                    focusedPaneId: split.paneId,
+                    hasPersistedFocus: true,
+                    maximized: false,
+                    maximizedPaneId: null,
+                };
+                savePersistedSideChatDrafts(parentRootId, toPersistedDrafts(parentRootId, nextTabs));
+                persistWorkspaceState(parentRootId, nextWs);
+                return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
+            }
+
+            // Fresh workspace or blank launcher(s) only: open a ready-to-type Side Chat draft directly (1-click, no launcher detour).
+            const id = makeTabId('draft');
+            const draftTab: SideChatDraftTab = {
+                id,
+                kind: 'sidechat-draft',
+                draftKey: `sidechat-draft:${parentRootId}:${id}`,
+                launchRequestId: uuid(),
+                title: defaults.title,
+                agent: defaults.agent,
+                modelMode: defaults.modelMode ?? null,
+                effortLevel: defaults.effortLevel ?? null,
+                fastMode: defaults.fastMode ?? false,
+                expectedCodexAccountProfileId: defaults.expectedCodexAccountProfileId,
+                magpieModel: defaults.magpieModel,
+                targetPermissionMode: defaults.targetPermissionMode,
+                discussionMode: Boolean(defaults.discussionMode),
+                draftText: '',
+                pendingTargetSessionId: null,
+                pendingTargetAttached: false,
+                firstTurnAccepted: false,
+                firstTurnProtocolVersion: 2,
+                spawnOutcomeUnknown: false,
+                materializing: false,
+                error: null,
+                createdAt: Date.now(),
+            };
+            createdDraft = draftTab;
+            const nextTabs: SideChatTab[] = [draftTab];
+            const firstLauncher = current.tabs.find(tab => tab.kind === 'launcher');
+            let nextLayout: SplitPaneNode;
+            let focusedPaneId: string;
+            if (direction === 'horizontal' && firstLauncher && findPaneByTabId(current.layout, firstLauncher.id)) {
+                nextLayout = replaceTabIdInSplitTree(current.layout, firstLauncher.id, draftTab.id);
+                nextLayout = normalizeWorkspaceLayout(nextLayout, nextTabs);
+                focusedPaneId = findPaneByTabId(nextLayout, draftTab.id)?.id ?? current.focusedPaneId;
+            } else {
+                const split = splitPaneWithNewTab(
+                    createInitialSplitTree(MAIN_SESSION_TAB_ID),
+                    MAIN_SESSION_PANE_ID,
+                    direction,
+                    draftTab.id,
+                    { placement: 'after', ratio: direction === 'horizontal' ? 0.52 : 0.5 },
+                );
+                nextLayout = normalizeWorkspaceLayout(split.root, nextTabs);
+                focusedPaneId = split.paneId;
+            }
+            const nextWs: SideChatParentWorkspace = {
+                ...current,
+                tabs: nextTabs,
+                activeTabId: draftTab.id,
+                layout: nextLayout,
+                pendingPersistedLayout: null,
+                pendingPersistedFocusedPaneId: null,
+                pendingPersistedMaximizedPaneId: null,
+                focusedPaneId,
                 hasPersistedFocus: true,
                 maximized: false,
                 maximizedPaneId: null,

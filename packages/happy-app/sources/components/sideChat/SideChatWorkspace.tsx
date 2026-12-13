@@ -9,6 +9,14 @@ export type MainPaneBodyRect = {
     y: number;
     width: number;
     height: number;
+    /** True when Main pane holds only MAIN_SESSION_TAB_ID so its native header hosts split controls with zero stacked tab bar (Scheme A). */
+    fusedHeader?: boolean;
+    /** Whether additional splits can still be created (< SPLIT_MAX_LEAVES). */
+    canSplitMore?: boolean;
+    /** True when the Main pane is currently maximized. */
+    isMaximized?: boolean;
+    /** True when the Main pane sits in the top-rightmost visible slot and should host Collapse Split. */
+    isCollapseHost?: boolean;
 };
 
 export type SideChatWorkspaceProps = {
@@ -47,6 +55,8 @@ export type SideChatWorkspaceProps = {
 export type SideChatSplitStageProps = SideChatWorkspaceProps & {
     /** False when split panel is collapsed; keeps side sessions mounted hidden without losing scroll or dictation (V3R1-P2-4). */
     visible?: boolean;
+    /** Fuse Main pane controls into Main Chat's native header when Main pane holds only MAIN_SESSION_TAB_ID (Scheme A). */
+    fuseMainHeader?: boolean;
     stageWidth: number;
     stageHeight: number;
     paneSurfaceColor?: string;

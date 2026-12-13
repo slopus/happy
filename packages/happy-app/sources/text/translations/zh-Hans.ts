@@ -1100,6 +1100,9 @@ export const zhHans: TranslationStructure = {
         collapseSplit: '收起分屏',
         filesUnavailable: '当前会话未开启文件面板。',
         moreActions: '更多窗格操作',
+        sidebarEntry: '侧栏',
+        openSidebarTooltip: '一键打开侧栏',
+        dragMainPane: '拖动主对话以自由分屏或合并',
     },
 
     directoryPicker: {

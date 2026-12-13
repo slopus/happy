@@ -1096,6 +1096,9 @@ export const en = {
         collapseSplit: 'Close split view',
         filesUnavailable: 'File browsing is unavailable for this session.',
         moreActions: 'More pane actions',
+        sidebarEntry: 'Sidebar',
+        openSidebarTooltip: 'Open side panel',
+        dragMainPane: 'Drag main chat to split or merge',
     },
 
     directoryPicker: {
