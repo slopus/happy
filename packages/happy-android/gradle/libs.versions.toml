@@ -16,7 +16,6 @@ webkit = "1.16.0"
 browser = "1.10.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
-swiperefreshlayout = "1.1.0"
 navigation-compose = "2.10.2"
 
 kotlinx-coroutines = "1.11.0"
@@ -56,7 +55,6 @@ androidx-browser = { module = "androidx.browser:browser", version.ref = "browser
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
-androidx-swiperefreshlayout = { module = "androidx.swiperefreshlayout:swiperefreshlayout", version.ref = "swiperefreshlayout" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation-compose" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }

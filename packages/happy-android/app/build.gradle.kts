@@ -525,7 +525,6 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
-    implementation(libs.androidx.swiperefreshlayout)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

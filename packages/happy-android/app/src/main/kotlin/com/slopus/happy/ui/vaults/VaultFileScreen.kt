@@ -221,7 +221,7 @@ fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, ve
             title = title,
             actions = bar,
         )
-        else -> PlaceScaffold(title, onBack, VaultFileTags.SCREEN, subtitle = subtitle, actions = bar) {
+        else -> PlaceScaffold(title, onBack, VaultFileTags.SCREEN, subtitle = subtitle, actions = bar, solid = entry?.isArtifact == true) {
             when {
                 entry == null || body == VaultFileModel.Body.Reading -> when (body) {
                     is VaultFileModel.Body.Failed -> Failure(problemText(body.problem), model::retry)

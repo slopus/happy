@@ -3287,6 +3287,15 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
 (policy, relay, tunnel, `BrowserProxy`, the artifact API pool) and
 `ui/browser/` holds the WebView and the link layer.
 
+- **The app costs a page nothing.** No view of ours sits between a WebView
+  and its touches or frames. There is no pull to reload: a page that never
+  scrolls (a map, a page's own sheet) lost every downward drag to
+  `SwipeRefreshLayout`, which reloaded it instead. A screen holding a page
+  (`BrowserScreen`, an artifact's or a vault app's page) takes
+  `PlaceScaffold(solid = true)`: a plain bar, the page never recorded into
+  glass, whose capture and blur passes redrew with each of the page's
+  frames. Reload is the bar's button.
+
 - **Where links go** (`ui/browser/Links.kt`, `LinkOpener`). HappyApp
   provides one per open account (`ProvideLinks`, which also replaces
   `LocalUriHandler`). With an agent connection open, a tap on a web link
@@ -3424,8 +3433,8 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
   main frame (`BrowserAppMode.accepts`).
   Android centres no page, so app implies full width with nothing to do.
   `ArtifactAppDeviceTest` runs a canvas game through the real proxy on an
-  emulator. The WebView matches its `SwipeRefreshLayout`: wrapping its
-  content, it gave every page `100vh`/`dvh` of 0.
+  emulator. The WebView matches its parent: wrapping its content, it gave
+  every page `100vh`/`dvh` of 0.
 
 ### Vaults
 

@@ -197,6 +197,7 @@ fun ArtifactScreen(
         title.ifBlank { stringResource(R.string.artifact_untitled) },
         actions.onBack,
         ArtifactTags.SCREEN,
+        solid = ui is ArtifactUi.Page,
         actions = {
             if (ui is ArtifactUi.Page && ui.app == null) BrowserControls(browser)
             // A page shares its link from the browser's own menu.

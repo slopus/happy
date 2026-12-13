@@ -24,7 +24,7 @@ fun BrowserScreen(
     state: BrowserState = rememberBrowserState(),
 ) {
     val (title, subtitle) = browserHeader(state, BrowserState.hostOf(url).orEmpty())
-    PlaceScaffold(title, onBack, "browser.screen", actions = { BrowserControls(state) }, subtitle = subtitle, closes = true) {
+    PlaceScaffold(title, onBack, "browser.screen", actions = { BrowserControls(state) }, subtitle = subtitle, closes = true, solid = true) {
         BrowserView(state, prepare = prepare, computer = computer, agentStatus = agentStatus, onOpenElsewhere = onOpenElsewhere, compute = compute)
     }
 }
