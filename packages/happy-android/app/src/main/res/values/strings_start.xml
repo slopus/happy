@@ -21,8 +21,8 @@
     <string name="start_install_choose">Choose Link\u00A0Mobile\u00A0App during onboarding.</string>
     <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Download from %1$s</string>
-    <!-- The two numbered steps under "Open Happy on your computer"; %1$s is the site, underlined. -->
-    <string name="start_install_step_download">Download Happy from %1$s</string>
+    <!-- The two numbered steps under "Open Happy on your computer"; %1$s is the site, underlined. The first says which device downloads Happy. -->
+    <string name="start_install_step_download">Download Happy on\u00A0your\u00A0computer from\u00A0%1$s</string>
     <string name="start_install_step_setup">Follow setup until you see a\u00A0QR\u00A0code.</string>
     <string name="start_cloud">Use Happy Cloud</string>
     <!-- The toggle over Start (Happy Cloud is cloud_title, with its Beta pill) and the action Start takes for each. -->

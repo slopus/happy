@@ -28,6 +28,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val PHONE_HEIGHT = 891
+
+/** The first step as it is laid out: "on your computer" and "from happy.engineering" each stay whole. */
+private const val STEP_ONE = "Download Happy on\u00A0your\u00A0computer from\u00A0happy.engineering"
 
 /** The screen after Start: the TV and its words, Scan QR code at the bottom, the site, and the first screen's ⋮ under the standard bar. */
 @RunWith(AndroidJUnit4::class)
@@ -87,7 +92,7 @@ class InstallDesktopScreenTest {
         show()
         rule.node(HeaderTags.BAR).assertExists()
         rule.onNodeWithText("Open Happy on your computer").assertExists()
-        rule.onNodeWithText("Download Happy from happy.engineering").assertExists()
+        rule.onNodeWithText(STEP_ONE).assertExists()
         rule.onNodeWithText("Follow setup until you see a\u00A0QR\u00A0code.").assertExists()
         // The two steps are all the words under the title: nothing about Link Mobile App or Settings.
         rule.onNodeWithText("Link\u00A0Mobile\u00A0App", substring = true).assertDoesNotExist()
@@ -106,7 +111,8 @@ class InstallDesktopScreenTest {
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
         }
-        assertSteps(title, lines = listOf(1, 1))
+        assertSteps(title, lines = listOf(2, 1))
+        assertStepOneBreaksBeforeFrom()
         rule.assertActionsLabelled()
     }
 
@@ -116,7 +122,7 @@ class InstallDesktopScreenTest {
      */
     private fun assertSteps(title: DpRect, lines: List<Int>, width: Int = PHONE_WIDTH) {
         val numbers = listOf("1.", "2.").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
-        val words = listOf("Download Happy from happy.engineering", "Follow setup until you see a\u00A0QR\u00A0code.")
+        val words = listOf(STEP_ONE, "Follow setup until you see a\u00A0QR\u00A0code.")
             .map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
         assertDp("the steps 14 under the title", title.bottom + 14.dp, numbers[0].top)
         assertDp("the numbers in one column", numbers[0].left, numbers[1].left)
@@ -132,13 +138,24 @@ class InstallDesktopScreenTest {
         assertTrue("the block inside the 24 side padding", numbers[0].left >= 24.dp - 0.34.dp && words.maxOf { it.right } <= width.dp - 24.dp + 0.34.dp)
     }
 
-    /** On a 360 wide phone the first step breaks before the site, which stays whole, and both wrap under their own first word. */
+    /** The first step says which device, and breaks after it: "from happy.engineering" is its last line, whole. */
+    private fun assertStepOneBreaksBeforeFrom() {
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(STEP_ONE, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        val laid = results.single()
+        val lines = (0 until laid.lineCount).map { STEP_ONE.substring(laid.getLineStart(it), laid.getLineEnd(it)).trim() }
+        assertEquals("from\u00A0happy.engineering", lines.last())
+        assertTrue("the device is named before it: $lines", lines.dropLast(1).last().endsWith("on\u00A0your\u00A0computer"))
+    }
+
+    /** On a 360 wide phone the first step breaks the same way, and both steps wrap under their own first word. */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun onASmallPhoneTheStepsWrapUnderThemselves() {
         show()
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         assertSteps(title, lines = listOf(2, 1), width = 360)
+        assertStepOneBreaksBeforeFrom()
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
         assertTrue("the steps end over Scan QR code", steps.bottom <= scan.top)
