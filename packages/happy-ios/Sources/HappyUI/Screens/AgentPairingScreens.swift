@@ -20,10 +20,13 @@ enum PairingStage: Equatable {
 }
 
 /// The pairing screen's content (`AgentPairingLayout`) on the first
-/// screen's Grain Gradient: the computer's name, the question over the
-/// emoji in the middle of the screen, the two answers as equal pills, and
-/// one quiet status line under them.
+/// screen's Grain Gradient, read as the screen before it (Open Happy on
+/// your computer): its still TV in the same square, Link your computer
+/// where that one's title is and in its type, the computer's name right
+/// under it, then the question over the emoji, the two answers as equal
+/// pills, and one quiet status line under them.
 final class AgentPairingView: UIView {
+    static let title = "Link your computer"
     static let question = "Does your computer show the same four emoji, in this order?"
     /// After Emoji match, until the computer's home takes this screen's
     /// place: true of a computer that asks nothing more, and of an older
@@ -32,6 +35,20 @@ final class AgentPairingView: UIView {
 
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let scrollView = UIScrollView()
+    /// The screen before's TV, still; its title says what it stands for.
+    let art: StateSceneView = {
+        let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: "")
+        art.isUserInteractionEnabled = false
+        art.isAccessibilityElement = false
+        art.accessibilityElementsHidden = true
+        return art
+    }()
+    let titleLabel = StartGalleryView.titleLabel(AgentPairingView.title)
+    /// Where Open Happy on your computer has its TV and title.
+    private let anchor = InstallDesktopViewController.Anchor()
+    /// The bar over this screen, as over that one.
+    var bar: () -> UINavigationBar? = { nil }
+    /// The computer's name.
     let heading = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary, alignment: .center)
     let question = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     let emoji = PairingEmojiLabel()
@@ -61,7 +78,9 @@ final class AgentPairingView: UIView {
         statusRoom.string = "Waiting"
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
         for button in [decline, accept] { button.glass = .regular }
-        for child in [heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
+        anchor.attach(to: self)
+        titleLabel.decoration = StartGalleryView.noOrphan
+        for child in [art, titleLabel, heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
         for _ in 0..<2 {
             let label = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary)
             let check = IconView(.ionicons("checkmark-circle"), size: AgentPairingLayout.Metrics.mark, tint: Palette.success)
@@ -137,7 +156,11 @@ final class AgentPairingView: UIView {
             emoji: emoji.measurable, emojiRoom: emojiRoom.measurable,
             decline: decline.label.measurable, accept: accept.label.measurable,
             status: statusLabels.prefix(shownStatus.count).map(\.measurable), statusRoom: statusRoom.measurable,
-            statusMarked: shownStatus.contains { $0.done != nil }, asks: !accept.isHidden || ended
+            statusMarked: shownStatus.contains { $0.done != nil }, asks: !accept.isHidden || ended,
+            hero: { () -> AgentPairingLayout.Hero in
+                let place = anchor.place(in: self, bar: bar())
+                return .init(art: place.art, titleTop: place.title, title: titleLabel.measurable)
+            }()
         ))
     }
 
@@ -150,6 +173,7 @@ final class AgentPairingView: UIView {
         // The gradient runs clear under the bar, as on the first screen's
         // steps; only content that scrolls under it gets the bar's edge.
         if #available(iOS 26.0, *) { scrollView.topEdgeEffect.isHidden = layout.contentSize.height <= bounds.height }
+        art.setLayoutFrame(layout.art); titleLabel.setLayoutFrame(layout.heroTitle)
         heading.setLayoutFrame(layout.title); question.setLayoutFrame(layout.question); emoji.setLayoutFrame(layout.emoji)
         accept.setLayoutFrame(layout.accept)
         decline.setLayoutFrame(ended ? layout.single : layout.decline)
@@ -224,7 +248,8 @@ final class AgentPairingViewController: UIViewController, AccountAddingFlow {
     override func loadView() { view = screen }
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = Strings.AccountKind.connectAgent
+        // Link your computer is the screen's own title, where the screen before had its own.
+        screen.bar = { [weak self] in self?.navigationController?.navigationBar }
         // The gradient shows through the bar, as on the first screen's steps.
         let bar = UINavigationBarAppearance()
         bar.configureWithTransparentBackground()

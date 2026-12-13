@@ -27,6 +27,39 @@ final class AgentPairingLayoutTests: XCTestCase {
         XCTAssertEqual(layout.contentSize, CGSize(width: 402, height: 874))
     }
 
+    /// With the screen before's TV and title: the TV in its square, the
+    /// title at its top, the name 4 under it, and the rest following down
+    /// at their gaps, in the same places whatever the state; taller than
+    /// the window, it scrolls.
+    func testAHeroPutsTheTVAndTitleWhereTheScreenBeforeHadThemAndTheRestFollows() {
+        var hero = input()
+        let art = CGRect(x: 153, y: 262, width: 96, height: 96)
+        hero.hero = .init(art: art, titleTop: 382, title: .fixed(width: 260, height: 34))
+        let layout = AgentPairingLayout(hero)
+        XCTAssertEqual(layout.art, art)
+        XCTAssertEqual(layout.heroTitle, CGRect(x: 24, y: 382, width: 354, height: 34))
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 420, width: 354, height: 20))
+        XCTAssertEqual(layout.question.minY, layout.title.maxY + 12)
+        XCTAssertEqual(layout.emoji.minY, layout.question.maxY + 16)
+        XCTAssertEqual(layout.accept.minY, layout.emoji.maxY + 32)
+        XCTAssertEqual(layout.contentSize, CGSize(width: 402, height: 874), "it fits")
+
+        var connecting = hero
+        connecting.asks = false
+        XCTAssertEqual(AgentPairingLayout(connecting).title, layout.title)
+        XCTAssertEqual(AgentPairingLayout(connecting).art, art)
+
+        // Large text: the same top, and the screen scrolls to its end.
+        var large = hero
+        large.question = .fixed(width: 300, height: 400)
+        large.questionRoom = .fixed(width: 300, height: 400)
+        let scrolled = AgentPairingLayout(large)
+        XCTAssertEqual(scrolled.title, layout.title)
+        XCTAssertGreaterThan(scrolled.contentSize.height, 874)
+
+        XCTAssertEqual(AgentPairingLayout(input()).art, .zero, "no hero, no TV")
+    }
+
     func testEmojiOnTwoLinesKeepTheirMiddle() {
         var wrapped = input()
         wrapped.emoji = .fixed(width: 300, height: 88)

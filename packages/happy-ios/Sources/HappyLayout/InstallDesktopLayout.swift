@@ -180,6 +180,14 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         lower = filler(lowerRoom, across: M.lowerAcross, down: M.lowerDown, degrees: M.lowerDegrees)
     }
 
+    /// Where the TV and the title's top are for the first screen's `start`:
+    /// the slides' art square at the slides' place, the title `artGap`
+    /// under it. The screens after this one put theirs here too.
+    public static func hero(_ start: StartLayout) -> (art: CGRect, title: CGFloat) {
+        let art = start.art.offsetBy(dx: start.gallery.minX, dy: start.gallery.minY)
+        return (art, art.maxY + start.artGap)
+    }
+
     /// How much wider and taller a square is once turned by `degrees`: its
     /// bounding box over its side.
     public static func spread(_ degrees: CGFloat) -> CGFloat {

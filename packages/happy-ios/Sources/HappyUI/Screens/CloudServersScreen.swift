@@ -930,10 +930,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// (`CloudStageLayout`'s `letter`); nil: under the bar.
     var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
 
+    /// `play`: how the scene plays (`StateSceneView.Play`); a still one never moves.
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
-         tertiary: String? = nil) {
+         tertiary: String? = nil, play: StateSceneView.Play = .onAppear) {
         self.context = context
-        art = scene.map { StateSceneView(scene: $0, size: CloudStageLayout.Metrics.scene, replayLabel: title) }
+        art = scene.map { StateSceneView(scene: $0, size: CloudStageLayout.Metrics.scene, play: play, replayLabel: title) }
         titleLabel = StartGalleryView.titleLabel(title)
         bodyLabel = CloudStageViewController.bodyLabel(body)
         self.primary = RoundButton(title: primary)

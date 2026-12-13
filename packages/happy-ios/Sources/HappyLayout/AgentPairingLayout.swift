@@ -14,6 +14,13 @@ import CoreGraphics
 /// Room is kept for the question, the emoji, the answers and the status
 /// whether they show or not, so moving from one state to the next moves
 /// nothing.
+///
+/// With a `Hero` (Link your computer, after Open Happy on your computer)
+/// the screen reads as the one before it: its TV in that screen's square
+/// and its title where that one's title starts, in the same type, the
+/// computer's name right under the title, and the question, the emoji,
+/// the answers and the status following down from there, scrolling when
+/// they don't fit (large text).
 public struct AgentPairingLayout: Equatable, Sendable {
     public enum Metrics {
         public static let maxWidth: CGFloat = 440
@@ -21,6 +28,8 @@ public struct AgentPairingLayout: Equatable, Sendable {
         /// Under the safe area's top and over its bottom, at least.
         public static let edgePadding: CGFloat = 24
         public static let titleToQuestion: CGFloat = 12
+        /// A hero's title to the computer's name under it.
+        public static let heroTitleToName: CGFloat = 4
         public static let questionToEmoji: CGFloat = 16
         public static let emojiToAnswers: CGFloat = 32
         public static let answerGap: CGFloat = 12
@@ -31,6 +40,17 @@ public struct AgentPairingLayout: Equatable, Sendable {
         public static let markGap: CGFloat = 8
         /// Status lines kept: one, a hint, Pairing… or Paired.
         public static let keptStatusLines = 1
+    }
+
+    /// The TV and the title of the screen before, where that one had them.
+    public struct Hero {
+        public var art: CGRect
+        public var titleTop: CGFloat
+        public var title: Measurable
+
+        public init(art: CGRect, titleTop: CGFloat, title: Measurable) {
+            self.art = art; self.titleTop = titleTop; self.title = title
+        }
     }
 
     public struct Input {
@@ -58,10 +78,14 @@ public struct AgentPairingLayout: Equatable, Sendable {
         /// Nothing is asked yet (connecting): the status takes the
         /// question's place, under the name.
         public var asks: Bool
+        /// The TV and title over the name; nil: the name and question over
+        /// the emoji, centred.
+        public var hero: Hero?
 
         public init(size: CGSize, safeArea: LayoutInsets, title: Measurable, question: Measurable, questionRoom: Measurable,
                     emoji: Measurable, emojiRoom: Measurable, decline: Measurable, accept: Measurable,
-                    status: [Measurable], statusRoom: Measurable, statusMarked: Bool = true, asks: Bool = true) {
+                    status: [Measurable], statusRoom: Measurable, statusMarked: Bool = true, asks: Bool = true, hero: Hero? = nil) {
+            self.hero = hero
             self.size = size
             self.safeArea = safeArea
             self.title = title
@@ -85,6 +109,10 @@ public struct AgentPairingLayout: Equatable, Sendable {
 
     /// In the scroll view, which covers the screen.
     public var contentSize: CGSize
+    /// The hero's TV and title; zero without one.
+    public var art: CGRect = .zero
+    public var heroTitle: CGRect = .zero
+    /// The computer's name.
     public var title: CGRect
     public var question: CGRect
     public var emoji: CGRect
@@ -161,7 +189,12 @@ public struct AgentPairingLayout: Equatable, Sendable {
         let blockHeight = askedStatusTop + statusHeight
 
         let middle = size.height / 2 - (emojiTop + emojiRoom / 2)
-        let offset = max(insets.top + M.edgePadding, middle)
+        var offset = max(insets.top + M.edgePadding, middle)
+        if let hero = input.hero {
+            art = hero.art
+            heroTitle = CGRect(x: x, y: hero.titleTop, width: width, height: hero.title.height(fitting: width))
+            offset = heroTitle.maxY + M.heroTitleToName
+        }
         title.origin.y += offset
         question.origin.y += offset
         emoji.origin.y += offset

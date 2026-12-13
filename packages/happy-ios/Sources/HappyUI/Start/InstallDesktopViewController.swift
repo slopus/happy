@@ -155,6 +155,35 @@ final class InstallDesktopViewController: UIViewController {
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
 
+    /// Where this screen puts its TV and the top of its title, worked out
+    /// as it does (`InstallDesktopLayout` on the first screen's
+    /// `StartLayout`), for the screens after it to put theirs in the same
+    /// place: the pairing's Link your computer, and Continue setup on your
+    /// computer. Its measuring labels are never shown (`attach`).
+    @MainActor final class Anchor {
+        private let slides = StartGalleryView.Measure()
+        private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+        private let paste = RoundButton(title: Strings.Start.paste)
+
+        /// Puts the measuring labels in `view`, hidden, so they follow its text size.
+        func attach(to view: UIView) {
+            for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
+                label.isHidden = true
+                view.addSubview(label)
+            }
+        }
+
+        /// The TV's square and the title's top in `view`, in its scrolled
+        /// content, under the same bar as this screen's.
+        func place(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
+            var insets = view.safeAreaInsets
+            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+            let start = StartLayout(size: view.bounds.size, safeArea: LayoutInsets(insets), button: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                                    cloud: paste.layout(width: StartLayout.Metrics.buttonMinWidth).size, slides: slides.slides, dots: slides.dotsSize)
+            return InstallDesktopLayout.hero(start)
+        }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         turnsUprightOnPhone()

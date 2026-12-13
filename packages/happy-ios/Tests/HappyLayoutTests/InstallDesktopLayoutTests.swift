@@ -132,6 +132,16 @@ final class InstallDesktopLayoutTests: XCTestCase {
 
     private func spread(_ degrees: CGFloat) -> CGFloat { InstallDesktopLayout.spread(degrees) }
 
+    /// The screens after this one put their TV and title where this one has them.
+    func testTheHeroIsThisScreensTVAndTitleTop() {
+        for size in [phone, CGSize(width: 375, height: 667), CGSize(width: 393, height: 500)] {
+            let (layout, start) = layout(size: size)
+            let hero = InstallDesktopLayout.hero(start)
+            XCTAssertEqual(hero.art, layout.art)
+            XCTAssertEqual(hero.title, layout.title.minY)
+        }
+    }
+
     /// With room for both, the fillers are 64 squares: the upper one a
     /// sixth of the way across and 55% of the way down from the bar to the
     /// art, tilted 12° left; the lower one 87% across and 44% of the way

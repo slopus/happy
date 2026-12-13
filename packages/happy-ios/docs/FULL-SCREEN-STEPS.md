@@ -18,8 +18,8 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Approve sign-in (Happy Desktop's Cloud code) | `DesktopSignInViewController` | `CloudStageLayout` (centered, `steadyBody`) + `DesktopSignInCardLayout` | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
-| Onboarding: notifications, notices; a pairing's Continue setup on your computer (`SetupWait`) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised) | Status |
-| Agent pairing (connecting, emoji, waiting, ended) | `AgentPairingScreens` | `AgentPairingLayout` (on the gradient, no art, the emoji centred on the screen; Android's `PairingScreen` the same) | Status |
+| Onboarding: notifications, notices; Continue setup on your computer (`SetupWait`, a pairing's or a Cloud server's) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised; the wait is `letter`, its still TV and title where Open Happy on your computer has them, `InstallDesktopViewController.Anchor`) | Status |
+| Agent pairing (connecting, emoji, waiting, ended) | `AgentPairingScreens` | `AgentPairingLayout` with a `Hero` (on the gradient: Open Happy on your computer's still TV and title place, Link your computer in its type, the computer's name 4 under it, then the question, emoji, answers and status, scrolling when they don't fit; no bar title) | Status |
 
 `CloudStageViewController` (in `Sources/HappyUI/Screens/CloudServersScreen.swift`) is the base class of every Cloud and onboarding step. It owns the scroll view, the art, title, body, actions and footnote, keyboard following (`keyboardWillChange`, interactive dismissal through the keyboard layout guide), the scroll fade (`placeFade`), toasts (`warn`), the shared pill width (`pill`) and the default ⋯ with Get help (only when the step has no right bar item of its own).
 

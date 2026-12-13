@@ -429,15 +429,24 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     }
 
     var onPrimary: (() async -> Void)?
+    /// Where Open Happy on your computer has its TV and title, for a step
+    /// that puts its own there (`setupWait`); nil: under the bar.
+    private var anchor: InstallDesktopViewController.Anchor?
 
-    init(context: AppContext, notice: Notice) {
-        super.init(context: context, scene: notice.scene, title: notice.title, body: notice.body, primary: notice.primary, secondary: notice.secondary)
+    override var letterAnchors: (art: CGRect, title: CGFloat)? {
+        anchor?.place(in: view, bar: navigationController?.navigationBar)
+    }
+    override var artSide: CGFloat { anchor == nil ? super.artSide : letterAnchors?.art.width ?? super.artSide }
+
+    init(context: AppContext, notice: Notice, play: StateSceneView.Play = .onAppear) {
+        super.init(context: context, scene: notice.scene, title: notice.title, body: notice.body, primary: notice.primary, secondary: notice.secondary, play: play)
         raisesHeader = true
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-notice"
+        anchor?.attach(to: view)
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.onPrimary?() }
@@ -459,9 +468,14 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     static func setupWait(context: AppContext, server: Bool = false) -> OnboardingNoticeViewController {
         typealias Text = Strings.SetupWait
         let screen = OnboardingNoticeViewController(context: context, notice: .init(scene: .tv, title: Text.title, body: Text.body, primary: "",
-                                                                                    secondary: server ? Text.onThisPhone : Text.openAnyway))
+                                                                                    secondary: server ? Text.onThisPhone : Text.openAnyway), play: .still)
         screen.keepsActionRoom = false
         screen.primary.isHidden = true
+        // The TV and title where the pairing and Open Happy on your
+        // computer have theirs, so the three read as one; the TV still.
+        let anchor = InstallDesktopViewController.Anchor()
+        screen.anchor = anchor
+        screen.header = .letter
         return screen
     }
 }
