@@ -188,33 +188,4 @@ final class DesktopPreviewView: UIView {
         label.transform = CGAffineTransform(scaleX: frame.labelScale, y: frame.labelScale)
     }
 }
-
-/// Happy Cloud's mark (`HappyCloudMark`) as an image in one colour.
-enum HappyCloudMarkImage {
-    static func make(side: CGFloat, color: UIColor) -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
-            let graphic = VectorGraphic(viewBox: HappyCloudMark.viewBox, layers: [.init(path: HappyCloudMark.path, color: Palette.startText)])
-            for layer in graphic.fitted(into: CGRect(x: 0, y: 0, width: side, height: side)) {
-                context.cgContext.addPath(layer.path.cgPath)
-                context.cgContext.setFillColor(color.cgColor)
-                context.cgContext.fillPath(using: .evenOdd)
-            }
-        }
-    }
-
-    /// The mark before a button's words, in their colour and size, while
-    /// `when` says so: Setup Happy Cloud on the first screen.
-    static func lead(_ button: RoundButton, when: @escaping () -> Bool = { true }) {
-        button.label.decoration = { text in
-            guard when(), text.length > 0, let font = text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont else { return }
-            let color = text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor ?? .label
-            let side = (font.capHeight * 1.7).rounded()
-            let attachment = NSTextAttachment(image: make(side: side, color: color))
-            attachment.bounds = CGRect(x: 0, y: ((font.capHeight - side) / 2).rounded(), width: side, height: side)
-            let mark = NSMutableAttributedString(attachment: attachment)
-            mark.append(NSAttributedString(string: "\u{2009}\u{2009}", attributes: text.attributes(at: 0, effectiveRange: nil)))
-            text.insert(mark, at: 0)
-        }
-    }
-}
 #endif

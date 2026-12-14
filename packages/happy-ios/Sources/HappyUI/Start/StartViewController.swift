@@ -14,8 +14,8 @@ import UIKit
 /// Self Hosted (chosen first) or Cloud (`ConnectToggle`; Kirill,
 /// 2026-12-14): it only chooses Start's words and next step. Self Hosted's
 /// Pair self hosted agent opens its instructions straight away
-/// (`InstallDesktopViewController`, `.local`); Cloud's Setup Happy Cloud,
-/// with the Happy Cloud mark, opens Happy Cloud's sign-in on this phone
+/// (`InstallDesktopViewController`, `.local`); Cloud's Setup Happy Cloud
+/// opens Happy Cloud's sign-in on this phone
 /// (`CloudScreens.first`), whose server ends with Setup desktop app
 /// (`InstallDesktopViewController`, `.cloud`).
 /// Under Start, after a faint "or", Scan QR code opens the scanner straight
@@ -112,7 +112,6 @@ final class StartViewController: UIViewController {
         scroll.addSubview(scan)
         toggle.choose(way.rawValue, animated: false)
         start.title = title(for: way)
-        HappyCloudMarkImage.lead(start, when: { [weak self] in self?.way == .cloud })
         let bar = UINavigationBarAppearance()
         bar.configureWithTransparentBackground()
         navigationItem.standardAppearance = bar

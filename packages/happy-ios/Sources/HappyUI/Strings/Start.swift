@@ -28,7 +28,6 @@ extension Strings {
         public static let toggleCloud = "Cloud"
         /// Cloud's tag while a server of this phone's waits on the waitlist.
         public static let cloudTagWaitlist = "Waitlist"
-        /// After the Happy Cloud mark (`HappyCloudMarkImage.lead`).
         public static let cloudAction = "Setup Happy Cloud"
         public static let computerAction = "Pair self hosted agent"
         /// Between Start and Scan QR code, faint: either way in will do.

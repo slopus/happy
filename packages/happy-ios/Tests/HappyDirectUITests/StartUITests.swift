@@ -90,7 +90,7 @@ final class StartUITests: XCTestCase {
 
         cloud.tap()
         XCTAssertTrue(cloud.isSelected)
-        XCTAssertTrue(start.label.hasSuffix("Setup Happy Cloud"), "after the Happy Cloud mark")
+        XCTAssertEqual(start.label, "Setup Happy Cloud", "the words alone, no mark")
         XCTAssertTrue((app.pageIndicators["start-dots"].value as? String)?.hasSuffix(" of 4") == true, "the toggle changed the slides")
         assertOrAndScan(under: start)
         pause(1)
