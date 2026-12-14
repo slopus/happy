@@ -1188,6 +1188,48 @@ describe('runAcp', () => {
       ] },
     ] },
   });
+  it.each(['antigravity', 'opencode'] as const)('confirms independent %s selection before reporting ready', async agentName => {
+    const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+    mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
+    const requested = { model: 'gemini-4-neon', effort: 'high' };
+    vi.stubEnv('HAPPY_LINKED_CHILD_SESSION', '1');
+    vi.stubEnv('HAPPY_INDEPENDENT_SELECTION', Buffer.from(JSON.stringify(requested)).toString('base64url'));
+    mocks.backendState.startSessionMessages = [delegationConfig()];
+    mocks.backendState.configResponse = (id, value) => delegationConfig(requested.model, id === 'model' ? 'medium' : value);
+    const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName, command: '/test/agent', args: ['acp'] });
+    try {
+      await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalled());
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), undefined, requested);
+      expect(mocks.backendState.setConfigOptionCalls).toEqual([{ configId: 'model', value: requested.model }, { configId: 'thought_level', value: requested.effort }]);
+      expect(mocks.backendState.prompts).toHaveLength(0);
+    } finally { vi.unstubAllEnvs(); await mocks.getKillHandler()?.(); await run; }
+  });
+
+  it.each(['antigravity', 'opencode'] as const)('withholds %s input when the selected model no longer offers the effort', async agentName => {
+    const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+    mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
+    const requested = { model: 'gemini-4-neon', effort: 'high' };
+    vi.stubEnv('HAPPY_LINKED_CHILD_SESSION', '1');
+    vi.stubEnv('HAPPY_INDEPENDENT_SELECTION', Buffer.from(JSON.stringify(requested)).toString('base64url'));
+    mocks.backendState.startSessionMessages = [delegationConfig()];
+    mocks.backendState.configResponse = () => {
+      const next = delegationConfig(requested.model);
+      next.payload.configOptions.pop();
+      return next;
+    };
+    const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName, command: '/test/agent', args: ['acp'] });
+    try {
+      await expect(run).rejects.toThrow(/effort/);
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledTimes(1);
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
+        expect.anything(), expect.anything(), expect.anything(), undefined, { error: expect.stringContaining('effort') },
+      );
+      expect(mocks.backendState.prompts).toHaveLength(0);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   const runDelegationWorker = (delegated = true) => {
     mocks.backendState.delegatedLaunch = delegated ? { parentSessionId: 'parent', taskId: 'task' } : null;
     mocks.mockSession.getMetadata.mockReturnValue({ flavor: 'antigravity', hostPid: process.pid,

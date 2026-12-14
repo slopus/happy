@@ -154,7 +154,7 @@ describe('runClaude remote JSONL scanner', () => {
         });
     });
 
-    it.each(['resolved', 'rejected', 'future-effort', 'future-effort-unavailable', 'future-effort-default', 'remote-refresh'] as const)('waits for real Claude backend initialization (%s), independently of model response', async (initialization) => {
+    it.each(['resolved', 'rejected', 'future-effort', 'future-effort-unavailable', 'future-effort-default', 'remote-refresh', 'independent', 'independent-model-only'] as const)('waits for real Claude backend initialization (%s), independently of model response', async (initialization) => {
         const order: string[] = [];
         const backend = createDeferred<any>();
         const model = createDeferred<void>();
@@ -211,6 +211,12 @@ describe('runClaude remote JSONL scanner', () => {
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => { throw new Error('process.exit'); }) as never);
 
         const credentials = { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } } as any;
+        const independent = initialization.startsWith('independent');
+        const selected = { model: 'opus', ...(initialization === 'independent' ? { effort: 'future-effort' } : {}) };
+        if (independent) {
+            vi.stubEnv('HAPPY_LINKED_CHILD_SESSION', '1');
+            vi.stubEnv('HAPPY_INDEPENDENT_SELECTION', Buffer.from(JSON.stringify(selected)).toString('base64url'));
+        }
         const running = runClaude(credentials, {
             startingMode: 'remote', shouldStartDaemon: false,
         }, startupLifecycle);
@@ -225,9 +231,24 @@ describe('runClaude remote JSONL scanner', () => {
             expect(sessionClient.sendClaudeSessionMessage).not.toHaveBeenCalled();
             expect(sessionClient.sendSessionEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'message', message: expect.any(String) }));
         }
-        registeredUserHandler!({ content: { text: 'first accepted message' }, meta: initialization.startsWith('future-effort') ? { model: initialization === 'future-effort-default' ? null : 'opus', effort: 'future-effort' } : {} });
-        await vi.waitFor(() => expect(mockSDKQuery).toHaveBeenCalledTimes(initialization.startsWith('future-effort') ? 2 : 1), { timeout: 10000 });
+        if (independent) {
+            expect(mockNotifyDaemonSessionStarted).toHaveBeenCalledTimes(1);
+            expect(mockNotifyDaemonSessionStarted.mock.calls[0][4]).toEqual(selected);
+            expect(mockSDKQuery).toHaveBeenCalledTimes(1); // discovery only
+        }
+        const meta = independent ? selected : initialization.startsWith('future-effort')
+            ? { model: initialization === 'future-effort-default' ? null : 'opus', effort: 'future-effort' } : {};
+        registeredUserHandler!({ content: { text: 'first accepted message' }, meta });
+        await vi.waitFor(() => expect(mockSDKQuery).toHaveBeenCalledTimes(independent || initialization.startsWith('future-effort') ? 2 : 1), { timeout: 10000 });
+        if (independent) {
+            const options = mockSDKQuery.mock.calls.at(-1)?.[0].options;
+            expect(options.model).toBe(selected.model);
+            expect(options.effort).toBe(selected.effort);
+        }
         if (initialization === 'future-effort' || initialization === 'future-effort-default') expect(mockSDKQuery.mock.calls.at(-1)?.[0].options.effort).toBe('future-effort');
+        if (initialization === 'future-effort-default') {
+            expect(mockStartHappyServer.mock.calls[0][1].independentSettings()).toEqual({ currentModel: 'default', currentEffort: 'future-effort' });
+        }
         if (initialization === 'future-effort-unavailable') {
             expect(mockSDKQuery.mock.calls.at(-1)?.[0].options.effort).toBeUndefined();
             expect(order.some(value => value.includes('using the CLI default'))).toBe(true);
@@ -262,6 +283,7 @@ describe('runClaude remote JSONL scanner', () => {
     }, 20_000);
 
     afterEach(() => {
+        vi.unstubAllEnvs();
         for (const [event, listeners] of originalListeners) {
             process.removeAllListeners(event as any);
             for (const listener of listeners) {

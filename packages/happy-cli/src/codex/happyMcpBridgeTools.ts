@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
-import { independentTaskSchema } from '@/daemon/independentSessions';
+import { INDEPENDENT_TASK_DESCRIPTION, independentTaskSchema } from '@/daemon/independentSessions';
 import { BROWSER_STEP_TOOL_DESCRIPTION } from '@/browser/browserStepReportingPrompt';
 import { DELEGATION_MCP_TOOL_NAMES, DELEGATION_MCP_TIMEOUT_MS, registerDelegationMcpTools } from '@/delegation/mcpTools';
 import { SESSION_MAIL_MCP_TOOL_NAMES, registerSessionMailMcpTools } from '@/delegation/sessionMailMcpTools';
@@ -52,7 +52,7 @@ export function registerHappyBridgeTools(
 ): void {
   server.registerTool('start_session', {
     title: 'Start Independent Session',
-    description: 'Start a real independent Paws session on this machine and send its initial task. Use once per task when the user asks for separate sessions; calls may run in parallel. Omit agent to use the current session agent, or pass agent (claude, codex, gemini, opencode, antigravity) when the user explicitly requests a specific agent. Include the full task context in prompt. Supply a stable requestId for retries. Children share the filesystem; use separate worktrees for concurrent edits. Include the returned <happy-session> block in your reply so the user can open the child. Retry failures with the same requestId, never create a replacement task ID automatically.',
+    description: INDEPENDENT_TASK_DESCRIPTION,
     inputSchema: independentTaskSchema.shape,
   }, async args => forwardHappyToolCall('start_session', args, ensureHttpClient, 'Failed to start independent session'));
 

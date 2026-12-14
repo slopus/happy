@@ -1,4 +1,4 @@
-/** Legacy spawn RPCs and independent sessions accept a subset of native turn overrides. */
+/** Legacy spawn RPCs accept a subset of native turn overrides. start_session uses the worker catalog. */
 export const CODEX_SPAWN_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'persistent'] as const;
 const reasoningEfforts = ['none', 'minimal', ...CODEX_SPAWN_EFFORTS, 'ultra'] as const;
 export type ReasoningEffort = typeof reasoningEfforts[number];

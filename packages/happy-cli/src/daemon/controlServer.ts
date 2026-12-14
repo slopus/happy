@@ -10,10 +10,11 @@ import { logger } from '@/ui/logger';
 import { Metadata } from '@/api/types';
 import { decodeBase64 } from '@/api/encryption';
 import { TrackedSession, SessionEncryptionData } from './types';
+import { receiptSchema, type SelectionReceipt } from './independentSelection';
 import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
 
-import { independentTaskSchema, delegationContextSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from './independentSessions';
+import { independentTaskSchema, independentContextSchema, delegationContextSchema, type IndependentContext, type DelegationContext, type IndependentTask, type IndependentTaskResult } from './independentSessions';
 import {
   DelegationRequestSchema,
   type DelegationRequest,
@@ -44,7 +45,7 @@ export function startDaemonControlServer({
   onHappySessionWebhook
 }: {
   getChildren: () => TrackedSession[];
-  launchIndependentSession?: (parentSessionId: string, task: IndependentTask, context?: DelegationContext) => Promise<IndependentTaskResult>;
+  launchIndependentSession?: (parentSessionId: string, task: IndependentTask, context?: IndependentContext) => Promise<IndependentTaskResult>;
   delegation?: (request: DelegationRequest, context?: DelegationContext) => Promise<DelegationResponse>;
   delegationBatch?: ReturnType<typeof createDelegationBatchControlHandler>;
   sessionMailbox?: ReturnType<typeof createSessionMailboxControlHandler>;
@@ -60,6 +61,7 @@ export function startDaemonControlServer({
     metadata: Metadata,
     encryption?: SessionEncryptionData,
     scheduledRuntime?: ScheduledRuntimeIpcPayload,
+    independentSelection?: SelectionReceipt,
   ) => boolean | void;
 }): Promise<{ port: number; stop: () => Promise<void> }> {
   return new Promise((resolve) => {
@@ -106,6 +108,7 @@ export function startDaemonControlServer({
             agentStateVersion: z.number(),
           }).optional(),
           scheduledRuntime: ScheduledRuntimeIpcSchema.optional(),
+          independentSelection: receiptSchema.optional(),
         }),
         response: {
           200: z.object({
@@ -132,7 +135,7 @@ export function startDaemonControlServer({
         };
       }
 
-      const accepted = onHappySessionWebhook(sessionId, metadata as Metadata, encryptionData, scheduledRuntime);
+      const accepted = onHappySessionWebhook(sessionId, metadata as Metadata, encryptionData, scheduledRuntime, request.body.independentSelection);
       if (accepted === false) {
         return reply.code(403).send({ error: 'session-started-rejected' });
       }
@@ -198,13 +201,16 @@ export function startDaemonControlServer({
       return { success };
     });
 
-    typed.post('/independent-session', {
-      schema: { body: independentTaskSchema.extend({ parentSessionId: z.string().min(1), context: delegationContextSchema.optional() }) }
-    }, async (request) => {
-      if (!launchIndependentSession) return { success: false, error: 'Independent sessions unavailable' };
-      const { parentSessionId, context, ...task } = request.body;
-      return launchIndependentSession(parentSessionId, task, context);
-    });
+    // Keep the original route for existing parents. New parents require the model-aware endpoint.
+    for (const path of ['/independent-session', '/independent-session/v2']) {
+      typed.post(path, {
+        schema: { body: independentTaskSchema.extend({ parentSessionId: z.string().min(1), context: independentContextSchema.optional() }) }
+      }, async (request) => {
+        if (!launchIndependentSession) return { success: false, error: 'Independent sessions unavailable' };
+        const { parentSessionId, context, ...task } = request.body;
+        return launchIndependentSession(parentSessionId, task, context);
+      });
+    }
 
     // Spawn new session
     typed.post('/delegation', async (request, reply) => {

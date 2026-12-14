@@ -25,6 +25,7 @@ import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
 import { encodeBase64 } from '@/api/encryption';
 import { registerKillSessionHandler } from '@/claude/registerKillSessionHandler';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
+import { selectCode, SelectionError, selectionError, takeIndependentSelection, type SelectionReceipt } from '@/daemon/independentSelection';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
@@ -973,6 +974,7 @@ export async function runAcp(opts: {
     crossAgentRequestId: process.env.HAPPY_CROSS_AGENT_REQUEST_ID,
   });
   delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
+  const independent = takeIndependentSelection();
   const delegatedLaunch = delegationLaunchContext();
   const readOnlyLocked = delegatedLaunch?.readOnly === true;
   if (delegatedLaunch) {
@@ -1023,21 +1025,23 @@ export async function runAcp(opts: {
   });
   session = initialSession;
 
-  const reportSessionStarted = async () => {
+  const reportSessionStarted = async (receipt?: SelectionReceipt) => {
     if (!response) return;
     try {
-      await notifyDaemonSessionStarted(response.id, metadata, {
+      const encryption = {
         encryptionKey: encodeBase64(response.encryptionKey),
         encryptionVariant: response.encryptionVariant,
         seq: response.seq,
         metadataVersion: response.metadataVersion,
         agentStateVersion: response.agentStateVersion,
-      });
+      };
+      if (receipt) await notifyDaemonSessionStarted(response.id, metadata, encryption, undefined, receipt);
+      else await notifyDaemonSessionStarted(response.id, metadata, encryption);
     } catch (error) {
       logger.debug('[acp] Failed to report session to daemon:', error);
     }
   };
-  if (!delegatedLaunch) await reportSessionStarted();
+  if (!delegatedLaunch && !independent) await reportSessionStarted();
 
   const sessionManager = new AcpSessionManager();
   invalidateRoleReceipts = () => sessionManager.invalidateRoleSaveObservations();
@@ -1097,6 +1101,10 @@ export async function runAcp(opts: {
 
   const happyServer = await startHappyServer(session, {
     delegationContext: effectiveDelegationContext,
+    independentSettings: () => ({
+      currentModel: modelSelector?.currentCode ?? legacyModels?.currentModelId ?? currentModel,
+      currentEffort: effortSelector?.currentCode ?? null,
+    }),
     currentDelegationSessionId: () => session.sessionId,
     currentDelegationClient: () => session,
     onDelegationWait: () => pauseDelegationWait(),
@@ -1280,7 +1288,9 @@ export async function runAcp(opts: {
     }
 
     if (modelSelector) {
-      const resolved = resolveRequestedCode(modelSelector.options, requestedModel);
+      const resolved = independent
+        ? selectCode(modelSelector.options, requestedModel, 'model').code
+        : resolveRequestedCode(modelSelector.options, requestedModel);
       if (!resolved) {
         logger.debug(`[${opts.agentName}] Ignoring unknown ACP model request: ${requestedModel}`);
         return;
@@ -1290,18 +1300,20 @@ export async function runAcp(opts: {
       }
       const switched = await backend.setSessionConfigOption(modelSelector.configId, resolved);
       if (switched) {
-        if (opts.agentName === 'antigravity' && modelSelector.currentCode !== resolved) throw new Error('Model change was not confirmed');
+        if ((opts.agentName === 'antigravity' || independent) && modelSelector?.currentCode !== resolved) throw new Error('Model change was not confirmed');
         modelSelector.currentCode = resolved;
         return;
       }
-      if (opts.agentName === 'antigravity') throw new Error('Model change failed');
+      if (opts.agentName === 'antigravity' || independent) throw new Error('Model change failed');
     }
 
     if (!legacyModels) {
       return;
     }
 
-    const resolvedLegacyModel = resolveRequestedLegacyModelCode(legacyModels, requestedModel);
+    const resolvedLegacyModel = independent
+      ? selectCode(legacyModels.availableModels.map(model => ({ code: model.modelId })), requestedModel, 'model').code
+      : resolveRequestedLegacyModelCode(legacyModels, requestedModel);
     if (!resolvedLegacyModel) {
       logger.debug(`[${opts.agentName}] Ignoring unknown ACP legacy model request: ${requestedModel}`);
       return;
@@ -1330,6 +1342,30 @@ export async function runAcp(opts: {
       || effortSelector?.currentCode !== effort) {
       throw new Error(`Failed to confirm reasoning effort: ${effort}`);
     }
+  };
+
+  // Model switches can replace the available thought levels. Read those only after the model ACK.
+  const prepareIndependent = async (): Promise<SelectionReceipt> => {
+    if (!independent) throw new Error('No independent selection');
+    let timeout: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([backendReady, new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new SelectionError('ACP model catalog timed out')), 30_000);
+      })]);
+    } finally { if (timeout) clearTimeout(timeout); }
+    return serializeConfig(async () => {
+      const model = independent.model ?? modelSelector?.currentCode ?? legacyModels?.currentModelId;
+      if (!model) throw new SelectionError('ACP did not advertise a default model');
+      await switchModelIfRequested(model);
+      if ((modelSelector?.currentCode ?? legacyModels?.currentModelId) !== model) throw new SelectionError('ACP model was not confirmed');
+      if (independent.effort) {
+        selectCode(effortSelector?.options ?? [], independent.effort, 'effort');
+        await switchEffortIfRequested(independent.effort);
+      }
+      currentModel = model;
+      const effort = effortSelector?.currentCode;
+      return { model, ...(effort ? { effort } : {}) };
+    });
   };
 
   const onBackendMessage = (msg: AgentMessage) => {
@@ -1555,7 +1591,7 @@ export async function runAcp(opts: {
     }
     const mode: AcpSwitchMode = { permissionMode: currentPermissionMode, model: currentModel,
       ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
-      ...(opts.agentName === 'antigravity' ? { effort: message.meta?.effort ?? null } : {}),
+      ...(opts.agentName === 'antigravity' || independent ? { effort: message.meta?.effort ?? null } : {}),
       ...(claimedImages.length ? { imageBatchId: randomUUID() } : {}) };
     pendingInputCount += 1;
     void processUserMessage(async () => {
@@ -1868,9 +1904,15 @@ export async function runAcp(opts: {
   archivedBinder.bind();
 
   try {
-    const started = await backend.startSession();
-    acpSessionId = started.sessionId;
-    updateBackendReady();
+    try {
+      const started = await backend.startSession();
+      acpSessionId = started.sessionId;
+      updateBackendReady();
+      if (independent) await reportSessionStarted(await prepareIndependent());
+    } catch (error) {
+      if (independent) await reportSessionStarted(selectionError(error));
+      throw error;
+    }
     session.processorReady?.();
     session.sendSessionEvent({ type: 'ready' });
     if (verbose) {
@@ -1931,9 +1973,9 @@ export async function runAcp(opts: {
           }
           if (typeof batch.mode.model === 'string' && batch.mode.model.length > 0) {
             await switchModelIfRequested(batch.mode.model);
-            if (opts.agentName === 'antigravity' && modelSelector?.currentCode !== batch.mode.model) throw new Error('Model change was not confirmed');
+            if ((opts.agentName === 'antigravity' || independent) && (modelSelector?.currentCode ?? legacyModels?.currentModelId) !== batch.mode.model) throw new Error('Model change was not confirmed');
           }
-          if (opts.agentName === 'antigravity') await switchEffortIfRequested(batch.mode.effort);
+          if (opts.agentName === 'antigravity' || independent) await switchEffortIfRequested(batch.mode.effort);
         }));
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
         if (!root.cancelled) {

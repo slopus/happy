@@ -289,9 +289,10 @@ describe('AGY MCP schema profile through the real SDK', () => {
       title: { type: 'string' },
       prompt: { type: 'string' },
       agent: { type: 'string', enum: ['claude', 'codex', 'gemini', 'opencode', 'antigravity'] },
+      model: { type: 'string' }, effort: { type: 'string' },
     });
     expect(JSON.stringify(tool.inputSchema)).not.toContain('anyOf');
-    const args = { requestId: 'agy-1', title: 'Audit', prompt: 'Inspect code', agent: 'antigravity' };
+    const args = { requestId: 'agy-1', title: 'Audit', prompt: 'Inspect code', agent: 'antigravity', model: 'gemini-4-neon', effort: 'high' };
     expect(await client.callTool({ name: 'start_session', arguments: args })).toMatchObject({ content: [{ text: 'forwarded' }] });
     expect(forwarded).toEqual([{ name: 'start_session', arguments: args }]);
   });

@@ -8,6 +8,7 @@ import {
 } from './independentSessions';
 import { resolveRemoteClaudePermissionMode } from '@/claude/utils/permissionMode';
 import { buildChildSessionMailPrompt } from '@/delegation/delegationPrompt';
+import type { SpawnSessionOptions } from '@/modules/common/registerCommonHandlers';
 import type { TrackedSession } from './types';
 
 const task = { requestId: 'task-1', title: 'Audit', prompt: 'Read only' };
@@ -26,21 +27,93 @@ function setup(overrides: Record<string, unknown> = {}, extraDeps?: { isLinkedCh
     const child = { happySessionId: 'child', encryption: {} } as TrackedSession;
     const deps = { findSession: vi.fn((id: string) => id === 'parent' ? parent : child),
         readMetadata: vi.fn(async () => metadata as any),
-        grant: vi.fn(async () => 'grant'), spawn: vi.fn(async () => ({ type: 'success' as const, sessionId: 'child' })),
+        grant: vi.fn(async () => 'grant'), spawn: vi.fn(async ({ independentSelection }: SpawnSessionOptions) => {
+            if (independentSelection) child.independentSelection = { model: 'target-default', ...independentSelection };
+            return { type: 'success' as const, sessionId: 'child' };
+        }),
         onChildLinked: vi.fn(),
         isLinkedChild: extraDeps?.isLinkedChild ?? vi.fn(() => false),
         send: vi.fn(async (_session: TrackedSession, _prompt: string, _localId: string, _permissionMode?: string, _appendSystemPrompt?: string, _options?: IndependentTaskDeliveryOptions) => {}) };
-    return { deps, launch: createIndependentSessionLauncher(deps), metadata };
+    return { child, deps, launch: createIndependentSessionLauncher(deps), metadata };
 }
 describe('independent sessions', () => {
-    it.each(['high', 'persistent'])('inherits the Codex account, model and %s effort, links child to mailbox, and preserves read-only mode', async (effort) => {
+    it.each(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent', 'future-level'])('inherits the Codex account, model and %s effort, links child to mailbox, and preserves read-only mode', async (effort) => {
         const { deps, launch } = setup({ currentThoughtLevelCode: effort });
         expect(await launch('parent', task)).toMatchObject({ success: true, sessionId: 'child' });
         expect(deps.grant).toHaveBeenCalledWith('parent');
-        expect(deps.spawn).toHaveBeenCalledWith({ directory: '/project', agent: 'codex', parentSessionId: 'parent', linkedChildSession: true, codexSessionGrant: 'grant', expectedCodexAccountProfileId: 'account', model: 'gpt-test', effort, approvedNewDirectoryCreation: false });
+        expect(deps.spawn).toHaveBeenCalledWith({ directory: '/project', agent: 'codex', parentSessionId: 'parent', linkedChildSession: true, codexSessionGrant: 'grant', expectedCodexAccountProfileId: 'account', independentSelection: { model: 'gpt-test', effort }, approvedNewDirectoryCreation: false });
         expect(deps.onChildLinked).toHaveBeenCalledWith({ parentSessionId: 'parent', childSessionId: 'child', title: 'Audit', agent: 'codex' });
         expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', 'read-only', mailboxPrompt);
     });
+    it.each(['codex', 'claude', 'opencode', 'antigravity'] as const)('selects a %s target without leaking foreign levels', async agent => {
+        const { deps, launch } = setup({ flavor: agent === 'codex' ? 'claude' : 'codex' });
+        const requested = { ...task, agent, model: 'provider/new-model', effort: 'future-level' };
+        expect(await launch('parent', requested)).toMatchObject({ success: true, model: requested.model, effort: requested.effort });
+        expect(deps.spawn.mock.calls[0][0].independentSelection).toEqual({ model: requested.model, effort: requested.effort });
+        expect(deps.send.mock.calls[0][5]).toEqual(agent === 'codex' ? undefined : { model: requested.model, effort: requested.effort });
+        expect(await launch('parent', { ...requested, effort: 'different' })).toMatchObject({ success: false });
+        expect(await launch('parent', { ...requested, model: 'different' })).toMatchObject({ success: false });
+        expect(deps.spawn).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(INDEPENDENT_SESSION_AGENTS.flatMap(parent => INDEPENDENT_SESSION_AGENTS.map(agent => ({ parent, agent }))))(
+        'inherits native codes only within one agent ($parent to $agent)', async ({ parent, agent }) => {
+            const { deps, launch } = setup({ flavor: parent, currentModelCode: 'native', currentThoughtLevelCode: 'ultra' });
+            const result = await launch('parent', { ...task, agent });
+            expect(result.success).toBe(true);
+            const expected = parent === agent && agent !== 'gemini' ? { model: 'native', effort: 'ultra' } : undefined;
+            expect(deps.spawn.mock.calls[0][0].independentSelection).toEqual(expected);
+            const legacy = parent === 'gemini' && agent === 'gemini' ? { model: 'native' } : undefined;
+            expect(deps.send.mock.calls[0][5]).toEqual(agent === 'codex' ? undefined : expected ?? legacy);
+        });
+
+    it('honors a cleared live effort over stale metadata and preserves the literal Claude default ID', async () => {
+        const { deps, launch } = setup({ flavor: 'claude' });
+        await launch('parent', task, { currentModel: 'default', currentEffort: null });
+        expect(deps.spawn.mock.calls[0][0].independentSelection).toEqual({ model: 'default' });
+        expect(deps.send.mock.calls[0][5]).toEqual({ model: 'default' });
+    });
+
+    it('inherits only compatible missing fields and uses the live Claude callback', async () => {
+        for (const [request, expected] of [
+            [{ model: 'other' }, { model: 'other' }],
+            [{ model: 'current' }, { model: 'current', effort: 'max' }],
+            [{ effort: 'low' }, { model: 'current', effort: 'low' }],
+            [{ agent: 'antigravity', effort: 'low' }, { effort: 'low' }],
+        ] as const) {
+            const { deps, launch } = setup({ flavor: 'claude' });
+            expect(await launch('parent', { ...task, ...request }, { currentModel: 'current', currentEffort: 'max' })).toMatchObject({ success: true });
+            expect(deps.spawn.mock.calls[0][0].independentSelection).toEqual(expected);
+        }
+    });
+
+    it('freezes inherited values across retries even when parent model changes', async () => {
+        const { deps, launch, metadata } = setup({ flavor: 'claude' });
+        deps.send.mockRejectedValueOnce(new Error('offline'));
+        await launch('parent', task, { currentModel: 'original', currentEffort: 'high' });
+        metadata.currentModelCode = 'new';
+        expect(await launch('parent', task, { currentModel: 'new', currentEffort: 'low' })).toMatchObject({ success: true, model: 'original', effort: 'high' });
+        expect(deps.send.mock.calls[0]).toEqual(deps.send.mock.calls[1]);
+        expect(deps.spawn).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([undefined, { error: 'unsupported' }, { model: 'wrong', effort: 'high' }, { model: 'gpt-test', effort: 'low' }])(
+        'withholds the prompt if the native receipt is absent, failed or inconsistent (%j)', async receipt => {
+            const { child, deps, launch } = setup();
+            deps.spawn.mockImplementationOnce(async () => {
+                child.independentSelection = receipt;
+                return { type: 'success', sessionId: 'child' };
+            });
+            expect(await launch('parent', task)).toMatchObject({ success: false, sessionId: 'child' });
+            expect(deps.send).not.toHaveBeenCalled();
+        });
+
+    it('rejects explicit selectors for the legacy Gemini CLI before creating a child', async () => {
+        const { deps, launch } = setup();
+        expect(await launch('parent', { ...task, agent: 'gemini', effort: 'high' })).toMatchObject({ success: false });
+        expect(deps.spawn).not.toHaveBeenCalled();
+    });
+
     it('deduplicates concurrent/repeated requests and rejects changed payload', async () => {
         const { deps, launch } = setup();
         await Promise.all([launch('parent', task), launch('parent', task)]);
@@ -80,9 +153,13 @@ describe('independent sessions', () => {
     });
     it('starts two tasks concurrently as distinct requests', async () => {
         const { deps, launch } = setup();
-        deps.spawn.mockResolvedValueOnce({ type: 'success', sessionId: 'child-a' }).mockResolvedValueOnce({ type: 'success', sessionId: 'child-b' });
-        const results = await Promise.all([launch('parent', task), launch('parent', { ...task, requestId: 'task-2', title: 'UI' })]);
-        expect(results.map(r => r.sessionId)).toEqual(['child-a', 'child-b']);
+        const findSession = deps.findSession.getMockImplementation()!;
+        deps.findSession.mockImplementation(id => id === 'parent' ? findSession(id) : {
+            ...findSession(id), happySessionId: id, independentSelection: { model: id.slice(6), effort: 'ultra' },
+        });
+        deps.spawn.mockImplementation(async options => ({ type: 'success', sessionId: 'child-' + options.independentSelection?.model }));
+        const results = await Promise.all(['a', 'b'].map(model => launch('parent', { ...task, requestId: model, model, effort: 'ultra' })));
+        expect(results.map(r => [r.success, r.sessionId, r.model])).toEqual([[true, 'child-a', 'a'], [true, 'child-b', 'b']]);
         expect(deps.spawn).toHaveBeenCalledTimes(2);
         expect(deps.send).toHaveBeenCalledTimes(2);
     });
@@ -128,6 +205,7 @@ describe('independent sessions', () => {
         expect(deps.spawn).toHaveBeenCalledWith({
             directory: '/project',
             agent: 'antigravity',
+            independentSelection: { model: 'gemini-4-neon', effort: 'high' },
             parentSessionId: 'parent',
             linkedChildSession: true,
             approvedNewDirectoryCreation: false,
@@ -172,6 +250,7 @@ describe('independent sessions', () => {
         expect(deps.spawn).toHaveBeenCalledWith({
             directory: '/project',
             agent: flavor,
+            ...(flavor === 'gemini' ? {} : { independentSelection: { model: expectedModel, effort: 'high' } }),
             parentSessionId: 'parent',
             linkedChildSession: true,
             approvedNewDirectoryCreation: false,
@@ -183,7 +262,7 @@ describe('independent sessions', () => {
                 'independent:task-1',
                 expectedPermission,
                 mailboxPrompt,
-                { model: expectedModel },
+                { model: expectedModel, ...(flavor === 'gemini' ? {} : { effort: 'high' }) },
             );
         } else {
             expect(deps.send).toHaveBeenCalledWith(expect.anything(), 'Audit\n\nRead only', 'independent:task-1', expectedPermission, mailboxPrompt);

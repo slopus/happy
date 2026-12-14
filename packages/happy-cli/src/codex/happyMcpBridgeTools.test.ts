@@ -60,10 +60,12 @@ describe('registerHappyBridgeTools', () => {
         const { server, registrations } = createServerMock();
         const callTool = vi.fn(async () => ({ content: [{ type: 'text' as const, text: '<happy-session>child</happy-session>' }] }));
         registerHappyBridgeTools(server, async () => ({ callTool }) as unknown as Client);
-        const args = { requestId: 'task-a', title: 'Audit', prompt: 'Read source', directory: '/project' };
+        const args = { requestId: 'task-a', title: 'Audit', prompt: 'Read source', directory: '/project', model: 'new', effort: 'ultra' };
         const tool = registrations.find(item => item.name === 'start_session');
         expect(HAPPY_MCP_BRIDGE_TOOL_NAMES).toContain('start_session');
         expect(tool?.config.inputSchema).toHaveProperty('requestId');
+        expect(tool?.config.inputSchema).toHaveProperty('model');
+        expect(tool?.config.inputSchema).toHaveProperty('effort');
         await tool!.handler(args);
         expect(callTool).toHaveBeenCalledWith({ name: 'start_session', arguments: args });
     });

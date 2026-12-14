@@ -32,15 +32,16 @@ describe('independent-session MCP tool', () => {
         const server = await startHappyServer({ sessionId: 'initial-parent' } as ApiSessionClient, {
             currentDelegationSessionId: () => liveSessionId,
             delegationContext: () => ({ permissionMode: 'default' }),
+            independentSettings: () => ({ currentModel: 'live', currentEffort: 'ultra' }),
         });
         const client = new Client({ name: 'delegation-test', version: '1' });
         try {
             await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
             liveSessionId = 'swapped-parent';
-            const task = { requestId: 'task-2', title: 'AGY Task', prompt: 'Inspect sources', agent: 'antigravity' as const };
+            const task = { requestId: 'task-2', title: 'AGY Task', prompt: 'Inspect sources', agent: 'antigravity' as const, model: 'gemini-4-neon', effort: 'high' };
             const result = await client.callTool({ name: 'start_session', arguments: task });
             expect(result.isError).toBe(false);
-            expect(launchIndependentDaemonSession).toHaveBeenCalledWith('swapped-parent', task, { permissionMode: 'default' });
+            expect(launchIndependentDaemonSession).toHaveBeenCalledWith('swapped-parent', task, { permissionMode: 'default', currentModel: 'live', currentEffort: 'ultra' });
         } finally { await client.close(); server.stop(); }
     });
 });

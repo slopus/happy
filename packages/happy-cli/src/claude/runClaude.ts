@@ -16,6 +16,7 @@ import { hashObject } from '@/utils/deterministicJson';
 import { parseSpecialCommand } from '@/parsers/specialCommands';
 import { getEnvironmentInfo } from '@/ui/doctor';
 import { configuration } from '@/configuration';
+import { selectClaudeConfiguration, selectionError, takeIndependentSelection, type SelectionReceipt } from '@/daemon/independentSelection';
 import { getWorkerInstanceId, notifyDaemonSessionStarted } from '@/daemon/controlClient';
 import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { initialMachineMetadata } from '@/daemon/machineMetadata';
@@ -91,6 +92,7 @@ export async function runClaude(
     logger.debug(`[CLAUDE] ===== CLAUDE MODE STARTING =====`);
     logger.debug(`[CLAUDE] This is the Claude agent, NOT Gemini`);
     
+    const independent = takeIndependentSelection();
     const workingDirectory = process.cwd();
     const applicationPolicy = nativeLaunchPolicy();
     const sessionTag = applicationPolicy ? `app-service:${applicationPolicy.binding.id}` : randomUUID();
@@ -255,7 +257,7 @@ export async function runClaude(
     logger.debug(`Session created: ${response.id}`);
 
     // Always report to daemon if it exists (on reconnect, report after server metadata syncs hostPid/sandbox)
-    const reportClaudeSessionStarted = async (reportedMetadata: Metadata, metadataSynced = true) => {
+    const reportClaudeSessionStarted = async (reportedMetadata: Metadata, metadataSynced = true, receipt?: SelectionReceipt) => {
         try {
             logger.debug(`[START] Reporting session ${response.id} to daemon`);
             const result = await notifyDaemonSessionStarted(response.id, reportedMetadata, {
@@ -269,7 +271,7 @@ export async function runClaude(
                 sandboxEnabled: Boolean(sandboxConfig?.enabled),
                 metadataSynced,
                 controlProof: credentials.token ? scheduledTaskControlProof(credentials.token) : undefined,
-            });
+            }, receipt);
             if (result.error) {
                 logger.debug(`[START] Failed to report to daemon (may not be running):`, result.error);
             } else {
@@ -279,7 +281,7 @@ export async function runClaude(
             logger.debug('[START] Failed to report to daemon (may not be running):', error);
         }
     };
-    if (!reconnectSessionId) {
+    if (!reconnectSessionId && !independent) {
         await reportClaudeSessionStarted(metadata, true);
     }
 
@@ -318,6 +320,18 @@ export async function runClaude(
         });
         if (!reconnectSessionId) {
             session.updateMetadata(current => ({ ...current, capabilities: { ...current.capabilities, claudeModelCatalogRefresh: true } }));
+        }
+    }
+
+    if (independent) {
+        try {
+            if (!discoverModels) throw new Error('No Claude model catalog');
+            const catalog = await discoverModels();
+            const receipt = selectClaudeConfiguration(independent, catalog.models, options.model ?? DEFAULT_CLAUDE_MODEL);
+            await reportClaudeSessionStarted(metadata, true, receipt);
+        } catch (error) {
+            await reportClaudeSessionStarted(metadata, false, selectionError(error));
+            throw error;
         }
     }
 
@@ -467,6 +481,12 @@ export async function runClaude(
     // Start Happy MCP server
     const happyServer = await startHappyServer(session, {
         delegationContext: () => ({ permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt }),
+        independentSettings: () => ({
+            // A cleared Claude model selects the SDK's literal default, not Paws' initial opus override.
+            currentModel: currentModel ?? 'default',
+            currentEffort: currentEffort && isClaudeEffortSupported(currentEffort, currentModel, session.getMetadata()?.models)
+                ? currentEffort : null,
+        }),
         archiveSession: async (reason?: string) => {
             if (!archiveCurrentSession) {
                 return { success: false, error: 'Archive handler is not ready' };
@@ -549,7 +569,8 @@ export async function runClaude(
     let currentAppendSystemPrompt: string | undefined = undefined; // Track current append system prompt
     let currentAllowedTools: string[] | undefined = undefined; // Track current allowed tools
     let currentDisallowedTools: string[] | undefined = undefined; // Track current disallowed tools
-    let currentEffort: string | undefined = DEFAULT_CLAUDE_EFFORT;
+    // A model-only selection must use that model's native default, not Claude's usual Paws override.
+    let currentEffort: string | undefined = independent ? independent.effort : DEFAULT_CLAUDE_EFFORT;
 
     const resetCurrentModeDefaults = () => {
         currentPermissionMode = initialPermissionMode;

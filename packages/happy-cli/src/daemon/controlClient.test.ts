@@ -10,7 +10,7 @@ vi.mock('@/persistence', () => ({
   clearDaemonState: mocks.mockClearDaemonState,
 }));
 
-import { checkIfDaemonRunningAndCleanupStaleState, launchDelegationDaemonSession, spawnDaemonSession } from './controlClient';
+import { checkIfDaemonRunningAndCleanupStaleState, launchDelegationDaemonSession, launchIndependentDaemonSession, spawnDaemonSession } from './controlClient';
 
 describe('parent-bound delegation control client', () => {
   beforeEach(() => {
@@ -18,6 +18,18 @@ describe('parent-bound delegation control client', () => {
     mocks.mockReadDaemonState.mockResolvedValue({ pid: 12345, httpPort: 54321 });
     vi.spyOn(process, 'kill').mockImplementation(() => true);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, roles: [] }) }));
+  });
+
+  it('requires a selection-aware daemon and never resends a task to a legacy endpoint', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 }));
+    const task = { requestId: 'id', title: 'Test', prompt: 'hello', model: 'native', effort: 'ultra' };
+    const context = { currentModel: 'live', currentEffort: 'persistent' };
+    const result = await launchIndependentDaemonSession('parent', { ...task, parentSessionId: 'other' } as any, context);
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining('Update the Paws daemon') });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe('http://127.0.0.1:54321/independent-session/v2');
+    expect(JSON.parse(options!.body as string)).toEqual({ ...task, parentSessionId: 'parent', context });
   });
 
   it('preserves handoff text separately from the execution context and binds the actual parent', async () => {

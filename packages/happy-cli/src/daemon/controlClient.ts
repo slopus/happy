@@ -169,7 +169,8 @@ export async function notifyDaemonSessionStarted(
     metadataSynced?: boolean;
     startupError?: string;
     controlProof?: string;
-  }
+  },
+  independentSelection?: import('./independentSelection').SelectionReceipt,
 ): Promise<{ error?: string } | any> {
   // Retry briefly — ensureDaemonRunning already waits for readiness, but we may
   // race a daemon that is mid-restart (version upgrade, crash recovery). Without
@@ -179,6 +180,7 @@ export async function notifyDaemonSessionStarted(
     sessionId,
     metadata,
     encryption,
+    ...(independentSelection ? { independentSelection } : {}),
     ...(scheduledRuntime ? {
       scheduledRuntime: {
         perTurnPermissions: scheduledRuntime.perTurnPermissions,
@@ -404,8 +406,13 @@ async function waitForProcessDeath(pid: number, timeout: number): Promise<void> 
   throw new Error('Process did not die within timeout');
 }
 
-export async function launchIndependentDaemonSession(parentSessionId: string, task: import('./independentSessions').IndependentTask, context?: import('./independentSessions').DelegationContext) {
-  return daemonPost('/independent-session', { parentSessionId, ...task, context }, 150_000);
+export async function launchIndependentDaemonSession(parentSessionId: string, task: import('./independentSessions').IndependentTask, context?: import('./independentSessions').IndependentContext) {
+  // Older daemons silently strip unknown selectors. Never retry against their unversioned route.
+  const result = await daemonPost('/independent-session/v2', { ...task, parentSessionId, context }, 150_000);
+  if (result?.error === 'Not Found') {
+    return { success: false, title: task.title, error: 'Update the Paws daemon to use model-aware independent sessions. No task was sent.' };
+  }
+  return result;
 }
 
 /** One parent-bound action. Waiting uses the daemon's event waiter, never repeated status reads. */

@@ -102,22 +102,45 @@ describe('startDaemonControlServer', () => {
       effort,
     }));
   });
-  it('validates and dispatches an independent task with its parent context', async () => {
+  it.each(['/independent-session', '/independent-session/v2'])('validates an independent task with parent context at %s', async path => {
     const launchIndependentSession = vi.fn(async () => ({ success: true, sessionId: 'child', title: 'Task' }));
     const { port, stop } = await startDaemonControlServer({
       getChildren: () => [], stopSession: () => false, spawnSession: vi.fn(),
       launchIndependentSession, requestShutdown: () => {}, onHappySessionWebhook: () => {},
     });
     stopServer = stop;
-    const task = { requestId: 'id', title: 'Task', prompt: 'Read files' };
-    const context = { permissionMode: 'read-only', appendSystemPrompt: 'User custom instructions' };
-    const post = (body: unknown) => fetch(`http://127.0.0.1:${port}/independent-session`, {
+    const task = { requestId: 'id', title: 'Task', prompt: 'Read files', model: 'provider/foo', effort: 'ultra' };
+    const context = { permissionMode: 'read-only', appendSystemPrompt: 'User custom instructions', currentModel: 'native', currentEffort: null };
+    const post = (body: unknown) => fetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     expect(await (await post({ parentSessionId: 'parent', ...task, context })).json()).toEqual({ success: true, sessionId: 'child', title: 'Task' });
     expect(launchIndependentSession).toHaveBeenCalledWith('parent', task, context);
     expect((await post({ parentSessionId: 'parent', ...task, prompt: '' })).status).toBe(400);
+    for (const invalid of [{ model: '   ' }, { effort: '' }, { model: 'x'.repeat(513) }, { effort: 1 }]) {
+      expect((await post({ parentSessionId: 'parent', ...task, ...invalid })).status).toBe(400);
+    }
     expect(launchIndependentSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a verified selection or a failure to the startup handler, rejecting ambiguous receipts', async () => {
+    const onHappySessionWebhook = vi.fn();
+    const { port, stop } = await startDaemonControlServer({
+      getChildren: () => [], stopSession: () => false, spawnSession: vi.fn(),
+      requestShutdown: () => {}, onHappySessionWebhook,
+    });
+    stopServer = stop;
+    const post = (independentSelection: unknown) => fetch(`http://127.0.0.1:${port}/session-started`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'worker', metadata: { hostPid: 123 }, independentSelection }),
+    });
+    for (const receipt of [{ model: 'native', effort: 'ultra' }, { error: 'unsupported' }]) {
+      expect((await post(receipt)).ok).toBe(true);
+      expect(onHappySessionWebhook).toHaveBeenLastCalledWith('worker', { hostPid: 123 }, undefined, undefined, receipt);
+    }
+    expect((await post({ error: 'unsupported', model: 'other' })).status).toBe(400);
+    expect((await post({ effort: 'ultra' })).status).toBe(400);
+    expect(onHappySessionWebhook).toHaveBeenCalledTimes(2);
   });
 
   it('authenticates, limits payload size, validates and routes /session-mail/* local control endpoints', async () => {

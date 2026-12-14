@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
+import { takeIndependentSelection, SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 const state = vi.hoisted(() => ({ control: null as any, handlers: null as any, tmux: false, spawned: [] as any[], spawnedByPid: new Map<number, any>(), workerArgs: [] as any[], children: [] as any[], rejectGrant: false, api: null as any, sessionRpc: null as any, bundleMtime: 1, tmuxOptions: null as any, persisted: {} as Record<string, any> }));
 vi.mock('node:fs', async importOriginal => {
   const fs = await importOriginal<typeof import('node:fs')>();
@@ -19,7 +20,7 @@ vi.mock('./controlServer', () => ({
   startDaemonControlServer: async (options: any) => {
     state.control = {
       ...options,
-      onHappySessionWebhook: (sessionId: string, metadata: any, encryption?: any, scheduledRuntime?: any) => {
+      onHappySessionWebhook: (sessionId: string, metadata: any, encryption?: any, scheduledRuntime?: any, receipt?: SelectionReceipt) => {
         const envForPid = typeof metadata?.hostPid === 'number' ? state.spawnedByPid.get(metadata.hostPid) : undefined;
         const token = envForPid?.HAPPY_SCHEDULED_ATTESTATION_TOKEN;
         const resolvedRuntime = scheduledRuntime ?? (token ? {
@@ -28,7 +29,7 @@ vi.mock('./controlServer', () => ({
           sandboxEnabled: false,
           attestationToken: token,
         } : undefined);
-        return options.onHappySessionWebhook(sessionId, metadata, encryption, resolvedRuntime);
+        return options.onHappySessionWebhook(sessionId, metadata, encryption, resolvedRuntime, receipt);
       },
     };
     return { port: 45678, stop: async () => {} };
@@ -134,6 +135,25 @@ describe('real daemon Codex spawn paths', () => {
     expect(JSON.parse(await readFile(join(env.CODEX_HOME, 'auth.json'), 'utf8')).tokens.account_id).toBe('account');
     state.control.onHappySessionWebhook('child-session', { hostPid: tmux ? 987602 : 987601, flavor: 'codex', startedBy: 'daemon' });
     await expect(spawning).resolves.toMatchObject({ type: 'success', sessionId: 'child-session' });
+  });
+
+  it.each([false, true])('binds native selections to the linked worker and accepts only its initial receipt (tmux=%s)', async tmux => {
+    state.tmux = tmux;
+    const selection = { model: 'provider/new-model', effort: 'ultra' };
+    const spawning = state.handlers.spawnSession({
+      directory: sourceHome, agent: 'codex', linkedChildSession: true, independentSelection: selection,
+      environmentVariables: { TMUX_SESSION_NAME: 'test', [SELECTION_ENV]: 'stale' },
+    });
+    await vi.waitFor(() => expect(state.spawned).toHaveLength(1));
+    expect(takeIndependentSelection({ ...state.spawned[0] })).toEqual(selection);
+    expect(JSON.stringify(state.workerArgs)).not.toContain(selection.model);
+    const metadata = { hostPid: tmux ? 987602 : 987601, flavor: 'codex', startedBy: 'daemon' };
+    state.control.onHappySessionWebhook('linked', metadata, undefined, undefined, selection);
+    await expect(spawning).resolves.toMatchObject({ type: 'success', sessionId: 'linked' });
+    const child = () => state.control.getChildren().find((row: any) => row.happySessionId === 'linked');
+    expect(child()?.independentSelection).toEqual(selection);
+    state.control.onHappySessionWebhook('linked', metadata, undefined, undefined, { model: 'other' });
+    expect(child()?.independentSelection).toEqual(selection);
   });
 
   it('forwards model and effort only to the spawned Codex worker', async () => {

@@ -40,6 +40,7 @@ import { writeDaemonState, DaemonLocallyPersistedState, readDaemonState, acquire
 import type { PersistedSession } from '@/persistence';
 
 import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stopDaemon } from './controlClient';
+import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
 import { createMotionSessionResolver } from './motionSessionAuthority';
@@ -359,6 +360,7 @@ export async function startDaemon(): Promise<void> {
       sessionMetadata: Metadata,
       encryption?: SessionEncryptionData,
       scheduledRuntime?: ScheduledRuntimeIpcPayload,
+      independentSelection?: SelectionReceipt,
     ): boolean => {
       const pid = sessionMetadata.hostPid;
       if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) {
@@ -454,6 +456,7 @@ export async function startDaemon(): Promise<void> {
           const awaiter = pidToAwaiter.get(pid);
           if (awaiter) {
             pidToAwaiter.delete(pid);
+            if (independentSelection) applied.trackedSession!.independentSelection = independentSelection;
             awaiter(applied.trackedSession!);
             logger.debug(`[DAEMON RUN] Resolved session awaiter for PID ${pid}`);
           }
@@ -576,6 +579,10 @@ export async function startDaemon(): Promise<void> {
         if (options.crossAgentRequestId) extraEnv.HAPPY_CROSS_AGENT_REQUEST_ID = options.crossAgentRequestId;
         delete extraEnv.HAPPY_CONVERSATION_NATIVE_RESUME;
         if (options.conversationNative) extraEnv.HAPPY_CONVERSATION_NATIVE_RESUME = '1';
+        delete extraEnv[SELECTION_ENV];
+        if (options.linkedChildSession && options.independentSelection) {
+          extraEnv[SELECTION_ENV] = Buffer.from(JSON.stringify(options.independentSelection)).toString('base64url');
+        }
         delete extraEnv.HAPPY_LINKED_CHILD_SESSION;
         if (options.linkedChildSession) extraEnv.HAPPY_LINKED_CHILD_SESSION = '1';
         const inheritedSourceAgent = options.conversationNative?.source.metadata.crossAgentSourceAgent

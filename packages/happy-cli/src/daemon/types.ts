@@ -28,6 +28,8 @@ export interface TrackedSession {
   happySessionId?: string;
   happySessionMetadataFromLocalWebhook?: Metadata;
   encryption?: SessionEncryptionData;
+  /** Only the fresh worker's local startup receipt, never restored from persisted metadata. */
+  independentSelection?: import('./independentSelection').SelectionReceipt;
   /** Daemon-memory-only capability attestation from live /session-started IPC (never loaded from server or disk). */
   scheduledRuntime?: ScheduledWorkerRuntimeClaim;
   /** Daemon-memory-only verified owner record (from encrypted RPC recovery or authenticated /session-started IPC). */

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isAbsolute } from 'node:path';
-import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
+import { selectionSchema, type IndependentSelection } from './independentSelection';
 import type { Metadata } from '@/api/types';
 import type { TrackedSession } from './types';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
@@ -13,18 +13,36 @@ const VALID_PERMISSION_MODES = ['default', 'acceptEdits', 'bypassPermissions', '
 const ANTIGRAVITY_PERMISSION_MODES = ['default', 'bypassPermissions'] as const;
 const GEMINI_PERMISSION_MODES = ['default', 'read-only', 'safe-yolo', 'yolo'] as const;
 
+export const INDEPENDENT_TASK_DESCRIPTION = [
+    'Start an independent Paws session. Optional model and effort use exact target catalog IDs.',
+    'Use once per task with full context in prompt. Omit agent to use the current agent.',
+    'Same-agent sessions inherit current settings. A different model uses its own default effort unless specified.',
+    'Cross-agent sessions use target defaults. Unavailable choices fail before sending. Legacy Gemini CLI accepts no overrides.',
+    'Requests may run in parallel. Use separate worktrees for concurrent edits. Include each returned <happy-session> block.',
+    'A failed result with sessionId means the child exists. Retry the same payload with its original requestId. Never invent a replacement ID.',
+].join(' ');
+
 export const independentTaskSchema = z.object({
     requestId: z.string().min(1).max(128),
     title: z.string().trim().min(1).max(200),
     prompt: z.string().trim().min(1).max(100000),
     directory: z.string().min(1).refine(isAbsolute, 'Working directory must be absolute').optional(),
     agent: z.enum(INDEPENDENT_SESSION_AGENTS).optional(),
+    ...selectionSchema.shape,
 });
-export const delegationContextSchema = z.object({ appendSystemPrompt: z.string().max(100000).optional(), permissionMode: z.enum(VALID_PERMISSION_MODES).optional() });
+export const delegationContextSchema = z.object({
+    appendSystemPrompt: z.string().max(100000).optional(),
+    permissionMode: z.enum(VALID_PERMISSION_MODES).optional(),
+});
 export type DelegationContext = z.infer<typeof delegationContextSchema>;
+export const independentContextSchema = delegationContextSchema.extend({
+    currentModel: selectionSchema.shape.model.nullable(),
+    currentEffort: selectionSchema.shape.effort.nullable(),
+});
+export type IndependentContext = z.infer<typeof independentContextSchema>;
 export type IndependentTask = z.infer<typeof independentTaskSchema>;
-export type IndependentTaskResult = { success: boolean; sessionId?: string; title: string; error?: string };
-export type IndependentTaskDeliveryOptions = { model?: string; effort?: string };
+export type IndependentTaskResult = IndependentSelection & { success: boolean; sessionId?: string; title: string; error?: string };
+export type IndependentTaskDeliveryOptions = IndependentSelection;
 
 function isOneOf<T extends string>(values: readonly T[], candidate: unknown): candidate is T {
     return typeof candidate === 'string' && (values as readonly string[]).includes(candidate);
@@ -86,6 +104,27 @@ export function independentTaskMessage(
     };
 }
 
+/** Only inherit a level when the model is unchanged. Cross-agent codes are never portable. */
+export function independentSelection(task: IndependentTask, metadata: Metadata, context?: IndependentContext): IndependentSelection {
+    const same = !task.agent || task.agent === metadata.flavor;
+    const current = context?.currentModel !== undefined ? context.currentModel : metadata.currentModelCode;
+    // Claude advertises a selectable model whose literal ID is "default".
+    const parentModel = same ? (current === 'default' && metadata.flavor === 'claude' ? current : normalizeInheritedCode(current)) : undefined;
+    const model = task.model ?? parentModel;
+    const effort = task.effort ?? (same && model === parentModel && metadata.flavor !== 'gemini'
+        ? normalizeInheritedCode(context?.currentEffort !== undefined ? context.currentEffort : metadata.currentThoughtLevelCode) : undefined);
+    return selectionSchema.parse({ ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+}
+
+type LaunchRecord = {
+    input: string;
+    sessionId?: string;
+    selection?: IndependentSelection;
+    agent?: IndependentSessionAgent;
+    promise?: Promise<IndependentTaskResult>;
+    result?: IndependentTaskResult;
+};
+
 /** One promise per parent/request prevents a transport retry from launching duplicate work. */
 export function createIndependentSessionLauncher(deps: {
     findSession: (id: string) => TrackedSession | undefined;
@@ -108,16 +147,17 @@ export function createIndependentSessionLauncher(deps: {
     }) => void | Promise<void>;
     isLinkedChild?: (sessionId: string) => boolean;
 }) {
-    const requests = new Map<string, { input: string; sessionId?: string; promise?: Promise<IndependentTaskResult>; result?: IndependentTaskResult }>();
-    return (parentSessionId: string, task: IndependentTask, context?: DelegationContext): Promise<IndependentTaskResult> => {
+    const requests = new Map<string, LaunchRecord>();
+    return (parentSessionId: string, task: IndependentTask, context?: IndependentContext): Promise<IndependentTaskResult> => {
         const key = JSON.stringify([parentSessionId, task.requestId]);
-        const input = JSON.stringify({ task, context });
+        // Runtime model changes are not changes to the caller's immutable task.
+        const input = JSON.stringify({ task, permissionMode: context?.permissionMode, appendSystemPrompt: context?.appendSystemPrompt });
         const existing = requests.get(key);
         if (existing && existing.input !== input) return Promise.resolve({ success: false, title: task.title, error: 'requestId was already used for a different task' });
         if (existing?.promise) return existing.promise;
         if (existing?.result?.success) return Promise.resolve(existing.result);
         if (!existing && requests.size >= 1000) return Promise.resolve({ success: false, title: task.title, error: 'Independent task limit reached for this daemon' });
-        const record: { input: string; sessionId?: string; promise?: Promise<IndependentTaskResult>; result?: IndependentTaskResult } = existing ?? { input };
+        const record: LaunchRecord = existing ?? { input };
         requests.set(key, record);
         const promise = (async (): Promise<IndependentTaskResult> => {
             let sessionId: string | undefined = record.sessionId;
@@ -135,6 +175,13 @@ export function createIndependentSessionLauncher(deps: {
                 const parentAgent = metadata.flavor;
                 const targetAgent = task.agent ?? parentAgent;
                 const sameAgent = targetAgent === parentAgent;
+                if (record.agent && record.agent !== targetAgent) throw new Error('Parent agent changed during retry');
+                record.agent = targetAgent;
+                const selection = record.selection ??= independentSelection(task, metadata, context);
+                if (targetAgent === 'gemini' && (task.model || task.effort)) {
+                    throw new Error('Legacy Gemini CLI does not expose a verifiable model catalog. Use an active agent for explicit selection.');
+                }
+                const needsReceipt = targetAgent !== 'gemini' && Boolean(selection.model || selection.effort);
                 if (!sessionId) {
                     let codexSessionGrant: string | undefined;
                     if (targetAgent === 'codex') {
@@ -152,12 +199,7 @@ export function createIndependentSessionLauncher(deps: {
                     const spawnOptions: SpawnSessionOptions = {
                         directory: task.directory ?? metadata.path,
                         agent: targetAgent,
-                        ...(targetAgent === 'codex' && sameAgent ? {
-                            model: metadata.currentModelCode,
-                            effort: isOneOf(CODEX_SPAWN_EFFORTS, metadata.currentThoughtLevelCode)
-                                ? metadata.currentThoughtLevelCode
-                                : undefined,
-                        } : {}),
+                        ...(needsReceipt ? { independentSelection: selection } : {}),
                         parentSessionId,
                         linkedChildSession: true,
                         ...(targetAgent === 'codex' ? {
@@ -180,11 +222,17 @@ export function createIndependentSessionLauncher(deps: {
                 const child = deps.findSession(sessionId);
                 if (!child?.encryption) throw new Error('Child session encryption is unavailable');
                 const permissionMode = resolveIndependentPermissionMode(parentAgent, targetAgent, metadata, context);
-                const inheritedModel = sameAgent && targetAgent !== 'codex' ? normalizeInheritedCode(metadata.currentModelCode) : undefined;
-                const inheritedEffort = sameAgent && targetAgent === 'antigravity' ? normalizeInheritedCode(metadata.currentThoughtLevelCode) : undefined;
-                const deliveryOptions: IndependentTaskDeliveryOptions | undefined = inheritedModel || inheritedEffort
-                    ? { ...(inheritedModel ? { model: inheritedModel } : {}), ...(inheritedEffort ? { effort: inheritedEffort } : {}) }
-                    : undefined;
+                let confirmed = selection;
+                if (needsReceipt) {
+                    const receipt = child.independentSelection;
+                    if (!receipt) throw new Error('Worker did not confirm independent session settings. No task was sent.');
+                    if ('error' in receipt) throw new Error(receipt.error);
+                    if ((selection.model && receipt.model !== selection.model) || (selection.effort && receipt.effort !== selection.effort)) {
+                        throw new Error('Worker acknowledged different model settings. No task was sent.');
+                    }
+                    confirmed = receipt;
+                }
+                const deliveryOptions = targetAgent !== 'codex' && confirmed.model ? confirmed : undefined;
                 const initialPrompt = `${task.title}\n\n${task.prompt}`;
                 const childAppendSystemPrompt = [
                     context?.appendSystemPrompt?.trim(),
@@ -196,7 +244,7 @@ export function createIndependentSessionLauncher(deps: {
                 } else {
                     await deps.send(child, initialPrompt, localId, permissionMode, childAppendSystemPrompt);
                 }
-                return { success: true, sessionId, title: task.title };
+                return { success: true, sessionId, title: task.title, ...confirmed };
             } catch (error) {
                 return { success: false, sessionId, title: task.title, error: error instanceof Error ? error.message : String(error) };
             }

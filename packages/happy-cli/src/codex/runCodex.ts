@@ -40,6 +40,7 @@ import { projectPath } from '@/projectPath';
 import { basename, join } from 'node:path';
 import { createSessionMetadata } from '@/utils/createSessionMetadata';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
+import { selectCodexConfiguration, confirmCodexConfiguration, selectionError, takeIndependentSelection, type SelectionReceipt } from '@/daemon/independentSelection';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { MessageBuffer } from "@/ui/ink/messageBuffer";
@@ -516,6 +517,8 @@ export async function runCodex(opts: {
     // Create session
     //
 
+    const independent = takeIndependentSelection();
+    let independentReceipt: SelectionReceipt | undefined;
     const delegatedLaunch = delegationLaunchContext();
     const readOnlyLocked = delegatedLaunch?.readOnly === true;
     const initialPermissionMode: PermissionMode = readOnlyLocked
@@ -721,7 +724,7 @@ export async function runCodex(opts: {
                     metadataSynced,
                     ...(startupError ? { startupError } : {}),
                     controlProof: opts.credentials.token ? scheduledTaskControlProof(opts.credentials.token) : undefined,
-                });
+                }, independentReceipt);
                 if (result.error) {
                     logger.debug(`[START] Failed to report to daemon (may not be running):`, result.error);
                 } else {
@@ -732,7 +735,7 @@ export async function runCodex(opts: {
             }
         }
     };
-    if (!deferForkReport && !expectMagpieConnection && !delegatedLaunch) await reportSessionStarted();
+    if (!deferForkReport && !expectMagpieConnection && !delegatedLaunch && !independent) await reportSessionStarted();
 
     // Track current overrides to apply per message
     // Use shared PermissionMode type from api/types for cross-agent compatibility
@@ -1570,6 +1573,7 @@ export async function runCodex(opts: {
             currentDelegationSessionId: () => session.sessionId,
             currentDelegationClient: () => session,
             delegationContext: () => ({ permissionMode: currentPermissionMode ?? 'read-only', appendSystemPrompt: currentAppendSystemPrompt }),
+            independentSettings: () => ({ currentModel, currentEffort: currentEffort ?? null }),
             archiveSession: async (reason?: string) => {
                 setTimeout(() => {
                     void handleKillSession(reason || 'Requested by user');
@@ -1716,6 +1720,12 @@ export async function runCodex(opts: {
             logger.debug('[Codex] Failed to load model catalog from app-server; using fallback metadata', error);
         }
 
+        if (independent) {
+            const configured = independent.model ? undefined : (await client.readEffectiveModelConfiguration()).model;
+            const selected = selectCodexConfiguration(independent, codexModelCatalog, typeof configured === 'string' ? configured : undefined);
+            baselineModel = currentModel = selected.model;
+            baselineEffort = currentEffort = selected.effort;
+        }
         let codexMagpieConnection = false;
         try {
             const config = await raceMagpieDeadline(client.prepareModelCatalogRefresh(), 'prepareModelCatalogRefresh');
@@ -1827,7 +1837,7 @@ export async function runCodex(opts: {
             }
         }
 
-        if (deferForkReport && !expectMagpieConnection) await reportSessionStarted();
+        if (deferForkReport && !expectMagpieConnection && !independent) await reportSessionStarted();
 
         const resolveExecutionPolicyForMode = (mode: EnhancedMode) => {
             const sandboxManagedByHappy = client.sandboxEnabled;
@@ -1850,6 +1860,9 @@ export async function runCodex(opts: {
                     sandbox: executionPolicy.sandbox,
                     mcpServers,
                 });
+                if (independent && !independentReceipt) {
+                    independentReceipt = confirmCodexConfiguration({ model: mode.model ?? undefined, effort: mode.effort ?? undefined }, startedThread);
+                }
                 if (!mode.model) {
                     baselineModel = startedThread.model;
                     currentModel = startedThread.model;
@@ -2215,7 +2228,7 @@ export async function runCodex(opts: {
             }
             if (!currentModel) throw new Error('The native Codex thread did not report its startup model');
             return { models: codexModelCatalog, modelsUpdatedAt, currentModel, currentEffort: currentEffort ?? null };
-        }, expectMagpieConnection ? () => reportSessionStarted() : undefined, magpieStartupDeadline !== undefined ? { metadataDeadlineAt: magpieStartupDeadline } : undefined);
+        }, expectMagpieConnection || independent ? () => reportSessionStarted() : undefined, magpieStartupDeadline !== undefined ? { metadataDeadlineAt: magpieStartupDeadline } : undefined);
         processorStartupComplete = true;
         delegationPreparation.ready();
         session.reportDelegationReady();
@@ -2427,6 +2440,10 @@ export async function runCodex(opts: {
     } catch (error) {
         if (!processorStartupComplete) {
             processorStartupError = error;
+            if (independent && !sessionStartReported) {
+                independentReceipt = selectionError(error);
+                await reportSessionStarted();
+            }
             delegationPreparation.fail(error);
         }
         throw error;
