@@ -3,10 +3,10 @@ import HappyLayout
 import UIKit
 
 /// Pair self hosted agent's and Setup desktop app's picture of Happy
-/// Desktop's welcome (`DesktopPreviewLayout`): its window, sky, mark,
-/// toggle and both buttons, an arrow cursor on the one to click, Self
-/// host on this computer for Self Hosted or Resume mobile onboarding for
-/// Happy Cloud. Always Desktop's dark window, whatever the phone's
+/// Desktop's welcome (`DesktopPreviewLayout`): its window, sky, toggle and
+/// both buttons, an arrow cursor on the one to click, Self host on this
+/// computer for Self Hosted or Resume mobile onboarding for Happy Cloud.
+/// The rest is faded, so the button to click stands out. Always Desktop's dark window, whatever the phone's
 /// appearance. A picture, not a control: it takes no touch and reads out
 /// as one image.
 final class DesktopPreviewView: UIView {
@@ -31,7 +31,6 @@ final class DesktopPreviewView: UIView {
     private let bar = UIView()
     private let dots = (0..<3).map { _ in UIView() }
     private let caption = UILabel()
-    private let mark = UIImageView(image: UIImage.happy("logo-black")?.withRenderingMode(.alwaysTemplate))
     private let toggle = UIView()
     private let thumb = UIView()
     private let toggleLabels = [UILabel(), UILabel()]
@@ -39,9 +38,10 @@ final class DesktopPreviewView: UIView {
     private let selfHostLabel = UILabel()
     private let or = UILabel()
     private let resume = UIView()
-    private let resumeIcon = UIImageView()
     private let resumeLabel = UILabel()
     private let cursor = CAShapeLayer()
+    /// What isn't clicked: the toggle, "or" and the other button.
+    private let faded = UIView()
 
     init(_ kind: Kind) {
         self.kind = kind
@@ -77,9 +77,6 @@ final class DesktopPreviewView: UIView {
         caption.font = .systemFont(ofSize: 10, weight: .medium)
         caption.textColor = Colors.caption
         addSubview(caption)
-        mark.tintColor = .white
-        mark.contentMode = .scaleAspectFit
-        addSubview(mark)
         toggle.backgroundColor = Colors.control
         toggle.layer.borderWidth = 1
         toggle.layer.borderColor = Colors.controlLine.cgColor
@@ -110,8 +107,12 @@ final class DesktopPreviewView: UIView {
         resumeLabel.font = .systemFont(ofSize: 10.5, weight: .semibold)
         resumeLabel.textColor = Colors.resumeInk
         resume.addSubview(resumeLabel)
-        resumeIcon.image = HappyCloudMarkImage.make(side: DesktopPreviewLayout.Metrics.icon, color: Colors.resumeInk)
-        resume.addSubview(resumeIcon)
+        // What isn't clicked, faded: the toggle, "or" and the other button.
+        // Faded as one, so the toggle's words keep their contrast on its thumb.
+        faded.alpha = Self.fade
+        faded.isUserInteractionEnabled = false
+        insertSubview(faded, belowSubview: kind == .local ? selfHost : resume)
+        for view in [toggle, thumb] + toggleLabels + [or, kind == .local ? resume : selfHost] as [UIView] { faded.addSubview(view) }
         // A desktop arrow: black, outlined in white, over everything.
         cursor.path = Self.arrow.cgPath
         cursor.fillColor = UIColor.black.cgColor
@@ -123,6 +124,9 @@ final class DesktopPreviewView: UIView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    /// What isn't clicked is drawn at this opacity.
+    static let fade: CGFloat = 0.55
+
     /// The arrow in `DesktopPreviewLayout.Metrics.cursor`'s box, its tip at the origin.
     private static let arrow: UIBezierPath = {
         let path = UIBezierPath()
@@ -132,9 +136,9 @@ final class DesktopPreviewView: UIView {
         return path
     }()
 
-    /// Without the mark, for a short phone (`InstallDesktopLayout.compactPreview`).
+    /// Less sky, for a short phone (`InstallDesktopLayout.compactPreview`).
     var compact = false {
-        didSet { if compact != oldValue { mark.isHidden = compact; setNeedsLayout() } }
+        didSet { if compact != oldValue { setNeedsLayout() } }
     }
 
     func layout(width: CGFloat, compact: Bool? = nil) -> DesktopPreviewLayout {
@@ -161,10 +165,10 @@ final class DesktopPreviewView: UIView {
         glows[1].frame = CGRect(x: -side / 2, y: bounds.height - side / 2, width: side, height: side)
         cursor.frame = layout.cursor
         CATransaction.commit()
+        faded.frame = bounds
         bar.setLayoutFrame(layout.bar)
         for (dot, frame) in zip(dots, layout.dots) { dot.setLayoutFrame(frame) }
         caption.setLayoutFrame(layout.caption)
-        mark.setLayoutFrame(layout.mark)
         toggle.setLayoutFrame(layout.toggle)
         toggle.layer.cornerRadius = layout.toggle.height / 2
         thumb.setLayoutFrame(layout.thumb)
@@ -173,7 +177,6 @@ final class DesktopPreviewView: UIView {
         Self.place(selfHost, selfHostLabel, layout.selfHost)
         or.setLayoutFrame(layout.or)
         Self.place(resume, resumeLabel, layout.resume)
-        resumeIcon.setLayoutFrame(layout.resume.icon)
     }
 
     private static func place(_ button: UIView, _ label: UILabel, _ frame: DesktopPreviewLayout.Button) {
