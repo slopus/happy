@@ -24,6 +24,10 @@ public enum ScanRoute: Equatable, Sendable {
     /// Sign in to the Happy Cloud account and server Happy Desktop offers,
     /// once the person confirms the emoji on the computer.
     case phonePairing(PhonePairingLink)
+    /// Sign the computer in to the Happy Cloud server open here, once the
+    /// person confirms its emoji (`ComputerSignIn`): from every scan,
+    /// whatever account is shown; with no server open, it says so.
+    case approveSignIn(SignInRequestLink)
     /// Hand the computer the Happy account in use.
     case connectComputer(publicKey: Data)
     /// Ask first, since a direct code was wanted, then hand the computer
@@ -53,6 +57,8 @@ public enum ScanRoute: Equatable, Sendable {
             return .connectAgent(link)
         case .phonePairing(let link):
             return .phonePairing(link)
+        case .signInRequest(let link):
+            return .approveSignIn(link)
         case .server(let link):
             return .signInToServer(link)
         case .terminal(let key):
@@ -81,6 +87,8 @@ public enum ScanRoute: Equatable, Sendable {
             return .problem(.invalidServer)
         case .invalid(.phonePairing):
             return .problem(.invalidPhonePairing)
+        case .invalid(.signInRequest):
+            return .problem(.invalidSignInRequest)
         case .invalid(.retiredDesktopSignIn):
             return .problem(.retiredDesktopSignIn)
         case .notHappy:
@@ -103,6 +111,8 @@ public enum ScanProblem: Equatable, Sendable {
     case accountNotShareable
     /// Happy Desktop's phone sign-in code that isn't well-formed.
     case invalidPhonePairing
+    /// A computer's sign-in request that isn't well-formed.
+    case invalidSignInRequest
     /// Happy Desktop's old code for approving its Happy Cloud sign-in on
     /// the phone, which no longer approves one.
     case retiredDesktopSignIn

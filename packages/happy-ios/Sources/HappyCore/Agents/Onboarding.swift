@@ -106,6 +106,10 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         /// A computer paired a moment ago is still being set up there
         /// (`SetupWait`): made on the phone, never read from a server.
         case setup
+        /// Continue on your computer (`Onboarding.computerStep`): made on
+        /// the phone, never read from a server. `linked`: the server has
+        /// an AI provider, so the step may be skipped.
+        case computerSignIn(linked: Bool)
         case unknown
     }
 

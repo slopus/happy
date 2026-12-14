@@ -14,6 +14,8 @@ extension Strings {
         public static var accountNotShareable: String { AccountKind.accountNotShareable }
         public static let invalidPhonePairingTitle = "Code can’t be used"
         public static let invalidPhonePairing = "This code isn’t complete. On your computer, show the QR code again and scan it."
+        /// A computer's sign-in request that isn't well-formed.
+        public static let invalidSignInRequest = "This code isn’t complete. On your computer, show the QR code again and scan it."
         /// Happy Desktop's old code for approving its Happy Cloud sign-in here.
         public static let retiredDesktopSignInTitle = "Sign in on your computer"
         public static let retiredDesktopSignIn = "This code is no longer used. In Happy on your computer, sign in to Happy Cloud with the same account you use here."

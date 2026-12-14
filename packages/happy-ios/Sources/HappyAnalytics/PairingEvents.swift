@@ -45,12 +45,33 @@ extension Analytics {
         log(.mobilePairingFailed(method: .direct, start: AnalyticsEvent.PairingStart(start), errorCode: .init(error)))
     }
 
+    /// Signing a computer in from this phone (`ComputerSignIn`) failed:
+    /// the computer's Happy Cloud sign-in, by the failure's kind alone,
+    /// on the server it was asked for (none: no server was open).
+    public func computerSignInFailed(_ failure: ComputerSignIn.Failure?, connection: String?) {
+        log(Self.event(failure), in: connection.map(EventAccount.connection) ?? .cloudAccount)
+    }
+
+    /// Nil: no Happy Cloud server was open to sign the computer in to.
+    static func event(_ failure: ComputerSignIn.Failure?) -> AnalyticsEvent {
+        let error: AnalyticsEvent.SignInErrorCode = switch failure {
+        case nil, .unauthorized?: .noSignIn
+        case .expired?, .notFound?, .alreadyApproved?: .expired
+        case .claimed?, .cancelled?, .forbidden?, .ineligible?: .denied
+        case .unverified?: .invalidToken
+        case .invalid?: .invalidResponse
+        case .busy?: .rateLimited
+        case .offline?: .unreachable
+        }
+        return .signInFailed(method: .happyCloud, errorCode: error)
+    }
+
     static func event(_ problem: ScanProblem, start: PairingStart) -> AnalyticsEvent {
         let start = AnalyticsEvent.PairingStart(start)
         return switch problem {
         case .agentConnection(let error): .mobilePairingFailed(method: .direct, start: start, errorCode: .init(error))
         case .invalidServer: .signInFailed(method: .teamServer, errorCode: .invalidAddress)
-        case .invalidPhonePairing: .signInFailed(method: .happyCloud, errorCode: .invalidToken)
+        case .invalidPhonePairing, .invalidSignInRequest: .signInFailed(method: .happyCloud, errorCode: .invalidToken)
         case .retiredDesktopSignIn: .signInFailed(method: .happyCloud, errorCode: .expired)
         case .notHappy, .invalidTerminal, .invalidAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .invalidCode)
         case .deviceNeedsAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .signInRequired)

@@ -107,8 +107,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// as the instance link it carries, or Happy Desktop's pairing link
     /// (`#1/direct?`), which pairs like its `happy://direct?` code. Its
     /// phone sign-in link (`#1/phone?`, `PhonePairingLink`) signs in to its
-    /// Happy Cloud account and server, and its
-    /// retired sign-in approval link (`#1/signin?`) still opens the app,
+    /// Happy Cloud account and server; its request to be signed in
+    /// (`#1/sign-in?`, `SignInRequestLink`) is approved for the server open
+    /// here; and its retired sign-in approval link (`#1/signin?`) still opens the app,
     /// only to say it is no longer used (`HappyCode.retiredDesktopSignInPrefix`). The web host's other pages aren't
     /// the app's (its site association lists `/join` only); one that
     /// arrives anyway opens nothing.
@@ -117,6 +118,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
               GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil
                 || CloudWebLink.parse(url.absoluteString) != nil
                 || PairingLink.isAgentConnection(url.absoluteString) || PhonePairingLink(url.absoluteString) != nil
+                || SignInRequestLink(url.absoluteString) != nil
                 || HappyCode(url.absoluteString) == .invalid(.retiredDesktopSignIn) else { return }
         open(url)
     }

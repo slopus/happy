@@ -240,6 +240,7 @@ extension Strings {
             case .paymentMethod: "Payment"
             case .payment: "Credit"
             case .setup: "Setup"
+            case .computerSignIn: "Computer"
             case .unknown: "More"
             }
         }

@@ -100,21 +100,25 @@ public final class AgentConnections {
     /// Cloud's API over the token client's transport.
     public func phonePairing(_ link: PhonePairingLink) -> PhonePairing { PhonePairing(link, http: tokens.http) }
 
-    /// Open anyway, or Continue on this phone: `id` is no longer held for
-    /// its computer's setup.
-    public func endSetupWait(_ id: String) { heardSetup(.unsaid, for: id) }
+    /// A computer's request to be signed in from this phone, claimed at the
+    /// relay and granted at the cluster over the token client's transport.
+    public func computerSignIn(_ link: SignInRequestLink) -> ComputerSignIn { ComputerSignIn(link, http: tokens.http) }
 
-    /// The person chose to set up `id`'s Happy Cloud server on their
-    /// computer (onboarding's Set up AI on your computer): its setup is
-    /// the computer's to walk, so the connection is marked as a pairing is
-    /// (`SetupWait`), as `wait`, and the mark is kept. One already held
-    /// stays as it is.
-    public func awaitSetup(_ id: String, as wait: SetupWait = .waiting) {
-        guard let index = accounts.firstIndex(where: { $0.id == id }), !accounts[index].revoked, accounts[index].setup == nil else { return }
-        accounts[index].setup = wait
-        let account = accounts[index]
-        Task { try? await storage.update(account) }
+    /// The Happy Cloud server `id`'s access token, for the cluster to seal
+    /// a computer's grant with; nil for anything else (a pairing, a team
+    /// server) and for a server whose session ended or that is waitlisted.
+    public func cloudBearer(for id: String) -> ComputerSignIn.Bearer? {
+        guard let credential = credentials[id], credential.signIn != nil, HappyCloud.isCloud(server(for: id)),
+              !signedOut(id), !isWaitlisted(id) else { return nil }
+        let authorization = authorization(credential, for: id)
+        return ComputerSignIn.Bearer(current: { try await authorization.bearer() }, renew: { refused in
+            if case .token(let next) = await authorization.renew(after: refused) { return next }
+            return nil
+        })
     }
+
+    /// Open anyway: `id` is no longer held for its computer's setup.
+    public func endSetupWait(_ id: String) { heardSetup(.unsaid, for: id) }
 
     private var meters: [String: ConnectionMetrics] = [:]
 

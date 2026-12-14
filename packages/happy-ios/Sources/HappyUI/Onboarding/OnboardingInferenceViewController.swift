@@ -14,8 +14,9 @@ import UIKit
 /// (`OnboardingProviderSheetViewController`). Continue is off until an
 /// account is connected or the gate is done; Skip for now while optional
 /// and open. Until an account is connected, Set up AI on your computer
-/// hands the server's setup to Happy on the computer: the walk waits for
-/// it there (`OnboardingDriver.handOff`), completing and skipping nothing.
+/// goes on, leaving AI to the computer: Continue on your computer, a few
+/// steps on, signs it in (`Onboarding.computerStep`), and with nothing
+/// linked it can't be skipped.
 /// After a connection the step stays for more until Continue.
 /// The rows scroll under the line while the actions stay put
 /// (`pinsActions`). The list is read again on `config.updated`.
@@ -59,7 +60,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         tertiary?.accessibilityIdentifier = "onboarding-on-computer"
         primary.action = { [weak self] in await self?.continueTapped() }
-        tertiary?.onTap = { [weak self] in self?.session.onboarding.handOff() }
+        // AI on the computer: on to the steps after, Continue on your computer among them.
+        tertiary?.onTap = { [weak self] in self?.session.onboarding.send(.leave("inference")) }
         spinner.color = StartViewController.Colors.text
         content.addSubview(spinner)
         accessWatch = session.watchAccess { [weak self] in

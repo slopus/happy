@@ -716,18 +716,44 @@ split contract (v1, frozen 2026-11-15).
     on the computer, the server opened and another member's session
     kept), `HostedCloudEntryTests` (cold and warm links),
     `StartUITests` (the scanner and manual entry).
-- **Setting a server up on the computer** (`SetupWait`,
-  `OnboardingDriver.handOff`). Connect your AI offers "Set up AI on your
-  computer" until a provider is linked (a sign-in cancelled or failed
-  leaves it). It marks that server alone to wait for the computer
-  (kept through a restart) and shows Continue setup on your computer:
-  "Open Happy Cloud on your computer, sign in with the same account and
-  choose @<server>. Happy will open here when setup is complete." While
-  held the phone only reads `GET /v0/onboarding`, completing and
-  skipping nothing; the server's events and reconnects read it again,
-  and finished it opens by itself. Continue on this phone clears the
-  mark and brings the server's own steps back. Skip for now and Continue
-  are unchanged. Tests: `HostedCloudSetupHandOffTests`, `SetupWaitTests`.
+- **Signing a computer in from the phone** (`SignInRequestLink`,
+  `ComputerSignIn`, `ComputerSignInViewController`). Happy Desktop shows
+  `https://link.happy.page/#1/sign-in?<publicKey>` (43 characters, an
+  Ed25519 key) with four emoji. From the scanner, Enter link or a cold
+  or warm universal link, the phone approves it for the Happy Cloud
+  server on screen (none: it says so and claims nothing). It claims the
+  request at the relay (`HappyCloud.accounts`,
+  `/v2/auth/sign-in-request/claim`, with the SHA-256 of a secret kept in
+  memory), verifies the key, the ID, the signature over
+  `happy-sign-in-request:v1\n` ‖ document and the document (v 1), and
+  cancels anything that doesn't verify. It shows the computer's name and
+  platform and the four emoji derived on the phone. They match asks the
+  cluster (`HappyCloud.api`, `POST /v1/device-grants`) with the server's
+  own access token, refreshed once after a 401, and passes the sealed
+  grant to the relay's `/result` unchanged; then Finish on your computer.
+  They don't match, Cancel and any failure after the claim cancel the
+  request. 429 and 503 are asked again after `Retry-After` or 1, 2, 4 s.
+  Every error code has its own words (403 `ineligible`: this phone's
+  sign-in came from another device; 400 "already approved": another
+  device signed it in). Nothing is logged; only `sign_in_failed`
+  (`happy_cloud`) goes to analytics, by kind. Desktop's
+  `desktop-cloud-qr-signin` flag gates Desktop only: the phone always
+  takes the code. Tests: `ComputerSignInTests`, `ScanRouteTests`,
+  `HostedComputerSignInTests`.
+- **Continue on your computer** (`Onboarding.computerStep`,
+  `OnboardingComputerViewController`), a step of a Cloud server's
+  onboarding made on the phone, right after its AI and Tools steps:
+  download Happy from happy.engineering, follow its setup to the QR code,
+  Scan QR code, which runs the approval above for that server and goes
+  on with the walk (no Done). With no AI provider linked it is required
+  and has no Skip for now (Connect your AI's "Set up AI on your computer"
+  goes on to it); once the computer is signed in the phone passes over
+  AI, which is set up on the computer, and keeps that per server
+  (`OnboardingCache.computerSignedIn`). With AI linked, Skip for now
+  goes on. It replaced handing the server's setup to the computer
+  (Continue setup on your computer with Continue on this phone): a
+  server is never held for its computer now, and a mark an older build
+  left is cleared when it opens (`SetupWait` is a pairing's alone).
 
 ## Sign-in
 

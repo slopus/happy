@@ -34,6 +34,27 @@ final class ScanRouteTests: XCTestCase {
         XCTAssertNotNil(PhonePairingLink("https://link.happy.page/#1/phone?q2X8yR0pLkV3m9TfWc1nZb7Ha4Ue6sJdGo5iBtNwPxE"))
     }
 
+    /// A computer's request to be signed in goes to its approval from
+    /// every scan, signed in or not (the approval says when no server is
+    /// open); a malformed one says so, and never becomes another code.
+    func testSignInRequestAlwaysGoesToItsApproval() throws {
+        let text = SignInRequestLink.prefix + keyText
+        let link = try XCTUnwrap(SignInRequestLink(text))
+        XCTAssertEqual(link.publicKey, key)
+        for intent in [ScanIntent.addAccount, .migrate, .connect] {
+            for account in [true, false] {
+                XCTAssertEqual(route(text, intent, account: account), .approveSignIn(link))
+                XCTAssertEqual(route("  " + text + "\n", intent, account: account), .approveSignIn(link))
+                for broken in [text + "=", text + "A", String(text.dropLast()), SignInRequestLink.prefix + String(repeating: "+", count: 43),
+                               SignInRequestLink.prefix + keyText + "." + keyText, SignInRequestLink.prefix] {
+                    XCTAssertEqual(route(broken, intent, account: account), .problem(.invalidSignInRequest), broken)
+                }
+            }
+        }
+        // Told apart from the retired code, which differs by its hyphen.
+        XCTAssertEqual(route(HappyCode.retiredDesktopSignInPrefix + keyText, .connect, account: true), .problem(.retiredDesktopSignIn))
+    }
+
     /// Happy Desktop's retired code for approving its sign-in here is told
     /// apart only to say it is no longer used; nothing reads it.
     func testTheRetiredDesktopSignInCodeIsRefusedSafely() {

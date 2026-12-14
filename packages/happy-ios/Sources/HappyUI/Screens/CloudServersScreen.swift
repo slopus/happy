@@ -2507,11 +2507,9 @@ public enum CloudScreensPreview {
             }
         case "startInstall":
             navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
-        // The wait for a computer's setup (`SetupWait`), alone: a pairing's,
-        // or with `name` a server's (its handle) whose AI is being set up
-        // on the computer.
+        // The wait for a computer's setup (`SetupWait`), alone: a pairing's.
         case "setupWait":
-            let step = OnboardingNoticeViewController.setupWait(context: context, server: name.map(HappyCloud.handle))
+            let step = OnboardingNoticeViewController.setupWait(context: context)
             step.navigationItem.hidesBackButton = true
             navigation.setViewControllers([step], animated: false)
         default: break

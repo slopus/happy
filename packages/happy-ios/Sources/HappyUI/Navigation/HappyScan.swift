@@ -21,6 +21,8 @@ enum HappyScan {
         case pairing
         /// Signing in to a team server opened.
         case signingIn
+        /// A computer's sign-in request opened, for the server open here.
+        case signingComputerIn
         /// The team server a code named was already here, and is now shown.
         case serverShown
         /// A Happy Cloud invite went to its invite screen.
@@ -139,6 +141,13 @@ enum HappyScan {
             while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
             presenter.present(PhonePairingViewController.flow(link, context: context), animated: true)
             return .signingIn
+        case .approveSignIn(let link):
+            // The server on screen signs the computer in; with none, the step says so.
+            let connection: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
+            var presenter = controller
+            while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+            presenter.present(ComputerSignInViewController.flow(link, connection: connection, context: context), animated: true)
+            return .signingComputerIn
         case .connectAgent:
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
             return .pairing
@@ -348,6 +357,8 @@ enum HappyScan {
             Alerts.show(Strings.Scan.accountNotShareableTitle, Strings.Scan.accountNotShareable, on: controller)
         case .invalidPhonePairing:
             Alerts.show(Strings.Scan.invalidPhonePairingTitle, Strings.Scan.invalidPhonePairing, on: controller)
+        case .invalidSignInRequest:
+            Alerts.show(Strings.Scan.invalidPhonePairingTitle, Strings.Scan.invalidSignInRequest, on: controller)
         case .retiredDesktopSignIn:
             Alerts.show(Strings.Scan.retiredDesktopSignInTitle, Strings.Scan.retiredDesktopSignIn, on: controller)
         }

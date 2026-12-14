@@ -70,13 +70,13 @@ final class TVAlignmentTests: XCTestCase {
             XCTAssertFalse(pairing.art.isUserInteractionEnabled)
             XCTAssertEqual(pairing.art.progress, 1, accuracy: 0.001)
 
-            for server in [nil, "@acme"] as [String?] {
-                let wait = OnboardingNoticeViewController.setupWait(context: context, server: server)
+            do {
+                let wait = OnboardingNoticeViewController.setupWait(context: context)
                 let waitStack = UINavigationController(rootViewController: wait)
                 _ = show(waitStack, size: size)
                 settle(wait.view)
                 let art = try XCTUnwrap(wait.art)
-                same(art.frame, reference.art, "\(size) server: \(server ?? "none")")
+                same(art.frame, reference.art, "\(size)")
                 XCTAssertEqual(wait.titleLabel.frame.minY, reference.title.minY, accuracy: 0.5)
                 XCTAssertEqual(wait.titleLabel.style, TextStyles.startSlideTitle)
                 XCTAssertEqual(art.progress, 1, accuracy: 0.001, "still")

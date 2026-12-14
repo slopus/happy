@@ -13,15 +13,10 @@ import HappyWire
 /// A connection paired before this, or signed in to, has no mark and is
 /// never asked. The person can always open it anyway, which clears it too.
 ///
-/// A Happy Cloud server is marked the same way, and only one way: the
-/// person chose Set up AI on your computer on its Connect your AI step
-/// (`AgentConnections.awaitSetup`), so its setup is the computer's to
-/// walk. Its own `GET /v0/onboarding` says the rest
-/// (`Answer.init(_:)`): unfinished holds the phone on the same step,
-/// finished clears the mark, and Continue on this phone clears it too,
-/// for the phone's own walk. A server signed in to on the phone alone is
-/// never marked. While it is held the phone completes and skips nothing
-/// there.
+/// A Happy Cloud server is no longer marked: its onboarding signs the
+/// computer in instead (Continue on your computer,
+/// `Onboarding.computerStep`), and a mark an older build left on one is
+/// cleared when it opens.
 public enum SetupWait: String, Codable, Equatable, Sendable {
     /// Not said yet: it opens as any connection does, and is asked.
     case checking
@@ -52,12 +47,6 @@ public enum SetupWait: String, Codable, Equatable, Sendable {
             case 408, 425, 429, 500...599: self = .unreachable
             default: self = .unsaid
             }
-        }
-
-        /// A Happy Cloud server's onboarding, read for whether it is over:
-        /// its `finished`. One from before gates doesn't say.
-        public init(_ onboarding: Onboarding) {
-            self = onboarding.legacy ? .unsaid : onboarding.finished ? .complete : .incomplete
         }
 
         /// Asks, giving up after `limit` whether or not the request has
@@ -150,35 +139,6 @@ extension AgentClient {
         let transport = transport, token = token
         return await SetupWait.Answer.ask(within: .seconds(10)) {
             try await transport.request(method: "GET", path: "/v0/onboarding", credential: token, body: nil, headers: [:], category: .query)
-        }
-    }
-
-    /// What a Happy Cloud server says of its setup now, with the
-    /// onboarding it sent where it could be read (`OnboardingCache`). Only
-    /// a read: nothing is completed or skipped by asking.
-    public func serverSetup() async -> ServerSetup {
-        await SetupWait.first(within: .seconds(10), else: ServerSetup(answer: .unreachable)) { [self] in
-            do {
-                let read = try await onboardingAnswer()
-                return ServerSetup(answer: .init(read.onboarding), onboarding: read.onboarding, body: read.body)
-            } catch AgentClientError.invalidResponse, AgentClientError.revoked {
-                // Nothing to go by; and one signed out is not held, its own notice shows.
-                return ServerSetup(answer: .unsaid)
-            } catch AgentClientError.status(let status, _, _) {
-                return ServerSetup(answer: .init(status: status, body: Data()))
-            } catch {
-                // Offline or timed out.
-                return ServerSetup(answer: .unreachable)
-            }
-        }
-    }
-
-    public struct ServerSetup: Sendable {
-        public var answer: SetupWait.Answer
-        public var onboarding: Onboarding?
-        public var body: Data?
-        public init(answer: SetupWait.Answer, onboarding: Onboarding? = nil, body: Data? = nil) {
-            self.answer = answer; self.onboarding = onboarding; self.body = body
         }
     }
 }

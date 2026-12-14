@@ -18,10 +18,13 @@ import Foundation
 /// - `https://link.happy.page/#1/phone?<code>`: Happy Desktop, signed in
 ///   to Happy Cloud, offering this phone the same account and server
 ///   (`PhonePairingLink`).
+/// - `https://link.happy.page/#1/sign-in?<publicKey>`: Happy Desktop
+///   asking this phone to sign it in to the Happy Cloud server open here
+///   (`SignInRequestLink`).
 /// - `https://link.happy.page/#1/signin?…`: Happy Desktop's old request for
-///   a phone to approve its Happy Cloud sign-in. Retired: a phone no
-///   longer approves one (Happy Desktop signs in with the account itself),
-///   so it is told apart only to say so (`Problem.retiredDesktopSignIn`).
+///   a phone to approve its Happy Cloud sign-in. Retired (`#1/sign-in?`
+///   took its place, with another protocol), so it is told apart only to
+///   say so (`Problem.retiredDesktopSignIn`).
 public enum HappyCode: Equatable, Sendable {
     /// A computer asking to be connected to a Happy account.
     case terminal(publicKey: Data)
@@ -31,6 +34,8 @@ public enum HappyCode: Equatable, Sendable {
     case agentConnection(PairingLink)
     /// Happy Desktop's offer of its Happy Cloud account and server.
     case phonePairing(PhonePairingLink)
+    /// A computer asking this phone to sign it in.
+    case signInRequest(SignInRequestLink)
     /// A team server to sign in to, from Happy Desktop's code.
     case server(ServerLink)
     /// A Happy link whose content is broken, expired or from a newer app.
@@ -46,6 +51,8 @@ public enum HappyCode: Equatable, Sendable {
         case server
         /// Happy Desktop's phone sign-in code that isn't well-formed.
         case phonePairing
+        /// A computer's sign-in request that isn't well-formed.
+        case signInRequest
         /// Happy Desktop's retired sign-in approval code: never read past
         /// its prefix, never sent anywhere.
         case retiredDesktopSignIn
@@ -58,6 +65,10 @@ public enum HappyCode: Equatable, Sendable {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix(PhonePairingLink.prefix) {
             self = PhonePairingLink(text).map(Self.phonePairing) ?? .invalid(.phonePairing)
+            return
+        }
+        if text.hasPrefix(SignInRequestLink.prefix) {
+            self = SignInRequestLink(text).map(Self.signInRequest) ?? .invalid(.signInRequest)
             return
         }
         if text.hasPrefix(Self.retiredDesktopSignInPrefix) {

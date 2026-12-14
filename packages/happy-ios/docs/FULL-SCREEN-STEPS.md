@@ -16,9 +16,10 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
 | Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
 | Confirm on your computer (Happy Desktop's Cloud code for this phone) | `PhonePairingViewController` | `CloudStageLayout` (centered, hero-anchored) | Status |
+| Sign in your computer, Finish on your computer (a computer's request, `SignInRequestLink`) | `ComputerSignInViewController` | `CloudStageLayout` (centered, hero-anchored) | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
-| Onboarding: notifications, notices; Continue setup on your computer (`SetupWait`, a pairing's or a Cloud server's) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised; the wait is `letter`, its still TV and title where Open Happy on your computer has them, `InstallDesktopViewController.Anchor`) | Status |
+| Onboarding: notifications, notices, Continue on your computer (`OnboardingComputerViewController`); Continue setup on your computer (`SetupWait`, a pairing's) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised; the wait is `letter`, its still TV and title where Open Happy on your computer has them, `InstallDesktopViewController.Anchor`) | Status |
 | Agent pairing (connecting, emoji, waiting, ended) | `AgentPairingScreens` | `AgentPairingLayout` with a `Hero` (on the gradient: Open Happy on your computer's still TV and title place, Link your computer in its type, the computer's name 4 under it, then the question, emoji, answers and status, scrolling when they don't fit; no bar title) | Status |
 
 `CloudStageViewController` (in `Sources/HappyUI/Screens/CloudServersScreen.swift`) is the base class of every Cloud and onboarding step. It owns the scroll view, the art, title, body, actions and footnote, keyboard following (`keyboardWillChange`, interactive dismissal through the keyboard layout guide), the scroll fade (`placeFade`), toasts (`warn`), the shared pill width (`pill`) and the default ⋯ with Get help (only when the step has no right bar item of its own).
@@ -77,10 +78,8 @@ xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScr
 #   start | startInstall | startWelcome | welcome | email | code | test
 #   waitlist | waitlistTyped | waitlistKeyboard | waitlistReserve | waitlistJoined
 #   create | servers | serversMany | connecting | profile | invite
-# Continue setup on your computer, a pairing's wait, alone (-cloudName acme: a server's)
+# Continue setup on your computer, a pairing's wait, alone
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen setupWait
-# A Cloud server approved from Happy Desktop's code: Continue on this phone
-xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen setupWait -cloudName cloud
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
 #   profile:required | inference | teammates | mobileApp (shows notifications)
@@ -88,5 +87,9 @@ xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates 
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen pairing -pairingStage <stage>
 #   connecting | asking | pairing | failed | expired | rejected | used
 ```
+
+Continue on your computer and the computer's approval render from
+`HostedComputerSignInTests` with `TEST_RUNNER_HAPPY_SHOTS_DIR=<dir>` set for
+`xcodebuild test`.
 
 Build it with `xcodebuild -project Happy.xcodeproj -target HappyChatHarness -sdk iphonesimulator` after `xcodegen`. Turn the hardware keyboard off for the simulator (`DevicePreferences:<udid>:ConnectHardwareKeyboard` false in `com.apple.iphonesimulator.plist`) so the software keyboard shows. Capture with `xcrun simctl io <udid> screenshot` or `recordVideo`. A pass over every step on an iPhone 17 Pro and an iPhone SE takes about four minutes.

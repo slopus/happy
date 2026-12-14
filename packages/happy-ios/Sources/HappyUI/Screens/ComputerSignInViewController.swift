@@ -1,0 +1,251 @@
+#if canImport(UIKit)
+import HappyAnalytics
+import HappyCore
+import HappyLayout
+import HappyWire
+import UIKit
+
+/// A computer's request to be signed in (`SignInRequestLink`), read by the
+/// scanner, typed into Enter link or opened as an app link: the phone
+/// approves it for the Happy Cloud server open here, or the one onboarding
+/// just set up. The step claims the request (`ComputerSignIn`), verified
+/// against the scanned key, and shows the computer's name, what it runs
+/// and four emoji derived on the phone, with They match and They don't
+/// match. They match asks the cluster for the computer's grant with the
+/// server's own session and hands it to the relay; then Finish on your
+/// computer, where the person confirms the account. In onboarding the step
+/// goes away at once instead, and the walk goes on (`signedIn`). They don't
+/// match, Cancel and anything else that puts it away while it still
+/// waits cancel the request. With no server open it claims nothing and
+/// says so. Status template, as Confirm on your computer.
+final class ComputerSignInViewController: CloudStageViewController {
+    enum Stage: Equatable {
+        case claiming
+        case confirming(ComputerSignIn.Request)
+        case approving
+        case done
+        case rejected
+        case failed(String)
+    }
+
+    private let signIn: ComputerSignIn
+    private let bearer: ComputerSignIn.Bearer?
+    private let connection: String?
+    /// The server as the person knows it, for what goes wrong with it.
+    private let serverName: String
+    /// Onboarding's: called once the computer has its grant, after the
+    /// step has gone; nil shows Finish on your computer.
+    private let signedIn: (@MainActor () -> Void)?
+    private let computer = CloudStageViewController.bodyLabel("")
+    private let emoji = PairingEmojiLabel()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private var work: Task<Void, Never>?
+    private(set) var stage: Stage = .claiming {
+        didSet { show() }
+    }
+
+    /// The step in a navigation of its own, full screen, for the
+    /// connection `connection` (nil: none open).
+    static func flow(_ link: SignInRequestLink, connection: String?, context: AppContext,
+                     signedIn: (@MainActor () -> Void)? = nil) -> CloudNavigationController {
+        let connections = context.account.agentConnections
+        let server = connection.flatMap(connections.server(for:))
+        let name = server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
+        let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap(connections.cloudBearer(for:)),
+                                                connection: connection, serverName: name, context: context, signedIn: signedIn)
+        let navigation = CloudNavigationController(rootViewController: step)
+        navigation.modalPresentationStyle = .fullScreen
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        return navigation
+    }
+
+    init(_ signIn: ComputerSignIn, bearer: ComputerSignIn.Bearer?, connection: String?, serverName: String, context: AppContext,
+         signedIn: (@MainActor () -> Void)? = nil) {
+        self.signIn = signIn
+        self.bearer = bearer
+        self.connection = connection
+        self.serverName = serverName
+        self.signedIn = signedIn
+        typealias Text = Strings.ComputerSignIn
+        super.init(context: context, scene: .tv, title: Text.title, body: Text.body, primary: Text.match, secondary: Text.cancel, play: .still)
+    }
+
+    deinit { work?.cancel() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.accessibilityIdentifier = "computer-sign-in"
+        // Its own actions are the only ways out: nothing in the bar.
+        navigationItem.rightBarButtonItem = nil
+        navigationItem.hidesBackButton = true
+        primary.accessibilityIdentifier = "computer-sign-in-match"
+        secondary?.accessibilityIdentifier = "computer-sign-in-secondary"
+        primary.action = { [weak self] in self?.primaryTapped() }
+        secondary?.onTap = { [weak self] in self?.secondaryTapped() }
+        computer.accessibilityIdentifier = "computer-sign-in-computer"
+        emoji.accessibilityIdentifier = "computer-sign-in-emoji"
+        spinner.color = StartViewController.Colors.text
+        content.addSubview(computer)
+        content.addSubview(emoji)
+        content.addSubview(spinner)
+        guard bearer != nil else {
+            // Nothing claimed: another phone, signed in to a server, may still take it.
+            Analytics.shared.computerSignInFailed(nil, connection: nil)
+            stage = .failed(Strings.ComputerSignIn.noServer)
+            return
+        }
+        show()
+        start()
+    }
+
+    private func start() {
+        work = Task { [weak self, signIn] in
+            do {
+                let request = try await signIn.claim()
+                self?.stage = .confirming(request)
+            } catch is CancellationError {
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.fail(error, claimed: false)
+            }
+        }
+    }
+
+    private func primaryTapped() {
+        switch stage {
+        case .confirming(let request): approve(request)
+        case .done: dismiss(animated: true)
+        default: break
+        }
+    }
+
+    private func secondaryTapped() {
+        switch stage {
+        case .confirming(let request):
+            let signIn = signIn
+            Task { await signIn.reject(request) }
+            stage = .rejected
+        case .claiming:
+            giveUp()
+            dismiss(animated: true)
+        case .approving: break
+        case .done, .rejected, .failed: dismiss(animated: true)
+        }
+    }
+
+    /// They match: the grant, then the relay.
+    private func approve(_ request: ComputerSignIn.Request) {
+        guard let bearer else { return }
+        guard Date() < request.expiresAt else { return fail(ComputerSignIn.Failure.expired, claimed: true) }
+        stage = .approving
+        work = Task { [weak self, signIn] in
+            do {
+                try await signIn.approve(request, bearer: bearer)
+                guard let self else { return }
+                if let signedIn {
+                    // Onboarding goes on from here: no screen of its own.
+                    dismiss(animated: true) { signedIn() }
+                } else {
+                    stage = .done
+                }
+            } catch is CancellationError {
+            } catch {
+                self?.fail(error, claimed: true)
+            }
+        }
+    }
+
+    /// Says what went wrong; a request this phone still holds is let go.
+    private func fail(_ error: Error, claimed: Bool) {
+        let failure = error as? ComputerSignIn.Failure ?? .invalid
+        // Unverified was cancelled already; nothing else is claimed before the claim answered.
+        if claimed, failure != .unverified {
+            let signIn = signIn
+            Task { await signIn.cancel() }
+        }
+        Analytics.shared.computerSignInFailed(failure, connection: connection)
+        stage = .failed(Strings.ComputerSignIn.failed(failure, server: serverName))
+    }
+
+    /// Put away by anything else (a newer link in its place, say) while
+    /// still waiting: the relay is told, as Cancel tells it.
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if navigationController?.isBeingDismissed == true || navigationController?.presentingViewController == nil { giveUp() }
+    }
+
+    /// Stops waiting; a request still claimed for this scan is cancelled once.
+    private func giveUp() {
+        switch stage {
+        case .claiming, .confirming:
+            let signIn = signIn
+            Task { await signIn.cancel() }
+            stage = .rejected
+        case .approving, .done, .rejected, .failed: break
+        }
+        work?.cancel()
+    }
+
+    private func show() {
+        guard isViewLoaded else { return }
+        typealias Text = Strings.ComputerSignIn
+        spinner.isHidden = false
+        switch stage {
+        case .claiming, .approving:
+            computer.string = ""
+            emoji.string = ""
+            spinner.startAnimating()
+        case .confirming(let request):
+            spinner.stopAnimating()
+            computer.string = Text.computer(request.computer)
+            emoji.string = request.emoji.joined(separator: " ")
+            emoji.accessibilityLabel = Text.emojiLabel + request.emoji.joined(separator: ", ")
+        case .done, .rejected, .failed:
+            spinner.stopAnimating()
+            computer.string = ""
+            emoji.string = ""
+        }
+        switch stage {
+        case .claiming: (titleLabel.string, bodyLabel.string) = (Text.title, Text.body)
+        case .confirming: (titleLabel.string, bodyLabel.string) = (Text.title, Text.body)
+        case .approving: (titleLabel.string, bodyLabel.string) = (Text.title, Text.approving)
+        case .done: (titleLabel.string, bodyLabel.string) = (Text.doneTitle, Text.doneBody(serverName))
+        case .rejected: (titleLabel.string, bodyLabel.string) = (Text.rejectedTitle, Text.rejected)
+        case .failed(let reason): (titleLabel.string, bodyLabel.string) = (Text.failedTitle, reason)
+        }
+        let confirming = if case .confirming = stage { true } else { false }
+        primary.isHidden = !(confirming || stage == .done)
+        primary.title = stage == .done ? Text.done : Text.match
+        secondary?.isHidden = stage == .done
+        secondary?.title = switch stage {
+        case .confirming: Text.noMatch
+        case .claiming, .approving: Text.cancel
+        case .done, .rejected, .failed: Text.close
+        }
+        secondary?.isEnabled = stage != .approving
+        relayout()
+    }
+
+    // MARK: Layout
+
+    private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
+        let fits = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let name = computer.string.isEmpty ? 0 : computer.sizeThatFits(fits).height
+        let words = emoji.string.isEmpty ? 0 : emoji.sizeThatFits(fits).height
+        return [
+            .init(height: name, gap: 0),
+            .init(height: words, gap: name > 0 ? 12 : 0),
+            .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
+        ]
+    }
+
+    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
+
+    override func layoutContent() {
+        let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
+        computer.setLayoutFrame(frames[0])
+        emoji.setLayoutFrame(frames[1])
+        spinner.setLayoutFrame(frames[2])
+    }
+}
+#endif

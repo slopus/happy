@@ -1,0 +1,255 @@
+import Foundation
+import HappyCrypto
+import HappyWire
+
+/// Signing a computer in from this phone (`SignInRequestLink`): Happy
+/// Desktop made a key pair, put its request at the relay and shows the
+/// public key as a QR code with four emoji. The phone approves it for the
+/// Happy Cloud server open here.
+///
+/// 1. `claim`: the scanned key and the SHA-256 of a secret made here for
+///    this scan alone, kept in memory only. The relay answers the
+///    computer's signed request, which is verified against the scanned key
+///    before anything of it is shown; one that doesn't verify is cancelled.
+/// 2. The person compares the computer's name and the four emoji derived
+///    here from the key and the request (`emoji`).
+/// 3. `approve`: the cluster seals a grant for the computer with the
+///    server's own access token (refreshed once after a `401`), and the
+///    sealed grant goes to the relay as it is; or `reject`, which cancels.
+///
+/// Only the relay (`HappyCloud.accounts`) and the cluster (`HappyCloud.api`)
+/// are called, never a host from the code. `429` and `503` are asked again
+/// after the time they say, or a growing pause. Neither the key, the
+/// secret, the request, a token nor the grant is ever logged (`description`).
+public struct ComputerSignIn: Sendable, CustomStringConvertible {
+    public let link: SignInRequestLink
+    private let secret: String
+    private let http: any HTTPTransport
+    private let relay: String
+    private let api: String
+    /// How a pause before asking again is waited out; tests make it short.
+    var pause: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    /// How many times a busy answer (`429`, `503`) is asked again.
+    static let retries = 3
+
+    public var description: String { "ComputerSignIn(redacted)" }
+
+    public init(_ link: SignInRequestLink, http: any HTTPTransport, relay: String = HappyCloud.accounts, api: String = HappyCloud.api) {
+        self.link = link
+        self.http = http
+        self.relay = relay
+        self.api = api
+        secret = CanonicalBase64URL.encode(OAuthSignInRequest.randomBytes(32))
+    }
+
+    /// The request's ID as the relay names it: b64url(SHA-256(publicKey)).
+    static func id(_ publicKey: Data) -> String { CanonicalBase64URL.encode(Hashing.sha256(publicKey)) }
+
+    public enum Platform: String, Sendable { case macos, windows, linux, ios, android }
+
+    /// The computer as its signed request names it.
+    public struct Computer: Equatable, Sendable {
+        public var name: String
+        public var platform: Platform
+        public var appVersion: String
+    }
+
+    /// The computer's request, verified: what is shown, and what goes on to
+    /// the cluster and back to the relay as it came.
+    public struct Request: Equatable, Sendable, CustomStringConvertible {
+        public let id: String
+        let publicKey: String
+        let document: String
+        let signature: String
+        public let expiresAt: Date
+        public let computer: Computer
+        public let emoji: [String]
+
+        public var description: String { "ComputerSignIn.Request(redacted)" }
+    }
+
+    /// The open server's access token, and a new one once the cluster
+    /// refused it (nil: none to be had).
+    public struct Bearer: Sendable {
+        public var current: @Sendable () async throws -> String
+        public var renew: @Sendable (_ refused: String) async -> String?
+        public init(current: @escaping @Sendable () async throws -> String, renew: @escaping @Sendable (String) async -> String?) {
+            self.current = current; self.renew = renew
+        }
+    }
+
+    public enum Failure: Error, Equatable, Sendable {
+        /// Another device claimed the code first.
+        case claimed
+        case expired
+        /// The computer cancelled it.
+        case cancelled
+        /// Gone, or not known to the relay.
+        case notFound
+        /// The relay or the cluster refused what was sent, or answered
+        /// something unreadable.
+        case invalid
+        /// The request didn't verify against the scanned key: never shown.
+        case unverified
+        /// Still busy or rate-limited after asking again.
+        case busy
+        case offline
+        /// The server's session can't get a token the cluster takes.
+        case unauthorized
+        /// Another device approved the request already, or the computer
+        /// redeemed it (the cluster's `400 invalid`, "already approved").
+        case alreadyApproved
+        /// The cluster won't let this member sign a computer in.
+        case forbidden
+        /// This phone's own sign-in came from another device, which can't be
+        /// passed on again.
+        case ineligible
+    }
+
+    // MARK: Claim
+
+    /// Claims the scanned request and verifies it. A request that doesn't
+    /// verify is cancelled before `unverified` is thrown.
+    public func claim() async throws -> Request {
+        struct Body: Decodable { let id: String; let publicKey: String; let document: String; let signature: String; let expiresAt: Double }
+        let publicKey = CanonicalBase64URL.encode(link.publicKey)
+        let (status, data) = try await post(relay + "/v2/auth/sign-in-request/claim", ["publicKey": publicKey, "claimHash": PhonePairing.hash(secret)])
+        guard status == 200 else { throw Self.relayFailure(status, data) }
+        guard let body = try? JSONDecoder().decode(Body.self, from: data) else {
+            await cancel()
+            throw Failure.unverified
+        }
+        guard let request = Self.verified(body.id, publicKey: body.publicKey, document: body.document, signature: body.signature,
+                                          expiresAt: body.expiresAt, scanned: link.publicKey) else {
+            await cancel()
+            throw Failure.unverified
+        }
+        return request
+    }
+
+    /// The request, if it is the scanned key's: the same key, its ID, a
+    /// signature by that key over the document, and a document this app reads.
+    static func verified(_ id: String, publicKey: String, document: String, signature: String, expiresAt: Double, scanned: Data) -> Request? {
+        guard CanonicalBase64URL.decode(publicKey) == scanned, id == Self.id(scanned),
+              let documentBytes = CanonicalBase64URL.decode(document), let signatureBytes = CanonicalBase64URL.decode(signature), signatureBytes.count == 64,
+              SigningKeyPair.verify(signature: signatureBytes, message: Data("happy-sign-in-request:v1\n".utf8) + documentBytes, publicKey: scanned),
+              let computer = Self.computer(documentBytes), expiresAt.isFinite else { return nil }
+        return Request(id: id, publicKey: publicKey, document: document, signature: signature, expiresAt: Date(timeIntervalSince1970: expiresAt / 1000),
+                       computer: computer, emoji: emoji(publicKey: scanned, document: documentBytes))
+    }
+
+    /// The signed document: `{"v":1,"encryptionKey","name","platform","appVersion"}`.
+    static func computer(_ document: Data) -> Computer? {
+        guard case .object(let fields)? = try? JSONValue.decode(document), case .number(let v)? = fields["v"], v == 1,
+              let key = fields["encryptionKey"]?.stringValue, CanonicalBase64URL.decode(key)?.count == 32,
+              let name = fields["name"]?.stringValue, (1...100).contains(name.count),
+              let platform = fields["platform"]?.stringValue.flatMap(Platform.init(rawValue:)),
+              let version = fields["appVersion"]?.stringValue, version.count <= 40 else { return nil }
+        return Computer(name: name, platform: platform, appVersion: version)
+    }
+
+    // MARK: Emoji
+
+    /// The 64 emoji the four are drawn from, in the contract's order (❄
+    /// without a variation selector).
+    static let emojiTable: [String] = """
+    🐶 🐱 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦉 🐴 🦄 🐝 🦋 🐌 🐢 🐍 🐙 🦀 🐬 🐳 🦈 🐘 🦒 🦓 \
+    🌵 🌲 🌻 🌹 🍀 🍄 🌙 ⭐ 🔥 🌈 \u{2744} 🍎 🍌 🍇 🍓 🍒 🍕 🍔 🍩 🍪 🎂 🍿 ⚽ 🏀 🎸 🎲 🚀 🚲 ⛵ 🎈 🔑 📚
+    """.split(separator: " ").map(String.init)
+
+    /// SHA-256 of `happy-sign-in-request:emoji:v1\n` ‖ key ‖ document; the
+    /// first four bytes, each mod 64, pick from `emojiTable`.
+    static func emoji(publicKey: Data, document: Data) -> [String] {
+        let digest = Hashing.sha256(Data("happy-sign-in-request:emoji:v1\n".utf8) + publicKey + document)
+        return digest.prefix(4).map { emojiTable[Int($0) % 64] }
+    }
+
+    // MARK: Answer
+
+    /// The emoji don't match: the request is cancelled.
+    public func reject(_ request: Request) async { await cancel() }
+
+    /// Tells the relay this phone gave up; whatever it answers, nothing more is asked.
+    public func cancel() async {
+        _ = try? await post(relay + "/v2/auth/sign-in-request/cancel", ["id": Self.id(link.publicKey), "claimSecret": secret], retries: 0)
+    }
+
+    /// They match: the cluster seals a grant for the computer as the open
+    /// server's member, and the relay passes it on.
+    public func approve(_ request: Request, bearer: Bearer) async throws {
+        let sealed = try await grant(request, bearer: bearer)
+        let (status, data) = try await post(relay + "/v2/auth/sign-in-request/result", ["id": request.id, "claimSecret": secret, "result": sealed], retriesOffline: true)
+        guard status == 204 else { throw Self.relayFailure(status, data) }
+    }
+
+    /// `POST /v1/device-grants`: the sealed grant, opaque here.
+    func grant(_ request: Request, bearer: Bearer) async throws -> String {
+        let body = ["requestId": request.id, "publicKey": request.publicKey, "document": request.document, "signature": request.signature]
+        var token: String
+        do { token = try await bearer.current() } catch is CancellationError { throw CancellationError() } catch { throw Failure.unauthorized }
+        var renewed = false
+        while true {
+            let (status, data) = try await post(api + "/v1/device-grants", body, authorization: token)
+            switch status {
+            case 200:
+                struct Answer: Decodable { let sealed: String }
+                guard let sealed = (try? JSONDecoder().decode(Answer.self, from: data))?.sealed, CanonicalBase64URL.decode(sealed) != nil else { throw Failure.invalid }
+                return sealed
+            case 401:
+                guard !renewed, let next = await bearer.renew(token) else { throw Failure.unauthorized }
+                renewed = true
+                token = next
+            case 403: throw Self.code(data) == "ineligible" ? Failure.ineligible : Failure.forbidden
+            case 400 where Self.message(data)?.lowercased().contains("already approved") == true: throw Failure.alreadyApproved
+            case 429, 500...599: throw Failure.busy
+            default: throw Failure.invalid
+            }
+        }
+    }
+
+    // MARK: Requests
+
+    private static func code(_ data: Data) -> String? { (try? JSONValue.decode(data))?["code"]?.stringValue }
+    private static func message(_ data: Data) -> String? { (try? JSONValue.decode(data))?["error"]?.stringValue }
+
+    static func relayFailure(_ status: Int, _ data: Data) -> Failure {
+        switch status {
+        case 409: .claimed
+        case 410: code(data) == "cancelled" ? .cancelled : .expired
+        case 404: .notFound
+        case 429, 500...599: .busy
+        default: .invalid
+        }
+    }
+
+    /// Posts `body`, asking again after a `429` or `503` (and, with
+    /// `retriesOffline`, after no answer) up to `retries` times.
+    private func post(_ address: String, _ body: [String: String], authorization: String? = nil, retries: Int = Self.retries,
+                      retriesOffline: Bool = false) async throws -> (Int, Data) {
+        guard let url = URL(string: address) else { throw Failure.invalid }
+        var headers = ["Content-Type": "application/json", "Accept": "application/json"]
+        if let authorization { headers["Authorization"] = "Bearer " + authorization }
+        let request = HTTPRequest(method: "POST", url: url, headers: headers, body: try JSONSerialization.data(withJSONObject: body, options: .sortedKeys))
+        var backoff: Duration = .seconds(1)
+        var attempt = 0
+        while true {
+            let response: HTTPResponse
+            do {
+                response = try await http.send(request)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard retriesOffline, attempt < retries else { throw Failure.offline }
+                attempt += 1
+                try await pause(backoff)
+                backoff = min(backoff * 2, .seconds(30))
+                continue
+            }
+            guard response.status == 429 || response.status == 503, attempt < retries else { return (response.status, response.body) }
+            attempt += 1
+            let said = response.headers.first { $0.key.lowercased() == "retry-after" }.flatMap { Int($0.value.trimmingCharacters(in: .whitespaces)) }
+            try await pause(min(max(said.map { Duration.seconds($0) } ?? .zero, backoff), .seconds(30)))
+            backoff = min(backoff * 2, .seconds(30))
+        }
+    }
+}
