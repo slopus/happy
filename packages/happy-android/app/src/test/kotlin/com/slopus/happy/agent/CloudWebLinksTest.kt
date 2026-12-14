@@ -102,47 +102,6 @@ class CloudWebLinksTest {
         assertNull(parseDeepLink("https://acme.happybases.com/"))
     }
 
-    /** The web share page's "Open in Happy", `happy://cloud/servers/<name>/<rest>`, is the same link, read by the same rules. */
-    @Test
-    fun theSharePagesOpenInHappyIsTheSameLink() {
-        val web = com.slopus.happy.connection.HappyCloud.webHost ?: return
-        for (rest in listOf(
-            "artifacts/abc?version=2",
-            "agents/a1",
-            "workspaces/w1/services/s1",
-            "agents/a1/files/src/main%20file.ts#L42-L50",
-            "settings/members",
-        )) {
-            val app = "happy://cloud/servers/core/$rest"
-            val expected = CloudWebLinks.parse("https://core.$web/$rest")!!
-            assertEquals(app, expected, CloudWebLinks.parseAppLink(app))
-            assertEquals(app, DeepLink.OnCloudServer("core", expected.link), parseDeepLink(app))
-            assertEquals(app, ScanRoute.Open(DeepLink.OnCloudServer("core", expected.link)), ScanRoute.of(app, ConnectKind.Add, pasted = true))
-        }
-        assertEquals(DeepLink.OnCloudServer("core", HappyLink.Reference(HappyReferenceKind.Agent, "a1")), parseDeepLink("HAPPY://CLOUD/servers/core/agents/a1"))
-        // The server alone keeps opening the server.
-        assertEquals(DeepLink.CloudServer("core"), parseDeepLink("happy://cloud/servers/core"))
-        for (bad in listOf(
-            "happy://cloud/servers/core/",
-            "happy://cloud/servers/core/v0/artifacts/abc",
-            "happy://cloud/servers/core/artifacts/abc?utm_source=x",
-            "happy://cloud/servers/core/artifacts/abc/",
-            "happy://cloud/servers/Core/artifacts/abc",
-            "happy://cloud/servers/a/artifacts/abc",
-            "happy://cloud/servers/core%2Fx/artifacts/abc",
-            "happy://cloud/servers/core/abcdefghijklmnopqrstuvwx/agents/a1",
-            "happy://cloud/servers/core/agents/a1/files/../etc",
-            "happy://user@cloud/servers/core/agents/a1",
-            "happy://cloud:1/servers/core/agents/a1",
-            "happy://clouds/servers/core/agents/a1",
-        )) {
-            assertNull(bad, CloudWebLinks.parseAppLink(bad))
-            // Never a link to what a server holds; another host is an app path of no screen (Home), as before.
-            if (bad.startsWith("happy://clouds/")) assertEquals(bad, DeepLink.Home, parseDeepLink(bad)) else assertNull(bad, parseDeepLink(bad))
-        }
-        assertNull(CloudWebLinks.parseAppLink("happy://cloud/servers/core/agents/a1", web = null))
-    }
-
     /** The person's own connection to the named server, the open one first, else the oldest; never another server's. */
     @Test
     fun theConnectionIsTheNamedServersAlone() {
