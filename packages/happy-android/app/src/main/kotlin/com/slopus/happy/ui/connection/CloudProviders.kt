@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.connection
 
-import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,13 +31,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,6 +55,8 @@ import com.slopus.happy.agent.CloudDestination
 import com.slopus.happy.agent.CloudProviderException
 import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.agent.CloudProvidersSource
+import com.slopus.happy.agent.AndroidLoopbackCallbacks
+import com.slopus.happy.agent.CloudSignInHandle
 import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.agent.CustomProvider
 import com.slopus.happy.agent.EndpointModel
@@ -72,7 +70,6 @@ import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.ItemList
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.Segment
 import com.slopus.happy.ui.components.SegmentedTabs
@@ -701,7 +698,7 @@ private fun LeaveWhenDone(done: Boolean, nav: NavHostController) {
     }
 }
 
-// ---- ChatGPT (device code) -----------------------------------------------------------------
+// ---- ChatGPT (its page in the browser) ------------------------------------------------------
 
 @Composable
 private fun CloudSignInPage(graph: AppGraph, nav: NavHostController, connectionId: String, vendor: String, asked: CloudDestination?) {
@@ -709,69 +706,101 @@ private fun CloudSignInPage(graph: AppGraph, nav: NavHostController, connectionI
     val allowed = remember(session) { destinations(session) }
     var destination by rememberSaveable { mutableStateOf(destinationFor(allowed, asked)) }
     val scope = rememberCoroutineScope()
-    val run = remember(session, destination) { CloudSignInRun(session.client, scope, vendor, destination).also { it.start() } }
+    val context = LocalContext.current
+    val run = remember(session, destination) {
+        CloudSignInRun(session.client, scope, vendor, destination, callbacks = AndroidLoopbackCallbacks(context))
+    }
     DisposableEffect(run) { onDispose { run.close() } }
     val state by run.current.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     LeaveWhenDone(state == CloudSignInRun.State.Done, nav)
-    CloudDeviceScreen(
+    FollowBrowserSignIn(state, run) { openSignInPage(context, it, dark) }
+    CloudChatGptScreen(
         state = state,
         allowed = allowed,
         destination = destination,
         onDestination = { destination = it },
-        onOpen = { url -> openSignInPage(context, url, dark) },
-        onRetry = run::start,
+        onSignIn = run::start,
         onBack = { nav.popBackStack() },
     )
 }
 
 /**
- * ChatGPT's device sign-in: the code to enter at OpenAI, with Copy and
- * Open OpenAI (a Custom Tab), then waiting until the server says how it
- * went. No token ever reaches the phone.
+ * ChatGPT's page opened in a Custom Tab once its sign-in waits for it, and
+ * the app back in front with no callback told to [run]
+ * ([CloudSignInHandle.browserClosed]), which then cancels it.
  */
 @Composable
-internal fun CloudDeviceScreen(
+internal fun FollowBrowserSignIn(state: CloudSignInRun.State, run: CloudSignInHandle, open: (String) -> Unit) {
+    val url = (state as? CloudSignInRun.State.Waiting)?.takeIf { it.browser }?.url
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(url) {
+        if (url != null && url != opened) {
+            opened = url
+            open(url)
+        }
+    }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, run) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) run.browserClosed()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+}
+
+/** Why ChatGPT's sign-in stopped, in a few words. */
+@Composable
+internal fun chatGptFailure(failed: CloudSignInRun.State.Failed): String = when (failed.code) {
+    CloudSignInRun.UNAVAILABLE -> stringResource(R.string.cloud_providers_chatgpt_unavailable)
+    CloudSignInRun.CANCELLED -> stringResource(R.string.cloud_providers_chatgpt_cancelled)
+    "expired" -> stringResource(R.string.cloud_providers_chatgpt_expired)
+    else -> failed.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cloud_providers_failed)
+}
+
+/**
+ * ChatGPT's sign-in, one button: its tap opens ChatGPT's page in a Custom
+ * Tab, which calls the app back; the button spins until the server says
+ * how it went, and a sign-in that stopped says why under it, tappable
+ * again. No token ever reaches the phone.
+ */
+@Composable
+internal fun CloudChatGptScreen(
     state: CloudSignInRun.State,
     allowed: List<CloudDestination>,
     destination: CloudDestination,
     onDestination: (CloudDestination) -> Unit,
-    onOpen: (String) -> Unit,
-    onRetry: () -> Unit,
+    onSignIn: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
     Screen(header = { StackHeader(stringResource(R.string.cloud_providers_add_chatgpt), onBack) }) {
         ItemList {
-            SaveTo(allowed, destination, enabled = state !is CloudSignInRun.State.Done, onPick = onDestination)
-            when (state) {
-                CloudSignInRun.State.Starting -> ItemGroup { Item(title = stringResource(R.string.cloud_providers_add_chatgpt), loading = true, showChevron = false) }
-                is CloudSignInRun.State.Waiting -> ItemGroup {
+            SaveTo(allowed, destination, enabled = state is CloudSignInRun.State.Idle || state is CloudSignInRun.State.Failed, onPick = onDestination)
+            if (state == CloudSignInRun.State.Done) {
+                Outcome(stringResource(R.string.cloud_providers_chatgpt_done), null, null)
+            } else {
+                ItemGroup {
                     FlowColumn {
-                        Text(stringResource(R.string.cloud_providers_device_enter), style = happyTextStyle(fontSize = 15, lineHeight = 21), color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center)
-                        val code = state.userCode.orEmpty()
-                        Text(
-                            code,
-                            style = happyTextStyle(fontSize = 30, lineHeight = 36, weight = FontWeight.SemiBold).copy(fontFamily = FontFamily.Monospace),
-                            color = HappyTheme.colors.text,
-                            modifier = Modifier.testTag(CloudProvidersTags.CODE),
-                        )
                         RoundButton(
-                            title = stringResource(R.string.common_copy),
-                            display = RoundButtonDisplay.Inverted,
-                            onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(code, code))) } },
-                            modifier = Modifier.testTag(CloudProvidersTags.COPY),
+                            title = stringResource(R.string.cloud_providers_add_chatgpt),
+                            onClick = onSignIn,
+                            // Spinning, it takes no tap.
+                            loading = running,
+                            modifier = Modifier.testTag(CloudProvidersTags.OPEN),
                         )
-                        state.url?.let { url ->
-                            RoundButton(title = stringResource(R.string.cloud_providers_open_openai), onClick = { onOpen(url) }, modifier = Modifier.testTag(CloudProvidersTags.OPEN))
+                        (state as? CloudSignInRun.State.Failed)?.let { failed ->
+                            Text(
+                                chatGptFailure(failed),
+                                style = happyTextStyle(fontSize = 14, lineHeight = 20),
+                                color = HappyTheme.colors.textDestructive,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag(CloudProvidersTags.FAILED),
+                            )
                         }
-                        Text(stringResource(R.string.cloud_providers_waiting), style = happyTextStyle(fontSize = 14, lineHeight = 20), color = HappyTheme.colors.textSecondary)
                     }
                 }
-                CloudSignInRun.State.Done -> Outcome(stringResource(R.string.cloud_providers_chatgpt_done), null, null)
-                is CloudSignInRun.State.Failed -> Outcome(failureTitle(state.code), state.message ?: stringResource(R.string.cloud_failed), onRetry)
             }
         }
     }
@@ -796,10 +825,6 @@ private fun Outcome(title: String, message: String?, onRetry: (() -> Unit)?) {
         }
     }
 }
-
-@Composable
-private fun failureTitle(code: String?): String =
-    stringResource(if (code == "expired") R.string.cloud_providers_expired else R.string.cloud_providers_failed)
 
 // ---- Claude (a setup token) --------------------------------------------------------------------
 

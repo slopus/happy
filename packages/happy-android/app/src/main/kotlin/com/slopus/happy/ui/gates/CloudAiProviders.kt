@@ -76,6 +76,8 @@ import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInHandle
 import com.slopus.happy.agent.CloudSignInRun
+import com.slopus.happy.ui.connection.FollowBrowserSignIn
+import com.slopus.happy.ui.connection.chatGptFailure
 import com.slopus.happy.agent.CustomProvider
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.HappyTextField
@@ -666,55 +668,29 @@ private fun rememberSignIn(host: InferenceHost, vendor: String, to: CloudDestina
     return run to state
 }
 
-/** ChatGPT's plan: the code to copy, OpenAI's page to enter it at, and the wait, which finishes by itself. */
+/**
+ * ChatGPT's plan, one button: its tap opens ChatGPT's page in a Custom Tab,
+ * which calls the app back, and the button spins until the server says how
+ * it went; a sign-in that stopped says why over it, and it can be tapped
+ * again.
+ */
 @Composable
 private fun ChatGptPlan(host: InferenceHost, to: CloudDestination, onDone: () -> Unit) {
-    val (run, state) = rememberSignIn(host, CloudProviders.OPENAI, to, onDone)
-    val colors = HappyTheme.colors
-    val context = LocalContext.current
-    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val waiting = state as? CloudSignInRun.State.Waiting
-    val failed = state as? CloudSignInRun.State.Failed
-    val code = waiting?.userCode
-    fun copy() {
-        code ?: return
-        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(code, code))) }
+    val run = remember { host.signIn(CloudProviders.OPENAI, to, scope) }
+    DisposableEffect(run) { onDispose { run.close() } }
+    val state by run.current.collectAsStateWithLifecycle()
+    LaunchedEffect(state) { if (state == CloudSignInRun.State.Done) onDone() }
+    val context = LocalContext.current
+    val dark = HappyTheme.colors.dark
+    FollowBrowserSignIn(state, run) { openSignInPage(context, it, dark) }
+    val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
+    (state as? CloudSignInRun.State.Failed)?.let { failed ->
+        Spacer(Modifier.height(16.dp))
+        Waiting(chatGptFailure(failed), failed = true)
     }
-    Steps {
-        Step(1, stringResource(R.string.cloud_ai_copy_code)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (code != null) {
-                    Text(
-                        code,
-                        style = happyTextStyle(fontSize = 22, lineHeight = 28, weight = FontWeight.SemiBold).copy(fontFamily = FontFamily.Monospace),
-                        color = colors.text,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.surfaceHigh).padding(horizontal = 12.dp, vertical = 6.dp).testTag(AiProviderTags.CODE),
-                    )
-                    SmallButton(stringResource(R.string.common_copy), ::copy, dark = false, tag = AiProviderTags.COPY)
-                } else if (failed == null) {
-                    CircularProgressIndicator(color = colors.textSecondary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-        Step(2, stringResource(R.string.cloud_ai_enter_at_openai)) {
-            SmallButton(
-                stringResource(R.string.cloud_providers_open_openai),
-                {
-                    copy()
-                    waiting?.url?.let { openSignInPage(context, it, colors.dark) }
-                },
-                dark = true,
-                tag = AiProviderTags.OPEN,
-                enabled = waiting?.url != null,
-                external = true,
-            )
-        }
-        Step(3, stringResource(R.string.cloud_ai_come_back)) {
-            Waiting(failed?.let { signInFailure(it) } ?: stringResource(R.string.cloud_ai_waiting_openai), failed = failed != null)
-            if (failed != null) SmallButton(stringResource(R.string.cloud_providers_try_again), run::start, dark = false, tag = AiProviderTags.SUBMIT)
-        }
-    }
+    // Spinning, it takes no tap.
+    SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), run::start, loading = running)
 }
 
 @Composable

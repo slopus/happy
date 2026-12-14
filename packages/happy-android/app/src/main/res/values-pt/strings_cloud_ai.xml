@@ -23,10 +23,6 @@
     <string name="cloud_ai_plan_claude">Plano do Claude</string>
     <string name="cloud_ai_note_token">Usa seu plano do Claude por meio de um token criado pelo Claude Code.</string>
     <string name="cloud_ai_note_key">Cobrado na sua conta da %1$s pelo que os agentes usarem.</string>
-    <string name="cloud_ai_copy_code">Copie este código</string>
-    <string name="cloud_ai_enter_at_openai">Digite-o na OpenAI</string>
-    <string name="cloud_ai_come_back">Volte aqui</string>
-    <string name="cloud_ai_waiting_openai">Aguardando a OpenAI. Termina sozinho.</string>
     <string name="cloud_ai_sign_in_claude">Entre no Claude</string>
     <string name="cloud_ai_open_claude">Abrir o Claude</string>
     <string name="cloud_ai_paste_claude">Cole o código que o Claude mostrar</string>

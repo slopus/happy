@@ -13,8 +13,6 @@
     <string name="cloud_providers_add_setup_token">Usa un token di configurazione di Claude</string>
     <string name="cloud_providers_add_key">Aggiungi chiave API</string>
     <string name="cloud_providers_save_to">Salva in</string>
-    <string name="cloud_providers_device_enter">Inserisci questo codice su OpenAI</string>
-    <string name="cloud_providers_open_openai">Apri OpenAI</string>
     <string name="cloud_providers_waiting">In attesa che tu finisca…</string>
     <string name="cloud_providers_setup_token">Token di configurazione</string>
     <string name="cloud_providers_setup_token_hint">Da `claude setup-token` sul tuo computer.</string>
@@ -33,4 +31,14 @@
         <item quantity="many">%1$d credenziali</item>
         <item quantity="other">%1$d credenziali</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">Accesso eseguito</string>
+    <string name="cloud_loopback_signed_in_body">Torna a Happy per finire.</string>
+    <string name="cloud_loopback_failed">L\'accesso non è stato completato</string>
+    <string name="cloud_loopback_failed_body">Torna a Happy per riprovare.</string>
+    <string name="cloud_loopback_return">Torna a Happy</string>
+    <string name="cloud_loopback_channel">Accesso</string>
+    <string name="cloud_loopback_notification">In attesa dell\'accesso a ChatGPT</string>
+    <string name="cloud_providers_chatgpt_unavailable">Impossibile avviare l\'accesso. Riprova.</string>
+    <string name="cloud_providers_chatgpt_cancelled">Accesso annullato</string>
+    <string name="cloud_providers_chatgpt_expired">Accesso scaduto</string>
 </resources>

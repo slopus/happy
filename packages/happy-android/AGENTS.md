@@ -527,6 +527,23 @@ win:
   /v0/account-usage/{connectionId}` for each connection whose credentials
   are listed, as the list loads and every minute. No reordering, moving,
   renaming or members' groups on the phone. Add stays.
+  - **ChatGPT's plan is one button** (Steve), here and in onboarding's AI
+    sheet: no device code, no waiting page, no pasted address on a phone.
+    Its tap binds a loopback on 127.0.0.1 at the first free port of codex's
+    `signIn.loopback` in `GET /v0/provider-clis` (`CloudLoopback`,
+    `LoopbackServer`), starts `{method: "browser", loopbackPort}` and opens
+    the authorize URL in a Custom Tab (`FollowBrowserSignIn`). The listener
+    answers only `GET <path>` with the URL's `state` (else 404 or 400),
+    serves its own small page whose button is `happy://provider-sign-in/return`
+    (MainActivity only comes to the front), closes, and forwards the address
+    once to `POST /v0/provider-clis/codex/sign-in/callback`. `LoopbackService`,
+    a short foreground service, keeps the app from being frozen while the
+    browser has the screen. The button spins meanwhile; no loopback offered,
+    no port free, a refusal, expiry, or the app back in front without a
+    callback (cancelled on the server) stop it with a few words under it.
+    The callback address carries OpenAI's code: never logged or kept.
+    `CloudProvidersFixturesActivity --ez cloudProviders.chatgpt true` runs
+    it for real over an in-memory server.
 - **Settings › Billing** (`ui/connection/AgentBilling.kt`, `agent/Payments.kt`,
   `agent/PaymentsSource.kt`) is desktop's Payments
   (HappyAgentPaymentsSettings) over happy-cluster's `/v0/payments`, **read

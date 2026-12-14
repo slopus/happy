@@ -21,10 +21,6 @@
     <string name="cloud_ai_plan_claude">Claude 方案</string>
     <string name="cloud_ai_note_token">透過 Claude Code 產生的權杖使用你的 Claude 方案。</string>
     <string name="cloud_ai_note_key">依代理的用量計入你的 %1$s 帳戶。</string>
-    <string name="cloud_ai_copy_code">複製此代碼</string>
-    <string name="cloud_ai_enter_at_openai">在 OpenAI 輸入</string>
-    <string name="cloud_ai_come_back">回到這裡</string>
-    <string name="cloud_ai_waiting_openai">正在等待 OpenAI，完成後會自動繼續。</string>
     <string name="cloud_ai_sign_in_claude">在 Claude 登入</string>
     <string name="cloud_ai_open_claude">開啟 Claude</string>
     <string name="cloud_ai_paste_claude">貼上 Claude 顯示的代碼</string>

@@ -358,7 +358,11 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                                 graph.onboardingWalks.connected(connectionId, vendor)
                             },
                             signIn = { vendor, to, runScope ->
-                                CloudSignInRun(client, runScope, vendor, to, signedIn = { graph.onboardingWalks.connected(connectionId, vendor) })
+                                CloudSignInRun(
+                                    client, runScope, vendor, to,
+                                    signedIn = { graph.onboardingWalks.connected(connectionId, vendor) },
+                                    callbacks = com.slopus.happy.agent.AndroidLoopbackCallbacks(context),
+                                )
                             },
                             defineCustom = { draft ->
                                 CloudProviders.defineCustom(client, draft)

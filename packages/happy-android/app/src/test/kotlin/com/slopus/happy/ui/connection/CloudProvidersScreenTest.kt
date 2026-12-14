@@ -135,47 +135,56 @@ class CloudProvidersScreenTest {
     }
 
     @Test
-    fun chatGptsCodeShowsWithCopyAndOpen() {
-        var opened: String? = null
+    fun chatGptIsOneButtonThatSpinsWhileItSignsIn() {
+        var taps = 0
+        val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Idle)
         rule.setHappyContent {
-            CloudDeviceScreen(
-                state = CloudSignInRun.State.Waiting("https://auth.openai.com/codex/device", "ABCD-1234", acceptsCode = false),
+            CloudChatGptScreen(
+                state = state.value,
                 allowed = listOf(CloudDestination.Private, CloudDestination.Team),
                 destination = CloudDestination.Private,
                 onDestination = {},
-                onOpen = { opened = it },
-                onRetry = {},
+                onSignIn = { taps++ },
                 onBack = {},
             )
         }
-        rule.onNodeWithText("Enter this code at OpenAI").assertIsDisplayed()
-        rule.onNodeWithTag(CloudProvidersTags.CODE).assertTextEquals("ABCD-1234")
-        rule.onNodeWithText("Waiting for you to finish…").assertIsDisplayed()
         rule.onNodeWithText("SAVE TO").assertIsDisplayed()
         rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
-        assertEquals("https://auth.openai.com/codex/device", opened)
+        assertEquals(1, taps)
+        // Waiting on ChatGPT's page: the button spins, and nothing else shows.
+        rule.runOnIdle { state.value = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, acceptsCode = false, browser = true) }
+        rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
+        assertEquals(1, taps)
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.CODE).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.FIELD).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.FAILED).fetchSemanticsNodes().size)
+        rule.runOnIdle { state.value = CloudSignInRun.State.Done }
+        rule.onNodeWithText("ChatGPT connected").assertIsDisplayed()
     }
 
     @Test
-    fun anExpiredCodeSaysSoAndTriesAgain() {
-        var retries = 0
+    fun aSignInThatStoppedSaysWhyInAFewWordsAndCanBeTappedAgain() {
+        var taps = 0
+        val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Failed("expired", "The sign-in expired. Start again."))
         rule.setHappyContent {
-            CloudDeviceScreen(
-                state = CloudSignInRun.State.Failed("expired", "The sign-in code expired. Start again."),
+            CloudChatGptScreen(
+                state = state.value,
                 allowed = listOf(CloudDestination.Private),
                 destination = CloudDestination.Private,
                 onDestination = {},
-                onOpen = {},
-                onRetry = { retries++ },
+                onSignIn = { taps++ },
                 onBack = {},
             )
         }
-        rule.onNodeWithText("Code expired").assertIsDisplayed()
-        rule.onNodeWithText("The sign-in code expired. Start again.").assertIsDisplayed()
+        rule.onNodeWithText("Sign-in expired").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
+        assertEquals(1, taps)
+        rule.runOnIdle { state.value = CloudSignInRun.State.Failed(CloudSignInRun.UNAVAILABLE, null) }
+        rule.onNodeWithText("Couldn't start the sign-in. Try again.").assertIsDisplayed()
+        rule.runOnIdle { state.value = CloudSignInRun.State.Failed(CloudSignInRun.CANCELLED, null) }
+        rule.onNodeWithText("Sign-in cancelled").assertIsDisplayed()
         // Only one place it may go: no picker.
         assertEquals(0, rule.onAllNodesWithText("SAVE TO").fetchSemanticsNodes().size)
-        rule.onNodeWithText("Try again").performClick()
-        assertEquals(1, retries)
     }
 
     @Test

@@ -13,8 +13,6 @@
     <string name="cloud_providers_add_setup_token">Fes servir un token de configuració de Claude</string>
     <string name="cloud_providers_add_key">Afegeix una clau d\'API</string>
     <string name="cloud_providers_save_to">Desa a</string>
-    <string name="cloud_providers_device_enter">Introdueix aquest codi a OpenAI</string>
-    <string name="cloud_providers_open_openai">Obre OpenAI</string>
     <string name="cloud_providers_waiting">Esperant que acabis…</string>
     <string name="cloud_providers_setup_token">Token de configuració</string>
     <string name="cloud_providers_setup_token_hint">De `claude setup-token` al teu ordinador.</string>
@@ -33,4 +31,14 @@
         <item quantity="many">%1$d credencials</item>
         <item quantity="other">%1$d credencials</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">Sessió iniciada</string>
+    <string name="cloud_loopback_signed_in_body">Torna a Happy per acabar.</string>
+    <string name="cloud_loopback_failed">No s\'ha pogut iniciar la sessió</string>
+    <string name="cloud_loopback_failed_body">Torna a Happy per tornar-ho a provar.</string>
+    <string name="cloud_loopback_return">Torna a Happy</string>
+    <string name="cloud_loopback_channel">Inici de sessió</string>
+    <string name="cloud_loopback_notification">Esperant l\'inici de sessió de ChatGPT</string>
+    <string name="cloud_providers_chatgpt_unavailable">No s\'ha pogut iniciar la sessió. Torna-ho a provar.</string>
+    <string name="cloud_providers_chatgpt_cancelled">Inici de sessió cancel·lat</string>
+    <string name="cloud_providers_chatgpt_expired">L\'inici de sessió ha caducat</string>
 </resources>

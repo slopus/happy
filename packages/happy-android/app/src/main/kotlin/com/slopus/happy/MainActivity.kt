@@ -187,7 +187,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The browser coming back to a team server sign-in
+     * ChatGPT's sign-in page sending the person back ([com.slopus.happy.agent.LoopbackServer.RETURN]),
+     * or the browser coming back to a team server sign-in
      * ([ServerSignInFlow.REDIRECT_URI]): handed to the sign-in in progress,
      * if this process still has it (its verifier was in memory only), and
      * never treated as a Happy link. Bringing this activity up closes the
@@ -195,6 +196,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun oauthCallback(intent: Intent?): Boolean {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
+        // ChatGPT's sign-in page's way back (agent/Loopback.kt): coming to the front is all it asks.
+        if (uri == com.slopus.happy.agent.LoopbackServer.RETURN) return true
         if (!ServerSignInFlow.isRedirect(uri)) return false
         val ready = (application as HappyApplication).graphReady
         if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted().oauthCallback(uri)

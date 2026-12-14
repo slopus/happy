@@ -84,7 +84,7 @@ class CloudAiProvidersTest {
         capabilities: CloudCapabilities = everything,
         allowed: List<CloudDestination> = both,
         custom: Int = 0,
-        signIn: CloudSignInRun.State = CloudSignInRun.State.Waiting("https://auth.openai.com/codex/device", "KX4R-9PQM", false),
+        signIn: CloudSignInRun.State = CloudSignInRun.State.Idle,
     ) = InferenceHost(
         providers = MutableStateFlow(CloudProvidersSource.State.Loaded(connections)),
         capabilities = MutableStateFlow(capabilities),
@@ -234,16 +234,43 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun chatGptOpensOnItsPlanWithTheCodeAndAWayToAKey() {
+    fun chatGptsPlanIsOneButtonWithAWayToAKey() {
         rule.setHappyContent { step(inference)() }
         rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Connect with").assertIsDisplayed()
-        rule.node(AiProviderTags.CODE).assertIsDisplayed()
-        rule.onNodeWithText("Waiting for OpenAI. This finishes by itself.").assertIsDisplayed()
+        // Nothing starts until the button is tapped; then only the button shows it.
+        assertEquals(emptyList<String>(), asked)
+        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.CODE, useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.onNodeWithText("Sign in with ChatGPT").assertIsDisplayed()
+        rule.node(AiProviderTags.SUBMIT).performClick()
         assertEquals(listOf("signIn openai team"), asked)
         rule.node(AiProviderTags.way(AiWay.Key)).performClick()
         rule.onNodeWithText("Billed to your OpenAI account for what agents use.").assertIsDisplayed()
+    }
+
+    private val browser = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, acceptsCode = false, browser = true)
+
+    @Test
+    fun chatGptsButtonSpinsWhileItSignsInAndSaysWhyItStopped() {
+        rule.setHappyContent { step(inference, host(signIn = browser))() }
+        rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
+        rule.waitForIdle()
+        // Spinning, a tap starts nothing more.
+        rule.node(AiProviderTags.SUBMIT).performClick()
+        assertEquals(emptyList<String>(), asked)
+        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.ERROR, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.FIELD, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aStoppedSignInSaysWhyOverTheButton() {
+        rule.setHappyContent { step(inference, host(signIn = CloudSignInRun.State.Failed(CloudSignInRun.CANCELLED, null)))() }
+        rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sign-in cancelled").assertIsDisplayed()
+        rule.node(AiProviderTags.SUBMIT).assertIsEnabled().performClick()
+        assertEquals(listOf("signIn openai team"), asked)
     }
 
     @Test
@@ -366,6 +393,12 @@ class CloudAiProvidersTest {
 
     @Test
     fun shotSheetChatGpt() = sheetShot("5-sheet-chatgpt", AiProvider.ChatGpt, host(accounts))
+
+    @Test
+    fun shotSheetChatGptBrowser() = sheetShot("5-sheet-chatgpt-browser", AiProvider.ChatGpt, host(accounts, signIn = browser))
+
+    @Test
+    fun shotSheetChatGptFailed() = sheetShot("5-sheet-chatgpt-failed", AiProvider.ChatGpt, host(accounts, signIn = CloudSignInRun.State.Failed("expired", null)))
 
     @Test
     fun shotSheetBedrock() = sheetShot("6-sheet-bedrock", AiProvider.Bedrock, host(accounts))

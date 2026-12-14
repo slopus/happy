@@ -24,10 +24,6 @@
     <string name="cloud_ai_plan_claude">План Claude</string>
     <string name="cloud_ai_note_token">Использует ваш план Claude через токен, созданный Claude Code.</string>
     <string name="cloud_ai_note_key">Оплата за использование агентами — через ваш аккаунт %1$s.</string>
-    <string name="cloud_ai_copy_code">Скопируйте этот код</string>
-    <string name="cloud_ai_enter_at_openai">Введите его на сайте OpenAI</string>
-    <string name="cloud_ai_come_back">Вернитесь сюда</string>
-    <string name="cloud_ai_waiting_openai">Ждём OpenAI. Всё завершится само.</string>
     <string name="cloud_ai_sign_in_claude">Войдите в Claude</string>
     <string name="cloud_ai_open_claude">Открыть Claude</string>
     <string name="cloud_ai_paste_claude">Вставьте код, который покажет Claude</string>

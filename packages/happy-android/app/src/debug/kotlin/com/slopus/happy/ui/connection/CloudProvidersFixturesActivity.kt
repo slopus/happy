@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,11 +33,18 @@ import kotlinx.serialization.Serializable
  * and the own-endpoint form over an in-memory server: the ID `acme` is
  * taken, anything else is added. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.CloudProvidersFixturesActivity`.
+ * `--ez cloudProviders.chatgpt true` opens ChatGPT's sign-in button, the
+ * real run, listener, service and Custom Tab over [ChatGptFixtureServer]:
+ * its "authorize" page is the loopback's own callback, so the browser
+ * calls back at once; with `--es cloudProviders.chatgpt.page '/wait?state=fx1'`
+ * it opens a 404 instead, and the callback is
+ * `adb shell am start -a android.intent.action.VIEW -d 'http://127.0.0.1:1455/auth/callback?code=fixture&state=fx1' com.android.chrome`.
  */
 class CloudProvidersFixturesActivity : ComponentActivity() {
     @Serializable private data object FixtureListRoute
     @Serializable private data object FixtureKeyRoute
     @Serializable private data object FixtureCustomRoute
+    @Serializable private data object FixtureChatGptRoute
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -49,7 +57,8 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
         setContent {
             HappyTheme {
                 val nav = rememberNavController()
-                RetainedNavHost(nav, FixtureListRoute, rememberNavMotion(), modifier = Modifier.backdrop(nav)) {
+                val first: Any = if (intent.getBooleanExtra("cloudProviders.chatgpt", false)) FixtureChatGptRoute else FixtureListRoute
+                RetainedNavHost(nav, first, rememberNavMotion(), modifier = Modifier.backdrop(nav)) {
                     page<FixtureListRoute> {
                         var choosing by rememberSaveable { mutableStateOf(false) }
                         CloudProvidersScreen(CloudProvidersSource.State.Loaded(connections), canAdd = true, onAdd = { choosing = true }, onRetry = {}, onBack = ::finish)
@@ -77,6 +86,24 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                             allowed = listOf(CloudDestination.Private, CloudDestination.Team), destination = CloudDestination.Team, onDestination = {},
                             vendors = listOf(CloudProviders.OPENAI, CloudProviders.ANTHROPIC, CloudProviders.GROK), vendor = vendor, onVendor = { vendor = it },
                             phase = SecretPhase.Editing, onSubmit = {}, onRetry = {}, onBack = { nav.popBackStack() },
+                        )
+                    }
+                    page<FixtureChatGptRoute> {
+                        val scope = rememberCoroutineScope()
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val run = remember {
+                            val server = ChatGptFixtureServer(intent.getStringExtra("cloudProviders.chatgpt.page"))
+                            com.slopus.happy.agent.CloudSignInRun(
+                                com.slopus.happy.agent.AgentClient(server, "fixture"), scope, CloudProviders.OPENAI, CloudDestination.Private,
+                                pollMillis = 1_000, callbacks = com.slopus.happy.agent.AndroidLoopbackCallbacks(context),
+                            )
+                        }
+                        androidx.compose.runtime.DisposableEffect(run) { onDispose { run.close() } }
+                        val state by run.current.collectAsState()
+                        FollowBrowserSignIn(state, run) { openSignInPage(context, it, false) }
+                        CloudChatGptScreen(
+                            state = state, allowed = listOf(CloudDestination.Private), destination = CloudDestination.Private, onDestination = {},
+                            onSignIn = run::start, onBack = { nav.popBackStack() },
                         )
                     }
                     page<FixtureCustomRoute> {
@@ -112,3 +139,61 @@ internal val RIVER_MODELS = listOf(
     "GLM-5.3", "Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B-FP8", "deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-ai/DeepSeek-V4.1-Flash-1017",
     "moonshotai/Kimi-K3", "moonshotai/Kimi-K3.1-Pro", "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4", "zai-org/GLM-5.3-Flash",
 )
+
+/**
+ * The contract's ChatGPT browser sign-in in memory: the loopback at 1455
+ * or 1457, an operation waiting with `state` `fx1` until its callback is
+ * forwarded, then succeeded. Logs only that a callback came, never it.
+ */
+private class ChatGptFixtureServer(private val page: String?) : com.slopus.happy.connection.Transport {
+    private var port = 1455
+    private var status = "waiting"
+
+    override suspend fun request(
+        method: String,
+        path: String,
+        credential: String,
+        body: ByteArray?,
+        headers: Map<String, String>,
+        category: com.slopus.happy.connection.RequestCategory,
+    ): com.slopus.happy.connection.TransportResponse {
+        val json = body?.let { kotlinx.serialization.json.Json.parseToJsonElement(it.decodeToString()) as? kotlinx.serialization.json.JsonObject }
+        fun text(key: String) = (json?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val answer = when ("$method $path") {
+            "GET /v0/provider-clis" -> """{"providerClis":[{"id":"codex","signIn":{"methods":["device","browser"],"loopback":{"host":"127.0.0.1","ports":[1455,1457],"path":"/auth/callback"}}}]}"""
+            "POST /v0/provider-clis/codex/sign-in" -> {
+                port = text("loopbackPort")?.toIntOrNull() ?: port
+                status = "waiting"
+                operation()
+            }
+            "GET /v0/provider-clis/codex" -> operation()
+            "POST /v0/provider-clis/codex/sign-in/callback" -> {
+                val url = text("url").orEmpty()
+                if (status != "waiting") return answer(409, """{"error":"Nothing is waiting for a callback.","code":"conflict"}""")
+                if (!url.startsWith("http://127.0.0.1:$port/auth/callback?") || !url.contains("state=fx1")) {
+                    return answer(400, """{"error":"That address isn't from this sign-in.","code":"invalid_request"}""")
+                }
+                android.util.Log.i("ChatGptFixture", "A callback was forwarded")
+                status = "succeeded"
+                operation()
+            }
+            "POST /v0/provider-clis/codex/cancel" -> {
+                status = "cancelled"
+                operation()
+            }
+            else -> return answer(404, """{"error":"Not found","code":"not_found"}""")
+        }
+        return answer(200, answer)
+    }
+
+    private fun operation(): String {
+        val url = "http://127.0.0.1:$port${page ?: "/auth/callback?code=fixture&state=fx1"}"
+        val authorization = if (status != "waiting") "null"
+        else """{"method":"browser","url":"$url","userCode":null,"openedByProgram":false,"acceptsCode":false,"callback":{"url":"http://127.0.0.1:$port/auth/callback"},"expiresAt":${System.currentTimeMillis() + 600_000}}"""
+        return """{"providerCli":{"id":"codex","operation":{"id":"fx","kind":"sign_in","status":"$status","authorization":$authorization,"error":null}}}"""
+    }
+
+    private fun answer(status: Int, text: String) = com.slopus.happy.connection.TransportResponse(status, mapOf("content-type" to "application/json"), text.toByteArray())
+
+    override suspend fun close() {}
+}

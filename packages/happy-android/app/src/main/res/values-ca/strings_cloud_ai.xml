@@ -23,10 +23,6 @@
     <string name="cloud_ai_plan_claude">Pla de Claude</string>
     <string name="cloud_ai_note_token">Fa servir el teu pla de Claude amb un token creat per Claude Code.</string>
     <string name="cloud_ai_note_key">Es factura al teu compte de %1$s segons el que facin servir els agents.</string>
-    <string name="cloud_ai_copy_code">Copia aquest codi</string>
-    <string name="cloud_ai_enter_at_openai">Introdueix-lo a OpenAI</string>
-    <string name="cloud_ai_come_back">Torna aquí</string>
-    <string name="cloud_ai_waiting_openai">Esperant OpenAI. S\'acaba sol.</string>
     <string name="cloud_ai_sign_in_claude">Inicia la sessió a Claude</string>
     <string name="cloud_ai_open_claude">Obre Claude</string>
     <string name="cloud_ai_paste_claude">Enganxa el codi que mostra Claude</string>

@@ -23,8 +23,9 @@
     <!-- Saving a picture or file to the gallery or Downloads before Android 10 (MediaExporter); MediaStore needs nothing after. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Removal markers are absent from the merged manifest; lint still inspects them. -->
-    <!-- Android calls end in the background; strip LiveKit's unused foreground service permission. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <!-- Android calls end in the background. The one foreground service is ChatGPT's sign-in
+         listener (agent/LoopbackService.kt), a short service, which needs no permission of its type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- ElevenLabs uses audio only; remove LiveKit's unused screen capture. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 
@@ -170,6 +171,11 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- Holds the app up while ChatGPT's page in the browser calls its loopback back (agent/LoopbackService.kt). -->
+        <service
+            android:name=".agent.LoopbackService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
         <!-- sync.ts's scheduled "Message not sent" (push/BackgroundSendNotifications.kt). -->
         <receiver
             android:name=".push.BackgroundSendReceiver"

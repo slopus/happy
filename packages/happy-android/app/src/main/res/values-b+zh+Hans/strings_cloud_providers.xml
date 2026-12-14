@@ -13,8 +13,6 @@
     <string name="cloud_providers_add_setup_token">使用 Claude 设置令牌</string>
     <string name="cloud_providers_add_key">添加 API 密钥</string>
     <string name="cloud_providers_save_to">保存到</string>
-    <string name="cloud_providers_device_enter">在 OpenAI 输入此代码</string>
-    <string name="cloud_providers_open_openai">打开 OpenAI</string>
     <string name="cloud_providers_waiting">正在等待你完成…</string>
     <string name="cloud_providers_setup_token">设置令牌</string>
     <string name="cloud_providers_setup_token_hint">在你的电脑上运行 `claude setup-token` 获取。</string>
@@ -31,4 +29,14 @@
     <plurals name="cloud_providers_credentials">
         <item quantity="other">%1$d 个凭据</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">已登录</string>
+    <string name="cloud_loopback_signed_in_body">返回 Happy 完成。</string>
+    <string name="cloud_loopback_failed">登录未完成</string>
+    <string name="cloud_loopback_failed_body">返回 Happy 重试。</string>
+    <string name="cloud_loopback_return">返回 Happy</string>
+    <string name="cloud_loopback_channel">登录</string>
+    <string name="cloud_loopback_notification">正在等待 ChatGPT 登录</string>
+    <string name="cloud_providers_chatgpt_unavailable">无法开始登录，请重试。</string>
+    <string name="cloud_providers_chatgpt_cancelled">登录已取消</string>
+    <string name="cloud_providers_chatgpt_expired">登录已过期</string>
 </resources>

@@ -18,8 +18,6 @@
     <string name="cloud_providers_add_setup_token">Use a Claude setup token</string>
     <string name="cloud_providers_add_key">Add API key</string>
     <string name="cloud_providers_save_to">Save to</string>
-    <string name="cloud_providers_device_enter">Enter this code at OpenAI</string>
-    <string name="cloud_providers_open_openai">Open OpenAI</string>
     <string name="cloud_providers_waiting">Waiting for you to finish…</string>
     <string name="cloud_providers_setup_token">Setup token</string>
     <string name="cloud_providers_setup_token_hint">From `claude setup-token` on your computer.</string>
@@ -37,4 +35,14 @@
         <item quantity="one">%1$d credential</item>
         <item quantity="other">%1$d credentials</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">Signed in</string>
+    <string name="cloud_loopback_signed_in_body">Return to Happy to finish.</string>
+    <string name="cloud_loopback_failed">Sign-in didn\'t finish</string>
+    <string name="cloud_loopback_failed_body">Return to Happy to try again.</string>
+    <string name="cloud_loopback_return">Return to Happy</string>
+    <string name="cloud_loopback_channel">Sign-in</string>
+    <string name="cloud_loopback_notification">Waiting for ChatGPT sign-in</string>
+    <string name="cloud_providers_chatgpt_unavailable">Couldn\'t start the sign-in. Try again.</string>
+    <string name="cloud_providers_chatgpt_cancelled">Sign-in cancelled</string>
+    <string name="cloud_providers_chatgpt_expired">Sign-in expired</string>
 </resources>
