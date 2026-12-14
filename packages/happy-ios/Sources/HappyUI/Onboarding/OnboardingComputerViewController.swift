@@ -14,8 +14,8 @@ import UIKit
 /// compact, as wide as the steps' words). Required (no Skip), Scan QR code
 /// is where the first screen's Scan QR code is; optional, the step's own
 /// actions, Skip for now quiet under Scan QR code as on Connect your AI.
-/// Where the words leave no room for that, the step's own actions return,
-/// then the TV and title go up under the bar.
+/// Where the words leave no room for that, the TV and title go up under
+/// the bar, then the step's own actions return, then the TV goes.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let numbers = ["1.", "2.", "3."].map { OnboardingComputerViewController.stepLabel($0) }
@@ -43,7 +43,11 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
     /// The TV and title where the first screen's are, while the words leave room.
     private var anchored = true
 
+    /// The TV at all, while the words leave room (a short phone).
+    private var showsArt = true
+
     override var anchorsToStart: Bool { anchored && super.anchorsToStart }
+    override var artSide: CGFloat { showsArt ? super.artSide : 0 }
 
     private static func stepLabel(_ string: String) -> StyledLabel {
         let label = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startTextSecondary, alignment: .left)
@@ -129,14 +133,15 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // Too little room for the first screen's places: the step's own
-        // actions, then the TV and title up under the bar.
+        // Too little room for the first screen's places: the TV and title
+        // up under the bar, then the step's own actions, then no TV.
         let bottom = view.bounds.height - view.safeAreaInsets.bottom
         let crowded = content.frame.maxY + InstallDesktopLayout.Metrics.margin > highestAction || primary.frame.maxY > bottom
             || (secondary.map { !$0.isHidden && $0.frame.maxY > bottom } ?? false)
         if crowded {
-            if aligned { aligned = false; return relayout() }
             if anchored { anchored = false; return relayout() }
+            if aligned { aligned = false; return relayout() }
+            if showsArt { showsArt = false; return relayout() }
         }
         placeSparkles()
     }
