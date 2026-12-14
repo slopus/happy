@@ -49,6 +49,23 @@ object CloudWebLinks {
         return HappyUrl(parsed.link, server = server)
     }
 
+    /**
+     * The web share page's "Open in Happy" on a phone,
+     * `happy://cloud/servers/<server>/<rest>`: the same link as
+     * `https://<server>.<WEB>/<rest>`, read by the same rules (the scheme and
+     * host in any case, the name and the rest exactly), locked to its server.
+     * `happy://cloud/servers/<server>` alone is no link to anything and is
+     * not this.
+     */
+    fun parseAppLink(url: String, web: String? = HappyCloud.webHost): HappyUrl? {
+        if (web == null || url.length > HappyUrls.MAX_LENGTH) return null
+        val match = APP_LINK.matchEntire(url) ?: return null
+        val server = match.groupValues[1].takeIf(NAME::matches) ?: return null
+        return parse("https://$server.$web${match.groupValues[2]}", web)
+    }
+
+    private val APP_LINK = Regex("happy://cloud/servers/([A-Za-z0-9-]+)(/.+)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
     /** Whether [text] may hold one at all: most text doesn't, and is never parsed for one. */
     fun mayHold(text: String, web: String? = HappyCloud.webHost): Boolean = web != null && text.contains(".$web/", ignoreCase = true)
 }

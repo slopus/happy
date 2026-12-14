@@ -2248,7 +2248,10 @@ change its wire behaviour on Android alone.
   a Happy Cloud server they haven't joined or signed in to here, with Happy
   Cloud to go there, and never opens elsewhere. Chat Markdown, the in-app
   browser (from any page but that web app's own), the scanner and paste
-  (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
+  (`ScanRoute.Open`) all take it. The web share page's "Open in Happy" on a
+  phone is `happy://cloud/servers/<name>/<rest>`, the same link read by the
+  same rules (`CloudWebLinks.parseAppLink`); `happy://cloud/servers/<name>`
+  alone still opens the server. Every build claims `*.WEB` on the share
   paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
   `/surfaces/`, `/users/`, `/spaces/`; not `/settings/`, whose pages the
   phone lacks open in a Custom Tab, which a claimed path would send straight
