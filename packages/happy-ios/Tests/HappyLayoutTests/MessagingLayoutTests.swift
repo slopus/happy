@@ -228,11 +228,11 @@ final class MessagingLayoutTests: XCTestCase {
         let layout = MessageLayout.user(width: 390, text: fixed(40, 20), showsStatus: false, delivery: status, trailing: fixed(40, 20),
                                         author: .init(name: nil), top: 0)
         XCTAssertEqual(layout.bubble, CGRect(x: 52, y: 0, width: 99, height: 40))
-        XCTAssertEqual(layout.delivery, CGRect(x: 104, y: 19, width: 35, height: 12))
+        XCTAssertEqual(layout.delivery, CGRect(x: 104, y: 18, width: 35, height: 12))
         let named = MessageLayout.user(width: 390, text: fixed(40, 20), showsStatus: false, delivery: status, trailing: fixed(40, 20),
                                        author: .init(name: fixed(100, 18)), top: 0)
         XCTAssertEqual(named.bubble, CGRect(x: 52, y: 0, width: 124, height: 58))
-        XCTAssertEqual(named.delivery, CGRect(x: 129, y: 37, width: 35, height: 12))
+        XCTAssertEqual(named.delivery, CGRect(x: 129, y: 36, width: 35, height: 12))
         XCTAssertEqual(named.delivery?.maxX, 176 - 12)
     }
 

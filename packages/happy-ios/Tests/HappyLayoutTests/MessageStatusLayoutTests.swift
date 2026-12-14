@@ -26,12 +26,24 @@ final class MessageStatusLayoutTests: XCTestCase {
         let placed = status.place(text: CGSize(width: 100, height: 24), trailing: 100, available: 314)
         XCTAssertTrue(placed.inline)
         XCTAssertEqual(placed.content, CGSize(width: 146, height: 24))
-        XCTAssertEqual(placed.frame, CGRect(x: 100, y: 12, width: 46, height: 13))
+        XCTAssertEqual(placed.frame, CGRect(x: 100, y: 11, width: 46, height: 13))
         // A short last line under a wider one: no wider, no taller.
         let under = status.place(text: CGSize(width: 300, height: 48), trailing: 120, available: 314)
         XCTAssertTrue(under.inline)
         XCTAssertEqual(under.content, CGSize(width: 300, height: 48))
-        XCTAssertEqual(under.frame, CGRect(x: 254, y: 36, width: 46, height: 13))
+        XCTAssertEqual(under.frame, CGRect(x: 254, y: 35, width: 46, height: 13))
+    }
+
+    func testTheBoxRisesWithGlyphsSetUpOffTheirLine() {
+        // Telegram's date: the time a point under the glyphs' foot, which
+        // a line taller than its font raises by its baseline offset.
+        let placed = status.place(text: CGSize(width: 100, height: 24), trailing: 100, available: 314, lift: 1.2)
+        XCTAssertEqual(placed.frame.maxY, 24 - 1.2, accuracy: 0.001)
+        XCTAssertEqual(placed.frame.minY + status.time.maxY, 24 - 1.2 + 1, accuracy: 0.001)
+        XCTAssertEqual(placed.content, CGSize(width: 146, height: 24))
+        // On a line of its own it stays under the text.
+        let own = status.place(text: CGSize(width: 300, height: 48), trailing: 290, available: 314, lift: 1.2)
+        XCTAssertEqual(own.frame.minY, 48)
     }
 
     func testTheBoxTakesALineOfItsOwnWhenTheLastLineIsFull() {
@@ -69,7 +81,7 @@ final class MessageStatusLayoutTests: XCTestCase {
         // 146 of content and 12 either side, at the right, 16 in.
         XCTAssertEqual(layout.bubble, CGRect(x: 204, y: 8, width: 170, height: 44))
         XCTAssertEqual(layout.text, CGRect(x: 216, y: 18, width: 100, height: 24))
-        XCTAssertEqual(layout.delivery, CGRect(x: 316, y: 30, width: 46, height: 13))
+        XCTAssertEqual(layout.delivery, CGRect(x: 316, y: 29, width: 46, height: 13))
         XCTAssertEqual(layout.size.height, 60)
         XCTAssertNil(layout.deliveryPill)
     }
@@ -95,7 +107,7 @@ final class MessageStatusLayoutTests: XCTestCase {
                                         delivery: status, trailing: text(CGSize(width: 290, height: 24)))
         // Show full's line has the room the text's last one hasn't.
         XCTAssertEqual(layout.foldControl, CGRect(x: 62, y: 1706, width: 70, height: 20))
-        XCTAssertEqual(layout.delivery, CGRect(x: 316, y: 1714, width: 46, height: 13))
+        XCTAssertEqual(layout.delivery, CGRect(x: 316, y: 1713, width: 46, height: 13))
         XCTAssertEqual(layout.bubble?.height, 1680 + 8 + 20 + 20)
     }
 
@@ -119,7 +131,7 @@ final class MessageStatusLayoutTests: XCTestCase {
         let box = try! XCTUnwrap(timed.delivery)
         XCTAssertEqual(box.maxX, with.maxX - UserMessageLayout.Metrics.bubblePaddingH)
         // On the paragraph's foot, not the margin's under it.
-        XCTAssertEqual(box.maxY, timed.markdownOrigin.y + MarkdownLayout.Metrics.textMarginTop + 24 + 1)
+        XCTAssertEqual(box.maxY, timed.markdownOrigin.y + MarkdownLayout.Metrics.textMarginTop + 24)
         XCTAssertNil(plain.delivery)
     }
 

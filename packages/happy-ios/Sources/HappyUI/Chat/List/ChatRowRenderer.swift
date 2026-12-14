@@ -198,7 +198,7 @@ enum ChatRowRenderer {
         let trailing: Measurable? = if case .text = content { markdown?.trailing } else { nil }
         let layout = UserMessageLayout(.init(
             width: width, maxContentWidth: style.maxContentWidth, author: authorText?.measurable, content: content,
-            delivery: deliveryStatus, trailing: trailing
+            delivery: deliveryStatus, trailing: trailing, trailingLift: markdown?.trailingLift ?? 0
         ))
         var items: [ChatDrawItem] = []
         var hits: [ChatHit] = []
@@ -387,6 +387,8 @@ struct MarkdownPiece {
     /// The last line's width of the paragraph the markdown ends with; nil
     /// when it ends with any other block (`MeasuredText.trailing`).
     let trailing: Measurable?
+    /// How far that paragraph's last line's glyphs sit up off its foot.
+    let trailingLift: CGFloat
     private let drawers: [Drawer]
 
     static let bullets = ["•", "◦", "▪"]
@@ -679,6 +681,7 @@ struct MarkdownPiece {
         self.blocks = built.blocks
         self.drawers = built.drawers
         trailing = paragraph?.trailing
+        trailingLift = paragraph?.lift ?? 0
     }
 
     func draw(_ layout: MarkdownLayout, origin: CGPoint) -> (items: [ChatDrawItem], hits: [ChatHit], texts: [ChatSelectable.Text]) {

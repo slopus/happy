@@ -81,17 +81,21 @@ public struct UserMessageLayout: Equatable, Sendable {
         public var content: Content
         /// The time and delivery mark at the foot of the bubble (a person's
         /// own message), with `trailing` measuring the last block's last
-        /// line, nil when that block is no paragraph.
+        /// line, nil when that block is no paragraph, and `trailingLift`
+        /// how far that line's glyphs sit up off its foot.
         public var delivery: MessageStatusLayout?
         public var trailing: Measurable?
+        public var trailingLift: CGFloat
 
-        public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, author: Measurable? = nil, content: Content, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil) {
+        public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, author: Measurable? = nil, content: Content, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
+                    trailingLift: CGFloat = 0) {
             self.width = width
             self.maxContentWidth = maxContentWidth
             self.author = author
             self.content = content
             self.delivery = delivery
             self.trailing = trailing
+            self.trailingLift = trailingLift
         }
     }
 
@@ -146,7 +150,8 @@ public struct UserMessageLayout: Equatable, Sendable {
                 // The text keeps its lines; the bubble grows around the box,
                 // which stands on the last block's foot, in the margin under it.
                 let foot = markdown.blocks.last?.frame.maxY ?? content.height
-                let placement = status.place(text: CGSize(width: content.width, height: foot), trailing: input.trailing?.size(fitting: natural).width, available: available)
+                let placement = status.place(text: CGSize(width: content.width, height: foot), trailing: input.trailing?.size(fitting: natural).width, available: available,
+                                             lift: input.trailingLift)
                 content = CGSize(width: placement.content.width, height: max(content.height, placement.content.height))
                 delivery = placement.frame
             }

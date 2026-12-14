@@ -501,6 +501,13 @@ final class MeasuredText {
         Measurable { [self] width in CGSize(width: layout(width: width).trailingWidth, height: 0) }
     }
 
+    /// How far its last line's glyphs are raised off the line's foot: the
+    /// `baselineOffset` a style with a line height sets.
+    var lift: CGFloat {
+        guard string.length > 0 else { return 0 }
+        return (string.attribute(.baselineOffset, at: string.length - 1, effectiveRange: nil) as? CGFloat) ?? 0
+    }
+
     func layout(width: CGFloat) -> ChatTextLayout {
         if let cached = layouts.first(where: { $0.width == width }) { return cached }
         let layout = ChatTextLayout(string, width: width, maxLines: maxLines)
