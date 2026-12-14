@@ -65,7 +65,7 @@ class UserEnvironmentRuntime(
     }
 
     private fun current(): UserEnvironment {
-        val tablet = context.resources.configuration.smallestScreenWidthDp >= 600
+        val tablet = installation.isTablet()
         val languages = LocaleList.getDefault().let { list -> List(list.size()) { list[it] } }
         return UserEnvironment.of(
             kind = if (tablet) UserEnvironment.DeviceKind.Tablet else UserEnvironment.DeviceKind.Phone,

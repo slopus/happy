@@ -1,6 +1,5 @@
 package com.slopus.happy.connection
 
-import android.content.Context
 import android.os.Build
 import com.slopus.happy.BuildConfig
 import com.slopus.happy.crypto.CanonicalBase64Url
@@ -48,10 +47,10 @@ internal class CloudDevice(private val api: AgentOrigin, private val header: () 
 }
 
 /** All cluster credentials use this client. Read the installation file on the network thread, only if needed. */
-internal fun OkHttpClient.withCloudDevice(context: Context, installation: InstallationId): OkHttpClient {
+internal fun OkHttpClient.withCloudDevice(installation: InstallationId): OkHttpClient {
     val api = HappyCloud.api ?: return this
     val device = CloudDevice(api) {
-        CloudDevice.encode(context.resources.configuration.smallestScreenWidthDp >= 600, Build.MODEL, Build.VERSION.RELEASE,
+        CloudDevice.encode(installation.isTablet(), Build.MODEL, Build.VERSION.RELEASE,
             BuildConfig.VERSION_NAME, runCatching { installation.getOrCreate() }.getOrNull())
     }
     return newBuilder().followRedirects(false).followSslRedirects(false).apply { interceptors().add(0, device) }.build()
