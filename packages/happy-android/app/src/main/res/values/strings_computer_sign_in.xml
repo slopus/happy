@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Signing a computer in from this phone (ui/connection/ComputerSignIn.kt) and onboarding's
+  Continue on your computer step (ui/gates/OnboardingSteps.kt). Not in happy-app's catalogs.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="computer_sign_in_title">Sign in your computer</string>
+    <string name="computer_sign_in_compare">Check that your computer shows the same four emoji, in the same order.</string>
+    <string name="computer_sign_in_server">It will be signed in to %1$s as you.</string>
+    <string name="computer_sign_in_finish_title">Finish on your computer</string>
+    <string name="computer_sign_in_finish_body">Confirm your account on your computer to finish signing in.</string>
+    <string name="computer_sign_in_failed">Couldn\'t sign in your computer</string>
+    <string name="computer_sign_in_error_invalid">This code is invalid. Get a new code on your computer.</string>
+    <string name="computer_sign_in_error_unverified">This code couldn\'t be verified, so nothing was signed in. Get a new code on your computer.</string>
+    <string name="computer_sign_in_error_already_approved">This computer was already signed in by another device.</string>
+    <string name="computer_sign_in_error_claimed">Another device already took this code. Get a new code on your computer.</string>
+    <string name="computer_sign_in_error_expired">This code has expired. Get a new code on your computer.</string>
+    <string name="computer_sign_in_error_cancelled">Sign-in was cancelled on your computer.</string>
+    <string name="computer_sign_in_error_not_found">This code wasn\'t found. Get a new code on your computer.</string>
+    <string name="computer_sign_in_error_rate_limited">Too many attempts. Wait a moment, then try again.</string>
+    <string name="computer_sign_in_error_unauthorized">Your sign-in to this server has ended. Sign in again on this phone, then scan a new code.</string>
+    <string name="computer_sign_in_error_forbidden">You can\'t sign computers in to this server.</string>
+    <string name="computer_sign_in_error_ineligible">This phone was signed in from another device, so it can\'t sign in other devices.</string>
+    <string name="computer_sign_in_error_no_server">Sign in to a Happy Cloud server on this phone first, then scan the code again.</string>
+    <string name="computer_step_title">Continue on your computer</string>
+    <string name="computer_step_body">Sign in to %1$s on your computer with this phone.</string>
+    <string name="computer_step_body_ai">Sign in to %1$s on your computer with this phone, then set up AI there.</string>
+    <string name="computer_step_scan">Tap Scan QR code.</string>
+    <string name="computer_step_not_code">This isn\'t a sign-in code. Scan the QR code Happy shows on your computer.</string>
+</resources>

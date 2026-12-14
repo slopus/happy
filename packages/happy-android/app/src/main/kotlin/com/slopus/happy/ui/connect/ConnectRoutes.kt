@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connect
 
 import com.slopus.happy.ui.connection.openPhoneSignIn
+import com.slopus.happy.ui.connection.openComputerSignIn
 import com.slopus.happy.ui.connection.CloudInviteRoute
 import com.slopus.happy.ui.connection.CloudInviteWatch
 import com.slopus.happy.ui.connection.CloudInvites
@@ -133,6 +134,11 @@ fun DeepLinkEffect(
         }
         if (link is DeepLink.PhoneSignIn) {
             if (cloudInvites) nav.openPhoneSignIn(link.code)
+            return@LaunchedEffect
+        }
+        // Signed in or not: with no Happy Cloud server here to sign the computer in to, its screen says so.
+        if (link is DeepLink.ComputerSignIn) {
+            if (cloudInvites) nav.openComputerSignIn(link.code)
             return@LaunchedEffect
         }
         if (link is DeepLink.AgentPairing) {

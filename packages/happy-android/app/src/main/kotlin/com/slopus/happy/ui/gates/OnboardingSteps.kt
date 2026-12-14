@@ -176,6 +176,71 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     if (shown != null && host != null) AiProviderSheet(shown, host, server, onDismiss = { open = null })
 }
 
+/**
+ * Continue on your computer, the phone's own step right after the AI and
+ * plugins steps ([OnboardingGate.Kind.ContinueOnComputer]): the install
+ * screen's numbered steps (download Happy from happy.engineering, follow
+ * setup to its QR code) and a third, tap Scan QR code, under the TV. Scan
+ * QR code reads the computer's sign-in code and signs it in to this server
+ * ([OnboardingActions.signInComputer]); any other code says what to scan.
+ * Skip for now only while an AI provider is linked: without one, the
+ * computer is the way on, and AI is set up there.
+ */
+@Composable
+internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, actions: OnboardingActions) {
+    val runner = rememberRunner()
+    val scanner = com.slopus.happy.ui.connect.rememberQrScanner()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val linked = (gate.kind as? OnboardingGate.Kind.ContinueOnComputer)?.aiLinked ?: true
+    val notCode = stringResource(R.string.computer_step_not_code)
+    val noCamera = stringResource(R.string.scan_no_camera)
+    val unavailable = stringResource(R.string.scan_unavailable)
+    val skip = skipAction(actions, runner, gate.id)
+    val scan = CloudAction(
+        stringResource(R.string.onboarding_scan_button),
+        {
+            runner.run(0, unavailable) {
+                when (val result = scanner.scan(com.slopus.happy.ui.connect.ScanRequest())) {
+                    is com.slopus.happy.ui.connect.ScanResult.Scanned -> {
+                        val text = result.value.trim()
+                        if (text.startsWith(com.slopus.happy.connection.ComputerCode.PREFIX)) {
+                            actions.signInComputer?.invoke(com.slopus.happy.connection.ComputerCode.parse(text))
+                        } else {
+                            runner.problem = notCode
+                        }
+                    }
+                    is com.slopus.happy.ui.connect.ScanResult.Failed ->
+                        runner.problem = if (result.reason == com.slopus.happy.ui.connect.ScanFailure.NoCamera) noCamera else unavailable
+                    else -> Unit
+                }
+            }
+        },
+        enabled = runner.running == null && actions.signInComputer != null,
+        loading = runner.running == 0,
+    )
+    // Signed in from here already (a return after the computer was left to finish): Continue, and the code again if need be.
+    val done = actions.done
+    CloudFrame(
+        pinActions = true,
+        raised = true,
+        title = stringResource(R.string.computer_step_title),
+        onBack = null,
+        closeAction = exitAction(actions),
+        body = stringResource(if (linked) R.string.computer_step_body else R.string.computer_step_body_ai, server),
+        art = R.raw.state_tv,
+        primary = if (done) continueAction(actions) else scan,
+        secondary = if (done) scan else skip?.takeIf { linked },
+    ) {
+        com.slopus.happy.ui.start.InstallSteps(
+            if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText,
+            (if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText).copy(alpha = StartSpec.SECONDARY_ALPHA),
+            onOpenSite = { uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
+            third = stringResource(R.string.computer_step_scan),
+        )
+        Problem(runner.problem)
+    }
+}
+
 /** One row of the plugins gate: a plugin, its logo and words, and whether it is connected. */
 internal data class PluginRow(
     val key: String,

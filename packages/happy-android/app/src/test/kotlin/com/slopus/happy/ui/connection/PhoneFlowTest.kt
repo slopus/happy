@@ -288,12 +288,6 @@ class PhoneFlowTest {
     private fun changed() = tenant.calls.filter { it.contains("/v0/onboarding") && it != "GET /v0/onboarding" }
     private val waiting get() = rule.onAllNodes(hasTestTag(SetupWaitTags.WAITING), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /**
-     * The AI step on the phone hands setup to the computer: home waits,
-     * saying to open Happy Cloud there with the same account and server;
-     * Continue on this phone comes back to the step; once the server says
-     * it is finished, home opens by itself. Nothing completed or skipped.
-     */
     /** Pressed once the walk's cover over home has gone: until then it takes every touch. */
     private fun tap(tag: String) {
         rule.waitUntilAtLeastOneExists(hasTestTag(tag), 15_000)
@@ -302,7 +296,13 @@ class PhoneFlowTest {
         rule.onNodeWithTag(tag).performClick()
     }
 
-    @Test fun theAiStepHandsSetupToTheComputerAndBack() {
+    /**
+     * The AI step on the phone hands setup to the computer: its next step
+     * is Continue on your computer, which signs the computer in and can't
+     * be skipped while no AI is linked (ComputerFlowTest goes on from
+     * there). Nothing completed or skipped on the server.
+     */
+    @Test fun theAiStepHandsSetupToTheComputer() {
         ai(finished = false)
         offer()
         show()
@@ -311,22 +311,12 @@ class PhoneFlowTest {
         rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER), 15_000)
         rule.onNodeWithText("Skip for now").assertExists()
         tap(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER)
-        await("Continue setup on your computer")
-        await("signed in with the same account and server")
-        val kept = connections.accounts.value.single()
-        assertTrue(kept.awaitsSetup)
-        rule.onNodeWithText("Continue on this phone").performClick()
-        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
-        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER), 15_000)
-        // Again, and this time the computer finishes.
-        tap(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER)
-        await("Continue setup on your computer")
-        ai(finished = true)
-        runBlocking { tenant.frames.send(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap()))) }
-        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
-        rule.waitUntil(15_000) { !waiting }
-        rule.onNodeWithTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER).assertDoesNotExist()
-        assertEquals(kept.id, graph.openAgentId.value)
+        rule.waitUntilAtLeastOneExists(hasTestTag(CloudOnboardingTags.screen(com.slopus.happy.onboarding.OnboardingGate.CONTINUE_ON_COMPUTER)), 15_000)
+        await("Continue on your computer")
+        rule.onNodeWithText("Scan QR code").assertExists()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        assertFalse(connections.accounts.value.single().awaitsSetup)
+        assertFalse(waiting)
         assertEquals(emptyList<String>(), changed())
     }
 

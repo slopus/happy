@@ -82,6 +82,7 @@ import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.connection.CloudAction
 import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.CloudProfileScreen
+import com.slopus.happy.ui.connection.openComputerSignIn
 import com.slopus.happy.ui.connection.NotePill
 import com.slopus.happy.ui.connection.rememberPersonSeed
 import com.slopus.happy.ui.connection.rememberPhoto
@@ -285,7 +286,15 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             seed = rememberPersonSeed(graph, connectionId),
             name = profile.name.ifEmpty { saved.orEmpty() },
             actions = OnboardingActions(
-                skip = { id -> driver.skip(id) { OnboardingApi.skip(client, id) } },
+                skip = { id ->
+                    // The phone's own step: the server never hears of it, so its skip is kept here.
+                    if (id == OnboardingGate.CONTINUE_ON_COMPUTER) {
+                        session.server?.let(graph.cloudOnboardingMarks::computerSkipped)
+                        driver.send(Event.Leave(id))
+                    } else {
+                        driver.skip(id) { OnboardingApi.skip(client, id) }
+                    }
+                },
                 check = driver::check,
                 saveName = { name -> session.profile.rename(name); driver.check() },
                 savePhoto = { jpeg -> session.profile.setPhoto(jpeg); driver.check() },
@@ -294,13 +303,21 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
-                // Home waits for the computer, and this walk goes from the stack untouched: Continue on this phone brings it back where it was.
+                // Continue on your computer, next, signs the computer in, and AI is set up there. Where that step is done already, home
+                // waits for the computer, and this walk goes from the stack untouched: Continue on this phone brings it back where it was.
                 onComputer = {
-                    pageScope.launch {
-                        session.awaitComputerSetup()
-                        nav.popBackStack<HomeRoute>(inclusive = false)
+                    if (onboarding.gate(OnboardingGate.CONTINUE_ON_COMPUTER)?.status == OnboardingGate.Status.Open) {
+                        driver.send(Event.Leave(current.id))
+                    } else {
+                        pageScope.launch {
+                            session.awaitComputerSetup()
+                            nav.popBackStack<HomeRoute>(inclusive = false)
+                        }
                     }
                     Unit
+                }.takeUnless { finishing },
+                signInComputer = { code: com.slopus.happy.connection.ComputerCode? ->
+                    nav.openComputerSignIn(code, connectionId, onboarding = true)
                 }.takeUnless { finishing },
                 inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
@@ -440,6 +457,12 @@ class OnboardingActions(
      * neither completed nor skipped by it; null while nothing can wait.
      */
     val onComputer: (() -> Unit)? = null,
+    /**
+     * Continue on your computer's scanned code: signs that computer in to
+     * this server ([com.slopus.happy.ui.connection.ComputerSignInRoute]);
+     * null while the walk finishes.
+     */
+    val signInComputer: ((com.slopus.happy.connection.ComputerCode?) -> Unit)? = null,
 )
 
 /** The bar's round ✕: Save and exit, whether or not a step blocks. */
@@ -553,6 +576,7 @@ private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server
         is OnboardingGate.Kind.Plugins -> PluginsStep(gate.kind, actions)
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
         is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
+        is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
         // Passed over on a phone, or one this app can't show: never the gate on screen while the person can act on it.
         else -> HeldScreen(gate, OnboardingPlan.Stance.Update, emptyList(), onboarding, actions)
     }
@@ -645,7 +669,7 @@ internal fun stepName(gate: OnboardingGate): String = stringResource(
         OnboardingGate.Kind.Profile -> R.string.cloud_onboarding_step_profile
         is OnboardingGate.Kind.Inference -> R.string.cloud_onboarding_step_inference
         is OnboardingGate.Kind.Plugins -> R.string.cloud_onboarding_step_plugins
-        OnboardingGate.Kind.Computer -> R.string.cloud_onboarding_step_computer
+        OnboardingGate.Kind.Computer, is OnboardingGate.Kind.ContinueOnComputer -> R.string.cloud_onboarding_step_computer
         is OnboardingGate.Kind.Teammates -> R.string.cloud_onboarding_step_teammates
         is OnboardingGate.Kind.MobileApp -> R.string.cloud_onboarding_step_mobile_app
         OnboardingGate.Kind.PaymentMethod -> R.string.cloud_onboarding_step_payment_method

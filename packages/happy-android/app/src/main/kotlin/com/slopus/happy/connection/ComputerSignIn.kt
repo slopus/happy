@@ -1,0 +1,293 @@
+package com.slopus.happy.connection
+
+import com.slopus.happy.agent.HappyShareLinks
+import com.slopus.happy.crypto.CanonicalBase64Url
+import com.slopus.happy.crypto.Sodium
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/**
+ * Happy on a computer asking to be signed in from this phone:
+ * `https://link.happy.page/#1/sign-in?<publicKey>`, the computer's Ed25519
+ * public key, exactly 43 characters of canonical unpadded base64url (32
+ * bytes). It names no host: the phone asks only the build's Happy Cloud
+ * accounts service and API about it.
+ */
+class ComputerCode private constructor(internal val key: String, internal val raw: ByteArray) {
+    override fun toString() = "ComputerCode(…)"
+
+    companion object {
+        const val PREFIX = "${HappyShareLinks.PREFIX}1/sign-in?"
+
+        /** Match the raw fragment exactly. No percent decoding, URL parameters, hosts or redirects. */
+        fun parse(link: String): ComputerCode? {
+            if (!link.startsWith(PREFIX) || link.length != PREFIX.length + 43) return null
+            val key = link.substring(PREFIX.length)
+            val raw = CanonicalBase64Url.decode(key)?.takeIf { it.size == 32 } ?: return null
+            return ComputerCode(key, raw)
+        }
+    }
+}
+
+/** This phone's half of one claim: made per scan and kept in memory only. */
+internal class ClaimSecret private constructor(val value: String) {
+    /** Lowercase hex SHA-256 of the secret's UTF-8: what the claim sends. */
+    val hash: String get() = hex256(value)
+    override fun toString() = "ClaimSecret(…)"
+
+    companion object {
+        fun random(): ClaimSecret = ClaimSecret(CanonicalBase64Url.encode(ByteArray(32).also(SecureRandom()::nextBytes)))
+        internal fun of(value: String) = ClaimSecret(value)
+    }
+}
+
+/** The platforms a computer may say it is, by their wire names. */
+enum class ComputerPlatform(val wire: String, val title: String) {
+    MacOS("macos", "macOS"), Windows("windows", "Windows"), Linux("linux", "Linux"), IOS("ios", "iOS"), Android("android", "Android");
+
+    companion object {
+        fun of(wire: String): ComputerPlatform? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/**
+ * A claimed request, checked: its id is the key's, the computer's
+ * signature over its document verifies with the scanned key, and the
+ * document is version 1. [document] and [signature] are as the relay gave
+ * them, for the grant; [name] and [platform] are what the person compares.
+ */
+internal class ComputerRequest(
+    val id: String,
+    val code: ComputerCode,
+    val document: String,
+    val signature: String,
+    val name: String,
+    val platform: ComputerPlatform,
+    val emoji: List<String>,
+    val expiresAt: Long,
+) {
+    override fun toString() = "ComputerRequest(…)"
+}
+
+/** The grant the server sealed to the computer's encryption key: opaque here, passed on unchanged. */
+internal class SealedGrant(val sealed: String) {
+    override fun toString() = "SealedGrant(…)"
+}
+
+/** Why signing a computer in stopped. */
+internal enum class ComputerIssue {
+    /** 400, or an answer that can't be read. */
+    Invalid,
+    /** The relay's answer doesn't check out against the scanned key: cancelled, nothing granted. */
+    Unverified,
+    /** The cluster's `400 invalid` "already approved": another device approved this request, or it was redeemed. */
+    AlreadyApproved,
+    /** 409: another device claimed the code first. */
+    Claimed,
+    /** 410 `expired`. */
+    Expired,
+    /** 410 `cancelled`: cancelled on the computer. */
+    Cancelled,
+    /** 404. */
+    NotFound,
+    /** 429, after waiting as asked. */
+    RateLimited,
+    /** 503 after waiting, or no answer. */
+    Unavailable,
+    /** 401 again after one refresh: the server's sign-in on this phone has ended. */
+    Unauthorized,
+    /** 403 `forbidden`: this member may not sign computers in to this server. */
+    Forbidden,
+    /** 403 `ineligible`: this phone was itself signed in from another device. */
+    Ineligible,
+    /** No Happy Cloud server is signed in on this phone to sign the computer in to. */
+    NoServer,
+}
+
+internal class ComputerFailure(val issue: ComputerIssue) : Exception(issue.name)
+
+/**
+ * The approver's side of a computer's sign-in request: the relay's
+ * `/v2/auth/sign-in-request/{claim,cancel,result}` at [relay] and the
+ * cluster's `/v1/device-grants` at [api], both the build's own, never a
+ * host from a code or an answer. No redirect is followed, and no key,
+ * secret, grant or token is logged or put in a URL. A 429 or 503 is asked
+ * again after `Retry-After` (else a growing wait), a few times.
+ */
+internal class ComputerSignInApi(
+    http: OkHttpClient,
+    private val relay: AgentOrigin,
+    private val api: AgentOrigin,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val wait: suspend (Long) -> Unit = { delay(it) },
+) {
+    private val client = http.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+
+    /** Claims [code] with [secret]'s hash and checks what comes back; a request that doesn't check out is cancelled. */
+    suspend fun claim(code: ComputerCode, secret: ClaimSecret): ComputerRequest {
+        val answer = post("${relay.value}/v2/auth/sign-in-request/claim", buildJsonObject { put("publicKey", code.key); put("claimHash", secret.hash) })
+        if (answer.status != 200) throw failure(answer)
+        val body = answer.body
+        val id = body.text("id") ?: throw ComputerFailure(ComputerIssue.Invalid)
+        val request = try {
+            verify(code, id, body)
+        } catch (e: ComputerFailure) {
+            cancel(id, secret)
+            throw e
+        }
+        if (request.expiresAt <= now()) throw ComputerFailure(ComputerIssue.Expired)
+        return request
+    }
+
+    /** "They don't match", or anything that stops before the result: the computer stops waiting. Best effort. */
+    suspend fun cancel(id: String, secret: ClaimSecret) {
+        runCatching { post("${relay.value}/v2/auth/sign-in-request/cancel", buildJsonObject { put("id", id); put("claimSecret", secret.value) }, backOff = false) }
+    }
+
+    /**
+     * Asks the server's account API for a grant for [request], with the
+     * server's access token from [token] (null: the one it has; then the
+     * refused one, for a fresh one). A 401 refreshes once.
+     */
+    suspend fun grant(request: ComputerRequest, token: suspend (stale: String?) -> String): SealedGrant {
+        val body = buildJsonObject {
+            put("requestId", request.id)
+            put("publicKey", request.code.key)
+            put("document", request.document)
+            put("signature", request.signature)
+        }
+        val first = token(null)
+        var answer = post("${api.value}/v1/device-grants", body, bearer = first)
+        if (answer.status == 401) answer = post("${api.value}/v1/device-grants", body, bearer = token(first))
+        if (answer.status != 200) throw failure(answer)
+        val sealed = answer.body.text("sealed")?.takeIf { CanonicalBase64Url.decode(it) != null } ?: throw ComputerFailure(ComputerIssue.Invalid)
+        return SealedGrant(sealed)
+    }
+
+    /** Gives the computer its sealed grant; the same result again is answered as the first was. */
+    suspend fun result(request: ComputerRequest, secret: ClaimSecret, grant: SealedGrant) {
+        val answer = post("${relay.value}/v2/auth/sign-in-request/result", buildJsonObject {
+            put("id", request.id)
+            put("claimSecret", secret.value)
+            put("result", grant.sealed)
+        })
+        if (answer.status != 204 && answer.status != 200) throw failure(answer)
+    }
+
+    private class Answer(val status: Int, val body: JsonObject)
+
+    private fun failure(answer: Answer) = ComputerFailure(when (answer.status) {
+        400 -> if (answer.body.text("error")?.contains("already approved", ignoreCase = true) == true) ComputerIssue.AlreadyApproved else ComputerIssue.Invalid
+        401 -> ComputerIssue.Unauthorized
+        403 -> if (answer.body.text("code") == "ineligible") ComputerIssue.Ineligible else ComputerIssue.Forbidden
+        404 -> ComputerIssue.NotFound
+        409 -> ComputerIssue.Claimed
+        410 -> if (answer.body.text("code") == "cancelled") ComputerIssue.Cancelled else ComputerIssue.Expired
+        429 -> ComputerIssue.RateLimited
+        else -> ComputerIssue.Unavailable
+    })
+
+    private suspend fun post(url: String, body: JsonObject, bearer: String? = null, backOff: Boolean = true): Answer {
+        var attempt = 0
+        while (true) {
+            val (answer, retryAfter) = send(url, body, bearer)
+            if (!backOff || (answer.status != 429 && answer.status != 503) || attempt >= RETRIES) return answer
+            wait(((retryAfter ?: (1L shl attempt)) * 1000).coerceIn(500, MAX_WAIT_MILLIS))
+            attempt++
+        }
+    }
+
+    private suspend fun send(url: String, body: JsonObject, bearer: String?): Pair<Answer, Long?> = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        try {
+            client.newCall(request).execute().use { response ->
+                val retryAfter = response.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+                val text = response.peekBody(BODY_LIMIT).string()
+                val json = if (text.isBlank()) null else runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                // Only a 200 must carry a body this side reads; an error's `{code, error}` is read where it is there.
+                if (response.code == 200 && json == null) throw ComputerFailure(ComputerIssue.Invalid)
+                Answer(response.code, json ?: JsonObject(emptyMap())) to retryAfter
+            }
+        } catch (_: IOException) {
+            throw ComputerFailure(ComputerIssue.Unavailable)
+        }
+    }
+
+    companion object {
+        private const val RETRIES = 3
+        private const val MAX_WAIT_MILLIS = 30_000L
+        private const val BODY_LIMIT = 65_536L
+    }
+}
+
+private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
+
+/** The bytes the computer signs before its document. */
+internal const val SIGN_IN_REQUEST_CONTEXT = "happy-sign-in-request:v1\n"
+
+/** The bytes the emoji's digest starts with. */
+internal const val SIGN_IN_EMOJI_CONTEXT = "happy-sign-in-request:emoji:v1\n"
+
+/** The contract's 64 emoji, in order (❄ is U+2744 with no variation selector). */
+internal val SIGN_IN_EMOJI = listOf(
+    "🐶", "🐱", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵", "🐔", "🐧", "🐦", "🦆",
+    "🦉", "🐴", "🦄", "🐝", "🦋", "🐌", "🐢", "🐍", "🐙", "🦀", "🐬", "🐳", "🦈", "🐘", "🦒", "🦓",
+    "🌵", "🌲", "🌻", "🌹", "🍀", "🍄", "🌙", "⭐", "🔥", "🌈", "\u2744", "🍎", "🍌", "🍇", "🍓", "🍒",
+    "🍕", "🍔", "🍩", "🍪", "🎂", "🍿", "⚽", "🏀", "🎸", "🎲", "🚀", "🚲", "⛵", "🎈", "🔑", "📚",
+)
+
+/** The four emoji the computer shows for [publicKey] and [document]: SHA-256 of the emoji context, the key and the document, each of the first four bytes mod 64. */
+internal fun signInEmoji(publicKey: ByteArray, document: ByteArray): List<String> {
+    val digest = MessageDigest.getInstance("SHA-256").run {
+        update(SIGN_IN_EMOJI_CONTEXT.toByteArray())
+        update(publicKey)
+        update(document)
+        digest()
+    }
+    return (0 until 4).map { SIGN_IN_EMOJI[(digest[it].toInt() and 0xff) % 64] }
+}
+
+internal fun hex256(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+/**
+ * The claim's answer checked against [code], the key the camera read: the
+ * same key, an id that is that key's hash, a signature by that key over
+ * the context and the document, and a version 1 document. Anything else
+ * is [ComputerIssue.Unverified].
+ */
+internal fun verify(code: ComputerCode, id: String, body: JsonObject): ComputerRequest {
+    fun refuse(): Nothing = throw ComputerFailure(ComputerIssue.Unverified)
+    if (body.text("publicKey") != code.key) refuse()
+    if (id != CanonicalBase64Url.encode(MessageDigest.getInstance("SHA-256").digest(code.raw))) refuse()
+    val documentText = body.text("document") ?: refuse()
+    val signatureText = body.text("signature") ?: refuse()
+    val document = CanonicalBase64Url.decode(documentText) ?: refuse()
+    val signature = CanonicalBase64Url.decode(signatureText)?.takeIf { it.size == Sodium.SIGN_BYTES } ?: refuse()
+    if (!Sodium.signVerifyDetached(signature, SIGN_IN_REQUEST_CONTEXT.toByteArray() + document, code.raw)) refuse()
+    val json = runCatching { Json.parseToJsonElement(document.decodeToString(throwOnInvalidSequence = true)) as? JsonObject }.getOrNull() ?: refuse()
+    val version = (json["v"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+    if (version != 1L || json["v"].toString() != "1") refuse()
+    if (CanonicalBase64Url.decode(json.text("encryptionKey") ?: refuse())?.size != 32) refuse()
+    val name = json.text("name")?.takeIf { it.codePointCount(0, it.length) in 1..100 } ?: refuse()
+    val platform = json.text("platform")?.let(ComputerPlatform::of) ?: refuse()
+    json["appVersion"]?.let { version -> if ((version as? JsonPrimitive)?.isString != true || version.content.length > 40) refuse() }
+    val expiresAt = (body["expiresAt"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: refuse()
+    return ComputerRequest(id, code, documentText, signatureText, name, platform, signInEmoji(code.raw, document), expiresAt)
+}

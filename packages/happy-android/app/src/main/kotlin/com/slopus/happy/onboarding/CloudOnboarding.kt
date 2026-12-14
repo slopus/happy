@@ -94,6 +94,13 @@ data class OnboardingGate(
         /** Payment is set up on a computer; a phone passes it over ([OnboardingPlan.passesOver]). */
         data object PaymentMethod : Kind
         data object Payment : Kind
+        /**
+         * The phone's own step, never the server's ([CloudOnboarding.withComputerStep]):
+         * sign Happy on a computer in from this phone. [aiLinked]: an AI
+         * provider is linked on the server; without one the step can't be
+         * skipped, since AI is then set up on the computer.
+         */
+        data class ContinueOnComputer(val aiLinked: Boolean) : Kind
         data object Unknown : Kind
     }
 
@@ -108,6 +115,9 @@ data class OnboardingGate(
          * is no longer named during onboarding (desktop removed it too).
          */
         val RETIRED = setOf("avatar", "adminBot")
+
+        /** Continue on your computer's id ([Kind.ContinueOnComputer]): the phone's, so no server gate has it. */
+        const val CONTINUE_ON_COMPUTER = "phone.continueOnComputer"
 
         fun parse(json: JsonObject): OnboardingGate? {
             val id = json["id"].str ?: return null
@@ -153,6 +163,44 @@ data class OnboardingGate(
             else -> Kind.Unknown
         }
     }
+}
+
+/** How far this phone has taken Continue on your computer for a server ([CloudOnboardingMarks.computerStep]). */
+enum class ComputerStepMark { SignedIn, Skipped }
+
+/**
+ * The answer with the phone's own Continue on your computer step
+ * ([OnboardingGate.Kind.ContinueOnComputer]) right after the AI and
+ * plugins steps, wherever the server asks for either and isn't finished:
+ * first-run onboarding signs Happy on a computer in from this phone. It
+ * is required while no AI provider is linked on the server, since AI is
+ * then set up on the computer, and optional otherwise; [mark] is how far
+ * this phone took it. The server never hears of it, so the flow and its
+ * shared vectors are untouched; it is added where the answer is read.
+ */
+fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
+    if (legacy || finished || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
+    val anchor = gates.indexOfLast { it.kind is OnboardingGate.Kind.Inference || it.kind is OnboardingGate.Kind.Plugins }
+    if (anchor < 0) return this
+    val inference = gates.firstOrNull { it.kind is OnboardingGate.Kind.Inference }
+    val linked = inference == null || inference.status == OnboardingGate.Status.Done ||
+        (inference.kind as? OnboardingGate.Kind.Inference)?.connected?.isNotEmpty() == true
+    val step = OnboardingGate(
+        id = OnboardingGate.CONTINUE_ON_COMPUTER,
+        scope = OnboardingGate.Scope.Member,
+        requirement = if (linked) OnboardingGate.Requirement.Optional else OnboardingGate.Requirement.Required,
+        status = when (mark) {
+            ComputerStepMark.SignedIn -> OnboardingGate.Status.Done
+            // A skip stands only while it may: with no AI linked, the step is the way on.
+            ComputerStepMark.Skipped -> if (linked) OnboardingGate.Status.Skipped else OnboardingGate.Status.Open
+            null -> OnboardingGate.Status.Open
+        },
+        // Never the server's word that the person is held: the walk's ✕ still closes onto home.
+        blocking = false,
+        canComplete = true,
+        kind = OnboardingGate.Kind.ContinueOnComputer(linked),
+    )
+    return copy(gates = gates.toMutableList().apply { add(anchor + 1, step) })
 }
 
 /**

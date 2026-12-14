@@ -5,6 +5,7 @@ import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
 import com.slopus.happy.connection.PhoneCode
+import com.slopus.happy.connection.ComputerCode
 import com.slopus.happy.connection.PairingLink
 import com.slopus.happy.guest.GuestInvitation
 import com.slopus.happy.push.ACTION_OPEN_PUSH
@@ -115,6 +116,9 @@ sealed interface DeepLink {
     /** A computer signing this phone in ([PhoneCode]); the code waits in memory. A broken fragment opens the invalid-code message. */
     class PhoneSignIn(val code: PhoneCode?) : DeepLink
 
+    /** A computer asking to be signed in from this phone ([ComputerCode]); the code waits in memory. A broken fragment opens the invalid-code message. */
+    class ComputerSignIn(val code: ComputerCode?) : DeepLink
+
     /** A named Happy Cloud server, on either its App Link or app-scheme URL. */
     data class CloudServer(val name: String) : DeepLink
 
@@ -138,6 +142,7 @@ sealed interface DeepLink {
 fun parseDeepLink(link: String): DeepLink? {
     if (HappyCode.isAgentPairing(link)) return DeepLink.AgentPairing(PairingLink.canonical(link.trim()))
     if (link.trim().startsWith(PhoneCode.PREFIX)) return DeepLink.PhoneSignIn(PhoneCode.parse(link.trim()))
+    if (link.trim().startsWith(ComputerCode.PREFIX)) return DeepLink.ComputerSignIn(ComputerCode.parse(link.trim()))
     // A computer's sign-in for the phone to approve is retired: it opens nothing.
     if (PhoneCode.isRetired(link.trim())) return null
     GuestInvitation.parse(link)?.let { return DeepLink.GuestInvite(it.url) }
@@ -318,7 +323,7 @@ object DeepLinks {
         }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
-        if (link is DeepLink.PhoneSignIn || link is DeepLink.AgentPairing) {
+        if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing) {
             // A one-time code the system kept with the task: opening the app from Recents is not that link again.
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
             intent.data = null

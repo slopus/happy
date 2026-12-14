@@ -1,5 +1,6 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.onboarding.withComputerStep
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.AgentConnections
@@ -598,12 +599,12 @@ class AgentSession internal constructor(
                 read = {
                     val answer = client.decode<JsonObject>("GET", "/v0/onboarding")
                     server?.let { onboardingCache?.keepOnboarding(it, answer) }
-                    com.slopus.happy.onboarding.CloudOnboarding.parse(answer)
+                    com.slopus.happy.onboarding.CloudOnboarding.parse(answer).withComputerStep(onboardingCache?.computerStep(server))
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
                 complete = { if (awaitsSetup()) null else com.slopus.happy.onboarding.OnboardingApi.complete(client).also(onboardingCompleted) },
                 events = events, active = active, scope = scope,
-                initial = server?.let { onboardingCache?.onboarding(it) },
+                initial = server?.let { onboardingCache?.onboarding(it)?.withComputerStep(onboardingCache.computerStep(it)) },
             )
         } else {
             null

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">Войдите на компьютере</string>
+    <string name="computer_sign_in_compare">Проверьте, что на компьютере те же четыре эмодзи в том же порядке.</string>
+    <string name="computer_sign_in_server">Он войдёт в %1$s от вашего имени.</string>
+    <string name="computer_sign_in_finish_title">Завершите на компьютере</string>
+    <string name="computer_sign_in_finish_body">Подтвердите аккаунт на компьютере, чтобы завершить вход.</string>
+    <string name="computer_sign_in_failed">Не удалось выполнить вход на компьютере</string>
+    <string name="computer_sign_in_error_invalid">Этот код недействителен. Получите новый код на компьютере.</string>
+    <string name="computer_sign_in_error_unverified">Не удалось проверить этот код, поэтому вход не выполнен. Получите новый код на компьютере.</string>
+    <string name="computer_sign_in_error_already_approved">Этот компьютер уже вошёл с помощью другого устройства.</string>
+    <string name="computer_sign_in_error_claimed">Этот код уже использовало другое устройство. Получите новый код на компьютере.</string>
+    <string name="computer_sign_in_error_expired">Срок действия кода истёк. Получите новый код на компьютере.</string>
+    <string name="computer_sign_in_error_cancelled">Вход отменён на компьютере.</string>
+    <string name="computer_sign_in_error_not_found">Код не найден. Получите новый код на компьютере.</string>
+    <string name="computer_sign_in_error_rate_limited">Слишком много попыток. Подождите немного и попробуйте снова.</string>
+    <string name="computer_sign_in_error_unauthorized">Ваш вход на этот сервер завершён. Войдите снова на этом телефоне, затем отсканируйте новый код.</string>
+    <string name="computer_sign_in_error_forbidden">Вы не можете подключать компьютеры к этому серверу.</string>
+    <string name="computer_sign_in_error_ineligible">Вход на этом телефоне выполнен с другого устройства, поэтому он не может подключать другие устройства.</string>
+    <string name="computer_sign_in_error_no_server">Сначала войдите на сервер Happy Cloud на этом телефоне, затем снова отсканируйте код.</string>
+    <string name="computer_step_title">Продолжите на компьютере</string>
+    <string name="computer_step_body">Войдите в %1$s на компьютере с помощью этого телефона.</string>
+    <string name="computer_step_body_ai">Войдите в %1$s на компьютере с помощью этого телефона, затем настройте там ИИ.</string>
+    <string name="computer_step_scan">Нажмите «Сканировать QR-код».</string>
+    <string name="computer_step_not_code">Это не код входа. Отсканируйте QR-код, который показывает Happy на компьютере.</string>
+</resources>
