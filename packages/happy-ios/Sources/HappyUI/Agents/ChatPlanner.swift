@@ -250,7 +250,7 @@ actor ChatPlanner {
             return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals, copied: copied)
         case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied == item.id)
         case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
-        case .question(let ask): return Self.question(ask, id: item.id, key: key)
+        case .question(let ask): return Self.question(ask, id: item.id, key: key, syntax: syntax)
         case .section(let section): return Self.section(section, id: item.id, key: key)
         case .thinking: return Self.thinking(item, key: key, syntax: syntax)
         case .divider(let label): return Self.divider(label, id: item.id, key: key)

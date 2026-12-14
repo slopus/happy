@@ -142,4 +142,21 @@ final class TurnLayoutsTests: XCTestCase {
         XCTAssertEqual(layout.button, CGRect(x: 318, y: 141, width: 60, height: 28))
         XCTAssertEqual(layout.size.height, 181)
     }
+
+    /// What the agent wrote opens the block, 12 in as the prompts' words
+    /// are, a prompt's gap above the first prompt; without it, nothing moves.
+    func testTheAgentsWordsOpenTheQuestion() {
+        let layout = QuestionLayout(width: 390, context: [.text(height(48)), .text(height(24))],
+                                    prompts: [prompt([.init(label: height(19))])], buttonLabel: 40)
+        XCTAssertEqual(layout.contextOrigin, CGPoint(x: 16, y: 14))
+        XCTAssertEqual(layout.context?.blocks, [.text(CGRect(x: 0, y: 0, width: 358, height: 48)), .text(CGRect(x: 0, y: 56, width: 358, height: 24))])
+        XCTAssertEqual(layout.context?.size.height, 80)
+        let placed = layout.prompts[0]
+        XCTAssertEqual(placed.header, CGRect(x: 16, y: 108, width: 60, height: 16))
+        XCTAssertEqual(placed.question, CGRect(x: 16, y: 127, width: 358, height: 22))
+        let bare = QuestionLayout(width: 390, context: [], prompts: [prompt([.init(label: height(19))])], buttonLabel: 40)
+        XCTAssertNil(bare.context)
+        XCTAssertEqual(bare.prompts[0].header, CGRect(x: 16, y: 14, width: 60, height: 16))
+        XCTAssertEqual(layout.size.height - bare.size.height, 94)
+    }
 }

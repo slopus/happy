@@ -90,12 +90,14 @@ final class AgentTurnsTests: XCTestCase {
         ])])
         let pending = try XCTUnwrap(AgentWire.Question.asked(id: "q", arguments: arguments, output: nil))
         XCTAssertEqual(pending.status, "pending")
+        XCTAssertEqual(pending.context, "c")
         XCTAssertEqual(pending.questions.map(\.id), ["question_1", "extras"])
         XCTAssertEqual(pending.questions[1].multiSelect, true)
         XCTAssertEqual(pending.questions[0].options?.map(\.label), ["Postgres", "SQLite"])
         let output = "Request q:\n[DB] Which database?\nOptions:\n- Postgres: Relational\nStatus: Answered\nAnswer:\nquestion_1: Selected: Postgres\nextras: Selected: Cache, fast, Search\nand a note"
         let answered = try XCTUnwrap(AgentWire.Question.asked(id: "q", arguments: arguments, output: output))
         XCTAssertEqual(answered.status, "answered")
+        XCTAssertEqual(answered.context, "c")
         XCTAssertEqual(answered.answers?["question_1"], ["Postgres"])
         XCTAssertEqual(answered.answers?["extras"], ["Cache, fast", "Search", "and a note"])
         let typed = try XCTUnwrap(AgentWire.Question.asked(id: "q", arguments: .object(["questions": .array([.object(["question": .string("Name?")])])]),
@@ -103,6 +105,30 @@ final class AgentTurnsTests: XCTestCase {
         XCTAssertEqual(typed.answers?["question_1"], ["Ada"])
         let skipped = try XCTUnwrap(AgentWire.Question.asked(id: "q", arguments: arguments, output: "Request q:\nStatus: Cancelled\nReason: aborted"))
         XCTAssertEqual(skipped.status, "canceled")
+    }
+
+    /// One question may come bare, without `questions`, as the batch's first.
+    func testABareQuestionIsReadAsTheBatchsFirst() throws {
+        let arguments: JSONValue = .object([
+            "context": .string("The fence is **wood**."), "header": .string("Paint"), "question": .string("Which colour?"),
+            "options": .array([.object(["label": .string("Red")]), .object(["label": .string("Blue")])]),
+        ])
+        let pending = try XCTUnwrap(AgentWire.Question.asked(id: "q", arguments: arguments, output: nil))
+        XCTAssertEqual(pending.context, "The fence is **wood**.")
+        XCTAssertEqual(pending.questions, [.init(id: "question_1", header: "Paint", question: "Which colour?", multiSelect: false, options: [.init(label: "Red"), .init(label: "Blue")])])
+        let answered = try XCTUnwrap(AgentWire.Question.asked(id: "q", arguments: arguments, output: "Request q:\nStatus: Answered\nAnswer:\nquestion_1: Selected: Blue"))
+        XCTAssertEqual(answered.answers, ["question_1": ["Blue"]])
+        XCTAssertNil(AgentWire.Question.asked(id: "q", arguments: .object(["context": .string("Nothing asked.")]), output: nil))
+    }
+
+    /// The question the computer reports (`GET …/question`) keeps what the
+    /// agent wrote above it, as the cluster sends it.
+    func testTheWaitingQuestionKeepsItsContext() throws {
+        let json = #"{"id":"q","agentId":"a","runId":"r","status":"pending","context":"The fence is **wood**.","questions":[{"id":"question_1","question":"Paint it?","options":[{"label":"Yes"},{"label":"No"}]}]}"#
+        let question = try JSONDecoder().decode(AgentWire.Question.self, from: Data(json.utf8))
+        XCTAssertEqual(question.context, "The fence is **wood**.")
+        let bare = try JSONDecoder().decode(AgentWire.Question.self, from: Data(#"{"id":"q","status":"pending","questions":[]}"#.utf8))
+        XCTAssertNil(bare.context)
     }
 
     func testPicksAndTypedAnswersFollowDesktop() {

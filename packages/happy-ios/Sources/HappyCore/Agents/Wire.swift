@@ -1052,12 +1052,14 @@ extension AgentWire {
         public var runId: String?
         /// `pending`, `answered` or `canceled`.
         public var status: String
+        /// What the agent wrote above its prompts, in Markdown.
+        public var context: String?
         public var questions: [Prompt]
         /// Each prompt's values by its ID, once answered.
         public var answers: [String: [String]]?
 
-        public init(id: String, agentId: String? = nil, runId: String? = nil, status: String = "pending", questions: [Prompt], answers: [String: [String]]? = nil) {
-            self.id = id; self.agentId = agentId; self.runId = runId; self.status = status; self.questions = questions; self.answers = answers
+        public init(id: String, agentId: String? = nil, runId: String? = nil, status: String = "pending", context: String? = nil, questions: [Prompt], answers: [String: [String]]? = nil) {
+            self.id = id; self.agentId = agentId; self.runId = runId; self.status = status; self.context = context; self.questions = questions; self.answers = answers
         }
     }
 

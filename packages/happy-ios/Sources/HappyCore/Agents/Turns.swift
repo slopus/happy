@@ -418,7 +418,12 @@ extension AgentWire.Question {
     /// and, from the result the agent was given (`formatUserInputForModel`),
     /// how it was answered; nil when the call says neither.
     public static func asked(id: String, arguments: JSONValue?, output: String?) -> AgentWire.Question? {
-        guard let entries = arguments?["questions"]?.arrayValue, !entries.isEmpty else { return nil }
+        // One question may come bare, as the batch's `question_1`.
+        let batch = arguments?["questions"]?.arrayValue ?? []
+        let bare = arguments.flatMap { $0["question"]?.stringValue == nil ? nil : [$0] } ?? []
+        let entries = batch.isEmpty ? bare : batch
+        guard !entries.isEmpty else { return nil }
+        let context = arguments?["context"]?.stringValue
         var prompts: [Prompt] = []
         for (offset, entry) in entries.enumerated() {
             guard let question = entry["question"]?.stringValue else { return nil }
@@ -434,9 +439,9 @@ extension AgentWire.Question {
                 }
             ))
         }
-        guard let output else { return AgentWire.Question(id: id, status: "pending", questions: prompts) }
-        guard output.contains("\nStatus: Answered") else { return AgentWire.Question(id: id, status: "canceled", questions: prompts) }
-        return AgentWire.Question(id: id, status: "answered", questions: prompts, answers: answers(output, prompts: prompts))
+        guard let output else { return AgentWire.Question(id: id, status: "pending", context: context, questions: prompts) }
+        guard output.contains("\nStatus: Answered") else { return AgentWire.Question(id: id, status: "canceled", context: context, questions: prompts) }
+        return AgentWire.Question(id: id, status: "answered", context: context, questions: prompts, answers: answers(output, prompts: prompts))
     }
 
     /// Each prompt's values from a result's `Answer:` section: `id: value`

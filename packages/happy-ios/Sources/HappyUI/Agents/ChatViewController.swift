@@ -1616,12 +1616,46 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// The waiting question when one tap answers it: one prompt, one tick,
-    /// a few options. It shows on the composer's card instead of the transcript.
+    /// a few options, a few words above it at most. It shows on the
+    /// composer's card instead of the transcript.
     private var dockedQuestion: (ask: ChatItem.Ask, kind: QuestionDockLayout.Buttons)? {
         guard !previewing, mayWrite != false, let ask = waitingQuestion, let prompt = ask.question.questions.first,
-              let kind = QuestionDockLayout.buttons(prompts: ask.question.questions.count, multiSelect: prompt.multiSelect ?? false, options: prompt.options?.count ?? 0)
+              let kind = QuestionDockLayout.buttons(prompts: ask.question.questions.count, multiSelect: prompt.multiSelect ?? false, options: prompt.options?.count ?? 0, context: ask.question.context)
         else { return nil }
         return (ask, kind)
+    }
+
+    /// The docked question's context as last planned: its words, at what
+    /// width and text size, and the plan once made.
+    private var dockContext: (text: String, width: CGFloat, environment: TextEnvironment?, plan: ChatRowPlan?)?
+    private var dockContextPlanning: Task<Void, Never>?
+
+    /// Plans what the agent wrote above the docked question off the main
+    /// thread, at the dock's `width`; the dock takes it once made.
+    private func planDockContext(width: CGFloat) {
+        let text = dockedQuestion?.ask.question.context.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        guard let text, width > 0 else {
+            if dockContext != nil, text == nil {
+                dockContext = nil
+                dockContextPlanning?.cancel()
+                questionDock.showContext(nil)
+            }
+            return
+        }
+        let environment = traitCollection.textEnvironment
+        if let dockContext, dockContext.text == text, dockContext.width == width, dockContext.environment == environment { return }
+        dockContext = (text, width, environment, nil)
+        dockContextPlanning?.cancel()
+        let syntax = session.syntax
+        dockContextPlanning = Task { [weak self] in
+            let plan = await Task.detached(priority: .userInitiated) {
+                QuestionDockView.contextPlan(text, width: width, environment: environment, syntax: syntax)
+            }.value
+            guard !Task.isCancelled, let self, let planned = self.dockContext, planned.text == text, planned.width == width else { return }
+            self.dockContext?.plan = plan
+            self.questionDock.showContext(plan)
+            self.view.setNeedsLayout()
+        }
     }
 
     /// Shows the docked question as it now stands, laying the screen out
@@ -1629,6 +1663,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateDock() {
         let docked = dockedQuestion
         if let docked { questionDock.show(docked.ask, kind: docked.kind) }
+        planDockContext(width: card.bounds.width)
         let height = docked.map { _ in questionDock.layout(width: card.bounds.width).size.height }
         if questionDock.isHidden != (docked == nil) || (height != nil && height != questionDock.bounds.height) {
             questionDock.isHidden = docked == nil
@@ -1967,6 +2002,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // The docked question sits on the card; the transcript ends above it.
         var dock = CGRect(x: screen.card.minX, y: screen.card.minY, width: screen.card.width, height: 0)
         if !questionDock.isHidden {
+            planDockContext(width: screen.card.width)
             let height = questionDock.layout(width: screen.card.width).size.height
             dock = CGRect(x: screen.card.minX, y: screen.card.minY - QuestionDockLayout.Metrics.gap - height, width: screen.card.width, height: height)
             questionDock.setLayoutFrame(dock)

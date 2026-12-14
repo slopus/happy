@@ -447,8 +447,9 @@ extension ChatPlanner {
     /// to tick and Submit, shimmering while the answer goes; answered, the
     /// same form as it was filled in, the same size, its picks ticked,
     /// nothing to tap. Words typed in the composer instead are a message of
-    /// their own, not part of the form.
-    static func question(_ ask: ChatItem.Ask, id: String, key: Key) -> ChatRowPlan {
+    /// their own, not part of the form. What the agent wrote above the
+    /// prompts opens it, as its replies read.
+    static func question(_ ask: ChatItem.Ask, id: String, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         typealias M = QuestionLayout.Metrics
         let environment = key.environment
         let answered = ask.phase == .answered
@@ -462,8 +463,12 @@ extension ChatPlanner {
             var question: MeasuredText
             var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool)]
         }
+        let contextText = ask.question.context.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        let context = contextText.map {
+            MarkdownPiece($0, color: Palette.text, diagrams: ChatMermaidHeights(row: id), syntax: syntax, in: environment, body: ChatTextStyles.text, header: ChatTextStyles.header)
+        }
         var drafted: [Drafted] = []
-        var spoken: [String] = []
+        var spoken: [String] = contextText.map { [$0] } ?? []
         for prompt in ask.question.questions {
             let options = prompt.options ?? []
             let header = text(prompt.header ?? "", ChatTextStyles.questionHeader, Palette.textSecondary, lines: 1)
@@ -487,7 +492,7 @@ extension ChatPlanner {
             failure = text("\(Strings.Turns.answerNotSent): \(reason)", ChatTextStyles.questionRule, Palette.statusError, lines: 1)
         }
         let layout = QuestionLayout(
-            width: key.width, maxContentWidth: key.maxContentWidth,
+            width: key.width, maxContentWidth: key.maxContentWidth, context: context?.blocks,
             prompts: drafted.map { draft in
                 QuestionLayout.Prompt(
                     header: draft.header.layout(width: 10_000).size, rule: draft.rule.layout(width: 10_000).size, question: draft.question.measurable,
@@ -502,6 +507,11 @@ extension ChatPlanner {
         // While the answer goes and once it went, only the controls quieten:
         // the checkboxes here and Submit below; the words stay as they were.
         let boxAlpha: CGFloat = sending || answered ? Palette.questionPendingAlpha : 1
+        if let context, let placed = layout.context {
+            let drawn = context.draw(placed, origin: layout.contextOrigin)
+            items += drawn.items
+            hits += drawn.hits
+        }
         for (draft, placed) in zip(drafted, layout.prompts) {
             if placed.header.width > 0 { items.append(.text(draft.header.layout(for: placed.header), placed.header)) }
             items.append(.text(draft.rule.layout(for: placed.rule), placed.rule))

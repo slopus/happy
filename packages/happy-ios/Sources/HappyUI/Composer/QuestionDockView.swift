@@ -4,8 +4,9 @@ import HappyLayout
 import UIKit
 
 /// The question the agent waits on, docked above the composer's card
-/// (`QuestionDockLayout`): its header, its words, and an option per
-/// button. A tap answers it; typing in the composer still does too.
+/// (`QuestionDockLayout`): its header, what the agent wrote above it
+/// (planned off the main thread, `contextPlan`), its words, and an option
+/// per button. A tap answers it; typing in the composer still does too.
 final class QuestionDockView: UIView {
     /// The option tapped, by its index in the prompt's options.
     var onPick: ((Int) -> Void)?
@@ -14,6 +15,7 @@ final class QuestionDockView: UIView {
     private let material = PartialBlurView(fraction: ComposerShadow.materialFraction)
     private let frosted = UIView()
     private let label = UILabel()
+    private let context = ChatPlanView()
     private let question = UILabel()
     private var buttons: [OptionButton] = []
     private var kind: QuestionDockLayout.Buttons = .row(2)
@@ -32,6 +34,9 @@ final class QuestionDockView: UIView {
         label.font = ChatTextStyles.questionHeader.font
         label.textColor = UIColor(Palette.radioActive)
         surface.addSubview(label)
+        context.isUserInteractionEnabled = false
+        context.isHidden = true
+        surface.addSubview(context)
         question.font = ChatTextStyles.questionPrompt.font
         question.textColor = UIColor(Palette.text)
         question.numberOfLines = 0
@@ -54,7 +59,9 @@ final class QuestionDockView: UIView {
         while buttons.count < options.count {
             let button = OptionButton()
             let index = buttons.count
-            button.addAction(UIAction { [weak self] _ in self?.onPick?(index) }, for: .primaryActionTriggered)
+            // A UIControl of our own sends no primary action on a tap
+            // (only UIButton and the system's controls do): touch up it is.
+            button.addAction(UIAction { [weak self] _ in self?.onPick?(index) }, for: .touchUpInside)
             surface.addSubview(button)
             buttons.append(button)
         }
@@ -67,13 +74,40 @@ final class QuestionDockView: UIView {
             button.isEnabled = !sending
             button.alpha = sending ? Palette.questionPendingAlpha : 1
         }
-        accessibilityElements = [label, question] + buttons
+        accessibilityElements = [label] + (context.isHidden ? [] : [context]) + [question] + buttons
         setNeedsLayout()
+    }
+
+    /// What the agent wrote above the question, planned at
+    /// `QuestionDockLayout.questionWidth` (`contextPlan`); nil without any.
+    func showContext(_ plan: ChatRowPlan?) {
+        if let plan {
+            context.apply(plan)
+            context.accessibilityLabel = plan.accessibilityLabel
+        }
+        context.isAccessibilityElement = plan != nil
+        context.isHidden = plan == nil
+        accessibilityElements = [label] + (plan == nil ? [] : [context]) + [question] + buttons
+        setNeedsLayout()
+    }
+
+    /// The agent's words above a docked question at the dock's `width`, as
+    /// its replies read, a size down: plan off the main thread.
+    nonisolated static func contextPlan(_ markdown: String, width: CGFloat, environment: TextEnvironment?, syntax: CodeSyntaxService) -> ChatRowPlan {
+        let id = "question-context"
+        let piece = MarkdownPiece(
+            markdown, color: Palette.text, selectable: false, diagrams: ChatMermaidHeights(row: id), syntax: syntax, in: environment,
+            body: ChatTextStyles.questionOption, header: ChatTextStyles.header
+        )
+        let layout = MarkdownLayout(width: QuestionDockLayout.questionWidth(width), blocks: piece.blocks, gap: QuestionLayout.Metrics.contextBlockGap)
+        let drawn = piece.draw(layout, origin: .zero)
+        return ChatRowPlan(id: id, size: layout.size, items: drawn.items, hits: drawn.hits, accessibilityLabel: markdown)
     }
 
     func layout(width: CGFloat) -> QuestionDockLayout {
         let questionHeight = question.sizeThatFits(CGSize(width: QuestionDockLayout.questionWidth(width), height: .greatestFiniteMagnitude)).height
-        return QuestionDockLayout(width: width, labelHeight: ceil(label.font.lineHeight), questionHeight: ceil(questionHeight), buttons: kind)
+        let contextHeight = context.isHidden ? 0 : ceil(context.plan?.size.height ?? 0)
+        return QuestionDockLayout(width: width, labelHeight: ceil(label.font.lineHeight), contextHeight: contextHeight, questionHeight: ceil(questionHeight), buttons: kind)
     }
 
     override func layoutSubviews() {
@@ -83,6 +117,7 @@ final class QuestionDockView: UIView {
         material.frame = bounds
         frosted.frame = bounds
         label.frame = placed.label
+        if let frame = placed.context { context.frame = frame }
         question.frame = placed.question
         for (button, frame) in zip(buttons, placed.buttons) { button.frame = frame }
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: QuestionDockLayout.Metrics.radius).cgPath

@@ -24,6 +24,10 @@ private struct AgentChatComputer: AgentTransport {
     var slash = false
     var unreadable = false
     var ask = false
+    /// `-askMany`: two prompts, the second ticking several, answered in the transcript.
+    var askMany = false
+    /// `-askContext`: the question comes with the agent's words above it.
+    var askContext = false
     var endpointFailure = false
 
     /// The turn River AI refused: the cluster's `provider_error` with what it sent.
@@ -118,6 +122,33 @@ private struct AgentChatComputer: AgentTransport {
         ])]),
     ])
 
+    /// `-askMany`'s question: two prompts, the second ticking several.
+    private static let questions: JSONValue = .object([
+        "id": .string("ask-migrate"), "agentId": .string("harness"), "status": .string("pending"),
+        "questions": .array([
+            .object([
+                "id": .string("migrate"), "header": .string("Staging"),
+                "question": .string("Run pnpm db:migrate on staging?"),
+                "options": .array([.object(["label": .string("Deny")]), .object(["label": .string("Allow")])]),
+            ]),
+            .object([
+                "id": .string("notify"), "header": .string("Notify"), "multiSelect": .bool(true),
+                "question": .string("Who should hear about it?"),
+                "options": .array([.object(["label": .string("Ops")]), .object(["label": .string("QA")]), .object(["label": .string("Design")])]),
+            ]),
+        ]),
+    ])
+
+    /// `-askContext`'s words above the question, as the agent wrote them.
+    private static let context = "The migration adds **two columns** to `deploys` and backfills them.\n\nIt takes about a minute on staging."
+
+    /// The question this computer waits on, as `GET …/question` reads it.
+    private var pending: JSONValue {
+        guard case .object(var question) = askMany ? Self.questions : Self.question else { return Self.question }
+        if askContext { question["context"] = .string(Self.context) }
+        return .object(question)
+    }
+
     /// The code-review command's picture.
     private static let picture: Data = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { context in
         let colors = [UIColor.systemIndigo.cgColor, UIColor.systemPink.cgColor] as CFArray
@@ -135,7 +166,13 @@ private struct AgentChatComputer: AgentTransport {
             value = .object(["agent": .object(agent), "pending": .array([]),
                              "slashCommands": .array(slash ? Self.commands : [])])
         } else if ask, path.hasSuffix("/agents/harness/question") {
-            value = .object(["question": Self.question])
+            value = .object(["question": pending])
+        } else if ask, method == "POST", path.contains("/agents/harness/question/"), path.hasSuffix("/answer") {
+            // Taken: the answer stands as sent.
+            guard case .object(var question) = pending else { throw URLError(.cannotParseResponse) }
+            question["status"] = .string("answered")
+            question["answers"] = body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?["answers"] ?? .object([:])
+            value = .object(["question": .object(question)])
         } else if slash, path.hasSuffix("/slash-commands/code-review/image") {
             return HTTP1Response(status: 200, body: Self.picture)
         } else {
@@ -157,12 +194,17 @@ private struct AgentChatComputer: AgentTransport {
 /// the same probe the sessions' chat has (`ChatScrollProbe`).
 /// `-hideKeyboardButton` and `-keyboard` work as they do there;
 /// `-unreadable` puts a message that fails the schema in the last turn;
-/// `-ask` leaves the agent waiting on a question; `-endpointFailure` ends
+/// `-ask` leaves the agent waiting on a question (docked on the card),
+/// `-askMany` on one of two prompts (in the transcript), `-askContext`
+/// with the agent's words above it; `-pages` turns the chat's pages on,
+/// `-shell` puts it in the app's shell (an iPad's split view);
+/// `-endpointFailure` ends
 /// it on a team endpoint's refusal, its Details under it.
 @MainActor
 final class AgentChatHarness {
     private var account: AccountController?
     private var probe: ChatScrollProbe?
+    private var questionProbe: ProbeElement?
 
     init(window: HarnessWindow, arguments: [String]) {
         Task { await open(window: window, arguments: arguments) }
@@ -172,7 +214,11 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(
+                slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"),
+                ask: arguments.contains("-ask") || arguments.contains("-askMany"), askMany: arguments.contains("-askMany"),
+                askContext: arguments.contains("-askContext"), endpointFailure: arguments.contains("-endpointFailure")
+            ) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account
@@ -184,13 +230,21 @@ final class AgentChatHarness {
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
-            window.rootViewController = navigation
+            // `-pages`: the chat's pages on, under the app's own shell, as
+            // Settings turns them on (`AgentToolsHarness`); `-shell`: the
+            // shell without them (an iPad's split view).
+            let pages = arguments.contains("-pages")
+            let shell = pages || arguments.contains("-shell") ? ShellViewController(context: context, phone: navigation) : nil
+            window.rootViewController = shell ?? navigation
             window.layoutIfNeeded()
+            if pages { account.localSettings.chatPages = true }
             let chat = ChatViewController(session: session, agentId: "harness", title: "Cache", spaceId: nil, intro: nil)
-            navigation.pushViewController(chat, animated: false)
+            // The shell opens it in its main panel, beside home on an iPad.
+            if let shell { shell.setStack([home, chat], animated: false) } else { navigation.pushViewController(chat, animated: false) }
             let probe = ChatScrollProbe(window: window, chat: chat)
             self.probe = probe
             if arguments.contains("-keyboard") { probe.focusComposerWhenFilled() }
+            questionProbe = Self.questionProbe(in: window)
             // `-draft /co`: the composer holds it, as typed.
             if let index = arguments.firstIndex(of: "-draft"), arguments.indices.contains(index + 1) {
                 let draft = arguments[index + 1]
@@ -201,6 +255,38 @@ final class AgentChatHarness {
         } catch {
             print("AGENT_CHAT error: \(error)")
         }
+    }
+
+    /// Where the transcript's question takes taps, in the window, for the
+    /// UI tests to tap (`question-probe`): each option by its prompt and
+    /// place (`migrate.1`), and `submit`.
+    private static func questionProbe(in window: UIWindow) -> ProbeElement {
+        let element = ProbeElement(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+        element.isAccessibilityElement = true
+        element.accessibilityIdentifier = "question-probe"
+        element.isUserInteractionEnabled = false
+        element.alpha = 0.02
+        element.read = { [weak window] in
+            guard let window else { return "{}" }
+            var frames: [String: String] = [:]
+            func walk(_ view: UIView) {
+                if let row = view as? ChatPlanView, let plan = row.plan, !row.isHidden {
+                    for hit in plan.hits {
+                        let frame = row.convert(hit.frame, to: window)
+                        switch hit.action {
+                        case .questionOption(_, let prompt, let option): frames["\(prompt).\(option)"] = NSCoder.string(for: frame)
+                        case .questionSubmit: frames["submit"] = NSCoder.string(for: frame)
+                        default: break
+                        }
+                    }
+                }
+                view.subviews.forEach(walk)
+            }
+            walk(window)
+            return String(decoding: (try? JSONSerialization.data(withJSONObject: frames, options: [.sortedKeys])) ?? Data(), as: UTF8.self)
+        }
+        window.addSubview(element)
+        return element
     }
 }
 #endif

@@ -191,6 +191,8 @@ public struct TraceLayout: Equatable, Sendable {
 /// same, its picks ticked. Prompts 8 apart; the Submit button closes it at
 /// the right, 4 above and below and 8 in, why an answer didn't go on its
 /// left, one line centred on it, so the block never changes height.
+/// What the agent wrote above its prompts (`context`, Markdown) opens the
+/// block, 12 in as the prompts' words are.
 public struct QuestionLayout: Equatable, Sendable {
     public enum Metrics {
         public static let outset: CGFloat = 12
@@ -212,6 +214,8 @@ public struct QuestionLayout: Equatable, Sendable {
         public static let radius: CGFloat = 6
         /// Above and below the whole block, as a message has.
         public static let marginV: CGFloat = 8
+        /// Between the context's blocks, as an agent's reply has.
+        public static let contextBlockGap: CGFloat = MessageLayout.Metrics.blockGap
     }
 
     /// One option: its label over its description.
@@ -255,19 +259,30 @@ public struct QuestionLayout: Equatable, Sendable {
     }
 
     public var size: CGSize
+    /// What the agent wrote above the prompts, placed at `contextOrigin`.
+    public var context: MarkdownLayout?
+    public var contextOrigin: CGPoint = .zero
     public var prompts: [PlacedPrompt]
     /// Why the answer didn't go, left of the button.
     public var note: CGRect?
     public var button: CGRect
 
     /// `buttonLabel` is Submit's width. `note` says why an answer didn't go.
-    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, prompts: [Prompt], buttonLabel: CGFloat, note: Measurable? = nil) {
+    /// `context` is the Markdown the agent wrote above the prompts.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, context: [MarkdownLayout.Block]? = nil, prompts: [Prompt], buttonLabel: CGFloat, note: Measurable? = nil) {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let left = column.x + MessageLayout.Metrics.marginH - M.outset
         let right = column.x + column.width - MessageLayout.Metrics.marginH + M.outset
         let inner = max(0, right - left - 2 * M.outset)
         var y = M.marginV
+        if let context, !context.isEmpty {
+            let placed = MarkdownLayout(width: inner, blocks: context, gap: M.contextBlockGap)
+            self.context = placed
+            contextOrigin = CGPoint(x: left + M.outset, y: y + M.legendTop)
+            // As far from the first prompt as the prompts are from each other.
+            y = contextOrigin.y + ceil(placed.size.height) + M.promptGap
+        }
         var placed: [PlacedPrompt] = []
         for (index, prompt) in prompts.enumerated() {
             if index > 0 { y += M.promptGap }
