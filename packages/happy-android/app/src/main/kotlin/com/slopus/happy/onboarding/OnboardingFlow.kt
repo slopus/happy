@@ -12,7 +12,7 @@ sealed interface Screen {
 
 sealed interface Event {
     data class Opened(val joined: Boolean = false, val profiled: Boolean = false) : Event
-    data class Read(val onboarding: CloudOnboarding) : Event
+    data class Read(val onboarding: CloudOnboarding, val retryPair: Boolean = false) : Event
     data class Shown(val top: Top) : Event
     data class Leave(val gate: String) : Event
     data object Exit : Event
@@ -67,7 +67,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
             val retry = handoff?.state == DesktopHandoff.State.None &&
                 (prior?.waiting == true || handoff.required && prior?.required == false)
             val read = if (retry) copy(passed = passed - "inference" - OnboardingGate.CONTINUE_ON_COMPUTER, closed = false, later = false) else this
-            read.copy(onboarding = answer).settle()
+            read.copy(onboarding = answer).settle(retryPair = event.retryPair)
         }
         is Event.Shown -> copy(top = event.top).settle()
         is Event.Leave -> if (screen != Screen.Walking || pinned != event.gate ||
@@ -86,7 +86,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
 }
 
 /** Reconcile the server's gates with the walk. Hold the last step while completing. */
-private fun OnboardingFlow.settle(last: String? = pinned): Next {
+private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = false): Next {
     // Source waits through provider changes, including `finished`. Only None permits the phone
     // to walk or complete. A durable completion also retires old joins and pins on restart.
     val handoff = onboarding?.desktopHandoff
@@ -97,12 +97,20 @@ private fun OnboardingFlow.settle(last: String? = pinned): Next {
     if (screen != Screen.Away && screen != Screen.Walking) return Next(this)
     val plan = plan ?: return Next(this)
     if (screen == Screen.Away && top == Top.Other) return Next(this)
+    val away = copy(screen = Screen.Away, pinned = null, covered = false, joined = false)
+    // The approving phone can die between delivery and leaving its last step. A fresh proof of
+    // redemption on this sign-in lets it recover without showing the walk or replaying a landing.
+    if (onboarding?.canFinishPair == true) {
+        if (tickets != 0 && !retryPair) return Next(away)
+        val ticket = tickets + 1
+        val next = if (screen == Screen.Walking) copy(screen = Screen.Finishing(ticket)) else away
+        return Next(next.copy(tickets = ticket), Complete(ticket))
+    }
     if (plan.current != null) {
         if (screen == Screen.Away && (closed || later && !plan.blocked)) return Next(copy(covered = false))
         return Next(copy(screen = Screen.Walking, pinned = plan.current.id))
     }
-    val away = copy(screen = Screen.Away, pinned = null, covered = false, joined = false)
-    if (plan.legacy || handoff?.required == true) return Next(away)
+    if (plan.legacy || handoff?.required == true || handoff?.pairRedeemed == true) return Next(away)
     val ticket = tickets + 1
     return when {
         joined || screen == Screen.Walking -> Next(copy(screen = Screen.Finishing(ticket), pinned = last, tickets = ticket), Complete(ticket))
