@@ -91,8 +91,10 @@ class CloudOnboardingTest {
 
     private class Server(private val answers: Map<String, Pair<Int, String>>) : Transport {
         val asked = mutableListOf<String>()
+        var lastBody: String? = null
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
             asked += "$method $path"
+            lastBody = body?.decodeToString()
             val (status, text) = answers["$method $path"] ?: (404 to """{"error":"Not found","code":"not_found"}""")
             return TransportResponse(status, mapOf("content-type" to "application/json"), text.toByteArray())
         }
@@ -117,6 +119,15 @@ class CloudOnboardingTest {
             assertEquals(listOf("paymentMethod"), e.blocking)
         }
         assertEquals(listOf("POST /v0/onboarding/gates/teammates/skip", "POST /v0/onboarding/complete"), server.asked)
+    }
+
+    @Test
+    fun reclaimNamesOnlyTheGrantThePhoneSaw() = runBlocking {
+        val path = "POST /v0/onboarding/desktop/cancel"
+        val server = Server(mapOf(path to (200 to """{"cancelled":false}""")))
+        OnboardingApi.cancelDesktop(AgentClient(server, "t"), "current")
+        assertEquals(listOf(path), server.asked)
+        assertEquals("""{"handoffId":"current"}""", server.lastBody)
     }
 
     @Test

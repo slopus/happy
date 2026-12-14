@@ -7,6 +7,8 @@ import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** `POST /v0/onboarding/complete` refused: these gates still block. */
 class OnboardingIncomplete(val blocking: List<String>) : Exception("onboarding_incomplete")
@@ -18,6 +20,11 @@ object OnboardingApi {
     /** Skips an optional gate, for the person alone (a member gate) or the whole team (a server gate); answers onboarding as it is now. */
     suspend fun skip(client: AgentClient, gateId: String): CloudOnboarding =
         CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", JsonObject(emptyMap())))
+
+    /** Only an explicit reclaim or a definitive delivery refusal cancels this particular grant. Read again even if it already changed. */
+    suspend fun cancelDesktop(client: AgentClient, handoffId: String) {
+        client.decode<JsonObject>("POST", "/v0/onboarding/desktop/cancel", buildJsonObject { put("handoffId", handoffId) })
+    }
 
     /**
      * Finishes, skipping every optional gate still open that the person can

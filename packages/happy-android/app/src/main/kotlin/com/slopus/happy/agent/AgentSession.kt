@@ -1,5 +1,8 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.onboarding.CloudOnboarding
+import com.slopus.happy.onboarding.OnboardingApi
+import com.slopus.happy.onboarding.OnboardingDriver
 import com.slopus.happy.onboarding.withComputerStep
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.connection.AgentConnectionException
@@ -487,7 +490,7 @@ class AgentSession internal constructor(
      * (`completed`), which has nothing to do with a Happy Cloud server's
      * [onboarding]; a Happy Cloud server whose setup was handed to a
      * computer ([awaitComputerSetup]) says it of this person's
-     * onboarding (`finished`), which the computer is walking them through.
+     * onboarding (`desktopHandoff`, or `finished` on older deployments).
      * The phone completes neither while it waits.
      */
     val setupCompleted: StateFlow<Boolean?> = setupState.asStateFlow()
@@ -510,17 +513,24 @@ class AgentSession internal constructor(
         }
     }
 
-    /**
-     * A Happy Cloud server's word on this person's onboarding, while home
-     * waits for the computer's ([awaitComputerSetup]): [finished] opens
-     * home. A walk begun on this phone before the wait has nothing left to
-     * show then, so it is put away, as its own Save and exit would
-     * (nothing is completed or skipped by that).
-     */
-    private suspend fun cloudSetupSaid(driver: com.slopus.happy.onboarding.OnboardingDriver, finished: Boolean) {
+    /** A handoff belongs to this grant. `finished` can turn true before the desktop commits completion. */
+    private suspend fun cloudSetupSaid(answer: CloudOnboarding, grant: Long) {
+        if (connections.grant(connectionId) != grant) return
+        val handoff = answer.desktopHandoff
+        if (handoff != null) {
+            if (!handoff.waiting && !awaitsSetup()) return
+            connections.update(connectionId) { account ->
+                if (account.sessionEnded || connections.grant(connectionId) != grant) account else {
+                    setupState.value = !handoff.waiting
+                    account.copy(awaitsSetup = handoff.waiting)
+                }
+            }
+            return
+        }
+        // Older Cloud servers can only tell us whether this member's gates have finished.
         if (!awaitsSetup()) return
-        if (finished && driver.flow.value.plan?.blocked != true) driver.send(com.slopus.happy.onboarding.Event.Exit)
-        setupSaid(finished)
+        if (answer.finished && onboarding?.flow?.value?.plan?.blocked != true) onboarding?.send(com.slopus.happy.onboarding.Event.Exit)
+        setupSaid(answer.finished)
     }
 
     /**
@@ -541,8 +551,6 @@ class AgentSession internal constructor(
             } catch (_: Exception) {
                 return
             }
-            // Said here as well as by the collector: an answer equal to the last one is not told twice.
-            driver.answered.value?.let { cloudSetupSaid(driver, it.finished) }
             return
         }
         val answer = try {
@@ -559,13 +567,26 @@ class AgentSession internal constructor(
     }
 
     /**
-     * The person's Open anyway: home opens, whatever is said of the setup.
-     * On a Happy Cloud server that is the phone's own onboarding again, over
-     * home, for whatever is still open: the way on when the computer's was
-     * abandoned.
+     * Open anyway on a local connection. For a Cloud handoff, Continue on this phone
+     * explicitly reclaims setup and waits for the next authoritative answer.
      */
     suspend fun openWithoutSetup() {
-        connections.update(connectionId) { it.copy(awaitsSetup = false) }
+        val grant = connections.grant(connectionId)
+        val driver = onboarding
+        if (driver != null) {
+            // A restarted wait has no in-memory id. Reclaim only the exact grant the server names.
+            if (driver.answered.value == null) runCatching { driver.check() }.getOrElse { return }
+            val handoff = driver.answered.value?.desktopHandoff
+            if (handoff != null) {
+                if (handoff.waiting) handoff.handoffId?.let { cancelDesktop(grant, it) }
+                return
+            }
+        }
+        connections.update(connectionId) { if (grant == connections.grant(connectionId)) it.copy(awaitsSetup = false) else it }
+    }
+
+    internal suspend fun cancelDesktop(grant: Long, handoffId: String) {
+        runCatching { onboarding?.cancel(grant) { OnboardingApi.cancelDesktop(client, handoffId) } }
     }
 
     /**
@@ -580,12 +601,12 @@ class AgentSession internal constructor(
      */
     suspend fun awaitComputerSetup() {
         val driver = onboarding ?: return
-        if ((driver.answered.value ?: driver.flow.value.onboarding)?.finished == true) return
+        val last = driver.answered.value ?: driver.flow.value.onboarding
+        if (last?.desktopHandoff != null || last?.finished == true) return
         connections.update(connectionId) { it.copy(awaitsSetup = true) }
-        // Waiting at once on what it has said while this ran (read after the wait began: an answer that lands now is
-        // heard by the collector); what was kept from an earlier run only says it is connecting.
+        // Start from the live answer only. A cached walk says nothing about the current wait.
         val heard = driver.answered.value
-        if (heard != null) cloudSetupSaid(driver, heard.finished) else setupState.value = null
+        if (heard != null) cloudSetupSaid(heard, connections.grant(connectionId)) else setupState.value = null
     }
 
     /**
@@ -593,17 +614,22 @@ class AgentSession internal constructor(
      * home, from what it last answered on this phone until read; null on
      * any other server.
      */
-    val onboarding: com.slopus.happy.onboarding.OnboardingDriver? =
+    val onboarding: OnboardingDriver? =
         if (client.cloud) {
-            com.slopus.happy.onboarding.OnboardingDriver(
+            OnboardingDriver(
                 read = {
+                    val grant = connections.grant(connectionId)
                     val answer = client.decode<JsonObject>("GET", "/v0/onboarding")
-                    server?.let { onboardingCache?.keepOnboarding(it, answer) }
-                    com.slopus.happy.onboarding.CloudOnboarding.parse(answer).withComputerStep(onboardingCache?.computerStep(server))
+                    if (grant == connections.grant(connectionId)) server?.let { onboardingCache?.keepOnboarding(it, answer) }
+                    CloudOnboarding.parse(answer)
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
-                complete = { if (awaitsSetup()) null else com.slopus.happy.onboarding.OnboardingApi.complete(client).also(onboardingCompleted) },
+                complete = { if (awaitsSetup()) null else OnboardingApi.complete(client).also(onboardingCompleted) },
                 events = events, active = active, scope = scope,
+                mark = { onboardingCache?.computerStep(server) },
+                generation = { connections.grant(connectionId) },
+                received = ::cloudSetupSaid,
+                waiting = ::awaitsSetup,
                 initial = server?.let { onboardingCache?.onboarding(it)?.withComputerStep(onboardingCache.computerStep(it)) },
             )
         } else {
@@ -611,8 +637,7 @@ class AgentSession internal constructor(
         }
 
     init {
-        // A wait for the computer's setup ([awaitComputerSetup]) follows the server: each answer its onboarding gives ends it or keeps it.
-        onboarding?.let { driver -> scope.launch { driver.answered.collect { answer -> answer?.let { cloudSetupSaid(driver, it.finished) } } } }
+        onboarding?.let { driver -> scope.launch { connections.grants(connectionId).collect { driver.grantChanged() } } }
     }
 
     /** What Feed entries name that the catalog doesn't hold: artifacts, and the todos they made. */
