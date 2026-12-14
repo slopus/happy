@@ -69,8 +69,8 @@ data class AgentConnection(
      * Its home waits on a computer ("Continue setup on your computer",
      * [com.slopus.happy.agent.AgentSession.setupCompleted]). Paired on this
      * phone ([PairingFlow]), until the computer says its own setup is done;
-     * or a Happy Cloud server whose setup was handed to a computer
-     * ([com.slopus.happy.agent.AgentSession.awaitComputerSetup]),
+     * or a Happy Cloud server a computer was just signed in to from this
+     * phone ([com.slopus.happy.agent.AgentSession.awaitComputerSetup]),
      * until the server says this person's onboarding is finished. Cleared
      * by any answer but an explicit "not done", and by the person's Open
      * anyway; never set for a connection kept another way.

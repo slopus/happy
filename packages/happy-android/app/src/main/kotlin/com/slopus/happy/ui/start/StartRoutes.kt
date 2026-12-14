@@ -23,8 +23,11 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import kotlinx.serialization.Serializable
 
-/** The first screen's Pair my computer ([InstallDesktopScreen]). */
+/** The first screen's Pair my computer ([InstallDesktopScreen], [DesktopGuide.Local]). */
 @Serializable data object InstallDesktopRoute
+
+/** Setup Desktop's Pair my computer for the Happy Cloud server of [connectionId] ([DesktopGuide.Cloud]). */
+@Serializable data class CloudDesktopRoute(val connectionId: String)
 
 /**
  * The first screen: its toggle between Happy Cloud and Self Hosted, Start
@@ -77,15 +80,15 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
 
 /**
  * Getting Happy for the computer, then scanning its code: Scan QR code is
- * the app's Add flow ([add]), as Start's was; the ⋮ menu is the first
- * screen's.
+ * the app's Add flow ([add]), as Start's was, which reads Local's pairing
+ * code and Happy Cloud's computer sign-in alike; the ⋮ menu is the first
+ * screen's. [guide] says which button to click on the computer.
  */
 @Composable
-fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
+fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow, guide: DesktopGuide = DesktopGuide.Local) {
     com.slopus.happy.ui.components.PortraitOnPhone()
     val customServerLabel = rememberCustomServerLabel(graph)
     val uriHandler = LocalUriHandler.current
-    val cloud = LocalCloudConnect.current
     OnboardingStepShown(OnboardingStep.InstallDesktop, surface = { graph.signInSurface() })
     val pair = { open: () -> Unit ->
         OnboardingSteps.pairOpened(graph.signInSurface())
@@ -101,12 +104,7 @@ fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
         onEnterLink = { pair { add.enteringLink = true } },
         onRestore = { nav.navigate(RestoreRoute) },
         onServer = { nav.navigate(ServerRoute) },
-        onPhone = cloud?.let { open ->
-            {
-                Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.HappyCloud, if (graph.signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount))
-                open()
-            }
-        },
+        guide = guide,
     )
 }
 

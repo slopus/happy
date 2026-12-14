@@ -48,7 +48,7 @@ class RestoreRetryTest {
     val rule = createComposeRule()
 
     private val server = FakeHappyServer().start()
-    // Self Hosted is chosen first: Start pairs a computer.
+    // Local is chosen first: Start pairs a computer.
     private val graph = AppGraph(
         context = ApplicationProvider.getApplicationContext(),
         clientId = "android/test",

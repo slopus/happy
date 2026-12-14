@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,7 @@ import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.connection.PhoneCode
+import com.slopus.happy.connection.PhoneConfirmation
 import com.slopus.happy.connection.PhoneFailure
 import com.slopus.happy.connection.PhoneIssue
 import com.slopus.happy.connection.PhoneSecret
@@ -60,6 +62,12 @@ internal sealed interface PhoneStep {
     data object Claiming : PhoneStep
     /** Claimed: the computer shows the same [emoji] and is asked to confirm. */
     class Confirm(val emoji: List<String>) : PhoneStep
+    /**
+     * Claimed, and this phone confirms: the person compares [emoji] with the
+     * computer's and says They match or They don't match, neither a
+     * default. [sending] while They match is told to the server.
+     */
+    class Compare(val emoji: List<String>, val sending: Boolean = false) : PhoneStep
     /** Confirmed on the computer: the server opens, and this page shows nothing new meanwhile. */
     class Opening(val emoji: List<String>, val id: String) : PhoneStep
     class Failed(val issue: PhoneIssue) : PhoneStep
@@ -70,11 +78,15 @@ object PhoneSignInSpec {
     const val POLL_MILLIS = 2_000L
     val emoji = happyTextStyle(fontSize = 44, lineHeight = 56)
     val emojiGap = 16.dp
+    /** Between the emoji and the two answers under them. */
+    val answersGap = 24.dp
 }
 
 object PhoneSignInTags {
     const val EMOJI = "phoneSignIn.emoji"
     const val SPINNER = "phoneSignIn.spinner"
+    const val MATCH = "phoneSignIn.match"
+    const val MISMATCH = "phoneSignIn.mismatch"
 }
 
 /**
@@ -90,7 +102,24 @@ internal class PhoneSignInRequest : ViewModel() {
     private var api: PhoneSignInApi? = null
     private var work: Job? = null
     private var redeemed = false
+    /** The person's answer to [PhoneStep.Compare]: true for They match. */
+    private var answer: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
     val started: Boolean get() = work != null
+
+    /** They match: only from [PhoneStep.Compare], once. */
+    fun match() {
+        val compare = step as? PhoneStep.Compare ?: return
+        if (compare.sending) return
+        step = PhoneStep.Compare(compare.emoji, sending = true)
+        answer?.complete(true)
+    }
+
+    /** They don't match: the claim is let go at the server, and nothing is confirmed. */
+    fun mismatch() {
+        if (step !is PhoneStep.Compare) return
+        answer?.complete(false)
+        cancel()
+    }
 
     fun start(api: PhoneSignInApi, keep: suspend (com.slopus.happy.connection.PhoneGrant) -> String) {
         val request = code ?: run { step = PhoneStep.Failed(PhoneIssue.Invalid); return }
@@ -101,6 +130,27 @@ internal class PhoneSignInRequest : ViewModel() {
             try {
                 // The same secret again is the same claim: a retry after a lost answer is answered as the first was.
                 val claim = api.claim(request, mine)
+                if (claim.confirmation == PhoneConfirmation.Phone) {
+                    // This phone confirms: nothing is sent until the person says the four emoji match.
+                    val said = kotlinx.coroutines.CompletableDeferred<Boolean>().also { answer = it }
+                    step = PhoneStep.Compare(claim.emoji)
+                    val left = claim.expiresAt - System.currentTimeMillis()
+                    val matched = kotlinx.coroutines.withTimeoutOrNull(left.coerceAtLeast(0L)) { said.await() } ?: throw PhoneFailure(PhoneIssue.Gone)
+                    if (!matched) return@launch
+                    // The same secret again is the same confirmation: a lost answer is asked again, until the code is over.
+                    while (true) {
+                        if (System.currentTimeMillis() >= claim.expiresAt) throw PhoneFailure(PhoneIssue.Gone)
+                        val confirmed = try {
+                            api.confirm(request, mine)
+                            true
+                        } catch (e: PhoneFailure) {
+                            if (e.issue != PhoneIssue.Unavailable) throw e
+                            false
+                        }
+                        if (confirmed) break
+                        delay(PhoneSignInSpec.POLL_MILLIS)
+                    }
+                }
                 step = PhoneStep.Confirm(claim.emoji)
                 while (true) {
                     if (System.currentTimeMillis() >= claim.expiresAt) throw PhoneFailure(PhoneIssue.Gone)
@@ -172,7 +222,13 @@ internal fun PhoneSignInEntry(graph: AppGraph, nav: NavHostController, entry: Na
         leave()
     }
     val start = {
-        if (api != null && account != null) request.start(api) { keepPhoneGrant(it, account, graph.agentConnections, graph.serverAuth) }
+        if (api != null && account != null) {
+            request.start(api) { grant ->
+                keepPhoneGrant(grant, account, graph.agentConnections, graph.serverAuth)
+                    // A computer set this phone up: no Setup Desktop to offer on this server.
+                    .also { graph.cloudOnboardingMarks.desktopSettled(grant.origin.value) }
+            }
+        }
     }
     LaunchedEffect(request) { if (!request.started) start() }
     val step = request.step
@@ -185,29 +241,47 @@ internal fun PhoneSignInEntry(graph: AppGraph, nav: NavHostController, entry: Na
         }
     }
     BackHandler(onBack = close)
-    PhoneSignInScreen(step, onCancel = close, onRetry = start)
+    PhoneSignInScreen(step, onCancel = close, onRetry = start, onMatch = request::match, onMismatch = { request.mismatch(); leave() })
 }
 
 /**
  * A computer signing this phone in, in the Happy Cloud frame ([CloudFrame],
- * pinned and raised, as the onboarding steps): the TV, "Confirm on your
- * computer", the four emoji the computer shows too, in one row, and Cancel
- * alone. No Approve, no Done: the computer confirms, and the server opens
- * here by itself. A code that is over says so with OK; one that couldn't be
- * asked offers Try again.
+ * pinned and raised, as the onboarding steps): the TV, then the four emoji
+ * the computer shows too, in one row. Where this phone confirms
+ * ([PhoneStep.Compare]): "Do the emoji match?", what to check, and They
+ * match over They don't match under the emoji, the same neutral pill, width
+ * and weight, neither a default (Kirill); They match spins while it is
+ * sent. Where the computer confirms (a code from before): "Confirm on your
+ * computer" and Cancel alone, no Approve and no Done. Either way the server
+ * opens here by itself once it is confirmed. A code that is over says so
+ * with OK; one that couldn't be asked offers Try again.
  */
 @Composable
-internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: () -> Unit) {
+internal fun PhoneSignInScreen(
+    step: PhoneStep,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onMatch: () -> Unit = {},
+    onMismatch: () -> Unit = {},
+) {
     val failed = (step as? PhoneStep.Failed)?.issue
+    val compare = step as? PhoneStep.Compare
     val emoji = when (step) {
         is PhoneStep.Confirm -> step.emoji
+        is PhoneStep.Compare -> step.emoji
         is PhoneStep.Opening -> step.emoji
         else -> null
     }
+    val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
+    val ink = if (dark) com.slopus.happy.ui.start.StartSpec.darkText else com.slopus.happy.ui.start.StartSpec.lightText
     CloudFrame(
-        title = stringResource(if (failed != null) R.string.team_server_failed else R.string.phone_sign_in_title),
+        title = stringResource(when {
+            failed != null -> R.string.team_server_failed
+            compare != null -> R.string.emoji_match_title
+            else -> R.string.phone_sign_in_title
+        }),
         body = when (failed) {
-            null -> stringResource(R.string.phone_sign_in_body)
+            null -> stringResource(if (compare != null) R.string.phone_sign_in_compare else R.string.phone_sign_in_body)
             PhoneIssue.Invalid -> stringResource(R.string.pairing_error_invalid_code)
             PhoneIssue.Gone -> stringResource(R.string.phone_sign_in_gone)
             PhoneIssue.Denied -> stringResource(R.string.phone_sign_in_denied)
@@ -221,19 +295,60 @@ internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: (
             else -> CloudAction(stringResource(R.string.common_ok), onCancel)
         },
         secondary = CloudAction(stringResource(R.string.common_cancel), onCancel, enabled = step !is PhoneStep.Opening)
-            .takeUnless { failed != null && failed != PhoneIssue.Unavailable },
+            .takeUnless { failed != null && failed != PhoneIssue.Unavailable || compare != null },
         pinActions = true,
         raised = true,
-        keepsSecondaryRoom = true,
+        keepsSecondaryRoom = compare == null,
     ) {
         when {
-            emoji != null -> Row(
-                Modifier.fillMaxWidth().testTag(PhoneSignInTags.EMOJI).semantics { contentDescription = emoji.joinToString(" ") },
-                horizontalArrangement = Arrangement.spacedBy(PhoneSignInSpec.emojiGap, androidx.compose.ui.Alignment.CenterHorizontally),
-            ) {
-                for (glyph in emoji) Text(glyph, style = PhoneSignInSpec.emoji)
+            emoji != null -> {
+                EmojiRow(emoji, Modifier.testTag(PhoneSignInTags.EMOJI))
+                if (compare != null) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(PhoneSignInSpec.answersGap))
+                    MatchAnswers(
+                        ink = ink,
+                        sending = compare.sending,
+                        onMatch = onMatch,
+                        onMismatch = onMismatch,
+                        matchTag = PhoneSignInTags.MATCH,
+                        mismatchTag = PhoneSignInTags.MISMATCH,
+                    )
+                }
             }
             failed == null -> Box(Modifier.testTag(PhoneSignInTags.SPINNER)) { Spinner() }
         }
+    }
+}
+
+/** Four emoji in one row, read out as one ("🦊 🌵 🚲 🍋"). */
+@Composable
+internal fun EmojiRow(emoji: List<String>, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().semantics { contentDescription = emoji.joinToString(" ") },
+        horizontalArrangement = Arrangement.spacedBy(PhoneSignInSpec.emojiGap, androidx.compose.ui.Alignment.CenterHorizontally),
+    ) {
+        for (glyph in emoji) Text(glyph, style = PhoneSignInSpec.emoji)
+    }
+}
+
+/**
+ * They match over They don't match: two equal answers, the same neutral
+ * pill ([NeutralAction]) at the column's width, neither filled nor first in
+ * weight (Kirill), so the emoji decide and not the button. [sending]: They
+ * match was pressed and is on its way; neither takes another tap.
+ */
+@Composable
+internal fun MatchAnswers(
+    ink: androidx.compose.ui.graphics.Color,
+    sending: Boolean,
+    onMatch: () -> Unit,
+    onMismatch: () -> Unit,
+    matchTag: String,
+    mismatchTag: String,
+) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        NeutralAction(stringResource(R.string.pairing_match), { if (!sending) onMatch() }, ink, Modifier.testTag(matchTag), loading = sending)
+        androidx.compose.foundation.layout.Spacer(Modifier.height(PairingSpec.actionGap))
+        NeutralAction(stringResource(R.string.pairing_mismatch), { if (!sending) onMismatch() }, ink, Modifier.testTag(mismatchTag), enabled = !sending)
     }
 }

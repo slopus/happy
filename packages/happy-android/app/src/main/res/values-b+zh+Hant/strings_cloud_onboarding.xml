@@ -61,6 +61,5 @@
     <string name="cloud_onboarding_tools_ship">發佈</string>
     <string name="cloud_onboarding_tools_apps">應用程式與成長</string>
     <string name="cloud_onboarding_tools_more">還有更多</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">在電腦上設定 AI</string>
     <string name="cloud_setup_wait_body">請在電腦上開啟 Happy Cloud，並登入同一帳號和伺服器。設定完成後，Happy 會在這裡開啟。</string>
 </resources>

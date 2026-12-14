@@ -151,6 +151,10 @@ class ConnectFlow internal constructor(
                 OnboardingSteps.pairClosed()
                 DeepLinks.offer(DeepLink.PhoneSignIn(route.code))
             }
+            is ScanRoute.DesktopSignIn -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.DesktopSignIn(route.code))
+            }
             is ScanRoute.CloudInvite -> {
                 OnboardingSteps.pairClosed()
                 DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
@@ -167,7 +171,6 @@ class ConnectFlow internal constructor(
                 ScanProblem.AccountElsewhere -> errorAlert(messages.accountElsewhere)
                 ScanProblem.ServerInvalid -> errorAlert(messages.serverInvalid)
                 ScanProblem.ServerScanOnly -> errorAlert(messages.serverScanOnly)
-                ScanProblem.Retired -> errorAlert(messages.retired)
             }
         }
     }
@@ -209,7 +212,6 @@ internal data class ScanMessages(
     val serverInvalid: String = "",
     val serverAtPath: String = "",
     val serverScanOnly: String = "",
-    val retired: String = "",
 ) {
     /** What a scan that couldn't run says, by [reason]. */
     fun failure(reason: ScanFailure) = when (reason) {
@@ -332,7 +334,6 @@ private fun rememberConnectFlow(
         serverInvalid = stringResource(R.string.team_server_code_invalid),
         serverAtPath = stringResource(R.string.team_server_code_path),
         serverScanOnly = stringResource(R.string.team_server_code_scan_only),
-        retired = stringResource(R.string.scan_retired_sign_in),
     )
     flow.scanner = rememberQrScanner()
     flow.connectAgent = LocalAgentPairing.current

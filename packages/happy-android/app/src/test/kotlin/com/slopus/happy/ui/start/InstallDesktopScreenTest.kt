@@ -59,8 +59,9 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val PHONE_HEIGHT = 891
 
-/** The first step as it is laid out: "on your computer" and "from happy.engineering" each stay whole. */
-private const val STEP_ONE = "Download Happy on\u00A0your\u00A0computer from\u00A0happy.engineering"
+/** The two steps as they are laid out. */
+private const val STEP_ONE = "Download Happy from happy.engineering on your computer."
+private const val STEP_TWO = "Install and open Happy. Keep Local selected. Click the button shown below."
 
 /** The screen after Start: the TV and its words, Scan QR code at the bottom, the site, and the first screen's ⋮ under the standard bar. */
 @RunWith(AndroidJUnit4::class)
@@ -72,7 +73,7 @@ class InstallDesktopScreenTest {
 
     private val taps = mutableListOf<String>()
 
-    private fun show(dark: Boolean = false) {
+    private fun show(dark: Boolean = false, guide: DesktopGuide = DesktopGuide.Local) {
         rule.setHappyContent(dark = dark) {
             InstallDesktopScreen(
                 scanning = false,
@@ -83,36 +84,53 @@ class InstallDesktopScreenTest {
                 onEnterLink = { taps += "link" },
                 onRestore = { taps += "restore" },
                 onServer = { taps += "server" },
-                onPhone = { taps += "phone" },
+                guide = guide,
             )
         }
     }
 
-    /** Under Scan QR code, where the first screen's "or" and Scan QR code are: "No computer handy?" over Continue on this phone, Scan's width. */
+    /**
+     * Under the steps, Happy on the computer, small and still, with the one
+     * button to click there: Local's toggle and Self host on this computer,
+     * or Resume mobile onboarding for Happy Cloud; a picture, read as one,
+     * that takes no tap. Nothing under Scan QR code.
+     */
     @Test
-    fun noComputerHandyContinuesOnThisPhone() {
+    fun theMiniatureShowsTheButtonToClickOnTheComputer() {
         show()
-        val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        val lead = rule.node(InstallDesktopTags.NO_COMPUTER).bounds
-        val phone = rule.node(InstallDesktopTags.ON_PHONE).bounds
-        rule.onNodeWithText("No computer handy?").assertExists()
-        assertDp("lead under scan", scan.bottom, lead.top)
-        assertDp("phone under lead", lead.bottom, phone.top)
-        assertDp("phone 24 above the bottom", PHONE_HEIGHT.dp - 24.dp, phone.bottom)
-        assertEquals(scan.left, phone.left)
-        assertEquals(scan.right, phone.right)
-        rule.onNodeWithText("Continue on this phone").performClick()
-        assertEquals(listOf("phone"), taps)
+        val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
+        val miniature = rule.node(InstallDesktopTags.MINIATURE).bounds
+        val note = rule.node(InstallDesktopTags.NOTE).bounds
+        assertDp("the miniature 16 under the steps", steps.bottom + 16.dp, miniature.top)
+        assertDp("the miniature centred", (PHONE_WIDTH / 2f).dp, (miniature.left + miniature.right) / 2)
+        assertDp("the note 12 under it", miniature.bottom + 12.dp, note.top)
+        rule.onNodeWithContentDescription("Desktop preview, Self host on this computer").assertExists()
+        rule.onNodeWithText("Connect your AI or skip ahead to the QR code.").assertExists()
+        rule.node(InstallDesktopTags.MINIATURE).performClick()
+        assertEquals(emptyList<String>(), taps)
+        rule.onNodeWithText("No computer handy?").assertDoesNotExist()
+        rule.onNodeWithText("Continue on this phone").assertDoesNotExist()
         rule.onNodeWithText("Paste link", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun happyCloudsGuideShowsResumeMobileOnboarding() {
+        show(guide = DesktopGuide.Cloud)
+        rule.onNodeWithText("Install and open Happy. Click the button shown below.").assertExists()
+        rule.onNodeWithContentDescription("Desktop preview, Resume mobile onboarding").assertExists()
+        rule.onNodeWithText("A QR code will appear on your computer.").assertExists()
+        rule.node(DesktopMiniatureTags.TOGGLE).assertDoesNotExist()
+        rule.node(InstallDesktopTags.SCAN).performClick()
+        assertEquals(listOf("scan"), taps)
     }
 
     @Test
     fun phoneLayout() {
         show()
         rule.node(HeaderTags.BAR).assertExists()
-        rule.onNodeWithText("Open Happy on your computer").assertExists()
+        rule.onNodeWithText("Pair my computer").assertExists()
         rule.onNodeWithText(STEP_ONE).assertExists()
-        rule.onNodeWithText("Follow setup until you see a\u00A0QR\u00A0code.").assertExists()
+        rule.onNodeWithText(STEP_TWO).assertExists()
         // The two steps are all the words under the title: nothing about Link Mobile App or Settings.
         rule.onNodeWithText("Link\u00A0Mobile\u00A0App", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Mobile\u00A0access", substring = true).assertDoesNotExist()
@@ -130,8 +148,7 @@ class InstallDesktopScreenTest {
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
         }
-        assertSteps(title, lines = listOf(2, 1))
-        assertStepOneBreaksBeforeFrom()
+        assertSteps(title, lines = listOf(2, 2))
         rule.assertActionsLabelled()
     }
 
@@ -141,7 +158,7 @@ class InstallDesktopScreenTest {
      */
     private fun assertSteps(title: DpRect, lines: List<Int>, width: Int = PHONE_WIDTH) {
         val numbers = listOf("1.", "2.").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
-        val words = listOf(STEP_ONE, "Follow setup until you see a\u00A0QR\u00A0code.")
+        val words = listOf(STEP_ONE, STEP_TWO)
             .map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
         assertDp("the steps 14 under the title", title.bottom + 14.dp, numbers[0].top)
         assertDp("the numbers in one column", numbers[0].left, numbers[1].left)
@@ -157,24 +174,13 @@ class InstallDesktopScreenTest {
         assertTrue("the block inside the 24 side padding", numbers[0].left >= 24.dp - 0.34.dp && words.maxOf { it.right } <= width.dp - 24.dp + 0.34.dp)
     }
 
-    /** The first step says which device, and breaks after it: "from happy.engineering" is its last line, whole. */
-    private fun assertStepOneBreaksBeforeFrom() {
-        val results = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithText(STEP_ONE, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        val laid = results.single()
-        val lines = (0 until laid.lineCount).map { STEP_ONE.substring(laid.getLineStart(it), laid.getLineEnd(it)).trim() }
-        assertEquals("from\u00A0happy.engineering", lines.last())
-        assertTrue("the device is named before it: $lines", lines.dropLast(1).last().endsWith("on\u00A0your\u00A0computer"))
-    }
-
-    /** On a 360 wide phone the first step breaks the same way, and both steps wrap under their own first word. */
+    /** On a 360 wide phone both steps wrap under their own first word. */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun onASmallPhoneTheStepsWrapUnderThemselves() {
         show()
         val title = rule.node(InstallDesktopTags.TITLE).bounds
-        assertSteps(title, lines = listOf(2, 1), width = 360)
-        assertStepOneBreaksBeforeFrom()
+        assertSteps(title, lines = listOf(2, 3), width = 360)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
         assertTrue("the steps end over Scan QR code", steps.bottom <= scan.top)
@@ -191,7 +197,7 @@ class InstallDesktopScreenTest {
         assertEquals(emptyList<String>(), taps)
     }
 
-    /** The TV is where the first screen's slides have their art, and Scan where Start is. */
+    /** Scan where Start is; the TV centred over the same art's square, moved up only by the guide's longer words and miniature. */
     @Test
     fun theArtAndTheButtonAreWhereTheFirstScreensAre() {
         var install by mutableStateOf(false)
@@ -206,7 +212,10 @@ class InstallDesktopScreenTest {
         val start = rule.node(StartTags.CONNECT).bounds
         install = true
         rule.waitForIdle()
-        assertEquals(slideArt, rule.node(InstallDesktopTags.ART).bounds)
+        val art = rule.node(InstallDesktopTags.ART).bounds
+        assertDp("the art's size", slideArt.width, art.width)
+        assertDp("the art's place across", slideArt.left, art.left)
+        assertTrue("the art no lower than the slides'", art.top <= slideArt.top + 0.34.dp)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         assertDp("scan's top", start.top, scan.top)
         assertDp("scan's bottom", start.bottom, scan.bottom)
@@ -289,15 +298,16 @@ class InstallDesktopScreenTest {
     fun theRobotIsOverTheTvAndTheSparklesUnderTheSteps() {
         show()
         val art = rule.node(InstallDesktopTags.ART).bounds
-        val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
+        // The sparkles' room starts under the last words, the note under the miniature.
+        val steps = rule.node(InstallDesktopTags.NOTE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!
-        assertNear("the robot's tilted box", tilted(62, InstallFillerSpec.ROBOT_TILT), robot.width)
+        // The miniature takes room the robot had: whole or smaller, never larger.
+        assertTrue("the robot's tilted box", robot.width <= tilted(62, InstallFillerSpec.ROBOT_TILT) + 1.dp)
         assertNear("the robot's tilted box is square", robot.width, robot.height)
         assertNear("the sparkles' tilted box", tilted(62, InstallFillerSpec.SPARKLES_TILT), sparkles.width)
         assertNear("the robot towards the start", (PHONE_WIDTH * InstallFillerSpec.ROBOT_ACROSS).dp, (robot.left + robot.right) / 2)
-        assertNear("the robot down its room", bar + (art.top - bar) * InstallFillerSpec.ROBOT_DOWN, (robot.top + robot.bottom) / 2)
         assertTrue("the robot under the bar", robot.top >= bar + 12.dp - 1.dp)
         assertTrue("the robot over the TV", robot.bottom <= art.top - 12.dp + 1.dp)
         assertNear("the sparkles towards the end", (PHONE_WIDTH * InstallFillerSpec.SPARKLES_ACROSS).dp, (sparkles.left + sparkles.right) / 2)
@@ -313,7 +323,8 @@ class InstallDesktopScreenTest {
         show()
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
-        val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
+        // The sparkles' room starts under the last words, the note under the miniature.
+        val steps = rule.node(InstallDesktopTags.NOTE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!

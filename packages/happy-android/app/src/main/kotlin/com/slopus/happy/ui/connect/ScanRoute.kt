@@ -2,6 +2,7 @@ package com.slopus.happy.ui.connect
 
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.DesktopCode
 import com.slopus.happy.connection.PhoneCode
 import com.slopus.happy.connection.ServerInvite
 
@@ -49,6 +50,13 @@ sealed interface ScanRoute {
      */
     class PhoneSignIn(val code: PhoneCode?) : ScanRoute
 
+    /**
+     * Happy on a computer asking this phone, signed in to Happy Cloud, to
+     * sign it in (`#1/signin?…`): approved here once the four emoji match;
+     * null for one that can't be read, which its screen says.
+     */
+    class DesktopSignIn(val code: DesktopCode?) : ScanRoute
+
     /** Nothing to open: said in words. */
     data class Problem(val problem: ScanProblem) : ScanRoute
 
@@ -57,8 +65,7 @@ sealed interface ScanRoute {
         fun of(text: String, kind: ConnectKind, pasted: Boolean = false): ScanRoute {
             // First: a phone sign-in and an invite are at web addresses any other code would call not Happy.
             if (text.trim().startsWith(PhoneCode.PREFIX)) return PhoneSignIn(PhoneCode.parse(text.trim()))
-            // The phone no longer approves a computer's sign-in: that code opens nothing, and says so.
-            if (PhoneCode.isRetired(text.trim())) return Problem(ScanProblem.Retired)
+            if (text.trim().startsWith(DesktopCode.PREFIX)) return DesktopSignIn(DesktopCode.parse(text.trim()))
             CloudInviteLink.of(text.trim())?.let { return CloudInvite(it) }
             parseDeepLink(text.trim())?.takeIf { it is DeepLink.OnCloudServer || it is DeepLink.Instance && !HappyUrls.owns(text.trim()) }?.let { return Open(it) }
             return when (val code = HappyCode.classify(text)) {
@@ -103,7 +110,4 @@ enum class ScanProblem {
 
     /** A server code pasted: one is taken only from the camera. */
     ServerScanOnly,
-
-    /** A computer's sign-in code from before: computers now sign this phone in, not the other way round. */
-    Retired,
 }

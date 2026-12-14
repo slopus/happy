@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** How a still filler takes its room on "Open Happy on your computer": whole, smaller, or not at all. */
+/** How a still filler takes its room on "Pair my computer": whole, smaller, or not at all. */
 class InstallFillerSpecTest {
     private fun fit(top: Float, bottom: Float, aim: Float) =
         InstallFillerSpec.fit(top, bottom, aim, size = 62f, least = 44f, tilt = InstallFillerSpec.ROBOT_TILT, clearance = 12f)

@@ -8,10 +8,11 @@ import com.slopus.happy.connection.PairingLink
 import com.slopus.happy.connection.PhoneCode
 import com.slopus.happy.connection.pairingCode
 import com.slopus.happy.ui.connection.phoneLink
-import com.slopus.happy.ui.connection.retiredLink
+import com.slopus.happy.ui.connection.desktopSignInLink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,8 +33,10 @@ class PhoneLinksTest {
             assertEquals(code, route.code?.value)
             assertFalse(route.toString().contains(code))
             assertNull((ScanRoute.of(phoneLink + "&url=bad", kind, pasted) as ScanRoute.PhoneSignIn).code)
-            // The computer's old sign-in for the phone to approve: refused, never asked about.
-            assertEquals(ScanRoute.Problem(ScanProblem.Retired), ScanRoute.of(retiredLink, kind, pasted))
+            // A computer asking this phone to sign it in: its own screen, where the four emoji are compared before anything is approved.
+            val desktop = ScanRoute.of(desktopSignInLink, kind, pasted) as ScanRoute.DesktopSignIn
+            assertNotNull(desktop.code)
+            assertFalse(desktop.code.toString().contains(desktopSignInLink.substringAfter('?').substringAfter('.')))
         }
         for (link in listOf(phoneLink, web, phoneLink)) {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
@@ -53,6 +56,10 @@ class PhoneLinksTest {
         }
         assertNull((parseDeepLink(PhoneCode.PREFIX) as DeepLink.PhoneSignIn).code)
         assertNull(parseDeepLink(phoneLink.replace("link.happy.page", "link.happy.page.evil.net")))
-        assertNull(parseDeepLink(retiredLink))
+        assertNotNull((parseDeepLink(desktopSignInLink) as DeepLink.DesktopSignIn).code)
+        assertNull((parseDeepLink(desktopSignInLink + "=") as DeepLink.DesktopSignIn).code)
+        // The same one-time care for a computer's sign-in: a link replayed from Recents is not offered again.
+        val replayed = Intent(Intent.ACTION_VIEW, Uri.parse(desktopSignInLink)).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertFalse(DeepLinks.offer(replayed))
     }
 }

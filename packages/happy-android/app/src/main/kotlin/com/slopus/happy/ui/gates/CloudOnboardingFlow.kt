@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.gates
 
+import com.slopus.happy.ui.connection.SetupDesktopRoute
+
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
@@ -175,6 +177,10 @@ fun CloudOnboardingCoverView(session: AgentSession?) {
     }
 }
 
+/** Setup Desktop's own pages: while one is open it isn't offered again. */
+private fun NavDestination.offersDesktop() =
+    hasRoute<SetupDesktopRoute>() || hasRoute<com.slopus.happy.ui.start.CloudDesktopRoute>() || hasRoute<com.slopus.happy.ui.connection.DesktopSignInRoute>()
+
 private fun topOf(destination: NavDestination?): Top = when {
     destination?.hasRoute<HomeRoute>() == true -> Top.Home
     destination?.hasRoute<CloudOnboardingRoute>() == true -> Top.Walk
@@ -216,6 +222,22 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
             current.walking && now == Top.Home -> nav.navigate(CloudOnboardingRoute(connectionId))
             !current.walking && now == Top.Walk -> nav.popBackStack()
         }
+    }
+    // Setup Desktop, the walk's last step on this phone: offered once the server's steps are walked here to their end,
+    // over whatever the walk lands on, until it is answered (Skip for now, or a computer signed in from here).
+    val marks = graph.cloudOnboardingMarks
+    val server = session.server?.takeIf { HappyCloud.handle(it) != null }
+    LaunchedEffect(server, flow.screen is Screen.Finishing) {
+        if (server != null && flow.screen is Screen.Finishing) marks.offerDesktop(server)
+    }
+    val offers by marks.desktopOffers.collectAsStateWithLifecycle()
+    val offered = server != null && server in offers
+    LaunchedEffect(offered, flow.screen, flow.walking, entry) {
+        if (!offered || flow.walking || flow.screen != Screen.Away) return@LaunchedEffect
+        // Once: not over itself, its guide or a computer's sign-in under way, and only over the server's own pages.
+        if (nav.currentBackStack.value.any { it.destination.offersDesktop() }) return@LaunchedEffect
+        val here = nav.currentBackStackEntry?.destination
+        if (here?.hasRoute<HomeRoute>() == true || here?.hasRoute<ConversationRoute>() == true) nav.navigate(SetupDesktopRoute(connectionId))
     }
     val profiled = "profile" in flow.passed || flow.onboarding?.gate("profile")?.status == OnboardingGate.Status.Done
     LaunchedEffect(profiled) {
@@ -277,7 +299,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             null
         }
     }
-    val pageScope = rememberCoroutineScope()
     // The tools step wears each plugin's logo, as Plugins does.
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         CloudOnboardingFlow(
@@ -298,14 +319,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
-                // Home waits for the computer, and this walk goes from the stack untouched: Continue on this phone brings it back where it was.
-                onComputer = {
-                    pageScope.launch {
-                        session.awaitComputerSetup()
-                        nav.popBackStack<HomeRoute>(inclusive = false)
-                    }
-                    Unit
-                }.takeUnless { finishing },
                 inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
                     val allowed = rememberDestinations(session)
@@ -442,12 +455,6 @@ class OnboardingActions(
     val teammates: TeammatesHost? = null,
     /** The mobileApp gate's push; null while it isn't shown. */
     val notifications: NotificationsHost? = null,
-    /**
-     * Set up AI on your computer: home waits for the computer's setup
-     * ([AgentSession.awaitComputerSetup]) instead of this walk, which is
-     * neither completed nor skipped by it; null while nothing can wait.
-     */
-    val onComputer: (() -> Unit)? = null,
 )
 
 /** The bar's round ✕: Save and exit, or Exit while a step blocks; each its own words for TalkBack and its own tag. */

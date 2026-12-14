@@ -4,6 +4,9 @@ import android.content.SharedPreferences
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.HappyCloud
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -59,6 +62,36 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     /** How the steps name [server], as desktop's do: its display name, else its bare name. */
     fun name(server: String?): String? = title(server) ?: HappyCloud.serverName(server)
 
+    private val offers = MutableStateFlow(prefs.all.keys.filter { it.startsWith(DESKTOP) && prefs.getString(it, null) == OFFERED }.map { it.removePrefix(DESKTOP) }.toSet())
+
+    /**
+     * The servers whose Setup Desktop is waiting to be answered: offered
+     * once, as the last step of onboarding walked on this phone, until Skip
+     * for now or a computer signed in from here ([desktopSettled]). Kept, so
+     * a phone closed on it offers it again, and never twice.
+     */
+    val desktopOffers: StateFlow<Set<String>> = offers.asStateFlow()
+
+    /** Onboarding on [server] was walked here to its end: Setup Desktop is offered, unless it was answered before. */
+    @Synchronized
+    fun offerDesktop(server: String) {
+        if (prefs.getString(DESKTOP + server, null) != null) return
+        prefs.edit().putString(DESKTOP + server, OFFERED).apply()
+        offers.value = offers.value + server
+    }
+
+    /**
+     * Setup Desktop on [server] answered for good: skipped, a computer signed
+     * in to it from this phone, or the phone itself signed in by a computer
+     * (which needs no offer). Never offered after this.
+     */
+    @Synchronized
+    fun desktopSettled(server: String) {
+        if (prefs.getString(DESKTOP + server, null) == SETTLED) return
+        prefs.edit().putString(DESKTOP + server, SETTLED).apply()
+        offers.value = offers.value - server
+    }
+
     /** The picture waiting for [server], taken once: whoever takes it gives it to the server. */
     fun takePicture(server: String?): ByteArray? = server?.let(pictures::remove)
 
@@ -66,5 +99,8 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         const val PREFS_NAME = "cloud_onboarding"
         private const val ONBOARDING = "onboarding.v1."
         private const val TITLE = "title.v1."
+        private const val DESKTOP = "desktop.v1."
+        private const val OFFERED = "offered"
+        private const val SETTLED = "settled"
     }
 }

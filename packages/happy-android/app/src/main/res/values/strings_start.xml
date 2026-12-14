@@ -21,24 +21,43 @@
     <string name="start_install_choose">Choose Link\u00A0Mobile\u00A0App during onboarding.</string>
     <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Download from %1$s</string>
-    <!-- The two numbered steps under "Open Happy on your computer"; %1$s is the site, underlined. The first says which device downloads Happy. -->
-    <string name="start_install_step_download">Download Happy on\u00A0your\u00A0computer from\u00A0%1$s</string>
-    <string name="start_install_step_setup">Follow setup until you see a\u00A0QR\u00A0code.</string>
     <string name="start_cloud">Use Happy Cloud</string>
     <!-- The toggle over Start (Happy Cloud is cloud_title, with its Beta pill) and the action Start takes for each. -->
-    <string name="start_toggle_self_hosted">Self Hosted</string>
     <string name="start_toggle_beta">Beta</string>
     <string name="start_toggle_beta_waitlist">Beta · Waitlist</string>
-    <string name="start_cloud_action">Sign up</string>
+    <string name="start_cloud_action">Setup Happy Cloud</string>
     <string name="start_computer_action">Pair my computer</string>
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
-    <!-- A computer signing this phone in (ui/connection/PhoneSignIn.kt), the first run's welcome and desktop step, and the retired code the phone once approved. -->
-    <string name="start_no_computer">No computer handy?</string>
-    <string name="scan_retired_sign_in">This code is from an older version of Happy. Update Happy on your computer and scan its new code.</string>
+    <!-- A computer signing this phone in (ui/connection/PhoneSignIn.kt), and what it says when it fails. -->
     <string name="phone_sign_in_gone">This code has expired or was already used. Get a new code on your computer.</string>
     <string name="phone_sign_in_title">Confirm on your computer</string>
     <string name="phone_sign_in_body">Check that your computer shows the same four emoji.</string>
     <string name="phone_sign_in_denied">Your computer\'s sign-in has ended. Sign in on your computer again, then scan its new code.</string>
+    <!-- The first screen's toggle (Local is chosen first) and the Cloud action with Happy Cloud's mark. -->
+    <string name="start_toggle_local">Local</string>
+    <string name="start_toggle_cloud">Cloud</string>
+    <!-- Pair my computer's guide (ui/start/InstallDesktopScreen.kt), Local's and Happy Cloud's: the steps (%1$s the site, underlined), the small still likeness of Happy Desktop and its button, and what comes on the computer. -->
+    <string name="start_guide_title">Pair my computer</string>
+    <string name="start_guide_download">Download Happy from %1$s on your computer.</string>
+    <string name="start_guide_open_local">Install and open Happy. Keep Local selected. Click the button shown below.</string>
+    <string name="start_guide_open_cloud">Install and open Happy. Click the button shown below.</string>
+    <string name="start_guide_note_local">Connect your AI or skip ahead to the QR code.</string>
+    <string name="start_guide_note_cloud">A QR code will appear on your computer.</string>
+    <string name="start_desktop_preview">Desktop preview</string>
+    <string name="start_desktop_self_host">Self host on this computer</string>
+    <string name="start_desktop_resume">Resume mobile onboarding</string>
+    <!-- Four emoji compared on the phone: a computer signing this phone in (PhoneSignIn.kt) or this phone signing a computer in (DesktopSignIn.kt, %1$s the server's @name). -->
+    <string name="emoji_match_title">Do the emoji match?</string>
+    <string name="phone_sign_in_compare">Check all four emoji on your computer, in the same order. Choose They don’t match if they differ or you didn’t start this.</string>
+    <string name="desktop_sign_in">Sign in on your computer?</string>
+    <string name="desktop_sign_in_server">Sign this computer in to %1$s.</string>
+    <string name="desktop_compare">Check all four emoji on your own computer, in the same order.</string>
+    <string name="desktop_choose_server">Choose the server to sign in to on your computer.</string>
+    <string name="desktop_code_gone">This code has expired or was already used. Get a new code on your computer.</string>
+    <string name="desktop_denied">You need an active Happy Cloud membership to approve this sign-in.</string>
+    <!-- The last step of Happy Cloud onboarding on the phone (ui/connection/SetupDesktop.kt); %1$s is the server's @name, in bold. -->
+    <string name="setup_desktop_title">Setup Desktop</string>
+    <string name="setup_desktop_body">Your server %1$s is ready. Use it on your computer too.</string>
 </resources>

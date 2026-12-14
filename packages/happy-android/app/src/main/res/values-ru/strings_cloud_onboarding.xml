@@ -61,6 +61,5 @@
     <string name="cloud_onboarding_tools_ship">Выпуск</string>
     <string name="cloud_onboarding_tools_apps">Приложения и рост</string>
     <string name="cloud_onboarding_tools_more">И многое другое</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">Настроить ИИ на компьютере</string>
     <string name="cloud_setup_wait_body">Откройте Happy Cloud на компьютере, войдя в тот же аккаунт и на тот же сервер. Happy откроется здесь, когда настройка завершится.</string>
 </resources>

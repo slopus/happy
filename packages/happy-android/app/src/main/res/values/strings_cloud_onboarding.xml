@@ -67,6 +67,5 @@
     <string name="cloud_onboarding_tools_ship">Ship</string>
     <string name="cloud_onboarding_tools_apps">Apps and growth</string>
     <string name="cloud_onboarding_tools_more">And many more</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">Set up AI on your computer</string>
     <string name="cloud_setup_wait_body">Open Happy Cloud on your computer, signed in with the same account and server. Happy will open here when setup is complete.</string>
 </resources>

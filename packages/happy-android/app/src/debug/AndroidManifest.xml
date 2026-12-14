@@ -12,6 +12,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Local and Happy Cloud onboarding screens with made-up data, for review on a device (ui/connection/OnboardingReviewActivity). -->
+        <activity
+            android:name=".ui.connection.OnboardingReviewActivity"
+            android:exported="true"
+            android:screenOrientation="portrait" />
         <!-- A Happy Agent chat's Group tool calls over an in-memory computer (ui/conversation/ToolSectionsFixturesActivity). -->
         <activity
             android:name=".ui.conversation.ToolSectionsFixturesActivity"

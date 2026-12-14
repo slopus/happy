@@ -270,8 +270,8 @@ win:
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
-  itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
-  and Scan QR code either way. Self Hosted's Start goes to Open Happy on
+  itself with a ✕ (`ConnectRoute`, as iOS's): Local or Cloud,
+  and Scan QR code either way. Local's Start goes to Pair my
   your computer and then the scanner, which says at its top where the code
   is (`scan_explanation`: Local Happy's setup, or Settings › Mobile
   access). Scan QR code is **Add**, the scanner straight away (the app's
@@ -290,23 +290,26 @@ win:
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
   what Happy is). First run and Add are the same screen, as on iOS (Steve,
-  2026-12-14): the Self Hosted / Happy Cloud toggle (its Beta tag, or
-  Waitlist while a server keeps the phone waiting), Start (Pair my computer,
-  which opens the desktop instructions, or Sign up) and a faint "or" over
+  2026-12-14): the Local / Cloud toggle, Local first (Cloud's Beta tag, or
+  Waitlist while a server keeps the phone waiting), Start (Local's Pair my
+  computer, which opens the guide at once, or Cloud's Setup Happy Cloud
+  with Happy Cloud's mark, `RoundButton(icon)`) and a faint "or" over
   Scan QR code (Add's scanner, which reads a Local pairing code or a
   computer's phone sign-in alike; `StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
-  so its Scan falls where Start is. Under "Open Happy on your computer" it
-  has two numbered steps and nothing else (`InstallSteps`): "1." and "2." in
-  one column, each step's words starting on one line and wrapping under
-  themselves, the block centred. "Download Happy on your computer from
-  happy.engineering" (the row opens the site; it says which device, and
-  breaks after "computer") and "Follow setup until you see a QR code." (for
-  Local and Happy Cloud alike); under Scan QR code, where the first screen's
-  "or" and Scan are, a quiet "No computer handy?" over Continue on this
-  phone, the secondary pill, which opens Happy Cloud's sign-in directly
-  (none in a build without Happy Cloud). No Paste link here: entering a
+  so its Scan falls where Start is. The guide (`InstallDesktopScreen`,
+  `DesktopGuide.Local`; `CloudDesktopRoute` is `DesktopGuide.Cloud`) is
+  "Pair my computer" and two numbered steps (`InstallSteps`): "Download
+  Happy from happy.engineering on your computer." (the row opens the site)
+  and "Install and open Happy.", Local's with "Keep Local selected.", then
+  "Click the button shown below." Under them `DesktopMiniature`, desktop's
+  dark welcome small and still: Local's toggle over a white "Self host on
+  this computer", or Happy Cloud's mark and "Resume mobile onboarding";
+  fixed colours, no tap, read as one ("Desktop preview, …"). Then a note
+  (Local: connect AI or skip to the QR code; Cloud: a QR code will
+  appear), and Scan QR code alone where Start is: nothing under it, Happy
+  Cloud on the phone alone is the toggle's. No Paste link here: entering a
   link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than
   the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
@@ -319,7 +322,8 @@ win:
   continuity): the pairing ("Link your computer" in its title type, the
   computer's name right under it, the guidance, the four emoji, They match
   where Scan QR code is and They don't match under it, the same neutral
-  pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
+  pill, width and weight, neither a default: Kirill; `NeutralAction`,
+  `MatchAnswers` for the Cloud codes) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
   QR code is). `HeroStep` keeps this screen's words and actions' room,
@@ -1495,22 +1499,45 @@ decodes the drawn pixels back to the link.
 
 The production `link.happy.page` App Link, scanner and paste all accept
 `https://link.happy.page/#1/direct?<bundle>` through the same verifier as
-`happy://direct?`, and `#1/phone?<code>`: a computer signed in to Happy
-Cloud and set up, signing this phone in to the same account and server
-(`PhoneCode`, exactly 43 characters of canonical base64url; hc-accounts
-`PHONE_PAIRING.md`). The phone no longer approves a computer's sign-in: the
-old `#1/signin?` code is refused (`ScanProblem.Retired`, "This code is from
-an older version of Happy…"; as a system link it opens nothing), and no
-code for it is left.
+`happy://direct?`, `#1/phone?<code>` (a computer signed in to Happy Cloud
+and set up, signing this phone in to the same account and server;
+`PhoneCode`, exactly 43 characters of canonical base64url; hc-accounts
+`PHONE_PAIRING.md`), and `#1/signin?<requestId>.<qrSecret>` (a computer
+asking this phone, signed in to Happy Cloud, to sign it in; `DesktopCode`).
+**The scanning phone always compares the four emoji** (Kirill): both new
+Cloud flows end in They match / They don't match, equal neutral pills.
+
+This phone signs a computer in (`DesktopSignIn.kt`, `DesktopEntry`): Happy
+Cloud's sign-in first where need be, the server chosen (Your servers' rows
+when there are several), then the server's own
+`POST /v0/desktop-signin/preview`, which must answer `emoji`, exactly four
+short strings (`fourEmoji`); without them the code is invalid and nothing
+can be approved. The screen is "Link your computer", "Sign this computer
+in to @name.", the emoji, and They match over They don't match (no
+Cancel; They match takes no tap for its first 700 ms). Only They match
+sends `/v0/desktop-signin/approve`, under a grant the phone keeps as its
+own connection (the server checks that grant's family again when the
+computer collects its sign-in); They don't match approves nothing and lets
+an unkept grant go. The approved server opens (`AppGraph.openApproved`),
+waiting for the computer while this member's onboarding there is
+unfinished, and its Setup Desktop is answered (`desktopSettled`). The phone
+approving its own sign-in is accepted friction against a bystander's code
+(Kirill).
 
 `PhoneSignInRequest` holds the code and a fresh random secret in memory on
 an empty route (`PhoneSignInRoute`), never saved or printed. It asks only
 the build's Happy Cloud API (`PhoneSignInApi`, POSTs, redirects off):
-`claim` with the secret's SHA-256 hex, then `redeem` with the secret every
-2 s until the code's `expiresAt`; a network blip is asked again, a 400 is
+`claim` with the secret's SHA-256 hex; a claim answering
+`confirmation: "phone"` is confirmed here (`PhoneStep.Compare`: "Do the
+emoji match?", They match / They don't match): They match posts
+`confirm {code, phoneSecret}` (200 `{approved:true}`), asked again on a
+network blip with the same secret until the code is over; They don't match
+`cancel`s. No confirmation is a computer from before, which confirms
+itself; any other value is the invalid code, nothing confirmed. Then
+`redeem` with the secret every 2 s until the code's `expiresAt`; a network blip is asked again, a 400 is
 the invalid code, 404/409/410 "This code has expired or was already used",
 403 that the computer's sign-in has ended (final). Cancel, Back and the
-page going unredeemed `cancel` it, best effort. The screen
+page going unredeemed `cancel` it, best effort. Where the computer confirms, the screen
 (`PhoneSignInScreen`, one `CloudFrame`, pinned and raised) is the TV,
 "Confirm on your computer", "Check that your computer shows the same four
 emoji.", the server's four emoji as given (not the pairing table), and
@@ -1524,6 +1551,12 @@ grant is revoked; nothing of another member's is touched. `PhoneFlowTest`
 runs it cold and warm, from the first screen's scanner, Cancel, an expired
 code, a server already here and the AI handoff; `PhoneLinksTest` and
 `ScannerPathsTest` read it through every scanner and paste.
+
+Debug builds have `ui.connection.OnboardingReviewActivity` (`--es screen
+welcome-local|welcome-cloud|guide-local|guide-cloud|create|profile|setup-desktop|match-local|match-desktop|match-phone`):
+the real composables with made-up data (@acme, Alex Rivera, 🦊 🌵 🚲 🍋)
+for review shots on a device; `CloudOnboardingFixturesActivity --es gates ai
+--ez desktop true` walks the AI step into Setup Desktop.
 
 A pairing or sign-in link the system replays from Recents
 (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is not offered again.
@@ -1612,7 +1645,7 @@ change its wire behaviour on Android alone.
   state would outlive an update), and one opens on its invite
   (`DeepLinkEffect`'s `cloudInvites` is whether the build has Happy
   Cloud).
-  The first screen's Sign up opens a full-screen
+  The first screen's Setup Happy Cloud opens a full-screen
   welcome (no dialog), desktop's (CloudConnectScreen.tsx at dca9b205): its
   CLOUD_SLIDES (`CloudSlides`, the logo then iOS's Built for teams on the
   alien monster, then robot, closed-lock, sparkles and
@@ -1789,7 +1822,7 @@ change its wire behaviour on Android alone.
   `computeOpenAccount`, `open`, `usableAccount` skip it; an open one put on
   the waitlist gives way to the next): with nothing else the app opens on
   the start screen, whose Happy Cloud tag reads "Beta · Waitlist"; its
-  Sign up is still Happy Cloud's sign-in, never the waitlist page, so the
+  Setup Happy Cloud is still Happy Cloud's sign-in, never the waitlist page, so the
   account can join a server it was let in to. Home's account menu lists it under the accounts, above Add, as
   `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
   opens the page over home with a ✕ (`LocalCloudWaitlist`,
@@ -3228,25 +3261,33 @@ is `packages/happy-ios`. The wire keeps its own names
   come first (home says those), and the bar shows the link's status as
   home's does. This is not Happy Cloud's onboarding (`OnboardingFlow`): no
   gates, no walk, and the phone never posts `complete`.
-- **A Happy Cloud server whose setup goes on at a computer.** The AI step's
-  "Set up AI on your computer" (a secondary under Continue, offered until an
-  account is linked here, a cancelled or failed sign-in included, with Skip
-  for now under it while optional; `OnboardingActions.onComputer`) sets the
-  same `awaitsSetup` on the server's connection, unless its onboarding
-  already says `finished` (`AgentSession.awaitComputerSetup`), and takes
-  the walk off the stack untouched. Home is then "Continue setup on your
-  computer", saying to open Happy Cloud there with the same account and
-  server (`cloud_setup_wait_body`). The word is then the server's
-  onboarding (`finished`, read by its `OnboardingDriver` on every hello and
-  refresh event, and while the page shows): false waits, true opens home by
-  itself; a failed read changes nothing; a server without gates never
-  waits. Meanwhile the phone's own walk is not attached (no steps, no
-  cover) and the driver's `complete` is refused, so the waiting phone posts
-  no `complete` and skips nothing. The page's way out reads "Continue on
-  this phone" (iOS's): it ends the wait for good and the phone's own
-  onboarding takes over where it was. The walk is put away (as Save and
-  exit) once the server says finished. The wait is kept with the
+- **A Happy Cloud server whose setup goes on at a computer.** A computer
+  this phone just signed in (`#1/signin?`, They match) sets the same
+  `awaitsSetup` on the server's connection, unless its onboarding already
+  says `finished` (`AgentSession.awaitComputerSetup`, `AppGraph.openApproved`).
+  The AI step hands nothing to the computer: it is skipped on the phone
+  where the server lets it be (no Skip where it is required). Home is then
+  "Continue setup on your computer", saying to open Happy Cloud there with
+  the same account and server (`cloud_setup_wait_body`). The word is then
+  the server's onboarding (`finished`, read by its `OnboardingDriver` on
+  every hello and refresh event, and while the page shows): false waits,
+  true opens home by itself; a failed read changes nothing; a server
+  without gates never waits. Meanwhile the phone's own walk is not attached
+  and the waiting phone posts no `complete` and skips nothing. The page's
+  way out reads "Continue on this phone" (iOS's): it ends the wait for good
+  and the phone's own onboarding takes over. The wait is kept with the
   connection, so a relaunch waits too.
+- **Setup Desktop** (`ui/connection/SetupDesktop.kt`): the last step of a
+  Happy Cloud server's onboarding walked on this phone, for every
+  platform alike. Once the walk finishes (`Screen.Finishing`) the server is
+  offered (`CloudOnboardingMarks.offerDesktop`, kept in prefs, once per
+  server) and `SetupDesktopRoute` opens over its home or landing chat:
+  "Setup Desktop", "Your server @name is ready. Use it on your computer
+  too.", Pair my computer (the Cloud guide, whose scan signs the computer
+  in) and Skip for now. Skip, back, a computer signed in from here, or the
+  phone itself signed in by a computer (`#1/phone?`) answer it for good
+  (`desktopSettled`); it never holds the person and is never offered on a
+  QR sign-in.
 - **Transport** (`TailcatTransport`): tailcat-kotlin, with iOS's `IdleFlows`
   per client: four newest idle TCP connections, kept for 50 s and watched
   for peer data or EOF. Only exact, self-delimited HTTP/1.1 answers without

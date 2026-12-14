@@ -41,7 +41,6 @@ class CloudOnboardingFlowTest {
         inference: InferenceHost? = null,
         teammates: TeammatesHost? = null,
         notifications: NotificationsHost? = null,
-        onComputer: (() -> Unit)? = null,
     ) = OnboardingActions(
         skip = { asked += "skip $it" },
         check = { asked += "check"; if (checkFails) error("offline") },
@@ -56,7 +55,6 @@ class CloudOnboardingFlowTest {
         inference = inference,
         teammates = teammates,
         notifications = notifications,
-        onComputer = onComputer,
     )
 
     private fun show(onboarding: CloudOnboarding, passed: Set<String> = emptySet(), pinned: String? = null, build: (OnboardingPlan) -> OnboardingActions = { actions(it) }) {
@@ -97,25 +95,26 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("ChatGPT").assertIsDisplayed()
     }
 
-    /** Before an account is linked: Set up AI on your computer hands setup over, Skip for now still under it; neither completes nor skips anything by itself. */
+    /** An optional AI step: Skip for now, and nothing that hands setup to the computer (Setup Desktop comes last instead). */
     @Test
-    fun theAiStepOffersTheComputerUntilAnAccountIsLinked() {
+    fun anOptionalAiStepIsSkippedOnThePhoneWithNoComputerHandOff() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
-        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(), onComputer = { asked += "computer" }) }
-        rule.onNodeWithTag(OnboardingStepTags.ON_COMPUTER).assertIsDisplayed()
-        rule.onNodeWithText("Set up AI on your computer").assertIsDisplayed()
+        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost()) }
         rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        rule.onNodeWithText("Set up AI on your computer").assertDoesNotExist()
         rule.onNodeWithText("Continue").assertIsNotEnabled()
-        rule.onNodeWithText("Set up AI on your computer").performClick()
-        assertEquals(listOf("computer"), asked)
+        rule.onNodeWithText("Skip for now").performClick()
+        rule.waitUntil(5_000) { "skip inference" in asked }
     }
 
+    /** A server that requires AI: no Skip for now, and no way around it but connecting one. */
     @Test
-    fun theAiStepDropsTheComputerOnceAnAccountIsLinked() {
-        val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
-        val linked = listOf(com.slopus.happy.agent.CloudConnection("openai", "OpenAI", "private", "tenant", listOf("openai"), emptyList(), 1, emptyList(), true))
-        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(connections = linked), onComputer = { asked += "computer" }) }
-        rule.onNodeWithTag(OnboardingStepTags.ON_COMPUTER).assertDoesNotExist()
+    fun aRequiredAiStepHasNoSkip() {
+        val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
+        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost()) }
+        rule.onNodeWithText("Connect your AI").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.onNodeWithText("Set up AI on your computer").assertDoesNotExist()
     }
 
     @Test

@@ -65,8 +65,8 @@ internal val tenantOrigin = AgentOrigin.parse("https://acme.happy-clusters.com")
 /** A code as a computer shows it: 32 bytes, canonical unpadded base64url. */
 internal val phoneLink = "${PhoneCode.PREFIX}${CanonicalBase64Url.encode(ByteArray(32) { it.toByte() })}"
 
-/** The computer's retired sign-in for a phone to approve. */
-internal val retiredLink = "https://link.happy.page/#1/signin?${CanonicalBase64Url.encode(ByteArray(32))}.${CanonicalBase64Url.encode(ByteArray(32) { 1 })}"
+/** A computer asking this phone to sign it in to Happy Cloud (`#1/signin?`). */
+internal val desktopSignInLink = "https://link.happy.page/#1/signin?${CanonicalBase64Url.encode(ByteArray(32))}.${CanonicalBase64Url.encode(ByteArray(32) { 1 })}"
 
 /** No way to any agent or server but the HTTP fakes: a connection kept on the phone asks nothing of the network. */
 internal val offlineTransport = object : Transport {
@@ -86,6 +86,7 @@ internal fun phoneCloud(
     bodies: MutableList<String> = CopyOnWriteArrayList(),
     claim: () -> Pair<Int, String> = { 200 to """{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":${System.currentTimeMillis() + 120_000}}""" },
     redeem: () -> Pair<Int, String> = { 202 to """{"state":"claimed"}""" },
+    confirm: () -> Pair<Int, String> = { 200 to """{"approved":true}""" },
 ): OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
     val request = chain.request()
     val path = request.url.encodedPath
@@ -94,6 +95,7 @@ internal fun phoneCloud(
     val (code, body) = when (path) {
         "/v1/phone-pairing/claim" -> claim()
         "/v1/phone-pairing/redeem" -> redeem()
+        "/v1/phone-pairing/confirm" -> confirm()
         "/v1/phone-pairing/cancel" -> 204 to ""
         "/v0/authentication" -> 200 to """{"authenticated":true,"userId":"sam"}"""
         "/v0/server/access" -> 200 to """{"access":"active"}"""
@@ -268,66 +270,92 @@ class PhoneFlowTest {
         rule.waitUntilAtLeastOneExists(hasTestTag(PhoneSignInTags.EMOJI), 15_000)
     }
 
-    /** The phone no longer approves a computer's sign-in: the old code says so, and its link opens nothing. */
-    @Test fun theRetiredSignInCodeIsRefused() {
-        assertNull(com.slopus.happy.ui.connect.parseDeepLink(retiredLink))
-        assertFalse(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(retiredLink))))
+    /** A computer's sign-in for this phone to approve opens its own screen; signed out, Happy Cloud's sign-in first. Nothing is asked of the server meanwhile. */
+    @Test fun theDesktopSignInCodeAsksForHappyCloudFirst() {
+        assertTrue(com.slopus.happy.ui.connect.parseDeepLink(desktopSignInLink) is com.slopus.happy.ui.connect.DeepLink.DesktopSignIn)
         show()
-        camera.codes += retiredLink
+        camera.codes += desktopSignInLink
         rule.onNodeWithTag(StartTags.SCAN).performClick()
-        await("This code is from an older version of Happy.")
+        await("Continue with email")
         assertTrue(asked.none { it.contains("phone-pairing") || it.contains("desktop-signin") })
     }
 
-    private fun ai(finished: Boolean) {
-        val status = if (finished) "done" else "open"
-        tenant.resources["/v0/onboarding"] = AgentClient.json.parseToJsonElement(
-            """{"finished":$finished,"gates":[{"id":"inference","scope":"server","requirement":"optional","status":"$status","blocking":false,"canComplete":true,"data":{}}]}""",
-        ) as JsonObject
-    }
-    private fun changed() = tenant.calls.filter { it.contains("/v0/onboarding") && it != "GET /v0/onboarding" }
-    private val waiting get() = rule.onAllNodes(hasTestTag(SetupWaitTags.WAITING), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-
-    /**
-     * The AI step on the phone hands setup to the computer: home waits,
-     * saying to open Happy Cloud there with the same account and server;
-     * Continue on this phone comes back to the step; once the server says
-     * it is finished, home opens by itself. Nothing completed or skipped.
-     */
-    /** Pressed once the walk's cover over home has gone: until then it takes every touch. */
-    private fun tap(tag: String) {
-        rule.waitUntilAtLeastOneExists(hasTestTag(tag), 15_000)
-        val session = graph.agentSessions.session(connections.accounts.value.single().id)!!
-        rule.waitUntil(15_000) { session.onboarding?.flow?.value?.covered == false }
-        rule.onNodeWithTag(tag).performClick()
-    }
-
-    @Test fun theAiStepHandsSetupToTheComputerAndBack() {
-        ai(finished = false)
+    /** Signed in by a computer: the server needs no Setup Desktop, and none is offered on it later. */
+    @Test fun aPhoneSignedInByAComputerIsNeverOfferedSetupDesktop() {
         offer()
         show()
-        assertConfirm2()
+        assertConfirm()
+        assertOpens()
+        val marks = graph.cloudOnboardingMarks
+        rule.waitUntil(15_000) { marks.desktopOffers.value.isEmpty() }
+        marks.offerDesktop(tenantOrigin.value)
+        assertTrue(marks.desktopOffers.value.isEmpty())
+        rule.onNodeWithTag(SetupDesktopTags.PAIR).assertDoesNotExist()
+    }
+
+    private val phoneConfirms = { 200 to """{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":${System.currentTimeMillis() + 120_000},"confirmation":"phone"}""" }
+
+    private fun graphWith(http: OkHttpClient) = AppGraph(
+        ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
+        cloudHttp = http, agentTransport = { if (it.oauth != null) tenant else offlineTransport },
+    ).also { it.setForeground(true) }
+
+    private fun showWith(graph: AppGraph) = rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
+
+    /**
+     * A code the phone confirms: "Do the emoji match?" with They match and
+     * They don't match, nothing confirmed or redeemed before They match;
+     * then the confirmation, with the code and the secret, and the server
+     * opens as ever.
+     */
+    @Test fun thePhoneConfirmsTheEmojiWhenTheCodeSaysSo() {
+        val graph = graphWith(phoneCloud(asked, bodies, claim = phoneConfirms, redeem = {
+            if (approved) 200 to """{"access_token":"$token","token_type":"Bearer","expires_in":3600,"refresh_token":"phone-refresh","accountLabel":"Sam","serverId":"1","serverName":"acme"}"""
+            else 202 to """{"state":"claimed"}"""
+        }))
+        offer()
+        showWith(graph)
+        await("Do the emoji match?")
+        rule.onNodeWithText("🐶").assertExists()
+        rule.onNodeWithTag(PhoneSignInTags.MISMATCH).assertExists()
+        rule.onNodeWithText("Cancel").assertDoesNotExist()
+        rule.waitForIdle()
+        assertEquals(0, count("confirm"))
+        assertEquals(0, count("redeem"))
         approved = true
-        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER), 15_000)
-        rule.onNodeWithText("Skip for now").assertExists()
-        tap(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER)
-        await("Continue setup on your computer")
-        await("signed in with the same account and server")
-        val kept = connections.accounts.value.single()
-        assertTrue(kept.awaitsSetup)
-        rule.onNodeWithText("Continue on this phone").performClick()
-        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
-        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER), 15_000)
-        // Again, and this time the computer finishes.
-        tap(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER)
-        await("Continue setup on your computer")
-        ai(finished = true)
-        runBlocking { tenant.frames.send(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap()))) }
-        rule.waitUntil(15_000) { !connections.accounts.value.single().awaitsSetup }
-        rule.waitUntil(15_000) { !waiting }
-        rule.onNodeWithTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER).assertDoesNotExist()
-        assertEquals(kept.id, graph.openAgentId.value)
-        assertEquals(emptyList<String>(), changed())
+        rule.onNodeWithTag(PhoneSignInTags.MATCH).performClick()
+        // Asked of the screen each time, so the main thread runs what the confirmation left it meanwhile.
+        rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && count("confirm") == 1 && count("redeem") >= 1 }
+        // Confirmed before anything was redeemed.
+        assertTrue(asked.indexOfFirst { it.endsWith("/confirm") } < asked.indexOfFirst { it.endsWith("/redeem") })
+        val confirm = AgentClient.json.parseToJsonElement(bodies.last { it.contains("\"phoneSecret\"") }) as JsonObject
+        assertEquals(setOf("code", "phoneSecret"), confirm.keys)
+        rule.waitUntil(15_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty() && graph.agentConnections.accounts.value.any { it.server == tenantOrigin.value } }
+        assertEquals(0, count("cancel"))
+    }
+
+    /** They don't match: the computer is told the claim is let go, and nothing is confirmed or kept. */
+    @Test fun theyDontMatchCancelsAndConfirmsNothing() {
+        val graph = graphWith(phoneCloud(asked, bodies, claim = phoneConfirms))
+        offer()
+        showWith(graph)
+        await("Do the emoji match?")
+        rule.onNodeWithTag(PhoneSignInTags.MISMATCH).performClick()
+        rule.waitUntil(15_000) { count("cancel") == 1 }
+        assertEquals(0, count("confirm"))
+        assertEquals(0, count("redeem"))
+        assertTrue(graph.agentConnections.accounts.value.isEmpty())
+    }
+
+    /** Who confirms is a value this phone doesn't know: nothing is confirmed, and the code is said to be invalid. */
+    @Test fun anUnknownConfirmationFailsClosed() {
+        val graph = graphWith(phoneCloud(asked, bodies, claim = { 200 to """{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":${System.currentTimeMillis() + 120_000},"confirmation":"either"}""" }))
+        offer()
+        showWith(graph)
+        await("This code is invalid")
+        assertEquals(0, count("confirm"))
+        assertEquals(0, count("redeem"))
+        rule.onNodeWithText("They match").assertDoesNotExist()
     }
 
     @Test fun theCodeIsReadExactly() {

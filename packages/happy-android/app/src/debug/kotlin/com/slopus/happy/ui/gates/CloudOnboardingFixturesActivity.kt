@@ -31,7 +31,9 @@ import kotlinx.coroutines.launch
  * (teammates, notifications; with `--es invites ok|nomail|none` and
  * `--es push ok|denied|unsupported`). `--es require <gate id>` makes that
  * gate required and blocking. `--es ai chatgpt=2,claude=1` starts the AI
- * step with those accounts. Start it with
+ * step with those accounts. `ai` is the AI step alone, after a profile
+ * already made (`--es name` names it; Olga Petrova otherwise), and
+ * `--ez desktop true` ends the walk on Setup Desktop. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -43,6 +45,8 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         val push = intent.getStringExtra("push") ?: "ok"
         val require = intent.getStringExtra("require")
         val owners = intent.getStringExtra("owners")?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+        val name = intent.getStringExtra("name") ?: "Olga Petrova"
+        val desktop = intent.getBooleanExtra("desktop", false)
         setContent {
             HappyTheme {
                 var onboarding by remember {
@@ -61,14 +65,17 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                     if (pinned == id) pinned = null
                 }
                 val plan = OnboardingPlan.of(onboarding, passed, pinned)
-                val gate = plan.current ?: run { finish(); return@HappyTheme }
+                val gate = plan.current ?: run {
+                    if (desktop) com.slopus.happy.ui.connection.SetupDesktopScreen(server = "@acme", onPair = {}, onSkip = ::finish) else finish()
+                    return@HappyTheme
+                }
                 if (gate.id != pinned) SideEffect { pinned = gate.id }
                 CloudOnboardingFlow(
                     onboarding = onboarding,
                     plan = plan,
                     server = "@acme",
                     seed = "acme",
-                    name = "Olga Petrova",
+                    name = name,
                     actions = OnboardingActions(
                         skip = { id -> delay(500); change(id, Status.Skipped); leave(id) },
                         check = { delay(700); throw IllegalStateException("offline") },
@@ -125,7 +132,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         connections.value = com.slopus.happy.agent.CloudProvidersSource.State.Loaded(
             listOf(
                 com.slopus.happy.agent.CloudConnection(
-                    "team", "Team", "team", "tenant", vendor.values.toList(), emptyList(), 0,
+                    "team", "Team", "team", "tenant", vendor.filterKeys { (accounts[it] ?: 0) > 0 }.values.toList(), emptyList(), 0,
                     vendor.flatMap { (id, v) -> List(accounts[id] ?: 0) { i -> com.slopus.happy.agent.CloudCredential("$id-$i", v, "api_key", null, true, "ready") } },
                     true,
                 ),
@@ -214,6 +221,10 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
             "update" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("sso", Scope.Member, Requirement.Required, Status.Open, canComplete = true, kind = Kind.Unknown),
+            ))
+            "ai" -> CloudOnboarding(false, gates = listOf(
+                OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
+                OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true)),
             ))
             "team" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),

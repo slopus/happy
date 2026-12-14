@@ -141,6 +141,7 @@ fun rememberCloudConnect(graph: AppGraph, nav: NavHostController): (() -> Unit)?
  */
 fun NavController.openCloudServers(account: CloudAccount) {
     account.signedIn()
+    if (currentBackStack.value.any { it.destination.hasRoute<DesktopSignInRoute>() }) popBackStack<DesktopSignInRoute>(inclusive = true)
     popBackStack<CloudInviteRoute>(inclusive = true)
     navigate(CloudRoute) { popUpTo<CloudRoute> { inclusive = true } }
 }
@@ -165,6 +166,7 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudRoute> { entry -> CloudFlowPage(graph, account, nav, entry) }
     cloudCreateRedirect(nav)
     page<PhoneSignInRoute> { entry -> PhoneSignInEntry(graph, nav, entry) }
+    page<DesktopSignInRoute> { entry -> DesktopEntry(graph, account, nav, entry) }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
     page<CloudEmailRoute> {
         CloudStepShown(graph, account, OnboardingStep.Email)
@@ -781,12 +783,15 @@ private fun CloudFlowScreen.parts(): Pair<CloudHome?, CloudServer?> = when (this
 @Composable
 internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
     val context = LocalContext.current.applicationContext
+    // Opened to sign in for a computer's sign-in under it: signed in, back to that request.
+    val forDesktop = remember(entry) { nav.previousBackStackEntry?.destination?.hasRoute<DesktopSignInRoute>() == true }
     val driver = viewModel(entry) { CloudFlowDriver(AppCloudFlowNetwork(graph, account, context)) }
     val flow by driver.flow.collectAsStateWithLifecycle()
     val note by driver.note.collectAsStateWithLifecycle()
     LifecycleResumeEffect(driver) {
         // A session that is over signs out here: the welcome, not a list that would refuse.
-        if (!driver.flow.value.screen.shown) driver.send(Event.Opened(account.signedIn()))
+        if (forDesktop && account.signedIn()) nav.popBackStack<DesktopSignInRoute>(inclusive = false)
+        else if (!driver.flow.value.screen.shown) driver.send(Event.Opened(account.signedIn()))
         // Back on top, or back from the browser, where an invite may have added a server: the list, read again.
         driver.send(Event.Tick)
         onPauseOrDispose {}
@@ -795,7 +800,8 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     LaunchedEffect(signIn) {
         // Begun for an invite: back to its Join screen, which accepts it.
         if (signIn != null && driver.flow.value.screen == Screen.SignedOut) {
-            if (!nav.popBackStack<CloudInviteRoute>(inclusive = false)) driver.send(Event.SignedIn)
+            if (forDesktop) nav.popBackStack<DesktopSignInRoute>(inclusive = false)
+            else if (!nav.popBackStack<CloudInviteRoute>(inclusive = false)) driver.send(Event.SignedIn)
         }
     }
     // What the page last showed, kept while it leaves.

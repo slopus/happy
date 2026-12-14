@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -31,9 +32,6 @@ class PhoneCode private constructor(internal val value: String) {
     companion object {
         const val PREFIX = "${HappyShareLinks.PREFIX}1/phone?"
 
-        /** The computer's old sign-in for the phone to approve (`#1/signin?…`): read only to say it is retired. */
-        private const val RETIRED_PREFIX = "${HappyShareLinks.PREFIX}1/signin?"
-
         /** Match the raw fragment exactly. No percent decoding, URL parameters, hosts or redirects. */
         fun parse(link: String): PhoneCode? {
             if (!link.startsWith(PREFIX) || link.length != PREFIX.length + 43) return null
@@ -41,8 +39,6 @@ class PhoneCode private constructor(internal val value: String) {
             if (CanonicalBase64Url.decode(code)?.size != 32) return null
             return PhoneCode(code)
         }
-
-        fun isRetired(link: String): Boolean = link.startsWith(RETIRED_PREFIX)
     }
 }
 
@@ -58,8 +54,25 @@ internal class PhoneSecret private constructor(val value: String) {
     }
 }
 
-/** The four emoji the computer shows too, as the server chose them, and when the code is over. */
-internal class PhoneClaim(val emoji: List<String>, val expiresAt: Long)
+/**
+ * The four emoji a pairing shows on both screens, as the server chose them:
+ * exactly four short strings, nothing that could reorder or hide a row.
+ * Anything else is no answer, and nothing is confirmed or approved on it.
+ */
+internal fun fourEmoji(value: kotlinx.serialization.json.JsonElement?): List<String>? =
+    (value as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { e -> e.isString }?.content }
+        ?.takeIf { list -> list.size == 4 && list.all { it != null && it.isNotBlank() && it.length <= 16 && it.none { c -> c.isISOControl() || c in '\u2028'..'\u202e' || c in '\u2066'..'\u2069' } } }
+        ?.filterNotNull()
+
+/**
+ * Who confirms the four emoji: the computer (a code from before, which
+ * names no one) or this phone, which then says They match itself
+ * ([PhoneSignInApi.confirm]) before anything is redeemed.
+ */
+internal enum class PhoneConfirmation { Computer, Phone }
+
+/** The four emoji the computer shows too, as the server chose them, who confirms them, and when the code is over. */
+internal class PhoneClaim(val emoji: List<String>, val expiresAt: Long, val confirmation: PhoneConfirmation = PhoneConfirmation.Computer)
 
 /** The server session the computer gave this phone: a new family of its own for the same account and server. */
 internal class PhoneGrant(val origin: AgentOrigin, val access: AccessToken, val refreshToken: String, val serverName: String) {
@@ -82,12 +95,27 @@ internal class PhoneSignInApi(http: OkHttpClient, private val api: AgentOrigin, 
     suspend fun claim(code: PhoneCode, secret: PhoneSecret): PhoneClaim {
         val (status, body) = post("claim", buildJsonObject { put("code", code.value); put("phoneSecretHash", secret.hash) })
         if (status != 200) throw failure(status)
-        val emoji = (body["emoji"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { e -> e.isString }?.content }
-            ?.takeIf { list -> list.size == 4 && list.all { it != null && it.isNotBlank() && it.length <= 16 && it.none { c -> c.isISOControl() } } }
-            ?.filterNotNull() ?: throw PhoneFailure(PhoneIssue.Invalid)
+        val emoji = fourEmoji(body["emoji"]) ?: throw PhoneFailure(PhoneIssue.Invalid)
         val expiresAt = (body["expiresAt"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: throw PhoneFailure(PhoneIssue.Invalid)
         if (expiresAt <= now()) throw PhoneFailure(PhoneIssue.Gone)
-        return PhoneClaim(emoji, expiresAt)
+        // Absent: a code from before, which the computer confirms. A value this phone doesn't know confirms nothing.
+        val confirmation = when (body["confirmation"]) {
+            null, JsonNull -> PhoneConfirmation.Computer
+            JsonPrimitive("phone") -> PhoneConfirmation.Phone
+            else -> throw PhoneFailure(PhoneIssue.Invalid)
+        }
+        return PhoneClaim(emoji, expiresAt, confirmation)
+    }
+
+    /**
+     * They match, said on this phone for a claim the phone confirms: only
+     * after the person compared the four emoji. Idempotent, so a lost
+     * answer is asked again with the same secret.
+     */
+    suspend fun confirm(code: PhoneCode, secret: PhoneSecret) {
+        val (status, body) = post("confirm", buildJsonObject { put("code", code.value); put("phoneSecret", secret.value) })
+        if (status != 200) throw failure(status)
+        if (body["approved"] != JsonPrimitive(true)) throw PhoneFailure(PhoneIssue.Invalid)
     }
 
     /** The grant once the computer approved; null while it hasn't yet (202). */

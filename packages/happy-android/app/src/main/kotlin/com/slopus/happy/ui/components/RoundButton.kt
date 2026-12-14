@@ -68,6 +68,12 @@ enum class RoundButtonSize(val height: Dp, val fontSize: Int, val paddingHorizon
 /** `Default` is the one filled action on a screen; `Inverted` is the quiet text action under it. */
 enum class RoundButtonDisplay { Default, Inverted }
 
+/** A [RoundButton]'s mark before its title. */
+object RoundButtonSpec {
+    val icon = 22.dp
+    val iconGap = 8.dp
+}
+
 /**
  * Spec: stretches to the parent's width, min width 64, min height from the
  * size, fully rounded. Filled: label semibold, one line, light pill with dark
@@ -89,6 +95,8 @@ fun RoundButton(
     loading: Boolean = false,
     loadingTitle: String? = null,
     contentColor: Color = Color.Unspecified,
+    /** A mark before the title in its colour, [RoundButtonSpec.icon] square (Setup Happy Cloud's Cloud mark). */
+    icon: androidx.compose.ui.graphics.painter.Painter? = null,
 ) {
     val colors = HappyTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -148,6 +156,23 @@ fun RoundButton(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), color = textColor, strokeWidth = 2.dp)
                 label(loadingTitle, true)
+            }
+        } else if (icon != null) {
+            Row(
+                modifier = Modifier.alpha(if (loading) 0f else 1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RoundButtonSpec.iconGap),
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = icon,
+                    contentDescription = null,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(textColor),
+                    modifier = Modifier.size(RoundButtonSpec.icon),
+                )
+                label(title, true)
+            }
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = textColor, strokeWidth = 2.dp)
             }
         } else {
             label(title, !loading)

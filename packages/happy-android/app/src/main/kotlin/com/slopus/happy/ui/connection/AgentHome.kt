@@ -827,8 +827,8 @@ fun AgentHome(
         )
         return
     }
-    // Paired just now with a computer still being set up, or a Happy Cloud server whose setup was handed to a computer:
-    // its home waits for that, and opens by itself once it is done.
+    // Paired just now with a computer still being set up, or a Happy Cloud server a computer was just signed in to from
+    // here whose setup goes on there: its home waits for that, and opens by itself once it is done.
     if (connection.awaitsSetup) {
         val session = remember(id) { graph.agentSessions.session(id) }
         val status = session?.status?.collectAsStateWithLifecycle()?.value

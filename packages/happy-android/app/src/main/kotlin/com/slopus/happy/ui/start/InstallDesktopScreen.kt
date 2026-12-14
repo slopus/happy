@@ -82,13 +82,22 @@ object InstallDesktopTags {
     const val SCAN = "installDesktop.scan"
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
-    /** "No computer handy?" over Continue on this phone: Happy Cloud's sign-in, on the phone alone. */
-    const val NO_COMPUTER = "installDesktop.noComputer"
-    const val ON_PHONE = "installDesktop.onPhone"
+    /** The still, small likeness of Happy on the computer, with the button to click there ([DesktopMiniature]). */
+    const val MINIATURE = "installDesktop.miniature"
+    /** What comes on the computer after that click. */
+    const val NOTE = "installDesktop.note"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
     const val ROBOT = "installDesktop.robot"
     const val SPARKLES = "installDesktop.sparkles"
 }
+
+/**
+ * Which computer step the guide shows: Local's (the first screen's Pair my
+ * computer: Self host on this computer, Local kept) or Happy Cloud's
+ * (Setup Desktop's Pair my computer, for a server already set up on the
+ * phone: Resume mobile onboarding, with Happy Cloud's mark).
+ */
+enum class DesktopGuide { Local, Cloud }
 
 /**
  * After the first screen's Start: get Happy on the computer and follow its
@@ -104,8 +113,8 @@ object InstallDesktopTags {
  *                      arrival or on a tap (res/raw/state_tv.json, the
  *                      📺 sticker Kirill supplied: happy-ios
  *                      Resources/Animations/PROVENANCE.md)
- *   title              "Open Happy on your computer", 24 under it, in a
- *                      slide's title type
+ *   title              "Pair my computer", 24 under it, in a slide's
+ *                      title type
  *   the two steps      14 under, in a slide's line type: "1." and "2." in
  *                      one column, each step's words starting on one
  *                      line and wrapping under themselves, the block as
@@ -113,7 +122,16 @@ object InstallDesktopTags {
  *                      ([InstallSteps]). "Download Happy on your
  *                      computer from happy.engineering", the domain
  *                      underlined in the title's colour, opens the
- *                      site; "Follow setup until you see a QR code."
+ *                      site; "Install and open Happy.", with Local's
+ *                      "Keep Local selected." ([guide]), and to click the
+ *                      button shown under the steps
+ *   miniature          [DesktopMiniature], 16 under the steps: Happy on
+ *                      the computer, small, dark and still, with the one
+ *                      button to click there (Self host on this computer
+ *                      under its Local / Cloud toggle, or Resume mobile
+ *                      onboarding with Happy Cloud's mark). A picture: no
+ *                      tap, read out as one
+ *   note               12 under it, what comes next on the computer
  *   robot, sparkles    two more of Happy's scenes, small and still, in the
  *                      room the words leave: the robot over the TV to
  *                      the left, tilted 12 back (beside the TV, a little
@@ -124,11 +142,9 @@ object InstallDesktopTags {
  *                      play, no tap, nothing read out
  *   Scan QR code       as wide as its label (at least 280), where Start is,
  *                      the toggle's room over it kept, unseen; the app's
- *                      Add flow, the scanner as ever
- *   No computer handy? where the first screen's "or" is, quiet, over
- *   Continue on this   the secondary pill where its Scan QR code is
- *   phone              ([SecondaryWay]): Happy Cloud's sign-in
- *                      ([onPhone]); without Happy Cloud, the room alone
+ *                      Add flow, the scanner as ever. Nothing under it:
+ *                      Happy Cloud on the phone alone is the first
+ *                      screen's toggle
  *
  * The standard bar, clear over the gradient, with back and the
  * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
@@ -145,8 +161,7 @@ fun InstallDesktopScreen(
     onRestore: () -> Unit,
     onServer: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Continue on this phone: Happy Cloud's sign-in; null in a build without Happy Cloud. */
-    onPhone: (() -> Unit)? = null,
+    guide: DesktopGuide = DesktopGuide.Local,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -157,7 +172,21 @@ fun InstallDesktopScreen(
             contentModifier = Modifier.testTag(InstallDesktopTags.CONTENT),
             // Still: it never plays here, on arrival or on a tap.
             artModifier = Modifier.onPlaced { places.art = it }.testTag(InstallDesktopTags.ART),
-            words = { InstallWords(onOpenSite, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE), stepsModifier = Modifier.onPlaced { places.steps = it }) },
+            words = {
+                InstallWords(onOpenSite, guide, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE))
+                DesktopMiniature(guide, Modifier.padding(top = DesktopMiniatureSpec.gap).testTag(InstallDesktopTags.MINIATURE))
+                Text(
+                    stringResource(if (guide == DesktopGuide.Local) R.string.start_guide_note_local else R.string.start_guide_note_cloud),
+                    style = StartGallerySpec.body,
+                    color = heroText(secondary = true),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = DesktopMiniatureSpec.noteGap)
+                        .onPlaced { places.steps = it }
+                        .testTag(InstallDesktopTags.NOTE),
+                )
+            },
             actions = {
                 HeroActionsTop()
                 RoundButton(
@@ -166,13 +195,6 @@ fun InstallDesktopScreen(
                     loading = scanning,
                     modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
                 )
-                if (onPhone != null) {
-                    SecondaryWay(
-                        text, onPhone, enabled = !scanning,
-                        label = R.string.pairing_setup_here, tag = InstallDesktopTags.ON_PHONE,
-                        lead = R.string.start_no_computer, leadTag = InstallDesktopTags.NO_COMPUTER,
-                    )
-                }
             },
             // Takes no room: everything above is where it was.
             after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },
@@ -198,11 +220,17 @@ fun InstallDesktopScreen(
 
 /** The step's words: its title, in a slide's title type, over the two steps. */
 @Composable
-private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier = Modifier, stepsModifier: Modifier = Modifier, unseenRoom: Boolean = false) {
+private fun InstallWords(
+    onOpenSite: () -> Unit,
+    guide: DesktopGuide,
+    titleModifier: Modifier = Modifier,
+    stepsModifier: Modifier = Modifier,
+    unseenRoom: Boolean = false,
+) {
     // As room, each text clears its own semantics: nothing of it is read out or found.
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     Text(
-        text = stringResource(R.string.onboarding_offline_open_step),
+        text = stringResource(R.string.start_guide_title),
         style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
         color = heroText(),
         textAlign = TextAlign.Center,
@@ -212,7 +240,7 @@ private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier = Modif
             .semantics { heading() }
             .then(titleModifier),
     )
-    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier), unseenRoom)
+    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, guide, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier), unseenRoom)
 }
 
 /**
@@ -221,7 +249,7 @@ private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier = Modif
  * they stood here, whatever a step says.
  */
 @Composable
-internal fun InstallWordsRoom() = HeroRoom { InstallWords(onOpenSite = {}, unseenRoom = true) }
+internal fun InstallWordsRoom() = HeroRoom { InstallWords(onOpenSite = {}, guide = DesktopGuide.Local, unseenRoom = true) }
 
 @Composable
 internal fun InstallActionsRoom() = HeroRoom {
@@ -392,18 +420,24 @@ internal object InstallStepsSpec {
  * (the domain underlined, in the title's colour).
  */
 @Composable
-private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier, unseenRoom: Boolean = false) {
+private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, guide: DesktopGuide, modifier: Modifier = Modifier, unseenRoom: Boolean = false) {
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
-    val first = stringResource(R.string.start_install_step_download, domain)
-    val second = stringResource(R.string.start_install_step_setup)
+    val first = stringResource(R.string.start_guide_download, domain)
+    val second = stringResource(if (guide == DesktopGuide.Local) R.string.start_guide_open_local else R.string.start_guide_open_cloud)
+    // Local's step names the toggle's half to keep, in the words' own weight on the computer.
+    val local = stringResource(R.string.start_toggle_local)
     val steps = listOf(
         buildAnnotatedString {
             append(first)
             val start = first.indexOf(domain)
             if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline), start, start + domain.length)
         },
-        AnnotatedString(second),
+        buildAnnotatedString {
+            append(second)
+            val start = if (guide == DesktopGuide.Local) second.indexOf(local) else -1
+            if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold), start, start + local.length)
+        },
     )
     val numbers = listOf("1.", "2.")
     val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)

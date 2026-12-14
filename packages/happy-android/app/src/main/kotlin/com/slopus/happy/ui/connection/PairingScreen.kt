@@ -210,10 +210,19 @@ fun PairingScreen(
 
 /** One of two equal answers: the first screen's secondary pill (the surface under the ink), as wide as the column, its label regular. */
 @Composable
-private fun NeutralAction(title: String, onClick: () -> Unit, ink: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+internal fun NeutralAction(
+    title: String,
+    onClick: () -> Unit,
+    ink: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
     RoundButton(
         title = title,
         onClick = onClick,
+        enabled = enabled,
+        loading = loading,
         display = RoundButtonDisplay.Inverted,
         contentColor = ink,
         modifier = modifier

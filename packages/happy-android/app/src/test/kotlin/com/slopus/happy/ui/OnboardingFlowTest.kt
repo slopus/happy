@@ -64,7 +64,7 @@ class OnboardingFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
-        // Self Hosted is chosen first: Start pairs a computer.
+        // Local is chosen first: Start pairs a computer.
         rule.setContent { HappyApp(graph) }
     }
 
