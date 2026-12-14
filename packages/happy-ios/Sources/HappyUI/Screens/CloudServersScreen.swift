@@ -309,7 +309,8 @@ enum CloudScreens {
         func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
             let onboarding = await flow.readOnboarding(for: member)
             let (id, added) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
-            OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding)
+            OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding,
+                                                  revision: accounts.agentConnections.signInRevision(for: id))
             return (id, added)
         }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.

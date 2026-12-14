@@ -14,6 +14,21 @@ private actor GrantServer: AgentTransport, HTTPTransport {
     private(set) var requested: String?
     private(set) var completions = 0
     private var offline = false
+    enum Loss { case request, reply, stalled }
+    private var loss: Loss?
+    private var redeemed = false
+    private var refusing = false
+    private var binding = String(repeating: "a", count: 43)
+    private var changesLogin = false
+    private var teammates = false
+    func offerTeam() { teammates = true }
+    private(set) var attemptedBindings: [String] = []
+    func replaceLoginOnWrite() { changesLogin = true }
+    private let handoff = UUID().uuidString
+    private(set) var cancellations = 0
+    private(set) var reads = 0
+    func redeem(losing loss: Loss? = nil) { redeemed = true; self.loss = loss }
+    func refuseResult() { refusing = true }
     func setOffline(_ offline: Bool) { self.offline = offline }
 
     init(required: Bool, accept: ComputerSignIn.Intent) {
@@ -26,21 +41,44 @@ private actor GrantServer: AgentTransport, HTTPTransport {
         self.required = required
     }
 
-    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if method == "POST", path != "/v0/onboarding/desktop/cancel", let body {
+            attemptedBindings.append(try JSONDecoder().decode([String: String].self, from: body)["sessionBinding"] ?? "")
+            if changesLogin {
+                changesLogin = false
+                redeemed = false
+                binding = String(repeating: "b", count: 43)
+                required = true
+                teammates = false
+                return HTTP1Response(status: 409, body: Data(#"{"code":"onboarding_session_changed"}"#.utf8))
+            }
+        }
         switch path {
         case "/v0/onboarding":
+            reads += 1
             guard !offline else { throw URLError(.notConnectedToInternet) }
             let done = !required && state != "none"
+            let team = teammates ? #",{"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}"# : ""
             let answer = #"""
-            {"finished":\#(done),"desktopHandoff":{"state":"\#(state)","required":\#(required)},"gates":[
-              {"id":"inference","scope":"member","requirement":"required","status":"\#(required ? "open" : "done")","blocking":\#(required),"canComplete":true,"data":{"connected":["provider"]}}
+            {"finished":\#(done),"desktopHandoff":{"state":"\#(state)","required":\#(required),"pairRedeemed":\#(redeemed),"sessionBinding":"\#(binding)"},"gates":[
+              {"id":"inference","scope":"member","requirement":"required","status":"\#(required ? "open" : "done")","blocking":\#(required),"canComplete":true,"data":{"connected":["provider"]}}\#(team)
             ]}
             """#
             return HTTP1Response(status: 200, body: Data(answer.utf8))
         case "/v0/onboarding/complete":
             completions += 1
+            defer { loss = nil }
+            if loss == .request { throw URLError(.networkConnectionLost) }
             state = "complete"
+            redeemed = false
+            if loss == .reply { throw URLError(.networkConnectionLost) }
+            if loss == .stalled { try await Task.sleep(for: .seconds(30)) }
             return HTTP1Response(status: 200, body: Data("{}".utf8))
+        case "/v0/onboarding/desktop/cancel":
+            guard let body, try JSONDecoder().decode([String: String].self, from: body) == ["handoffId": handoff] else { throw URLError(.badServerResponse) }
+            cancellations += 1
+            state = "none"
+            return HTTP1Response(status: 200, body: Data(#"{"cancelled":false}"#.utf8))
         default: throw URLError(.badURL)
         }
     }
@@ -51,9 +89,9 @@ private actor GrantServer: AgentTransport, HTTPTransport {
             requested = request.headers["Happy-Onboarding"]
             required = accept == .inference
             state = required ? "pending" : "none"
-            if required { offline = true } // The first read after the grant may be lost.
-            return HTTPResponse(status: 200, body: Data(#"{"sealed":"c2VhbGVk","onboarding":"\#(accept.rawValue)"}"#.utf8))
-        case "/v2/auth/sign-in-request/result": return HTTPResponse(status: 204, body: Data())
+            if required && !refusing { offline = true } // The first read after the grant may be lost.
+            return HTTPResponse(status: 200, body: Data(#"{"sealed":"c2VhbGVk","onboarding":"\#(accept.rawValue)","handoffId":"\#(handoff)"}"#.utf8))
+        case "/v2/auth/sign-in-request/result": return HTTPResponse(status: refusing ? 410 : 204, body: Data())
         default: throw URLError(.badURL)
         }
     }
@@ -121,6 +159,98 @@ final class HostedDesktopHandoffTests: XCTestCase {
             XCTAssertEqual(reopened.flow.screen, .away)
             let count = await server.completions
             XCTAssertEqual(count, 1)
+        }
+    }
+
+    func testRestoredRedemptionRetriesOnlyIfCompletionNeverArrived() async throws {
+        for loss in [GrantServer.Loss.request, .reply] {
+            let server = GrantServer(required: false, accept: .pair)
+            await server.redeem(losing: loss)
+            let phone = try await open(server)
+            let deadline = ContinuousClock.now + .seconds(4)
+            while phone.flow.onboarding?.desktopHandoff?.state != .complete && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+                try await phone.read()
+            }
+            XCTAssertEqual(phone.flow.onboarding?.desktopHandoff?.state, .complete)
+            XCTAssertEqual(phone.flow.screen, .away)
+            for _ in 0..<4 { try await phone.read() }
+            let restored = try await open(server)
+            XCTAssertEqual(restored.flow.screen, .away)
+            let count = await server.completions
+            XCTAssertEqual(count, loss == .request ? 2 : 1)
+        }
+    }
+
+    func testInterruptedOptionalApprovalOnlyResumesAfterRedemption() async throws {
+        let server = GrantServer(required: false, accept: .pair)
+        let phone = try await open(server)
+        XCTAssertEqual(phone.flow.pinned, Onboarding.computerGate)
+        let before = await server.completions
+        XCTAssertEqual(before, 0)
+        await server.redeem()
+        try await phone.read()
+        for _ in 0..<8 { try await phone.read() }
+        XCTAssertEqual(phone.flow.screen, .away)
+        let after = await server.completions
+        XCTAssertEqual(after, 1)
+    }
+
+    func testStalledSubmitHasADeadlineAndRechecksWithoutASecondWrite() async throws {
+        let timeout = OnboardingDriver.completionTimeout
+        OnboardingDriver.completionTimeout = .milliseconds(100)
+        defer { OnboardingDriver.completionTimeout = timeout }
+        let server = GrantServer(required: false, accept: .pair)
+        let phone = try await open(server)
+        await server.redeem(losing: .stalled)
+        phone.skipComputer()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while phone.flow.onboarding?.desktopHandoff?.state != .complete && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(phone.flow.onboarding?.desktopHandoff?.state, .complete)
+        XCTAssertEqual(phone.flow.screen, .away)
+        let count = await server.completions
+        XCTAssertEqual(count, 1)
+    }
+
+    func testExplicitRelayRefusalCancelsOnlyTheMatchingHandoffAndRechecks() async throws {
+        let server = GrantServer(required: true, accept: .inference)
+        await server.refuseResult()
+        let phone = try await open(server)
+        do { try await approve(phone, on: server); XCTFail("must not report success") }
+        catch ComputerSignIn.Failure.expired {}
+        let deadline = ContinuousClock.now + .seconds(2)
+        while await server.reads < 3 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let cancellations = await server.cancellations, completions = await server.completions, reads = await server.reads
+        XCTAssertEqual(cancellations, 1)
+        XCTAssertGreaterThanOrEqual(reads, 3)
+        XCTAssertEqual(completions, 0)
+        XCTAssertEqual(phone.flow.pinned, Onboarding.computerGate)
+    }
+
+    func testSessionConflictRechecksWithoutRetryingTheOldWrite() async throws {
+        for skipping in [false, true] {
+            let server = GrantServer(required: false, accept: .pair)
+            if skipping { await server.offerTeam() }
+            let phone = try await open(server)
+            await server.replaceLoginOnWrite()
+            if skipping {
+                let current = try XCTUnwrap(phone.flow.plan?.current)
+                XCTAssertEqual(current.id, "teammates")
+                do { try await phone.read(skipping: current); XCTFail("old session") }
+                catch AgentClientError.status(409, code: "onboarding_session_changed", message: _) {}
+            } else {
+                phone.skipComputer()
+            }
+            let deadline = ContinuousClock.now + .seconds(2)
+            while phone.flow.pinned != "inference" && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(phone.flow.pinned, "inference")
+            XCTAssertTrue(phone.flow.passed.isEmpty)
+            try await phone.read()
+            let bindings = await server.attemptedBindings
+            XCTAssertEqual(bindings, [String(repeating: "a", count: 43)])
+            XCTAssertEqual(phone.flow.onboarding?.desktopHandoff?.sessionBinding, String(repeating: "b", count: 43))
         }
     }
 }

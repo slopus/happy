@@ -37,6 +37,11 @@ public struct OnboardingFlow: Equatable, Sendable {
             // A handoff can end or be revoked while the wait is visible.
             // The synthetic gate was never a server step to leave or skip.
             if answer.desktopHandoff?.waiting == true { passed.remove(Onboarding.computerGate) }
+            if answer.desktopHandoff != nil, !answer.canFinishOnPhone, case .finishing = screen {
+                // Another session finished or took over while a POST was
+                // in flight. Its late landing no longer belongs here.
+                screen = .away; pinned = nil; covered = false; joined = false
+            }
         case .shown(let top): self.top = top
         case .leave(let gate):
             guard screen == .walking, pinned == gate else { return nil }
@@ -75,8 +80,14 @@ public struct OnboardingFlow: Equatable, Sendable {
             else { screen = .walking; pinned = gate.id }
             return nil
         }
-        if let onboarding, let handoff = onboarding.desktopHandoff,
-           handoff.state != .none || handoff.required || (onboarding.finished && screen == .away) {
+        if onboarding?.recoverPair == true {
+            screen = .away; pinned = nil; covered = false; joined = false
+            guard tickets == 0 else { return nil }
+            tickets += 1
+            return Complete(ticket: tickets)
+        }
+        if let onboarding, onboarding.desktopHandoff != nil,
+           !onboarding.canFinishOnPhone || (onboarding.finished && screen == .away) {
             // A server-owned completion must never produce a phone POST,
             // even on a join, after Open anyway, or on a repeated read.
             screen = .away; pinned = nil; covered = false; joined = false
