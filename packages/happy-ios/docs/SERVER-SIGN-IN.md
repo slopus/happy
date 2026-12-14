@@ -374,10 +374,7 @@ split contract (v1, frozen 2026-11-15).
   never another; a waitlisted one shows its waitlist, and a server not
   on this phone says so and offers Happy Cloud's sign-in. The grammar is
   `HappyLink`'s, read exactly: a query it doesn't know, a port, another
-  spelling, and the link is none. The web page's Open in Happy opens the
-  same link as `happy://cloud/servers/<name>/<rest>`, read and routed
-  exactly as the web link; `happy://cloud/servers/<name>` alone is still
-  the server.
+  spelling, and the link is none.
 
   Beside them, **`happy://cloud/servers`** (`CloudLink.servers`): what
   the web's join page opens once someone has joined in a phone's
