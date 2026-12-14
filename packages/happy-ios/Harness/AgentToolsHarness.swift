@@ -234,6 +234,13 @@ final class AgentToolsHarness {
             if let page, let shown = ["chat": ChatPage.chat, "activity": .activity, "changes": .changes, "browser": .browser][page] {
                 chat.show(shown, animated: false)
             }
+            // `-keyboard`: the composer focused, the keyboard over the tab bar.
+            if arguments.contains("-keyboard") { chat.card.focus() }
+            // `-swipe 0.4`: held part way from the chat to the next page.
+            if let index = arguments.firstIndex(of: "-swipe"), arguments.indices.contains(index + 1), let fraction = Double(arguments[index + 1]) {
+                try? await Task.sleep(for: .seconds(0.5))
+                chat.holdPages(at: fraction)
+            }
             guard let index = arguments.firstIndex(of: "-open"), arguments.indices.contains(index + 1) else { return }
             try? await Task.sleep(for: .seconds(1))
             switch arguments[index + 1] {

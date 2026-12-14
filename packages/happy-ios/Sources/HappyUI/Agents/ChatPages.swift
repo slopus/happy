@@ -116,6 +116,8 @@ final class ChatPagesTabBar: UITabBar, UITabBarDelegate {
 /// line, as the transcript's header has it, and how many replies came
 /// since. A tap goes back to the chat.
 final class ChatAwayStrip: UIControl {
+    /// The surface under the glass, so what scrolls beneath doesn't read through.
+    private let ground = UIView()
     private let glass = GlassCapsuleView(interactive: true)
     private let working = WorkingView()
     private let done = UILabel()
@@ -125,6 +127,9 @@ final class ChatAwayStrip: UIControl {
     override init(frame: CGRect) {
         super.init(frame: frame)
         glass.isUserInteractionEnabled = false
+        ground.isUserInteractionEnabled = false
+        ground.backgroundColor = UIColor(Palette.surface).withAlphaComponent(0.85)
+        addSubview(ground)
         addSubview(glass)
         for label in [done, count] {
             label.font = Fonts.ui(.regular, size: WorkingLayout.Metrics.fontSize)
@@ -164,6 +169,8 @@ final class ChatAwayStrip: UIControl {
     func place(_ layout: ChatAwayStripLayout) {
         if frame != layout.frame { frame = layout.frame }
         glass.frame = bounds
+        ground.frame = bounds
+        ground.layer.cornerRadius = bounds.height / 2
         working.frame = layout.working
         done.frame = layout.working.inset(by: UIEdgeInsets(top: 0, left: WorkingLayout.Metrics.side, bottom: 0, right: 8))
         count.isHidden = layout.count == nil

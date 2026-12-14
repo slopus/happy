@@ -749,6 +749,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     @objc private func backToChat() { show(.chat, animated: true) }
 
+    #if DEBUG
+    /// The harness's still of a swipe: the pager `fraction` of a page on.
+    func holdPages(at fraction: CGFloat) {
+        pager.contentOffset = CGPoint(x: ChatPagesLayout.offset(page: 1, width: pager.bounds.width) * fraction, y: 0)
+    }
+    #endif
+
     private func turned(to index: Int) {
         let pages = pages
         guard pages.indices.contains(index), pages[index] != page else { return }
