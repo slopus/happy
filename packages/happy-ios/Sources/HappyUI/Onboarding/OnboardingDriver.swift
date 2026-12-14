@@ -29,12 +29,25 @@ final class OnboardingDriver {
     /// The server's onboarding as it last answered, before the phone's own
     /// step is put in it.
     private var answered: Onboarding?
-    private var stopped = false
+    private weak var connections: AgentConnections?
+    let revision: UUID?
+    private var endedSession = false
+    private var stopped: Bool {
+        if endedSession { return true }
+        guard let connections, server != nil else { return false }
+        return connections.signInRevision(for: id) != revision || connections.server(for: id) != server || connections.signedOut(id)
+    }
     private enum GrantCheck { case reconcile, finishPair }
     private var checkingGrant: GrantCheck?
-    private var grantRevision = 0
+    private var readRevision = 0
+    private var binding: String? { answered?.desktopHandoff?.sessionBinding }
+    private var completion: Task<Void, Never>?
+    private var deadline: Task<Void, Never>?
+    private var retry: (ticket: Int, after: ContinuousClock.Instant, attempts: Int)?
+    private var rechecking = false
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
+    static var completionTimeout: Duration = .seconds(10)
     private var following: Task<Void, Never>?
     /// How many times running a held pairing's computer gave no answer.
     private var silences = 0
@@ -42,11 +55,13 @@ final class OnboardingDriver {
     /// link is doing; the mark stays, for when the computer answers.
     static let silencesBeforeHome = 2
 
-    init(client: AgentClient, id: String, server: String?, setup: Setup? = nil) {
+    init(client: AgentClient, id: String, server: String?, setup: Setup? = nil, connections: AgentConnections? = nil) {
         self.client = client
         self.id = id
         self.server = server
         self.setup = setup
+        self.connections = connections
+        revision = connections?.signInRevision(for: id)
         // A server held by an older build (Set up AI on your computer):
         // its own walk now, with Continue on your computer in it.
         if server != nil, setup?.wait() != nil { setup?.end() }
@@ -55,34 +70,47 @@ final class OnboardingDriver {
     }
 
     func stop() {
-        stopped = true
+        endedSession = true
+        cancelCompletion()
         following?.cancel()
         presenter = nil
     }
 
     /// The initial read from this join can only precede a live response.
     func seed(_ onboarding: Onboarding) {
-        if answered == nil { take(onboarding) }
+        if answered == nil { try? take(onboarding) }
     }
 
-    private func take(_ onboarding: Onboarding) {
-        guard !stopped, let server else { return }
+    private func take(_ onboarding: Onboarding) throws {
+        guard !stopped, server != nil else { return }
         // A missing field during a rolling upgrade cannot release a wait.
-        guard answered?.desktopHandoff == nil || onboarding.desktopHandoff != nil else { return }
+        guard answered?.desktopHandoff == nil || onboarding.desktopHandoff != nil,
+              binding == nil || onboarding.desktopHandoff?.sessionBinding != nil else { throw AgentClientError.invalidResponse }
+        if let binding, binding != onboarding.desktopHandoff?.sessionBinding {
+            // Same person, new login. Nothing passed or queued under the
+            // previous binding may carry over to this session.
+            resetWalk()
+        }
+        if onboarding.desktopHandoff != nil, !onboarding.canFinishOnPhone { cancelCompletion() }
+        rechecking = false
         answered = onboarding
         let check = checkingGrant
         checkingGrant = nil
-        let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(server)
+        let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
         send(.read(onboarding.computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
         if onboarding.desktopHandoff?.waiting == true { followSetup() }
         if check == .finishPair, flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
+        if let retry, retry.after <= .now, onboarding.canFinishOnPhone {
+            complete(retry.ticket, attempts: retry.attempts)
+        }
     }
 
     /// Recheck the requirement at approval, since pairing can take time
     /// and a provider can have been added or invalidated in the meantime.
     func approve(_ signIn: ComputerSignIn, request: ComputerSignIn.Request, bearer: ComputerSignIn.Bearer) async throws {
+        let login = binding
         try await read()
-        guard let server, !stopped, flow.screen == .walking, flow.pinned == Onboarding.computerGate,
+        guard login == binding, server != nil, !stopped, flow.screen == .walking, flow.pinned == Onboarding.computerGate,
               let gate = flow.plan?.current else { throw ComputerSignIn.Failure.cancelled }
         let intent: ComputerSignIn.Intent = gate.blocking ? .inference : .pair
         let accepted: ComputerSignIn.Intent?
@@ -95,19 +123,19 @@ final class OnboardingDriver {
             refreshGrant()
             throw error
         }
-        guard !stopped else { return }
+        guard !stopped, login == binding else { throw ComputerSignIn.Failure.cancelled }
         if answered?.desktopHandoff == nil, accepted == nil {
             // Only a server without either part of the new contract uses
             // the old mark. It is ignored by every handoff-aware response.
-            OnboardingCache.keepComputerSignedIn(server)
-            if let answered { take(answered) }
+            OnboardingCache.keepComputerSignedIn(for: id)
+            if let answered { try take(answered) }
             send(.leave(Onboarding.computerGate))
         } else if accepted == .inference, var pending = answered, pending.desktopHandoff?.state == .some(.none) {
             // The cluster has confirmed a pending handoff. Hold even if
             // the first GET is lost. Never regress a redeemed grant.
             pending.desktopHandoff?.state = .pending
             pending.desktopHandoff?.required = true
-            take(pending)
+            try take(pending)
         } else if (accepted ?? intent) == .pair {
             // No desktop work is required. A grant that changed modes
             // first needs the fresh gate to replace the blocking one.
@@ -122,7 +150,7 @@ final class OnboardingDriver {
     private func refreshGrant(_ check: GrantCheck = .reconcile) {
         guard !stopped else { return }
         // An SSE-triggered read from before the grant cannot reconcile it.
-        grantRevision += 1
+        readRevision += 1
         checkingGrant = check
         Task { try? await read() }
         followSetup()
@@ -151,7 +179,9 @@ final class OnboardingDriver {
     }
 
     private var needsFollow: Bool {
-        awaitsSetup || (HappyCloud.isCloud(server) && (answered == nil || checkingGrant != nil || answered?.desktopHandoff?.waiting == true))
+        if awaitsSetup { return true }
+        guard HappyCloud.isCloud(server) else { return false }
+        return answered == nil || checkingGrant != nil || retry != nil || rechecking || answered?.desktopHandoff?.waiting == true
     }
 
     /// SSE is a hint. While waiting, a short fallback poll covers missed
@@ -174,29 +204,62 @@ final class OnboardingDriver {
         }
     }
 
-    /// Keep the deadline even if the transport is slow to acknowledge cancellation.
-    private func complete(_ ticket: Int) {
-        Task {
-            guard !stopped else { return }
-            let request = Task {
-                guard !stopped else { throw CancellationError() }
-                let landing = try await client.completeOnboarding()
+    private func resetWalk() {
+        cancelCompletion()
+        readRevision += 1
+        checkingGrant = nil
+        let top = flow.top
+        flow = OnboardingFlow()
+        flow.step(.opened())
+        flow.step(.shown(top))
+    }
+
+    private func cancelCompletion() {
+        deadline?.cancel(); deadline = nil
+        completion?.cancel(); completion = nil
+        retry = nil
+    }
+
+    /// A lost reply and a lost request look identical. Re-read before any
+    /// retry, even on timeout. Only an idle, unblocked session may retry.
+    private func complete(_ ticket: Int, attempts: Int = 0) {
+        cancelCompletion()
+        let binding = binding
+        let request = Task { [weak self, client] in
+            do {
+                guard self?.stopped == false else { return }
                 try Task.checkCancellation()
-                Analytics.shared.onboardingCompleted(connection: id, landing: landing)
-                return landing
+                let agent = try await client.completeOnboarding(sessionBinding: binding)
+                guard !Task.isCancelled, let self, !stopped else { return }
+                Analytics.shared.onboardingCompleted(connection: id, landing: agent)
+                ended(ticket, agent: agent)
+            } catch {
+                guard !Task.isCancelled, let self, !stopped else { return }
+                let status = (error as? AgentClientError)?.status
+                let retryable = !(error is OnboardingIncomplete) && (status.map { $0 == 429 || $0 >= 500 } ?? true)
+                ended(ticket, attempts: retryable ? attempts + 1 : nil)
             }
-            let timeout = Task {
-                try await Task.sleep(for: .seconds(10))
-                request.cancel()
-                send(.completed(ticket, nil))
-                try? await read()
-            }
-            let agent = try? await request.value
-            guard !request.isCancelled else { return }
-            timeout.cancel()
-            send(.completed(ticket, agent))
-            try? await read()
         }
+        completion = request
+        deadline = Task { [weak self] in
+            try? await Task.sleep(for: Self.completionTimeout)
+            guard !Task.isCancelled, let self, !stopped else { return }
+            request.cancel()
+            ended(ticket, attempts: attempts + 1)
+        }
+    }
+
+    private func ended(_ ticket: Int, agent: String? = nil, attempts: Int? = nil) {
+        completion = nil
+        deadline?.cancel(); deadline = nil
+        send(.completed(ticket, agent))
+        // A read already in flight cannot establish that a write was lost.
+        readRevision += 1
+        if let attempts, attempts <= 2, answered?.canFinishOnPhone == true {
+            retry = (ticket, .now + .seconds(attempts), attempts)
+        }
+        Task { try? await read() }
+        followSetup()
     }
 
     /// Serialize GETs and skips. An earlier GET must never undo a skip.
@@ -227,16 +290,34 @@ final class OnboardingDriver {
         if let gate {
             guard flow.screen == .walking, flow.pinned == gate.id else { return }
             if flow.plan?.currentDone == false {
-                take(try await client.skipOnboardingGate(gate.id))
+                let login = binding
+                do {
+                    let skipped = try await client.skipOnboardingGate(gate.id, sessionBinding: login)
+                    guard !stopped, binding == login else { throw CancellationError() }
+                    try take(skipped)
+                    guard binding == login else { throw CancellationError() }
+                } catch {
+                    Task { try? await read() }
+                    throw error
+                }
                 Analytics.shared.gateSkipped(gate, connection: id)
                 Task { try? await read() }
             }
             send(.leave(gate.id))
         } else {
-            let revision = grantRevision
-            let answer = try await client.onboarding()
-            try Task.checkCancellation()
-            if revision == grantRevision { take(answer) }
+            let revision = readRevision
+            do {
+                let answer = try await client.onboarding()
+                try Task.checkCancellation()
+                guard !stopped else { throw CancellationError() }
+                if revision == readRevision { try take(answer) }
+            } catch {
+                if !stopped, !Task.isCancelled, revision == readRevision {
+                    rechecking = true
+                    followSetup()
+                }
+                throw error
+            }
         }
     }
 }

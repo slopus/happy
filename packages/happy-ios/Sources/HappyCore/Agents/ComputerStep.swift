@@ -10,6 +10,18 @@ extension Onboarding {
         public var required: Bool
         public var expiresAt: Double?
         public var handoffId: String?
+        /// Only the approving session sees this, after optional redemption
+        /// and until the phone's completion has been durably recorded.
+        public var pairRedeemed: Bool?
+        /// Opaque proof that a skip or completion belongs to this login.
+        /// Stays stable through a token refresh. Never stored on the phone.
+        public var sessionBinding: String?
+
+        static func validBinding(_ binding: String) -> Bool {
+            binding.utf8.count == 43 && binding.allSatisfy {
+                $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_")
+            }
+        }
 
         public var waiting: Bool { state == .pending || state == .waiting }
         public var expiry: Date? {
@@ -18,6 +30,15 @@ extension Onboarding {
     }
 
     public static let computerGate = "continueOnComputer"
+
+    /// An interrupted optional approval can finish without another scan.
+    /// Even a gate this phone cannot show can now block the person.
+    public var canFinishOnPhone: Bool {
+        guard let handoff = desktopHandoff, handoff.state == .none, !handoff.required else { return false }
+        return blocking.isEmpty && !gates.contains(where: \.blocking)
+    }
+
+    var recoverPair: Bool { desktopHandoff?.pairRedeemed == true && canFinishOnPhone }
 
     /// A handoff replaces the walk, even when the last blocking gate
     /// turned done. The desktop still has to finish onboarding. An idle
@@ -28,8 +49,9 @@ extension Onboarding {
         if handoff.waiting {
             shaped.finished = false
             shaped.gates = [OnboardingGate(id: Self.setupGate, requirement: .required, kind: .setup)]
-        } else if handoff.state != .none {
-            // Already complete, or a target session. Neither is a source.
+        } else if handoff.state != .none || recoverPair {
+            // Already complete, a target, or a redeemed optional pairing
+            // whose only outstanding work is a silent phone completion.
             shaped.finished = true
             shaped.gates = []
         } else if handoff.required || !finished || walking {
@@ -65,18 +87,20 @@ extension Onboarding {
 }
 
 extension OnboardingCache {
-    private static let computersKey = "happy.onboarding.computer-signed-in.v1"
+    /// Older clusters have no handoff state. Only this sign-in may use
+    /// its local mark, even when two members share the same server. The
+    /// old server-address marks don't identify a login and are ignored.
+    private static let computersKey = "happy.onboarding.computer-signed-in.v2."
 
-    /// Whether a computer was signed in to `server` from its onboarding on
-    /// this phone (Continue on your computer).
-    public static func computerSignedIn(_ server: String) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: computersKey) ?? []).contains(server)
+    public static func computerSignedIn(for id: String) -> Bool {
+        UserDefaults.standard.bool(forKey: computersKey + id)
     }
 
-    public static func keepComputerSignedIn(_ server: String) {
-        var kept = UserDefaults.standard.stringArray(forKey: computersKey) ?? []
-        guard !kept.contains(server) else { return }
-        kept.append(server)
-        UserDefaults.standard.set(kept, forKey: computersKey)
+    public static func keepComputerSignedIn(for id: String) {
+        UserDefaults.standard.set(true, forKey: computersKey + id)
+    }
+
+    static func forgetComputer(for id: String) {
+        UserDefaults.standard.removeObject(forKey: computersKey + id)
     }
 }
