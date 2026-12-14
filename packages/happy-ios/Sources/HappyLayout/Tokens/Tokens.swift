@@ -173,6 +173,9 @@ public enum PickerMetrics {
     public static let accountMax: CGFloat = 110
     public static let usageGap: CGFloat = 8
     public static let chevron: CGFloat = 13
+    /// The bolt after the name of a model its account runs Ultrafast, 4 after it.
+    public static let bolt: CGFloat = 14
+    public static let boltGap: CGFloat = 4
     /// A usage gauge: its number, 4, a ring 13 across.
     public static let gaugeSize: CGFloat = 13
     public static let ring: CGFloat = 13

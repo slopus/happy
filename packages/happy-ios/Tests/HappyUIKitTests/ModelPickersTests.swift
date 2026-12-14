@@ -33,7 +33,7 @@ final class ModelPickersTests: XCTestCase {
 
     private func options(_ lines: [Line]) -> [(key: String, label: String, checked: Bool)] {
         lines.compactMap { line in
-            if case .option(let key, let label, _, let checked, _, _) = line { (key, label, checked) } else { nil }
+            if case .option(let key, let label, _, let checked, _, _, _) = line { (key, label, checked) } else { nil }
         }
     }
 
@@ -50,7 +50,7 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertEqual(content.lines.filter { $0 == .separator }.count, 1)
         XCTAssertEqual(options(content.lines).map(\.label), ["GPT Sol", "Opus 5 1M", "Sonnet 5"])
         XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["Sonnet 5"])
-        XCTAssertEqual(content.selected, content.lines.lastIndex { if case .option(_, "Sonnet 5", _, _, _, _) = $0 { true } else { false } })
+        XCTAssertEqual(content.selected, content.lines.lastIndex { if case .option(_, "Sonnet 5", _, _, _, _, _) = $0 { true } else { false } })
         XCTAssertEqual(content.footer, [], "no benchmarks link under the models")
         XCTAssertEqual(ModelPickers.listedAccounts(menus), ["codex", "claude", "claude-work"])
     }
@@ -75,11 +75,11 @@ final class ModelPickersTests: XCTestCase {
         let catalog = try XCTUnwrap(ModelCatalog(response: Data(river.utf8)))
         let content = ModelPickers.modelContent(ModelMenus(catalog: catalog, selection: catalog.defaultMode()), usage: [:])
         let details: [String: String?] = Dictionary(uniqueKeysWithValues: content.lines.compactMap { line in
-            if case .option(_, let label, let detail, _, _, _) = line { (label, detail) } else { nil }
+            if case .option(_, let label, let detail, _, _, _, _) = line { (label, detail) } else { nil }
         })
         XCTAssertEqual(details["Kimi K3.1 Pro"], .some("Sent as moonshotai/Kimi-K3.1-Pro"))
         XCTAssertEqual(details["Opus 5 1M"], .some(nil))
-        let kimi = try XCTUnwrap(content.lines.first { if case .option(_, "Kimi K3.1 Pro", _, _, _, _) = $0 { true } else { false } })
+        let kimi = try XCTUnwrap(content.lines.first { if case .option(_, "Kimi K3.1 Pro", _, _, _, _, _) = $0 { true } else { false } })
         XCTAssertEqual(PickerType.item(kimi, width: 250), .detailedRow)
         let view = PickerLineView(kimi)
         XCTAssertTrue(view.accessibilityLabel?.contains("Sent as moonshotai/Kimi-K3.1-Pro") == true)
@@ -180,7 +180,7 @@ final class ModelPickersTests: XCTestCase {
         let content = ModelPickers.accountsContent(claude, menus: menus, usage: usage, now: now)
         XCTAssertEqual(options(content.lines).map(\.label), ["Current CLI", "Work"])
         XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["Current CLI"])
-        guard case .option(_, _, _, _, _, let gauge) = content.lines[1] else { return XCTFail() }
+        guard case .option(_, _, _, _, _, let gauge, _) = content.lines[1] else { return XCTFail() }
         XCTAssertEqual(gauge?.text, "63%")
         XCTAssertEqual(content.lines[2], .separator)
         // The checked account has no reading: its usage is unknown.
@@ -212,7 +212,7 @@ final class ModelPickersTests: XCTestCase {
         let claude = menus.services.first { $0.id == "claude" }!
         let content = ModelPickers.accountsContent(claude, menus: menus, usage: [:], pools: pools, pinned: "a", pickable: true)
         XCTAssertEqual(content.lines[0], .note("Falls back to another account if refused"))
-        guard case .option(let key, let label, _, let checked, _, _) = content.lines[1] else { return XCTFail() }
+        guard case .option(let key, let label, _, let checked, _, _, _) = content.lines[1] else { return XCTFail() }
         XCTAssertEqual(key, ModelPickers.key(.provider, "claude-code"))
         XCTAssertEqual(label, "Any account")
         XCTAssertFalse(checked)
@@ -257,7 +257,7 @@ final class ModelPickersTests: XCTestCase {
         let lines = ModelPickers.modelContent(menus, usage: [:]).lines
         guard case .notice = lines[0] else { return XCTFail("the notice isn't first") }
         XCTAssertEqual(lines[1], .separator)
-        guard case .heading(_, _, _, nil, _) = lines[2], case .option(_, "Sonnet 5", _, true, true, _) = lines[3] else {
+        guard case .heading(_, _, _, nil, _) = lines[2], case .option(_, "Sonnet 5", _, true, true, _, _) = lines[3] else {
             return XCTFail("the model the lists don't offer isn't right under it")
         }
     }

@@ -33,6 +33,10 @@ public struct OfflineSnapshot: Codable, Equatable, Sendable {
     public var sidebar: Sidebar?
     /// `GET /v0/config` as the computer sent it: its order is the pickers'.
     public var config: String?
+    /// On Happy Cloud, `GET /v0/cloud/providers` as the server sent it: the
+    /// connections the pickers offer and each one's speeds, so a chat's
+    /// first frame has them too. Absent in a copy written before it was kept.
+    public var cloudProviders: String?
     /// What new work goes with, picked on the dock.
     public var dockMode: AgentWire.Mode?
 

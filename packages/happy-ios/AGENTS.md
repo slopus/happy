@@ -699,6 +699,24 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     tier's change (`ViewerTiers.nextChange`).
   - No haptic on an arrival: `Haptics` plays only for the person's own
     acts.
+- **Speed (Regular, Fast, Ultrafast)** is the effort chip's list's
+  Speed heading, shown only when the selected model's menu has two
+  choices or more (`ModelMenus.speeds`). Its menu is the daemon's
+  `serviceTierOptions`; on Happy Cloud each connection's models take theirs
+  from that connection's `serviceTiers` in `GET /v0/cloud/providers`
+  (`ModelCatalog.connections`, `Model.served(at:)`): Regular, then its
+  tiers, in the configuration's words or the server's own
+  (`Speed.defaultLabel`). A model it leaves out runs at Regular only, so
+  no Speed; a server without the field keeps the model's own menu. The
+  connections are read with the configuration and kept offline beside it
+  (`OfflineSnapshot.cloudProviders`), so the chips and the Speed list are
+  right in a chat's first frame and never appear late. A pick of a model or
+  connection without the chosen tier drops it to Regular
+  (`ModelCatalog.select`, `reconcileSpeed`). In the full model list a model
+  whose account offers Ultrafast wears a bolt after its name (happy-app's
+  Ionicons `flash`, `PickerContent.Line.option(ultrafast:)`, read out as
+  the tier's label); Fast, which every GPT model has, gets none, and the
+  chips never show one.
 
 ## Record kinds: current vs retired
 

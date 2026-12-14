@@ -129,14 +129,20 @@ final class ModelState {
         let cloud = cloud
         loading = Task { [weak self] in
             if self?.catalog == nil, let kept = await offline?.read() {
-                let catalog = kept.config.flatMap { ModelCatalog(response: Data($0.utf8)) }
+                var catalog = kept.config.flatMap { ModelCatalog(response: Data($0.utf8)) }
+                // The connections kept with it, so the first frame offers them and their speeds.
+                if cloud, let listed = kept.cloudProviders.flatMap({ CloudProvider.listed(Data($0.utf8)) }) {
+                    catalog = catalog?.connections(listed)
+                }
                 guard let self else { return }
                 if self.catalog == nil, let catalog { self.catalog = catalog; changed() }
             }
             var read = try? await client.modelCatalogResponse()
             // A server without the list keeps its configuration's accounts.
-            if cloud, let base = read?.catalog, let listed = try? await client.cloudProviders() {
-                read?.catalog = base.connections(listed)
+            var listing: String?
+            if cloud, let base = read?.catalog, let listed = try? await client.cloudProvidersResponse() {
+                read?.catalog = base.connections(listed.providers)
+                listing = listed.text
             }
             guard let self else { return }
             loading = nil
@@ -151,7 +157,14 @@ final class ModelState {
                 changed()
             }
             let text = read.text
-            if let offline { Task { await offline.update { $0.config = text } } }
+            if let offline {
+                Task {
+                    await offline.update {
+                        $0.config = text
+                        if let listing { $0.cloudProviders = listing }
+                    }
+                }
+            }
         }
     }
 
@@ -299,7 +312,7 @@ enum ModelPickers {
                 lines.append(.option(
                     key: key(.model, "\(account?.id ?? service.account)\n\(model.id)"), label: model.label, detail: model.wire.map(Strings.sentAs),
                     checked: account?.id == menus.selection.providerId && model.id == menus.selection.modelId,
-                    disabled: model.disabled, gauge: nil
+                    disabled: model.disabled, gauge: nil, ultrafast: model.ultrafast
                 ))
             }
         }
@@ -711,7 +724,7 @@ final class PickerPresenter {
             onMember?(pool, credential)
             reopens = true
             closeAccounts()
-        case .option(let key, _, _, _, _, _):
+        case .option(let key, _, _, _, _, _, _):
             Haptics.play(.pick)
             if level > 0, let pool = key.split(separator: "\t", maxSplits: 1).last.map(String.init), pools[pool]?.isEmpty == false, let onMember {
                 // A connection's own line is "Any account": the request is withdrawn.

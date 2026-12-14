@@ -80,6 +80,7 @@ import com.slopus.happy.conversation.CloudPool
 import com.slopus.happy.conversation.ModeCatalog
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelMenus
+import com.slopus.happy.conversation.ServiceTierOption
 import com.slopus.happy.model.settings.ModeOptions
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.MenuSpec
@@ -107,6 +108,8 @@ object ModelPickerTags {
     fun heading(service: String) = "conversation.picker.heading:$service"
     /** An option's "Sent as …" line. */
     fun detail(key: String) = "conversation.picker.detail:$key"
+    /** The bolt after a model its account runs Ultrafast. */
+    fun bolt(key: String) = "conversation.picker.bolt:$key"
     const val NOTICE = "conversation.picker.notice"
     const val WINDOWS = "conversation.picker.windows"
 }
@@ -134,6 +137,9 @@ object ModelPickerSpec {
     val accountMax = 110.dp
     val usageGap = 8.dp
     val chevron = 13.dp
+    /** The bolt after the name of a model its account runs Ultrafast, 4 after it. */
+    val bolt = 14.dp
+    val boltGap = 4.dp
     val ring = 13.dp
     val ringGap = 4.dp
     val detailsInsetY = 7.dp
@@ -164,8 +170,12 @@ internal sealed interface PickerLine {
     data class Notice(val text: String, val warning: Boolean) : PickerLine
     /** A service: its name, its account, the window it runs low on, and the service whose accounts it opens. */
     data class Heading(val service: String, val account: String?, val gauges: List<PickerGauge>, val opens: String?, val label: String) : PickerLine
-    /** [detail]: a quieter line under its name, the exact name a team's own endpoint is sent. */
-    data class Option(val key: String, val label: String, val checked: Boolean, val disabled: Boolean, val gauge: PickerGauge? = null, val detail: String? = null) : PickerLine
+    /**
+     * [detail]: a quieter line under its name, the exact name a team's own endpoint is sent.
+     * [ultrafast]: the Ultrafast speed's label where the model's account offers it, drawn as a
+     * bolt after the name (the full model list only) and read out after it.
+     */
+    data class Option(val key: String, val label: String, val checked: Boolean, val disabled: Boolean, val gauge: PickerGauge? = null, val detail: String? = null, val ultrafast: String? = null) : PickerLine
     data object Separator : PickerLine
     data class Windows(val windows: List<PickerWindow>) : PickerLine
 }
@@ -298,6 +308,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
                 checked = account?.id == menus.selection.providerId && model.id == menus.selection.modelId,
                 disabled = model.disabled,
                 detail = model.model.wire?.let { stringResource(R.string.conversation_model_sent_as, it) },
+                ultrafast = model.model.serviceTierOptions.firstOrNull { it.id == ServiceTierOption.ULTRAFAST }?.label?.takeIf { !model.disabled },
             )
         }
     }
@@ -647,7 +658,7 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
                 press.height((if (line.detail == null) ModelPickerSpec.row else ModelPickerSpec.detailedRow) - ModelPickerSpec.highlightInset * 2)
                     .clickable(enabled = !line.disabled, role = Role.Button, onClick = onTap)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = listOfNotNull(line.label, line.detail, line.gauge?.let { "${it.left}%" }).joinToString(", ")
+                        contentDescription = listOfNotNull(line.label, line.ultrafast, line.detail, line.gauge?.let { "${it.left}%" }).joinToString(", ")
                         selected = line.checked
                     }
                     .padding(horizontal = ModelPickerSpec.padding),
@@ -656,7 +667,14 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
                 Box(Modifier.width(ModelPickerSpec.checkColumn)) {
                     if (line.checked) Icon(MaterialSymbols.Check, null, Modifier.size(ModelPickerSpec.check), tint = colors.text)
                 }
-                if (line.detail == null) {
+                if (line.detail == null && line.ultrafast != null) {
+                    // The bolt stays right after the name, which gives way to it.
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Spacer(Modifier.width(ModelPickerSpec.boltGap))
+                        Icon(MaterialSymbols.Bolt, null, Modifier.size(ModelPickerSpec.bolt).testTag(ModelPickerTags.bolt(line.key)), tint = secondary)
+                    }
+                } else if (line.detail == null) {
                     Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 } else {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {

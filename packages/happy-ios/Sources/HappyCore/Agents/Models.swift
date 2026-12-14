@@ -16,6 +16,18 @@ public struct ModelCatalog: Equatable, Sendable {
             self.id = id
             self.label = label
         }
+
+        public static let ultrafast = "ultrafast"
+
+        /// The server's word for a tier it named in no menu (`service_tiers::label`).
+        public static func defaultLabel(_ id: String?) -> String {
+            switch id {
+            case nil: "Regular"
+            case "priority": "Fast"
+            case ultrafast: "Ultrafast"
+            case let id?: id.prefix(1).uppercased() + id.dropFirst()
+            }
+        }
     }
 
     public struct Model: Equatable, Sendable {
@@ -47,6 +59,21 @@ public struct ModelCatalog: Equatable, Sendable {
             self.contextWindow = contextWindow
             self.autoCompactWindow = autoCompactWindow
             self.wire = wire
+        }
+
+        /// This model as a Happy Cloud connection serves it (`tiers`, the
+        /// connection's `serviceTiers` for it): Regular, then each tier in
+        /// the server's order, in the words the server gave them in
+        /// `labels` or its own.
+        public func served(at tiers: [String], labels: [String: String] = [:]) -> Model {
+            var model = self
+            model.serviceTiers = tiers
+            var ids: [String?] = [nil]
+            for tier in tiers where !ids.contains(tier) { ids.append(tier) }
+            model.speeds = ids.map { id in
+                speeds.first { $0.id == id } ?? Speed(id: id, label: id.flatMap { labels[$0] } ?? Speed.defaultLabel(id))
+            }
+            return model
         }
     }
 
@@ -236,6 +263,10 @@ public struct ModelMenus: Equatable, Sendable {
         public var disabled: Bool
         /// The exact name a team's own endpoint is sent (`Model.wire`).
         public var wire: String? = nil
+
+        /// The Ultrafast speed's label where its account offers it: the
+        /// full model list marks it with a bolt.
+        public var ultrafast: String? { speeds.first { $0.id == ModelCatalog.Speed.ultrafast }?.label }
     }
 
     public struct Account: Equatable, Sendable {

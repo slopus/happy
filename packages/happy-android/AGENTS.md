@@ -3015,8 +3015,17 @@ menu over the model definition's, as eligibility is per account. The effort
 list ends with it under a Speed heading only when it has two choices or
 more (`ModelMenus.offersSpeed`). Each choice shows the daemon's label and
 sends its `id` unchanged as `mode.serviceTier` (`null` for the default
-route, `"priority"`, `"ultrafast"`…). The client never names tiers or makes
-a menu up from `serviceTiers`: an older daemon without the field gets none.
+route, `"priority"`, `"ultrafast"`…). The client never makes a menu up from
+a model's `serviceTiers`: an older daemon without the field gets none. On
+Happy Cloud each connection's models take their menu from that connection's
+`serviceTiers` in `GET /v0/cloud/providers` (`ModelChoice.servedAt`, read
+with the catalog, so it never arrives late): Regular, then its tiers, in the
+configuration's words or the server's own (`ServiceTierOption.label`); a
+model it leaves out runs at Regular only, so no Speed. A server without the
+field keeps the model's own menu. In the full model list a model whose
+account offers Ultrafast wears a bolt after its name (Material Icons'
+`Bolt`, `MaterialSymbols.Bolt`, read out as the tier's label); Fast, which
+every GPT model has, gets none, and the chips never show one.
 The effort chip reads "High · Fast" on any choice but the default. The
 speed rides the mode like effort: the draft, each message, and the model
 memory a new chat starts from (`ModelPreferences.startMode` restores a

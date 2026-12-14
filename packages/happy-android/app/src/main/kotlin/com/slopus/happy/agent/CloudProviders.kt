@@ -50,6 +50,13 @@ data class CloudConnection(
     val enabled: Boolean,
     /** The server listed [credentials]: false where only those who manage its providers see them. */
     val credentialsListed: Boolean = true,
+    /**
+     * The tiers beyond Regular each model runs at here for the reader now
+     * (`serviceTiers`, API.md "Speed: Fast and Ultrafast"): a model left out
+     * runs at Regular only. Null from a server that predates it, whose
+     * models keep their own speed menus.
+     */
+    val serviceTiers: Map<String, List<String>>? = null,
 ) {
     val included: Boolean get() = source == "operator"
     val private: Boolean get() = scope == "private"
@@ -81,6 +88,7 @@ data class CloudConnection(
                 // #8: the server will always send it; until then, a connection with nothing to run is off.
                 enabled = json["enabled"].bool ?: models.isNotEmpty(),
                 credentialsListed = json["credentials"] is kotlinx.serialization.json.JsonArray,
+                serviceTiers = json["serviceTiers"].obj?.mapValues { (_, tiers) -> tiers.strings.orEmpty() },
             )
         }
     }

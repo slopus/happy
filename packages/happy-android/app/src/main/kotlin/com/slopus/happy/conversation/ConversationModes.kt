@@ -28,11 +28,38 @@ data class ModelChoice(
 ) {
     /** [tier] is one of the speeds the menu offers (`null` is Regular when the menu has it). */
     fun offersTier(tier: String?): Boolean = serviceTierOptions.any { it.id == tier }
+
+    /** Its account offers Ultrafast: the full model list marks it with a bolt. */
+    val ultrafast: Boolean get() = offersTier(ServiceTierOption.ULTRAFAST)
+
+    /**
+     * This model as a Happy Cloud connection serves it ([tiers], the
+     * connection's `serviceTiers` for it): Regular, then each tier in the
+     * server's order, in the words the server gave them in [labels] or its own.
+     */
+    fun servedAt(tiers: List<String>, labels: Map<String, String> = emptyMap()): ModelChoice = copy(
+        serviceTiers = tiers,
+        serviceTierOptions = (listOf<String?>(null) + tiers).distinct().map { id ->
+            serviceTierOptions.firstOrNull { it.id == id } ?: ServiceTierOption(id, id?.let(labels::get) ?: ServiceTierOption.label(id))
+        },
+    )
 }
 
 /** One speed (API.md `serviceTierOptions[]`): the id sent as `mode.serviceTier` unchanged (null clears it) and the daemon's own label. */
 @Immutable
-data class ServiceTierOption(val id: String?, val label: String)
+data class ServiceTierOption(val id: String?, val label: String) {
+    companion object {
+        const val ULTRAFAST = "ultrafast"
+
+        /** The server's word for a tier it named in no menu (`service_tiers::label`). */
+        fun label(id: String?): String = when (id) {
+            null -> "Regular"
+            "priority" -> "Fast"
+            ULTRAFAST -> "Ultrafast"
+            else -> id.replaceFirstChar { it.uppercaseChar() }
+        }
+    }
+}
 
 /**
  * One account on the computer (`config.providers`), switched off, hidden or
@@ -191,11 +218,18 @@ data class ModeCatalog(
          * (onboarding contract §1), not `/v0/config`'s vendors: each of
          * [connections] is an account whose id goes out as the mode's
          * `providerId` exactly, with the models it lists as the computer
-         * defines them. One that can't serve now is listed switched off. The
-         * team's own endpoints are not connections: [catalog]'s entries for
-         * them follow, under their own ids.
+         * defines them. One that can't serve now is listed switched off. Each
+         * model's speeds are the connection's own (`serviceTiers`), as
+         * eligibility is per account; a server that doesn't send them leaves
+         * the model's own menu. The team's own endpoints are not connections:
+         * [catalog]'s entries for them follow, under their own ids.
          */
         fun withConnections(catalog: ModeCatalog, connections: List<com.slopus.happy.agent.CloudConnection>): ModeCatalog {
+            // The words the configuration gives each tier, wherever it names one.
+            val labels = (catalog.defined.values + catalog.providers.flatMap { it.models })
+                .flatMap { it.serviceTierOptions }
+                .mapNotNull { option -> option.id?.let { it to option.label } }
+                .toMap()
             val providers = connections.map { connection ->
                 val type = connection.models.firstOrNull()?.substringBefore('/', "")?.takeIf { it.isNotEmpty() } ?: connection.vendors.firstOrNull() ?: connection.id
                 ModeProvider(
@@ -206,8 +240,9 @@ data class ModeCatalog(
                     hidden = false,
                     pool = CloudPool(connection.name.takeIf { connection.id !in DEFAULT_CONNECTIONS }, team = connection.scope == "team"),
                     models = connection.models.map { modelId ->
-                        (catalog.defined[modelId] ?: ModelChoice("", "", null, modelId, modelId, emptyList(), null, emptyList()))
+                        val choice = (catalog.defined[modelId] ?: ModelChoice("", "", null, modelId, modelId, emptyList(), null, emptyList()))
                             .copy(providerId = connection.id, providerName = connection.name, providerType = type)
+                        connection.serviceTiers?.let { tiers -> choice.servedAt(tiers[modelId].orEmpty(), labels) } ?: choice
                     },
                 )
             }

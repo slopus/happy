@@ -73,13 +73,20 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
     public var enabled: Bool
     /// Listed only for the person's own and, with `providers.manage`, the team's.
     public var credentials: [Credential]?
+    /// The tiers beyond Regular each model runs at here for the person now
+    /// (`serviceTiers`, API.md "Speed: Fast and Ultrafast"): a model left
+    /// out runs at Regular only. Nil from a server that predates it, whose
+    /// models keep their own speed menus.
+    public var serviceTiers: [String: [String]]?
 
-    enum CodingKeys: String, CodingKey { case id, name, scope, source, vendors, models, credentialCount, enabled, credentials }
+    enum CodingKeys: String, CodingKey { case id, name, scope, source, vendors, models, credentialCount, enabled, credentials, serviceTiers }
 
-    public init(id: String, name: String, scope: Scope, source: Source, vendors: [String] = [], models: [String] = [], credentialCount: Int = 0, enabled: Bool? = nil, credentials: [Credential]? = nil) {
+    public init(id: String, name: String, scope: Scope, source: Source, vendors: [String] = [], models: [String] = [], credentialCount: Int = 0, enabled: Bool? = nil, credentials: [Credential]? = nil,
+                serviceTiers: [String: [String]]? = nil) {
         self.id = id; self.name = name; self.scope = scope; self.source = source
         self.vendors = vendors; self.models = models; self.credentialCount = credentialCount; self.credentials = credentials
         self.enabled = enabled ?? !vendors.isEmpty
+        self.serviceTiers = serviceTiers
     }
 
     public init(from decoder: Decoder) throws {
@@ -93,10 +100,19 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
         credentialCount = (try? c.decodeIfPresent(Int.self, forKey: .credentialCount)) ?? 0
         credentials = try? c.decodeIfPresent([Credential].self, forKey: .credentials)
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? !vendors.isEmpty
+        serviceTiers = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .serviceTiers))?.flatMap { tiers in
+            tiers.mapValues { $0.arrayValue?.compactMap(\.stringValue) ?? [] }
+        }
     }
 
     /// The person's own default connection.
     public static let personal = "private"
+
+    /// The connections in a `GET /v0/cloud/providers` answer; nil when it isn't one.
+    public static func listed(_ data: Data) -> [CloudProvider]? {
+        struct Response: Decodable { let providers: [CloudProvider] }
+        return (try? JSONDecoder().decode(Response.self, from: data))?.providers
+    }
 
     /// Which of the list's sections it is in.
     public enum Section: Int, CaseIterable, Sendable { case included, team, mine }
@@ -139,15 +155,26 @@ extension ModelCatalog {
     /// On Happy Cloud a chat runs on a named connection (ONBOARDING-API §1):
     /// the pickers offer the connections, each with the models it serves,
     /// and send its exact ID as `Mode.providerId`. A model the
-    /// configuration doesn't define is left out. A list with no connection
-    /// keeps the configuration's own accounts. The team's own endpoints are
-    /// not connections: the configuration's entries for them follow, under
-    /// their own IDs.
+    /// configuration doesn't define is left out. Each model's speeds are
+    /// the connection's own (`serviceTiers`), as eligibility is per account;
+    /// a server that doesn't send them leaves the model's own menu. A list
+    /// with no connection keeps the configuration's own accounts. The
+    /// team's own endpoints are not connections: the configuration's entries
+    /// for them follow, under their own IDs.
     public func connections(_ listed: [CloudProvider]) -> ModelCatalog {
         guard !listed.isEmpty else { return self }
         var catalog = self
+        // The words the configuration gives each tier, wherever it names one.
+        var labels: [String: String] = [:]
+        for speed in (models + providers.flatMap(\.models)).flatMap(\.speeds) {
+            if let id = speed.id { labels[id] = speed.label }
+        }
         catalog.providers = CloudProvider.sorted(listed).map { connection in
-            let offered = connection.models.compactMap { id in models.first { $0.id == id } }
+            let offered = connection.models.compactMap { id in
+                models.first { $0.id == id }.map { model in
+                    connection.serviceTiers.map { model.served(at: $0[id] ?? [], labels: labels) } ?? model
+                }
+            }
             let vendor = connection.vendors.first ?? connection.id.replacingOccurrences(of: "operator:", with: "")
             return Provider(id: connection.id, name: connection.displayName, type: vendor, enabled: connection.enabled, hidden: false, models: offered, cloud: true)
         }
@@ -294,6 +321,13 @@ public struct CloudSignInDestinationConflict: LocalizedError, Equatable, Sendabl
 extension AgentClient {
     public func cloudProviders() async throws -> [CloudProvider] {
         try await cloudProviderListing().providers
+    }
+
+    /// The connections with the response they were read from, to keep offline.
+    public func cloudProvidersResponse() async throws -> (providers: [CloudProvider], text: String) {
+        let body = try await send("GET", "/v0/cloud/providers").body
+        guard let providers = CloudProvider.listed(body) else { throw AgentClientError.invalidResponse }
+        return (providers, String(decoding: body, as: UTF8.self))
     }
 
     /// The connections, and what the server lets people add when it says.

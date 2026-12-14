@@ -35,8 +35,10 @@ struct PickerContent: Equatable {
         /// service whose accounts it opens.
         case heading(service: String, account: String?, gauges: [Gauge], opens: String?, label: String)
         /// `detail`: a quieter line under its name (the exact name a team's
-        /// own endpoint is sent).
-        case option(key: String, label: String, detail: String? = nil, checked: Bool, disabled: Bool, gauge: Gauge?)
+        /// own endpoint is sent). `ultrafast`: the Ultrafast speed's label
+        /// where the model's account offers it, a bolt after the name (the
+        /// full model list only), read out after it.
+        case option(key: String, label: String, detail: String? = nil, checked: Bool, disabled: Bool, gauge: Gauge?, ultrafast: String? = nil)
         /// One account of a Happy Cloud connection, under it and indented
         /// as its child: a choice when `pickable`, else listed for its usage.
         case member(key: String, label: String, checked: Bool, disabled: Bool, pickable: Bool, gauge: Gauge?)
@@ -57,7 +59,7 @@ struct PickerContent: Equatable {
     var selected: Int? {
         lines.firstIndex { line in
             switch line {
-            case .option(_, _, _, true, _, _), .member(_, _, true, _, _, _): true
+            case .option(_, _, _, true, _, _, _), .member(_, _, true, _, _, _): true
             default: false
             }
         }
@@ -90,8 +92,9 @@ enum PickerType {
         // A name starts past the check's column, picked or not.
         let sides = 2 * M.inset + 2 * M.padding + M.checkColumn
         switch line {
-        case .option(_, let label, let detail, _, _, let gauge):
-            let name = max(size(label, Self.label).width, detail.map { size($0, Self.detail).width } ?? 0)
+        case .option(_, let label, let detail, _, _, let gauge, let ultrafast):
+            let bolt = ultrafast != nil && detail == nil ? M.boltGap + M.bolt : 0
+            let name = max(size(label, Self.label).width + bolt, detail.map { size($0, Self.detail).width } ?? 0)
             return sides + name + (gauge.map { M.checkGap + gaugeSize($0).width } ?? 0)
         case .member(_, let label, _, _, _, let gauge):
             return sides + M.memberIndent + size(label, Self.label).width + (gauge.map { M.checkGap + gaugeSize($0).width } ?? 0)
@@ -124,7 +127,7 @@ enum PickerType {
 
     static func item(_ line: PickerContent.Line, width: CGFloat) -> PickerPanelLayout.Item {
         switch line {
-        case .option(_, _, let detail, _, _, _): detail == nil ? .row : .detailedRow
+        case .option(_, _, let detail, _, _, _, _): detail == nil ? .row : .detailedRow
         case .member: .row
         case .link: .block(M.row)
         case .heading: .heading
@@ -224,6 +227,7 @@ final class PickerLineView: UIControl {
     private let detail = UILabel()
     private let check = UIImageView()
     private let chevron = UIImageView()
+    private let bolt = UIImageView()
     private var gauges: [UsageGaugeView] = []
     private var rows: [(label: UILabel, resets: UILabel, gauge: UsageGaugeView?, window: PickerContent.Window)] = []
 
@@ -242,6 +246,8 @@ final class PickerLineView: UIControl {
         check.contentMode = .center
         chevron.image = Glyphs.image("chevron-right", size: M.chevron).withRenderingMode(.alwaysTemplate)
         chevron.contentMode = .center
+        bolt.image = Glyphs.image("flash", size: M.bolt).withRenderingMode(.alwaysTemplate)
+        bolt.contentMode = .center
         configure()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
         applyColors()
@@ -252,9 +258,13 @@ final class PickerLineView: UIControl {
     private func configure() {
         isAccessibilityElement = true
         switch line {
-        case .option(let key, let label, let detailText, let checked, let disabled, let gauge):
+        case .option(let key, let label, let detailText, let checked, let disabled, let gauge, let ultrafast):
             title.font = PickerType.label
             title.text = label
+            if ultrafast != nil, detailText == nil {
+                bolt.accessibilityIdentifier = "picker-bolt:\(key)"
+                addSubview(bolt)
+            }
             detail.font = PickerType.detail
             detail.text = detailText
             // The name sent ends in what tells models apart ("-Pro"): cut in the middle.
@@ -264,7 +274,7 @@ final class PickerLineView: UIControl {
             isEnabled = !disabled
             alpha = disabled ? 0.48 : 1
             accessibilityIdentifier = "picker-row:\(key)"
-            accessibilityLabel = [label, detailText, gauge.map { Strings.percentLeft($0.left) }].compactMap { $0 }.joined(separator: ", ")
+            accessibilityLabel = [label, ultrafast, detailText, gauge.map { Strings.percentLeft($0.left) }].compactMap { $0 }.joined(separator: ", ")
             accessibilityTraits = checked ? [.button, .selected] : .button
             if disabled { accessibilityTraits.insert(.notEnabled) }
         case .member(let key, let label, let checked, let disabled, let pickable, let gauge):
@@ -359,6 +369,7 @@ final class PickerLineView: UIControl {
         let text = UIColor(Palette.panelText)
         let secondary = UIColor(Palette.panelSecondary)
         check.tintColor = text
+        bolt.tintColor = secondary
         switch line {
         case .option, .member:
             title.textColor = text
@@ -395,9 +406,13 @@ final class PickerLineView: UIControl {
         highlight.frame = bounds.insetBy(dx: 0, dy: M.highlightInset)
         typealias Piece = PickerLineLayout.Piece
         switch line {
-        case .option(_, let label, let detailText, let checked, _, let gauge):
-            let line = PickerLineLayout(line: named, leading: [Piece(PickerType.size(label, PickerType.label), shrinks: true)], trailing: gauge.map { [Piece(PickerType.gaugeSize($0))] } ?? [])
+        case .option(_, let label, let detailText, let checked, _, let gauge, let ultrafast):
+            // The bolt stays right after the name, which gives way to it.
+            var leading = [Piece(PickerType.size(label, PickerType.label), shrinks: true)]
+            if ultrafast != nil, detailText == nil { leading.append(Piece(CGSize(width: M.bolt, height: M.bolt), gapBefore: M.boltGap)) }
+            let line = PickerLineLayout(line: named, leading: leading, trailing: gauge.map { [Piece(PickerType.gaugeSize($0))] } ?? [])
             title.frame = line.leading[0]
+            if line.leading.count > 1 { bolt.frame = line.leading[1] }
             if let detailText {
                 let stacked = PickerLineLayout.stacked(line: named, title: PickerType.size(label, PickerType.label), detail: PickerType.size(detailText, PickerType.detail),
                                                        end: line.trailing.first.map { $0.minX - M.checkGap })
