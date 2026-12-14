@@ -70,7 +70,6 @@ object StartTags {
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
     const val SCAN = "start.scan"
-    const val CLOUD = "start.cloud"
     /** The ⋮ drop-down ([StartMenu]) and its rows; all but Get help only in the self-hosted flow's. */
     const val MENU = "start.menu"
     const val ENTER_LINK = "start.enterLink"
@@ -123,9 +122,10 @@ object StartSpec {
 
 /**
  * The first screen, shown while there is no Happy account and no agent
- * connection. The intro ([intro]: a phone with nothing on it) goes straight
- * to the desktop instructions and scanner, with Use Happy Cloud as an
- * alternative. The same frame holds
+ * connection. The intro ([intro]: a phone with nothing on it) has no
+ * toggle: Get started opens the desktop instructions ([InstallDesktopScreen],
+ * whose Continue on this phone is Happy Cloud's sign-in), then the "or"
+ * and Scan QR code, Add's scanner. The same frame holds
  * Connect (the account menu's and Settings',
  * [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the top left
  * ([onClose]): one screen asks where agents run, however the person comes
@@ -221,16 +221,16 @@ fun StartScreen(
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 if (intro) {
-                    // Keep the adjacent desktop step's art and primary button on the same lines.
+                    // No toggle: the toggle's room is kept, so Get started stands where the next step's Scan QR code does.
                     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
                         Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
                         RoundButton(
-                            title = stringResource(R.string.common_continue),
+                            title = stringResource(R.string.start_get_started),
                             onClick = { onStart(StartWay.SelfHosted) },
                             loading = connecting,
                             modifier = Modifier.testTag(StartTags.CONNECT),
                         )
-                        SecondaryWay(tint, { onStart(StartWay.Cloud) }, enabled = !connecting, label = R.string.start_cloud, tag = StartTags.CLOUD)
+                        SecondaryWay(tint, onScan, enabled = !connecting)
                     }
                 } else StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
             }
@@ -293,24 +293,26 @@ internal fun StartActions(
 }
 
 /**
- * Under Start, the faint "or" and Scan QR code, a secondary pill of Start's
- * size (Happy Cloud's steps' secondary, [CloudSpec.SURFACE_ALPHA]): the
- * first screen's. [InstallDesktopScreen] keeps its room, unseen, so its
- * Scan falls where Start is.
+ * Under Start, the faint "or" ([lead]) and Scan QR code ([label]), a
+ * secondary pill of Start's size (Happy Cloud's steps' secondary,
+ * [CloudSpec.SURFACE_ALPHA]): the first screen's. [InstallDesktopScreen]
+ * has its own, "No computer handy?" over Continue on this phone, in the
+ * same room, so its Scan falls where Start is.
  */
 @Composable
 internal fun SecondaryWay(
     tint: Color, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true,
     label: Int = R.string.onboarding_scan_button, tag: String = StartTags.SCAN,
+    lead: Int = R.string.start_or, leadTag: String = StartTags.OR,
 ) {
     Column(modifier) {
         // Quiet, so either way in reads as fine.
         Text(
-            text = stringResource(R.string.start_or),
+            text = stringResource(lead),
             style = StartSpec.or,
             color = tint.copy(alpha = StartSpec.OR_ALPHA),
             textAlign = TextAlign.Center,
-            modifier = Modifier.then(if (tagged) Modifier.testTag(StartTags.OR) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
+            modifier = Modifier.then(if (tagged) Modifier.testTag(leadTag) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
         )
         RoundButton(
             title = stringResource(label),

@@ -61,11 +61,12 @@ object SetupWaitSpec {
  * words) has Open anyway where Scan QR code was, for a computer that never
  * says it is done. Until the computer has said anything ([waiting] false) it
  * only says it is connecting, and Open anyway comes after
- * [SetupWaitSpec.OPEN_AFTER_MILLIS]. A Happy Cloud server a computer was
- * just signed in to from this phone waits the same way ([cloud];
- * [com.slopus.happy.agent.AgentSession.awaitComputerSetup]), its way out
- * "Continue on this phone" (iOS's): the phone's own onboarding, for setup
- * abandoned on the computer. Nothing here ends the wait but that button:
+ * [SetupWaitSpec.OPEN_AFTER_MILLIS]. A Happy Cloud server whose AI step was
+ * handed to the computer waits the same way ([cloud];
+ * [com.slopus.happy.agent.AgentSession.awaitComputerSetup]), saying to open
+ * Happy Cloud there with the same account and server; its way out
+ * "Continue on this phone" (iOS's): the phone's own onboarding, where it
+ * was left, for setup abandoned on the computer. Nothing here ends the wait but that button:
  * [onCheck] asks again while the page is resumed and at once on each
  * resume, as a waitlist does ([PollWhileShown]), and home takes this page's
  * place when the answer changes.
@@ -98,7 +99,8 @@ fun AgentSetupWaitHome(
                 if (waiting) {
                     HeroTitle(stringResource(R.string.pairing_setup_title))
                     Text(
-                        stringResource(R.string.pairing_setup_body),
+                        // Happy Cloud: which Happy on the computer, signed in as whom, so it is the same server's setup.
+                        stringResource(if (cloud) R.string.cloud_setup_wait_body else R.string.pairing_setup_body),
                         style = StartGallerySpec.body,
                         color = heroText(secondary = true),
                         textAlign = TextAlign.Center,

@@ -29,12 +29,11 @@
     <string name="start_computer_action">Vincula el meu ordinador</string>
     <string name="start_close">Tanca</string>
     <string name="start_or">o</string>
-    <string name="desktop_sign_in">Vols iniciar sessió a l’ordinador?</string>
-    <string name="desktop_caution">Aprova només un codi que es mostri al teu ordinador. No n’aprovis mai cap que t’hagi enviat algú altre.</string>
-    <string name="desktop_computer">Ordinador</string>
-    <string name="desktop_account">Compte</string>
-    <string name="desktop_server">Servidor</string>
-    <string name="desktop_choose_server">Tria el servidor on vols iniciar sessió a l’ordinador.</string>
-    <string name="desktop_code_gone">Aquest codi ha caducat o ja s’ha utilitzat. Obtén un codi nou a l’ordinador.</string>
-    <string name="desktop_denied">Has de ser membre actiu d’un servidor de Happy Cloud per aprovar aquest inici de sessió.</string>
+    <string name="phone_sign_in_gone">Aquest codi ha caducat o ja s’ha utilitzat. Obtén un codi nou a l’ordinador.</string>
+    <string name="start_get_started">Comença</string>
+    <string name="start_no_computer">No tens cap ordinador a mà?</string>
+    <string name="scan_retired_sign_in">Aquest codi és d\'una versió anterior de Happy. Actualitza Happy a l\'ordinador i escaneja el codi nou.</string>
+    <string name="phone_sign_in_title">Confirma-ho a l\'ordinador</string>
+    <string name="phone_sign_in_body">Comprova que l\'ordinador mostra els mateixos quatre emojis.</string>
+    <string name="phone_sign_in_denied">La sessió de l\'ordinador ha acabat. Torna a iniciar sessió a l\'ordinador i escaneja el codi nou.</string>
 </resources>

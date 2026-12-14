@@ -166,7 +166,7 @@ class ConnectFlowTest {
         }
         val raw = com.slopus.happy.connection.pairingCode()
         val wrapped = raw.replace(com.slopus.happy.connection.PairingLink.PREFIX, com.slopus.happy.connection.PairingLink.WEB_PREFIX)
-        val signIn = com.slopus.happy.connection.desktopLink
+        val signIn = com.slopus.happy.ui.connection.phoneLink
         for ((name, flow) in flows.toList()) for (pasted in listOf(false, true)) {
             fun read(code: String) {
                 if (pasted) rule.runOnIdle { flow.connectWithUrl(code) } else {
@@ -184,13 +184,13 @@ class ConnectFlowTest {
 
             read(signIn)
             rule.waitUntil { DeepLinks.pending.value != null }
-            val pending = DeepLinks.pending.value as DeepLink.DesktopSignIn
-            assertEquals(com.slopus.happy.connection.desktopSecret, pending.code?.qrSecret)
+            val pending = DeepLinks.pending.value as DeepLink.PhoneSignIn
+            assertEquals(com.slopus.happy.connection.PhoneCode.parse(signIn)?.value, pending.code?.value)
             assertTrue(DeepLinks.consume(pending))
             // Not a sign-in code after all: its own screen says so, with no code to ask about.
             read("$signIn=")
             rule.waitUntil { DeepLinks.pending.value != null }
-            val broken = DeepLinks.pending.value as DeepLink.DesktopSignIn
+            val broken = DeepLinks.pending.value as DeepLink.PhoneSignIn
             assertEquals(null, broken.code)
             assertTrue(DeepLinks.consume(broken))
         }

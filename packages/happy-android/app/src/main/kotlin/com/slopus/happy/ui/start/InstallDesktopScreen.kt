@@ -82,6 +82,9 @@ object InstallDesktopTags {
     const val SCAN = "installDesktop.scan"
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
+    /** "No computer handy?" over Continue on this phone: Happy Cloud's sign-in, on the phone alone. */
+    const val NO_COMPUTER = "installDesktop.noComputer"
+    const val ON_PHONE = "installDesktop.onPhone"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
     const val ROBOT = "installDesktop.robot"
     const val SPARKLES = "installDesktop.sparkles"
@@ -119,10 +122,13 @@ object InstallDesktopTags {
  *                      on; each only while its room holds it
  *                      ([InstallFillers]). Pictures and nothing else: no
  *                      play, no tap, nothing read out
- *   Scan QR code       as wide as its label (at least 280), where Start is:
- *                      the toggle's room over it and the "or" and quiet
- *                      Scan's under it ([SecondaryWay]) kept, unseen; the app's
+ *   Scan QR code       as wide as its label (at least 280), where Start is,
+ *                      the toggle's room over it kept, unseen; the app's
  *                      Add flow, the scanner as ever
+ *   No computer handy? where the first screen's "or" is, quiet, over
+ *   Continue on this   the secondary pill where its Scan QR code is
+ *   phone              ([SecondaryWay]): Happy Cloud's sign-in
+ *                      ([onPhone]); without Happy Cloud, the room alone
  *
  * The standard bar, clear over the gradient, with back and the
  * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
@@ -139,6 +145,8 @@ fun InstallDesktopScreen(
     onRestore: () -> Unit,
     onServer: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Continue on this phone: Happy Cloud's sign-in; null in a build without Happy Cloud. */
+    onPhone: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -158,6 +166,13 @@ fun InstallDesktopScreen(
                     loading = scanning,
                     modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
                 )
+                if (onPhone != null) {
+                    SecondaryWay(
+                        text, onPhone, enabled = !scanning,
+                        label = R.string.pairing_setup_here, tag = InstallDesktopTags.ON_PHONE,
+                        lead = R.string.start_no_computer, leadTag = InstallDesktopTags.NO_COMPUTER,
+                    )
+                }
             },
             // Takes no room: everything above is where it was.
             after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },

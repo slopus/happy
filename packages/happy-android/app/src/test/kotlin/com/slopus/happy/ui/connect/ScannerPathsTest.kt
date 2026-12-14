@@ -16,9 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
-import com.slopus.happy.connection.EmailSignIn
 import com.slopus.happy.connection.PairingLink
-import com.slopus.happy.connection.desktopLink
 import com.slopus.happy.connection.pairingCode
 import com.slopus.happy.crypto.Base64Variant
 import com.slopus.happy.crypto.Sodium
@@ -30,16 +28,13 @@ import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.components.PromptTags
-import com.slopus.happy.connection.tenantOrigin
-import com.slopus.happy.ui.connection.DesktopSignInSpec
-import com.slopus.happy.ui.connection.DesktopSignInTags
+import com.slopus.happy.ui.connection.phoneLink
 import com.slopus.happy.ui.connection.offlineTransport
-import com.slopus.happy.ui.connection.desktopCloud
+import com.slopus.happy.ui.connection.phoneCloud
 import com.slopus.happy.ui.home.HomeTags
 import com.slopus.happy.ui.start.InstallDesktopTags
 import com.slopus.happy.ui.start.StartTags
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -57,7 +52,7 @@ import org.robolectric.annotation.GraphicsMode
  * link manually, in the whole app with nothing on the phone, reading each
  * code Happy shows: a Happy CLI terminal's and account's (the relay), an
  * agent's `happy://direct?` and the same bundle on `link.happy.page`, and
- * Happy Cloud's desktop sign-in. Each ends in its own flow and in no
+ * a computer's phone sign-in. Each ends in its own flow and in no
  * other. Only the camera and the two HTTP services are stood in for.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -81,7 +76,7 @@ class ScannerPathsTest {
         server = FakeHappyServer().start()
         graph = AppGraph(
             ApplicationProvider.getApplicationContext(), "android/test", server.url, SoftwareKeys(), databaseName = null,
-            cloudHttp = desktopCloud(cloudAsked), agentTransport = { offlineTransport },
+            cloudHttp = phoneCloud(cloudAsked), agentTransport = { offlineTransport },
         )
     }
 
@@ -92,7 +87,7 @@ class ScannerPathsTest {
 
     private fun open() {
         rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
-        // The intro's Continue: the desktop instructions and their Scan QR code.
+        // The intro's Get started: the desktop instructions and their Scan QR code.
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
     }
@@ -110,9 +105,8 @@ class ScannerPathsTest {
     }
 
     private fun await(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 15_000)
-    private fun login() = runBlocking { assertEquals(EmailSignIn.SignedIn, graph.cloudAccount!!.verifyEmail("sam@example.test", "123456")) }
     private val nothingOfTheRelay get() = server.requestsTo("/v1/auth").isEmpty() && graph.auth.state.value == AuthState.SignedOut
-    private val nothingOfCloud get() = cloudAsked.none { it.contains("desktop-signin") }
+    private val nothingOfCloud get() = cloudAsked.none { it.contains("phone-pairing") }
 
     /** A pairing code good for five minutes from now: the bundle's own name comes back only from the pairing's verifier. */
     private fun direct() = pairingCode(n = "Lab Mac", e = System.currentTimeMillis() + 300_000)
@@ -145,10 +139,9 @@ class ScannerPathsTest {
         assertNull(graph.agentPairing.value)
         assertTrue(nothingOfCloud)
 
-        // With that relay account open, the system camera's Cloud sign-in link still opens Happy Cloud's sign-in.
-        assertTrue(DeepLinks.offer(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(desktopLink))))
-        await("Continue with email")
-        assertTrue(nothingOfCloud)
+        // With that relay account open, the system camera's phone sign-in link still opens its confirmation.
+        assertTrue(DeepLinks.offer(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(phoneLink))))
+        await("Confirm on your computer")
     }
 
     @Test fun aScannedDirectCodePairs() {
@@ -169,50 +162,20 @@ class ScannerPathsTest {
         assertPairing()
     }
 
-    /** Signed out: Happy Cloud's sign-in first, then the server asked about the code, and nothing approved without Approve. */
-    @Test fun aScannedCloudSignInCodeSignedOutSignsInThenAsks() {
+    /** A computer's phone sign-in code, scanned or pasted: its confirmation, and nothing of the relay or a pairing. */
+    @Test fun aPhoneSignInCodeScannedOrPastedOpensItsConfirmation() {
         open()
-        scan(desktopLink)
-        await("Continue with email")
-        assertTrue(nothingOfCloud)
-        login()
-        await("@acme")
-        rule.onNodeWithText("@acme", substring = true).performClick()
-        await("Lab Mac")
-        rule.onNodeWithTag(DesktopSignInTags.SERVER).assertTextContains("@acme")
-        assertEquals(1, cloudAsked.count { it.endsWith("/preview") })
-        assertTrue(cloudAsked.none { it.endsWith("/approve") })
+        scan(phoneLink)
+        await("Confirm on your computer")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        paste(phoneLink)
+        await("Confirm on your computer")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        scan("$phoneLink=")
+        await("This code is invalid")
         assertTrue(nothingOfTheRelay)
         assertNull(graph.agentPairing.value)
-        rule.mainClock.advanceTimeBy(DesktopSignInSpec.ARM_MILLIS)
-        rule.onNodeWithText("Approve").performClick()
-        // No page says it was approved: the server it was approved for opens.
-        rule.waitUntil(15_000) {
-            rule.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().isNotEmpty() &&
-                graph.agentConnections.accounts.value.singleOrNull()?.id.let { it != null && it == graph.openAgentId.value }
-        }
-        rule.onNodeWithText("Sign-in approved").assertDoesNotExist()
-        assertEquals(1, cloudAsked.count { it.endsWith("/approve") })
-        // Signed in on the phone too, to the server chosen, and still: the computer collects its sign-in after this.
-        assertEquals(listOf(tenantOrigin.value), graph.agentConnections.accounts.value.map { it.server })
-        assertTrue(cloudAsked.none { it == "/revoke" })
-    }
-
-    /** Signed in to Happy Cloud already: straight to its servers, pasted as scanned; a code that isn't one says so and asks nothing. */
-    @Test fun aCloudSignInCodeSignedInAsksAtOnceScannedOrPasted() {
-        login()
-        open()
-        scan(desktopLink)
-        await("@acme")
-        rule.onNodeWithText("Cancel").performClick()
-        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
-        paste(desktopLink)
-        await("@acme")
-        rule.onNodeWithText("Cancel").performClick()
-        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
-        scan("$desktopLink=")
-        await("This code is invalid")
-        assertTrue(nothingOfCloud)
-        assertTrue(nothingOfTheRelay)
     }
 }

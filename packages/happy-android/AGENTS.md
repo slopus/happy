@@ -289,8 +289,10 @@ win:
   (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
-  what Happy is). On first run (nothing on the phone: `intro`) Continue opens
-  the desktop instructions and scanner, with Use Happy Cloud below. A phone
+  what Happy is). On first run (nothing on the phone: `intro`) there is no
+  toggle: Get started opens the desktop instructions, then the "or" and Scan
+  QR code (Add's scanner, which reads a Local pairing code or a computer's
+  phone sign-in alike). A phone
   whose only server keeps it waiting is no first run: it has the toggle, with
   its Waitlist tag. Add keeps its Self Hosted / Happy Cloud
   toggle, Start and Scan QR code shortcut. Both screens keep the same lines
@@ -302,8 +304,12 @@ win:
   one column, each step's words starting on one line and wrapping under
   themselves, the block centred. "Download Happy on your computer from
   happy.engineering" (the row opens the site; it says which device, and
-  breaks after "computer") and "Follow setup until you see a QR code.";
-  its TV is still, never played on arrival or on a tap. Two more of
+  breaks after "computer") and "Follow setup until you see a QR code." (for
+  Local and Happy Cloud alike); under Scan QR code, where the first screen's
+  "or" and Scan are, a quiet "No computer handy?" over Continue on this
+  phone, the secondary pill, which opens Happy Cloud's sign-in directly
+  (none in a build without Happy Cloud). No Paste link here: entering a
+  link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than
   the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
   back (beside the TV, a little higher, where there is no room over it), and
@@ -314,7 +320,8 @@ win:
   The steps after it stand in its frame (`HeroStep`, Kirill's visual
   continuity): the pairing ("Link your computer" in its title type, the
   computer's name right under it, the guidance, the four emoji, They match
-  where Scan QR code is) and "Continue setup on your computer", Local and
+  where Scan QR code is and They don't match under it, the same neutral
+  pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
   QR code is). `HeroStep` keeps this screen's words and actions' room,
@@ -1469,72 +1476,38 @@ decodes the drawn pixels back to the link.
 
 The production `link.happy.page` App Link, scanner and paste all accept
 `https://link.happy.page/#1/direct?<bundle>` through the same verifier as
-`happy://direct?`. `#1/signin?<requestId>.<qrSecret>` carries two canonical
-32-byte base64url values. `DesktopRequest` holds these in memory on an empty
-navigation route. It selects a kept Happy Cloud member grant, or returns from
-Cloud sign-in for the account's server list and a grant of its own for the
-server chosen. The chosen tenant's `/v0/desktop-signin/preview`, which
-changes nothing, supplies the computer, account and server. Only Approve
-sends `/v0/desktop-signin/approve`. Both requests are POSTs with the code in
-JSON and redirects disabled.
+`happy://direct?`, and `#1/phone?<code>`: a computer signed in to Happy
+Cloud and set up, signing this phone in to the same account and server
+(`PhoneCode`, exactly 43 characters of canonical base64url; hc-accounts
+`PHONE_PAIRING.md`). The phone no longer approves a computer's sign-in: the
+old `#1/signin?` code is refused (`ScanProblem.Retired`, "This code is from
+an older version of Happy…"; as a system link it opens nothing), and no
+code for it is left.
 
-**Approve is sent under a grant the phone keeps.** The server looks at the
-approving grant's family again when the computer collects its sign-in,
-seconds later, so that grant must still be alive then: revoking it after
-Approve signs the computer out before it is in. `DesktopSession.keep` runs
-as Approve is pressed, before anything is sent. A connection already on the
-phone reads its own grant again (refreshed). A fresh sign-in's grant is
-first made the phone's connection to that server (the code not yet over by
-the phone's clock, `GET /v0/server/access` Active, `GET /v0/authentication`
-for the member, then `AgentConnections.keepServer`, as a sign-in from Your
-servers ends), so the person is signed in there on the phone too. A member
-the server keeps waiting or has banned approves nothing and is not kept. From then
-on nothing revokes it: not success, not an answer that never came, not
-leaving the screen. Only a grant nothing was approved under (Cancel, a newer
-code, a failure before Approve) is revoked (`discard`). `DesktopFlowTest`
-runs the app with in-memory services through all of it: the kept
-connection, the bearer Approve went under, a later access check, and no
-`/revoke`.
+`PhoneSignInRequest` holds the code and a fresh random secret in memory on
+an empty route (`PhoneSignInRoute`), never saved or printed. It asks only
+the build's Happy Cloud API (`PhoneSignInApi`, POSTs, redirects off):
+`claim` with the secret's SHA-256 hex, then `redeem` with the secret every
+2 s until the code's `expiresAt`; a network blip is asked again, a 400 is
+the invalid code, 404/409/410 "This code has expired or was already used",
+403 that the computer's sign-in has ended (final). Cancel, Back and the
+page going unredeemed `cancel` it, best effort. The screen
+(`PhoneSignInScreen`, one `CloudFrame`, pinned and raised) is the TV,
+"Confirm on your computer", "Check that your computer shows the same four
+emoji.", the server's four emoji as given (not the pairing table), and
+Cancel alone: no Approve, no Done. The computer confirms; redeem's token
+set becomes the phone's connection to `<serverName>.BASE` (audience
+checked, refreshed at the API's `/token`, `GET /v0/server/access` Active
+and `/v0/authentication`'s member, `keepPhoneGrant`) and opens by itself
+(`AppGraph.openSignedIn`), with no sign-in, profile or Done. The same
+member's connection already here, signed in, opens as it is and the new
+grant is revoked; nothing of another member's is touched. `PhoneFlowTest`
+runs it cold and warm, from the first screen's scanner, Cancel, an expired
+code, a server already here and the AI handoff; `PhoneLinksTest` and
+`ScannerPathsTest` read it through every scanner and paste.
 
-A sign-in or pairing link the system replays from Recents
-(`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is not offered again. A response
-whose body stops coming is Unavailable (try again), never an invalid code.
-Names are shown in any script, joiners included (👩‍💻, Persian's U+200C);
-only control characters, line separators and bidi overrides and isolates
-are refused. `ScannerPathsTest` reads every kind of code through the first
-run's scanner and paste in the whole app; `ConnectFlowTest` through each
-scanner.
-
-The screen (`DesktopSignInScreen`) is one `CloudFrame`, pinned and raised as
-onboarding's steps, for every state, so only the words change: back and ⋮
-(Get help), the TV scene, the title, a body whose two lines' room is kept,
-the state's content, then the primary and Cancel pinned 48 above the bottom
-inset, the room of either kept without it (`keepsPrimaryRoom`,
-`keepsSecondaryRoom`), so Approve is where it was pressed while it is sent
-and after. More than one server is chosen from Your servers' own rows
-(`ServerRow`). The offer is the question, "Only approve a code shown on
-your own computer, never one someone sent you." (kept to the body's two
-lines in English) and one card of three rows, Computer, Account and Server
-(`DesktopDetails`: label at the start, value at the end, two lines at most),
-never a paragraph. Where the bars leave less than 708 (a 360 × 640 phone)
-the scene gives way, so the card and Approve show together without a
-scroll. Approve takes no tap for its first 700 ms (`ARM_MILLIS`): it comes
-where Try again was, and a second tap meant for that must not approve.
-Approved has no page and no Done: Approve stays busy while the server it was
-approved for opens (`DesktopRequest.approved`, `AppGraph.openApproved`), and
-that server's home is the next thing seen, on any phone, other accounts or
-not. Its connection waits for the computer (`AgentSession.awaitComputerSetup`,
-below) unless the server already says onboarding is finished. A server that
-doesn't open within 10 s is said as any server that doesn't
-(`CloudConnectingScreen`, `DesktopStep.Unopened`): Try again opens it again
-and never sends the code again; Back to Your servers, the bar's Back and the
-system's Back leave for Your servers. Where Approve was sent and no answer came,
-the person is still signed in: on a phone that had nothing on it
-(`DesktopRequest.arrived`) Cancel, the bar's Back, the system's Back and a
-request let go any other way all open that server, never the first screen
-again. A newer code in its place takes that over (`handOver`, `takeOver`). `DesktopSignInLayoutTest` measures it;
-`DesktopShots` writes every state as pictures to `HAPPY_SHOTS_DIR`, on a
-small and a large phone, light and dark.
+A pairing or sign-in link the system replays from Recents
+(`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is not offered again.
 
 Enter link manually takes a pasted pairing or sign-in link as
 `PromptInputType.SecretLink`: shown as pasted, since a person must see what
@@ -3217,20 +3190,25 @@ is `packages/happy-ios`. The wire keeps its own names
   come first (home says those), and the bar shows the link's status as
   home's does. This is not Happy Cloud's onboarding (`OnboardingFlow`): no
   gates, no walk, and the phone never posts `complete`.
-- **A Happy Cloud server whose setup goes on at a computer.** The desktop
-  code's Approve (and nothing else: a sign-in made on the phone never)
-  sets the same `awaitsSetup` on the approved server's connection, unless
-  its onboarding already says `finished` (`AgentSession.awaitComputerSetup`).
-  The word is then the server's onboarding (`finished`, read by its
-  `OnboardingDriver` on every hello and refresh event, and while the page
-  shows): false waits, true opens home by itself; a failed read changes
-  nothing; a server without gates never waits. Meanwhile the phone's own
-  walk is not attached (no steps, no cover) and the driver's `complete` is
-  refused, so the waiting phone posts no `complete` and skips nothing. The
-  page's way out reads "Continue on this phone" (iOS's): it ends the wait
-  for good and the phone's own onboarding takes over. A walk begun on the
-  phone before the approval is put away (as Save and exit) once the server
-  says finished. Signing in again on the phone clears the wait.
+- **A Happy Cloud server whose setup goes on at a computer.** The AI step's
+  "Set up AI on your computer" (a secondary under Continue, offered until an
+  account is linked here, a cancelled or failed sign-in included, with Skip
+  for now under it while optional; `OnboardingActions.onComputer`) sets the
+  same `awaitsSetup` on the server's connection, unless its onboarding
+  already says `finished` (`AgentSession.awaitComputerSetup`), and takes
+  the walk off the stack untouched. Home is then "Continue setup on your
+  computer", saying to open Happy Cloud there with the same account and
+  server (`cloud_setup_wait_body`). The word is then the server's
+  onboarding (`finished`, read by its `OnboardingDriver` on every hello and
+  refresh event, and while the page shows): false waits, true opens home by
+  itself; a failed read changes nothing; a server without gates never
+  waits. Meanwhile the phone's own walk is not attached (no steps, no
+  cover) and the driver's `complete` is refused, so the waiting phone posts
+  no `complete` and skips nothing. The page's way out reads "Continue on
+  this phone" (iOS's): it ends the wait for good and the phone's own
+  onboarding takes over where it was. The walk is put away (as Save and
+  exit) once the server says finished. The wait is kept with the
+  connection, so a relaunch waits too.
 - **Transport** (`TailcatTransport`): tailcat-kotlin, with iOS's `IdleFlows`
   per client: four newest idle TCP connections, kept for 50 s and watched
   for peer data or EOF. Only exact, self-delimited HTTP/1.1 answers without

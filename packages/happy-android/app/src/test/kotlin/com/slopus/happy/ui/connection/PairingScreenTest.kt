@@ -19,6 +19,7 @@ import com.slopus.happy.connection.PairingState
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertActionsLabelled
 import com.slopus.happy.ui.node
+import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -59,6 +60,12 @@ class PairingScreenTest {
         state = PairingState.Compare("Steve's Mac", emoji)
         rule.node(PairingTags.EMOJI).assertContentDescriptionEquals("🌀 👗 ⏳ 👟")
         rule.assertActionsLabelled()
+        // Neither answer is the default: the same neutral pill, as wide, as tall, its label as heavy (Kirill).
+        val match = rule.node(PairingTags.MATCH).bounds
+        val mismatch = rule.node(PairingTags.MISMATCH).bounds
+        assertEquals(match.left, mismatch.left)
+        assertEquals(match.right, mismatch.right)
+        assertEquals(match.bottom - match.top, mismatch.bottom - mismatch.top)
         rule.node(PairingTags.MATCH).performClick()
         rule.node(PairingTags.MISMATCH).performClick()
         assertEquals(1, confirmed)

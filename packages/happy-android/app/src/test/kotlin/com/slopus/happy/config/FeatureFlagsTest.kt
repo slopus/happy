@@ -12,7 +12,7 @@ class FeatureFlagsTest {
         assertEquals(emptySet<String>(), flags.on.value)
         flags.set(setOf(FeatureFlags.DIRECT_CONNECTION_MIGRATION_NOTE))
         assertEquals(setOf("direct-connection-migration-note"), flags.on.value)
-        assertFalse(FeatureFlags.DESKTOP_LOCAL_ONE_QR in flags.on.value || FeatureFlags.DESKTOP_CLOUD_QR_SIGN_IN in flags.on.value)
+        assertFalse(FeatureFlags.DESKTOP_LOCAL_ONE_QR in flags.on.value)
         flags.set(emptySet())
         assertEquals(emptySet<String>(), flags.on.value)
         assertEquals(emptySet<String>(), FeatureFlags().on.value)
@@ -22,6 +22,5 @@ class FeatureFlagsTest {
     fun theKeysArePostHogs() {
         assertEquals("direct-connection-migration-note", FeatureFlags.DIRECT_CONNECTION_MIGRATION_NOTE)
         assertEquals("desktop-local-one-qr", FeatureFlags.DESKTOP_LOCAL_ONE_QR)
-        assertEquals("desktop-cloud-qr-signin", FeatureFlags.DESKTOP_CLOUD_QR_SIGN_IN)
     }
 }

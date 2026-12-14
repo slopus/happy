@@ -277,6 +277,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             null
         }
     }
+    val pageScope = rememberCoroutineScope()
     // The tools step wears each plugin's logo, as Plugins does.
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         CloudOnboardingFlow(
@@ -297,6 +298,14 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
+                // Home waits for the computer, and this walk goes from the stack untouched: Continue on this phone brings it back where it was.
+                onComputer = {
+                    pageScope.launch {
+                        session.awaitComputerSetup()
+                        nav.popBackStack<HomeRoute>(inclusive = false)
+                    }
+                    Unit
+                }.takeUnless { finishing },
                 inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
                     // Only where what is added is kept, and whether Bedrock and a custom endpoint show: the step itself is the server's word.
                     val allowed = rememberDestinations(session)
@@ -433,6 +442,12 @@ class OnboardingActions(
     val teammates: TeammatesHost? = null,
     /** The mobileApp gate's push; null while it isn't shown. */
     val notifications: NotificationsHost? = null,
+    /**
+     * Set up AI on your computer: home waits for the computer's setup
+     * ([AgentSession.awaitComputerSetup]) instead of this walk, which is
+     * neither completed nor skipped by it; null while nothing can wait.
+     */
+    val onComputer: (() -> Unit)? = null,
 )
 
 /** The bar's round ✕: Save and exit, or Exit while a step blocks; each its own words for TalkBack and its own tag. */

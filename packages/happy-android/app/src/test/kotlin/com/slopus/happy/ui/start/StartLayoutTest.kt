@@ -78,12 +78,12 @@ class StartLayoutTest {
     }
 
     /**
-     * The desktop step’s 64 dp spacer over Continue, the faint "or" (20 tall, 12 either side) under
+     * The desktop step’s 64 dp spacer over Get started, the faint "or" (20 tall, 12 either side) under
      * it, Scan QR code (50) under that and 24 above [bottom]; the slides
      * centred between ⋮'s row (52 under [top]) and the actions.
      */
     private fun assertMiddle(gallery: DpRect, connect: DpRect, bottom: Dp, top: Dp = 0.dp) {
-        val scan = rule.node(StartTags.CLOUD).bounds
+        val scan = rule.node(StartTags.SCAN).bounds
         val or = rule.node(StartTags.OR).bounds
         rule.node(StartTags.TOGGLE).assertDoesNotExist()
         assertDp("scan 24 above the bottom", bottom - 24.dp, scan.bottom)
@@ -116,9 +116,9 @@ class StartLayoutTest {
         // No logotype (Steve): the top row holds the ⋮ alone.
         rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
-        // Use Happy Cloud 24 above the bottom, as wide as Start; the slides centred in the space above the actions.
-        assertEquals(connect.left, rule.node(StartTags.CLOUD).bounds.left)
-        assertEquals(connect.right, rule.node(StartTags.CLOUD).bounds.right)
+        // Scan QR code 24 above the bottom, as wide as Get started; the slides centred in the space above the actions.
+        assertEquals(connect.left, rule.node(StartTags.SCAN).bounds.left)
+        assertEquals(connect.right, rule.node(StartTags.SCAN).bounds.right)
         assertMiddle(gallery, connect, PHONE_HEIGHT.dp)
         // The art's 96 square, then the title 24 under it and its line 8 under that, in a 24-inset column.
         val art = rule.node(StartGalleryTags.art(0)).bounds
@@ -142,7 +142,7 @@ class StartLayoutTest {
             StartScreen(connecting = false, onStart = { taps += it.name }, onScan = { taps += "scan" }, waitlist = true, intro = false)
         }
         rule.node(StartTags.CLOSE).assertDoesNotExist()
-        rule.node(StartTags.CLOUD).assertDoesNotExist()
+        rule.onNodeWithText("Get started").assertDoesNotExist()
         rule.node(StartTags.TOGGLE).assertExists()
         rule.onNodeWithContentDescription("Happy Cloud, Beta · Waitlist").assertExists()
         rule.onNodeWithText("Pair my computer").performClick()
@@ -150,21 +150,21 @@ class StartLayoutTest {
         assertEquals(listOf("SelfHosted", "scan"), taps)
     }
 
-    /** The toggle, Start, "or", Scan QR code, and the self-hosted flow's ⋮ top right: its ways in, then Get help with iOS's four links. */
+    /** No toggle: Get started, "or", Scan QR code, and the self-hosted flow's ⋮ top right: its ways in, then Get help with iOS's four links. */
     @Test
-    fun introContinuesToDesktopOrCloudAndKeepsTheOtherWaysIn() {
+    fun introGetsStartedOrScansAndKeepsTheOtherWaysIn() {
         show()
-        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.node(StartTags.TOGGLE).assertDoesNotExist()
+        rule.onNodeWithText("Use Happy Cloud").assertDoesNotExist()
+        rule.onNodeWithText("Get started").performClick()
         rule.onNodeWithText("or").assertExists()
-        rule.onNodeWithText("Use Happy Cloud").performClick()
-        rule.onNodeWithText("Continue").assertExists()
-        rule.onNodeWithText("Scan QR code").assertDoesNotExist()
-        assertEquals(listOf("SelfHosted", "Cloud"), taps)
+        rule.onNodeWithText("Scan QR code").performClick()
+        assertEquals(listOf("SelfHosted", "scan"), taps)
         rule.onNodeWithContentDescription("Get help").assertDoesNotExist()
         rule.onNodeWithContentDescription("More").performClick()
         for (row in listOf("Enter link manually", "Restore Happy CLI account", "Happy CLI server")) rule.onNodeWithText(row).assertExists()
         rule.onNodeWithText("Enter link manually").performClick()
-        assertEquals(listOf("SelfHosted", "Cloud", "link"), taps)
+        assertEquals(listOf("SelfHosted", "scan", "link"), taps)
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Get help").performClick()
         for (link in listOf("Ask on Discord", "DM @bra1n_dump on X", "DM @Ex3NDR on X", "Browse known issues", "Cancel")) {
@@ -229,8 +229,8 @@ class StartLayoutTest {
         show(density = LARGE_TEXT, height = 120)
         val content = rule.node(StartTags.CONTENT).bounds
         assertDp("the slides start under more's row", content.top + 52.dp + 16.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
-        rule.node(StartTags.CLOUD).performScrollTo()
-        assertTrue("scan scrolls into view", rule.node(StartTags.CLOUD).bounds.bottom <= content.bottom + 0.34.dp)
+        rule.node(StartTags.SCAN).performScrollTo()
+        assertTrue("scan scrolls into view", rule.node(StartTags.SCAN).bounds.bottom <= content.bottom + 0.34.dp)
     }
 
     @Test

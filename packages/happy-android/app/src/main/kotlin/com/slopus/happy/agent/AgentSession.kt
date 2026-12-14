@@ -483,8 +483,8 @@ class AgentSession internal constructor(
      * heard of the setup under way there: false while it is, null until
      * something says. A freshly paired computer says it of its own setup
      * (`completed`), which has nothing to do with a Happy Cloud server's
-     * [onboarding]; a Happy Cloud server a computer was just signed in to
-     * from this phone ([awaitComputerSetup]) says it of this person's
+     * [onboarding]; a Happy Cloud server whose setup was handed to a
+     * computer ([awaitComputerSetup]) says it of this person's
      * onboarding (`finished`), which the computer is walking them through.
      * The phone completes neither while it waits.
      */
@@ -567,14 +567,14 @@ class AgentSession internal constructor(
     }
 
     /**
-     * A computer was just signed in to this Happy Cloud server from this
-     * phone (the desktop code's Approve): the computer walks the person
-     * through what is left of the server's onboarding, so home here waits
-     * for that ("Continue setup on your computer") rather than asking the
-     * same steps on the phone, and opens by itself once the server says
-     * they are finished. Not at all where it last said nothing is left, and
-     * never on a server that is not Happy Cloud's. Only that Approve asks
-     * this: a sign-in made on the phone goes through its own onboarding as ever.
+     * The person handed the rest of this Happy Cloud server's onboarding to
+     * a computer (the AI step's Set up AI on your computer): the computer
+     * walks them through what is left, so home here waits for that
+     * ("Continue setup on your computer") rather than asking the same steps
+     * on the phone, and opens by itself once the server says they are
+     * finished. Nothing is completed or skipped meanwhile. Not at all where
+     * it last said nothing is left, and never on a server that is not Happy
+     * Cloud's.
      */
     suspend fun awaitComputerSetup() {
         val driver = onboarding ?: return

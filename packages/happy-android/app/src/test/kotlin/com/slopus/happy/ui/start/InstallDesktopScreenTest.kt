@@ -83,8 +83,27 @@ class InstallDesktopScreenTest {
                 onEnterLink = { taps += "link" },
                 onRestore = { taps += "restore" },
                 onServer = { taps += "server" },
+                onPhone = { taps += "phone" },
             )
         }
+    }
+
+    /** Under Scan QR code, where the first screen's "or" and Scan QR code are: "No computer handy?" over Continue on this phone, Scan's width. */
+    @Test
+    fun noComputerHandyContinuesOnThisPhone() {
+        show()
+        val scan = rule.node(InstallDesktopTags.SCAN).bounds
+        val lead = rule.node(InstallDesktopTags.NO_COMPUTER).bounds
+        val phone = rule.node(InstallDesktopTags.ON_PHONE).bounds
+        rule.onNodeWithText("No computer handy?").assertExists()
+        assertDp("lead under scan", scan.bottom, lead.top)
+        assertDp("phone under lead", lead.bottom, phone.top)
+        assertDp("phone 24 above the bottom", PHONE_HEIGHT.dp - 24.dp, phone.bottom)
+        assertEquals(scan.left, phone.left)
+        assertEquals(scan.right, phone.right)
+        rule.onNodeWithText("Continue on this phone").performClick()
+        assertEquals(listOf("phone"), taps)
+        rule.onNodeWithText("Paste link", substring = true).assertDoesNotExist()
     }
 
     @Test

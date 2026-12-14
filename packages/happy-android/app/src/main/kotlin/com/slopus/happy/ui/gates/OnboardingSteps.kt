@@ -70,6 +70,8 @@ import kotlinx.coroutines.launch
 object OnboardingStepTags {
     const val INVITE_EMAIL = "cloudOnboarding.inviteEmail"
     const val MORE = "cloudOnboarding.morePlugins"
+    /** The AI step's Set up AI on your computer. */
+    const val ON_COMPUTER = "cloudOnboarding.onComputer"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
@@ -129,7 +131,10 @@ private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Strin
  * accounts are connected; a row or its Add another opens that provider's
  * sheet ([AiProviderSheet]), never the chooser. After a connection the step
  * stays for more accounts: Continue, on once an account is connected or the
- * server says the gate is done, leaves it. Skip for now while optional.
+ * server says the gate is done, leaves it. Until then, Set up AI on your
+ * computer (also after a sign-in cancelled or failed in a sheet) hands the
+ * rest of setup to the computer ([OnboardingActions.onComputer]), with Skip
+ * for now under it while optional.
  */
 @Composable
 internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {
@@ -143,6 +148,11 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
     val connected = providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val skip = skipAction(actions, runner, gate.id)
+    // Before any account is linked here: the computer can finish setup, AI included.
+    val computer = actions.onComputer?.takeUnless { connected || actions.done }?.let {
+        CloudAction(stringResource(R.string.cloud_onboarding_set_up_ai_on_computer), it, enabled = runner.running == null, tag = OnboardingStepTags.ON_COMPUTER)
+    }
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -152,7 +162,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
         primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
-        secondary = skipAction(actions, runner, gate.id),
+        secondary = computer ?: skip,
+        tertiary = skip.takeIf { computer != null },
     ) {
         when {
             // The server put this step in front of the person ([OnboardingGate.canComplete]): they may connect one.

@@ -29,12 +29,11 @@
     <string name="start_computer_action">コンピュータとペアリング</string>
     <string name="start_close">閉じる</string>
     <string name="start_or">または</string>
-    <string name="desktop_sign_in">パソコンでサインインしますか？</string>
-    <string name="desktop_caution">ご自身のパソコンに表示されたコードだけを承認してください。他の人から送られてきたコードは決して承認しないでください。</string>
-    <string name="desktop_computer">パソコン</string>
-    <string name="desktop_account">アカウント</string>
-    <string name="desktop_server">サーバー</string>
-    <string name="desktop_choose_server">パソコンでサインインするサーバーを選んでください。</string>
-    <string name="desktop_code_gone">コードは期限切れか使用済みです。パソコンで新しいコードを取得してください。</string>
-    <string name="desktop_denied">サインインの承認には、Happy Cloud サーバーの有効なメンバー資格が必要です。</string>
+    <string name="phone_sign_in_gone">コードは期限切れか使用済みです。パソコンで新しいコードを取得してください。</string>
+    <string name="start_get_started">はじめる</string>
+    <string name="start_no_computer">近くにコンピュータがありませんか？</string>
+    <string name="scan_retired_sign_in">このコードは古いバージョンのHappyのものです。コンピュータのHappyを更新して、新しいコードをスキャンしてください。</string>
+    <string name="phone_sign_in_title">コンピュータで確認してください</string>
+    <string name="phone_sign_in_body">コンピュータに同じ4つの絵文字が表示されていることを確認してください。</string>
+    <string name="phone_sign_in_denied">コンピュータのサインインが終了しました。コンピュータで再度サインインし、新しいコードをスキャンしてください。</string>
 </resources>

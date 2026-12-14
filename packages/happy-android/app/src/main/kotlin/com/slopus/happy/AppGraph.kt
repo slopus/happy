@@ -495,7 +495,6 @@ class AppGraph(
      */
     /** Team server sign-in and token refresh (edge SSO): discovery, code exchange, refresh; never follows a redirect. */
     val serverAuth = ServerAuthClient(cloudHttp ?: okHttp)
-    internal val desktopSignIn = com.slopus.happy.connection.DesktopSignInApi(cloudHttp ?: okHttp)
 
     val agentConnections = AgentConnections(
         serverAuth = serverAuth,
@@ -541,6 +540,9 @@ class AppGraph(
             }
         }
     }
+
+    /** A computer signing this phone in to its Happy Cloud server ([com.slopus.happy.connection.PhoneCode]), asked of the configured API only. */
+    internal val phoneSignIn = cloudAccount?.let { com.slopus.happy.connection.PhoneSignInApi(cloudHttp ?: okHttp, it.api) }
 
     /**
      * The open agent connection's id, or null when a Happy account (or
@@ -681,16 +683,13 @@ class AppGraph(
     }
 
     /**
-     * Opens the Happy Cloud server [id] a computer was just signed in to
-     * from this phone (the desktop code's Approve; again for each Try again
-     * of one that didn't open), in place of a page saying so: its home, waiting for the computer while the server's
-     * onboarding is unfinished ([com.slopus.happy.agent.AgentSession.awaitComputerSetup]).
-     * Not the screen's own work, so leaving that screen meanwhile doesn't
-     * stop it. The answer is whether it is the open account once that
-     * settles, as [openPaired]'s.
+     * Opens the Happy Cloud server [id] a computer just signed this phone in
+     * to ([com.slopus.happy.connection.PhoneCode]), in place of a page
+     * saying so. Not the screen's own work, so leaving that screen meanwhile
+     * doesn't stop it. The answer is whether it is the open account once
+     * that settles, as [openPaired]'s.
      */
-    fun openApproved(id: String): Deferred<Boolean> = scope.async {
-        agentSessions.session(id)?.awaitComputerSetup()
+    fun openSignedIn(id: String): Deferred<Boolean> = scope.async {
         withTimeoutOrNull(PAIRED_OPEN_MILLIS) { open(id).join() }
         (openState.value as? OpenAccount.Agent)?.id == id
     }
