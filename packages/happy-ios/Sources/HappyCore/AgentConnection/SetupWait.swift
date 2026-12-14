@@ -15,7 +15,7 @@ import HappyWire
 ///
 /// A Happy Cloud server may carry the same mark from an earlier build,
 /// whose Connect your AI step offered Set up AI on your computer
-/// (`AgentConnections.awaitSetup`); nothing sets it now (Setup Desktop
+/// (`AgentConnections.awaitSetup`); nothing sets it now (Setup desktop app
 /// comes last instead, `SetupDesktopOffer`). Its own `GET /v0/onboarding` says the rest
 /// (`Answer.init(_:)`): unfinished holds the phone on the same step,
 /// finished clears the mark, and Continue on this phone clears it too,

@@ -713,7 +713,7 @@ split contract (v1, frozen 2026-11-15).
     `<name>.<base>/`, refreshed at the API's `/token`), tried up to three
     times (the code can't be redeemed twice), the member read from the
     server, and the server opened at once: no sign-in, profile, Done or
-    Setup Desktop of the phone's own. A session here as the same member
+    Setup desktop app of the phone's own. A session here as the same member
     takes the new one in place; another member's is never replaced
     (`AgentConnections.addServer`).
   - The production app alone claims `applinks:link.happy.page`; its site
@@ -737,16 +737,16 @@ split contract (v1, frozen 2026-11-15).
   match / They match; only They match posts `approve`, once. A lost
   answer is never sent again (a repeat answers 404): the step says the
   computer may already be signed in. Approved, that server's Setup
-  Desktop is answered and the server opens; the phone's onboarding is
+  desktop app is answered and the server opens; the phone's onboarding is
   untouched. Tests: `DesktopSignInTests`, `ScanRouteTests`,
   `HostedQRScannerTests`.
-- **Setup Desktop** (`SetupDesktopOffer`, `SetupDesktopViewController`,
-  `OnboardingPresenter`). A Happy Cloud server joined or created in the
-  phone's own sign-in is offered Setup Desktop last, once its walk is
-  done on the phone: "Your server @acme is ready. Use it on your computer
-  too.", Pair my computer (Happy Cloud's instructions, with a picture of
-  Desktop's Resume mobile onboarding, then the scanner) or Skip for now,
-  which opens the server. The offer is kept per connection across
+- **Setup desktop app** (`SetupDesktopOffer`,
+  `InstallDesktopViewController` `.cloud`, `OnboardingPresenter`). A
+  Happy Cloud server joined or created in the phone's own sign-in shows
+  Setup desktop app last, once its walk is done on the phone, with no
+  step before it: Happy Cloud's instructions (download, install and
+  open, a picture of Desktop's Resume mobile onboarding), then Scan QR
+  code or Skip for now, which opens the server. The offer is kept per connection across
   launches until Skip or an approved desktop sign-in answers it. A
   server signed in from Happy Desktop's code is never offered it.
   Connect your AI no longer hands setup to the computer: it is Skip for

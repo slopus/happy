@@ -1,6 +1,6 @@
 import Foundation
 
-/// Setup Desktop, the last offer after a Happy Cloud server's onboarding
+/// Setup desktop app, the last step after a Happy Cloud server's onboarding
 /// walked on this phone: one per server connection, kept across launches
 /// until it is answered, so a phone closed on it shows it again and one
 /// answered never does.

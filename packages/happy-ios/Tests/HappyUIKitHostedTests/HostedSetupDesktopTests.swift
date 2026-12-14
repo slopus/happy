@@ -60,7 +60,7 @@ private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
 
-/// Setup Desktop, a Happy Cloud server's last offer once its walk is done
+/// Setup desktop app, a Happy Cloud server's last offer once its walk is done
 /// on the phone: over home while it stands, answered by Skip for now or by
 /// Happy Desktop's sign-in approved here, and never offered again. Connect
 /// your AI hands nothing to the computer.
@@ -187,9 +187,9 @@ final class HostedSetupDesktopTests: XCTestCase {
         return step
     }
 
-    /// Setup Desktop, standing over home.
-    private func setupDesktop(over app: App) -> SetupDesktopViewController? {
-        walk(over: app)?.viewControllers.first as? SetupDesktopViewController
+    /// Setup desktop app, standing over home: Happy Cloud's instructions.
+    private func setupDesktop(over app: App) -> InstallDesktopViewController? {
+        (walk(over: app)?.viewControllers.first as? InstallDesktopViewController).flatMap { $0.kind == .cloud ? $0 : nil }
     }
 
     private func offered(_ id: String) {
@@ -202,9 +202,11 @@ final class HostedSetupDesktopTests: XCTestCase {
         let acme = try await signedIn(to: "acme", app)
         offered(acme)
         let step = try await onConnectYourAI(app, acme)
+        // A walk read from an earlier test's cache may still be moving off its last step.
+        try await until("Connect your AI alone") { self.walk(over: app)?.viewControllers.count == 1 }
         XCTAssertNil(step.tertiary, "no Set up AI on your computer")
         XCTAssertEqual(step.secondary?.title, "Skip for now")
-        XCTAssertNil(setupDesktop(over: app), "Setup Desktop waits for the walk to be done")
+        XCTAssertNil(setupDesktop(over: app), "Setup desktop app waits for the walk to be done")
     }
 
     func testSetupDesktopComesLastAndSkipOpensTheServerForGood() async throws {
@@ -213,20 +215,20 @@ final class HostedSetupDesktopTests: XCTestCase {
         let acme = try await signedIn(to: "acme", app)
         offered(acme)
         try await app.account.switchAccount(to: acme)
-        try await until("Setup Desktop") { self.setupDesktop(over: app) != nil }
+        try await until("Setup desktop app") { self.setupDesktop(over: app) != nil }
         let step = try XCTUnwrap(setupDesktop(over: app))
         step.view.layoutIfNeeded()
-        XCTAssertEqual(step.titleLabel.string, "Setup Desktop")
-        XCTAssertEqual(step.bodyLabel.string, "Your server @acme is ready. Use it on your computer too.")
-        XCTAssertEqual(step.primary.title, "Pair my computer")
-        XCTAssertEqual(step.secondary?.title, "Skip for now")
-
-        step.primary.tapped()
-        try await until("Happy Cloud's instructions") { (self.walk(over: app)?.topViewController as? InstallDesktopViewController)?.kind == .cloud }
-        walk(over: app)?.popViewController(animated: false)
+        XCTAssertEqual(step.titleLabel.string, "Setup desktop app")
+        XCTAssertEqual(walk(over: app)?.viewControllers.count, 1, "nothing before it to go back to")
+        XCTAssertTrue(step.navigationItem.hidesBackButton)
+        XCTAssertEqual(step.preview.accessibilityIdentifier, "desktop-preview-cloud")
+        XCTAssertFalse(step.skip.isHidden)
+        XCTAssertEqual(step.skip.title, "Skip for now")
+        let layout = try XCTUnwrap(step.layout)
+        XCTAssertGreaterThan(layout.secondary.minY, layout.button.maxY, "Skip for now under Scan QR code")
         XCTAssertTrue(SetupDesktopOffer.shared.isPending(acme), "looking at the instructions answers nothing")
 
-        try XCTUnwrap(setupDesktop(over: app)).secondary?.tapped()
+        step.skip.tapped()
         try await until("home, with nothing over it") { self.home(app)?.presentedViewController == nil }
         XCTAssertFalse(SetupDesktopOffer.shared.isPending(acme))
         try await reads(acme, app)
@@ -239,7 +241,7 @@ final class HostedSetupDesktopTests: XCTestCase {
         let acme = try await signedIn(to: "acme", app)
         offered(acme)
         try await app.account.switchAccount(to: acme)
-        try await until("Setup Desktop") { self.setupDesktop(over: app) != nil }
+        try await until("Setup desktop app") { self.setupDesktop(over: app) != nil }
         SetupDesktopOffer.shared.answer(acme)
         try await until("home, with nothing over it") { self.home(app)?.presentedViewController == nil }
     }

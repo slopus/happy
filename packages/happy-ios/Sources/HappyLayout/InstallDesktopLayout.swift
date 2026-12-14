@@ -3,7 +3,7 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The screen after the first one's Pair my computer (InstallDesktopViewController,
+/// The screen after the first one's Pair self hosted agent, and Setup desktop app (InstallDesktopViewController,
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
 /// Scan QR code where Start was (centred, as wide as its label, at
@@ -19,7 +19,7 @@ import CoreGraphics
 ///     8
 ///     2.  Follow setup until you see a QR code.
 ///
-/// Under the steps, Pair my computer's picture of the button to click in
+/// Under the steps, the screen's picture of the button to click in
 /// Happy Desktop (`preview`, `DesktopPreviewLayout`) and a faint line
 /// under it (`hint`), both centred in the words' column:
 ///
@@ -126,9 +126,11 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// `numbers` and `steps` are each step's number and its words; the
     /// first step's words are the site's link. `barBottom` is where this
     /// screen's bar ends, from the window's top: the upper filler's room
-    /// starts there. `note` is the line over the second action, its own size.
+    /// starts there. `note` is the line over the second action, its own
+    /// size; `secondary` says the second action shows, so the content
+    /// reaches past it.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, note noteSize: CGSize = .zero, preview previewSize: CGSize = .zero, hint hintText: Measurable? = nil) {
+                button buttonSize: CGSize, note noteSize: CGSize = .zero, secondary hasSecondary: Bool = false, preview previewSize: CGSize = .zero, hint hintText: Measurable? = nil) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -194,7 +196,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        contentHeight = max(size.height, button.maxY + start.bottomPadding + safeArea.bottom)
+        contentHeight = max(size.height, (hasSecondary && secondary != .zero ? secondary : button).maxY + start.bottomPadding + safeArea.bottom)
 
         let wordsBottom = max(blockBottom, rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY)
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).

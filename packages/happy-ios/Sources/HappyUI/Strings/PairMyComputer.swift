@@ -1,31 +1,29 @@
 import HappyCore
 
 extension Strings {
-    /// Pair my computer, its picture of Happy Desktop, and Setup Desktop.
-    /// Happy Desktop's own button names stay as Desktop says them. English
-    /// only, as the first screen's are.
+    /// Pair self hosted agent and Setup desktop app, and their picture of
+    /// Happy Desktop. Happy Desktop's own button names stay as Desktop says
+    /// them. English only, as the first screen's are.
     enum PairMyComputer {
-        static let title = "Pair my computer"
+        static let titleLocal = "Pair self hosted agent"
+        /// A Happy Cloud server's last step on the phone, after its walk.
+        static let titleCloud = "Setup desktop app"
         /// The first step: its prefix, then the site as a link.
         static let downloadPrefix = "On your computer, download Happy from "
-        static let installLocal = "Install and open Happy. Keep Local selected, then click the button shown below."
+        static let installLocal = "Install and open Happy. Keep Self Hosted selected, then click the button shown below."
         static let installCloud = "Install and open Happy, then click the button shown below."
         static let hintLocal = "Connect your AI or skip ahead to the QR code."
         static let hintCloud = "A QR code will appear on your computer."
 
         /// The picture of Happy Desktop's welcome, and its buttons' words there.
         static let previewCaption = "Happy Desktop"
-        static let desktopLocal = "Local"
+        static let desktopLocal = "Self Hosted"
         static let desktopCloud = "Cloud"
         static let selfHost = "Self host on this computer"
         static let resume = "Resume mobile onboarding"
         static func previewLabel(_ button: String) -> String { "Happy Desktop preview: the \(button) button" }
-
-        /// Setup Desktop, a Happy Cloud server's last offer on the phone.
-        static let setupTitle = "Setup Desktop"
-        static func setupBody(_ server: String) -> String { "Your server \(server) is ready. Use it on your computer too." }
-        static let setupPair = "Pair my computer"
-        static let setupSkip = "Skip for now"
+        /// Setup desktop app's way past it: the server opens.
+        static let skip = "Skip for now"
     }
 
     /// Approving Happy Desktop's Happy Cloud sign-in from this phone

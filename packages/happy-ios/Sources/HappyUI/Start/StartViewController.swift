@@ -11,12 +11,13 @@ import UIKit
 /// right (`StartMenu`: the other self-hosted ways in, then Get help).
 /// Desktop's welcome slides (`StartGalleryView.startSlides`), what Happy
 /// is, are in the middle whichever way is chosen. Over Start is a toggle,
-/// Local (chosen first) or Cloud (`ConnectToggle`; Kirill, 2026-12-14): it
-/// only chooses Start's words and next step. Local's Pair my computer opens
-/// its instructions straight away (`InstallDesktopViewController`, `.local`);
-/// Cloud's Setup Happy Cloud, with the Happy Cloud mark, opens Happy
-/// Cloud's sign-in on this phone (`CloudScreens.first`), whose server ends
-/// with Setup Desktop (`SetupDesktopViewController`).
+/// Self Hosted (chosen first) or Cloud (`ConnectToggle`; Kirill,
+/// 2026-12-14): it only chooses Start's words and next step. Self Hosted's
+/// Pair self hosted agent opens its instructions straight away
+/// (`InstallDesktopViewController`, `.local`); Cloud's Setup Happy Cloud,
+/// with the Happy Cloud mark, opens Happy Cloud's sign-in on this phone
+/// (`CloudScreens.first`), whose server ends with Setup desktop app
+/// (`InstallDesktopViewController`, `.cloud`).
 /// Under Start, after a faint "or", Scan QR code opens the scanner straight
 /// away on either side (`AccountAdding.begin`): `HappyScan` routes whatever
 /// it reads, a computer's code, a team server's or a Happy Cloud invite, so

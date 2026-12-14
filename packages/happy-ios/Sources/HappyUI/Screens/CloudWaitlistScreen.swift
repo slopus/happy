@@ -313,7 +313,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         driver?.send(.submitted(name))
     }
 
-    /// Joined, the primary button's action: Start's Pair my computer,
+    /// Joined, the primary button's action: Start's Pair self hosted agent,
     /// over this screen, whose Back comes back here, still signed in.
     private func pairComputer() {
         navigationController?.pushViewController(InstallDesktopViewController(context: context, kind: .local), animated: true)

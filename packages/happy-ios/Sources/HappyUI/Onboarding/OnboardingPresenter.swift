@@ -13,11 +13,12 @@ import UIKit
 /// this phone, which brings the server's own steps back.
 ///
 /// Once a Happy Cloud server's walk is done on the phone (nothing left to
-/// show, finishing, or landing), Setup Desktop comes last, while the
-/// server's offer stands (`SetupDesktopOffer`): in the walk's place, or
-/// over home when there was nothing to walk. Skip for now and Happy
-/// Desktop's sign-in approved here both answer it, and the walk ends as it
-/// would have (home, or the chat it lands on).
+/// show, finishing, or landing), Setup desktop app comes last, while the
+/// server's offer stands (`SetupDesktopOffer`): Happy Cloud's instructions
+/// (`InstallDesktopViewController`, `.cloud`) in the walk's place, or over
+/// home when there was nothing to walk. Skip for now and Happy Desktop's
+/// sign-in approved here both answer it, and the walk ends as it would
+/// have (home, or the chat it lands on).
 @MainActor
 final class OnboardingPresenter {
     private let session: Session
@@ -43,7 +44,7 @@ final class OnboardingPresenter {
     static var serverPictures: [String: Data] = [:]
     static var created: Set<String> = []
 
-    /// Setup Desktop's offers; a test's own.
+    /// Setup desktop app's offers; a test's own.
     var offers = SetupDesktopOffer.shared
     private var answered: NSObjectProtocol?
 
@@ -127,7 +128,7 @@ final class OnboardingPresenter {
             if offers.isPending(id) { return showSetupDesktop() }
             // Answered while the walk's completion is still on its way: it
             // stays until that comes, never showing the last step again.
-            if case .finishing = flow.screen, navigation?.viewControllers.first is SetupDesktopViewController { return }
+            if case .finishing = flow.screen, navigation.map(Self.setsUpDesktop) == true { return }
         }
         if case .landing(let agent) = flow.screen {
             let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
@@ -189,7 +190,7 @@ final class OnboardingPresenter {
         return screen
     }
 
-    /// The walk is done on the phone, so Setup Desktop may come: a Happy
+    /// The walk is done on the phone, so Setup desktop app may come: a Happy
     /// Cloud server not held for its computer, finishing or landing, or
     /// away with nothing left to show of what it read.
     private func offersSetupDesktop(_ flow: OnboardingFlow) -> Bool {
@@ -201,14 +202,14 @@ final class OnboardingPresenter {
         }
     }
 
-    /// Setup Desktop in the walk's place, or presented over home with
+    /// Setup desktop app in the walk's place, or presented over home with
     /// nothing walked. Its Skip for now answers the offer.
     private func showSetupDesktop() {
         guard let home else { return }
         cover?.removeFromSuperview()
         cover = nil
-        if let navigation, navigation.viewControllers.first is SetupDesktopViewController { return }
-        let screen = SetupDesktopViewController(context: context, server: HappyCloud.handle(server: session.server) ?? serverName)
+        if let navigation, Self.setsUpDesktop(navigation) { return }
+        let screen = InstallDesktopViewController(context: context, kind: .cloud)
         screen.navigationItem.hidesBackButton = true
         screen.onSkip = { [weak self] in
             guard let self else { return }
@@ -228,6 +229,12 @@ final class OnboardingPresenter {
             self.navigation = navigation
             home.present(navigation, animated: true)
         }
+    }
+
+    /// Whether `navigation` stands on Setup desktop app, the scanner's
+    /// steps over it aside.
+    private static func setsUpDesktop(_ navigation: UINavigationController) -> Bool {
+        (navigation.viewControllers.first as? InstallDesktopViewController)?.kind == .cloud
     }
 
     private func close() {

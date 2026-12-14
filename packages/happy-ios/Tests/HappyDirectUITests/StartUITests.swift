@@ -75,12 +75,12 @@ final class StartUITests: XCTestCase {
         let cloud = app.buttons["start-toggle-cloud"]
         let local = app.buttons["start-toggle-self-hosted"]
         XCTAssertTrue(cloud.exists && local.exists, "no toggle over Start")
-        XCTAssertEqual(local.label, "Local")
+        XCTAssertEqual(local.label, "Self Hosted")
         XCTAssertEqual(cloud.label, "Cloud")
         XCTAssertTrue(local.isSelected, "Local is chosen first")
         XCTAssertLessThan(local.frame.maxX, cloud.frame.minX + 1, "Local comes first")
         XCTAssertLessThan(cloud.frame.maxY, start.frame.minY, "the toggle is over Start")
-        XCTAssertEqual(start.label, "Pair my computer")
+        XCTAssertEqual(start.label, "Pair self hosted agent")
         let first = app.staticTexts["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app."]
         XCTAssertTrue(first.exists, "the first screen doesn't open on desktop's welcome deck")
         XCTAssertFalse(app.images["Happy"].exists, "the first screen still has its logotype")
@@ -125,14 +125,14 @@ final class StartUITests: XCTestCase {
 
         local.tap()
         XCTAssertTrue(local.isSelected)
-        XCTAssertEqual(start.label, "Pair my computer")
+        XCTAssertEqual(start.label, "Pair self hosted agent")
         start.tap()
         let scan = app.buttons["install-desktop-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
         XCTAssertEqual(scan.label, "Scan QR code")
-        XCTAssertTrue(app.staticTexts["Pair my computer"].exists)
+        XCTAssertTrue(app.staticTexts["Pair self hosted agent"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["install-desktop-site"].label.hasSuffix("happy.engineering"))
-        XCTAssertTrue(app.staticTexts["Install and open Happy. Keep Local selected, then click the button shown below."].exists)
+        XCTAssertTrue(app.staticTexts["Install and open Happy. Keep Self Hosted selected, then click the button shown below."].exists)
         XCTAssertFalse(app.buttons["install-desktop-paste"].exists, "no Paste a link")
         XCTAssertFalse(app.buttons["install-desktop-phone"].exists, "Cloud is the first screen's other side")
         let preview = app.images["desktop-preview-local"]
@@ -184,7 +184,7 @@ final class StartUITests: XCTestCase {
 
     /// Happy Desktop's Cloud code for this phone, from the scanner on the
     /// first screen and typed in ⋯'s Enter link manually: straight to
-    /// Confirm on your computer, with Cancel. The retired approval code
+    /// Sign in with your computer, with Cancel. The retired approval code
     /// says it is no longer used.
     func testCloudCodeFromScannerAndManualEntry() {
         let code = "https://link.happy.page/#1/phone?" + String(repeating: "A", count: 43)
@@ -195,7 +195,7 @@ final class StartUITests: XCTestCase {
         app.buttons["start-scan"].tap()
         let cancel = app.buttons["phone-pairing-cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Confirm on your computer"].exists || app.staticTexts["Couldn’t sign in"].exists)
+        XCTAssertTrue(app.staticTexts["Sign in with your computer"].exists || app.staticTexts["Couldn’t sign in"].exists)
         pause(1)
         capture("phone-pairing")
         cancel.tap()
@@ -261,18 +261,18 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.alerts["Get help"].waitForNonExistence(timeout: 5))
         pause(0.6)
 
-        // Pair my computer opens the step before the scanner, under a
+        // Pair self hosted agent opens the step before the scanner, under a
         // bar, whose ⋯ has the self-hosted ways in.
-        XCTAssertEqual(start.label, "Pair my computer")
+        XCTAssertEqual(start.label, "Pair self hosted agent")
         start.tap()
         let scan = app.buttons["install-desktop-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Pair my computer opens Open Happy on your computer")
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Pair self hosted agent opens its instructions")
         XCTAssertTrue(app.navigationBars.firstMatch.exists, "it has a bar")
-        XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
+        XCTAssertTrue(app.staticTexts["Pair self hosted agent"].exists)
         let site = app.links["install-desktop-site"]
         XCTAssertTrue(site.exists, "happy.engineering is missing")
-        XCTAssertEqual(site.label, "Download Happy on your computer from happy.engineering")
-        XCTAssertTrue(app.staticTexts["Follow setup until you see a QR code."].exists)
+        XCTAssertEqual(site.label, "On your computer, download Happy from happy.engineering")
+        XCTAssertTrue(app.staticTexts["Install and open Happy. Keep Self Hosted selected, then click the button shown below."].exists)
         pause(3.5)
         capture("4-install-desktop")
         app.buttons["install-desktop-more"].tap()
@@ -294,7 +294,7 @@ final class StartUITests: XCTestCase {
         pause(1.5)
         capture("3-restore")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(scan.waitForExistence(timeout: 5), "back to Open Happy on your computer")
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "back to Pair self hosted agent")
         pause(1)
 
         // Scan QR code opens the scanner; the simulator has no camera, so

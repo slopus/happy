@@ -41,7 +41,7 @@ extension Strings {
             mail.queryItems = [URLQueryItem(name: "subject", value: mailSubject(handle)), URLQueryItem(name: "body", value: mailBody(handle))]
             return mail.url!
         }
-        /// The joined action, which opens Start's Pair my computer.
+        /// The joined action, which opens Start's Pair self hosted agent.
         static let pair = "Set up Happy on my machine"
 
         // What the name check says under the field, `handle` with its `@`.

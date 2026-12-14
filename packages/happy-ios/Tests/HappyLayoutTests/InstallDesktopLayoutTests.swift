@@ -276,7 +276,7 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
     }
 
-    /// Pair my computer: the Desktop preview 16 under the steps and its
+    /// Pair self hosted agent: the Desktop preview 16 under the steps and its
     /// line 12 under that, both centred; Scan QR code stays where Start was.
     func testThePreviewAndItsLineFollowTheSteps() {
         let size = phone
@@ -293,5 +293,23 @@ final class InstallDesktopLayoutTests: XCTestCase {
             XCTAssertGreaterThan(lower.center.y - lower.side, layout.hint.maxY, "a filler never covers the preview or its line")
         }
     }
-}
 
+    /// Setup desktop app: Skip for now where the first screen's Scan QR
+    /// code is, under Scan QR code, and a short window scrolls to it.
+    func testSkipSitsUnderScanAndTheContentReachesIt() {
+        let size = CGSize(width: 393, height: 300)
+        let slides = [StartLayout.Slide(title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24))]
+        let start = StartLayout(size: size, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 120, height: 56),
+                                slides: slides, dots: CGSize(width: 120, height: 26))
+        func layout(secondary: Bool) -> InstallDesktopLayout {
+            InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
+                                 numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
+                                 button: CGSize(width: 150, height: 56), secondary: secondary)
+        }
+        let skip = layout(secondary: true)
+        XCTAssertEqual(skip.secondary.minY - skip.button.minY, start.cloud.minY - start.button.minY, accuracy: 0.001)
+        XCTAssertEqual(skip.secondary.midX, skip.button.midX, accuracy: 0.5)
+        XCTAssertEqual(skip.contentHeight, skip.secondary.maxY + start.bottomPadding + 34)
+        XCTAssertEqual(layout(secondary: false).contentHeight, skip.button.maxY + start.bottomPadding + 34, "without it, Scan QR code ends the content")
+    }
+}

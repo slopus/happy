@@ -4,21 +4,24 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Pair my computer: how to get Happy Desktop to its QR code, for this
-/// phone's scanner. Local's comes straight from the first screen's Pair my
-/// computer; Happy Cloud's from Setup Desktop, once the phone's server is
-/// set up. Two numbered steps (download from happy.engineering, a link;
-/// install and open, and for Local keep Local selected), then a small,
-/// inert picture of the button to click in Happy Desktop
-/// (`DesktopPreviewView`): Self host on this computer, or Resume mobile
-/// onboarding with the Happy Cloud mark. A faint line under it says what
-/// comes next, and Scan QR code opens the scanner, whose code (Local's
-/// pairing, or Happy Desktop's sign-in to approve) `HappyScan` routes.
-/// Manual entry stays in ⋯ and the scanner. Its picture is still: nothing
-/// here moves beside the instructions. Two more of Happy's pictures fill
-/// what room is left, tilted and as still (`InstallDesktopLayout.Filler`):
-/// decoration only, so they take no touch and assistive technology is
-/// told nothing of them.
+/// Pair self hosted agent and Setup desktop app: how to get Happy Desktop
+/// to its QR code, for this phone's scanner. Self Hosted's comes straight
+/// from the first screen's Pair self hosted agent; Happy Cloud's (Setup
+/// desktop app) is a server's last step on the phone, once its walk is
+/// done (`OnboardingPresenter`, `SetupDesktopOffer`), with Skip for now
+/// under Scan QR code (`onSkip`), which opens the server. Two numbered
+/// steps (download from happy.engineering, a link; install and open, and
+/// for Self Hosted keep Self Hosted selected), then a small, inert picture
+/// of the button to click in Happy Desktop (`DesktopPreviewView`): Self
+/// host on this computer, or Resume mobile onboarding with the Happy Cloud
+/// mark. A faint line under it says what comes next, and Scan QR code
+/// opens the scanner, whose code (Self Hosted's pairing, or Happy
+/// Desktop's sign-in to approve, which answers the server's offer)
+/// `HappyScan` routes. Manual entry stays in ⋯ and the scanner. Its
+/// picture is still: nothing here moves beside the instructions. Two more
+/// of Happy's pictures fill what room is left, tilted and as still
+/// (`InstallDesktopLayout.Filler`): decoration only, so they take no touch
+/// and assistive technology is told nothing of them.
 final class InstallDesktopViewController: UIViewController {
     /// Which of Happy Desktop's welcome buttons the steps lead to.
     enum Kind { case local, cloud }
@@ -29,9 +32,9 @@ final class InstallDesktopViewController: UIViewController {
     private let scroll = UIScrollView()
     /// The first screen, measured and never shown, so this one lines up with it.
     private let reference = StartViewController.Reference()
-    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.PairMyComputer.title))
+    private let art: StateSceneView
     /// A slide's title and line, as the first screen draws them.
-    private let titleLabel = StartGalleryView.titleLabel(Strings.PairMyComputer.title)
+    let titleLabel: StyledLabel
     /// The fillers: the robot at the upper left, the sparkles at the lower
     /// right, each held on its resting frame.
     private(set) lazy var upperFiller = Self.filler(.robot)
@@ -64,6 +67,10 @@ final class InstallDesktopViewController: UIViewController {
         return label
     }
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+    /// Skip for now, where the first screen's Scan QR code is; only with `onSkip`.
+    let skip = RoundButton(title: Strings.PairMyComputer.skip)
+    /// Skip for now: shown when set, and the presenter answers the offer.
+    var onSkip: (() -> Void)?
     private lazy var more = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
@@ -72,12 +79,15 @@ final class InstallDesktopViewController: UIViewController {
         }])
     )
     private var busy = false {
-        didSet { scan.isLoading = busy; more.isEnabled = !busy }
+        didSet { scan.isLoading = busy; skip.isEnabled = !busy; more.isEnabled = !busy }
     }
 
     init(context: AppContext, kind: Kind) {
         self.context = context
         self.kind = kind
+        let title = kind == .local ? Strings.PairMyComputer.titleLocal : Strings.PairMyComputer.titleCloud
+        art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(title))
+        titleLabel = StartGalleryView.titleLabel(title)
         follow = Self.stepLabel(kind == .local ? Strings.PairMyComputer.installLocal : Strings.PairMyComputer.installCloud)
         preview = DesktopPreviewView(kind == .local ? .local : .cloud)
         super.init(nibName: nil, bundle: nil)
@@ -111,8 +121,18 @@ final class InstallDesktopViewController: UIViewController {
         scan.onTap = { [weak self] in self?.startScan() }
         hint.string = kind == .local ? Strings.PairMyComputer.hintLocal : Strings.PairMyComputer.hintCloud
         hint.accessibilityIdentifier = "install-desktop-hint"
+        skip.accessibilityIdentifier = "install-desktop-skip"
+        skip.glass = .regular
+        skip.label.color = Palette.startText
+        skip.isHidden = onSkip == nil
+        skip.onTap = { [weak self] in
+            guard let self, !busy else { return }
+            skip.isLoading = true
+            scan.isEnabled = false
+            onSkip?()
+        }
         // Under everything else: a filler never covers a word or a control.
-        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, preview, hint, scan] as [UIView] {
+        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, preview, hint, scan, skip] as [UIView] {
             scroll.addSubview(subview)
         }
         reference.install(in: view)
@@ -138,6 +158,7 @@ final class InstallDesktopViewController: UIViewController {
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
             button: button,
+            secondary: onSkip != nil,
             preview: preview.sizeThatFits(CGSize(width: DesktopPreviewLayout.Metrics.maxWidth, height: 0)),
             hint: hint.measurable
         )
@@ -151,6 +172,7 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
+        skip.setLayoutFrame(layout.secondary)
         preview.setLayoutFrame(layout.preview)
         hint.setLayoutFrame(layout.hint)
         place(upperFiller, layout.upper)

@@ -312,7 +312,7 @@ enum CloudScreens {
             if added || signedIn.needsProfile {
                 OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile)
             }
-            // Joined or made here: Setup Desktop comes last, once its walk is done on the phone.
+            // Joined or made here: Setup desktop app comes last, once its walk is done on the phone.
             if added { SetupDesktopOffer.shared.offer(id) }
             return (id, added)
         }
@@ -2362,7 +2362,7 @@ final class CloudField: UIView {
 /// out; `inviteSignedIn` under the token), `start`, `startInstall` and
 /// `startWelcome` (the first screen and what its two buttons open;
 /// `startInstall` with `name` "cloud" is Happy Cloud's instructions),
-/// `setupDesktop` (Setup Desktop, `name` the handle), `desktopSignIn` and
+/// `setupDesktop` (Setup desktop app, as the walk shows it), `desktopSignIn` and
 /// `phonePairing` (the emoji steps, their state in `name`), and
 /// `setupWait` (Continue setup on your computer; a server's with `name`
 /// set, its handle). `http` is where the welcome's
@@ -2512,11 +2512,12 @@ public enum CloudScreensPreview {
             }
         case "startInstall":
             navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context, kind: name == "cloud" ? .cloud : .local)], animated: false)
-        // Setup Desktop, a server's last offer (`name` its handle), and
-        // Pair my computer's Happy Cloud instructions after it.
+        // Setup desktop app, a server's last step, as the walk shows it:
+        // no way back, Skip for now under Scan QR code.
         case "setupDesktop":
-            let step = SetupDesktopViewController(context: context, server: HappyCloud.handle(name ?? "acme"))
+            let step = InstallDesktopViewController(context: context, kind: .cloud)
             step.navigationItem.hidesBackButton = true
+            step.onSkip = {}
             navigation.setViewControllers([step], animated: false)
         // Approving Happy Desktop's sign-in, or signing in from its code,
         // in the state `name` says, asking no server.

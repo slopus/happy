@@ -5,7 +5,7 @@ import UIKit
 
 /// Happy Desktop's request to sign in to Happy Cloud, read on a phone
 /// signed in to the same server (`DesktopSignInLink`): the scanner's, a
-/// link's, or Pair my computer's after Setup Desktop. The pairing screen
+/// link's, or Setup desktop app's. The pairing screen
 /// (`AgentPairingView`) in its own words: Link your computer, "Sign <its
 /// name> in to @server", and the four emoji Happy Cloud gave both devices
 /// (`DesktopSignIn.preview`), with Don't match and They match, equal and
@@ -13,7 +13,7 @@ import UIKit
 /// nothing and closes. What it shows comes from the account's own server,
 /// never from the code.
 ///
-/// Approved, the server's Setup Desktop is answered and the server opens
+/// Approved, the server's Setup desktop app is answered and the server opens
 /// over this step, as any server on the phone does (`CloudScreens.open`).
 /// The phone's own onboarding is untouched: the computer walks its own.
 /// An approval whose answer was lost is never sent again (a repeat

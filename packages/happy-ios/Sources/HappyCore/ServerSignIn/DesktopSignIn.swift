@@ -155,7 +155,7 @@ extension AgentConnections {
 
     /// Approves, once, after the person said the four emoji match: the
     /// request is posted a single time, and a failure is thrown, never
-    /// tried again here. Approved, the server's Setup Desktop is done
+    /// tried again here. Approved, the server's Setup desktop app is done
     /// (`SetupDesktopOffer`): the computer is linked.
     public func approveDesktopSignIn(_ preview: DesktopSignIn, offers: SetupDesktopOffer = .shared) async throws {
         struct Answer: Decodable { let approved: Bool }

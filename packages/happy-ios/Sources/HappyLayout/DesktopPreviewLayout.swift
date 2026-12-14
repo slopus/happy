@@ -3,7 +3,7 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// A small, inert picture of Happy Desktop's welcome on Pair my computer:
+/// A small, inert picture of Happy Desktop's welcome on Pair self hosted agent and Setup desktop app:
 /// the button to click there, so the person knows it on sight. A dark
 /// window card with its three dots and "Happy Desktop" at the top, then,
 /// for Local, Desktop's Local | Cloud toggle with Local chosen and its

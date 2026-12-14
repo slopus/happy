@@ -20,7 +20,7 @@ import UIKit
 ///   and Cancel only, while the phone waits to redeem.
 ///
 /// Then the phone redeems its own session for that account and server and
-/// opens it at once: no sign-in, profile, onboarding or Setup Desktop of
+/// opens it at once: no sign-in, profile, onboarding or Setup desktop app of
 /// its own. Installing the redeemed session is tried again a few times
 /// before it gives up, as the code can't be redeemed twice. A server
 /// already on the phone as the same member takes the new session in place

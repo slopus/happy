@@ -14,8 +14,8 @@ import UIKit
 /// (`OnboardingProviderSheetViewController`). Continue is off until an
 /// account is connected or the gate is done; Skip for now while optional
 /// and open (a server that requires AI offers no skip). Nothing here hands
-/// setup to the computer: Setup Desktop comes last, after the walk
-/// (`SetupDesktopViewController`). After a connection the step stays for
+/// setup to the computer: Setup desktop app comes last, after the walk
+/// (`InstallDesktopViewController`, `.cloud`). After a connection the step stays for
 /// more until Continue.
 /// The rows scroll under the line while the actions stay put
 /// (`pinsActions`). The list is read again on `config.updated`.

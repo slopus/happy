@@ -2,7 +2,7 @@
 import HappyLayout
 import UIKit
 
-/// Pair my computer's small picture of Happy Desktop's welcome
+/// Pair self hosted agent's and Setup desktop app's small picture of Happy Desktop's welcome
 /// (`DesktopPreviewLayout`): the button to click there, Self host on this
 /// computer under Desktop's Local | Cloud toggle for Local, or Resume
 /// mobile onboarding with the Happy Cloud mark for Happy Cloud. Always
