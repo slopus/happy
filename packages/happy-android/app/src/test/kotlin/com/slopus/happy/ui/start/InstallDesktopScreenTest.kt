@@ -84,24 +84,8 @@ class InstallDesktopScreenTest {
                 onEnterLink = { taps += "link" },
                 onRestore = { taps += "restore" },
                 onServer = { taps += "server" },
-                onPhone = { taps += "phone" },
             )
         }
-    }
-
-    /** Over Scan QR code, quiet: Continue on this phone, Scan's width; Scan 24 above the bottom, where the first screen's is. */
-    @Test
-    fun noComputerHandyContinuesOnThisPhone() {
-        show()
-        val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        val phone = rule.node(InstallDesktopTags.ON_PHONE).bounds
-        assertDp("phone 8 over scan", phone.bottom + 8.dp, scan.top)
-        assertDp("scan 24 above the bottom", PHONE_HEIGHT.dp - 24.dp, scan.bottom)
-        assertEquals(scan.left, phone.left)
-        assertEquals(scan.right, phone.right)
-        rule.onNodeWithText("Continue on this phone").performClick()
-        assertEquals(listOf("phone"), taps)
-        rule.onNodeWithText("Paste link", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -282,7 +266,8 @@ class InstallDesktopScreenTest {
         assertNear("the sparkles' tilted box", tilted(62, InstallFillerSpec.SPARKLES_TILT), sparkles.width)
         assertNear("the robot towards the start", (PHONE_WIDTH * InstallFillerSpec.ROBOT_ACROSS).dp, (robot.left + robot.right) / 2)
         assertTrue("the robot under the bar", robot.top >= bar + 12.dp - 1.dp)
-        assertTrue("the robot over the TV", robot.bottom <= art.top - 12.dp + 1.dp)
+        // Over the TV where the taller guide's room leaves space for it, else beside it.
+        assertTrue("the robot clear of the TV", robot.bottom <= art.top - 12.dp + 1.dp || robot.right <= art.left - 12.dp + 1.dp)
         assertNear("the sparkles towards the end", (PHONE_WIDTH * InstallFillerSpec.SPARKLES_ACROSS).dp, (sparkles.left + sparkles.right) / 2)
         assertTrue("the sparkles under the steps", sparkles.top >= steps.bottom + 12.dp - 1.dp)
         assertTrue("the sparkles over Scan QR code", sparkles.bottom <= scan.top - 12.dp + 1.dp)

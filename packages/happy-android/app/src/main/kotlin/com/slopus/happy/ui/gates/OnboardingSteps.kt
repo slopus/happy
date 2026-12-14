@@ -135,8 +135,8 @@ private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Strin
  * stays for more accounts: Continue, on once an account is connected or the
  * server says the gate is done, leaves it. Until then, Set up AI on your
  * computer (also after a sign-in cancelled or failed in a sheet) hands the
- * rest of setup to the computer ([OnboardingActions.onComputer]), with Skip
- * for now under it while optional.
+ * rest of setup to the computer ([OnboardingActions.onComputer]), the one
+ * way to put AI off, optional or required; Skip for now only without it.
  */
 @Composable
 internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {
@@ -163,8 +163,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
         primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
+        // One way to put AI off, optional or required: to the computer, which leaves the step open; Skip only where there is none.
         secondary = computer ?: skip,
-        tertiary = skip.takeIf { computer != null },
     ) {
         when {
             // The server put this step in front of the person ([OnboardingGate.canComplete]): they may connect one.

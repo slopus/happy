@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">コンピュータでサインイン</string>
     <string name="computer_sign_in_compare">コンピュータに同じ4つの絵文字が同じ順序で表示されていることを確認してください。</string>
     <string name="computer_sign_in_server">あなたとして %1$s にサインインします。</string>
-    <string name="computer_sign_in_finish_title">コンピュータで完了してください</string>
-    <string name="computer_sign_in_finish_body">コンピュータでアカウントを確認すると、サインインが完了します。</string>
     <string name="computer_sign_in_failed">コンピュータにサインインできませんでした</string>
     <string name="computer_sign_in_error_invalid">このコードは無効です。コンピュータで新しいコードを取得してください。</string>
     <string name="computer_sign_in_error_unverified">このコードを検証できなかったため、サインインしていません。コンピュータで新しいコードを取得してください。</string>

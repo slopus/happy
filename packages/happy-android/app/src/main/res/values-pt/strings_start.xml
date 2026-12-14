@@ -34,7 +34,9 @@
     <string name="phone_sign_in_body">Verifique se o seu computador mostra os mesmos quatro emojis.</string>
     <string name="phone_sign_in_denied">A sessão do seu computador terminou. Entre novamente no computador e escaneie o novo código.</string>
     <string name="start_guide_open_self_hosted">Instale e abra o Happy. Mantenha Auto-hospedado selecionado e clique no botão mostrado abaixo.</string>
-    <string name="start_guide_open_cloud">Instale e abra o Happy. Escolha Nuvem, clique em Configurar o Happy Cloud e depois no botão mostrado abaixo.</string>
+    <string name="start_guide_cloud_download">No computador, baixe o Happy em %1$s, depois instale e abra.</string>
+    <string name="start_guide_cloud_choose">Escolha Nuvem e clique em Configurar o Happy Cloud.</string>
+    <string name="start_guide_cloud_continue">Clique em Continuar a configuração no celular.</string>
     <string name="start_desktop_continue">Continuar a configuração no celular</string>
     <string name="start_toggle_cloud">Nuvem</string>
     <string name="start_desktop_preview">O app Happy para computador no seu computador</string>

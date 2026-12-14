@@ -34,7 +34,9 @@
     <string name="phone_sign_in_body">コンピュータに同じ4つの絵文字が表示されていることを確認してください。</string>
     <string name="phone_sign_in_denied">コンピュータのサインインが終了しました。コンピュータで再度サインインし、新しいコードをスキャンしてください。</string>
     <string name="start_guide_open_self_hosted">Happy をインストールして開きます。セルフホストを選んだまま、下に示すボタンをクリックします。</string>
-    <string name="start_guide_open_cloud">Happy をインストールして開きます。クラウドを選び、「Happy Cloud を設定」をクリックしてから、下に示すボタンをクリックします。</string>
+    <string name="start_guide_cloud_download">パソコンで %1$s から Happy をダウンロードし、インストールして開きます。</string>
+    <string name="start_guide_cloud_choose">クラウドを選び、「Happy Cloud を設定」をクリックします。</string>
+    <string name="start_guide_cloud_continue">「モバイルのセットアップを続ける」をクリックします。</string>
     <string name="start_desktop_continue">モバイルのセットアップを続ける</string>
     <string name="start_toggle_cloud">クラウド</string>
     <string name="start_desktop_preview">パソコンの Happy デスクトップアプリ</string>

@@ -34,7 +34,9 @@
     <string name="phone_sign_in_body">请确认电脑上显示的是相同的四个表情。</string>
     <string name="phone_sign_in_denied">电脑上的登录已结束。请在电脑上重新登录，然后扫描新的代码。</string>
     <string name="start_guide_open_self_hosted">安装并打开 Happy。保持选中自托管，然后点击下方所示的按钮。</string>
-    <string name="start_guide_open_cloud">安装并打开 Happy。选择云端，点击“设置 Happy Cloud”，然后点击下方所示的按钮。</string>
+    <string name="start_guide_cloud_download">在电脑上，从 %1$s 下载 Happy，然后安装并打开。</string>
+    <string name="start_guide_cloud_choose">选择云端，然后点击“设置 Happy Cloud”。</string>
+    <string name="start_guide_cloud_continue">点击“继续移动端引导”。</string>
     <string name="start_desktop_continue">继续移动端引导</string>
     <string name="start_toggle_cloud">云端</string>
     <string name="start_desktop_preview">你电脑上的 Happy 桌面应用</string>

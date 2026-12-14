@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">Accedi dal computer</string>
     <string name="computer_sign_in_compare">Controlla che il computer mostri le stesse quattro emoji, nello stesso ordine.</string>
     <string name="computer_sign_in_server">Accederà a %1$s come te.</string>
-    <string name="computer_sign_in_finish_title">Completa sul computer</string>
-    <string name="computer_sign_in_finish_body">Conferma il tuo account sul computer per completare l\'accesso.</string>
     <string name="computer_sign_in_failed">Impossibile far accedere il computer</string>
     <string name="computer_sign_in_error_invalid">Questo codice non è valido. Ottieni un nuovo codice sul computer.</string>
     <string name="computer_sign_in_error_unverified">Impossibile verificare questo codice, quindi non è stato effettuato alcun accesso. Ottieni un nuovo codice sul computer.</string>

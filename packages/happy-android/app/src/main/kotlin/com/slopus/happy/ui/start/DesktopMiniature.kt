@@ -54,10 +54,20 @@ object DesktopMiniatureTags {
     const val CURSOR = "desktopMiniature.cursor"
 }
 
+/** Which of Happy Desktop's screens a [DesktopMiniature] shows, and the button on it to click. */
+enum class DesktopView {
+    /** The welcome with Self Hosted chosen: Self host on this computer. */
+    SelfHosted,
+    /** The welcome with Cloud chosen: Setup Happy Cloud. */
+    CloudSetup,
+    /** After Setup Happy Cloud: the rainbow Continue mobile onboarding alone. */
+    CloudContinue,
+}
+
 /**
  * Happy Desktop, small: its welcome (the Self Hosted / Cloud toggle and
- * Self host on this computer) or, after Setup Happy Cloud, the rainbow
- * Continue mobile onboarding alone, with room around it. Fixed
+ * its action) or, after Setup Happy Cloud, the rainbow Continue mobile
+ * onboarding alone. Fixed
  * colours and sizes: a picture of the computer's screen, not of this
  * phone's theme or text size.
  */
@@ -70,8 +80,8 @@ object DesktopMiniatureSpec {
     val controlHeight = 28.dp
     val controlGap = 8.dp
     val skyPadding = 22.dp
-    /** Round the Cloud guide's one button: the sky's room above and below it. */
-    val cloudSkyPadding = 40.dp
+    /** The Cloud guide's windows, inside its steps: less sky over and under. */
+    val compactSkyPadding = 14.dp
     /** The controls' one width: the widest label with [side] at each end (room for the cursor), never past the window less [margin]. */
     val side = 20.dp
     val margin = 16.dp
@@ -105,18 +115,18 @@ object DesktopMiniatureSpec {
 /**
  * Happy on the computer, small, dark and still, as wide as the guide's
  * words: a window titled "Happy desktop app on your computer" (its three
- * coloured dots before it) over Desktop's dark sky. [DesktopGuide.SelfHosted]
- * shows its welcome, the Self Hosted / Cloud toggle (Self Hosted chosen,
- * Cloud's Beta) over a white Self host on this computer;
- * [DesktopGuide.Cloud] the rainbow Continue mobile onboarding alone, roomy
- * in the sky. Every control one width, hugging the widest label; what
+ * coloured dots before it) over Desktop's dark sky. [DesktopView.SelfHosted]
+ * and [DesktopView.CloudSetup] show its welcome, the Self Hosted / Cloud
+ * toggle (that half chosen, Cloud's Beta) over the white action for it;
+ * [DesktopView.CloudContinue] the rainbow Continue mobile onboarding alone.
+ * [compact] keeps less sky round them. Every control one width, hugging the widest label; what
  * isn't to be clicked is faded, and a desktop arrow
  * rests in the end of the one that is, past its words. A picture only:
  * nothing in it can be tapped, and a screen reader hears it as one ("Happy
  * desktop app on your computer, Self host on this computer").
  */
 @Composable
-fun DesktopMiniature(guide: DesktopGuide, modifier: Modifier = Modifier) {
+fun DesktopMiniature(view: DesktopView, modifier: Modifier = Modifier, compact: Boolean = false) {
     val spec = DesktopMiniatureSpec
     val shape = RoundedCornerShape(spec.radius)
     val title = stringResource(R.string.start_desktop_preview)
@@ -124,20 +134,26 @@ fun DesktopMiniature(guide: DesktopGuide, modifier: Modifier = Modifier) {
     val resume = stringResource(R.string.start_desktop_continue)
     val selfHosted = stringResource(R.string.start_toggle_self_hosted)
     val cloud = stringResource(R.string.start_toggle_cloud)
+    val setup = stringResource(R.string.start_cloud_action)
     // Sized in dp, as a picture is: the phone's text size doesn't grow the computer's.
     val density = LocalDensity.current
     fun type(size: Int, weight: FontWeight = FontWeight.Normal) = with(density) { happyTextStyle(fontSize = 1, lineHeight = 1, weight = weight).copy(fontSize = size.dp.toSp(), lineHeight = (size + 3).dp.toSp()) }
     val caption = type(10)
     val label = type(12, FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
-    val selfHosting = guide == DesktopGuide.SelfHosted
+    val welcome = view != DesktopView.CloudContinue
+    val action = when (view) {
+        DesktopView.SelfHosted -> selfHost
+        DesktopView.CloudSetup -> setup
+        DesktopView.CloudContinue -> resume
+    }
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .background(spec.ground)
             .border(1.dp, spec.line, shape)
-            .clearAndSetSemantics { contentDescription = "$title, ${if (selfHosting) selfHost else resume}" },
+            .clearAndSetSemantics { contentDescription = "$title, $action" },
     ) {
         Box(Modifier.fillMaxWidth().height(spec.titleBar).background(spec.bar).padding(horizontal = 9.dp)) {
             Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -158,21 +174,21 @@ fun DesktopMiniature(guide: DesktopGuide, modifier: Modifier = Modifier) {
         ) {
             val width = with(density) {
                 val text = { s: String -> measurer.measure(s, label).size.width.toDp() }
-                val labels = if (selfHosting) listOf(text(selfHost), (maxOf(text(selfHosted), text(cloud)) + spec.side) * 2 - spec.side * 2)
-                else listOf(text(resume))
+                val labels = if (welcome) listOf(text(action), (maxOf(text(selfHosted), text(cloud)) + spec.side) * 2 - spec.side * 2)
+                else listOf(text(action))
                 minOf(labels.max() + spec.side * 2, maxWidth - spec.margin * 2)
             }
             Column(
-                Modifier.width(width).padding(vertical = if (selfHosting) spec.skyPadding else spec.cloudSkyPadding),
+                Modifier.width(width).padding(vertical = if (compact) spec.compactSkyPadding else spec.skyPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(spec.controlGap),
             ) {
-                if (selfHosting) {
-                    MiniToggle(selfHosted, cloud, label, Modifier.fillMaxWidth().alpha(spec.FADED))
-                    MiniButton(selfHost, label, Modifier.background(spec.white), spec.ink)
+                if (welcome) {
+                    MiniToggle(selfHosted, cloud, cloudChosen = view == DesktopView.CloudSetup, label, Modifier.fillMaxWidth().alpha(spec.FADED))
+                    MiniButton(action, label, Modifier.background(spec.white), spec.ink)
                 } else {
                     MiniButton(
-                        resume, label.copy(shadow = Shadow(Color(0x73000000), Offset(0f, 2f), 4f)),
+                        action, label.copy(shadow = Shadow(Color(0x73000000), Offset(0f, 2f), 4f)),
                         // Desktop's rainbow at 100°, its top sheen over it.
                         Modifier
                             .background(Brush.linearGradient(spec.rainbow, start = Offset.Zero, end = Offset(Float.POSITIVE_INFINITY, 300f)))
@@ -224,9 +240,9 @@ private fun Cursor(modifier: Modifier) {
     }
 }
 
-/** Desktop's Self Hosted / Cloud toggle, small, with Self Hosted chosen and Cloud's Beta tag. */
+/** Desktop's Self Hosted / Cloud toggle, small, with Self Hosted or [cloudChosen] chosen and Cloud's Beta tag. */
 @Composable
-private fun MiniToggle(selfHosted: String, cloud: String, style: TextStyle, modifier: Modifier = Modifier) {
+private fun MiniToggle(selfHosted: String, cloud: String, cloudChosen: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
     val spec = DesktopMiniatureSpec
     val pill = RoundedCornerShape(percent = 50)
     // Room over it for Cloud's Beta, inside the fade's layer, which clips.
@@ -241,11 +257,13 @@ private fun MiniToggle(selfHosted: String, cloud: String, style: TextStyle, modi
                 .padding(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).heightIn(min = spec.controlHeight - 4.dp).clip(pill).background(spec.white), contentAlignment = Alignment.Center) {
-                Text(selfHosted, style = style, color = spec.ink, maxLines = 1)
-            }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text(cloud, style = style, color = spec.white, maxLines = 1)
+            listOf(selfHosted to !cloudChosen, cloud to cloudChosen).forEach { (half, chosen) ->
+                Box(
+                    Modifier.weight(1f).heightIn(min = spec.controlHeight - 4.dp).clip(pill).then(if (chosen) Modifier.background(spec.white) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(half, style = style, color = if (chosen) spec.ink else spec.white, maxLines = 1)
+                }
             }
         }
         Text(

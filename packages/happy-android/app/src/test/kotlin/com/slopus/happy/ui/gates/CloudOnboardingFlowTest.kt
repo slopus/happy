@@ -106,14 +106,14 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("ChatGPT").assertIsDisplayed()
     }
 
-    /** Before an account is linked: Set up AI on your computer hands setup over, Skip for now still under it; neither completes nor skips anything by itself. */
+    /** Before an account is linked: Set up AI on your computer hands setup over, the one way to put AI off (no Skip for now); it neither completes nor skips anything by itself. */
     @Test
     fun theAiStepOffersTheComputerUntilAnAccountIsLinked() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
         show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(), onComputer = { asked += "computer" }) }
         rule.onNodeWithTag(OnboardingStepTags.ON_COMPUTER).assertIsDisplayed()
         rule.onNodeWithText("Set up AI on your computer").assertIsDisplayed()
-        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
         rule.onNodeWithText("Continue").assertIsNotEnabled()
         rule.onNodeWithText("Set up AI on your computer").performClick()
         assertEquals(listOf("computer"), asked)

@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">Inicia sesión en tu ordenador</string>
     <string name="computer_sign_in_compare">Comprueba que tu ordenador muestra los mismos cuatro emoji, en el mismo orden.</string>
     <string name="computer_sign_in_server">Iniciará sesión en %1$s como tú.</string>
-    <string name="computer_sign_in_finish_title">Termina en tu ordenador</string>
-    <string name="computer_sign_in_finish_body">Confirma tu cuenta en el ordenador para terminar de iniciar sesión.</string>
     <string name="computer_sign_in_failed">No se pudo iniciar sesión en tu ordenador</string>
     <string name="computer_sign_in_error_invalid">Este código no es válido. Obtén un código nuevo en tu ordenador.</string>
     <string name="computer_sign_in_error_unverified">No se pudo verificar este código, así que no se inició ninguna sesión. Obtén un código nuevo en tu ordenador.</string>

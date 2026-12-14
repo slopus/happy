@@ -85,7 +85,6 @@ object InstallDesktopTags {
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
     /** Continue on this phone: Happy Cloud's sign-in, on the phone alone. */
-    const val ON_PHONE = "installDesktop.onPhone"
     /** Happy on the computer, small, with the button to click there ([DesktopMiniature]). */
     const val MINIATURE = "installDesktop.miniature"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
@@ -102,8 +101,7 @@ enum class DesktopGuide { SelfHosted, Cloud }
  * then scan its code. In the first screen's frame ([DesktopGuidePage]), so
  * the two read as one, with the first screen's top row: back where its ✕
  * is and its ⋮ ([StartMore]) where its ⋮ is. Scan QR code, where its Scan
- * QR code is, is the app's Add flow; Continue on this phone ([onPhone],
- * Happy Cloud's sign-in) is a quiet line over it.
+ * QR code is, is the app's Add flow.
  */
 @Composable
 fun InstallDesktopScreen(
@@ -116,8 +114,6 @@ fun InstallDesktopScreen(
     onRestore: () -> Unit,
     onServer: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Continue on this phone: Happy Cloud's sign-in; null in a build without Happy Cloud. */
-    onPhone: (() -> Unit)? = null,
 ) {
     val text = heroText()
     Box(modifier.fillMaxSize()) {
@@ -133,10 +129,7 @@ fun InstallDesktopScreen(
                     modifier = place.fillMaxWidth().testTag(InstallDesktopTags.SCAN),
                 )
             },
-            secondary = onPhone?.let { open ->
-                { GhostAction(stringResource(R.string.pairing_setup_here), open, enabled = !scanning, tag = InstallDesktopTags.ON_PHONE) }
-            },
-            quietFirst = true,
+            secondary = null,
         )
         // The first screen's top row, its controls in the very places of that screen's.
         Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -177,8 +170,6 @@ internal fun DesktopGuidePage(
     secondary: (@Composable () -> Unit)?,
     body: String? = null,
     below: @Composable ColumnScope.() -> Unit = {},
-    /** The quiet action over [primary] rather than under it. */
-    quietFirst: Boolean = false,
 ) {
     val places = remember { InstallPlaces() }
     HeroStep(
@@ -190,15 +181,20 @@ internal fun DesktopGuidePage(
         // The actions are always two high (an absent quiet one keeps its room over the primary), so every guide's TV and title stand alike.
         actionsRoom = {},
         words = {
-            GuideWords(guide, title, body, onOpenSite, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE))
-            DesktopMiniature(guide, Modifier.padding(top = DesktopMiniatureSpec.gap).onPlaced { places.steps = it }.testTag(InstallDesktopTags.MINIATURE))
+            Column(Modifier.fillMaxWidth().onPlaced { places.steps = it }, horizontalAlignment = Alignment.CenterHorizontally) {
+                GuideWords(guide, title, body, onOpenSite, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE))
+                // Happy Cloud's windows are in its steps.
+                if (guide == DesktopGuide.SelfHosted) {
+                    DesktopMiniature(DesktopView.SelfHosted, Modifier.padding(top = DesktopMiniatureSpec.gap).testTag(InstallDesktopTags.MINIATURE))
+                }
+            }
             below()
         },
         actions = {
             val quiet: @Composable () -> Unit = secondary ?: { HeroRoom { GhostAction(stringResource(R.string.pairing_setup_here), {}, enabled = false) } }
             // The lowest action falls where the first screen's Scan QR code is, 24 over the bottom; the sparkles stay over both.
             Column(Modifier.fillMaxWidth().onPlaced { places.scan = it }) {
-                if (quietFirst || secondary == null) {
+                if (secondary == null) {
                     quiet()
                     Spacer(Modifier.height(InstallActionsSpec.gap))
                     primary(Modifier)
@@ -267,13 +263,16 @@ private fun GuideWords(
     InstallSteps(heroText(), heroText(secondary = true), onOpenSite, guide, Modifier.padding(top = InstallStepsSpec.titleGap), unseenRoom)
 }
 
-/** The taller guide's words, Happy Cloud's, unseen: both guides keep this room, so their TV, title and steps line up. */
+/** The taller guide's words, unseen: both guides keep this room, so their TV, title and steps line up. */
 @Composable
 private fun GuideWordsRoom() = HeroRoom {
-    GuideWords(DesktopGuide.Cloud, stringResource(R.string.computer_step_title), stringResource(R.string.computer_step_body_ai, "@acme-server"), {}, unseenRoom = true)
-    Spacer(Modifier.padding(top = DesktopMiniatureSpec.gap))
-    // The taller of the two windows.
-    Box(Modifier.clearAndSetSemantics {}) { DesktopGuide.entries.forEach { DesktopMiniature(it) } }
+    Box(Modifier.clearAndSetSemantics {}) {
+        Column { GuideWords(DesktopGuide.Cloud, stringResource(R.string.computer_step_title), stringResource(R.string.computer_step_body_ai, "@acme-server"), {}, unseenRoom = true) }
+        Column {
+            GuideWords(DesktopGuide.SelfHosted, stringResource(R.string.start_computer_action), null, {}, unseenRoom = true)
+            DesktopMiniature(DesktopView.SelfHosted, Modifier.padding(top = DesktopMiniatureSpec.gap))
+        }
+    }
 }
 
 /**
@@ -436,7 +435,7 @@ internal fun InstallFiller(raw: Int, size: Dp, tag: String) {
     }
 }
 
-/** The two steps under the title. */
+/** The numbered steps under the title. */
 internal object InstallStepsSpec {
     /** Under the title's own 8. */
     val titleGap = 6.dp
@@ -444,37 +443,49 @@ internal object InstallStepsSpec {
     val stepGap = 6.dp
     /** A step's words wrap at this, so the block stays a block. */
     val textMaxWidth = 320.dp
+    /** A step's window under its words, in their column. */
+    val pictureGap = 8.dp
 }
 
 /**
- * "1." and "2." in one column, each step's words starting on one line down
- * the block and wrapping under themselves: as wide as its longest line, so
- * the block sits centred under the title. The first step opens the site
- * (the domain underlined, in the title's colour).
+ * "1.", "2." (and Happy Cloud's "3.") in one column, each step's words
+ * starting on one line down the block and wrapping under themselves: as
+ * wide as its longest line, so the block sits centred under the title. The
+ * first step opens the site (the domain underlined, in the title's colour).
+ * Happy Cloud's second and third steps each show their Desktop window
+ * ([DesktopMiniature], compact) under their words, as wide as the words'
+ * column.
  */
 @Composable
 internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, guide: DesktopGuide, modifier: Modifier = Modifier, unseenRoom: Boolean = false) {
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
-    val first = stringResource(R.string.start_install_step_download, domain)
-    val second = stringResource(if (guide == DesktopGuide.SelfHosted) R.string.start_guide_open_self_hosted else R.string.start_guide_open_cloud)
-    // The words of Desktop's own controls to choose, in their weight: Self Hosted's half to keep, or Cloud and Setup Happy Cloud.
-    val named = if (guide == DesktopGuide.SelfHosted) listOf(stringResource(R.string.start_toggle_self_hosted))
-    else listOf(stringResource(R.string.start_toggle_cloud), stringResource(R.string.start_cloud_action))
+    val cloud = guide == DesktopGuide.Cloud
+    val first = stringResource(if (cloud) R.string.start_guide_cloud_download else R.string.start_install_step_download, domain)
+    // The words of Desktop's own controls to choose or click, in their weight.
+    fun named(words: String, names: List<String>) = buildAnnotatedString {
+        append(words)
+        names.forEach { name ->
+            val start = words.indexOf(name)
+            if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold), start, start + name.length)
+        }
+    }
+    val rest = if (cloud) {
+        listOf(
+            named(stringResource(R.string.start_guide_cloud_choose), listOf(stringResource(R.string.start_toggle_cloud), stringResource(R.string.start_cloud_action))),
+            named(stringResource(R.string.start_guide_cloud_continue), listOf(stringResource(R.string.start_desktop_continue))),
+        )
+    } else {
+        listOf(named(stringResource(R.string.start_guide_open_self_hosted), listOf(stringResource(R.string.start_toggle_self_hosted))))
+    }
     val steps = listOf(
         buildAnnotatedString {
             append(first)
             val start = first.indexOf(domain)
             if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline), start, start + domain.length)
         },
-        buildAnnotatedString {
-            append(second)
-            named.forEach { name ->
-                val start = second.indexOf(name)
-                if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold), start, start + name.length)
-            }
-        },
-    )
+    ) + rest
+    val pictures = if (cloud) listOf(null, DesktopView.CloudSetup, DesktopView.CloudContinue) else emptyList()
     val numbers = listOf("1.", "2.", "3.").take(steps.size)
     val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
@@ -499,7 +510,12 @@ internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit,
                 ) {
                     Text(numbers[index], style = style, color = secondary, modifier = unseen.width(with(density) { numberWidth.toDp() }))
                     Spacer(Modifier.width(InstallStepsSpec.numberGap))
-                    Text(step, style = style, color = secondary, modifier = unseen.width(with(density) { textWidth.toDp() }))
+                    Column(Modifier.width(with(density) { textWidth.toDp() })) {
+                        Text(step, style = style, color = secondary, modifier = unseen.fillMaxWidth())
+                        pictures.getOrNull(index)?.let { view ->
+                            DesktopMiniature(view, Modifier.padding(top = InstallStepsSpec.pictureGap).testTag(InstallDesktopTags.MINIATURE), compact = true)
+                        }
+                    }
                 }
             }
         }

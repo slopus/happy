@@ -34,7 +34,9 @@
     <string name="phone_sign_in_body">Comprova que l\'ordinador mostra els mateixos quatre emojis.</string>
     <string name="phone_sign_in_denied">La sessió de l\'ordinador ha acabat. Torna a iniciar sessió a l\'ordinador i escaneja el codi nou.</string>
     <string name="start_guide_open_self_hosted">Instal·la i obre Happy. Deixa seleccionat Autoallotjat i fes clic al botó que es mostra a sota.</string>
-    <string name="start_guide_open_cloud">Instal·la i obre Happy. Tria Núvol, fes clic a Configura Happy Cloud i després al botó que es mostra a sota.</string>
+    <string name="start_guide_cloud_download">A l’ordinador, baixa Happy de %1$s, i després instal·la’l i obre’l.</string>
+    <string name="start_guide_cloud_choose">Tria Núvol i fes clic a Configura Happy Cloud.</string>
+    <string name="start_guide_cloud_continue">Fes clic a Continua la configuració al mòbil.</string>
     <string name="start_desktop_continue">Continua la configuració al mòbil</string>
     <string name="start_toggle_cloud">Núvol</string>
     <string name="start_desktop_preview">L’app d’escriptori de Happy a l’ordinador</string>

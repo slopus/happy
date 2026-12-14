@@ -34,7 +34,9 @@
     <string name="phone_sign_in_body">Sprawdź, czy komputer pokazuje te same cztery emoji.</string>
     <string name="phone_sign_in_denied">Logowanie na komputerze wygasło. Zaloguj się na komputerze ponownie i zeskanuj nowy kod.</string>
     <string name="start_guide_open_self_hosted">Zainstaluj i otwórz Happy. Pozostaw wybrane Własny serwer, a potem kliknij przycisk pokazany poniżej.</string>
-    <string name="start_guide_open_cloud">Zainstaluj i otwórz Happy. Wybierz Chmura, kliknij Skonfiguruj Happy Cloud, a potem przycisk pokazany poniżej.</string>
+    <string name="start_guide_cloud_download">Na komputerze pobierz Happy z %1$s, a potem zainstaluj je i otwórz.</string>
+    <string name="start_guide_cloud_choose">Wybierz Chmura, a potem kliknij Skonfiguruj Happy Cloud.</string>
+    <string name="start_guide_cloud_continue">Kliknij Kontynuuj konfigurację na telefonie.</string>
     <string name="start_desktop_continue">Kontynuuj konfigurację na telefonie</string>
     <string name="start_toggle_cloud">Chmura</string>
     <string name="start_desktop_preview">Aplikacja Happy na Twoim komputerze</string>

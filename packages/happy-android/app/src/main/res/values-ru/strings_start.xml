@@ -34,7 +34,9 @@
     <string name="phone_sign_in_body">Убедитесь, что на компьютере те же четыре эмодзи.</string>
     <string name="phone_sign_in_denied">Вход на компьютере завершён. Войдите на компьютере снова и отсканируйте новый код.</string>
     <string name="start_guide_open_self_hosted">Установите и откройте Happy. Оставьте выбранным «Свой сервер» и нажмите кнопку, показанную ниже.</string>
-    <string name="start_guide_open_cloud">Установите и откройте Happy. Выберите «Облако», нажмите «Настроить Happy Cloud», а затем кнопку, показанную ниже.</string>
+    <string name="start_guide_cloud_download">На компьютере скачайте Happy с %1$s, затем установите и откройте.</string>
+    <string name="start_guide_cloud_choose">Выберите «Облако» и нажмите «Настроить Happy Cloud».</string>
+    <string name="start_guide_cloud_continue">Нажмите «Продолжить настройку с телефона».</string>
     <string name="start_desktop_continue">Продолжить настройку с телефона</string>
     <string name="start_toggle_cloud">Облако</string>
     <string name="start_desktop_preview">Приложение Happy на вашем компьютере</string>

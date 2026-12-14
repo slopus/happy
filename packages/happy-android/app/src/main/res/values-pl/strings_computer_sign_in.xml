@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">Zaloguj komputer</string>
     <string name="computer_sign_in_compare">Sprawdź, czy komputer pokazuje te same cztery emoji w tej samej kolejności.</string>
     <string name="computer_sign_in_server">Zostanie zalogowany do %1$s jako Ty.</string>
-    <string name="computer_sign_in_finish_title">Dokończ na komputerze</string>
-    <string name="computer_sign_in_finish_body">Potwierdź konto na komputerze, aby dokończyć logowanie.</string>
     <string name="computer_sign_in_failed">Nie udało się zalogować komputera</string>
     <string name="computer_sign_in_error_invalid">Ten kod jest nieprawidłowy. Pobierz nowy kod na komputerze.</string>
     <string name="computer_sign_in_error_unverified">Nie udało się zweryfikować tego kodu, więc nic nie zostało zalogowane. Pobierz nowy kod na komputerze.</string>

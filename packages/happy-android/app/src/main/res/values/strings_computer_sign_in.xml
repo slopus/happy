@@ -8,8 +8,6 @@
     <string name="computer_sign_in_title">Sign in your computer</string>
     <string name="computer_sign_in_compare">Check that your computer shows the same four emoji, in the same order.</string>
     <string name="computer_sign_in_server">It will be signed in to %1$s as you.</string>
-    <string name="computer_sign_in_finish_title">Finish on your computer</string>
-    <string name="computer_sign_in_finish_body">Confirm your account on your computer to finish signing in.</string>
     <string name="computer_sign_in_failed">Couldn\'t sign in your computer</string>
     <string name="computer_sign_in_error_invalid">This code is invalid. Get a new code on your computer.</string>
     <string name="computer_sign_in_error_unverified">This code couldn\'t be verified, so nothing was signed in. Get a new code on your computer.</string>
