@@ -544,10 +544,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 follow = nil
-                if ChatGPTSignIn.unavailable(error) {
-                    unavailable?(.codex)
-                    ways.removeAll { $0 == .plan }
-                }
+                // Offered no more next time; this sheet stays as it is.
+                if ChatGPTSignIn.unavailable(error) { unavailable?(.codex) }
                 phase = .idle
                 render(rebuild: false)
                 if let alert = ChatGPTSignIn.alert(error) { present(alert, animated: true) }

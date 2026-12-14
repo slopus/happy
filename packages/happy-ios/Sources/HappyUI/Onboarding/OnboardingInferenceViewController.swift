@@ -29,6 +29,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     private var order: [ProviderRow.Provider] = []
     /// Sign-ins the server turned out not to run: offered no more.
     private var unavailable: Set<CloudSignIn.CLI> = []
+    /// A provider's sheet is being readied: a second tap waits for it.
+    private var opening = false
     private var loading: Task<Void, Never>?
     private var loadAgain = false
     private var watch: Task<Void, Never>?
@@ -169,9 +171,22 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         open(provider)
     }
 
-    /// That provider's sheet, alone: no chooser first.
+    /// That provider's sheet, alone: no chooser first. ChatGPT's plan is
+    /// asked of the server first, so the sheet opens as it stays.
     func open(_ provider: ProviderRow.Provider) {
-        guard let row = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil else { return }
+        guard let listed = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil, !opening else { return }
+        opening = true
+        let client = session.client
+        Task { @MainActor [weak self] in
+            let row = await ChatGPTSignIn.offered(listed, client: client)
+            guard let self else { return }
+            opening = false
+            guard presentedViewController == nil, !row.ways.isEmpty else { return }
+            presentSheet(row)
+        }
+    }
+
+    private func presentSheet(_ row: ProviderRow) {
         let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: destinations, server: handle) { [weak self] vendor in
             guard let self else { return }
             Analytics.shared.inferenceConnected(vendor: vendor, connection: session.accountID)

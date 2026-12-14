@@ -235,6 +235,16 @@ final class ChatGPTSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
         return alert
     }
 
+    /// `row` as its sheet should open: ChatGPT's plan only where the
+    /// server runs the browser sign-in (`signIn.loopback`), asked before
+    /// the sheet shows, so nothing in it changes once it is open.
+    static func offered(_ row: ProviderRow, client: AgentClient) async -> ProviderRow {
+        guard row.provider == .chatGPT, row.ways.contains(.plan), await client.cloudSignInLoopback(.codex) == nil else { return row }
+        var row = row
+        row.ways.removeAll { $0 == .plan }
+        return row
+    }
+
     /// Whether `error` says the server has no such sign-in: hide it.
     static func unavailable(_ error: any Error) -> Bool {
         (error as? Failure) == .unavailable || AgentClient.unavailable(error)

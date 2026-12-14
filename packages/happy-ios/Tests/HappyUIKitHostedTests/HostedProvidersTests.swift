@@ -49,6 +49,12 @@ private actor CloudProvidersServer: AgentTransport {
             return ok(#"{"providerClis":[{"id":"codex"},{"id":"claude"}]}"#)
         case ("POST", "/v0/provider-clis/codex/sign-in"):
             started.append(String(decoding: body ?? Data(), as: UTF8.self))
+            if let startFailure, startFailure >= 500 {
+                return .init(status: startFailure, body: Data(#"{"error":"The sign-in couldn’t start. Try again.","code":"server_error"}"#.utf8))
+            }
+            if let startFailure, startFailure >= 500 {
+                return .init(status: startFailure, body: Data(#"{"error":"The sign-in couldn’t start. Try again.","code":"server_error"}"#.utf8))
+            }
             if let startFailure {
                 return .init(status: startFailure, body: Data(#"{"error":"Not available.","code":"unsupported"}"#.utf8))
             }
@@ -269,24 +275,49 @@ final class HostedProvidersTests: XCTestCase {
         XCTAssertNil(reached)
     }
 
-    /// A server without the browser's sign-in: no device code on a phone,
-    /// a system alert, and the way hidden.
-    func testAnOlderServerSaysTheSignInIsntAvailable() async throws {
+    /// A server without the browser's sign-in, known before the sheet
+    /// opens: no ChatGPT plan at all, the OpenAI API key form straight
+    /// away, with no button, no switch and no alert.
+    func testAnOlderServerOpensOnTheAPIKey() async throws {
         let server = CloudProvidersServer(browser: false)
         let (list, _, window, _) = try await host(server)
         list.open(.providersAddOpenAI, destination: .mine)
         let sheet = try await chatGPTSheet(over: list)
+        XCTAssertNil(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
+        XCTAssertTrue(Self.find(UISegmentedControl.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-ways" }?.superview?.isHidden ?? true)
+        XCTAssertNotNil(Self.find(UITextField.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-key" })
+        XCTAssertNotNil(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-submit" })
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(sheet.presentedViewController, "no alert")
+        capture(window, "providers-chatgpt-unsupported")
+        let starts = await server.started
+        XCTAssertTrue(starts.isEmpty, "nothing started: no device code")
+    }
+
+    /// Supported, the switch keeps its place through a sign-in and its end.
+    func testTheSwitchStaysThroughASignInAndAFailure() async throws {
+        let server = CloudProvidersServer(startFailure: 500)
+        let (list, _, window, _) = try await host(server)
+        list.open(.providersAddOpenAI, destination: .mine)
+        let sheet = try await chatGPTSheet(over: list)
+        let ways = try XCTUnwrap(Self.find(UISegmentedControl.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-ways" })
         let button = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
+        sheet.view.layoutIfNeeded()
+        let before = ways.convert(ways.bounds, to: sheet.view), buttonBefore = button.convert(button.bounds, to: sheet.view)
+        XCTAssertEqual(ways.numberOfSegments, 2)
         button.sendActions(for: .touchUpInside)
         let alert = try await until { sheet.presentedViewController as? UIAlertController }
         XCTAssertEqual(alert.title, "Couldn’t sign in to ChatGPT")
-        XCTAssertEqual(alert.message, Strings.Providers.notAvailable)
-        XCTAssertEqual(alert.actions.map(\.title), [Strings.Common.ok])
+        XCTAssertEqual(alert.message, "The sign-in couldn’t start. Try again.")
         _ = try await until { alert.transitionCoordinator == nil ? true : nil }
         capture(window, "providers-chatgpt-error")
-        let starts = await server.started
-        XCTAssertTrue(starts.isEmpty, "nothing started: no device code")
-        XCTAssertFalse(list.adding.families.contains { $0.methods.contains(.signIn) })
+        sheet.view.layoutIfNeeded()
+        let after = try XCTUnwrap(Self.find(UISegmentedControl.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-ways" })
+        let buttonAfter = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
+        XCTAssertFalse(after.superview?.isHidden ?? true)
+        XCTAssertEqual(after.numberOfSegments, 2)
+        XCTAssertEqual(after.convert(after.bounds, to: sheet.view), before)
+        XCTAssertEqual(buttonAfter.convert(buttonAfter.bounds, to: sheet.view), buttonBefore)
     }
 
     func testClaudesSetupTokenOpensFromItsOwnScreen() async throws {
