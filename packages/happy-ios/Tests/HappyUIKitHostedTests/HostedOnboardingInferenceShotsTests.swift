@@ -88,7 +88,7 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
         }
         let context = AppContext(account: controller, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: added.id, context: context))
-        let screen = OnboardingInferenceViewController(context: context, session: session, handle: "acme", optional: true)
+        let screen = OnboardingInferenceViewController(context: context, session: session, handle: "acme", skip: {})
         let navigation = OnboardingNavigationController(rootViewController: screen)
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow

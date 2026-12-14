@@ -746,8 +746,8 @@ split contract (v1, frozen 2026-11-15).
   download Happy from happy.engineering, follow its setup to the QR code,
   Scan QR code, which runs the approval above for that server and goes
   on with the walk (no Done). With no AI provider linked it is required
-  and has no Skip for now (Connect your AI's "Set up AI on your computer"
-  goes on to it); once the computer is signed in the phone passes over
+  and has no Skip for now (Connect your AI no longer offers "Set up AI on
+  your computer", Steve, 2026-12-14); once the computer is signed in the phone passes over
   AI, which is set up on the computer, and keeps that per server
   (`OnboardingCache.computerSignedIn`). With AI linked, Skip for now
   goes on. It replaced handing the server's setup to the computer

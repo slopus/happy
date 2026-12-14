@@ -126,10 +126,10 @@ final class OnboardingPresenter {
            next.optional == shown?.optional, next.done || shown?.done == false {
             if let screen = top as? OnboardingNoticeViewController, stance != .act { screen.show(notice(for: gate, plan: plan)) }
             if next.done != shown?.done, next.done, let step = top as? any OnboardingStepScreen { step.showDone { [weak self] in self?.driver.send(.leave(gate.id)) } }
-            dressed(top, plan: plan)
+            dressed(top)
             shown = next
         } else {
-            let screen = dressed(screen(for: gate, plan: plan, onboarding: onboarding), plan: plan)
+            let screen = dressed(screen(for: gate, plan: plan, onboarding: onboarding))
             shown = next
             if let navigation {
                 navigation.view.endEditing(true)
@@ -152,20 +152,11 @@ final class OnboardingPresenter {
     }
 
     @discardableResult
-    private func dressed(_ screen: UIViewController, plan: OnboardingPlan) -> UIViewController {
-        // No way back to an earlier step: only ✕, which closes the walk.
-        let bar = screen.navigationItem
-        bar.hidesBackButton = true
-        // The wait has its way past it in its own words, under them (Open
-        // anyway; Continue on this phone): the bar keeps ⋯ and Get help,
-        // as a step with nothing to save does.
-        if plan.current?.kind == .setup { return screen }
-        // Closes the walk onto this server's home, whether or not a step blocks.
-        if bar.rightBarButtonItem?.accessibilityIdentifier == "onboarding-exit" { return screen }
-        let exit = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.driver.send(.exit) })
-        exit.accessibilityLabel = Strings.CloudOnboarding.exit
-        exit.accessibilityIdentifier = "onboarding-exit"
-        bar.rightBarButtonItem = exit
+    private func dressed(_ screen: UIViewController) -> UIViewController {
+        // No way back to an earlier step, and no way out (Steve, 2026-12-14):
+        // the bar keeps only ⋯ with Get help. The wait has its way past it
+        // in its own words, under them (Open anyway).
+        screen.navigationItem.hidesBackButton = true
         return screen
     }
 
@@ -187,7 +178,10 @@ final class OnboardingPresenter {
         switch plan.stance == .act ? gate.kind : .unknown {
         case .profile: return profileScreen()
         case .inference:
-            step = OnboardingInferenceViewController(context: context, session: session, handle: serverName, optional: optional)
+            // Its one action is Skip until something is connected: no Skip for now under it.
+            step = OnboardingInferenceViewController(context: context, session: session, handle: serverName, skip: plan.skippable ? { [driver] in
+                try await driver.read(skipping: gate)
+            } : nil)
         case .plugins(let plugins):
             step = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: optional)
         case .mobileApp:

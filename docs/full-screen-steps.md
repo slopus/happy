@@ -63,8 +63,8 @@ One table, read by every template on every platform. Change it here first, then 
 ## 5. Chrome
 
 - Every step except the first of a flow has **Back** at the top left. Where Back does more than go back (Your servers and the waitlist sign out), the step's doc says so.
-- Every step has **⋯ with Get help** at the top right, unless the step owns that slot (onboarding's ✕ Exit, Your servers' + and ⋯ group).
-- Back, ⋯ and ✕ are the same glass circle, at the same size and inset, on every step, the first screen included. Extra bar actions go in the same glass group as ⋯.
+- Every step has **⋯ with Get help** at the top right, unless the step owns that slot (Your servers' + and ⋯ group). Onboarding's steps have no ✕: they are finished or skipped, never closed (Steve, 2026-12-14).
+- Back, ⋯ and ✕ (where a flow has one) are the same glass circle, at the same size and inset, on every step, the first screen included. Extra bar actions go in the same glass group as ⋯.
 
 ## 6. Buttons
 

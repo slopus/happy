@@ -46,15 +46,17 @@ private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
 
-/// Onboarding's ✕ closes the walk onto the server's home, even on a
-/// required Connect your AI: never the first screen, never another
-/// server. There is no Back between steps. Opened again, or the app back
-/// in front, a step that still blocks shows again, never a finished
+/// Onboarding has no way out (Steve, 2026-12-14): no ✕ and no Back, only
+/// ⋯ with Get help. A required Connect your AI holds the person until a
+/// provider is connected; an optional one's single action is a ghost
+/// Skip. Another server, then this one again: the step, never a finished
 /// onboarding.
 @MainActor
 final class HostedOnboardingExitTests: XCTestCase {
     /// Connect your AI, required and open: it blocks.
     private static let blocked = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[{"id":"inference","scope":"server","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}"#
+    /// Connect your AI, optional and open.
+    private static let optional = #"{"finished":false,"completed":true,"blocking":[],"gates":[{"id":"inference","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}}]}"#
     private static let finished = #"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#
 
     override func setUp() {
@@ -149,7 +151,7 @@ final class HostedOnboardingExitTests: XCTestCase {
         return app.connections.activeID == id && app.account.showsAgentConnections
     }
 
-    func testExitOnARequiredStepStaysOnTheServerAndItsStepComesBack() async throws {
+    func testARequiredStepHasNoWayOutAndComesBack() async throws {
         let acme = Server(Self.blocked)
         let app = try await launch(acme: acme, globex: Server(Self.finished))
         let globexID = try await signedIn(to: "globex", app)
@@ -161,32 +163,34 @@ final class HostedOnboardingExitTests: XCTestCase {
         let bar = step.navigationItem
         XCTAssertNil(bar.leftBarButtonItem, "no Back between steps")
         XCTAssertTrue(bar.hidesBackButton)
-        XCTAssertEqual(step.secondary?.isHidden ?? true, true, "a required step offers no Skip for now")
-        let exit = try XCTUnwrap(bar.rightBarButtonItem)
-        XCTAssertEqual(exit.accessibilityIdentifier, "onboarding-exit")
-        XCTAssertEqual(exit.accessibilityLabel, "Save and exit")
-
-        // ✕: this server's home, not the first screen or another server.
-        exit.primaryAction?.performWithSender(nil, target: nil)
-        try await until("acme's home, nothing over it") { self.bare(acmeID, app) }
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertTrue(bare(acmeID, app), "the step stays put away while the server stays open")
-        let writes = await acme.writes
-        XCTAssertFalse(writes.contains { $0.contains("/v0/onboarding/complete") }, "\(writes)")
-
-        // Back in front: the step that blocks is back.
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
-        try await until("Connect your AI, with the app back") { self.inference(over: app) != nil }
-        inference(over: app)?.navigationItem.rightBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
-        try await until("acme's home again") { self.bare(acmeID, app) }
+        XCTAssertEqual(bar.rightBarButtonItem?.accessibilityIdentifier, "cloud-step-more", "only ⋯ with Get help, no ✕")
+        XCTAssertNil(step.secondary, "no Skip for now")
+        XCTAssertNil(step.tertiary, "no Set up AI on your computer")
+        XCTAssertEqual(step.primary.title, "Continue", "a required step can't be skipped")
+        XCTAssertFalse(step.primary.isEnabled, "until a provider is connected")
 
         // Another server, then this one again: the step, not a finished onboarding.
         try await app.account.switchAccount(to: globexID)
         try await until("globex's home") { self.bare(globexID, app) }
         try await app.account.switchAccount(to: acmeID)
         try await until("Connect your AI, opened again") { self.inference(over: app) != nil }
-        let again = await acme.writes
-        XCTAssertFalse(again.contains { $0.contains("/v0/onboarding/complete") }, "\(again)")
+        let writes = await acme.writes
+        XCTAssertFalse(writes.contains { $0.contains("/v0/onboarding/complete") }, "\(writes)")
+    }
+
+    func testAnOptionalStepOffersAGhostSkip() async throws {
+        let acme = Server(Self.optional)
+        let app = try await launch(acme: acme, globex: Server(Self.finished))
+        let acmeID = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acmeID)
+        try await until("Connect your AI") { self.inference(over: app) != nil }
+        let step = try XCTUnwrap(inference(over: app))
+        step.view.layoutIfNeeded()
+        XCTAssertEqual(step.primary.title, "Skip")
+        XCTAssertEqual(step.primary.glass, .regular, "a ghost pill")
+        XCTAssertTrue(step.primary.isEnabled)
+        XCTAssertNil(step.secondary)
+        XCTAssertNil(step.tertiary)
     }
 }
 #endif

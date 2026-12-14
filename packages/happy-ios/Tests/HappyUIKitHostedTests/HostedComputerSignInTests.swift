@@ -126,6 +126,8 @@ final class HostedComputerSignInTests: XCTestCase {
     }
     /// Connect your AI open, nothing linked.
     private static let nothingLinked = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[\#(gate("inference", requirement: "required"))]}"#
+    /// Connect your AI skipped, nothing linked.
+    private static let skippedAI = #"{"finished":false,"completed":true,"blocking":[],"gates":[\#(gate("inference", status: "skipped"))]}"#
     /// AI linked, Team still open.
     private static let linked = #"{"finished":false,"completed":true,"blocking":[],"gates":[\#(gate("inference", status: "done", data: #"{"connected":["anthropic"]}"#)),\#(gate("teammates"))]}"#
 
@@ -462,17 +464,24 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(writes.isEmpty)
     }
 
-    func testNothingLinkedSignsTheComputerInWithNoSkipThenOpensTheServer() async throws {
+    func testConnectYourAIHasNoWayToTheComputer() async throws {
         let server = Server(Self.nothingLinked)
-        let network = CloudNetwork()
-        let app = try await launch(server, network)
+        let app = try await launch(server, CloudNetwork())
         let acme = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acme)
         try await until("Connect your AI") { self.step(OnboardingInferenceViewController.self, over: app) != nil }
         let inference = try XCTUnwrap(step(OnboardingInferenceViewController.self, over: app))
         inference.view.layoutIfNeeded()
-        XCTAssertEqual(inference.tertiary?.title, "Set up AI on your computer")
-        inference.tertiary?.tapped()
+        XCTAssertNil(inference.tertiary, "no Set up AI on your computer (Steve, 2026-12-14)")
+        XCTAssertFalse(inference.primary.isEnabled, "required: Continue waits for a provider")
+    }
+
+    func testNothingLinkedSignsTheComputerInWithNoSkipThenOpensTheServer() async throws {
+        let server = Server(Self.skippedAI)
+        let network = CloudNetwork()
+        let app = try await launch(server, network)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
 
         try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
         let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))

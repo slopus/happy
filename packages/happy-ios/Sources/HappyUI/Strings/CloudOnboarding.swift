@@ -7,9 +7,9 @@ extension Strings {
     /// and AppCloudOnboarding.tsx), but for the phone's own step, Turn on
     /// notifications, whose app is already here.
     enum CloudOnboarding {
-        /// The bar's ✕: closes the walk onto the server's home.
-        static let exit = "Save and exit"
         static let skip = "Skip for now"
+        /// Connect your AI's action while nothing is connected.
+        static let skipAction = "Skip"
         static let continueAction = "Continue"
         static let checkAgain = "Check Again"
         static let couldntSkip = "Couldn’t skip this step. Try again."
@@ -31,8 +31,6 @@ extension Strings {
         static let inferenceBody = "Use a plan you already pay for, or an API key."
         static let connectProvider = "Connect a Provider"
         static let inferenceFailed = "Couldn’t read the providers."
-        /// Connect your AI's way to do it in Happy on the computer instead.
-        static let inferenceOnComputer = "Set up AI on your computer"
 
         /// The AI step's rows and each provider's sheet, in desktop's words
         /// (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
