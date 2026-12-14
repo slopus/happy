@@ -691,6 +691,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func setUpPages() {
         card.usesGlass = true
+        // The card's glass reads the page under it as the tabs' does: no
+        // ground fading in behind it.
+        composerScrim.alpha = 0
         view.addSubview(pager)
         pager.addSubview(ultra)
         addPage(activityPage)

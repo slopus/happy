@@ -406,8 +406,10 @@ public final class AgentInputCardView: UIView {
     private let material = PartialBlurView(fraction: ComposerShadow.materialFraction)
     private let frosted = UIView()
     /// Liquid glass in place of the frosted material, its shadow and its
-    /// rim (`usesGlass`): the agent chat's, over its pages.
-    private var glassView: UIVisualEffectView?
+    /// rim (`usesGlass`): the agent chat's, over its pages. The tabs' and
+    /// the strip's own glass, its corners the card's; under the surface,
+    /// not in it, since clipping glass takes its edge away.
+    private var glassView: GlassCapsuleView?
     /// Glass, the card rounds as the chat pages' tabs and strip do.
     private var shellRadius: CGFloat { usesGlass ? ChatPagesTabsLayout.Metrics.radius : metrics.shellRadius }
     var usesGlass = false {
@@ -415,10 +417,10 @@ public final class AgentInputCardView: UIView {
             guard usesGlass != oldValue else { return }
             surface.layer.cornerRadius = shellRadius
             if usesGlass, glassView == nil {
-                let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+                let glass = GlassCapsuleView(interactive: true, tinted: false)
                 glass.isUserInteractionEnabled = false
                 glass.cornerConfiguration = .corners(radius: .fixed(shellRadius))
-                surface.insertSubview(glass, at: 0)
+                insertSubview(glass, belowSubview: surface)
                 glassView = glass
             }
             glassView?.isHidden = !usesGlass
@@ -1338,7 +1340,7 @@ public final class AgentInputCardView: UIView {
         surface.frame = bounds
         material.frame = surface.bounds
         frosted.frame = surface.bounds
-        glassView?.frame = surface.bounds
+        glassView?.frame = surface.frame
         for group in [inputGroup, actionsGroup] {
             group.bounds = CGRect(origin: .zero, size: surface.bounds.size)
             group.center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
