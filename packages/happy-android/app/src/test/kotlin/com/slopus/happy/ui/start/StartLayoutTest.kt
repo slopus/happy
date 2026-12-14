@@ -63,7 +63,7 @@ class StartLayoutTest {
             val screen = @Composable {
                 StartScreen(
                     connecting = false,
-                    onStart = { taps += it.name },
+                    onStart = { taps += "start" },
                     onScan = { taps += "scan" },
                     onEnterLink = { taps += "link" },
                     onRestore = { taps += "restore" },
@@ -78,20 +78,21 @@ class StartLayoutTest {
     }
 
     /**
-     * The desktop step’s 64 dp spacer over Get started, the faint "or" (20 tall, 12 either side) under
+     * The toggle 16 over Start, the faint "or" (20 tall, 12 either side) under
      * it, Scan QR code (50) under that and 24 above [bottom]; the slides
-     * centred between ⋮'s row (52 under [top]) and the actions.
+     * centred between ⋮'s row (52 under [top]) and the toggle.
      */
     private fun assertMiddle(gallery: DpRect, connect: DpRect, bottom: Dp, top: Dp = 0.dp) {
         val scan = rule.node(StartTags.SCAN).bounds
         val or = rule.node(StartTags.OR).bounds
-        rule.node(StartTags.TOGGLE).assertDoesNotExist()
+        val toggle = rule.node(StartTags.TOGGLE).bounds
         assertDp("scan 24 above the bottom", bottom - 24.dp, scan.bottom)
         assertDp("scan height", 50, scan.height)
         assertDp("or under start", connect.bottom, or.top)
         assertDp("or's line and 12 either side", 44, or.height)
         assertDp("scan under or", or.bottom, scan.top)
-        assertDp("slides centred above the actions", gallery.top - (top + 52.dp), connect.top - 64.dp - gallery.bottom)
+        assertDp("toggle 16 over start", connect.top - 16.dp, toggle.bottom)
+        assertDp("slides centred above the toggle", gallery.top - (top + 52.dp), toggle.top - gallery.bottom)
     }
 
     private val gallery get() = rule.node(StartGalleryTags.GALLERY).bounds
@@ -116,7 +117,7 @@ class StartLayoutTest {
         // No logotype (Steve): the top row holds the ⋮ alone.
         rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
-        // Scan QR code 24 above the bottom, as wide as Get started; the slides centred in the space above the actions.
+        // Scan QR code 24 above the bottom, as wide as Start; the slides centred in the space above the toggle.
         assertEquals(connect.left, rule.node(StartTags.SCAN).bounds.left)
         assertEquals(connect.right, rule.node(StartTags.SCAN).bounds.right)
         assertMiddle(gallery, connect, PHONE_HEIGHT.dp)
@@ -135,14 +136,13 @@ class StartLayoutTest {
         rule.assertActionsLabelled()
     }
 
-    /** A phone whose only server keeps it waiting has no ✕ and is no first run: it chooses, and the toggle says Waitlist. */
+    /** A phone whose only server keeps it waiting has no ✕: it chooses as everyone does, and the toggle says Waitlist. */
     @Test
     fun aPhoneKeptWaitingChoosesAndReadsWhy() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = { taps += it.name }, onScan = { taps += "scan" }, waitlist = true, intro = false)
+            StartScreen(connecting = false, onStart = { taps += it.name }, onScan = { taps += "scan" }, waitlist = true)
         }
         rule.node(StartTags.CLOSE).assertDoesNotExist()
-        rule.onNodeWithText("Get started").assertDoesNotExist()
         rule.node(StartTags.TOGGLE).assertExists()
         rule.onNodeWithContentDescription("Happy Cloud, Beta · Waitlist").assertExists()
         rule.onNodeWithText("Pair my computer").performClick()
@@ -150,21 +150,19 @@ class StartLayoutTest {
         assertEquals(listOf("SelfHosted", "scan"), taps)
     }
 
-    /** No toggle: Get started, "or", Scan QR code, and the self-hosted flow's ⋮ top right: its ways in, then Get help with iOS's four links. */
+    /** The toggle, Start, "or", Scan QR code, and the self-hosted flow's ⋮ top right: its ways in, then Get help with iOS's four links. */
     @Test
-    fun introGetsStartedOrScansAndKeepsTheOtherWaysIn() {
+    fun startScanAndTheMenuAreAllThereIs() {
         show()
-        rule.node(StartTags.TOGGLE).assertDoesNotExist()
-        rule.onNodeWithText("Use Happy Cloud").assertDoesNotExist()
-        rule.onNodeWithText("Get started").performClick()
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithText("or").assertExists()
         rule.onNodeWithText("Scan QR code").performClick()
-        assertEquals(listOf("SelfHosted", "scan"), taps)
+        assertEquals(listOf("start", "scan"), taps)
         rule.onNodeWithContentDescription("Get help").assertDoesNotExist()
         rule.onNodeWithContentDescription("More").performClick()
         for (row in listOf("Enter link manually", "Restore Happy CLI account", "Happy CLI server")) rule.onNodeWithText(row).assertExists()
         rule.onNodeWithText("Enter link manually").performClick()
-        assertEquals(listOf("SelfHosted", "scan", "link"), taps)
+        assertEquals(listOf("start", "scan", "link"), taps)
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Get help").performClick()
         for (link in listOf("Ask on Discord", "DM @bra1n_dump on X", "DM @Ex3NDR on X", "Browse known issues", "Cancel")) {
@@ -218,9 +216,9 @@ class StartLayoutTest {
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
         assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
         assertDp("more keeps its size", 48, rule.node(StartTags.MORE).bounds.width)
-        // At least 16 kept between more's row and the slides, and between them and the actions.
+        // At least 16 kept between more's row and the slides, and between them and the toggle.
         assertTrue("16 under more's row", gallery.top >= (52 + 16).dp - 0.34.dp)
-        assertTrue("16 over the actions", connect.top - 64.dp - gallery.bottom >= 16.dp - 0.34.dp)
+        assertTrue("16 over the toggle", rule.node(StartTags.TOGGLE).bounds.top - gallery.bottom >= 16.dp - 0.34.dp)
     }
 
     /** Large text on a short window: the screen scrolls from the top instead of squeezing. */

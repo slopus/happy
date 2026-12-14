@@ -49,7 +49,7 @@ class CloudWelcomeLayoutTest {
 
     private fun screens() = rule.setHappyContent {
         if (!cloud) {
-            StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud, onClose = {})
+            StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud)
         } else {
             CloudScreen(
                 state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },

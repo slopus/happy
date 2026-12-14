@@ -30,7 +30,6 @@
     <string name="start_close">Закрыть</string>
     <string name="start_or">или</string>
     <string name="phone_sign_in_gone">Срок действия кода истёк или код уже использован. Получите новый код на компьютере.</string>
-    <string name="start_get_started">Начать</string>
     <string name="start_no_computer">Нет компьютера под рукой?</string>
     <string name="scan_retired_sign_in">Этот код из старой версии Happy. Обновите Happy на компьютере и отсканируйте новый код.</string>
     <string name="phone_sign_in_title">Подтвердите на компьютере</string>

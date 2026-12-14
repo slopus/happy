@@ -289,14 +289,12 @@ win:
   (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
-  what Happy is). On first run (nothing on the phone: `intro`) there is no
-  toggle: Get started opens the desktop instructions, then the "or" and Scan
-  QR code (Add's scanner, which reads a Local pairing code or a computer's
-  phone sign-in alike). A phone
-  whose only server keeps it waiting is no first run: it has the toggle, with
-  its Waitlist tag. Add keeps its Self Hosted / Happy Cloud
-  toggle, Start and Scan QR code shortcut. Both screens keep the same lines
-  for the slides and primary action (`StartActions`, `SecondaryWay`). Happy Cloud is
+  what Happy is). First run and Add are the same screen, as on iOS (Steve,
+  2026-12-14): the Self Hosted / Happy Cloud toggle (its Beta tag, or
+  Waitlist while a server keeps the phone waiting), Start (Pair my computer,
+  which opens the desktop instructions, or Sign up) and a faint "or" over
+  Scan QR code (Add's scanner, which reads a Local pairing code or a
+  computer's phone sign-in alike; `StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
   so its Scan falls where Start is. Under "Open Happy on your computer" it

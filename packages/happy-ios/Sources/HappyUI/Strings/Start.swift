@@ -22,8 +22,16 @@ extension Strings {
         public static let installSettings = "Or go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}access."
         public static let installDownloadPrefix = "Download from "
 
-        /// The first screen's Start: Open Happy on your computer.
-        public static let getStarted = "Get started"
+        /// The toggle over Start: where the agents run, and Start's words
+        /// for each (the next step it opens).
+        public static let toggleSelfHosted = "Self Hosted"
+        public static let toggleCloud = "Happy Cloud"
+        /// The tag on the toggle's Happy Cloud.
+        public static let cloudTag = "Beta"
+        /// Happy Cloud's tag while a server of this phone's waits on the waitlist.
+        public static let cloudTagWaitlist = "Beta · Waitlist"
+        public static let cloudAction = "Sign up"
+        public static let computerAction = "Pair my computer"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"
         /// Open Happy on your computer's way on without one: Happy Cloud's sign-in.

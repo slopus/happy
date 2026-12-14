@@ -3,10 +3,10 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The screen after the first one's Get started (InstallDesktopViewController,
+/// The screen after the first one's Pair my computer (InstallDesktopViewController,
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
-/// Scan QR code where Get started was (centred, as wide as its label, at
+/// Scan QR code where Start was (centred, as wide as its label, at
 /// least 280, as far above the bottom inset as it), "No computer handy?"
 /// where the "or" was and Continue on this phone where Scan QR code was,
 /// and the words where the slides' words and dots were, in a slide's type:

@@ -328,7 +328,8 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: `onboarding_way_chosen` from Get started (`my_computer`),
+- Getting in: `onboarding_way_chosen` from Start (Pair my computer is
+  `my_computer`; Sign up, on the toggle's Happy Cloud, `happy_cloud`),
   `scan_code` from Scan QR code under it and its ⋯'s Enter link, and
   `happy_cloud` from Continue on this phone on Open Happy on your
   computer. That screen's Scan QR code and Enter link choose no way of

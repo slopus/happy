@@ -35,7 +35,6 @@
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
     <!-- A computer signing this phone in (ui/connection/PhoneSignIn.kt), the first run's welcome and desktop step, and the retired code the phone once approved. -->
-    <string name="start_get_started">Get started</string>
     <string name="start_no_computer">No computer handy?</string>
     <string name="scan_retired_sign_in">This code is from an older version of Happy. Update Happy on your computer and scan its new code.</string>
     <string name="phone_sign_in_gone">This code has expired or was already used. Get a new code on your computer.</string>

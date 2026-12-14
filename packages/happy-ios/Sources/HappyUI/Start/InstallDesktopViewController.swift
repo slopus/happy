@@ -4,7 +4,7 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Open Happy on your computer, the first screen's Get started. Desktop
+/// Open Happy on your computer, the first screen's Pair my computer. Desktop
 /// chooses Local or Happy Cloud; both end in a QR code this scanner reads
 /// (Local's pairing, or Happy Cloud's sign-in for this phone,
 /// `PhonePairingLink`). Two numbered steps say how to get to it, the first

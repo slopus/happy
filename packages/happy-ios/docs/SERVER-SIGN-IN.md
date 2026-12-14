@@ -93,17 +93,18 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's Get started, then Continue on this
-  phone under "No computer handy?" on Open Happy on your computer
-  (`StartViewController`, `InstallDesktopViewController`; desktop first,
-  Kirill 2026-12-14, with no Self Hosted / Happy Cloud toggle), and
+- **Where.** The first screen's toggle on Happy Cloud, then Sign up
+  (`StartViewController`; the Self Hosted / Happy Cloud toggle is back,
+  Steve 2026-12-14), Continue on this phone under "No computer handy?" on
+  Open Happy on your computer (`InstallDesktopViewController`, which Pair
+  my computer opens), and
   "Connect to Happy Cloud" in the account switcher's menu (the list of
   accounts and servers, under Add) and in Settings
   (`AccountAdding.connectToCloud`). Always offered, in every build: there
   is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
   the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
-  `happy-cloud` are no longer read). Under Get started, after a faint
-  "or", Scan QR code opens the scanner at once. Open Happy on your
+  `happy-cloud` are no longer read). Under Start, on either side of the
+  toggle, after a faint "or", Scan QR code opens the scanner at once. Open Happy on your
   computer's Scan QR code opens it too, and ⋯'s Enter link manually takes
   the same codes typed; either reads a Happy Cloud invite as well as a
   computer's code, a team server's, or Happy Desktop's code for this

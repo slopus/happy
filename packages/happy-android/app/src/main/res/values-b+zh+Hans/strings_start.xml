@@ -30,7 +30,6 @@
     <string name="start_close">关闭</string>
     <string name="start_or">或</string>
     <string name="phone_sign_in_gone">此代码已过期或已使用。请在电脑上获取新代码。</string>
-    <string name="start_get_started">开始使用</string>
     <string name="start_no_computer">手边没有电脑？</string>
     <string name="scan_retired_sign_in">此代码来自旧版 Happy。请在电脑上更新 Happy，然后扫描新的代码。</string>
     <string name="phone_sign_in_title">请在电脑上确认</string>

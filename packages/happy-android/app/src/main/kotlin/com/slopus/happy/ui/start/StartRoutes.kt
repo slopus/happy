@@ -27,8 +27,12 @@ import kotlinx.serialization.Serializable
 @Serializable data object InstallDesktopRoute
 
 /**
- * First run introduces Happy: Get started opens [InstallDesktopRoute], with the download, Scan QR code and,
- * without a computer, Continue on this phone ([LocalCloudConnect]). Connect keeps its existing Add shortcuts.
+ * The first screen: its toggle between Happy Cloud and Self Hosted, Start
+ * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect])
+ * or [InstallDesktopRoute] (the download, Scan QR code and, without a
+ * computer, Continue on this phone), whose ⋮ has the other ways in; and
+ * under it Scan QR code, Add's scanner ([add]), either way. Connect's is
+ * the same screen ([com.slopus.happy.ui.connection.Connect]).
  */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
@@ -40,7 +44,6 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     // the account may be let in to another server, and the waitlist opens only from its own server.
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val waiting = agents.firstOrNull { it.waitlisted }
-    val accounts by graph.accountStore.registry.collectAsStateWithLifecycle()
     OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
     // Scan QR code and Enter link manually: what is read decides the rest. Restore and Happy CLI server are no way of the catalog's.
     // Read as the person chooses: a phone whose only account can't be used is adding one, even with no ✕.
@@ -69,8 +72,6 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         onRestore = { nav.navigate(RestoreRoute) },
         onServer = { nav.navigate(ServerRoute) },
         waitlist = waiting != null,
-        // The introduction is the first run's: a phone whose only server keeps it waiting chooses, and sees why.
-        intro = onClose == null && agents.isEmpty() && accounts.entries.isEmpty(),
     )
 }
 

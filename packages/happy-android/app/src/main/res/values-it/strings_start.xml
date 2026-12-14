@@ -30,7 +30,6 @@
     <string name="start_close">Chiudi</string>
     <string name="start_or">oppure</string>
     <string name="phone_sign_in_gone">Questo codice è scaduto o è già stato utilizzato. Richiedi un nuovo codice sul computer.</string>
-    <string name="start_get_started">Inizia</string>
     <string name="start_no_computer">Nessun computer a portata di mano?</string>
     <string name="scan_retired_sign_in">Questo codice proviene da una versione precedente di Happy. Aggiorna Happy sul computer e scansiona il nuovo codice.</string>
     <string name="phone_sign_in_title">Conferma sul computer</string>
