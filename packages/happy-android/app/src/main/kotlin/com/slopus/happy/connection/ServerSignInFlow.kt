@@ -490,9 +490,10 @@ class ServerSignInFlow(
         val userId = member ?: auth.check(origin, granted.access.value).let { (authenticated, userId) -> userId.takeIf { authenticated } }
             ?: throw ServerAuthException(ServerAuthException.Reason.Rejected)
         // Its onboarding first, given up after a few seconds: home then reads it itself.
-        if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) }?.let { keepOnboarding(origin.value, it) }
+        val onboarding = if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) } else null
         val kept = connections.keepServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
         val account = kept.account
+        onboarding?.let { keepOnboarding(account.onboardingKey, it) }
         // Kept while waitlisted, it was added then.
         added = kept.added || added
         grant = null

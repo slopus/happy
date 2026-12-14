@@ -78,7 +78,11 @@ data class AgentConnection(
      * anyway; never set for a connection kept another way.
      */
     val awaitsSetup: Boolean = false,
+    /** Local cache namespace. Re-signing in replaces it, renewing the token keeps it. */
+    val signIn: Long = 0,
 ) {
+    val onboardingKey: String get() = "$id.$signIn"
+
     /**
      * A team server's session ended (not just a name owed): the phone shows
      * only its Sign in, and nothing of it is kept here (credentials,
@@ -340,6 +344,7 @@ class AgentConnections(
                             access = admission,
                             pushRegistrations = agent?.pushRegistrations ?: existing?.pushRegistrations ?: false,
                             waitlistNoticeSeen = existing?.waitlistNoticeSeen ?: false,
+                            signIn = (existing?.signIn ?: 0L) + 1,
                         ),
                         agent?.avatar ?: NodeAvatar.Unchanged,
                     )
@@ -398,9 +403,12 @@ class AgentConnections(
      * its sessions and caches go with it in [com.slopus.happy.agent.AgentSessions]. Holding [lock].
      */
     private suspend fun endSession(id: String) {
-        synchronized(tokens) { tokens.remove(id) }
+        synchronized(tokens) {
+            tokens.remove(id)
+            generations.value += id to ((generations.value[id] ?: 0L) + 1)
+        }
         withContext(Dispatchers.IO) { secrets.deleteItem(id) }
-        change(id) { it.copy(signInRequired = true, profileRequired = false) }
+        change(id) { it.copy(signInRequired = true, profileRequired = false, awaitsSetup = false) }
     }
 
     /**

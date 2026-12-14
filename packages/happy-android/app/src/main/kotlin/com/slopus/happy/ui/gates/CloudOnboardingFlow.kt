@@ -302,11 +302,11 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     // The phone's own step: the server never hears of it, so its skip is kept here.
                     if (id == OnboardingGate.CONTINUE_ON_COMPUTER) {
                         if (driver.flow.value.plan?.skippable == true) {
-                            if (onboarding.desktopHandoff == null) session.server?.let(graph.cloudOnboardingMarks::computerSkipped)
+                            if (onboarding.desktopHandoff == null) session.onboardingKey?.let(graph.cloudOnboardingMarks::computerSkipped)
                             driver.send(Event.Leave(id))
                         }
                     } else {
-                        driver.skip(id) { OnboardingApi.skip(client, id) }
+                        driver.skip(id) { grant -> OnboardingApi.skip(session.onboardingClient(grant.generation), id, grant.binding) }
                     }
                 },
                 check = driver::check,

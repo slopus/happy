@@ -113,6 +113,7 @@ internal class ComputerTarget(
 ) {
     /** A grant is requested only after comparing emoji. The gate may have changed since scanning. */
     suspend fun mode(): GrantOnboarding? {
+        if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
         val driver = session?.onboarding ?: return null
         driver.check()
         val flow = driver.flow.value
@@ -206,6 +207,7 @@ internal class ComputerSignInRequest : ViewModel() {
             throw failure
         }
         delivered = true
+        if (!target.current()) throw ComputerFailure(ComputerIssue.Unauthorized)
         target.session?.onboarding?.let { driver ->
             if (given.pending != null) {
                 driver.pending(target.generation, given.pending)
@@ -283,8 +285,11 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
     val account = connections.accounts.value.firstOrNull { it.id == id } ?: return null
     if (!HappyCloud.isServer(account.server) || account.revoked || account.signInRequired) return null
     val generation = connections.grant(id)
-    fun current() = generation == connections.grant(id) && connections.accounts.value.any { it.id == id && !it.signInRequired && !it.revoked }
     val session = if (onboarding) graph.agentSessions.session(id) ?: return null else null
+    val binding = session?.onboarding?.answered?.value?.desktopHandoff?.sessionBinding
+    fun current() = graph.openAgentId.value == id && generation == connections.grant(id) &&
+        session?.onboarding?.answered?.value?.desktopHandoff?.sessionBinding == binding &&
+        connections.accounts.value.any { it.id == id && it.signIn == account.signIn && !it.signInRequired && !it.revoked }
     return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
         val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
@@ -326,7 +331,7 @@ private suspend fun handedOver(graph: AppGraph, nav: NavHostController, session:
     val answer = driver.flow.value.onboarding ?: return leave()
     if (answer.desktopHandoff == null) {
         // Before session-aware handoffs, the phone remembered signing in a computer itself.
-        session.server?.let(graph.cloudOnboardingMarks::computerSignedIn)
+        session.onboardingKey?.let(graph.cloudOnboardingMarks::computerSignedIn)
         val gate = answer.gate(OnboardingGate.CONTINUE_ON_COMPUTER)
         if (gate?.requirement == OnboardingGate.Requirement.Required) session.awaitComputerSetup()
     }

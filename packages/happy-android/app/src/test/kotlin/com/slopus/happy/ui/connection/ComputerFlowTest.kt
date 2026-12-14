@@ -243,7 +243,7 @@ class ComputerFlowTest {
         await("Continue setup on your computer")
         rule.onNodeWithText("Finish on your computer").assertDoesNotExist()
         assertTrue(connections.accounts.value.single().awaitsSetup)
-        assertEquals(ComputerStepMark.SignedIn, graph.cloudOnboardingMarks.computerStep(tenantOrigin.value))
+        assertEquals(ComputerStepMark.SignedIn, graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey))
         ai(status = "done", finished = true, connected = "\"openai\"")
         runBlocking { tenant.frames.send(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap()))) }
         settle { !connections.accounts.value.single().awaitsSetup }
@@ -268,7 +268,7 @@ class ComputerFlowTest {
         settle { rule.onAllNodes(hasTestTag(step)).fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithText("Finish on your computer").assertDoesNotExist()
         assertFalse(connections.accounts.value.single().awaitsSetup)
-        assertEquals(ComputerStepMark.SignedIn, graph.cloudOnboardingMarks.computerStep(tenantOrigin.value))
+        assertEquals(ComputerStepMark.SignedIn, graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey))
     }
 
     @Test fun skipForNowIsKeptOnThisPhone() {
@@ -277,7 +277,7 @@ class ComputerFlowTest {
         show()
         ready(step, id)
         rule.onNodeWithText("Skip for now").performClick()
-        settle { graph.cloudOnboardingMarks.computerStep(tenantOrigin.value) == ComputerStepMark.Skipped }
+        settle { graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey) == ComputerStepMark.Skipped }
         settle { tenant.calls.contains("POST /v0/onboarding/complete") }
         assertTrue(servers.asked.isEmpty())
         assertTrue(rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty())
@@ -324,8 +324,8 @@ class ComputerFlowTest {
         settle { !connections.accounts.value.single().awaitsSetup }
         settle { !waiting }
         assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
-        assertEquals(null, graph.cloudOnboardingMarks.computerStep(tenantOrigin.value))
-        assertEquals(null, graph.cloudOnboardingMarks.onboarding(tenantOrigin.value))
+        assertEquals(null, graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey))
+        assertEquals(null, graph.cloudOnboardingMarks.onboarding(connections.accounts.value.single().onboardingKey))
     }
 
     @Test fun optionalPairingCompletesHereEvenIfTheLastGateJustFinished() {
@@ -340,7 +340,7 @@ class ComputerFlowTest {
         settle { rule.onAllNodes(hasTestTag(step)).fetchSemanticsNodes().isEmpty() }
         assertFalse(connections.accounts.value.single().awaitsSetup)
         assertEquals(1, tenant.calls.count { it == "POST /v0/onboarding/complete" })
-        assertEquals(null, graph.cloudOnboardingMarks.computerStep(tenantOrigin.value))
+        assertEquals(null, graph.cloudOnboardingMarks.computerStep(connections.accounts.value.single().onboardingKey))
     }
 
     @Test fun inferenceSatisfiedDuringTheGrantTurnsItIntoAPair() {
@@ -352,5 +352,63 @@ class ComputerFlowTest {
         assertEquals("inference", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
         settle { tenant.calls.contains("POST /v0/onboarding/complete") }
         assertFalse(connections.accounts.value.single().awaitsSetup)
+    }
+
+    @Test fun aFreshLoginToTheSameAccountInvalidatesTheEmojisAlreadyOnScreen() {
+        handoff("none", false)
+        val id = signedIn()
+        show()
+        ready(step, id)
+        camera.codes += computer.link
+        scan()
+        assertCompare()
+        val grant = connections.grant(id)
+        assertEquals(id, signedIn())
+        assertTrue(connections.grant(id) > grant)
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        settle { count(FakeSignInServers.CANCEL) == 1 }
+        assertEquals(0, count(FakeSignInServers.GRANTS))
+        assertEquals(0, count(FakeSignInServers.RESULT))
+        assertFalse(connections.accounts.value.single().awaitsSetup)
+        assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
+    }
+
+    private fun failedDelivery(status: Int) {
+        handoff("none", true)
+        val id = signedIn()
+        val happy = FakeSignInServers.happy(computer)
+        servers.answer = { path, auth ->
+            when (path) {
+                FakeSignInServers.GRANTS -> {
+                    handoff("pending", true)
+                    Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"inference","handoffId":"session-handoff","expiresAt":${System.currentTimeMillis() + 60_000}}""", null)
+                }
+                FakeSignInServers.RESULT -> Triple(status, "{}", null)
+                else -> happy(path, auth)
+            }
+        }
+        show()
+        tap(OnboardingStepTags.ON_COMPUTER, id)
+        ready(step, id)
+        camera.codes += computer.link
+        scan()
+        assertCompare()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        settle { count(FakeSignInServers.RESULT) == 1 }
+    }
+
+    @Test fun aDefinitiveRelayRefusalCancelsTheExactPendingGrant() {
+        failedDelivery(410)
+        settle { tenant.calls.contains("POST /v0/onboarding/desktop/cancel") }
+        assertEquals(1, tenant.calls.count { it == "POST /v0/onboarding/desktop/cancel" })
+        assertTrue(tenant.calls.none { it == "POST /v0/onboarding/complete" })
+    }
+
+    @Test fun anAmbiguousDeliveryDoesNotCancelAnAlreadyRedeemedGrant() {
+        failedDelivery(500)
+        handoff("waiting", false, finished = true)
+        tenant.frames.trySend(Wire.hello("c5", gap = true))
+        settle { connections.accounts.value.single().awaitsSetup }
+        assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
     }
 }
