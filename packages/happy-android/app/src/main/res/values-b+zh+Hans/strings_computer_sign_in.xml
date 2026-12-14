@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">登录你的电脑</string>
+    <string name="computer_sign_in_compare">请确认电脑上显示相同的四个表情，且顺序一致。</string>
+    <string name="computer_sign_in_server">它将以你的身份登录 %1$s。</string>
+    <string name="computer_sign_in_finish_title">在电脑上完成</string>
+    <string name="computer_sign_in_finish_body">在电脑上确认你的账户以完成登录。</string>
+    <string name="computer_sign_in_failed">无法登录你的电脑</string>
+    <string name="computer_sign_in_error_invalid">此代码无效。请在电脑上获取新代码。</string>
+    <string name="computer_sign_in_error_unverified">无法验证此代码，因此未登录任何设备。请在电脑上获取新代码。</string>
+    <string name="computer_sign_in_error_already_approved">另一台设备已让这台电脑登录。</string>
+    <string name="computer_sign_in_error_claimed">另一台设备已使用此代码。请在电脑上获取新代码。</string>
+    <string name="computer_sign_in_error_expired">此代码已过期。请在电脑上获取新代码。</string>
+    <string name="computer_sign_in_error_cancelled">已在电脑上取消登录。</string>
+    <string name="computer_sign_in_error_not_found">找不到此代码。请在电脑上获取新代码。</string>
+    <string name="computer_sign_in_error_rate_limited">尝试次数过多。请稍候再试。</string>
+    <string name="computer_sign_in_error_unauthorized">你在此服务器上的登录已结束。请在此手机上重新登录，然后扫描新代码。</string>
+    <string name="computer_sign_in_error_forbidden">你无法让电脑登录此服务器。</string>
+    <string name="computer_sign_in_error_ineligible">此手机是通过另一台设备登录的，因此无法让其他设备登录。</string>
+    <string name="computer_sign_in_error_no_server">请先在此手机上登录 Happy Cloud 服务器，然后再次扫描代码。</string>
+    <string name="computer_step_title">在电脑上继续</string>
+    <string name="computer_step_body">用此手机在电脑上登录 %1$s。</string>
+    <string name="computer_step_body_ai">用此手机在电脑上登录 %1$s，然后在那里设置 AI。</string>
+    <string name="computer_step_scan">点按“扫描二维码”。</string>
+    <string name="computer_step_not_code">这不是登录代码。请扫描电脑上 Happy 显示的二维码。</string>
+</resources>

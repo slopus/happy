@@ -2,6 +2,7 @@ package com.slopus.happy.ui.connect
 
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.ComputerCode
 import com.slopus.happy.connection.PhoneCode
 import com.slopus.happy.connection.ServerInvite
 
@@ -49,6 +50,13 @@ sealed interface ScanRoute {
      */
     class PhoneSignIn(val code: PhoneCode?) : ScanRoute
 
+    /**
+     * Happy on a computer asking to be signed in from this phone
+     * (`#1/sign-in?…`), to the Happy Cloud server open here; null for one
+     * that can't be read, which its screen says.
+     */
+    class ComputerSignIn(val code: ComputerCode?) : ScanRoute
+
     /** Nothing to open: said in words. */
     data class Problem(val problem: ScanProblem) : ScanRoute
 
@@ -57,6 +65,7 @@ sealed interface ScanRoute {
         fun of(text: String, kind: ConnectKind, pasted: Boolean = false): ScanRoute {
             // First: a phone sign-in and an invite are at web addresses any other code would call not Happy.
             if (text.trim().startsWith(PhoneCode.PREFIX)) return PhoneSignIn(PhoneCode.parse(text.trim()))
+            if (text.trim().startsWith(ComputerCode.PREFIX)) return ComputerSignIn(ComputerCode.parse(text.trim()))
             // The phone no longer approves a computer's sign-in: that code opens nothing, and says so.
             if (PhoneCode.isRetired(text.trim())) return Problem(ScanProblem.Retired)
             CloudInviteLink.of(text.trim())?.let { return CloudInvite(it) }
@@ -104,6 +113,6 @@ enum class ScanProblem {
     /** A server code pasted: one is taken only from the camera. */
     ServerScanOnly,
 
-    /** A computer's sign-in code from before: computers now sign this phone in, not the other way round. */
+    /** A computer's sign-in code from before (`#1/signin?`), no longer used: a computer's sign-in is now `#1/sign-in?`. */
     Retired,
 }

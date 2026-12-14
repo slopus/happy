@@ -63,7 +63,7 @@ class OnboardingWalks(
         if (part == OnboardingPart.Organization) walk.organization = true
         if (gate.status == OnboardingGate.Status.Open || gate.status == OnboardingGate.Status.Unavailable) walk.open[gate.id] = now
         walk.blocked.remove(gate.id)
-        record(AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.of(gate.id), part, gate.requirement == OnboardingGate.Requirement.Required), connectionId)
+        record(AnalyticsEvent.OnboardingGateViewed(gateId(gate), part, gate.requirement == OnboardingGate.Requirement.Required), connectionId)
         return true
     }
 
@@ -86,7 +86,7 @@ class OnboardingWalks(
             return
         }
         if (!walk.blocked.add(gate.id)) return
-        record(AnalyticsEvent.OnboardingGateBlocked(OnboardingGateId.of(gate.id), block), connectionId)
+        record(AnalyticsEvent.OnboardingGateBlocked(gateId(gate), block), connectionId)
     }
 
     /** The inference gate connected an account of [vendor] (a connection's `vendor`): it is saved. */
@@ -110,7 +110,7 @@ class OnboardingWalks(
         }
         val viewedAt = walk.open.remove(gate.id) ?: return
         if (!walk.completed.add(gate.id)) return
-        val id = OnboardingGateId.of(gate.id)
+        val id = gateId(gate)
         record(
             AnalyticsEvent.OnboardingGateCompleted(
                 id, part(gate), skipped, DurationBucket.of(now - viewedAt),
@@ -151,3 +151,7 @@ class OnboardingWalks(
         }
     }
 }
+
+/** A gate as analytics names it: the phone's own Continue on your computer is the computer step. */
+private fun gateId(gate: OnboardingGate): OnboardingGateId =
+    if (gate.kind is OnboardingGate.Kind.ContinueOnComputer) OnboardingGateId.Computer else OnboardingGateId.of(gate.id)

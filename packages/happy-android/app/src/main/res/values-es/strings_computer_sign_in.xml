@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">Inicia sesión en tu ordenador</string>
+    <string name="computer_sign_in_compare">Comprueba que tu ordenador muestra los mismos cuatro emoji, en el mismo orden.</string>
+    <string name="computer_sign_in_server">Iniciará sesión en %1$s como tú.</string>
+    <string name="computer_sign_in_finish_title">Termina en tu ordenador</string>
+    <string name="computer_sign_in_finish_body">Confirma tu cuenta en el ordenador para terminar de iniciar sesión.</string>
+    <string name="computer_sign_in_failed">No se pudo iniciar sesión en tu ordenador</string>
+    <string name="computer_sign_in_error_invalid">Este código no es válido. Obtén un código nuevo en tu ordenador.</string>
+    <string name="computer_sign_in_error_unverified">No se pudo verificar este código, así que no se inició ninguna sesión. Obtén un código nuevo en tu ordenador.</string>
+    <string name="computer_sign_in_error_already_approved">Otro dispositivo ya inició sesión en este ordenador.</string>
+    <string name="computer_sign_in_error_claimed">Otro dispositivo ya usó este código. Obtén un código nuevo en tu ordenador.</string>
+    <string name="computer_sign_in_error_expired">Este código ha caducado. Obtén un código nuevo en tu ordenador.</string>
+    <string name="computer_sign_in_error_cancelled">Se canceló el inicio de sesión en tu ordenador.</string>
+    <string name="computer_sign_in_error_not_found">No se encontró este código. Obtén un código nuevo en tu ordenador.</string>
+    <string name="computer_sign_in_error_rate_limited">Demasiados intentos. Espera un momento y vuelve a intentarlo.</string>
+    <string name="computer_sign_in_error_unauthorized">Tu sesión en este servidor ha terminado. Vuelve a iniciar sesión en este teléfono y escanea un código nuevo.</string>
+    <string name="computer_sign_in_error_forbidden">No puedes iniciar sesión de ordenadores en este servidor.</string>
+    <string name="computer_sign_in_error_ineligible">Este teléfono inició sesión desde otro dispositivo, así que no puede iniciar sesión en otros dispositivos.</string>
+    <string name="computer_sign_in_error_no_server">Primero inicia sesión en un servidor de Happy Cloud en este teléfono y vuelve a escanear el código.</string>
+    <string name="computer_step_title">Continúa en tu ordenador</string>
+    <string name="computer_step_body">Inicia sesión en %1$s en tu ordenador con este teléfono.</string>
+    <string name="computer_step_body_ai">Inicia sesión en %1$s en tu ordenador con este teléfono y configura la IA allí.</string>
+    <string name="computer_step_scan">Toca Escanear código QR.</string>
+    <string name="computer_step_not_code">Este no es un código de inicio de sesión. Escanea el código QR que Happy muestra en tu ordenador.</string>
+</resources>

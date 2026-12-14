@@ -545,6 +545,12 @@ class AppGraph(
     internal val phoneSignIn = cloudAccount?.let { com.slopus.happy.connection.PhoneSignInApi(cloudHttp ?: okHttp, it.api) }
 
     /**
+     * This phone signing a computer in ([com.slopus.happy.connection.ComputerCode]): the
+     * build's accounts service (the relay) and API only, never a host from a code.
+     */
+    internal val computerSignIn = cloudAccount?.let { com.slopus.happy.connection.ComputerSignInApi(cloudHttp ?: okHttp, it.origin, it.api) }
+
+    /**
      * The open agent connection's id, or null when a Happy account (or
      * nothing) is open. Only one account of either kind is open at a time.
      */

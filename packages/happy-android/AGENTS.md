@@ -1498,10 +1498,32 @@ The production `link.happy.page` App Link, scanner and paste all accept
 `happy://direct?`, and `#1/phone?<code>`: a computer signed in to Happy
 Cloud and set up, signing this phone in to the same account and server
 (`PhoneCode`, exactly 43 characters of canonical base64url; hc-accounts
-`PHONE_PAIRING.md`). The phone no longer approves a computer's sign-in: the
-old `#1/signin?` code is refused (`ScanProblem.Retired`, "This code is from
-an older version of Happy…"; as a system link it opens nothing), and no
-code for it is left.
+`PHONE_PAIRING.md`), and `#1/sign-in?<publicKey>`: a computer asking this
+phone to sign it in (`ComputerCode`, below). The old `#1/signin?` code is
+refused (`ScanProblem.Retired`, "This code is from an older version of
+Happy…"; as a system link it opens nothing).
+
+**Signing a computer in** (`connection/ComputerSignIn.kt`,
+`ui/connection/ComputerSignIn.kt`; the contract is shared with iOS,
+desktop, the relay and hc-accounts `DEVICE_GRANTS.md`): the code is the
+computer's Ed25519 key, exactly 43 characters of canonical base64url (32
+bytes). `ComputerSignInRequest` makes a claim secret in memory, claims at
+the accounts service (`/v2/auth/sign-in-request/claim` with its hex
+SHA-256), and checks the answer before showing anything: the same key, an
+id that is the key's SHA-256, the signature over
+`happy-sign-in-request:v1\n` and the document (BouncyCastle Ed25519 through
+`Sodium`), a version 1 document. Anything else cancels. The screen (the
+pairing's `HeroStep` frame) shows the computer's name, platform, the four
+emoji (SHA-256 of the emoji context, the key and the document, each of the
+first four bytes mod 64 into `SIGN_IN_EMOJI`) and the server it joins, with
+They match and They don't match (cancel). They match asks the API's
+`/v1/device-grants` with the server's access token (refreshed once on a
+401), posts the sealed result to the relay and shows "Finish on your
+computer". The server is onboarding's, else the open Happy Cloud server;
+with none, it says so without claiming. Every refusal is said
+(`ComputerIssue`); 429 and 503 are asked again after `Retry-After` three
+times. Only the build's hosts are asked; nothing is logged or sent to
+analytics. `ComputerSignInTest` and `ComputerFlowTest` hold it.
 
 `PhoneSignInRequest` holds the code and a fresh random secret in memory on
 an empty route (`PhoneSignInRoute`), never saved or printed. It asks only
@@ -3230,13 +3252,21 @@ is `packages/happy-ios`. The wire keeps its own names
   come first (home says those), and the bar shows the link's status as
   home's does. This is not Happy Cloud's onboarding (`OnboardingFlow`): no
   gates, no walk, and the phone never posts `complete`.
-- **A Happy Cloud server whose setup goes on at a computer.** The AI step's
-  "Set up AI on your computer" (a secondary under Continue, offered until an
-  account is linked here, a cancelled or failed sign-in included, with Skip
-  for now under it while optional; `OnboardingActions.onComputer`) sets the
-  same `awaitsSetup` on the server's connection, unless its onboarding
-  already says `finished` (`AgentSession.awaitComputerSetup`), and takes
-  the walk off the stack untouched. Home is then "Continue setup on your
+- **A Happy Cloud server whose setup goes on at a computer.** Right after
+  the AI and plugins steps the walk has the phone's own step, Continue on
+  your computer (`OnboardingGate.Kind.ContinueOnComputer`, added where the
+  answer is read, `CloudOnboarding.withComputerStep`, never sent to the
+  server, so the flow and its vectors are untouched): the install screen's
+  steps and a third, tap Scan QR code, which signs the computer in to this
+  server (above). With no AI provider linked it has no Skip; with one,
+  Skip for now is kept on the phone (`CloudOnboardingMarks.computerStep`).
+  The AI step's "Set up AI on your computer" (a secondary under Continue,
+  offered until an account is linked here, with Skip for now under it
+  while optional; `OnboardingActions.onComputer`) goes on to that step.
+  Once the computer is signed in the walk goes on, or, with no AI linked,
+  the same `awaitsSetup` is set on the server's connection, unless its
+  onboarding already says `finished` (`AgentSession.awaitComputerSetup`),
+  and the walk is taken off the stack untouched. Home is then "Continue setup on your
   computer", saying to open Happy Cloud there with the same account and
   server (`cloud_setup_wait_body`). The word is then the server's
   onboarding (`finished`, read by its `OnboardingDriver` on every hello and

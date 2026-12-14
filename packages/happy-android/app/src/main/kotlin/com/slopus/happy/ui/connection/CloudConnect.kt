@@ -165,6 +165,7 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudRoute> { entry -> CloudFlowPage(graph, account, nav, entry) }
     cloudCreateRedirect(nav)
     page<PhoneSignInRoute> { entry -> PhoneSignInEntry(graph, nav, entry) }
+    page<ComputerSignInRoute> { entry -> ComputerSignInEntry(graph, nav, entry) }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
     page<CloudEmailRoute> {
         CloudStepShown(graph, account, OnboardingStep.Email)

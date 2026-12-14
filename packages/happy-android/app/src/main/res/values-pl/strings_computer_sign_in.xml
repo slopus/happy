@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">Zaloguj komputer</string>
+    <string name="computer_sign_in_compare">Sprawdź, czy komputer pokazuje te same cztery emoji w tej samej kolejności.</string>
+    <string name="computer_sign_in_server">Zostanie zalogowany do %1$s jako Ty.</string>
+    <string name="computer_sign_in_finish_title">Dokończ na komputerze</string>
+    <string name="computer_sign_in_finish_body">Potwierdź konto na komputerze, aby dokończyć logowanie.</string>
+    <string name="computer_sign_in_failed">Nie udało się zalogować komputera</string>
+    <string name="computer_sign_in_error_invalid">Ten kod jest nieprawidłowy. Pobierz nowy kod na komputerze.</string>
+    <string name="computer_sign_in_error_unverified">Nie udało się zweryfikować tego kodu, więc nic nie zostało zalogowane. Pobierz nowy kod na komputerze.</string>
+    <string name="computer_sign_in_error_already_approved">Ten komputer został już zalogowany przez inne urządzenie.</string>
+    <string name="computer_sign_in_error_claimed">Inne urządzenie już użyło tego kodu. Pobierz nowy kod na komputerze.</string>
+    <string name="computer_sign_in_error_expired">Ten kod wygasł. Pobierz nowy kod na komputerze.</string>
+    <string name="computer_sign_in_error_cancelled">Logowanie zostało anulowane na komputerze.</string>
+    <string name="computer_sign_in_error_not_found">Nie znaleziono tego kodu. Pobierz nowy kod na komputerze.</string>
+    <string name="computer_sign_in_error_rate_limited">Zbyt wiele prób. Poczekaj chwilę i spróbuj ponownie.</string>
+    <string name="computer_sign_in_error_unauthorized">Twoje logowanie do tego serwera wygasło. Zaloguj się ponownie na tym telefonie, a potem zeskanuj nowy kod.</string>
+    <string name="computer_sign_in_error_forbidden">Nie możesz logować komputerów do tego serwera.</string>
+    <string name="computer_sign_in_error_ineligible">Ten telefon został zalogowany z innego urządzenia, więc nie może logować innych urządzeń.</string>
+    <string name="computer_sign_in_error_no_server">Najpierw zaloguj się na tym telefonie do serwera Happy Cloud, a potem zeskanuj kod ponownie.</string>
+    <string name="computer_step_title">Kontynuuj na komputerze</string>
+    <string name="computer_step_body">Zaloguj się do %1$s na komputerze za pomocą tego telefonu.</string>
+    <string name="computer_step_body_ai">Zaloguj się do %1$s na komputerze za pomocą tego telefonu, a potem skonfiguruj tam AI.</string>
+    <string name="computer_step_scan">Stuknij Skanuj kod QR.</string>
+    <string name="computer_step_not_code">To nie jest kod logowania. Zeskanuj kod QR, który Happy pokazuje na komputerze.</string>
+</resources>

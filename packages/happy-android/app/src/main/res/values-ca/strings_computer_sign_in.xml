@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">Inicia la sessió a l\'ordinador</string>
+    <string name="computer_sign_in_compare">Comprova que l\'ordinador mostra els mateixos quatre emojis, en el mateix ordre.</string>
+    <string name="computer_sign_in_server">Iniciarà la sessió a %1$s com a tu.</string>
+    <string name="computer_sign_in_finish_title">Acaba a l\'ordinador</string>
+    <string name="computer_sign_in_finish_body">Confirma el compte a l\'ordinador per acabar d\'iniciar la sessió.</string>
+    <string name="computer_sign_in_failed">No s\'ha pogut iniciar la sessió a l\'ordinador</string>
+    <string name="computer_sign_in_error_invalid">Aquest codi no és vàlid. Obtén un codi nou a l\'ordinador.</string>
+    <string name="computer_sign_in_error_unverified">No s\'ha pogut verificar aquest codi, així que no s\'ha iniciat cap sessió. Obtén un codi nou a l\'ordinador.</string>
+    <string name="computer_sign_in_error_already_approved">Un altre dispositiu ja ha iniciat la sessió en aquest ordinador.</string>
+    <string name="computer_sign_in_error_claimed">Un altre dispositiu ja ha fet servir aquest codi. Obtén un codi nou a l\'ordinador.</string>
+    <string name="computer_sign_in_error_expired">Aquest codi ha caducat. Obtén un codi nou a l\'ordinador.</string>
+    <string name="computer_sign_in_error_cancelled">S\'ha cancel·lat l\'inici de sessió a l\'ordinador.</string>
+    <string name="computer_sign_in_error_not_found">No s\'ha trobat aquest codi. Obtén un codi nou a l\'ordinador.</string>
+    <string name="computer_sign_in_error_rate_limited">Massa intents. Espera un moment i torna-ho a provar.</string>
+    <string name="computer_sign_in_error_unauthorized">La teva sessió en aquest servidor ha acabat. Torna a iniciar la sessió en aquest telèfon i escaneja un codi nou.</string>
+    <string name="computer_sign_in_error_forbidden">No pots iniciar la sessió d\'ordinadors en aquest servidor.</string>
+    <string name="computer_sign_in_error_ineligible">Aquest telèfon ha iniciat la sessió des d\'un altre dispositiu, així que no pot iniciar la sessió d\'altres dispositius.</string>
+    <string name="computer_sign_in_error_no_server">Primer inicia la sessió en un servidor de Happy Cloud en aquest telèfon i torna a escanejar el codi.</string>
+    <string name="computer_step_title">Continua a l\'ordinador</string>
+    <string name="computer_step_body">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon.</string>
+    <string name="computer_step_body_ai">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon i configura-hi la IA.</string>
+    <string name="computer_step_scan">Toca Escaneja el codi QR.</string>
+    <string name="computer_step_not_code">Aquest no és un codi d\'inici de sessió. Escaneja el codi QR que mostra Happy a l\'ordinador.</string>
+</resources>

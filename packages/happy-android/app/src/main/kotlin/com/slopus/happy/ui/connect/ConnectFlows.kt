@@ -151,6 +151,10 @@ class ConnectFlow internal constructor(
                 OnboardingSteps.pairClosed()
                 DeepLinks.offer(DeepLink.PhoneSignIn(route.code))
             }
+            is ScanRoute.ComputerSignIn -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.ComputerSignIn(route.code))
+            }
             is ScanRoute.CloudInvite -> {
                 OnboardingSteps.pairClosed()
                 DeepLinks.offer(DeepLink.CloudServerInvite(route.link))

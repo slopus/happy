@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">Accedi dal computer</string>
+    <string name="computer_sign_in_compare">Controlla che il computer mostri le stesse quattro emoji, nello stesso ordine.</string>
+    <string name="computer_sign_in_server">Accederà a %1$s come te.</string>
+    <string name="computer_sign_in_finish_title">Completa sul computer</string>
+    <string name="computer_sign_in_finish_body">Conferma il tuo account sul computer per completare l\'accesso.</string>
+    <string name="computer_sign_in_failed">Impossibile far accedere il computer</string>
+    <string name="computer_sign_in_error_invalid">Questo codice non è valido. Ottieni un nuovo codice sul computer.</string>
+    <string name="computer_sign_in_error_unverified">Impossibile verificare questo codice, quindi non è stato effettuato alcun accesso. Ottieni un nuovo codice sul computer.</string>
+    <string name="computer_sign_in_error_already_approved">Questo computer ha già effettuato l\'accesso tramite un altro dispositivo.</string>
+    <string name="computer_sign_in_error_claimed">Un altro dispositivo ha già usato questo codice. Ottieni un nuovo codice sul computer.</string>
+    <string name="computer_sign_in_error_expired">Questo codice è scaduto. Ottieni un nuovo codice sul computer.</string>
+    <string name="computer_sign_in_error_cancelled">L\'accesso è stato annullato sul computer.</string>
+    <string name="computer_sign_in_error_not_found">Codice non trovato. Ottieni un nuovo codice sul computer.</string>
+    <string name="computer_sign_in_error_rate_limited">Troppi tentativi. Attendi un momento, poi riprova.</string>
+    <string name="computer_sign_in_error_unauthorized">Il tuo accesso a questo server è terminato. Accedi di nuovo su questo telefono, poi scansiona un nuovo codice.</string>
+    <string name="computer_sign_in_error_forbidden">Non puoi far accedere computer a questo server.</string>
+    <string name="computer_sign_in_error_ineligible">Questo telefono ha effettuato l\'accesso da un altro dispositivo, quindi non può far accedere altri dispositivi.</string>
+    <string name="computer_sign_in_error_no_server">Prima accedi a un server Happy Cloud su questo telefono, poi scansiona di nuovo il codice.</string>
+    <string name="computer_step_title">Continua sul computer</string>
+    <string name="computer_step_body">Accedi a %1$s sul computer con questo telefono.</string>
+    <string name="computer_step_body_ai">Accedi a %1$s sul computer con questo telefono, poi configura lì l\'IA.</string>
+    <string name="computer_step_scan">Tocca Scansiona codice QR.</string>
+    <string name="computer_step_not_code">Questo non è un codice di accesso. Scansiona il codice QR che Happy mostra sul computer.</string>
+</resources>

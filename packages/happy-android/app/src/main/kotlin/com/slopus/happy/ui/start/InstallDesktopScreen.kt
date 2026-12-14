@@ -386,13 +386,13 @@ internal object InstallStepsSpec {
 }
 
 /**
- * "1." and "2." in one column, each step's words starting on one line down
+ * "1." and "2." (and "3.", [third], onboarding's Continue on your computer) in one column, each step's words starting on one line down
  * the block and wrapping under themselves: as wide as its longest line, so
  * the block sits centred under the title. The first step opens the site
  * (the domain underlined, in the title's colour).
  */
 @Composable
-private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier, unseenRoom: Boolean = false) {
+internal fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, modifier: Modifier = Modifier, unseenRoom: Boolean = false, third: String? = null) {
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
     val first = stringResource(R.string.start_install_step_download, domain)
@@ -404,8 +404,8 @@ private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, 
             if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline), start, start + domain.length)
         },
         AnnotatedString(second),
-    )
-    val numbers = listOf("1.", "2.")
+    ) + listOfNotNull(third?.let(::AnnotatedString))
+    val numbers = listOf("1.", "2.", "3.").take(steps.size)
     val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current

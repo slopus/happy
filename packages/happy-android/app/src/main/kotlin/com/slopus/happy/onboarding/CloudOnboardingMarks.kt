@@ -44,6 +44,18 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     /** How the steps name [server], as desktop's do: its display name, else its bare name. */
     fun name(server: String?): String? = title(server) ?: HappyCloud.serverName(server)
 
+    /** How far this phone took Continue on your computer for [server]; null: not yet. */
+    fun computerStep(server: String?): ComputerStepMark? =
+        server?.let { prefs.getString(COMPUTER + it, null) }?.let { kept -> ComputerStepMark.entries.firstOrNull { it.name == kept } }
+
+    /** A computer was signed in to [server] from this phone. */
+    fun computerSignedIn(server: String) = prefs.edit().putString(COMPUTER + server, ComputerStepMark.SignedIn.name).apply()
+
+    /** Continue on your computer was skipped for [server]; never over a computer signed in. */
+    fun computerSkipped(server: String) {
+        if (computerStep(server) == null) prefs.edit().putString(COMPUTER + server, ComputerStepMark.Skipped.name).apply()
+    }
+
     /** The picture waiting for [server], taken once: whoever takes it gives it to the server. */
     fun takePicture(server: String?): ByteArray? = server?.let(pictures::remove)
 
@@ -51,5 +63,6 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         const val PREFS_NAME = "cloud_onboarding"
         private const val ONBOARDING = "onboarding.v1."
         private const val TITLE = "title.v1."
+        private const val COMPUTER = "computer.v1."
     }
 }
