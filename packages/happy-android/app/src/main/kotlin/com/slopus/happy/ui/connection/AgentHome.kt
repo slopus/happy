@@ -846,7 +846,10 @@ fun AgentHome(
                 onSwitchAccount = rememberHomeAccountSwitch(graph),
                 onAdd = com.slopus.happy.ui.home.rememberConnectAction(),
                 // Asked only of a computer that is answering; one being reached says so in the bar.
-                onCheck = { if (session.status.value == AgentLinkStatus.Connected) session.checkSetup() },
+                onCheck = {
+                    // Session-aware Cloud handoffs poll in their driver, including while SSE is reconnecting.
+                    if (session.onboarding?.answered?.value?.desktopHandoff == null && session.status.value == AgentLinkStatus.Connected) session.checkSetup()
+                },
                 onOpen = { scope.launch { session.openWithoutSetup() } },
                 cloud = session.onboarding != null,
             )

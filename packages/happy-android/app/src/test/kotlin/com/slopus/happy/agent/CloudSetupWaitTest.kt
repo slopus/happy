@@ -325,4 +325,30 @@ class CloudSetupWaitTest {
         session.awaitComputerSetup()
         assertFalse(paired.accounts.value.single().awaitsSetup)
     }
+
+    @Test
+    fun aFreshAuthoritativeWaitCanBeReclaimedAndARefusedCancelOnlyRefreshes() = runBlocking {
+        agent.resources["/v0/onboarding"] = json("""{"finished":true,"desktopHandoff":{"state":"waiting","required":false,"handoffId":"current"},"gates":[]}""")
+        val id = signIn()
+        val session = connect(id)
+        // A restart or lost grant response needs no local marker to enter the wait.
+        eventually { awaits(id) }
+        assertTrue(awaits(id, connections()))
+        val path = "/v0/onboarding/desktop/cancel"
+        agent.resources[path] = json("""{"cancelled":false}""")
+        agent.calls.clear()
+        session.openWithoutSetup()
+        eventually { "GET /v0/onboarding" in agent.calls }
+        assertEquals(listOf("POST $path"), changed())
+        assertTrue(awaits(id))
+        agent.resources[path] = json("""{"cancelled":true}""")
+        agent.resources["/v0/onboarding"] = json("""{"finished":false,"desktopHandoff":{"state":"none","required":true},"gates":[${gate("inference", requirement = "required")}] }""")
+        session.openWithoutSetup()
+        eventually { !awaits(id) }
+        assertFalse(awaits(id, connections()))
+        assertEquals(listOf("POST $path", "POST $path"), changed())
+        val driver = session.onboarding!!
+        driver.send(Event.Shown(Top.Home))
+        assertEquals("inference", driver.flow.value.pinned)
+    }
 }

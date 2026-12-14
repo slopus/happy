@@ -86,6 +86,7 @@ import com.slopus.happy.push.PushUnregisterQueue
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.PairingFlow
 import com.slopus.happy.connection.ServerAuthClient
+import com.slopus.happy.connection.withCloudDevice
 import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.connection.CloudAccount
@@ -489,12 +490,16 @@ class AppGraph(
     /** The signed-in account's sync, or null when signed out. */
     val account: StateFlow<AccountSync?> = accountState.asStateFlow()
 
+    /** One random installation id for environment reports, push and first-party Cloud token metadata. */
+    private val installationId = com.slopus.happy.push.InstallationId(appContext)
+    private val signInHttp = (cloudHttp ?: okHttp).withCloudDevice(appContext, installationId)
+
     /**
      * Agent connections over Happy Protocol V2: accounts of their own beside
      * the relay account, kept through a relay sign-out.
      */
     /** Team server sign-in and token refresh (edge SSO): discovery, code exchange, refresh; never follows a redirect. */
-    val serverAuth = ServerAuthClient(cloudHttp ?: okHttp)
+    val serverAuth = ServerAuthClient(signInHttp)
 
     val agentConnections = AgentConnections(
         serverAuth = serverAuth,
@@ -520,7 +525,7 @@ class AppGraph(
             origin = origin,
             api = HappyCloud.api ?: return@let null,
             auth = serverAuth,
-            http = cloudHttp ?: okHttp,
+            http = signInHttp,
             report = cloudSignInReport(),
         )
     }?.also { account ->
@@ -542,13 +547,13 @@ class AppGraph(
     }
 
     /** A computer signing this phone in to its Happy Cloud server ([com.slopus.happy.connection.PhoneCode]), asked of the configured API only. */
-    internal val phoneSignIn = cloudAccount?.let { com.slopus.happy.connection.PhoneSignInApi(cloudHttp ?: okHttp, it.api) }
+    internal val phoneSignIn = cloudAccount?.let { com.slopus.happy.connection.PhoneSignInApi(signInHttp, it.api) }
 
     /**
      * This phone signing a computer in ([com.slopus.happy.connection.ComputerCode]): the
      * build's accounts service (the relay) and API only, never a host from a code.
      */
-    internal val computerSignIn = cloudAccount?.let { com.slopus.happy.connection.ComputerSignInApi(cloudHttp ?: okHttp, it.origin, it.api) }
+    internal val computerSignIn = cloudAccount?.let { com.slopus.happy.connection.ComputerSignInApi(signInHttp, it.origin, it.api) }
 
     /**
      * The open agent connection's id, or null when a Happy account (or
@@ -904,9 +909,6 @@ class AppGraph(
             agentConnections.accounts.value.firstOrNull { it.id == connectionId }?.let { com.slopus.happy.push.clearCloudPushes(appContext, it, agentId, ids) }
         },
     ).also { startup?.follow(openAgentId, agentConnections.accounts) }
-
-    /** This installation's id: the push relay's `deviceId`, and the device environment reports name. */
-    private val installationId = com.slopus.happy.push.InstallationId(appContext)
 
     val cloudPush = com.slopus.happy.push.CloudPushRuntime(
         appContext, agentConnections, { agentSessions.session(it)?.client }, isForeground, scope,

@@ -133,6 +133,8 @@ class ComputerFlowTest {
         assertEquals(com.slopus.happy.connection.hex256(secret), claimHash)
         assertEquals(FakeSignInServers.SEALED, servers.body(FakeSignInServers.RESULT)["result"]!!.jsonPrimitive.content)
         assertEquals(0, count(FakeSignInServers.CANCEL))
+        assertTrue(servers.asked.single { it.path == FakeSignInServers.GRANTS }.device?.isNotBlank() == true)
+        assertTrue(servers.asked.filter { it.path != FakeSignInServers.GRANTS }.all { it.device == null && it.onboarding == null })
     }
 
     @Test fun theOpenServerSignsTheComputerIn() {
@@ -145,6 +147,7 @@ class ComputerFlowTest {
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
         await("Finish on your computer")
         assertDelivered()
+        assertEquals(null, servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
         rule.onNodeWithTag(ComputerSignInTags.DONE).performClick()
         settle { rule.onAllNodes(hasTestTag(ComputerSignInTags.DONE)).fetchSemanticsNodes().isEmpty() }
         assertEquals(0, count(FakeSignInServers.CANCEL))
@@ -278,5 +281,76 @@ class ComputerFlowTest {
         settle { tenant.calls.contains("POST /v0/onboarding/complete") }
         assertTrue(servers.asked.isEmpty())
         assertTrue(rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun handoff(state: String, required: Boolean, finished: Boolean = false) {
+        val status = if (required) "open" else "done"
+        onboarding("""{"finished":$finished,"desktopHandoff":{"state":"$state","required":$required,"handoffId":"session-handoff"},
+            "gates":[{"id":"inference","scope":"server","requirement":"required","status":"$status","blocking":$required,
+                "canComplete":true,"data":{"connected":["openai"]}}]}""")
+    }
+
+    private fun approve(mode: String, id: String) {
+        val happy = FakeSignInServers.happy(computer)
+        servers.answer = { path, auth ->
+            if (path != FakeSignInServers.GRANTS) happy(path, auth) else {
+                if (mode == "inference") handoff("pending", true) else handoff("none", false, finished = true)
+                Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"$mode","handoffId":"session-handoff","expiresAt":${System.currentTimeMillis() + 60_000}}""", null)
+            }
+        }
+        ready(step, id)
+        camera.codes += computer.link
+        scan()
+        assertCompare()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        assertDelivered()
+    }
+
+    @Test fun aBlockingProviderWaitsThroughFinishedForDesktopCompletion() {
+        graph.cloudOnboardingMarks.computerSignedIn(tenantOrigin.value)
+        handoff("none", true)
+        val id = signedIn()
+        show()
+        tap(OnboardingStepTags.ON_COMPUTER, id)
+        approve("inference", id)
+        assertEquals("inference", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
+        await("Continue setup on your computer")
+        handoff("waiting", false, finished = true)
+        tenant.frames.trySend(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap())))
+        settle { graph.agentSessions.session(id)?.onboarding?.answered?.value?.finished == true }
+        assertTrue(connections.accounts.value.single().awaitsSetup)
+        handoff("complete", false, finished = true)
+        tenant.frames.trySend(Wire.frame("c2", "onboarding.updated", JsonObject(emptyMap())))
+        settle { !connections.accounts.value.single().awaitsSetup }
+        settle { !waiting }
+        assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
+        assertEquals(null, graph.cloudOnboardingMarks.computerStep(tenantOrigin.value))
+        assertEquals(null, graph.cloudOnboardingMarks.onboarding(tenantOrigin.value))
+    }
+
+    @Test fun optionalPairingCompletesHereEvenIfTheLastGateJustFinished() {
+        handoff("none", false)
+        val id = signedIn()
+        show()
+        approve("pair", id)
+        assertEquals("pair", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
+        settle { tenant.calls.contains("POST /v0/onboarding/complete") }
+        handoff("complete", false, finished = true)
+        tenant.frames.trySend(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap())))
+        settle { rule.onAllNodes(hasTestTag(step)).fetchSemanticsNodes().isEmpty() }
+        assertFalse(connections.accounts.value.single().awaitsSetup)
+        assertEquals(1, tenant.calls.count { it == "POST /v0/onboarding/complete" })
+        assertEquals(null, graph.cloudOnboardingMarks.computerStep(tenantOrigin.value))
+    }
+
+    @Test fun inferenceSatisfiedDuringTheGrantTurnsItIntoAPair() {
+        handoff("none", true)
+        val id = signedIn()
+        show()
+        tap(OnboardingStepTags.ON_COMPUTER, id)
+        approve("pair", id)
+        assertEquals("inference", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
+        settle { tenant.calls.contains("POST /v0/onboarding/complete") }
+        assertFalse(connections.accounts.value.single().awaitsSetup)
     }
 }

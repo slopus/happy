@@ -3,6 +3,7 @@ package com.slopus.happy.connection
 import com.slopus.happy.agent.HappyShareLinks
 import com.slopus.happy.crypto.CanonicalBase64Url
 import com.slopus.happy.crypto.Sodium
+import com.slopus.happy.onboarding.DesktopHandoff
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -83,8 +84,16 @@ internal class ComputerRequest(
     override fun toString() = "ComputerRequest(…)"
 }
 
+/** Only a grant requested by the final phone step carries this header. */
+internal enum class GrantOnboarding(val wire: String) { Inference("inference"), Pair("pair") }
+
 /** The grant the server sealed to the computer's encryption key: opaque here, passed on unchanged. */
-internal class SealedGrant(val sealed: String) {
+internal class SealedGrant(
+    val sealed: String,
+    /** Older clusters do not acknowledge the header. */
+    val onboarding: GrantOnboarding? = null,
+    val pending: DesktopHandoff? = null,
+) {
     override fun toString() = "SealedGrant(…)"
 }
 
@@ -163,7 +172,7 @@ internal class ComputerSignInApi(
      * server's access token from [token] (null: the one it has; then the
      * refused one, for a fresh one). A 401 refreshes once.
      */
-    suspend fun grant(request: ComputerRequest, token: suspend (stale: String?) -> String): SealedGrant {
+    suspend fun grant(request: ComputerRequest, token: suspend (stale: String?) -> String, onboarding: GrantOnboarding? = null): SealedGrant {
         val body = buildJsonObject {
             put("requestId", request.id)
             put("publicKey", request.code.key)
@@ -171,11 +180,18 @@ internal class ComputerSignInApi(
             put("signature", request.signature)
         }
         val first = token(null)
-        var answer = post("${api.value}/v1/device-grants", body, bearer = first)
-        if (answer.status == 401) answer = post("${api.value}/v1/device-grants", body, bearer = token(first))
+        var answer = post("${api.value}/v1/device-grants", body, bearer = first, onboarding = onboarding)
+        if (answer.status == 401) answer = post("${api.value}/v1/device-grants", body, bearer = token(first), onboarding = onboarding)
         if (answer.status != 200) throw failure(answer)
         val sealed = answer.body.text("sealed")?.takeIf { CanonicalBase64Url.decode(it) != null } ?: throw ComputerFailure(ComputerIssue.Invalid)
-        return SealedGrant(sealed)
+        // The cluster re-evaluates the gate during issuance. Its accepted mode may differ from ours.
+        val accepted = if (onboarding == null) null else GrantOnboarding.entries.firstOrNull { it.wire == answer.body.text("onboarding") }
+        val pending = if (accepted == GrantOnboarding.Inference) DesktopHandoff(
+            DesktopHandoff.State.Pending, required = true,
+            expiresAt = (answer.body["expiresAt"] as? JsonPrimitive)?.longOrNull,
+            handoffId = answer.body.text("handoffId"),
+        ) else null
+        return SealedGrant(sealed, accepted, pending)
     }
 
     /** Gives the computer its sealed grant; the same result again is answered as the first was. */
@@ -201,20 +217,23 @@ internal class ComputerSignInApi(
         else -> ComputerIssue.Unavailable
     })
 
-    private suspend fun post(url: String, body: JsonObject, bearer: String? = null, backOff: Boolean = true): Answer {
+    private suspend fun post(url: String, body: JsonObject, bearer: String? = null, backOff: Boolean = true, onboarding: GrantOnboarding? = null): Answer {
         var attempt = 0
         while (true) {
-            val (answer, retryAfter) = send(url, body, bearer)
+            val (answer, retryAfter) = send(url, body, bearer, onboarding)
             if (!backOff || (answer.status != 429 && answer.status != 503) || attempt >= RETRIES) return answer
             wait(((retryAfter ?: (1L shl attempt)) * 1000).coerceIn(500, MAX_WAIT_MILLIS))
             attempt++
         }
     }
 
-    private suspend fun send(url: String, body: JsonObject, bearer: String?): Pair<Answer, Long?> = withContext(Dispatchers.IO) {
+    private suspend fun send(url: String, body: JsonObject, bearer: String?, onboarding: GrantOnboarding?): Pair<Answer, Long?> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url)
             .header("Accept", "application/json")
-            .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
+            .apply {
+                if (bearer != null) header("Authorization", "Bearer $bearer")
+                if (onboarding != null) header("Happy-Onboarding", onboarding.wire)
+            }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         try {
             client.newCall(request).execute().use { response ->

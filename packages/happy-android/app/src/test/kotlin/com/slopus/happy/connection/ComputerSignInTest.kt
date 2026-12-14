@@ -44,7 +44,7 @@ internal val apiOrigin = AgentOrigin.parse("https://api.happy-clusters.com")
  * status, body and Retry-After.
  */
 internal class FakeSignInServers(var answer: (path: String, auth: String?) -> Triple<Int, String, String?>) {
-    class Asked(val url: String, val path: String, val auth: String?, val body: JsonObject?)
+    class Asked(val url: String, val path: String, val auth: String?, val body: JsonObject?, val device: String?, val onboarding: String?)
     val asked = CopyOnWriteArrayList<Asked>()
     fun paths() = asked.map { it.path }
     fun body(path: String) = asked.last { it.path == path }.body!!
@@ -53,7 +53,8 @@ internal class FakeSignInServers(var answer: (path: String, auth: String?) -> Tr
         val request = chain.request()
         val text = request.body?.let { body -> okio.Buffer().also(body::writeTo).readUtf8() }
         val auth = request.header("Authorization")
-        asked += Asked(request.url.toString(), request.url.encodedPath, auth, text?.let { Json.parseToJsonElement(it) as JsonObject })
+        asked += Asked(request.url.toString(), request.url.encodedPath, auth, text?.let { Json.parseToJsonElement(it) as JsonObject },
+            request.header("Happy-Device"), request.header("Happy-Onboarding"))
         val (code, body, retryAfter) = answer(request.url.encodedPath, auth)
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("test")
             .apply { if (retryAfter != null) header("Retry-After", retryAfter) }
@@ -156,6 +157,27 @@ class ComputerSignInTest {
         )
         assertTrue(servers.asked.filter { it.path != FakeSignInServers.GRANTS }.all { it.auth == null })
         assertFalse(request.toString().contains(computer.id) || grant.toString().contains(FakeSignInServers.SEALED) || secret.toString().contains(secret.value))
+    }
+
+    @Test fun aGrantRetriesTheRequestedModeAndUsesTheAcceptedOneWithoutChangingTheRelay() = runBlocking {
+        val servers = FakeSignInServers { path, auth ->
+            when {
+                path != FakeSignInServers.GRANTS -> FakeSignInServers.happy(computer)(path, auth)
+                auth == "Bearer access-1" -> Triple(401, "{}", null)
+                else -> Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"inference","handoffId":"grant","expiresAt":12345}""", null)
+            }
+        }
+        val api = api(servers)
+        val secret = ClaimSecret.random()
+        val request = api.claim(ComputerCode.parse(computer.link)!!, secret)
+        val grant = api.grant(request, token, GrantOnboarding.Pair)
+        assertEquals(GrantOnboarding.Inference, grant.onboarding)
+        assertEquals("grant", grant.pending?.handoffId)
+        assertEquals(12345L, grant.pending?.expiresAt)
+        api.result(request, secret, grant)
+        assertEquals(listOf(null, "pair", "pair", null), servers.asked.map { it.onboarding })
+        assertEquals(setOf("requestId", "publicKey", "document", "signature"), servers.body(FakeSignInServers.GRANTS).keys)
+        assertEquals(setOf("id", "claimSecret", "result"), servers.body(FakeSignInServers.RESULT).keys)
     }
 
     @Test fun anAnswerThatDoesntCheckOutIsCancelled() {
