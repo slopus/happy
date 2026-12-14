@@ -11,7 +11,6 @@ import UIKit
 /// The navigation Happy Cloud is presented in, full screen; the
 /// coordinator dismisses it over the account it opened.
 final class CloudNavigationController: UINavigationController, AccountAddingFlow {
-    var desktopSignIn: DesktopSignInViewController?
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 }
 
@@ -2362,8 +2361,8 @@ final class CloudField: UIView {
 /// the address in `name`), `invite` (the invite link in `name`, signed
 /// out; `inviteSignedIn` under the token), `start`, `startInstall` and
 /// `startWelcome` (the first screen and what its two buttons open), and
-/// `desktopSignIn` (approving Happy Desktop's sign-in, its state in `name`), and `setupWait` (Continue setup
-/// on your computer; a server's with `name` "cloud"). `http` is where the welcome's
+/// `setupWait` (Continue setup on your computer; a server's with `name`
+/// set, its handle). `http` is where the welcome's
 /// sign-ins and the invite's requests go. On
 /// `email`, `send` taps Send code once the address is in, and `code` is
 /// then typed into the code step, as a person would: the phone's run
@@ -2510,17 +2509,11 @@ public enum CloudScreensPreview {
             }
         case "startInstall":
             navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
-        // Approving Happy Desktop's sign-in, in the state `name` says
-        // (`DesktopSignInViewController.preview`), asking no server.
-        case "desktopSignIn":
-            if let step = DesktopSignInViewController.preview(name ?? "confirm", context: context) {
-                navigation.setViewControllers([step], animated: false)
-            }
         // The wait for a computer's setup (`SetupWait`), alone: a pairing's,
-        // or with `name` "cloud" a server's whose sign-in on Happy Desktop
-        // was approved here.
+        // or with `name` a server's (its handle) whose AI is being set up
+        // on the computer.
         case "setupWait":
-            let step = OnboardingNoticeViewController.setupWait(context: context, server: name == "cloud")
+            let step = OnboardingNoticeViewController.setupWait(context: context, server: name.map(HappyCloud.handle))
             step.navigationItem.hidesBackButton = true
             navigation.setViewControllers([step], animated: false)
         default: break

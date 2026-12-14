@@ -13,13 +13,35 @@ final class ScanRouteTests: XCTestCase {
         ScanRoute.route(HappyCode(text), intent: intent, hasAccount: account)
     }
 
-    func testCloudDesktopSignInAlwaysRequiresItsOwnConfirmation() throws {
-        let text = DesktopSignInLink.prefix + keyText + "." + keyText
-        let link = try XCTUnwrap(DesktopSignInLink(text))
+    /// Happy Desktop's code for this phone goes to its own step from
+    /// every scan, signed in or not; a malformed one says so.
+    func testPhonePairingAlwaysGoesToItsOwnStep() throws {
+        let text = PhonePairingLink.prefix + keyText
+        let link = try XCTUnwrap(PhonePairingLink(text))
+        XCTAssertEqual(link.code, keyText)
+        XCTAssertEqual("\(link)", "PhonePairingLink(redacted)", "never logged")
         for intent in [ScanIntent.addAccount, .migrate, .connect] {
             for account in [true, false] {
-                XCTAssertEqual(route(text, intent, account: account), .desktopSignIn(link))
-                XCTAssertEqual(route(text + "=", intent, account: account), .problem(.notHappy))
+                XCTAssertEqual(route(text, intent, account: account), .phonePairing(link))
+                XCTAssertEqual(route("  " + text + "\n", intent, account: account), .phonePairing(link))
+                for broken in [text + "=", text + "A", String(text.dropLast()), PhonePairingLink.prefix + String(repeating: "+", count: 43),
+                               PhonePairingLink.prefix + keyText + "." + keyText] {
+                    XCTAssertEqual(route(broken, intent, account: account), .problem(.invalidPhonePairing), broken)
+                }
+            }
+        }
+        // The contract's sample.
+        XCTAssertNotNil(PhonePairingLink("https://link.happy.page/#1/phone?q2X8yR0pLkV3m9TfWc1nZb7Ha4Ue6sJdGo5iBtNwPxE"))
+    }
+
+    /// Happy Desktop's retired code for approving its sign-in here is told
+    /// apart only to say it is no longer used; nothing reads it.
+    func testTheRetiredDesktopSignInCodeIsRefusedSafely() {
+        let text = HappyCode.retiredDesktopSignInPrefix + keyText + "." + keyText
+        for intent in [ScanIntent.addAccount, .migrate, .connect] {
+            for account in [true, false] {
+                XCTAssertEqual(route(text, intent, account: account), .problem(.retiredDesktopSignIn))
+                XCTAssertEqual(route(text + "=", intent, account: account), .problem(.retiredDesktopSignIn))
             }
         }
     }

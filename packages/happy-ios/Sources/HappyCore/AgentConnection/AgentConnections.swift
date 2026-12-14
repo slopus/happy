@@ -96,18 +96,22 @@ public final class AgentConnections {
         return next
     }
 
+    /// Happy Desktop's code for this phone, claimed and redeemed at Happy
+    /// Cloud's API over the token client's transport.
+    public func phonePairing(_ link: PhonePairingLink) -> PhonePairing { PhonePairing(link, http: tokens.http) }
+
     /// Open anyway, or Continue on this phone: `id` is no longer held for
     /// its computer's setup.
     public func endSetupWait(_ id: String) { heardSetup(.unsaid, for: id) }
 
-    /// Happy Desktop's sign-in to `id`'s server was approved from this
-    /// phone a moment ago (`approveDesktopSignIn`, its only caller): the
-    /// server's setup is the computer's to walk, so the connection is
-    /// marked as a pairing is (`SetupWait`), and the mark is kept. One
-    /// already held stays as it is.
-    func awaitSetup(_ id: String) {
+    /// The person chose to set up `id`'s Happy Cloud server on their
+    /// computer (onboarding's Set up AI on your computer): its setup is
+    /// the computer's to walk, so the connection is marked as a pairing is
+    /// (`SetupWait`), as `wait`, and the mark is kept. One already held
+    /// stays as it is.
+    public func awaitSetup(_ id: String, as wait: SetupWait = .waiting) {
         guard let index = accounts.firstIndex(where: { $0.id == id }), !accounts[index].revoked, accounts[index].setup == nil else { return }
-        accounts[index].setup = .checking
+        accounts[index].setup = wait
         let account = accounts[index]
         Task { try? await storage.update(account) }
     }

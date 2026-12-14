@@ -56,12 +56,14 @@ final class HappyCloudUITests: XCTestCase {
         signInFromStart()
     }
 
-    /// The first screen's toggle on Happy Cloud, then Sign up.
+    /// The first screen's Get started, then Continue on this phone.
     private func signInFromStart() {
-        let cloud = element("start-toggle-cloud")
-        require(cloud.waitForExistence(timeout: 5), "no Happy Cloud on the first screen's toggle")
-        cloud.tap()
-        app.buttons["start-button"].tap()
+        let start = app.buttons["start-button"]
+        require(start.waitForExistence(timeout: 5), "no Get started on the first screen")
+        start.tap()
+        let phone = app.buttons["install-desktop-phone"]
+        require(phone.waitForExistence(timeout: 5), "no Continue on this phone")
+        phone.tap()
     }
 
     /// A phone no longer creates servers: Create your own is off, and

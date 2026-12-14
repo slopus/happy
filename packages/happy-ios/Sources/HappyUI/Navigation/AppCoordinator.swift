@@ -457,7 +457,7 @@ public final class AppCoordinator {
                     confirmTitle: Strings.Common.continueAction,
                     on: top
                 ) else { return }
-            case .connectAgent, .desktopSignIn, .signInToServer, .problem:
+            case .connectAgent, .phonePairing, .signInToServer, .problem:
                 break
             }
             await HappyScan.open(text, intent: .connect, context: context, on: top, start: .openedLink)

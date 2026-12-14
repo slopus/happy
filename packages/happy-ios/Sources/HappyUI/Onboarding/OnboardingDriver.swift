@@ -17,25 +17,23 @@ final class OnboardingDriver {
     /// A connection's wait for its computer's setup (`SetupWait`), which
     /// this walk shows in onboarding's place: the connection's mark, what
     /// its computer says of it, and the way past it (Open anyway; on a
-    /// server, Continue on this phone).
+    /// server, Continue on this phone); on a server, `begin` marks it.
     struct Setup {
         var wait: @MainActor () -> SetupWait?
         var heard: @MainActor (SetupWait.Answer) -> SetupWait?
         var end: @MainActor () -> Void
+        var begin: @MainActor () -> Void = {}
     }
     private let setup: Setup?
     /// Still held, or still to be asked.
     var awaitsSetup: Bool { setup?.wait() != nil }
     /// The walk is the wait's (`Onboarding.setup`), not a server's own: a
     /// pairing's always is; a server's only while its mark stands
-    /// (`hold`), and its own again once that is cleared (`release`). While
+    /// (`handOff`), and its own again once that is cleared (`release`). While
     /// it is, nothing is completed or skipped on the server from here.
     private(set) var holds: Bool
     /// A held server's own onboarding as last read, for when it is let go.
     private var under: Onboarding?
-    /// How long a server just approved from is given to say whether its
-    /// setup is over before it opens anyway (`hold`).
-    static var holdLimit: Duration = .seconds(3)
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
     private var following: Task<Void, Never>?
@@ -76,30 +74,25 @@ final class OnboardingDriver {
         if flow != before { presenter?.render() }
     }
 
-    /// Happy Desktop's sign-in to this server was approved from this phone
-    /// a moment ago, and the connection marked for it: the walk is the
-    /// wait's from here. The server is asked once whether its setup is
-    /// over, for no longer than `limit` and not a moment longer than its
-    /// answer takes; not said by then, it opens as it is and what it says
-    /// arrives when it does. Only a read is sent.
-    func hold() async {
-        let limit = Self.holdLimit
-        guard server != nil, setup?.wait() != nil else { return }
-        if !holds {
-            let top = flow.top
-            holds = true
-            silences = 0
-            flow = OnboardingFlow(onboarding: Onboarding.setup(setup?.wait()))
-            flow.step(.shown(top))
-            presenter?.render()
-        }
-        _ = await SetupWait.first(within: limit, else: false) { @MainActor [weak self] in
-            (try? await self?.read()) != nil
-        }
-        // What it said is known before its home shows: the wait comes up
-        // over a covered home, never after a glimpse of it.
-        send(.opened())
-        presenter?.coverHome()
+    /// The person chose to set this server up on their computer (Set up
+    /// AI on your computer): it is marked, and the walk is the wait's from
+    /// here, in the step's place, now and after a restart. Nothing is
+    /// completed or skipped on the server; it is only read, and its events
+    /// read it again (`Session.followCloud`) until it says setup is over,
+    /// or the person chooses Continue on this phone, which brings its own
+    /// steps back where they were.
+    func handOff() {
+        guard server != nil, let setup, !holds else { return }
+        setup.begin()
+        guard setup.wait() != nil else { return }
+        let top = flow.top
+        under = flow.onboarding
+        holds = true
+        silences = 0
+        flow = OnboardingFlow(onboarding: Onboarding.setup(setup.wait()))
+        flow.step(.shown(top))
+        presenter?.render()
+        Task { try? await read() }
     }
 
     /// A held server's mark is gone (it said its setup is over, or the
@@ -210,7 +203,7 @@ final class OnboardingDriver {
         } else {
             let answer = try await client.onboardingAnswer()
             if let server { OnboardingCache.keep(answer.body, for: server) }
-            // Held meanwhile (Happy Desktop's sign-in approved): kept for later, the wait's walk stands.
+            // Held meanwhile (set up on the computer): kept for later, the wait's walk stands.
             guard !holds else { under = answer.onboarding; return }
             send(.read(answer.onboarding))
         }

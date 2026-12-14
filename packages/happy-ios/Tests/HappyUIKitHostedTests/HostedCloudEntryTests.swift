@@ -67,7 +67,11 @@ final class HostedCloudEntryTests: XCTestCase {
         return condition()
     }
 
-    func testDesktopLinkBeforeRestoreAndAgainWhileCloudIsOpen() async throws {
+    /// Happy Desktop's code for this phone opened from the Camera, cold
+    /// (before the account is restored) and warm (with the first still up,
+    /// which the new one replaces): straight to its confirmation, nothing
+    /// in between.
+    func testPhonePairingLinkOpensOnItsConfirmationColdAndWarm() async throws {
         let account = controller()
         await account.agentConnections.setForeground(false)
         let context = AppContext(account: account, variant: .production, version: "test")
@@ -81,24 +85,27 @@ final class HostedCloudEntryTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let value = CanonicalBase64URL.encode(Data(repeating: 3, count: 32))
-        let url = try XCUnwrapURL(DesktopSignInLink.prefix + value + "." + value)
-        func shown() -> CloudNavigationController? {
-            guard let nav = window.rootViewController?.presentedViewController as? CloudNavigationController,
-                  !nav.isBeingDismissed, !nav.isBeingPresented, nav.topViewController is CloudWelcomeViewController,
-                  nav.desktopSignIn != nil else { return nil }
-            return nav
+        let url = try XCUnwrapURL(PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 3, count: 32)))
+        func steps() -> [PhonePairingViewController] {
+            var found: [PhonePairingViewController] = []
+            var top = window.rootViewController
+            while let next = top?.presentedViewController {
+                if !next.isBeingDismissed, let step = (next as? CloudNavigationController)?.topViewController as? PhonePairingViewController { found.append(step) }
+                top = next
+            }
+            return found
         }
         coordinator.start()
         XCTAssertTrue(coordinator.open(url))
-        let cold = try await until { shown() != nil }
+        let cold = try await until { steps().count == 1 }
         XCTAssertTrue(cold)
-        let previous = try XCTUnwrap(shown())
-        XCTAssertFalse(coordinator.open(try XCUnwrapURL(url.absoluteString + "=")))
+        let first = try XCTUnwrap(steps().first)
+        XCTAssertEqual(first.titleLabel.string, "Confirm on your computer")
+        // Warm, with the first still up: the new code's step in its place.
         XCTAssertTrue(coordinator.open(url))
-        let warm = try await until { shown() != nil && shown() !== previous }
+        let warm = try await until { steps().count == 1 && steps().first !== first }
         XCTAssertTrue(warm)
-        XCTAssertEqual(shown()?.topViewController?.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+        XCTAssertEqual(steps().first?.titleLabel.string, "Confirm on your computer")
         withExtendedLifetime(coordinator) {}
     }
 

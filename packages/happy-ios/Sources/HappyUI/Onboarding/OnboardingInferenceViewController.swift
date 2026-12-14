@@ -13,7 +13,10 @@ import UIKit
 /// its Add another opens that provider's sheet
 /// (`OnboardingProviderSheetViewController`). Continue is off until an
 /// account is connected or the gate is done; Skip for now while optional
-/// and open. After a connection the step stays for more until Continue.
+/// and open. Until an account is connected, Set up AI on your computer
+/// hands the server's setup to Happy on the computer: the walk waits for
+/// it there (`OnboardingDriver.handOff`), completing and skipping nothing.
+/// After a connection the step stays for more until Continue.
 /// The rows scroll under the line while the actions stay put
 /// (`pinsActions`). The list is read again on `config.updated`.
 final class OnboardingInferenceViewController: CloudStageViewController, OnboardingStepScreen {
@@ -38,7 +41,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         self.session = session
         self.handle = handle
         super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: Strings.CloudOnboarding.inferenceBody,
-                   primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+                   primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skip : nil,
+                   tertiary: Strings.CloudOnboarding.inferenceOnComputer)
         pinsActions = true
         raisesHeader = true
     }
@@ -53,7 +57,9 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         view.accessibilityIdentifier = "onboarding-inference"
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
+        tertiary?.accessibilityIdentifier = "onboarding-on-computer"
         primary.action = { [weak self] in await self?.continueTapped() }
+        tertiary?.onTap = { [weak self] in self?.session.onboarding.handOff() }
         spinner.color = StartViewController.Colors.text
         content.addSubview(spinner)
         accessWatch = session.watchAccess { [weak self] in
@@ -180,6 +186,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     private func update() {
         primary.isEnabled = connected || gateDone
         if gateDone { secondary?.isHidden = true }
+        // Only before anything is linked: a sign-in cancelled or failed in its sheet leaves it.
+        tertiary?.isHidden = connected || gateDone
         relayout()
     }
 

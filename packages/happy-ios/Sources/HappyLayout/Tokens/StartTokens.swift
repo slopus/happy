@@ -13,11 +13,6 @@ extension Palette {
     /// The "or" between Start and Scan QR code: the text at 50%, quiet, so
     /// the two read as equal ways in rather than a choice that matters.
     public static let startTextFaint = ColorToken("#14112E80", "#FFFFFF80")
-    /// The toggle's Beta tag, astride its edge over Happy Cloud's half:
-    /// apart from the thumb and the track in both modes, white words on
-    /// it at 5.7:1.
-    public static let connectToggleTag = ColorToken("#7C3AED", "#7C3AED")
-    public static let connectToggleTagInk = ColorToken("#FFFFFF", "#FFFFFF")
     /// The dots of the slides not showing.
     public static let startDot = ColorToken("#14112E40", "#FFFFFF4D")
 }

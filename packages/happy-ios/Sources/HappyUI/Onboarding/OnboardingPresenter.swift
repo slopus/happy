@@ -7,9 +7,10 @@ import UIKit
 /// Projects this connection's walk over home. A new home adopts the same driver.
 /// A pairing whose computer is still being set up walks its one step here
 /// too (`SetupWait`): Continue setup on your computer, until it says so.
-/// So does a Happy Cloud server whose sign-in on Happy Desktop this phone
-/// approved, until the server's onboarding is finished there or the person
-/// chooses Continue on this phone, which starts the server's own steps.
+/// So does a Happy Cloud server the person chose to set up on their
+/// computer (Connect your AI's Set up AI on your computer), until the
+/// server's onboarding is finished there or the person chooses Continue on
+/// this phone, which brings the server's own steps back.
 @MainActor
 final class OnboardingPresenter {
     private let session: Session
@@ -212,7 +213,7 @@ final class OnboardingPresenter {
         case .teammates:
             step = OnboardingTeammatesViewController(context: context, session: session, handle: serverName, optional: optional, web: web)
         case .setup:
-            let screen = OnboardingNoticeViewController.setupWait(context: context, server: session.server != nil)
+            let screen = OnboardingNoticeViewController.setupWait(context: context, server: session.server == nil ? nil : HappyCloud.handle(server: session.server) ?? serverName)
             screen.secondary?.action = { [driver] in driver.send(.exit) }
             return screen
         case .computer, .paymentMethod, .payment, .unknown:
@@ -463,12 +464,13 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
 
     /// Continue setup on your computer (`SetupWait`): nothing to do here
     /// but wait, so no action of its own, only the way past it: Open
-    /// anyway for a pairing; for a `server`, Continue on this phone, which
-    /// starts its steps here.
-    static func setupWait(context: AppContext, server: Bool = false) -> OnboardingNoticeViewController {
+    /// anyway for a pairing; for a `server` (its handle), where to finish
+    /// it on the computer, and Continue on this phone, which brings its
+    /// steps back here.
+    static func setupWait(context: AppContext, server: String? = nil) -> OnboardingNoticeViewController {
         typealias Text = Strings.SetupWait
-        let screen = OnboardingNoticeViewController(context: context, notice: .init(scene: .tv, title: Text.title, body: Text.body, primary: "",
-                                                                                    secondary: server ? Text.onThisPhone : Text.openAnyway), play: .still)
+        let screen = OnboardingNoticeViewController(context: context, notice: .init(scene: .tv, title: Text.title, body: server.map(Text.serverBody) ?? Text.body, primary: "",
+                                                                                    secondary: server == nil ? Text.openAnyway : Text.onThisPhone), play: .still)
         screen.keepsActionRoom = false
         screen.primary.isHidden = true
         // The TV and title where the pairing and Open Happy on your

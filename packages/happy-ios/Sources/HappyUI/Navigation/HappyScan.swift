@@ -132,12 +132,12 @@ enum HappyScan {
         let route = route(text, intent: intent, context: context)
         // Neither the input (even a malformed fragment) nor the route is safe to log.
         switch route {
-        case .desktopSignIn(let link):
+        case .phonePairing(let link):
             // Over whatever `controller` already shows, as the scanner is:
             // UIKit drops a second presentation without a word.
             var presenter = controller
             while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-            presenter.present(DesktopSignInViewController.flow(link, context: context, over: controller), animated: true)
+            presenter.present(PhonePairingViewController.flow(link, context: context), animated: true)
             return .signingIn
         case .connectAgent:
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
@@ -346,6 +346,10 @@ enum HappyScan {
             Alerts.show(Strings.Scan.deviceNeedsAccountTitle, Strings.Scan.deviceNeedsAccount, on: controller)
         case .accountNotShareable:
             Alerts.show(Strings.Scan.accountNotShareableTitle, Strings.Scan.accountNotShareable, on: controller)
+        case .invalidPhonePairing:
+            Alerts.show(Strings.Scan.invalidPhonePairingTitle, Strings.Scan.invalidPhonePairing, on: controller)
+        case .retiredDesktopSignIn:
+            Alerts.show(Strings.Scan.retiredDesktopSignInTitle, Strings.Scan.retiredDesktopSignIn, on: controller)
         }
     }
 

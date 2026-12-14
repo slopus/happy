@@ -328,16 +328,16 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: `onboarding_way_chosen` from Start (Sign up, on the
-  toggle's Happy Cloud, is `happy_cloud`; Pair my computer `my_computer`),
-  and `scan_code` from Scan QR code under it and its ⋯'s Enter link. Desktop setup's Scan QR code
-  and Paste a link choose no way of their own: they are the `pair` step
-  of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
+- Getting in: `onboarding_way_chosen` from Get started (`my_computer`),
+  `scan_code` from Scan QR code under it and its ⋯'s Enter link, and
+  `happy_cloud` from Continue on this phone on Open Happy on your
+  computer. That screen's Scan QR code and Enter link choose no way of
+  their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a
   new arrival. `welcome` is Start (Connect's too), `install_desktop`
-  Pair my computer's page, `server_sign_in` `ServerSignInScreen`,
+  Open Happy on your computer, `server_sign_in` `ServerSignInScreen`,
   `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
   `waitlist` the waitlist (the switcher's too). `pair` has no screen of
