@@ -75,7 +75,6 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                         saveName = { delay(600); change("profile", Status.Done) },
                         savePhoto = { delay(900) },
                         web = "https://acme.happy.engineering/",
-                        exit = { finish() },
                         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
                         skippable = plan.skippable,
                         leave = { leave(gate.id) },

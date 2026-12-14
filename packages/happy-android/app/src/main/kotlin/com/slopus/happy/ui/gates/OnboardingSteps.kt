@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import com.slopus.happy.ui.components.RoundButton
+import com.slopus.happy.ui.connection.CloudTags
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -158,7 +160,6 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         raised = true,
         title = stringResource(R.string.cloud_onboarding_inference_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
         primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
@@ -177,9 +178,10 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
 }
 
 /**
- * Continue on your computer, the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): the install
- * screen's numbered steps (download Happy from happy.engineering, follow
- * setup to its QR code) and a third, tap Scan QR code, under the TV. Scan
+ * Continue on your computer, the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): Happy
+ * Cloud's desktop guide (download Happy from happy.engineering, choose Cloud
+ * and Setup Happy Cloud, then Continue mobile onboarding, as its miniature
+ * shows) under the TV, Scan QR code low where the first screen's is. Scan
  * QR code reads the computer's sign-in code and signs it in to this server
  * ([OnboardingActions.signInComputer]); any other code says what to scan.
  * Skip for now only while an AI provider is linked: without one, the
@@ -219,25 +221,30 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
     )
     // Signed in from here already (a return after the computer was left to finish): Continue, and the code again if need be.
     val done = actions.done
-    CloudFrame(
-        pinActions = true,
-        raised = true,
+    val first = if (done) continueAction(actions) else scan
+    val second = if (done) scan else skip?.takeIf { linked }
+    // Happy Cloud's desktop guide, as Self Hosted's is ([com.slopus.happy.ui.start.DesktopGuidePage]): Setup Happy Cloud there, then
+    // Continue mobile onboarding; the step's words say whether AI is set up there too.
+    com.slopus.happy.ui.components.PortraitOnPhone()
+    com.slopus.happy.ui.start.DesktopGuidePage(
+        guide = com.slopus.happy.ui.start.DesktopGuide.Cloud,
         title = stringResource(R.string.computer_step_title),
-        onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(if (linked) R.string.computer_step_body else R.string.computer_step_body_ai, server),
-        art = R.raw.state_tv,
-        primary = if (done) continueAction(actions) else scan,
-        secondary = if (done) scan else skip?.takeIf { linked },
-    ) {
-        com.slopus.happy.ui.start.InstallSteps(
-            if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText,
-            (if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText).copy(alpha = StartSpec.SECONDARY_ALPHA),
-            onOpenSite = { uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
-            third = stringResource(R.string.computer_step_scan),
-        )
-        Problem(runner.problem)
-    }
+        onOpenSite = { uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
+        primary = { place ->
+            RoundButton(
+                title = first.title,
+                onClick = first.onClick,
+                enabled = first.enabled,
+                loading = first.loading,
+                modifier = place.fillMaxWidth().testTag(first.tag ?: CloudTags.PRIMARY),
+            )
+        },
+        secondary = second?.let { action ->
+            { com.slopus.happy.ui.start.GhostAction(action.title, action.onClick, enabled = action.enabled, tag = action.tag ?: CloudTags.SECONDARY) }
+        },
+        below = { Problem(runner.problem) },
+    )
 }
 
 /** One row of the plugins gate: a plugin, its logo and words, and whether it is connected. */
@@ -328,7 +335,6 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         raised = true,
         title = stringResource(R.string.cloud_onboarding_plugins_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(if (github) R.string.cloud_onboarding_plugins_body_github else R.string.cloud_onboarding_plugins_body),
         art = R.raw.state_wand,
         scrollsHeader = true,
@@ -546,7 +552,6 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
         raised = true,
         title = stringResource(R.string.cloud_onboarding_teammates_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
         primary = primary,
@@ -697,7 +702,6 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
         raised = true,
         title = stringResource(R.string.cloud_onboarding_notifications_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_notifications_body),
         art = R.raw.state_owl,
         primary = primary,

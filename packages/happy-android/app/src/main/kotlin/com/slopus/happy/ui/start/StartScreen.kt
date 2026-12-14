@@ -104,7 +104,8 @@ object StartSpec {
 
     /** The onboarding pills' least width, iOS's. */
     val connectMinWidth = 280.dp
-    val bottomPadding = 48.dp
+    /** Under every onboarding step's lowest action, over the bottom inset (the keyboard's, when it is up), as the first screen's. */
+    val bottomPadding = 24.dp
     /** Kept under a quiet second action (Scan QR code, the Cloud welcome's lower pills), above the bottom inset (iOS StartLayout's). */
     val cloudBottomPadding = 24.dp
     /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, centred with 12 either side of its line. */
@@ -250,7 +251,7 @@ internal fun StartActions(
     fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
-            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
+            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.start_toggle_cloud)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
@@ -271,9 +272,9 @@ internal fun StartActions(
 /**
  * Under Start, the faint "or" ([lead]) and Scan QR code ([label]), a
  * secondary pill of Start's size (Happy Cloud's steps' secondary,
- * [CloudSpec.SURFACE_ALPHA]): the first screen's. [InstallDesktopScreen]
- * has its own, "No computer handy?" over Continue on this phone, in the
- * same room, so its Scan falls where Start is.
+ * [CloudSpec.SURFACE_ALPHA]): the first screen's. The desktop guides keep
+ * its room ([DesktopGuidePage]), so their lowest action falls where its Scan
+ * QR code is.
  */
 @Composable
 internal fun SecondaryWay(

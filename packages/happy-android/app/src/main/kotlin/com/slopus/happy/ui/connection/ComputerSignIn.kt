@@ -374,9 +374,9 @@ internal fun ComputerSignInScreen(
 
     @Composable
     fun ColumnScope.Request(request: ComputerRequest) {
-        HeroTitle(stringResource(R.string.computer_sign_in_title))
-        Line(request.name, FontWeight.SemiBold, secondary = false, modifier = Modifier.padding(top = PairingSpec.nameGap).testTag(ComputerSignInTags.NAME))
-        Line(request.platform.title)
+        // The pairing's template (PairingScreen): the question, the computer, the guidance, the four emoji in the same place.
+        HeroTitle(stringResource(R.string.emoji_match_title))
+        Line("${request.name} · ${request.platform.title}", FontWeight.SemiBold, secondary = false, modifier = Modifier.padding(top = PairingSpec.nameGap).testTag(ComputerSignInTags.NAME))
         Spacer(Modifier.height(PairingSpec.gap))
         Line(stringResource(R.string.computer_sign_in_compare))
         Spacer(Modifier.height(PairingSpec.gap))

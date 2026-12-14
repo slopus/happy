@@ -1637,8 +1637,8 @@ private fun ServerAvatar(server: CloudServer, image: suspend (String) -> ByteArr
  * server's picture over the title, a rounded square, the placeholder
  * [seed] picks until one is set ("Set server avatar"); its name, typed as
  * `@name` like a username, said to be free or not as the person pauses, in
- * a line whose room is always kept, so nothing moves as it changes; then
- * Create. The account's [first] server says so.
+ * plain words under the field whose room is always kept, so nothing moves
+ * as it changes; then Create. The account's [first] server says so.
  */
 @Composable
 fun CloudCreateScreen(
@@ -1683,14 +1683,22 @@ fun CloudCreateScreen(
             typing && !CloudNames.valid(name) -> null to null
             !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
             availability == null -> stringResource(R.string.cloud_name_checking) to null
-            availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to colors.success
+            availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to null
             availability == CloudName.Taken -> stringResource(R.string.cloud_name_taken, handle) to colors.textDestructive
             availability == CloudName.Reserved -> stringResource(R.string.cloud_name_reserved, handle) to colors.textDestructive
             else -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
         }
-        // Its room is kept whatever it says, nothing included.
+        // Its room is kept whatever it says, nothing included. Plain words under the field, as desktop's: secondary, a problem in red.
         Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
-            if (note != null) NotePill(note, color)
+            if (note != null) {
+                Text(
+                    note,
+                    style = happyTextStyle(fontSize = 14, lineHeight = 18),
+                    color = color ?: colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
+            }
         }
     }
 }

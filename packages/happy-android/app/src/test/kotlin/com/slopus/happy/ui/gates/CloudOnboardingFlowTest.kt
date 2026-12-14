@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -48,7 +49,6 @@ class CloudOnboardingFlowTest {
         saveName = { asked += "name $it" },
         savePhoto = { asked += "photo" },
         web = "https://acme.example/",
-        exit = { asked += "exit" },
         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
         skippable = plan.skippable,
         leave = { asked += "leave" },
@@ -88,15 +88,14 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("Open Google Play").assertIsDisplayed()
     }
 
-    /** A required step after another: ✕ closes the walk like any other step's, and there is no way back to the step before. */
+    /** A required step after another: no ✕ and no way back to the step before; system Back leaves the walk. */
     @Test
-    fun aRequiredStepHasExitAndNoBack() {
+    fun aRequiredStepHasNoCloseAndNoBack() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, blocking = true, kind = Kind.Inference(emptyList(), freeModel = true))
         show(CloudOnboarding(false, gates = listOf(profileDone, inference)), passed = setOf("profile")) { actions(it, inference = aiHost()) }
         rule.onNodeWithTag(com.slopus.happy.ui.components.HeaderTags.LEFT).assertDoesNotExist()
         rule.onNodeWithText("Skip for now").assertDoesNotExist()
-        rule.onNodeWithTag(CloudOnboardingTags.SAVE_EXIT).performClick()
-        assertEquals(listOf("exit"), asked)
+        rule.onNodeWithContentDescription("Save and exit").assertDoesNotExist()
     }
 
     @Test

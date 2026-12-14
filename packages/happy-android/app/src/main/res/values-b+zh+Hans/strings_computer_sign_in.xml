@@ -21,6 +21,5 @@
     <string name="computer_step_title">在电脑上继续</string>
     <string name="computer_step_body">用此手机在电脑上登录 %1$s。</string>
     <string name="computer_step_body_ai">用此手机在电脑上登录 %1$s，然后在那里设置 AI。</string>
-    <string name="computer_step_scan">点按“扫描二维码”。</string>
     <string name="computer_step_not_code">这不是登录代码。请扫描电脑上 Happy 显示的二维码。</string>
 </resources>

@@ -21,6 +21,5 @@
     <string name="computer_step_title">Continua a l\'ordinador</string>
     <string name="computer_step_body">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon.</string>
     <string name="computer_step_body_ai">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon i configura-hi la IA.</string>
-    <string name="computer_step_scan">Toca Escaneja el codi QR.</string>
     <string name="computer_step_not_code">Aquest no és un codi d\'inici de sessió. Escaneja el codi QR que mostra Happy a l\'ordinador.</string>
 </resources>

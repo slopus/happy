@@ -51,7 +51,7 @@
     <string name="cloud_slide_source_title">プライベートなオープンソース</string>
     <string name="cloud_slide_source_body">Happy Cloud のすべてのコードを、選ばれたお客様やセキュリティ企業にレビューのため公開しています。</string>
     <string name="cloud_servers_detail">アカウントが参加しているサーバーを開きます。</string>
-    <string name="cloud_create_first_detail">チームの最初のサーバーに名前を付けましょう。後からいつでも変更できます。</string>
+    <string name="cloud_create_first_detail">チームのサーバーに名前を付けましょう。後からいつでも変更できます。</string>
     <string name="cloud_sign_in_apple">Appleでサインイン</string>
     <string name="cloud_sign_in_github">GitHub でサインイン</string>
     <string name="cloud_sign_in_google">Google で続行</string>

@@ -67,6 +67,10 @@ internal fun HeroStep(
     contentModifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
     after: @Composable ColumnScope.(compact: Boolean) -> Unit = {},
+    /** The words' room kept, unseen, so the TV stands alike on every step that keeps the same: the self-hosted guide's by default. */
+    wordsRoom: @Composable ColumnScope.() -> Unit = { InstallWordsRoom() },
+    /** The actions' room kept, unseen: the first screen's group's by default; the actions sit at its bottom, the lowest where its Scan QR code is. */
+    actionsRoom: @Composable ColumnScope.() -> Unit = { InstallActionsRoom() },
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -112,14 +116,14 @@ internal fun HeroStep(
                         .widthIn(max = StartGallerySpec.columnMaxWidth)
                         .fillMaxWidth()
                     // "Open Happy on your computer"'s words keep their room too, so the TV stays where it was there.
-                    Column(column) { InstallWordsRoom() }
+                    Column(column, content = wordsRoom)
                     Column(column, horizontalAlignment = Alignment.CenterHorizontally, content = words)
                 }
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                // Its actions' room as well: a step's first action falls where Scan QR code is, and the TV stays put.
-                Box(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max), contentAlignment = Alignment.TopCenter) {
-                    InstallActionsRoom()
+                // Its actions' room as well, so the TV stays put; the lowest action falls where Scan QR code is, 24 over the bottom.
+                Box(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max), contentAlignment = Alignment.BottomCenter) {
+                    Column(content = actionsRoom)
                     Column(Modifier.fillMaxWidth(), content = actions)
                 }
                 after(compact)

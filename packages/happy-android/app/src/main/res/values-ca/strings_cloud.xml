@@ -51,7 +51,7 @@
     <string name="cloud_slide_source_title">Codi obert privat</string>
     <string name="cloud_slide_source_body">Compartim cada línia de Happy Cloud amb clients seleccionats i empreses de seguretat perquè la revisin.</string>
     <string name="cloud_servers_detail">Obre qualsevol servidor on sigui el teu compte.</string>
-    <string name="cloud_create_first_detail">Posa nom al primer servidor del teu equip. Sempre ho pots canviar més endavant.</string>
+    <string name="cloud_create_first_detail">Posa nom al servidor del teu equip. Sempre ho pots canviar més endavant.</string>
     <string name="cloud_sign_in_apple">Inicia la sessió amb Apple</string>
     <string name="cloud_sign_in_github">Inicia la sessió amb GitHub</string>
     <string name="cloud_sign_in_google">Continua amb Google</string>

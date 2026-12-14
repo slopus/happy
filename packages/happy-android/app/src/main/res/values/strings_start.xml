@@ -21,24 +21,29 @@
     <string name="start_install_choose">Choose Link\u00A0Mobile\u00A0App during onboarding.</string>
     <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Download from %1$s</string>
-    <!-- The two numbered steps under "Open Happy on your computer"; %1$s is the site, underlined. The first says which device downloads Happy. -->
-    <string name="start_install_step_download">Download Happy on\u00A0your\u00A0computer from\u00A0%1$s</string>
-    <string name="start_install_step_setup">Follow setup until you see a\u00A0QR\u00A0code.</string>
+    <!-- The desktop guides' numbered steps (ui/start/InstallDesktopScreen.kt); %1$s is the site, underlined. -->
+    <string name="start_install_step_download">On your computer, download Happy from %1$s</string>
     <string name="start_cloud">Use Happy Cloud</string>
     <!-- The toggle over Start (Happy Cloud is cloud_title, with its Beta pill) and the action Start takes for each. -->
     <string name="start_toggle_self_hosted">Self Hosted</string>
     <string name="start_toggle_beta">Beta</string>
     <string name="start_toggle_beta_waitlist">Beta · Waitlist</string>
-    <string name="start_cloud_action">Sign up</string>
-    <string name="start_computer_action">Pair my computer</string>
+    <string name="start_cloud_action">Setup Happy Cloud</string>
+    <string name="start_computer_action">Pair self hosted agent</string>
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
-    <!-- A computer signing this phone in (ui/connection/PhoneSignIn.kt), the first run's welcome and desktop step, and the retired code the phone once approved. -->
-    <string name="start_no_computer">No computer handy?</string>
+    <!-- A computer signing this phone in (ui/connection/PhoneSignIn.kt), and the retired code the phone once approved. -->
     <string name="scan_retired_sign_in">This code is from an older version of Happy. Update Happy on your computer and scan its new code.</string>
     <string name="phone_sign_in_gone">This code has expired or was already used. Get a new code on your computer.</string>
     <string name="phone_sign_in_title">Confirm on your computer</string>
     <string name="phone_sign_in_body">Check that your computer shows the same four emoji.</string>
     <string name="phone_sign_in_denied">Your computer\'s sign-in has ended. Sign in on your computer again, then scan its new code.</string>
+    <string name="start_guide_open_self_hosted">Install and open Happy. Keep Self Hosted selected, then click the button shown below.</string>
+    <string name="start_guide_open_cloud">Install and open Happy. Choose Cloud, click Setup Happy Cloud, then click the button shown below.</string>
+    <string name="start_desktop_continue">Continue mobile onboarding</string>
+    <string name="start_toggle_cloud">Cloud</string>
+    <string name="start_desktop_preview">Happy desktop app on your computer</string>
+    <string name="start_desktop_self_host">Self host on this computer</string>
+    <string name="emoji_match_title">Do the emoji match?</string>
 </resources>

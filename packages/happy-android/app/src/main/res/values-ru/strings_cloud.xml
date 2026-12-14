@@ -51,7 +51,7 @@
     <string name="cloud_slide_source_title">Открытый код для своих</string>
     <string name="cloud_slide_source_body">Мы открываем каждую строку Happy Cloud избранным клиентам и компаниям по безопасности для проверки.</string>
     <string name="cloud_servers_detail">Откройте любой сервер, на котором есть ваш аккаунт.</string>
-    <string name="cloud_create_first_detail">Назовите первый сервер команды. Позже это всегда можно изменить.</string>
+    <string name="cloud_create_first_detail">Назовите сервер команды. Позже это всегда можно изменить.</string>
     <string name="cloud_sign_in_apple">Вход с Apple</string>
     <string name="cloud_sign_in_github">Войти через GitHub</string>
     <string name="cloud_sign_in_google">Продолжить с Google</string>

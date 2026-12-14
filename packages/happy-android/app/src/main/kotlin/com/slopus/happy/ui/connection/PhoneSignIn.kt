@@ -68,7 +68,8 @@ internal sealed interface PhoneStep {
 object PhoneSignInSpec {
     /** How often the phone asks whether the computer has confirmed (the contract's 2 s). */
     const val POLL_MILLIS = 2_000L
-    val emoji = happyTextStyle(fontSize = 44, lineHeight = 56)
+    // Every emoji check's size (PairingScreen's, ComputerSignInScreen's).
+    val emoji = happyTextStyle(fontSize = 40, lineHeight = 52)
     val emojiGap = 16.dp
 }
 
