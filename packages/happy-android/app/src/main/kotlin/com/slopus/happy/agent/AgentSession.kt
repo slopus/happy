@@ -586,13 +586,13 @@ class AgentSession internal constructor(
         connections.update(connectionId) { if (grant == connections.grant(connectionId)) it.copy(awaitsSetup = false) else it }
     }
 
-    internal suspend fun cancelDesktop(grant: Long, handoffId: String) {
-        runCatching { onboarding?.cancel(grant) { OnboardingApi.cancelDesktop(onboardingClient(grant), handoffId) } }
+    internal suspend fun cancelDesktop(grant: Long, handoffId: String, authorized: () -> Boolean = { true }) {
+        runCatching { onboarding?.cancel(grant, authorized) { OnboardingApi.cancelDesktop(onboardingClient(grant, authorized), handoffId) } }
     }
 
     /** Refresh within this login only. A 401 after signing in again must never replay a write with the new token. */
-    internal fun onboardingClient(grant: Long): AgentClient = AgentClient.lazy(cloud = true) {
-        fun checkGrant() = check(grant == connections.grant(connectionId))
+    internal fun onboardingClient(grant: Long, authorized: () -> Boolean = { true }): AgentClient = AgentClient.lazy(cloud = true) {
+        fun checkGrant() = check(grant == connections.grant(connectionId) && authorized())
         checkGrant()
         val link = client.resolve()
         checkGrant()

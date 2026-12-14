@@ -142,6 +142,9 @@ class OnboardingDriver(
         }
     }
 
+    /** A result may have reached the relay despite a missing reply. Ask for the current state. */
+    internal fun refresh() { asks.trySend(Unit) }
+
     // Serialize background reads, Check again, reclaim and skips so an older answer cannot undo a newer one.
     suspend fun check() = reads.withLock {
         val current = generation()
@@ -179,12 +182,12 @@ class OnboardingDriver(
         asks.trySend(Unit)
     }
 
-    suspend fun cancel(current: Long, cancel: suspend () -> Unit) = reads.withLock {
-        if (generation() != current) return@withLock
+    suspend fun cancel(current: Long, authorized: () -> Boolean = { true }, cancel: suspend () -> Unit) = reads.withLock {
+        if (generation() != current || !authorized()) return@withLock
         try {
             cancel()
         } finally {
-            asks.trySend(Unit)
+            if (generation() == current && authorized()) asks.trySend(Unit)
         }
     }
 

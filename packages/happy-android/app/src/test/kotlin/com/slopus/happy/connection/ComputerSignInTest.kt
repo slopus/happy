@@ -286,4 +286,29 @@ class ComputerSignInTest {
         api.result(request, secret, grant)
         assertEquals(2, servers.paths().count { it == FakeSignInServers.RESULT })
     }
+
+    @Test fun onlyTheFirstRejectionOrZeroSubmissionsProvesNonDelivery() = runBlocking {
+        for (statuses in listOf(listOf(410), listOf(503, 410), listOf(500, 410), listOf(204))) {
+            val happy = FakeSignInServers.happy(computer)
+            var attempts = 0
+            val servers = FakeSignInServers { path, auth ->
+                when (path) {
+                    FakeSignInServers.GRANTS -> Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"inference","handoffId":"original"}""", null)
+                    FakeSignInServers.RESULT -> Triple(statuses[attempts++], "{}", null)
+                    else -> happy(path, auth)
+                }
+            }
+            val api = api(servers)
+            val secret = ClaimSecret.random()
+            val request = api.claim(ComputerCode.parse(computer.link)!!, secret)
+            val delivery = ComputerDelivery()
+            val grant = api.grant(request, token, GrantOnboarding.Pair, delivery)
+            assertEquals("original", delivery.handoffId)
+            assertTrue(delivery.safeToCancel)
+            runCatching { api.result(request, secret, grant, delivery) }
+            if (statuses.first() == 500) runCatching { api.result(request, secret, grant, delivery) } // Try again
+            assertEquals(statuses.size, attempts)
+            assertEquals(statuses.toString(), statuses == listOf(410), delivery.safeToCancel)
+        }
+    }
 }

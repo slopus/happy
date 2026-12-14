@@ -5,7 +5,9 @@ import com.slopus.happy.crypto.CanonicalBase64Url
 import com.slopus.happy.crypto.Sodium
 import com.slopus.happy.onboarding.DesktopHandoff
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -129,6 +131,23 @@ internal enum class ComputerIssue {
 
 internal class ComputerFailure(val issue: ComputerIssue) : Exception(issue.name)
 
+/** One claim, including automatic retries and Try again. Updated on the network thread and read
+ * for cleanup only after the claim's job has stopped. A relay cancel can erase a published result. */
+internal class ComputerDelivery {
+    var handoffId: String? = null
+        private set
+    private var submissions = 0
+    private var rejected = false
+
+    fun issued(id: String) { handoffId = id }
+    fun submitting() { submissions++ }
+    fun answered(status: Int, followedUp: Boolean) {
+        rejected = !followedUp && status in setOf(401, 403, 404, 409, 410)
+    }
+
+    val safeToCancel: Boolean get() = submissions == 0 || submissions == 1 && rejected
+}
+
 /**
  * The approver's side of a computer's sign-in request: the relay's
  * `/v2/auth/sign-in-request/{claim,cancel,result}` at [relay] and the
@@ -172,16 +191,28 @@ internal class ComputerSignInApi(
      * server's access token from [token] (null: the one it has; then the
      * refused one, for a fresh one). A 401 refreshes once.
      */
-    suspend fun grant(request: ComputerRequest, token: suspend (stale: String?) -> String, onboarding: GrantOnboarding? = null): SealedGrant {
+    suspend fun grant(
+        request: ComputerRequest, token: suspend (stale: String?) -> String, onboarding: GrantOnboarding? = null,
+        delivery: ComputerDelivery? = null, current: () -> Boolean = { true },
+    ): SealedGrant {
         val body = buildJsonObject {
             put("requestId", request.id)
             put("publicKey", request.code.key)
             put("document", request.document)
             put("signature", request.signature)
         }
+        suspend fun issue(bearer: String) = post("${api.value}/v1/device-grants", body, bearer = bearer, onboarding = onboarding,
+            beforeSend = { if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized) },
+            received = { response ->
+                // Capture the exact id before dispatching back to a screen that may have closed.
+                if (onboarding != null && response.status == 200 && response.body.text("onboarding") == GrantOnboarding.Inference.wire) {
+                    response.body.text("handoffId")?.let { delivery?.issued(it) }
+                }
+            },
+        )
         val first = token(null)
-        var answer = post("${api.value}/v1/device-grants", body, bearer = first, onboarding = onboarding)
-        if (answer.status == 401) answer = post("${api.value}/v1/device-grants", body, bearer = token(first), onboarding = onboarding)
+        var answer = issue(first)
+        if (answer.status == 401) answer = issue(token(first))
         if (answer.status != 200) throw failure(answer)
         val sealed = answer.body.text("sealed")?.takeIf { CanonicalBase64Url.decode(it) != null } ?: throw ComputerFailure(ComputerIssue.Invalid)
         // The cluster re-evaluates the gate during issuance. Its accepted mode may differ from ours.
@@ -195,16 +226,22 @@ internal class ComputerSignInApi(
     }
 
     /** Gives the computer its sealed grant; the same result again is answered as the first was. */
-    suspend fun result(request: ComputerRequest, secret: ClaimSecret, grant: SealedGrant) {
+    suspend fun result(
+        request: ComputerRequest, secret: ClaimSecret, grant: SealedGrant,
+        delivery: ComputerDelivery? = null, current: () -> Boolean = { true },
+    ) {
         val answer = post("${relay.value}/v2/auth/sign-in-request/result", buildJsonObject {
             put("id", request.id)
             put("claimSecret", secret.value)
             put("result", grant.sealed)
-        })
+        }, beforeSend = {
+            if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
+            delivery?.submitting()
+        }, received = { delivery?.answered(it.status, it.followedUp) })
         if (answer.status != 204 && answer.status != 200) throw failure(answer)
     }
 
-    private class Answer(val status: Int, val body: JsonObject)
+    private class Answer(val status: Int, val body: JsonObject, val followedUp: Boolean)
 
     private fun failure(answer: Answer) = ComputerFailure(when (answer.status) {
         400 -> if (answer.body.text("error")?.contains("already approved", ignoreCase = true) == true) ComputerIssue.AlreadyApproved else ComputerIssue.Invalid
@@ -217,17 +254,24 @@ internal class ComputerSignInApi(
         else -> ComputerIssue.Unavailable
     })
 
-    private suspend fun post(url: String, body: JsonObject, bearer: String? = null, backOff: Boolean = true, onboarding: GrantOnboarding? = null): Answer {
+    private suspend fun post(
+        url: String, body: JsonObject, bearer: String? = null, backOff: Boolean = true, onboarding: GrantOnboarding? = null,
+        beforeSend: () -> Unit = {}, received: (Answer) -> Unit = {},
+    ): Answer {
         var attempt = 0
         while (true) {
-            val (answer, retryAfter) = send(url, body, bearer, onboarding)
+            val (answer, retryAfter) = withContext(Dispatchers.IO) {
+                currentCoroutineContext().ensureActive()
+                beforeSend()
+                send(url, body, bearer, onboarding).also { received(it.first) }
+            }
             if (!backOff || (answer.status != 429 && answer.status != 503) || attempt >= RETRIES) return answer
             wait(((retryAfter ?: (1L shl attempt)) * 1000).coerceIn(500, MAX_WAIT_MILLIS))
             attempt++
         }
     }
 
-    private suspend fun send(url: String, body: JsonObject, bearer: String?, onboarding: GrantOnboarding?): Pair<Answer, Long?> = withContext(Dispatchers.IO) {
+    private fun send(url: String, body: JsonObject, bearer: String?, onboarding: GrantOnboarding?): Pair<Answer, Long?> {
         val request = Request.Builder().url(url)
             .header("Accept", "application/json")
             .apply {
@@ -235,14 +279,14 @@ internal class ComputerSignInApi(
                 if (onboarding != null) header("Happy-Onboarding", onboarding.wire)
             }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        try {
+        return try {
             client.newCall(request).execute().use { response ->
                 val retryAfter = response.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
                 val text = response.peekBody(BODY_LIMIT).string()
                 val json = if (text.isBlank()) null else runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
                 // Only a 200 must carry a body this side reads; an error's `{code, error}` is read where it is there.
                 if (response.code == 200 && json == null) throw ComputerFailure(ComputerIssue.Invalid)
-                Answer(response.code, json ?: JsonObject(emptyMap())) to retryAfter
+                Answer(response.code, json ?: JsonObject(emptyMap()), response.priorResponse != null) to retryAfter
             }
         } catch (_: IOException) {
             throw ComputerFailure(ComputerIssue.Unavailable)
