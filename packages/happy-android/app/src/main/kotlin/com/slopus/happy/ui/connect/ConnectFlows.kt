@@ -420,7 +420,7 @@ fun rememberAddConnect(
     flow.onUnavailable = { flow.enteringLink = true }
     val currentOnRestore by rememberUpdatedState(onRestore)
     val currentOnServer by rememberUpdatedState(onServer)
-    flow.request = ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), serverLabel, explains = true)
+    flow.request = ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), serverLabel)
     flow.onWay = { way ->
         when (way) {
             ScannerWay.Server -> currentOnServer()

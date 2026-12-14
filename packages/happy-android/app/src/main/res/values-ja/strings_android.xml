@@ -32,7 +32,7 @@
     <string name="state_animation_replay">もう一度再生</string>
     <string name="scan_no_camera">このデバイスにはカメラがありません。リンクを貼り付けてください。</string>
     <string name="scan_camera_failed">カメラを起動できませんでした。もう一度試すか、リンクを貼り付けてください。</string>
-    <string name="scan_explanation">パソコンの Happy に表示される QR コードをスキャンします。</string>
+    <string name="scan_explanation">セットアップ中に Happy デスクトップアプリに表示される QR コードをスキャンします。</string>
     <string name="review_enjoying_happy">Happy の使い心地はいかがですか？</string>
     <string name="review_yeah">いい感じ！</string>
 </resources>

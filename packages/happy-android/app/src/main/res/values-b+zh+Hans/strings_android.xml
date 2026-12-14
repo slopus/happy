@@ -32,7 +32,7 @@
     <string name="state_animation_replay">再次播放</string>
     <string name="scan_no_camera">此设备没有摄像头。请粘贴链接。</string>
     <string name="scan_camera_failed">无法启动摄像头。请重试或粘贴链接。</string>
-    <string name="scan_explanation">扫描电脑上 Happy 显示的二维码。</string>
+    <string name="scan_explanation">扫描 Happy 桌面应用在设置过程中显示的二维码。</string>
     <string name="review_enjoying_happy">到目前为止，喜欢 Happy 吗？</string>
     <string name="review_yeah">喜欢！</string>
 </resources>

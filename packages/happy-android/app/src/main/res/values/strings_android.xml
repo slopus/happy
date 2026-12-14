@@ -50,7 +50,7 @@
 
     <!-- State pictures (ui/components/StateAnimation.kt). -->
     <string name="state_animation_replay">Play again</string>
-    <string name="scan_explanation">Scan the QR code Happy shows on your computer.</string>
+    <string name="scan_explanation">Scan the QR code shown in the Happy desktop app during setup.</string>
     <string name="review_enjoying_happy">Enjoying Happy so far?</string>
     <string name="review_yeah">Yeah!</string>
 </resources>

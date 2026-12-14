@@ -42,9 +42,13 @@ enum class ScannerWay { EnterLink, Restore, Server, Help }
 /**
  * What the scanner is opened with: the [ways] its ⋮ offers (none, no ⋮),
  * the custom server's host, under Server, and whether it [explains] at the
- * top where Happy on a computer shows its code (Add's).
+ * top where Happy on a computer shows its code (onboarding's: the first
+ * screen's and the desktop guide's, [onboarding]).
  */
-data class ScanRequest(val ways: List<ScannerWay> = emptyList(), val serverLabel: String? = null, val explains: Boolean = false)
+data class ScanRequest(val ways: List<ScannerWay> = emptyList(), val serverLabel: String? = null, val explains: Boolean = false) {
+    /** The same scanner during setup, saying where the desktop app shows its code. */
+    val onboarding get() = copy(explains = true)
+}
 
 /** Why a scan couldn't run. */
 enum class ScanFailure {

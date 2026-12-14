@@ -273,8 +273,9 @@ win:
   itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Cloud,
   and Scan QR code either way. Self Hosted's Start goes to Pair self
   hosted agent and then the scanner, which says at its top where the code
-  is (`scan_explanation`: the code Happy shows on the computer, the same
-  words for Self Hosted and Cloud). Scan QR code is **Add**, the scanner straight away (the app's
+  is (`scan_explanation`, "Scan the QR code shown in the Happy desktop app
+  during setup.", `ScanRequest.onboarding`: only the first screen's and the
+  guide's scans, Self Hosted and Cloud alike; Add's other scanners say none). Scan QR code is **Add**, the scanner straight away (the app's
   one `LocalAddFlow`; without a scanner it asks for the link): a terminal code adds a Happy
   account that approves it, a pairing code adds an agent connection. The
   open account stays signed in. A Happy account added while one is open
@@ -309,9 +310,11 @@ win:
   computer", or Happy Cloud's mark and "Resume mobile onboarding"; fixed
   colours, no tap, read as one ("Desktop preview, …"). Then a note (Self
   Hosted: connect AI or skip to the QR code; Cloud: a QR code will appear),
-  and Scan QR code where Start is: Self Hosted's alone, with back and ⋮ in
-  its bar (Happy Cloud on the phone alone is the toggle's); Cloud's with
-  Skip for now under it and no bar. No Paste link here: entering a
+  and Scan QR code, filled, in the first screen's Scan QR code's very
+  bounds (Kirill: no jump): Self Hosted's alone, with back and ⋮ in its bar
+  (Happy Cloud on the phone alone is the toggle's); Cloud's 8 over Skip for
+  now, which takes that place as plain words (onboarding's quiet
+  secondary, a whole button's target), and no bar. No Paste link here: entering a
   link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than
   the TV (`InstallFillers`): the robot over the TV to the left, tilted 12

@@ -34,7 +34,7 @@
     <string name="state_animation_replay">Reproduzir de novo</string>
     <string name="scan_no_camera">Este dispositivo não tem câmera. Cole o link.</string>
     <string name="scan_camera_failed">Não foi possível iniciar a câmera. Tente de novo ou cole o link.</string>
-    <string name="scan_explanation">Escaneie o código QR que o Happy mostra no computador.</string>
+    <string name="scan_explanation">Escaneie o código QR mostrado no app Happy para computador durante a configuração.</string>
     <string name="review_enjoying_happy">Está gostando do Happy?</string>
     <string name="review_yeah">Sim!</string>
 </resources>

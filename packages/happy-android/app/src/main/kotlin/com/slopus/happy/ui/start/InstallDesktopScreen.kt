@@ -1,8 +1,6 @@
 package com.slopus.happy.ui.start
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import com.slopus.happy.ui.connection.CloudSpec
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -144,12 +142,16 @@ enum class DesktopGuide { SelfHosted, Cloud }
  *                      on; each only while its room holds it
  *                      ([InstallFillers]). Pictures and nothing else: no
  *                      play, no tap, nothing read out
- *   Scan QR code       as wide as its label (at least 280), where Start is,
- *                      the toggle's room over it kept, unseen; the app's
- *                      Add flow, the scanner as ever. Self Hosted has
- *                      nothing under it: Happy Cloud on the phone alone is
- *                      the first screen's toggle. Happy Cloud's has Skip
- *                      for now ([onSkip]), the server with no computer
+ *   Scan QR code       the first screen's Scan QR code in its very bounds
+ *                      (Kirill: no jump), now the filled primary; the
+ *                      toggle's, Start's and the "or"'s room over it kept,
+ *                      unseen; the app's Add flow, the scanner saying
+ *                      where the desktop app shows its code. Self Hosted
+ *                      has nothing under it: Happy Cloud on the phone alone
+ *                      is the first screen's toggle. Happy Cloud's has Skip
+ *                      for now ([onSkip], the server with no computer) in
+ *                      that place instead, plain words, and Scan QR code
+ *                      right over it
  *
  * Self Hosted's has the standard bar, clear over the gradient, with back
  * and the self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get
@@ -196,13 +198,23 @@ fun InstallDesktopScreen(
             },
             actions = {
                 HeroActionsTop()
-                RoundButton(
-                    title = stringResource(R.string.onboarding_scan_button),
-                    onClick = onScan,
-                    loading = scanning,
-                    modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
-                )
-                if (onSkip != null) SkipForNow(text, onSkip, enabled = !scanning)
+                // Low in Start's and the first screen's Scan QR code's room: Scan QR code where that one was, the
+                // same bounds, now filled; Happy Cloud's Skip for now takes that place instead, Scan QR code over it.
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    HeroRoom {
+                        Spacer(Modifier.height(RoundButtonSize.Large.height))
+                        SecondaryWay(text, {}, enabled = false, tagged = false)
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        RoundButton(
+                            title = stringResource(R.string.onboarding_scan_button),
+                            onClick = onScan,
+                            loading = scanning,
+                            modifier = Modifier.fillMaxWidth().onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
+                        )
+                        if (onSkip != null) SkipForNow(text, onSkip, enabled = !scanning)
+                    }
+                }
             },
             // Takes no room: everything above is where it was.
             after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },
@@ -267,7 +279,7 @@ internal fun InstallActionsRoom() = HeroRoom {
     SecondaryWay(heroText(), {}, enabled = false, tagged = false)
 }
 
-/** Skip for now under Scan QR code, quiet as the first screen's second way, with no "or" over it. */
+/** Skip for now right under Scan QR code: onboarding's quiet secondary (CloudFrame's), plain words on the gradient in a whole button's target. */
 @Composable
 private fun SkipForNow(tint: Color, onClick: () -> Unit, enabled: Boolean) {
     RoundButton(
@@ -277,12 +289,15 @@ private fun SkipForNow(tint: Color, onClick: () -> Unit, enabled: Boolean) {
         display = com.slopus.happy.ui.components.RoundButtonDisplay.Inverted,
         contentColor = tint,
         modifier = Modifier
-            .padding(top = StartSpec.orGap)
+            .padding(top = InstallActionsSpec.skipGap)
             .fillMaxWidth()
-            .testTag(InstallDesktopTags.SKIP)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+            .testTag(InstallDesktopTags.SKIP),
     )
+}
+
+internal object InstallActionsSpec {
+    /** Skip for now under Scan QR code, as onboarding's secondary under its primary. */
+    val skipGap = 8.dp
 }
 
 /** Where the screen's parts were placed, for [InstallFillers], which comes after them in the column. */

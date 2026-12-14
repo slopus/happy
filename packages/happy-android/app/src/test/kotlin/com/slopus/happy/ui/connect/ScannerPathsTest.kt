@@ -64,7 +64,11 @@ class ScannerPathsTest {
 
     private class Camera : QrScanner {
         val codes = ArrayDeque<String>()
-        override suspend fun scan(request: ScanRequest): ScanResult = ScanResult.Scanned(codes.removeFirst())
+        val requests = CopyOnWriteArrayList<ScanRequest>()
+        override suspend fun scan(request: ScanRequest): ScanResult {
+            requests += request
+            return codes.removeFirstOrNull()?.let(ScanResult::Scanned) ?: ScanResult.Cancelled
+        }
     }
 
     private val camera = Camera()
@@ -120,6 +124,18 @@ class ScannerPathsTest {
     }
 
     /** Legacy, the relay: an account's code needs a phone that has one; a terminal's makes the account that approves it. */
+    /** Both onboarding Scan QR codes, the first screen's and the guide's, say where the desktop app shows its code. */
+    @Test fun theOnboardingScannersSayWhereTheCodeIs() {
+        rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
+        rule.onNodeWithTag(StartTags.SCAN).performClick()
+        rule.waitUntil(5_000) { camera.requests.size == 1 }
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
+        rule.onNodeWithTag(InstallDesktopTags.SCAN).performClick()
+        rule.waitUntil(5_000) { camera.requests.size == 2 }
+        assertTrue(camera.requests.all { it.explains })
+    }
+
     @Test fun happyCliCodesGoToTheRelay() {
         open()
         scan("happy:///account?abc")

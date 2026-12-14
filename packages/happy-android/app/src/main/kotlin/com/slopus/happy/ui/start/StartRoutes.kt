@@ -65,7 +65,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
                 else -> nav.navigate(InstallDesktopRoute)
             }
         },
-        onScan = { scanCode(add::scan) },
+        onScan = { scanCode { add.scan(add.request.onboarding) } },
         onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),
         onEnterLink = { scanCode { add.enteringLink = true } },
@@ -97,7 +97,7 @@ fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow, gu
         scanning = add.isLoading,
         customServerLabel = customServerLabel,
         onBack = { nav.popBackStack() },
-        onScan = { pair(add::scan) },
+        onScan = { pair { add.scan(add.request.onboarding) } },
         onOpenSite = { uriHandler.openUri(DESKTOP_URL) },
         onEnterLink = { pair { add.enteringLink = true } },
         onRestore = { nav.navigate(RestoreRoute) },

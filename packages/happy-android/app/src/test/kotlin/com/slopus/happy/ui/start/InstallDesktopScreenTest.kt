@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -125,7 +126,9 @@ class InstallDesktopScreenTest {
         rule.node(InstallDesktopTags.MORE).assertDoesNotExist()
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val skip = rule.node(InstallDesktopTags.SKIP).bounds
-        assertTrue("Skip for now under Scan QR code", skip.top >= scan.bottom)
+        assertDp("Skip for now right under Scan QR code", scan.bottom + 8.dp, skip.top)
+        assertDp("Skip for now a whole button's target", scan.height, skip.height)
+        assertTrue("the two low, in the window", skip.bottom <= (PHONE_HEIGHT - 24).dp)
         rule.onNodeWithText("Skip for now").performClick()
         rule.onNodeWithText("Install and open Happy. Click the button shown below.").assertExists()
         rule.onNodeWithContentDescription("Desktop preview, Resume mobile onboarding").assertExists()
@@ -147,14 +150,14 @@ class InstallDesktopScreenTest {
         rule.onNodeWithText("Mobile\u00A0access", substring = true).assertDoesNotExist()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV 96, the title 24 under it, the steps 14 under that; Scan where Start is, over the first screen's "or" (44) and Scan (50), 24 above the bottom.
+        // The TV 96, the title 24 under it, the steps 14 under that; Scan where the first screen's Scan is, 24 above the bottom.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         assertDp("art", 96, art.width)
         assertDp("art square", 96, art.height)
         assertDp("title 24 under the art", art.bottom + 24.dp, title.top)
-        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
+        assertDp("scan where the first screen's is", PHONE_HEIGHT.dp - 24.dp, scan.bottom)
         assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
@@ -208,7 +211,7 @@ class InstallDesktopScreenTest {
         assertEquals(emptyList<String>(), taps)
     }
 
-    /** Scan where Start is; the TV centred over the same art's square, moved up only by the guide's longer words and miniature. */
+    /** Scan QR code in the first screen's Scan QR code's very bounds, no jump; the TV centred over the same art's square, moved up only by the guide's longer words and miniature. */
     @Test
     fun theArtAndTheButtonAreWhereTheFirstScreensAre() {
         var install by mutableStateOf(false)
@@ -220,7 +223,7 @@ class InstallDesktopScreenTest {
             }
         }
         val slideArt = rule.node(StartGalleryTags.art(0)).bounds
-        val start = rule.node(StartTags.CONNECT).bounds
+        val welcomeScan = rule.node(StartTags.SCAN).bounds
         install = true
         rule.waitForIdle()
         val art = rule.node(InstallDesktopTags.ART).bounds
@@ -228,8 +231,10 @@ class InstallDesktopScreenTest {
         assertDp("the art's place across", slideArt.left, art.left)
         assertTrue("the art no lower than the slides'", art.top <= slideArt.top + 0.34.dp)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
-        assertDp("scan's top", start.top, scan.top)
-        assertDp("scan's bottom", start.bottom, scan.bottom)
+        assertDp("scan's top", welcomeScan.top, scan.top)
+        assertDp("scan's bottom", welcomeScan.bottom, scan.bottom)
+        assertDp("scan's start", welcomeScan.left, scan.left)
+        assertDp("scan's end", welcomeScan.right, scan.right)
     }
 
     /** On a tablet too the bar is the window's, as the first screen's top row is: ⋮ where Start's is, back across from it. */
@@ -351,7 +356,7 @@ class InstallDesktopScreenTest {
         assertTrue("the sparkles under the steps", sparkles.top >= steps.bottom + 12.dp - 1.dp)
         assertTrue("the sparkles over Scan QR code", sparkles.bottom <= scan.top - 12.dp + 1.dp)
         rule.node(InstallDesktopTags.SITE).performClick()
-        rule.onNodeWithText("Scan QR code").performClick()
+        rule.onNodeWithText("Scan QR code").performScrollTo().performClick()
         assertEquals(listOf("site", "scan"), taps)
     }
 
@@ -461,6 +466,6 @@ class InstallDesktopScreenTest {
         show(dark = true)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         assertDp("scan centred", (PHONE_WIDTH / 2f).dp, (scan.left + scan.right) / 2)
-        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
+        assertDp("scan where the first screen's is", PHONE_HEIGHT.dp - 24.dp, scan.bottom)
     }
 }
