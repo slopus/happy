@@ -157,7 +157,8 @@ final class HostedOnboardingExitTests: XCTestCase {
         let globexID = try await signedIn(to: "globex", app)
         let acmeID = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acmeID)
-        try await until("Connect your AI") { self.inference(over: app) != nil }
+        // The server's word, not a walk cached by an earlier test.
+        try await until("Connect your AI, required") { self.inference(over: app)?.primary.title == "Continue" }
         let step = try XCTUnwrap(inference(over: app))
         step.view.layoutIfNeeded()
         let bar = step.navigationItem
@@ -183,10 +184,9 @@ final class HostedOnboardingExitTests: XCTestCase {
         let app = try await launch(acme: acme, globex: Server(Self.finished))
         let acmeID = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acmeID)
-        try await until("Connect your AI") { self.inference(over: app) != nil }
+        try await until("Connect your AI, optional") { self.inference(over: app)?.primary.title == "Skip" }
         let step = try XCTUnwrap(inference(over: app))
         step.view.layoutIfNeeded()
-        XCTAssertEqual(step.primary.title, "Skip")
         XCTAssertEqual(step.primary.glass, .regular, "a ghost pill")
         XCTAssertTrue(step.primary.isEnabled)
         XCTAssertNil(step.secondary)
