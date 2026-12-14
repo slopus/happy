@@ -11,9 +11,9 @@ import UIKit
 /// edge (the download, a link; Desktop's Cloud side, Setup Happy Cloud,
 /// then the button shown), and a picture of Desktop with Continue mobile
 /// onboarding to click (`DesktopPreviewView`). Scan
-/// QR code is where the first screen's Scan QR code is, and Skip for now,
-/// quiet, right over it where its "or" is, as Pair self hosted agent has
-/// Continue on this phone; without Skip (required), only Scan QR code.
+/// QR code is where the first screen's Scan QR code is (required: no
+/// Skip); optional, the step's own actions, Skip for now quiet under Scan
+/// QR code as on Connect your AI.
 /// Where the words leave no room for them there, the picture has less
 /// sky, then the step's own actions return.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
@@ -77,7 +77,9 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
     }
 
     override var actionsPlacement: (secondaryGap: CGFloat, secondaryHeight: CGFloat, secondaryAbove: Bool, bottomRoom: CGFloat)? {
-        guard aligned, view.bounds.height > 0 else { return nil }
+        // With Skip for now, the step's own actions, Skip under Scan QR
+        // code as on Connect your AI.
+        guard aligned, secondary?.isHidden != false, view.bounds.height > 0 else { return nil }
         let start = start()
         let resting = view.bounds.height - max(view.safeAreaInsets.bottom, CloudStageLayout.Metrics.bottomPadding) - CloudStageLayout.Metrics.bottomPadding
         let link = max(TextActionLayout.Metrics.minHeight, start.cloud.minY - start.button.maxY)
