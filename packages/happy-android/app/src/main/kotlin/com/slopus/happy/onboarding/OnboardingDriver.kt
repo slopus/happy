@@ -17,9 +17,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
+data class OnboardingGrant(val generation: Long, val binding: String?)
+
 class OnboardingDriver(
-    private val read: suspend () -> CloudOnboarding,
-    private val complete: suspend () -> String?,
+    private val read: suspend (Long) -> CloudOnboarding,
+    private val complete: suspend (OnboardingGrant) -> String?,
     events: SharedFlow<AgentEvent>,
     active: Flow<Boolean>,
     private val scope: CoroutineScope,
@@ -35,11 +37,14 @@ class OnboardingDriver(
     val flow = state.asStateFlow()
     private val live = MutableStateFlow<CloudOnboarding?>(null)
     private var grant = generation()
+    private val retryAt = MutableStateFlow<Long?>(null)
 
     /** What the server last answered while this ran: never the kept answer it started from. */
     val answered = live.asStateFlow()
     private val asks = Channel<Unit>(Channel.CONFLATED)
     private val reads = Mutex()
+
+    private fun currentGrant() = OnboardingGrant(generation(), live.value?.desktopHandoff?.sessionBinding)
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -58,14 +63,14 @@ class OnboardingDriver(
         }
         scope.launch {
             // Recover even when SSE is disconnected, the grant expires silently or the first read failed.
-            combine(active, state) { front, flow ->
-                val handoff = flow.onboarding?.desktopHandoff
+            combine(active, state, live, retryAt) { front, flow, answer, retry ->
+                val handoff = answer?.desktopHandoff
                 when {
                     !front -> null
-                    flow.onboarding == null -> 0L
+                    answer == null -> 0L
                     handoff?.waiting == true -> handoff.expiresAt ?: 0L
-                    // Issuance can succeed even if the relay or the grant reply was lost.
-                    handoff != null && flow.pinned == OnboardingGate.CONTINUE_ON_COMPUTER -> 0L
+                    // Another device can finish any time during the walk, even without an event.
+                    handoff != null && (flow.walking || retry != null) -> 0L
                     else -> null
                 }
             }.distinctUntilChanged().collectLatest { expiry ->
@@ -85,6 +90,7 @@ class OnboardingDriver(
         val next = generation()
         if (grant == next) return
         grant = next
+        retryAt.value = null
         live.value = null
         state.value = OnboardingFlow(top = state.value.top)
         asks.trySend(Unit)
@@ -98,43 +104,68 @@ class OnboardingDriver(
         val request = next.complete ?: return
         // Old servers can drop the phone step on their last read. The wait may clear before
         // the coroutine runs, so suppress the effect here, while we still own that answer.
-        if (waiting()) {
+        if (waiting() && live.value?.desktopHandoff == null) {
             state.value = step(next.flow, Event.Completed(request.ticket, null)).flow
             return
         }
-        val current = grant
+        val current = OnboardingGrant(grant, live.value?.desktopHandoff?.sessionBinding)
         scope.launch {
             // A cancelled call, refusal or timeout answers home too. Serialize against pending reads:
             // neither an old snapshot nor a stale completion can win a handoff or a new sign-in.
-            val agent = runCatching {
+            val result = runCatching {
                 withTimeout(completeLimit) {
                     reads.withLock {
                         // A pre-upgrade cache can draw a walk, but must never authorize a completion.
-                        if (current != generation()) return@withLock null
-                        if (live.value == null) answer(current, read())
+                        if (current != currentGrant()) return@withLock null
+                        if (live.value == null) {
+                            answer(current.generation, read(current.generation))
+                            // The preserved walk was from an older server. Only an effect of the
+                            // fresh, session-aware answer may finish it after an upgrade.
+                            if (live.value?.desktopHandoff != null) return@withLock null
+                        }
                         val handoff = state.value.onboarding?.desktopHandoff
-                        if (current != generation() || handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.required)) null
-                        else complete()
+                        if (current != currentGrant() || handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.required ||
+                            handoff.pairRedeemed && live.value?.canFinishPair != true)) null
+                        else complete(current)
                     }
                 }
-            }.getOrNull()
+            }
             synchronized(this@OnboardingDriver) {
-                if (current == generation()) send(Event.Completed(request.ticket, agent))
+                if (current == currentGrant()) {
+                    // If a reply was lost, read back immediately. Only a later, fresh pairRedeemed
+                    // may retry a failed POST. A successful POST or durable completion never retries.
+                    retryAt.value = if (result.isFailure && live.value?.desktopHandoff?.state == DesktopHandoff.State.None) now() + 5_000L else null
+                    send(Event.Completed(request.ticket, result.getOrNull()))
+                }
             }
             asks.trySend(Unit)
         }
     }
 
     // Serialize background reads, Check again, reclaim and skips so an older answer cannot undo a newer one.
-    suspend fun check() = reads.withLock { answer(generation(), read()) }
+    suspend fun check() = reads.withLock {
+        val current = generation()
+        answer(current, read(current))
+    }
 
     private suspend fun answer(current: Long, onboarding: CloudOnboarding) {
         val answer = onboarding.withComputerStep(mark())
         synchronized(this) {
             grantChanged()
             if (current != grant) return
+            // Never downgrade a live handoff to an old server's finished flag on a partial answer.
+            val previous = live.value?.desktopHandoff
+            require(previous == null || answer.desktopHandoff != null)
+            require(previous?.sessionBinding == null || answer.desktopHandoff?.sessionBinding != null)
+            val upgraded = state.value.onboarding != null && previous == null && answer.desktopHandoff != null
+            if (upgraded || previous != null && previous.sessionBinding != answer.desktopHandoff?.sessionBinding) {
+                retryAt.value = null
+                state.value = OnboardingFlow(top = state.value.top, joined = upgraded && state.value.joined)
+            }
             live.value = answer
-            send(Event.Read(answer))
+            val retry = retryAt.value?.let { now() >= it && answer.canFinishPair } == true
+            if (retry || answer.desktopHandoff?.state != DesktopHandoff.State.None) retryAt.value = null
+            send(Event.Read(answer, retryPair = retry))
         }
         received(answer, current)
     }
@@ -143,7 +174,7 @@ class OnboardingDriver(
     suspend fun pending(current: Long, pending: DesktopHandoff) = reads.withLock {
         val previous = live.value ?: return@withLock
         if (previous.desktopHandoff?.state == DesktopHandoff.State.None && flow.value.pinned == OnboardingGate.CONTINUE_ON_COMPUTER) {
-            answer(current, previous.copy(desktopHandoff = pending))
+            answer(current, previous.copy(desktopHandoff = pending.copy(sessionBinding = previous.desktopHandoff.sessionBinding)))
         }
         asks.trySend(Unit)
     }
@@ -157,14 +188,25 @@ class OnboardingDriver(
         }
     }
 
-    suspend fun skip(gate: String, skip: suspend () -> CloudOnboarding) = reads.withLock {
-        val current = generation()
-        val flow = state.value
-        if (flow.pinned != gate || flow.screen != Screen.Walking) return@withLock
-        if (flow.plan?.currentDone == false) {
-            answer(current, skip())
-            asks.trySend(Unit)
+    suspend fun skip(gate: String, skip: suspend (OnboardingGrant) -> CloudOnboarding) {
+        val current = currentGrant() // Capture before waiting on any in-flight read or account change.
+        reads.withLock {
+            grantChanged()
+            if (current != currentGrant()) return@withLock
+            if (live.value == null) {
+                answer(current.generation, read(current.generation))
+                if (live.value?.desktopHandoff != null) return@withLock
+            }
+            val flow = state.value
+            if (current != currentGrant() || flow.pinned != gate || flow.screen != Screen.Walking) return@withLock
+            if (flow.plan?.currentDone == false) {
+                try {
+                    answer(current.generation, skip(current))
+                } finally {
+                    asks.trySend(Unit)
+                }
+            }
+            if (current == currentGrant()) send(Event.Leave(gate))
         }
-        if (current == generation()) send(Event.Leave(gate))
     }
 }

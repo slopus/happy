@@ -12,6 +12,8 @@ import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
+import com.slopus.happy.onboarding.CloudOnboardingMarks
+import com.slopus.happy.onboarding.ComputerStepMark
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.Screen
 import com.slopus.happy.onboarding.Top
@@ -102,6 +104,44 @@ class CloudSetupWaitTest {
 
     /** Everything the phone did to the server's onboarding but read it. */
     private fun changed() = agent.calls.filter { it.contains("/v0/onboarding") && it != "GET /v0/onboarding" }
+
+    @Test fun cachesAndAWaitFollowOneLoginAcrossRestartButNeverAnotherLoginOrServer() = runBlocking {
+        val prefs = context.getSharedPreferences("scoped-walk", Context.MODE_PRIVATE)
+        val marks = CloudOnboardingMarks(prefs)
+        val first = signIn()
+        val original = connections.accounts.value.single()
+        val snapshot = json("""{"finished":false,"gates":[${gate("profile")}]}""")
+        marks.keepOnboarding(original.onboardingKey, snapshot)
+        marks.computerSkipped(original.onboardingKey)
+        connections.update(first) { it.copy(awaitsSetup = true) }
+        val fresh = connections().accounts.value.single()
+        assertEquals(original.onboardingKey, fresh.onboardingKey)
+        assertEquals(ComputerStepMark.Skipped, marks.computerStep(fresh.onboardingKey))
+        assertTrue(fresh.awaitsSetup)
+
+        for ((server, member) in listOf(origin to "someone-else", AgentOrigin.parse("https://beta.happy-clusters.com") to Wire.USER)) {
+            val other = connections.addServer(server, OAuthCredential("jwt", "happy", "${server.value}/refresh", "other", server.value, userId = member),
+                AccessToken("other", null), fallbackName = "other")
+            assertFalse(other.id == first)
+            assertFalse(other.awaitsSetup)
+            assertNull(marks.onboarding(other.onboardingKey))
+            assertNull(marks.computerStep(other.onboardingKey))
+            assertTrue(awaits(first))
+        }
+        assertEquals(first, signIn())
+        val next = connections.accounts.value.single { it.id == first }
+        assertFalse(next.awaitsSetup)
+        assertNull(marks.computerStep(next.onboardingKey))
+        assertNull(marks.onboarding(next.onboardingKey))
+        marks.keepOnboarding(next.onboardingKey, snapshot)
+        marks.computerSignedIn(next.onboardingKey)
+        val handoff = json("""{"gates":[],"desktopHandoff":{"state":"waiting","required":true,"handoffId":"private-grant"}}""")
+        marks.keepOnboarding(next.onboardingKey, handoff)
+        assertNull(marks.computerStep(next.onboardingKey))
+        assertNull(marks.onboarding(next.onboardingKey))
+        assertFalse(prefs.all.toString().contains("private-grant"))
+        assertTrue(runCatching { CloudOnboardingMarks(prefs).keepOnboarding(next.onboardingKey, snapshot) }.isFailure)
+    }
 
     @Test
     fun anUnfinishedServerWaitsAndFollowsTheServerUntilItIsFinished() = runBlocking {

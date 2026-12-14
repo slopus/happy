@@ -18,8 +18,10 @@ object OnboardingApi {
     suspend fun read(client: AgentClient): CloudOnboarding = CloudOnboarding.parse(client.decode<JsonObject>("GET", "/v0/onboarding"))
 
     /** Skips an optional gate, for the person alone (a member gate) or the whole team (a server gate); answers onboarding as it is now. */
-    suspend fun skip(client: AgentClient, gateId: String): CloudOnboarding =
-        CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", JsonObject(emptyMap())))
+    suspend fun skip(client: AgentClient, gateId: String, sessionBinding: String? = null): CloudOnboarding =
+        CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", body(sessionBinding)))
+
+    private fun body(binding: String?) = buildJsonObject { binding?.let { put("sessionBinding", it) } }
 
     /** Only an explicit reclaim or a definitive delivery refusal cancels this particular grant. Read again even if it already changed. */
     suspend fun cancelDesktop(client: AgentClient, handoffId: String) {
@@ -33,9 +35,9 @@ object OnboardingApi {
      * (`landOn: "chief"`, `landingAgentId`), owner or member; null for
      * `home` or anything else, which goes home.
      */
-    suspend fun complete(client: AgentClient): String? {
+    suspend fun complete(client: AgentClient, sessionBinding: String? = null): String? {
         try {
-            val answer = client.decode<JsonObject>("POST", "/v0/onboarding/complete", JsonObject(emptyMap()))
+            val answer = client.decode<JsonObject>("POST", "/v0/onboarding/complete", body(sessionBinding))
             return answer["landingAgentId"].str.takeIf { answer["landOn"].str == "chief" }
         } catch (e: AgentApiException) {
             if (e.status == 409 && e.code == "onboarding_incomplete") throw OnboardingIncomplete(e.body.obj?.get("blocking").strings.orEmpty())

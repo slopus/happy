@@ -31,6 +31,10 @@ data class CloudOnboarding(
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
+    /** Only this sign-in's redeemed pair may finish silently after an interrupted approval. */
+    val canFinishPair: Boolean get() = desktopHandoff?.let { it.state == DesktopHandoff.State.None && it.pairRedeemed && !it.required } == true &&
+        blocking.isEmpty() && gates.none { it.blocking }
+
     /** Its conversation, and whether the reader may send to it: the server's creator lands in it once onboarding is done, where they may. */
     data class ChiefOfStaff(val agentId: String?, val canTalk: Boolean)
 
@@ -50,12 +54,22 @@ data class CloudOnboarding(
             // FALLBACK (servers deployed before gates): no `gates`, no flow. The
             // name is still asked at sign-in (profile_required), and home is as it
             // was. Delete once every server answers with gates.
+            val handoff = json["desktopHandoff"]?.let { DesktopHandoff.parse(requireNotNull(it.obj)) }
+            if (handoff != null) {
+                // Dropping a malformed gate or blocker could authorize recovery on an incomplete answer.
+                requireNotNull(json["gates"].arr).forEach { gate ->
+                    require(!gate.obj?.get("id").str.isNullOrBlank())
+                    gate.obj?.get("blocking")?.let { requireNotNull(it.bool) }
+                }
+                json["blocking"]?.let { requireNotNull(it.strings) }
+                json["finished"]?.let { requireNotNull(it.bool) }
+            }
             val gates = json["gates"].arr ?: return CloudOnboarding(finished = true, legacy = true)
             return CloudOnboarding(
                 // v5: `finished`; a server before it says only `completed`.
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
-                desktopHandoff = json["desktopHandoff"]?.let { DesktopHandoff.parse(requireNotNull(it.obj)) },
+                desktopHandoff = handoff,
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let { ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false) },
@@ -177,7 +191,7 @@ enum class ComputerStepMark { SignedIn, Skipped }
 fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
     if (legacy || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
     val handoff = desktopHandoff
-    if (handoff != null && handoff.state != DesktopHandoff.State.None) return this
+    if (handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.pairRedeemed && !handoff.required)) return this
     if (handoff == null && (finished || gates.none { it.kind is OnboardingGate.Kind.Inference || it.kind is OnboardingGate.Kind.Plugins })) return this
     val inference = gates.firstOrNull { it.kind is OnboardingGate.Kind.Inference }
     val linked = if (handoff != null) !handoff.required else inference == null || !inference.blocking &&

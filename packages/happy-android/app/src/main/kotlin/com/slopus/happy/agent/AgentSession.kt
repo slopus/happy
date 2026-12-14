@@ -343,6 +343,7 @@ class AgentSession internal constructor(
 
     /** The server this connection is to, as it was when the session began; it never changes. */
     val server: String? = connections.accounts.value.firstOrNull { it.id == connectionId }?.server
+    internal val onboardingKey: String? get() = connections.accounts.value.firstOrNull { it.id == connectionId }?.onboardingKey
 
     /**
      * What the person may do here: what a Happy Cloud server's teams grant
@@ -586,7 +587,18 @@ class AgentSession internal constructor(
     }
 
     internal suspend fun cancelDesktop(grant: Long, handoffId: String) {
-        runCatching { onboarding?.cancel(grant) { OnboardingApi.cancelDesktop(client, handoffId) } }
+        runCatching { onboarding?.cancel(grant) { OnboardingApi.cancelDesktop(onboardingClient(grant), handoffId) } }
+    }
+
+    /** Refresh within this login only. A 401 after signing in again must never replay a write with the new token. */
+    internal fun onboardingClient(grant: Long): AgentClient = AgentClient.lazy(cloud = true) {
+        fun checkGrant() = check(grant == connections.grant(connectionId))
+        checkGrant()
+        val link = client.resolve()
+        checkGrant()
+        AgentClient.Link(link.transport, link.token, link.renew?.let { renew ->
+            { stale -> checkGrant(); renew(stale).also { checkGrant() } }
+        }, link.signedOut, link.accessRefused)
     }
 
     /**
@@ -617,20 +629,25 @@ class AgentSession internal constructor(
     val onboarding: OnboardingDriver? =
         if (client.cloud) {
             OnboardingDriver(
-                read = {
-                    val grant = connections.grant(connectionId)
-                    val answer = client.decode<JsonObject>("GET", "/v0/onboarding")
-                    if (grant == connections.grant(connectionId)) server?.let { onboardingCache?.keepOnboarding(it, answer) }
-                    CloudOnboarding.parse(answer)
+                read = { grant ->
+                    val key = onboardingKey
+                    val answer = onboardingClient(grant).decode<JsonObject>("GET", "/v0/onboarding")
+                    CloudOnboarding.parse(answer).also {
+                        if (grant == connections.grant(connectionId) && key != null) onboardingCache?.keepOnboarding(key, answer)
+                    }
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.
-                complete = { if (awaitsSetup()) null else OnboardingApi.complete(client).also(onboardingCompleted) },
+                complete = { grant ->
+                    if (awaitsSetup()) null else OnboardingApi.complete(onboardingClient(grant.generation), grant.binding).also {
+                        if (grant.generation == connections.grant(connectionId)) onboardingCompleted(it)
+                    }
+                },
                 events = events, active = active, scope = scope,
-                mark = { onboardingCache?.computerStep(server) },
+                mark = { onboardingCache?.computerStep(onboardingKey) },
                 generation = { connections.grant(connectionId) },
                 received = ::cloudSetupSaid,
                 waiting = ::awaitsSetup,
-                initial = server?.let { onboardingCache?.onboarding(it)?.withComputerStep(onboardingCache.computerStep(it)) },
+                initial = onboardingKey?.let { onboardingCache?.onboarding(it)?.withComputerStep(onboardingCache.computerStep(it)) },
             )
         } else {
             null
