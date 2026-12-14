@@ -7,18 +7,15 @@ extension Strings {
     /// screen's are.
     enum ComputerSignIn {
         static let title = "Sign in your computer"
+        /// While the emoji are shown.
+        static let question = "Do the emoji match?"
         static let body = "Check that your computer shows the same four emoji."
-        static let match = "They match"
-        static let noMatch = "They don’t match"
+        static let match = "They Match"
+        static let noMatch = "Don’t Match"
         static let cancel = "Cancel"
         static let close = "Close"
-        static let done = "Done"
         static let emojiLabel = "Verification emoji: "
         static let approving = "Signing in your computer…"
-        static let doneTitle = "Finish on your computer"
-        static func doneBody(_ server: String) -> String {
-            "Your computer can now sign in to \(server). Confirm the account there to finish."
-        }
         static let rejectedTitle = "Nothing was signed in"
         static let rejected = "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it."
         static let failedTitle = "Couldn’t sign in your computer"
@@ -61,7 +58,7 @@ extension Strings {
         static let stepTitle = "Continue on your computer"
         static let stepBody = "Download Happy from happy.engineering on your computer and open it. Follow its setup until it shows a QR code, then scan it here."
         /// With nothing linked for AI: the computer sets it up.
-        static let stepBodyRequired = "Download Happy from happy.engineering on your computer and open it. Follow its setup until it shows a QR code, then scan it here. You’ll set up AI on your computer."
+        static let stepBodyRequired = "You’ll set up AI on your computer."
         static let scan = "Scan QR code"
         static let notASignInCode = "That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer."
     }

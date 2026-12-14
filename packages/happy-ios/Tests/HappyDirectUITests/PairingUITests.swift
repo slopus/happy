@@ -17,7 +17,7 @@ final class PairingUITests: XCTestCase {
             XCTAssertTrue(confirmation.waitForExistence(timeout: 5)); confirmation.tap()
         }
         print("DIRECT_UI_READY")
-        let match = app.buttons["Emoji match"]
+        let match = app.buttons["They Match"]
         XCTAssertTrue(waitForPairing(match, app: app))
         capture("pairing-emoji")
         match.tap()

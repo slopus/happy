@@ -225,7 +225,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         // The person's one answer.
         screen.accept.onTap?()
         try await until("waiting, both answers faded") { !screen.accept.isEnabled && !screen.decline.isEnabled }
-        XCTAssertEqual(labels(in: screen).filter { $0 != AgentPairingView.question && $0 != AgentPairingView.title && $0 != "Kirill’s MacBook Pro" && !["Emoji match", "Don’t match"].contains($0) }, [AgentPairingView.waiting],
+        XCTAssertEqual(labels(in: screen).filter { $0 != AgentPairingView.question && $0 != AgentPairingView.title && $0 != "Kirill’s MacBook Pro" && !["They Match", "Don’t Match"].contains($0) }, [AgentPairingView.waiting],
                        "one line while it finishes: no success, nothing to press")
 
         // Its home takes the pairing screen's place, dissolving, never pushed, with nothing between.

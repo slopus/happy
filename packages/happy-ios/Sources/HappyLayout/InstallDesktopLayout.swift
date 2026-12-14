@@ -6,10 +6,11 @@ import CoreGraphics
 /// The screen after the first one's Pair my computer (InstallDesktopViewController,
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
-/// Scan QR code where Start was (centred, as wide as its label, at
-/// least 280, as far above the bottom inset as it), "No computer handy?"
-/// where the "or" was and Continue on this phone where Scan QR code was,
-/// and the words where the slides' words and dots were, in a slide's type:
+/// Scan QR code where the first screen's Scan QR code is (centred, as
+/// wide as its label, at least 280, its bottom on that one's), Continue on
+/// this phone, quiet, right over it where the "or" is (Start's place where
+/// the first screen has no second action), and the words where the
+/// slides' words and dots were, in a slide's type:
 ///
 ///     TV scene                       the slides' art square and place
 ///     24 (16 in a short window)
@@ -29,7 +30,7 @@ import CoreGraphics
 ///
 /// Two smaller pictures sit in what room is left, tilted, as Android's do
 /// (`Filler`): one at the upper left between the bar and the art, one at
-/// the lower right between the steps and Scan QR code. Each is placed by
+/// the lower right between the steps and the actions. Each is placed by
 /// the room it has, and the pair is one size: 64 where both have room,
 /// smaller on a short phone so the tighter room still holds its picture,
 /// turned, with 12 clear between it and anything that takes a tap (the
@@ -53,6 +54,8 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         public static let linkPadding: CGFloat = 6
         /// A filler's square at its largest, two thirds of the art's, so
         /// it reads as secondary; and the smallest worth showing.
+        /// The steps to the picture of Happy Desktop.
+        public static let previewGap: CGFloat = 16
         public static let fillerMaxSide: CGFloat = 64
         public static let fillerMinSide: CGFloat = 44
         /// What a turned filler keeps clear of what takes a tap above or
@@ -94,10 +97,12 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public var link: CGRect
     public var linkLabel: CGRect
     public var button: CGRect
-    /// The line over the second action, its own size, centred where the
-    /// first screen's "or" is; zero without one.
-    public var note: CGRect
     public var secondary: CGRect
+    /// The picture of Happy Desktop under the steps, as wide as their
+    /// column; zero without one. `compactPreview` says its compact form
+    /// was used, for a short window.
+    public var preview: CGRect = .zero
+    public var compactPreview = false
     /// The fillers; nil where there is no room for one.
     public var upper: Filler?
     public var lower: Filler?
@@ -110,9 +115,12 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// `numbers` and `steps` are each step's number and its words; the
     /// first step's words are the site's link. `barBottom` is where this
     /// screen's bar ends, from the window's top: the upper filler's room
-    /// starts there. `note` is the line over the second action, its own size.
+    /// starts there. `preview` is the picture under the steps,
+    /// `compactPreview` its form for when it would push the actions down.
+    /// Where the words still push them down, both follow the words, the
+    /// quiet one over Scan QR code, and the step scrolls.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, note noteSize: CGSize = .zero) {
+                button buttonSize: CGSize, preview previewText: Measurable? = nil, compactPreview compactText: Measurable? = nil) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -121,34 +129,48 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let numberSizes = numbers.map { $0.size(fitting: textWidth) }
         let numberWidth = numberSizes.map(\.width).max() ?? 0
         let wordSizes = stepWords.map { $0.size(fitting: max(0, textWidth - numberWidth - M.numberGap)) }
-        let blockWidth = numberWidth + M.numberGap + (wordSizes.map(\.width).max() ?? 0)
         let rowHeights = zip(numberSizes, wordSizes).map { max($0.height, $1.height) }
         let stepsHeight = rowHeights.reduce(0, +) + M.stepGap * CGFloat(max(0, rowHeights.count - 1))
         let buttonWidth = min(textWidth, max(StartLayout.Metrics.buttonMinWidth, buttonSize.width))
 
         // The first screen's slides and dots, or these words if they need more.
         let side = start.art.height
-        let words = titleSize.height + M.titleGap + stepsHeight
-        let stage = max(start.gallery.height, side + start.artGap + words)
         let artY = start.gallery.minY + start.art.minY
-        let buttonY = max(start.button.minY, artY + stage + M.margin)
+        func stage(_ preview: CGSize) -> CGFloat {
+            let words = titleSize.height + M.titleGap + stepsHeight + (preview.height > 0 ? M.previewGap + preview.height : 0)
+            return max(start.gallery.height, side + start.artGap + words)
+        }
+        let full = previewText?.size(fitting: textWidth) ?? .zero
+        let small = compactText?.size(fitting: textWidth) ?? full
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
-        button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
-        secondary = start.cloud == .zero ? .zero : start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
-        if noteSize.height > 0, start.separator != .zero {
-            let noteWidth = min(textWidth, ceil(noteSize.width))
-            note = CGRect(x: safeArea.left + ((width - noteWidth) / 2).rounded(), y: start.separator.minY + button.minY - start.button.minY,
-                          width: noteWidth, height: ceil(noteSize.height))
+        let scanSize = CGSize(width: buttonWidth, height: buttonSize.height)
+        if start.cloud == .zero {
+            // No second action on the first screen: Scan QR code where Start is.
+            let fitted = artY + stage(full) + M.margin <= start.button.minY ? full : small
+            compactPreview = fitted != full
+            button = centred(scanSize, max(start.button.minY, artY + stage(fitted) + M.margin))
+            secondary = .zero
         } else {
-            note = .zero
+            // Scan QR code where the first screen's Scan QR code is, its
+            // bottom on that one's; the quiet action right over it, where
+            // the "or" is, at least a text action's height.
+            let linkHeight = max(M.linkMinHeight, start.cloud.minY - start.button.maxY)
+            let linkTop = start.cloud.minY - linkHeight
+            let fitted = artY + stage(full) + M.margin <= linkTop ? full : small
+            compactPreview = fitted != full
+            let top = max(linkTop, artY + stage(fitted) + M.margin)
+            secondary = CGRect(x: start.cloud.minX, y: top, width: start.cloud.width, height: linkHeight)
+            button = centred(scanSize, max(start.cloud.maxY - buttonSize.height, secondary.maxY))
         }
+        let fitted = compactPreview ? small : full
         art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
         self.title = centred(titleSize, y)
         y = self.title.maxY + M.titleGap
-        let blockX = safeArea.left + (width - blockWidth) / 2
+        // The column's left edge, as every guide's steps.
+        let blockX = safeArea.left + (width - textWidth) / 2
         var rows: [Step] = []
         for (index, height) in rowHeights.enumerated() {
             rows.append(Step(
@@ -158,18 +180,22 @@ public struct InstallDesktopLayout: Equatable, Sendable {
             y += height + M.stepGap
         }
         steps = rows
+        if fitted.height > 0 {
+            preview = centred(fitted, y - M.stepGap + M.previewGap)
+        }
         // The site's target is its step's words, at least a text action's height around their middle.
         let site = rows.first?.text ?? .zero
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        contentHeight = max(size.height, button.maxY + start.bottomPadding + safeArea.bottom)
+        let lowest = start.cloud == .zero ? button.maxY + start.bottomPadding : button.maxY + StartLayout.Metrics.cloudBottomPadding
+        contentHeight = max(size.height, lowest + safeArea.bottom)
 
-        let wordsBottom = rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY
+        let wordsBottom = max(preview.maxY, rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY)
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).
         typealias Room = (top: CGFloat, bottom: CGFloat, below: CGFloat)
         let upperRoom: Room = (barBottom, art.minY, M.fillerArtMargin)
-        let lowerRoom: Room = (max(wordsBottom, link.maxY), button.minY, M.fillerMargin)
+        let lowerRoom: Room = (max(wordsBottom, link.maxY), secondary == .zero ? button.minY : secondary.minY, M.fillerMargin)
         /// The largest square that, turned by `degrees`, fits `room` with its margins.
         func fit(_ room: Room, _ degrees: CGFloat) -> CGFloat {
             (room.bottom - room.top - M.fillerMargin - room.below) / Self.spread(degrees)

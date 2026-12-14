@@ -153,19 +153,22 @@ final class OnboardingPresenter {
 
     @discardableResult
     private func dressed(_ screen: UIViewController, plan: OnboardingPlan) -> UIViewController {
-        // No way back to an earlier step: only ✕, which closes the walk.
+        // No way back to an earlier step: only ⋯'s Save and exit, which closes the walk.
         let bar = screen.navigationItem
         bar.hidesBackButton = true
         // The wait has its way past it in its own words, under them (Open
         // anyway; Continue on this phone): the bar keeps ⋯ and Get help,
         // as a step with nothing to save does.
         if plan.current?.kind == .setup { return screen }
-        // Closes the walk onto this server's home, whether or not a step blocks.
-        if bar.rightBarButtonItem?.accessibilityIdentifier == "onboarding-exit" { return screen }
-        let exit = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.driver.send(.exit) })
-        exit.accessibilityLabel = Strings.CloudOnboarding.exit
-        exit.accessibilityIdentifier = "onboarding-exit"
-        bar.rightBarButtonItem = exit
+        // ⋯, as the first screen's: Save and exit closes the walk onto this
+        // server's home, whether or not a step blocks.
+        if bar.rightBarButtonItem?.accessibilityIdentifier == "onboarding-more" { return screen }
+        let exit = UIAction(title: Strings.CloudOnboarding.exit, image: UIImage(systemName: "rectangle.portrait.and.arrow.right"),
+                            identifier: UIAction.Identifier("onboarding-exit")) { [weak self] _ in self?.driver.send(.exit) }
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [exit]))
+        more.accessibilityLabel = Strings.Start.more
+        more.accessibilityIdentifier = "onboarding-more"
+        bar.rightBarButtonItem = more
         return screen
     }
 

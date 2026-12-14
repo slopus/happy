@@ -4,14 +4,15 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Open Happy on your computer, the first screen's Pair my computer. Desktop
-/// chooses Local or Happy Cloud; both end in a QR code this scanner reads
-/// (Local's pairing, or Happy Cloud's sign-in for this phone,
-/// `PhonePairingLink`). Two numbered steps say how to get to it, the first
-/// a link to the download; Scan QR code opens the scanner, and manual
-/// entry stays in reach in ⋯ and the scanner. Under it, "No computer
-/// handy?" and Continue on this phone open Happy Cloud's sign-in here
-/// (`CloudScreens.first`). Its picture is still:
+/// Pair self hosted agent, the first screen's Pair self hosted agent.
+/// Desktop chooses Self Hosted or Happy Cloud; both end in a QR code this
+/// scanner reads (Self Hosted's pairing, or Happy Cloud's sign-in for this
+/// phone, `PhonePairingLink`). Two numbered steps say how to get to it, the
+/// first a link to the download, then a picture of Desktop's welcome with
+/// the button to click (`DesktopPreviewView`); Scan QR code opens the
+/// scanner, in the first screen's Scan QR code's place, and manual entry
+/// stays in reach in ⋯ and the scanner. Nothing else is offered: Happy
+/// Cloud on this phone is the first screen's Cloud side. Its picture is still:
 /// nothing here moves beside the instructions, on arrival or under a tap.
 /// Two more of Happy's pictures fill what room is left, tilted and as still
 /// (`InstallDesktopLayout.Filler`): decoration only, so they take no touch
@@ -22,9 +23,9 @@ final class InstallDesktopViewController: UIViewController {
     private let scroll = UIScrollView()
     /// The first screen, measured and never shown, so this one lines up with it.
     private let reference = StartViewController.Reference()
-    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
+    private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, play: .still, replayLabel: Strings.Start.replay(Strings.Start.installTitle))
     /// A slide's title and line, as the first screen draws them.
-    private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
+    private let titleLabel = StartGalleryView.titleLabel(Strings.Start.installTitle)
     /// The fillers: the robot at the upper left, the sparkles at the lower
     /// right, each held on its resting frame.
     private(set) lazy var upperFiller = Self.filler(.robot)
@@ -53,9 +54,8 @@ final class InstallDesktopViewController: UIViewController {
         return label
     }
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
-    /// Over Continue on this phone, faint, where the first screen's "or" is.
-    private let note = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 0, alignment: .center)
-    private let phone = RoundButton(title: Strings.Start.onThisPhone)
+    /// Desktop's welcome, with the button to click.
+    let preview = DesktopPreviewView(.selfHosted)
     private lazy var more = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
@@ -64,7 +64,7 @@ final class InstallDesktopViewController: UIViewController {
         }])
     )
     private var busy = false {
-        didSet { scan.isLoading = busy; phone.isEnabled = !busy; more.isEnabled = !busy }
+        didSet { scan.isLoading = busy; more.isEnabled = !busy }
     }
 
     init(context: AppContext) {
@@ -95,17 +95,12 @@ final class InstallDesktopViewController: UIViewController {
         scroll.alwaysBounceVertical = false
         view.addSubview(scroll)
         titleLabel.decoration = StartGalleryView.noOrphan
+        follow.decoration = StartGalleryView.noOrphan
         site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
-        note.string = Strings.Start.noComputer
-        note.accessibilityIdentifier = "install-desktop-no-computer"
-        phone.accessibilityIdentifier = "install-desktop-phone"
-        phone.glass = .regular
-        phone.label.color = Palette.startText
-        phone.onTap = { [weak self] in self?.continueOnPhone() }
         // Under everything else: a filler never covers a word or a control.
-        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, note, phone] as [UIView] {
+        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, preview, scan] as [UIView] {
             scroll.addSubview(subview)
         }
         reference.install(in: view)
@@ -125,13 +120,14 @@ final class InstallDesktopViewController: UIViewController {
             safeArea: safeArea,
             barBottom: view.safeAreaInsets.top,
             // The first screen's own: the TV where its mark is, Scan QR
-            // code and Continue on this phone where its two buttons are.
+            // code where its Scan QR code is.
             start: reference.layout(size: view.bounds.size, safeArea: safeArea),
             title: titleLabel.measurable,
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
             button: button,
-            note: note.measurable.size(fitting: StartLayout.Metrics.buttonMinWidth)
+            preview: Measurable { [preview] width in MainActor.assumeIsolated { preview.layout(width: width, compact: false).size } },
+            compactPreview: Measurable { [preview] width in MainActor.assumeIsolated { preview.layout(width: width, compact: true).size } }
         )
         self.layout = layout
         scroll.frame = view.bounds
@@ -143,8 +139,8 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
-        note.setLayoutFrame(layout.note)
-        phone.setLayoutFrame(layout.secondary)
+        preview.compact = layout.compactPreview
+        preview.setLayoutFrame(layout.preview)
         place(upperFiller, layout.upper)
         place(lowerFiller, layout.lower)
     }
@@ -195,17 +191,10 @@ final class InstallDesktopViewController: UIViewController {
         Analytics.shared.onboardingStepLeft(self)
     }
 
-    /// No computer: Happy Cloud's sign-in, on this phone.
-    private func continueOnPhone() {
-        guard !busy else { return }
-        Analytics.shared.onboardingWayChosen(.happyCloud)
-        navigationController?.pushViewController(CloudScreens.first(context: context), animated: true)
-    }
-
     /// The scanner; whatever it reads, `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
-        AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
+        AccountAdding.begin(context: context, from: self, explanation: Strings.Scanner.onboarding) { [weak self] in self?.busy = $0 }
     }
 }
 

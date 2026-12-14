@@ -79,7 +79,7 @@ final class BrowserPreviewUITests: XCTestCase {
         if any.waitForExistence(timeout: 10) { return }
         if environment["PREVIEW_SCAN"] != nil { return signIn(until: any) }
         print("HAPPY_PAIR_READY")
-        let match = app.buttons["Emoji match"]
+        let match = app.buttons["They Match"]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(180)
         while Date() < deadline, !match.exists {

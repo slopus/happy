@@ -1055,8 +1055,9 @@ final class HappyCloudUITests: XCTestCase {
                 capture(shot + "-chatgpt")
                 close.tap()
                 Thread.sleep(forTimeInterval: 1.5)
-                require(secondary.exists, "the inference step is required here: no provider was connected")
-                secondary.tap()
+                let onComputer = element("onboarding-on-computer")
+                require(onComputer.exists, "no Set up AI on your computer: no provider was connected")
+                onComputer.tap()
             case "onboarding-plugins":
                 let github = element("onboarding-plugin-github")
                 if github.exists, seen.filter({ $0 == screen }).count == 1 {

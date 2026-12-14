@@ -23,11 +23,12 @@ enum PairingStage: Equatable {
 /// screen's Grain Gradient, read as the screen before it (Open Happy on
 /// your computer): its still TV in the same square, Link your computer
 /// where that one's title is and in its type, the computer's name right
-/// under it, then the question over the emoji, the two answers as equal
-/// pills, and one quiet status line under them.
+/// under it, then the question over the emoji and one quiet status line
+/// under them; the two answers as equal pills at the bottom, They Match
+/// over Don't Match.
 final class AgentPairingView: UIView {
     static let title = "Link your computer"
-    static let question = "Does your computer show the same four emoji, in this order?"
+    static let question = "Do the emoji match?"
     /// After Emoji match, until the computer's home takes this screen's
     /// place: true of a computer that asks nothing more, and of an older
     /// one that is still to be answered on.
@@ -53,8 +54,8 @@ final class AgentPairingView: UIView {
     let question = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     let emoji = PairingEmojiLabel()
     /// The answers look alike: neither is the filled primary.
-    let decline = RoundButton(title: "Don’t match")
-    let accept = RoundButton(title: "Emoji match")
+    let decline = RoundButton(title: "Don’t Match")
+    let accept = RoundButton(title: "They Match")
     private var statusLabels: [StyledLabel] = []
     private var checks: [IconView] = []
     private var spinners: [UIActivityIndicatorView] = []
@@ -130,7 +131,7 @@ final class AgentPairingView: UIView {
             accept.isHidden = true; decline.isHidden = false
             decline.isEnabled = true
         }
-        decline.title = ended ? "Back" : "Don’t match"
+        decline.title = ended ? "Back" : "Don’t Match"
         // On the gradient in its ink; an outline change sets the theme's.
         for button in [decline, accept] { button.label.color = Palette.startText }
         if faded { accept.alpha = 0.55; decline.alpha = 0.55 }
@@ -160,7 +161,8 @@ final class AgentPairingView: UIView {
             hero: { () -> AgentPairingLayout.Hero in
                 let place = anchor.place(in: self, bar: bar())
                 return .init(art: place.art, titleTop: place.title, title: titleLabel.measurable)
-            }()
+            }(),
+            answersAtBottom: true
         ))
     }
 

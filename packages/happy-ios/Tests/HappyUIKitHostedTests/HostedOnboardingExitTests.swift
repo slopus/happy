@@ -162,12 +162,13 @@ final class HostedOnboardingExitTests: XCTestCase {
         XCTAssertNil(bar.leftBarButtonItem, "no Back between steps")
         XCTAssertTrue(bar.hidesBackButton)
         XCTAssertEqual(step.secondary?.isHidden ?? true, true, "a required step offers no Skip for now")
-        let exit = try XCTUnwrap(bar.rightBarButtonItem)
-        XCTAssertEqual(exit.accessibilityIdentifier, "onboarding-exit")
-        XCTAssertEqual(exit.accessibilityLabel, "Save and exit")
+        let more = try XCTUnwrap(bar.rightBarButtonItem)
+        XCTAssertEqual(more.accessibilityIdentifier, "onboarding-more")
+        let exit = try XCTUnwrap(more.menu?.children.first as? UIAction)
+        XCTAssertEqual(exit.title, "Save and exit")
 
-        // ✕: this server's home, not the first screen or another server.
-        exit.primaryAction?.performWithSender(nil, target: nil)
+        // ⋯ › Save and exit: this server's home, not the first screen or another server.
+        exit.performWithSender(nil, target: nil)
         try await until("acme's home, nothing over it") { self.bare(acmeID, app) }
         try await Task.sleep(for: .milliseconds(600))
         XCTAssertTrue(bare(acmeID, app), "the step stays put away while the server stays open")
@@ -177,7 +178,7 @@ final class HostedOnboardingExitTests: XCTestCase {
         // Back in front: the step that blocks is back.
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         try await until("Connect your AI, with the app back") { self.inference(over: app) != nil }
-        inference(over: app)?.navigationItem.rightBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
+        (inference(over: app)?.navigationItem.rightBarButtonItem?.menu?.children.first as? UIAction)?.performWithSender(nil, target: nil)
         try await until("acme's home again") { self.bare(acmeID, app) }
 
         // Another server, then this one again: the step, not a finished onboarding.
