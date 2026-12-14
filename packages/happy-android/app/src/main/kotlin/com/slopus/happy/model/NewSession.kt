@@ -35,6 +35,11 @@ data class NewSessionDraft(
     val effortLevel: String? = null,
     val sessionType: SessionType = SessionType.Simple,
     val worktreeKey: String? = null,
+    /**
+     * The harness login last picked (`happy account`). Kept across computers
+     * and harnesses: where no login has this id, the start uses `default`.
+     */
+    val agentAccount: String? = null,
     val updatedAt: Long = 0,
 ) {
     /** setMachineId: another computer's folders mean nothing here. */
@@ -59,6 +64,7 @@ data class NewSessionDraft(
             "effortLevel" to JsonPrimitive(effortLevel),
             "sessionType" to JsonPrimitive(sessionType.wire),
             "worktreeKey" to JsonPrimitive(worktreeKey),
+            "agentAccount" to JsonPrimitive(agentAccount),
             "updatedAt" to JsonPrimitive(updatedAt),
         ).toMap(),
     )
@@ -81,6 +87,7 @@ data class NewSessionDraft(
                 effortLevel = string("effortLevel"),
                 sessionType = if (string("sessionType") == SessionType.Worktree.wire) SessionType.Worktree else SessionType.Simple,
                 worktreeKey = string("worktreeKey"),
+                agentAccount = string("agentAccount"),
                 updatedAt = (json["updatedAt"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.toLong() ?: 0,
             )
         }

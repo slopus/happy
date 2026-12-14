@@ -48,6 +48,7 @@ import {
 } from './codexPrompt';
 import { discoverCodexSkillCommands } from './codexSkills';
 import { CodexRemoteModeState } from './remoteModeState';
+import { agentAccountMetadata, sessionAgentAccount } from '@/agentAccounts/agentAccounts';
 import {
     codexGoalActionCapabilities,
     mapCodexGoalEventToAgentGoalStatus,
@@ -160,9 +161,12 @@ export async function runCodex(opts: {
     const forkedFromSessionId = process.env.HAPPY_FORKED_FROM_SESSION_ID;
     const forkedFromMessageId = process.env.HAPPY_FORKED_FROM_MESSAGE_ID;
     const isSideChat = process.env.HAPPY_SIDE_CHAT === '1';
+    // The login chosen with `--account`; its CODEX_HOME goes to the app server.
+    const agentAccount = sessionAgentAccount('codex');
 
     const { state, metadata } = createSessionMetadata({
         flavor: 'codex',
+        agentAccount,
         machineId,
         startedBy: opts.startedBy,
         sandbox: sandboxConfig,
@@ -172,7 +176,7 @@ export async function runCodex(opts: {
         ...(isSideChat ? { isSideChat: true } : {}),
     });
 
-    const skillCommands = await discoverCodexSkillCommands();
+    const skillCommands = await discoverCodexSkillCommands({ codexHome: agentAccount?.env.CODEX_HOME });
     if (skillCommands.length > 0) {
         metadata.skills = skillCommands;
         metadata.slashCommands = Array.from(new Set([...(metadata.slashCommands ?? []), ...skillCommands]));
@@ -235,6 +239,8 @@ export async function runCodex(opts: {
             ...meta,
             lifecycleState: 'running',
             archivedBy: undefined,
+            // A resume may run under another login (switch-session-account).
+            ...agentAccountMetadata(agentAccount),
         }));
     }
 
@@ -553,7 +559,7 @@ export async function runCodex(opts: {
     // Start Context 
     //
 
-    client = new CodexAppServerClient(sandboxConfig);
+    client = new CodexAppServerClient(sandboxConfig, agentAccount?.env);
 
     permissionHandler = new CodexPermissionHandler(session);
     // Drop any permission requests left in agent state from a previous CLI

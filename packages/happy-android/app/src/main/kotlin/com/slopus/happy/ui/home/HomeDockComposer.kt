@@ -219,6 +219,22 @@ internal fun FocusedComposer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(HomeDockSpec.actionRowGap, Alignment.End),
                 ) {
+                    // The harness login, where the computer has more than one for it, just before the model.
+                    val account = options?.account?.takeIf { options.accounts.size > 1 && !state.creatingBot }
+                    if (account != null) {
+                        Chip(
+                            account.name,
+                            HomeDockTags.ACCOUNT,
+                            pageTitle(NewSessionPage.Account, false),
+                            chip(NewSessionPage.Account),
+                            // As far from the "·" as the model's 12 start keeps it.
+                            start = 12.dp,
+                            end = 12.dp,
+                            modifier = Modifier.widthIn(max = HomeDockSpec.accountMaxWidth),
+                            alignment = Alignment.CenterStart,
+                        )
+                        Text("·", style = HomeDockSpec.chip, color = colors.textSecondary)
+                    }
                     if (options != null && !state.creatingBot) {
                         Chip(
                             options.modelChip,

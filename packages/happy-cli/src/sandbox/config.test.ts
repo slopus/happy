@@ -182,4 +182,14 @@ describe('buildSandboxRuntimeConfig', () => {
             }
         }
     });
+
+    it('allows the state folders of the environment it is given (an account\'s login)', () => {
+        const runtimeConfig = buildSandboxRuntimeConfig(createConfig(), sessionPath, {
+            CODEX_HOME: '/accounts/codex/work',
+            CLAUDE_CONFIG_DIR: '/accounts/claude/work',
+        });
+
+        expect(runtimeConfig.filesystem?.allowWrite).toContain('/accounts/codex/work');
+        expect(runtimeConfig.filesystem?.allowWrite).toContain('/accounts/claude/work');
+    });
 });

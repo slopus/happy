@@ -44,6 +44,9 @@ public struct NewSessionDraft: Equatable, Sendable {
     public var permissionMode: String?
     public var modelMode: String?
     public var effortLevel: String?
+    /// The harness login on the computer (`happy account`) the session
+    /// runs under; nil, or one the computer doesn't list, is its own.
+    public var agentAccount: String?
     public var sessionType: SessionType
     public var worktreeKey: String?
     public var updatedAt: Int64
@@ -58,6 +61,7 @@ public struct NewSessionDraft: Equatable, Sendable {
         permissionMode: String? = nil,
         modelMode: String? = nil,
         effortLevel: String? = nil,
+        agentAccount: String? = nil,
         sessionType: SessionType = .simple,
         worktreeKey: String? = nil,
         updatedAt: Int64 = 0
@@ -71,6 +75,7 @@ public struct NewSessionDraft: Equatable, Sendable {
         self.permissionMode = permissionMode
         self.modelMode = modelMode
         self.effortLevel = effortLevel
+        self.agentAccount = agentAccount
         self.sessionType = sessionType
         self.worktreeKey = worktreeKey
         self.updatedAt = updatedAt
@@ -97,6 +102,7 @@ public struct NewSessionDraft: Equatable, Sendable {
             permissionMode: string("permissionMode"),
             modelMode: string("modelMode"),
             effortLevel: string("effortLevel"),
+            agentAccount: string("agentAccount"),
             sessionType: string("sessionType") == SessionType.worktree.rawValue ? .worktree : .simple,
             worktreeKey: string("worktreeKey"),
             updatedAt: value["updatedAt"]?.numberValue.map { Int64($0) } ?? now
@@ -116,6 +122,7 @@ public struct NewSessionDraft: Equatable, Sendable {
             "permissionMode": optional(permissionMode),
             "modelMode": optional(modelMode),
             "effortLevel": optional(effortLevel),
+            "agentAccount": optional(agentAccount),
             "sessionType": .string(sessionType.rawValue),
             "worktreeKey": optional(worktreeKey),
             "updatedAt": .number(Double(updatedAt)),
@@ -276,6 +283,7 @@ public final class NewSessionDraftStore {
     public func setPermissionMode(_ mode: String) { update { $0.permissionMode = mode } }
     public func setModelMode(_ mode: String) { update { $0.modelMode = mode } }
     public func setEffortLevel(_ level: String) { update { $0.effortLevel = level } }
+    public func setAgentAccount(_ account: String) { update { $0.agentAccount = account } }
     public func setSessionType(_ type: NewSessionDraft.SessionType) { update { $0.sessionType = type } }
     public func setWorktreeKey(_ key: String?) { update { $0.worktreeKey = key } }
 

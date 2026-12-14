@@ -156,6 +156,10 @@ public struct NewSessionChoices: Equatable, Sendable {
     public var currentPermission: Option?
     public var currentModel: Option?
     public var currentEffort: Option?
+    /// The harness's logins on the computer (`happy account`), the
+    /// computer's own first; empty unless it lists more than one.
+    public var accountOptions: [Option]
+    public var currentAccount: Option?
 
     /// The permission chip: the mode's first word.
     public var permissionLabel: String?
@@ -306,6 +310,10 @@ public struct NewSessionChoices: Equatable, Sendable {
         currentPermission = modes.permission
         currentModel = modes.model
         currentEffort = modes.effort
+        accountOptions = kind == .session && resolvedAgent != .rig
+            ? Self.accountOptions(happyMachine, agent: resolvedAgent)
+            : []
+        currentAccount = Self.resolve(accountOptions, [draft.agentAccount])
 
         permissionLabel = currentPermission.flatMap { PermissionModeLabels.shortLabel(ModeOption(key: $0.key, name: $0.name)) }
         modelChipLabel = ModelModeOptions.truncateModelLabel(currentModel?.name ?? currentAgent.name)
@@ -373,6 +381,28 @@ public struct NewSessionChoices: Equatable, Sendable {
             effort: modes.effortLevel.map(Option.init)
         )
     }
+
+    /// The logins Happy CLI publishes for `agent` (machine metadata
+    /// `agentAccounts`): offered only when there is a choice.
+    static func accountOptions(_ machine: MachineRecord?, agent: NewSessionDraft.Agent) -> [Option] {
+        let listed = machine?.metadata?["agentAccounts"]?[agent.rawValue]?.arrayValue ?? []
+        let options = listed.compactMap { entry -> Option? in
+            guard let id = entry["id"]?.stringValue, !id.isEmpty else { return nil }
+            return Option(key: id, name: entry["label"]?.stringValue ?? id)
+        }
+        return options.count > 1 ? options : []
+    }
+
+    /// The account a start asks for: the draft's, when the computer lists
+    /// it and it isn't the computer's own login.
+    static func spawnAccount(_ machine: MachineRecord?, agent: NewSessionDraft.Agent, draft: NewSessionDraft) -> String? {
+        guard let id = draft.agentAccount, id != defaultAccountId,
+              accountOptions(machine, agent: agent).contains(where: { $0.key == id }) else { return nil }
+        return id
+    }
+
+    /// The computer's own login, as Happy CLI names it.
+    public static let defaultAccountId = "default"
 
     /// The model menu, one section per provider.
     static func sections(_ models: [ModeOption]) -> [Section] {
@@ -574,6 +604,9 @@ extension NewSessionLaunch {
         let model = modes.model
         let effort = modes.effort
         guard let permission, let model else { return .failure(.configurationUnavailable) }
+        let agentAccount = rig == nil && botName == nil && !createsTask
+            ? NewSessionChoices.spawnAccount(machine, agent: agent, draft: draft)
+            : nil
 
         let projectId = draft.selectedProjectId?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
         if projectId != nil && rig == nil { return .failure(.projectNeedsHappyAgent) }
@@ -630,6 +663,7 @@ extension NewSessionLaunch {
             permissionMode: permission.key,
             modelMode: model.key,
             effortLevel: effort?.key,
+            agentAccount: agentAccount,
             // An empty chat's first send is a bot's first message, as it is
             // a task's; home's dock made bots from the name alone ("").
             prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -644,7 +678,8 @@ extension NewSessionLaunch {
                 modelKey: model.key,
                 permissionMode: permission.key,
                 effort: effort?.key,
-                botName: botName
+                botName: botName,
+                agentAccount: agentAccount
             ),
             bot: botName.map { Bot(name: $0) }
         ))

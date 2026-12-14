@@ -31,6 +31,10 @@ data class MachineProvider(val id: String, val kind: String?, val name: String?)
 @Immutable
 data class SessionCreation(val idempotencyKey: String?, val pendingRetryAfterMs: Double?, val resultKinds: List<String>?)
 
+/** One login a session can start under (`happy account`); `default` is the computer's own. */
+@Immutable
+data class AgentAccountOption(val id: String, val label: String)
+
 @Immutable
 data class ResumeSupport(
     val rpcAvailable: Boolean?,
@@ -71,6 +75,11 @@ data class MachineMetadata(
     val operatingModes: List<CodeOption>? = null,
     val sessionCreation: SessionCreation? = null,
     val resumeSupport: ResumeSupport? = null,
+    /**
+     * The logins each harness (claude, codex) can start under, `default`
+     * first. The CLI lists a harness only when it has more than one.
+     */
+    val agentAccounts: Map<String, List<AgentAccountOption>>? = null,
 ) {
     companion object {
         fun parse(json: JsonObject): MachineMetadata? = try {
@@ -167,6 +176,12 @@ data class MachineMetadata(
                         detectedAt = o.optional("detectedAt", Read.number),
                     )
                 },
+            ),
+            agentAccounts = f.caught(
+                "agentAccounts",
+                Read.recordOf(
+                    Read.arrayOf(Read.objectOf { o -> AgentAccountOption(o.required("id", Read.string), o.required("label", Read.string)) }),
+                ),
             ),
         )
     }

@@ -32,6 +32,7 @@ object HomeDockTags {
     const val ACTION_ROW = "homeDock.actionRow"
     const val PERMISSION = "homeDock.permission"
     const val MODEL = "homeDock.model"
+    const val ACCOUNT = "homeDock.account"
     const val EFFORT = "homeDock.effort"
     const val PRIMARY = "homeDock.primary"
     const val ADD_IMAGE = "homeDock.addImage"
@@ -103,6 +104,8 @@ object HomeDockSpec {
     val primaryMarginStart = 8.dp
     val chipHeight = 40.dp
     val effortMinWidth = 64.dp
+    /** The harness login's chip gives way to the model's past this. */
+    val accountMaxWidth = 112.dp
     /** The add-image button (MOBILE_ICON_ACTION_GEOMETRY): a 42 circle around a 26 add glyph. */
     val addSize = 42.dp
     val addIcon = 26.dp

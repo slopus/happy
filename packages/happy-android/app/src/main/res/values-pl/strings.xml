@@ -467,6 +467,7 @@
     <string name="agent_input_model_title">MODEL</string>
     <string name="agent_input_model_configure_in_cli">Skonfiguruj modele w ustawieniach CLI</string>
     <string name="agent_input_effort_title">WYSIŁEK</string>
+    <string name="agent_input_account_title">KONTO</string>
     <string name="agent_input_codex_permission_mode_title">TRYB UPRAWNIEŃ CODEX</string>
     <string name="agent_input_codex_permission_mode_default">Ustawienia CLI</string>
     <string name="agent_input_codex_permission_mode_read_only">Read Only Mode</string>

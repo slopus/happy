@@ -15,6 +15,7 @@ import type { AgentState, Metadata } from '@/api/types';
 import { configuration } from '@/configuration';
 import { projectPath } from '@/projectPath';
 import type { SandboxConfig } from '@/persistence';
+import { agentAccountMetadata, type SessionAgentAccount } from '@/agentAccounts/agentAccounts';
 import packageJson from '../../package.json';
 
 /**
@@ -42,6 +43,8 @@ export interface CreateSessionMetadataOptions {
     forkedFromMessageId?: string;
     /** Marks this session as a hidden side chat of `parentSessionId`. */
     isSideChat?: boolean;
+    /** The agent login this session runs under; absent for the machine's own. */
+    agentAccount?: SessionAgentAccount;
 }
 
 /**
@@ -117,6 +120,7 @@ export function createSessionMetadata(opts: CreateSessionMetadataOptions): Sessi
         ...(opts.parentSessionId ? { parentSessionId: opts.parentSessionId } : {}),
         ...(opts.forkedFromMessageId ? { forkedFromMessageId: opts.forkedFromMessageId } : {}),
         ...(opts.isSideChat ? { isSideChat: true } : {}),
+        ...agentAccountMetadata(opts.agentAccount),
     };
 
     return { state, metadata };

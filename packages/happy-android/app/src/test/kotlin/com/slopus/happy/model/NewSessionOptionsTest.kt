@@ -186,4 +186,47 @@ class NewSessionOptionsTest {
         assertEquals(false, modeSupportedByCli(auto, "1.0.0"))
         assertEquals(false, modeSupportedByCli(auto, "garbage"))
     }
+
+    private val twoLogins = machine(
+        "m3",
+        machineMetadata {
+            put("displayName", "Work box")
+            cliAvailability(claude = true, codex = true)
+            putJsonObject("agentAccounts") {
+                putJsonArray("claude") {
+                    addJsonObject { put("id", "default"); put("label", "Personal") }
+                    addJsonObject { put("id", "work"); put("label", "Work") }
+                }
+                putJsonArray("codex") { addJsonObject { put("id", "default"); put("label", "Default") } }
+            }
+        },
+        activeAt = 9,
+    )
+
+    @Test fun aHarnessWithSeveralLoginsOffersThemTheComputersOwnFirst() {
+        val options = resolve(NewSessionDraft(selectedMachineId = "m3"), machines = listOf(twoLogins))
+        assertEquals(listOf("default" to "Personal", "work" to "Work"), options.accounts.map { it.key to it.name })
+        assertEquals("default", options.account?.key)
+        val (sections, chosen) = options.sections(NewSessionPage.Account, NewSessionLabels()) { "ACCOUNT" }
+        assertEquals(listOf("default", "work"), sections.single().options.map { it.key })
+        assertEquals("default", chosen)
+    }
+
+    @Test fun thePickedLoginIsKeptAndOneThatIsntThereFallsBackToTheComputersOwn() {
+        assertEquals("work", resolve(NewSessionDraft(selectedMachineId = "m3", agentAccount = "work"), machines = listOf(twoLogins)).account?.key)
+        assertEquals("default", resolve(NewSessionDraft(selectedMachineId = "m3", agentAccount = "gone"), machines = listOf(twoLogins)).account?.key)
+    }
+
+    @Test fun oneLoginOrAComputerThatListsNoneOffersNoChoice() {
+        val codex = resolve(NewSessionDraft(selectedMachineId = "m3", agentType = AgentType.Codex, pickedAgentType = AgentType.Codex), machines = listOf(twoLogins))
+        assertEquals(AgentType.Codex, codex.resolvedAgent)
+        assertTrue(codex.accounts.isEmpty())
+        assertNull(codex.account)
+        assertTrue(resolve(NewSessionDraft(selectedMachineId = "m1")).accounts.isEmpty())
+    }
+
+    @Test fun theDraftKeepsItsLoginThroughStorage() {
+        val draft = NewSessionDraft(selectedMachineId = "m3", agentAccount = "work")
+        assertEquals("work", NewSessionDraft.parse(draft.toJson().toString())?.agentAccount)
+    }
 }

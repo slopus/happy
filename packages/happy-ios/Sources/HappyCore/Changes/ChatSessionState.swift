@@ -22,6 +22,9 @@ public struct ChatSessionState: Equatable, Sendable {
     /// when the shown text does, so the clock moving changes nothing else.
     public var lastSeen: ComposerStatus.LastSeen?
     public var avatarImage: AvatarImageSource?
+    /// The logins its computer lists for the session's harness (`happy
+    /// account`), the computer's own first; empty unless there are several.
+    public var agentAccounts: [NewSessionChoices.Option] = []
 
     public init(record: SessionRecord?, settings: AccountSettings, dataReady: Bool = false, machine: MachineRecord? = nil, lastSeen: ComposerStatus.LastSeen? = nil, avatarImage: AvatarImageSource? = nil) {
         self.record = record
@@ -76,6 +79,17 @@ extension ChatSessionState {
                 AvatarImageSource.resolve(record, project: snapshot.projects.first { $0.id == record.projectReference })
             }
         )
+        agentAccounts = record.map { Self.agentAccounts($0, machines: snapshot.machines.machines) } ?? []
+    }
+
+    /// The session's computer's logins for its harness; none for Happy Agent.
+    static func agentAccounts(_ record: SessionRecord, machines: [MachineRecord]) -> [NewSessionChoices.Option] {
+        let metadata = record.metadata
+        guard !RigCatalog.isRig(metadata),
+              let agent = NewSessionDraft.Agent(rawValue: metadata?["flavor"]?.stringValue ?? "claude"),
+              let machineId = metadata?["machineId"]?.stringValue,
+              let machine = machines.first(where: { $0.id == machineId }) else { return [] }
+        return NewSessionChoices.accountOptions(machine, agent: agent)
     }
 
     /// `record` with every field the chat, its header, dock and composer

@@ -444,13 +444,15 @@ public struct ComposerChipSet: Equatable, Sendable {
         public var geminiPermission: String
         public var model: String
         public var effort: String
+        public var account: String
 
-        public init(permission: String, codexPermission: String, geminiPermission: String, model: String, effort: String) {
+        public init(permission: String, codexPermission: String, geminiPermission: String, model: String, effort: String, account: String = "Account") {
             self.permission = permission
             self.codexPermission = codexPermission
             self.geminiPermission = geminiPermission
             self.model = model
             self.effort = effort
+            self.account = account
         }
     }
 
@@ -460,6 +462,7 @@ public struct ComposerChipSet: Equatable, Sendable {
             case permission
             case model
             case effort
+            case account
         }
 
         public var kind: Kind
@@ -473,6 +476,9 @@ public struct ComposerChipSet: Equatable, Sendable {
     /// Nil hides the chip: no session, Happy Agent locks the choice, or
     /// there is nothing to pick.
     public var permission: Chip?
+    /// The harness login (`happy account`) just before the model, with a
+    /// "·" between: nil hides both. A running session's can't be opened.
+    public var account: Chip? = nil
     public var model: Chip
     /// Nil hides the chip and the "·" before it.
     public var effort: Chip?
@@ -487,7 +493,9 @@ public struct ComposerChipSet: Equatable, Sendable {
     public var settings: [SettingsSection]
 
     /// `record` nil is a chat that doesn't exist yet: nothing can be picked.
-    public init(modes: ComposerModes, record: SessionRecord?, titles: Titles) {
+    /// `accounts` are the computer's logins for its harness
+    /// (`ChatSessionState.agentAccounts`).
+    public init(modes: ComposerModes, record: SessionRecord?, titles: Titles, accounts: [NewSessionChoices.Option] = []) {
         let metadata = record?.metadata
         let flavor = metadata?["flavor"]?.stringValue
         let isRig = RigCatalog.isRig(metadata)
@@ -566,7 +574,36 @@ public struct ComposerChipSet: Equatable, Sendable {
                 kind: .effort, title: titles.effort, systemImage: "bolt", options: options, selectedKey: effort.selectedKey
             ))
         }
+        account = Self.sessionAccount(record: record, accounts: accounts, title: titles.account)
+        if let account, let options = account.sections?.first?.options {
+            settings.insert(SettingsSection(
+                kind: .account, title: titles.account, systemImage: "person.crop.circle", options: options, selectedKey: account.selectedKey
+            ), at: settings.first?.kind == .permission ? 1 : 0)
+        }
         self.settings = settings
+    }
+
+    /// A session's login chip: shown whenever its computer lists several
+    /// logins for its harness (or the session names one), and open between
+    /// turns (waiting, or stopped) of a session its daemon runs. Picking
+    /// one moves the session there (`switch-session-account`). A terminal's
+    /// session belongs to its terminal.
+    static func sessionAccount(record: SessionRecord?, accounts: [NewSessionChoices.Option], title: String) -> Chip? {
+        guard let record else { return nil }
+        let metadata = record.metadata
+        let named = metadata?["agentAccountId"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        let currentId = named ?? NewSessionChoices.defaultAccountId
+        guard accounts.count > 1 || named != nil else { return nil }
+        let label = accounts.first { $0.key == currentId }?.name ?? metadata?["agentAccountLabel"]?.stringValue ?? currentId
+        let state = SessionState(record)
+        let between = state == .waiting || state == .disconnected
+        let switchable = accounts.count > 1 && between && metadata?["startedBy"]?.stringValue != "terminal"
+        return Chip(
+            label: label,
+            accessibilityLabel: title,
+            sections: switchable ? [Section(title: nil, options: accounts.map { Option(key: $0.key, label: $0.name, isDisabled: false) })] : nil,
+            selectedKey: currentId
+        )
     }
 }
 

@@ -131,6 +131,10 @@ interface ChatActions {
     suspend fun resume(sessionId: String, machineId: String, model: String?, permissionMode: String?): SpawnSessionResult =
         SpawnSessionResult.Error("Not signed in")
 
+    /** Run the session under another harness login on [machineId] ([MachineOps.switchSessionAccount]). */
+    suspend fun switchAccount(sessionId: String, machineId: String, agentAccount: String): SpawnSessionResult =
+        SpawnSessionResult.Error("Not signed in")
+
     /** sync.refreshSessions: the account's sessions fetched again, as after a resume. */
     suspend fun refreshSessions() = Unit
 }
@@ -219,6 +223,9 @@ class SyncChatActions(private val account: () -> AccountSync?) : ChatActions {
 
     override suspend fun resume(sessionId: String, machineId: String, model: String?, permissionMode: String?): SpawnSessionResult =
         account().machineOps.resumeSession(machineId, sessionId, model = model, permissionMode = permissionMode)
+
+    override suspend fun switchAccount(sessionId: String, machineId: String, agentAccount: String): SpawnSessionResult =
+        account().machineOps.switchSessionAccount(machineId, sessionId, agentAccount)
 
     override suspend fun refreshSessions() {
         account.invoke()?.syncNow()

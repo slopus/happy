@@ -218,6 +218,8 @@ export class CodexAppServerClient {
     private processEpoch = 0;
     private connected = false;
     private sandboxConfig?: SandboxConfig;
+    /** Account variables (`happy account`) laid over the inherited environment. */
+    private readonly envOverlay: Record<string, string>;
     private sandboxCleanup: (() => Promise<void>) | null = null;
     public sandboxEnabled = false;
 
@@ -257,8 +259,9 @@ export class CodexAppServerClient {
     private eventHandler: ((msg: EventMsg) => void) | null = null;
     private approvalHandler: ApprovalHandler | null = null;
 
-    constructor(sandboxConfig?: SandboxConfig) {
+    constructor(sandboxConfig?: SandboxConfig, envOverlay: Record<string, string> = {}) {
         this.sandboxConfig = sandboxConfig;
+        this.envOverlay = envOverlay;
     }
 
     get threadId(): string | null {
@@ -611,7 +614,7 @@ export class CodexAppServerClient {
 
         if (this.sandboxConfig?.enabled && process.platform !== 'win32') {
             try {
-                this.sandboxCleanup = await initializeSandbox(this.sandboxConfig, process.cwd());
+                this.sandboxCleanup = await initializeSandbox(this.sandboxConfig, process.cwd(), { ...process.env, ...this.envOverlay });
                 const wrapped = await wrapForMcpTransport('codex', ['app-server', '--listen', 'stdio://']);
                 command = wrapped.command;
                 args = wrapped.args;
@@ -628,6 +631,7 @@ export class CodexAppServerClient {
         for (const [key, value] of Object.entries(process.env)) {
             if (typeof value === 'string') env[key] = value;
         }
+        Object.assign(env, this.envOverlay);
         // Mute noisy rollout list logging
         const filter = 'codex_core::rollout::list=off';
         if (!env.RUST_LOG) {

@@ -16,6 +16,16 @@ extension ComposerChipSet {
         } else {
             permission = nil
         }
+        if choices.hasAvailableHarness, let current = choices.currentAccount, choices.accountOptions.count > 1 {
+            account = Chip(
+                label: current.name,
+                accessibilityLabel: titles.account,
+                sections: [Section(title: nil, options: choices.accountOptions.map(option))],
+                selectedKey: current.key
+            )
+        } else {
+            account = nil
+        }
         model = Chip(
             label: choices.modelChipLabel,
             accessibilityLabel: titles.model,
@@ -34,10 +44,13 @@ extension ComposerChipSet {
         } else {
             effort = nil
         }
-        showsSettings = permission != nil || model.sections != nil || effort != nil
+        showsSettings = permission != nil || account != nil || model.sections != nil || effort != nil
         var settings: [SettingsSection] = []
         if let permission, let options = permission.sections?.first?.options {
             settings.append(SettingsSection(kind: .permission, title: permissionTitle, systemImage: "shield", options: options, selectedKey: permission.selectedKey))
+        }
+        if let account, let options = account.sections?.first?.options {
+            settings.append(SettingsSection(kind: .account, title: titles.account, systemImage: "person.crop.circle", options: options, selectedKey: account.selectedKey))
         }
         for group in model.sections ?? [] {
             settings.append(SettingsSection(kind: .model, title: group.title ?? titles.model, systemImage: "cube", options: group.options, selectedKey: model.selectedKey))

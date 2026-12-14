@@ -54,6 +54,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public static let lockIconSize: CGFloat = 14
         /// A disabled (non-menu) model or effort chip.
         public static let disabledChipOpacity: CGFloat = 0.58
+        /// The login chip before the model: at most this wide, its label
+        /// cut to fit, padded 8 outside and 4 toward its "·".
+        public static let accountMaxWidth: CGFloat = 112
+        public static let accountPaddingLeft: CGFloat = 8
+        public static let accountPaddingRight: CGFloat = 4
         /// `MultiTextInput`'s `opacity: editable ? 1 : 0.58`.
         public static let readOnlyTextOpacity: CGFloat = 0.58
         /// The full-screen editor's button's glyph, once the text is past
@@ -106,13 +111,16 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var showsAdd: Bool
         /// Nil hides the chip.
         public var permission: Chip?
+        /// The harness login, before the model with a "·" between: nil
+        /// hides both.
+        public var account: Chip?
         public var model: Chip?
         /// False draws the plain model chip (`mobileModeButton`, padding 8
         /// left) instead of the menu chip.
         public var modelIsMenu: Bool
         /// Nil hides the separator and the effort chip.
         public var effort: Chip?
-        /// The "·" between model and effort.
+        /// The "·" between model and effort, and between login and model.
         public var separator: CGSize
         /// AgentInput.tsx `zenMode`: no add button and no chips, whatever
         /// the rest says; the middle box stays, empty, and send keeps its
@@ -132,7 +140,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
 
         /// The compact card's options button: there whenever a chip is.
         public var showsOptions: Bool {
-            !zenMode && (permission != nil || model != nil || effort != nil)
+            !zenMode && (permission != nil || account != nil || model != nil || effort != nil)
         }
 
         public init(
@@ -146,6 +154,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             inputMinHeight: CGFloat? = nil,
             showsAdd: Bool = false,
             permission: Chip? = nil,
+            account: Chip? = nil,
             model: Chip? = nil,
             modelIsMenu: Bool = true,
             effort: Chip? = nil,
@@ -166,6 +175,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             self.inputMinHeight = inputMinHeight
             self.showsAdd = showsAdd
             self.permission = permission
+            self.account = account
             self.model = model
             self.modelIsMenu = modelIsMenu
             self.effort = effort
@@ -187,12 +197,24 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// Everything between add and send, in the middle box.
     public struct MiddleContent: Equatable, Sendable {
         public var permission: ChipFrame?
+        public var account: ChipFrame?
+        /// The "·" after the login.
+        public var accountSeparator: CGRect?
         public var model: ChipFrame?
         public var separator: CGRect?
         public var effort: ChipFrame?
 
-        public init(permission: ChipFrame? = nil, model: ChipFrame? = nil, separator: CGRect? = nil, effort: ChipFrame? = nil) {
+        public init(
+            permission: ChipFrame? = nil,
+            account: ChipFrame? = nil,
+            accountSeparator: CGRect? = nil,
+            model: ChipFrame? = nil,
+            separator: CGRect? = nil,
+            effort: ChipFrame? = nil
+        ) {
             self.permission = permission
+            self.account = account
+            self.accountSeparator = accountSeparator
             self.model = model
             self.separator = separator
             self.effort = effort
@@ -390,9 +412,10 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     }
 
     /// The middle box as Yoga lays out
-    /// `[permission] [spacer, flex 1] [model] [·] [effort ≥ 64]`, 2 apart:
-    /// the spacer takes the slack, and only the model gives way when there
-    /// is none. Chips are 40 tall in the 42pt row.
+    /// `[permission] [spacer, flex 1] [account ≤ 112] [·] [model] [·]
+    /// [effort ≥ 64]`, 2 apart: the spacer takes the slack, and only the
+    /// model gives way when there is none (the login is capped instead).
+    /// Chips are 40 tall in the 42pt row.
     ///
     /// Labels sit where iOS's native menu triggers draw them over the chip:
     /// centred in the permission chip, flush right in the model's, flush
@@ -419,12 +442,20 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             effort.content.resolvedPaddingLeft + $0.labelSize.width + effort.content.resolvedPaddingRight
         }
 
+        let accountWidth = input.account.map {
+            min(Metrics.accountMaxWidth, Metrics.accountPaddingLeft + $0.labelSize.width + Metrics.accountPaddingRight)
+        }
+
         // The spacer is always there; so is the model's slot.
         var items = 1 + (input.model == nil ? 0 : 1)
         var fixed: CGFloat = 0
         if let permissionWidth {
             items += 1
             fixed += permissionWidth
+        }
+        if let accountWidth {
+            items += 2
+            fixed += accountWidth + input.separator.width
         }
         if let effortWidth {
             items += 2
@@ -448,6 +479,26 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             x += permissionWidth + gap
         }
         x += spacer
+        if let accountWidth, let chip = input.account {
+            x += gap
+            let frame = CGRect(x: x, y: chipY, width: accountWidth, height: chipHeight)
+            // Cut to the padded chip, flush against its "·".
+            let labelWidth = max(0, min(chip.labelSize.width, accountWidth - Metrics.accountPaddingLeft - Metrics.accountPaddingRight))
+            content.account = ChipFrame(frame: frame, label: CGRect(
+                x: accountWidth - Metrics.accountPaddingRight - labelWidth,
+                y: (chipHeight - chip.labelSize.height) / 2,
+                width: labelWidth,
+                height: chip.labelSize.height
+            ))
+            x += accountWidth + gap
+            content.accountSeparator = CGRect(
+                x: x,
+                y: (rowHeight - input.separator.height) / 2,
+                width: input.separator.width,
+                height: input.separator.height
+            )
+            x += input.separator.width
+        }
         if let chip = input.model {
             x += gap
             let frame = CGRect(x: x, y: chipY, width: model, height: chipHeight)

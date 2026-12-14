@@ -425,6 +425,7 @@
     "agentInput.model.title": "モデル",
     "agentInput.model.configureInCli": "CLIの設定でモデルを構成",
     "agentInput.effort.title": "エフォート",
+    "agentInput.account.title": "アカウント",
     "agentInput.codexPermissionMode.title": "CODEX権限モード",
     "agentInput.codexPermissionMode.default": "CLI設定",
     "agentInput.codexPermissionMode.readOnly": "読み取り専用モード",

@@ -214,6 +214,7 @@ final class AgentInputCardLayoutTests: XCTestCase {
         border: CGFloat = 0,
         showsAdd: Bool = false,
         permission: CGSize? = nil,
+        account: CGSize? = nil,
         model: CGSize? = nil,
         modelIsMenu: Bool = true,
         effort: CGSize? = nil,
@@ -231,10 +232,11 @@ final class AgentInputCardLayoutTests: XCTestCase {
             inputMinHeight: minHeight,
             showsAdd: showsAdd,
             permission: permission.map(AgentInputCardLayout.Chip.init),
+            account: account.map(AgentInputCardLayout.Chip.init),
             model: model.map(AgentInputCardLayout.Chip.init),
             modelIsMenu: modelIsMenu,
             effort: effort.map(AgentInputCardLayout.Chip.init),
-            separator: effort == nil ? .zero : CGSize(width: 5, height: 17),
+            separator: effort == nil && account == nil ? .zero : CGSize(width: 5, height: 17),
             zenMode: zenMode,
             offersExpand: offersExpand,
             recording: recording
@@ -416,6 +418,42 @@ final class AgentInputCardLayoutTests: XCTestCase {
         XCTAssertEqual(221 - (116 + 96) - 5, 4)
         let alone = card(model: CGSize(width: 80, height: 17))
         XCTAssertEqual(alone.primary.minX - (alone.middle.minX + (alone.middleContent.model?.frame.maxX ?? 0)), 10)
+    }
+
+    /// [ permission ·spacer· account · model · effort ]: the login takes
+    /// the spacer's room, so the model keeps its place; its label sits
+    /// against its "·".
+    func testTheLoginSitsJustBeforeTheModel() {
+        let layout = card(
+            showsAdd: true,
+            permission: CGSize(width: 30, height: 17),
+            account: CGSize(width: 40, height: 17),
+            model: CGSize(width: 80, height: 17),
+            effort: CGSize(width: 40, height: 17)
+        )
+        let content = layout.middleContent
+        // 8 + 40 + 4, after the 9 the spacer keeps.
+        assertFrame(content.account?.frame, rect(55, 1, 52, 40))
+        assertFrame(content.account?.label, rect(8, 11.5, 40, 17))
+        assertFrame(content.accountSeparator, rect(109, 12.5, 5, 17))
+        assertFrame(content.model?.frame, rect(116, 1, 96, 40))
+        assertFrame(content.effort?.frame, rect(221, 1, 40, 40))
+        XCTAssertNil(card(model: CGSize(width: 80, height: 17)).middleContent.account)
+    }
+
+    /// A long login stops at 112, cut; the model gives way after that.
+    func testALongLoginGivesWayAt112() {
+        let content = card(
+            showsAdd: true,
+            permission: CGSize(width: 30, height: 17),
+            account: CGSize(width: 200, height: 17),
+            model: CGSize(width: 80, height: 17),
+            effort: CGSize(width: 40, height: 17)
+        ).middleContent
+        XCTAssertEqual(content.account?.frame.width, 112)
+        assertFrame(content.account?.label, rect(8, 11.5, 100, 17))
+        XCTAssertEqual(content.model?.frame.width, 45)
+        XCTAssertEqual(content.effort?.frame.maxX, 261)
     }
 
     /// AgentInput.tsx in zen mode: `!zenMode &&` drops add, permission,

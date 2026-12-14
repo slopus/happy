@@ -48,7 +48,11 @@ class ComposerPickerLayoutTest {
     private fun modes(mirror: ComposerMirror = ComposerMirror(), metadata: SessionMetadata? = this.metadata): ComposerModes =
         ComposerModeResolver.resolve(metadata, mirror, null) { RuntimeEnvironment.getApplication().getString(it) }
 
-    private fun showComposer(modes: ComposerModes, onSelect: (AgentModeField, ModeOption) -> Unit = { _, _ -> }) {
+    private fun showComposer(
+        modes: ComposerModes,
+        onSelectAccount: (ModeOption) -> Unit = {},
+        onSelect: (AgentModeField, ModeOption) -> Unit = { _, _ -> },
+    ) {
         rule.setHappyContent {
             ChatComposer(
                 text = "",
@@ -56,9 +60,64 @@ class ComposerPickerLayoutTest {
                 status = null,
                 primary = PrimaryAction.Idle,
                 onPrimary = {},
-                middle = { ComposerModeChips(modes, metadata, onSelect) },
+                middle = { ComposerModeChips(modes, metadata, onSelect, onSelectAccount = onSelectAccount) },
             )
         }
+    }
+
+    private val logins = listOf(ModeOption("default", "Personal"), ModeOption("work", "Work"))
+
+    // [... account · model · effort] [send]: the login just before the model, 2 apart.
+    @Test
+    fun theLoginSitsJustBeforeTheModel() {
+        showComposer(modes().copy(availableAccounts = logins, account = logins[1]))
+        val model = rule.node(ComposerPickerTags.MODEL).bounds
+        val separator = rule.node(ComposerPickerTags.ACCOUNT_SEPARATOR).bounds
+        val account = rule.node(ComposerPickerTags.ACCOUNT).bounds
+        assertDp("separator 2 before the model", model.left - 2.dp, separator.right)
+        assertDp("login 2 before the separator", separator.left - 2.dp, account.right)
+        assertDp("login 40 high", 40, account.height)
+        rule.onNodeWithText("Work", useUnmergedTree = true).assertExists()
+        // The model keeps its place against the effort.
+        assertDp("model 2 before the effort separator", rule.node(ComposerPickerTags.SEPARATOR).bounds.left - 2.dp, model.right)
+    }
+
+    @Test
+    fun aLongLoginNameGivesWayAt112() {
+        val long = ModeOption("team", "The research group's shared team plan")
+        showComposer(modes().copy(availableAccounts = listOf(logins[0], long), account = long))
+        assertDp("login at most 112", 112, rule.node(ComposerPickerTags.ACCOUNT).bounds.width)
+    }
+
+    @Test
+    fun theLoginSheetPicks() {
+        val picks = mutableListOf<String>()
+        showComposer(modes().copy(availableAccounts = logins, account = logins[0]), onSelectAccount = { picks += it.key })
+        rule.node(ComposerPickerTags.ACCOUNT).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("ACCOUNT", useUnmergedTree = true).assertExists()
+        rule.node(PickerSheetTags.option("work")).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("work"), picks)
+    }
+
+    @Test
+    fun aRunningSessionsLoginIsShownButCannotOpen() {
+        val running = requireNotNull(SessionMetadata.parse(
+            SessionComposerTest.RIG_METADATA_FIXTURE.replaceFirst("{", "{\"agentAccountId\":\"work\",\"agentAccountLabel\":\"Work\",")
+        ))
+        val resolved = modes(metadata = running)
+        assertEquals(ModeOption("work", "Work"), resolved.account)
+        showComposer(resolved)
+        rule.node(ComposerPickerTags.ACCOUNT).assertIsNotEnabled()
+        rule.onNodeWithText("Work", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun noLoginNoChip() {
+        showComposer(modes())
+        rule.node(ComposerPickerTags.ACCOUNT).assertDoesNotExist()
+        rule.node(ComposerPickerTags.ACCOUNT_SEPARATOR).assertDoesNotExist()
     }
 
     /** The permission modes as session info's row opens them (iOS da5fda505 moved them off the header). */

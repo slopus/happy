@@ -89,8 +89,8 @@ class LiveSessionContinuations(
     override suspend fun rewindPoints(source: ForkSource): RewindPointsResult {
         val ops = ops() ?: return RewindPointsResult.Error(SIGNED_OUT)
         return when (source) {
-            is ForkSource.Claude -> ops.claudeRewindPoints(source.machineId, source.directory, source.claudeSessionId)
-            is ForkSource.Codex -> ops.codexRewindPoints(source.machineId, source.directory, source.codexThreadId)
+            is ForkSource.Claude -> ops.claudeRewindPoints(source.machineId, source.directory, source.claudeSessionId, source.agentAccount)
+            is ForkSource.Codex -> ops.codexRewindPoints(source.machineId, source.directory, source.codexThreadId, source.agentAccount)
         }
     }
 

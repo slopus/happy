@@ -33,6 +33,7 @@ import com.slopus.happy.model.rigSessionCreation
 import com.slopus.happy.model.settings.AgentDefaults
 import com.slopus.happy.model.spawnConfiguration
 import com.slopus.happy.sync.AgentModeField
+import com.slopus.happy.sync.DEFAULT_AGENT_ACCOUNT
 import com.slopus.happy.sync.HappyAgentSpawnTarget
 import com.slopus.happy.sync.SpawnSessionOptions
 import com.slopus.happy.sync.SpawnSessionResult
@@ -310,12 +311,15 @@ class SessionStarter(
                 permissionMode = permission.takeIf { agent == AgentType.Codex || it != "default" },
                 modelMode = model.takeIf { it != "default" },
                 effortLevel = effort,
+                // The login picked where this harness has a choice; the computer's own otherwise.
+                agentAccount = machine.metadata?.agentAccounts?.get(agent.wire).orEmpty()
+                    .find { it.id == draft.agentAccount && it.id != DEFAULT_AGENT_ACCOUNT }?.id,
             )
         }
         val signature = listOf(
             // A task has no place but its computer.
             machine.id, agent.wire, if (task) "task" else draftProjectId?.let { "project:$it" } ?: selectedPath, worktree,
-            options.modelMode ?: options.modelId, options.permissionMode, options.effortLevel ?: options.effort,
+            options.modelMode ?: options.modelId, options.permissionMode, options.effortLevel ?: options.effort, options.agentAccount,
             bot?.let { "bot:${it.name}" },
         ).joinToString("\u0000")
         return Prepared.Ready(

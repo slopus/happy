@@ -57,4 +57,14 @@ describe('daemon spawn mode arguments', () => {
       '--effort', 'high',
     ]);
   });
+
+  it('passes a chosen account and leaves the default login implicit', () => {
+    const work: string[] = [];
+    appendDaemonSpawnModeArgs(work, { directory: '/repo', agentAccount: 'work' }, 'codex');
+    expect(work).toEqual(['--account', 'work']);
+
+    const fallback: string[] = [];
+    appendDaemonSpawnModeArgs(fallback, { directory: '/repo', agentAccount: 'default' }, 'claude');
+    expect(fallback).toEqual([]);
+  });
 });

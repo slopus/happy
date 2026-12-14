@@ -459,6 +459,7 @@
     <string name="agent_input_model_title">MODELO</string>
     <string name="agent_input_model_configure_in_cli">Configurar modelos nas configurações do CLI</string>
     <string name="agent_input_effort_title">ESFORÇO</string>
+    <string name="agent_input_account_title">CONTA</string>
     <string name="agent_input_codex_permission_mode_title">MODO DE PERMISSÃO CODEX</string>
     <string name="agent_input_codex_permission_mode_default">Configurações do CLI</string>
     <string name="agent_input_codex_permission_mode_read_only">Read Only Mode</string>

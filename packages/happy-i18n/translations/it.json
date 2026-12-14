@@ -460,6 +460,7 @@
     "agentInput.model.title": "MODELLO",
     "agentInput.model.configureInCli": "Configura i modelli nelle impostazioni CLI",
     "agentInput.effort.title": "IMPEGNO",
+    "agentInput.account.title": "ACCOUNT",
     "agentInput.codexPermissionMode.title": "MODALITÀ PERMESSI CODEX",
     "agentInput.codexPermissionMode.default": "Impostazioni CLI",
     "agentInput.codexPermissionMode.readOnly": "Modalità sola lettura",

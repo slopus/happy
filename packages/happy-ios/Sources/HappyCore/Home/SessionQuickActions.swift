@@ -118,10 +118,10 @@ public struct SessionQuickActions: Equatable, Sendable {
               let directory = nonEmpty(metadata?["path"]?.stringValue) else { return nil }
         if metadata?["flavor"]?.stringValue == "codex" {
             guard let thread = nonEmpty(metadata?["codexThreadId"]?.stringValue) else { return nil }
-            return .codex(sessionId: session.id, options: CodexForkThreadOptions(machineId: machineId, directory: directory, codexThreadId: thread))
+            return .codex(sessionId: session.id, options: CodexForkThreadOptions(machineId: machineId, directory: directory, codexThreadId: thread, agentAccount: nonEmpty(metadata?["agentAccountId"]?.stringValue)))
         }
         guard let claude = nonEmpty(metadata?["claudeSessionId"]?.stringValue) else { return nil }
-        return .claude(sessionId: session.id, options: ClaudeForkSessionOptions(machineId: machineId, directory: directory, claudeSessionId: claude))
+        return .claude(sessionId: session.id, options: ClaudeForkSessionOptions(machineId: machineId, directory: directory, claudeSessionId: claude, agentAccount: nonEmpty(metadata?["agentAccountId"]?.stringValue)))
     }
 
     /// What resume sends the machine (sync/messageMeta.ts

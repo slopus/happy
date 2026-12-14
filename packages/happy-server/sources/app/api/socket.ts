@@ -16,6 +16,7 @@ import { machineUpdateHandler } from "./socket/machineUpdateHandler";
 import { artifactUpdateHandler } from "./socket/artifactUpdateHandler";
 import { accessKeyHandler } from "./socket/accessKeyHandler";
 import { socketServerOptions } from "./socketConfig";
+import { activityCache } from "@/app/presence/sessionCache";
 
 export function startSocket(app: Fastify) {
     const io = new Server(app.server, socketServerOptions);
@@ -115,6 +116,10 @@ export function startSocket(app: Fastify) {
                 sessionId,
                 happyClient
             };
+            // A session process only opens its socket when it starts. One that is
+            // resumed straight after a stop (a login switch, a quick resume) would
+            // otherwise have its heartbeats ignored until the stop window runs out.
+            activityCache.resumeSessionUpdates(sessionId);
         } else if (metadata.clientType === 'machine-scoped' && machineId) {
             connection = {
                 connectionType: 'machine-scoped',

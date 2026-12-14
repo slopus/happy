@@ -443,6 +443,7 @@
     <string name="agent_input_model_title">モデル</string>
     <string name="agent_input_model_configure_in_cli">CLIの設定でモデルを構成</string>
     <string name="agent_input_effort_title">エフォート</string>
+    <string name="agent_input_account_title">アカウント</string>
     <string name="agent_input_codex_permission_mode_title">CODEX権限モード</string>
     <string name="agent_input_codex_permission_mode_default">CLI設定</string>
     <string name="agent_input_codex_permission_mode_read_only">読み取り専用モード</string>

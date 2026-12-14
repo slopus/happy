@@ -116,10 +116,10 @@ fun Session.forkSource(): ForkSource? {
     val directory = metadata.path.takeIf { it.isNotBlank() } ?: return null
     if (metadata.flavor == "codex") {
         val thread = metadata.codexThreadId?.takeIf { it.isNotBlank() } ?: return null
-        return ForkSource.Codex(id, machineId, directory, thread)
+        return ForkSource.Codex(id, machineId, directory, thread, metadata.agentAccountId)
     }
     val claude = metadata.claudeSessionId?.takeIf { it.isNotBlank() } ?: return null
-    return ForkSource.Claude(id, machineId, directory, claude)
+    return ForkSource.Claude(id, machineId, directory, claude, metadata.agentAccountId)
 }
 
 /** projectTypes.ts `getSessionProjectId`: top-level linkage on current servers, metadata on older Rig. */

@@ -145,6 +145,7 @@ export function createDaemonControlServer({
           modelMode: z.string().optional(),
           effortLevel: z.string().optional(),
           environmentVariables: z.record(z.string(), z.string()).optional(),
+          agentAccount: z.string().optional(),
         }),
         response: {
           200: z.object({
@@ -165,10 +166,10 @@ export function createDaemonControlServer({
         }
       }
     }, async (request, reply) => {
-      const { directory, sessionId, agent, permissionMode, modelMode, effortLevel, environmentVariables } = request.body;
+      const { directory, sessionId, agent, permissionMode, modelMode, effortLevel, environmentVariables, agentAccount } = request.body;
 
       logger.debug(`[CONTROL SERVER] Spawn session request: dir=${directory}, sessionId=${sessionId || 'new'}, agent=${agent || 'default'}`);
-      const result = await spawnSession({ directory, sessionId, agent, permissionMode, modelMode, effortLevel, environmentVariables });
+      const result = await spawnSession({ directory, sessionId, agent, permissionMode, modelMode, effortLevel, environmentVariables, agentAccount });
 
       switch (result.type) {
         case 'success':

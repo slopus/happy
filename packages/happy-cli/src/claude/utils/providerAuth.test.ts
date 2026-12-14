@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SDKMessage } from '@/claude/sdk';
 import { claudeProviderAuthErrorMessage, claudeProviderAuthMessage, CLAUDE_LOGIN_EXPIRED_MESSAGE } from './providerAuth';
+import { takeAccountFlag } from '@/agentAccounts/agentAccounts';
 
 const expired = 'Failed to authenticate: OAuth session expired and could not be refreshed';
 const assistant = (text: string, error: string | undefined = 'authentication_failed', parent_tool_use_id: string | null = null) => ({
@@ -51,5 +52,19 @@ describe('Claude provider auth classification', () => {
         new Error(`The user quoted: ${expired}`), expired, null,
     ])('does not classify unrelated or untyped exceptions %#', error => {
         expect(claudeProviderAuthErrorMessage(error)).toBeNull();
+    });
+});
+describe('Claude provider auth on another login (happy account)', () => {
+    it('names the login\'s own sign-in command, then goes back to the plain one', () => {
+        takeAccountFlag(['--account', 'work']);
+        try {
+            const notice = claudeProviderAuthMessage(assistant('Not logged in · Please run /login'));
+            expect(notice).toContain('happy account login claude work');
+            expect(notice).not.toContain('Run claude auth login');
+            expect(claudeProviderAuthErrorMessage(new Error(expired))).toContain('happy account login claude work');
+        } finally {
+            takeAccountFlag(['--account', 'default']);
+        }
+        expect(claudeProviderAuthErrorMessage(new Error(expired))).toBe(CLAUDE_LOGIN_EXPIRED_MESSAGE);
     });
 });

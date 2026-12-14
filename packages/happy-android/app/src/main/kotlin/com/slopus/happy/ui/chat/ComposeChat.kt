@@ -202,6 +202,9 @@ class ComposeChat internal constructor(
         if (newSession.draft.value.input != text) newSession.setInput(text)
     }
 
+    /** An account picked before there is a session: the draft's, which the start sends. */
+    fun selectAccount(option: ModeOption) = newSession.select(NewSessionPage.Account, option.key)
+
     /** A model or effort chip picked before there is a session: the draft's, which the start sends. */
     fun selectMode(field: AgentModeField, option: ModeOption) {
         val page = when (field) {
@@ -330,6 +333,7 @@ fun composeChatModes(options: NewSessionOptions?): ComposerModes {
     // A Happy Agent's levels are its bare keys.
     val efforts = options.efforts.map { ModeOption(it.key, if (it.name == it.key) ModeOptions.effortDisplayName(it.key) else it.name, it.description) }
     val permissions = options.permissions.map { ModeOption(it.key, it.name, it.description) }
+    val accounts = options.accounts.map { ModeOption(it.key, it.name) }
     return ComposerModes(
         availableModes = permissions,
         permissionMode = permissions.find { it.key == options.permission?.key },
@@ -340,6 +344,8 @@ fun composeChatModes(options: NewSessionOptions?): ComposerModes {
         canChangePermission = true,
         canChangeModel = true,
         canChangeEffort = true,
+        availableAccounts = accounts,
+        account = accounts.find { it.key == options.account?.key },
     )
 }
 

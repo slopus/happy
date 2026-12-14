@@ -25,6 +25,8 @@ import { projectPath } from '@/projectPath';
 import { getTmuxUtilities, isTmuxAvailable, parseTmuxSessionIdentifier, formatTmuxSessionIdentifier } from '@/utils/tmux';
 import { expandEnvironmentVariables } from '@/utils/expandEnvVars';
 import { detectCLIAvailability } from '@/utils/detectCLI';
+import { ACCOUNT_AGENTS, DEFAULT_ACCOUNT_ID, agentAccountMetadata, isAccountAgent, isValidAccountId, publishAgentAccounts, readAgentAccounts, resolveAgentAccount } from '@/agentAccounts/agentAccounts';
+import { copyTranscriptBetweenLogins } from '@/agentAccounts/moveTranscript';
 import { buildResumeLaunch } from '@/resume/handleResumeCommand';
 import { detectResumeSupport } from '@/resume/localHappyAgentAuth';
 import { encodeBase64, decodeBase64, decrypt } from '@/api/encryption';
@@ -280,6 +282,20 @@ export async function startDaemon(): Promise<void> {
 
       const { directory, sessionId, machineId, approvedNewDirectoryCreation = true } = options;
       let directoryCreated = false;
+
+      // Refuse an account this machine lacks now, with its list, rather than
+      // let the child exit before it ever reports a session.
+      if (options.agentAccount && options.agentAccount !== DEFAULT_ACCOUNT_ID) {
+        const agent = options.agent ?? 'claude';
+        if (!isAccountAgent(agent)) {
+          return { type: 'error', errorMessage: `${agent} sessions cannot choose an account; only ${ACCOUNT_AGENTS.join(', ')} can.` };
+        }
+        try {
+          resolveAgentAccount(agent, options.agentAccount, readAgentAccounts(), ambientEnvironment);
+        } catch (error) {
+          return { type: 'error', errorMessage: error instanceof Error ? error.message : String(error) };
+        }
+      }
 
       try {
         await fs.access(directory);
@@ -811,7 +827,11 @@ export async function startDaemon(): Promise<void> {
         // the field being absent, not by which side supplied the metadata.
         // The fetch is best effort: it reads the server's 150 most recent
         // sessions, and an older session simply keeps what the client sent.
-        const needsFetch = (!metadata.claudeSessionId && (!metadata.flavor || metadata.flavor === 'claude'))
+        // A login switch copies the conversation the session is on now, so
+        // it reads the server's metadata rather than a snapshot from spawn.
+        const switchingAccount = options?.agentAccount !== undefined;
+        const needsFetch = switchingAccount
+          || (!metadata.claudeSessionId && (!metadata.flavor || metadata.flavor === 'claude'))
           || (!metadata.codexThreadId && metadata.flavor === 'codex');
         if (needsFetch) {
           logger.debug(`[DAEMON RUN] Session ${happySessionId} has no agent session ID in the metadata at hand, fetching from server`);
@@ -821,6 +841,13 @@ export async function startDaemon(): Promise<void> {
             if (tracked) {
               tracked.happySessionMetadataFromLocalWebhook = serverMetadata;
             }
+          }
+        }
+
+        if (options?.agentAccount !== undefined) {
+          metadata = await moveToAccount(metadata, options.agentAccount);
+          if (tracked) {
+            tracked.happySessionMetadataFromLocalWebhook = metadata;
           }
         }
 
@@ -867,6 +894,85 @@ export async function startDaemon(): Promise<void> {
           errorMessage: `Failed to resume session: ${errorMessage}`,
         };
       }
+    };
+
+    /**
+     * Copies the session's conversation from the login it ran under to
+     * `accountId`, and returns its metadata naming that login, which
+     * `buildResumeLaunch` turns into `--account`.
+     */
+    const moveToAccount = async (metadata: Metadata, accountId: string): Promise<Metadata> => {
+      const agent = metadata.flavor ?? 'claude';
+      if (!isAccountAgent(agent)) {
+        throw new Error(`${agent} sessions cannot change their login; only ${ACCOUNT_AGENTS.join(', ')} can.`);
+      }
+      const current = metadata.agentAccountId ?? DEFAULT_ACCOUNT_ID;
+      if (current === accountId) return metadata;
+      const registry = readAgentAccounts();
+      // Both resolve first: an unknown login fails before anything is copied.
+      const from = resolveAgentAccount(agent, current, registry, ambientEnvironment);
+      const to = resolveAgentAccount(agent, accountId, registry, ambientEnvironment);
+      if (!metadata.path) {
+        throw new Error('This session has no working directory to resume in.');
+      }
+      await copyTranscriptBetweenLogins(
+        agent,
+        { directory: metadata.path, claudeSessionId: metadata.claudeSessionId, codexThreadId: metadata.codexThreadId },
+        { ...ambientEnvironment, ...from.env },
+        { ...ambientEnvironment, ...to.env },
+      );
+      logger.debug(`[DAEMON RUN] Copied ${agent} conversation from login ${current} to ${accountId}`);
+      return { ...metadata, ...agentAccountMetadata(accountId === DEFAULT_ACCOUNT_ID ? undefined : to) };
+    };
+
+    /** Waits for a stopped session's process to exit; false on timeout. */
+    const waitForExit = async (pid: number, timeoutMs: number): Promise<boolean> => {
+      const deadline = Date.now() + timeoutMs;
+      while (isPidAlive(pid)) {
+        if (Date.now() > deadline) return false;
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      onChildExited(pid);
+      return true;
+    };
+
+    /**
+     * Runs the session on another harness login: its process (if any) is
+     * stopped, the conversation copied into the login's directory, and the
+     * session resumed in place under `--account`. The app offers it only
+     * between turns; a session a terminal started stays the terminal's.
+     */
+    const switchSessionAccount = async (happySessionId: string, agentAccount: string, options?: ResumeSessionOptions): Promise<SpawnSessionResult> => {
+      if (!isValidAccountId(agentAccount)) {
+        return { type: 'error', errorMessage: `"${agentAccount}" is not an account id.` };
+      }
+      let stopped = false;
+      for (const [pid, session] of pidToTrackedSession) {
+        if (session.happySessionId !== happySessionId || !isPidAlive(pid)) continue;
+        if (session.startedBy !== 'daemon') {
+          return { type: 'error', errorMessage: `This session runs in a terminal. Switch its login there: stop it, then run happy resume ${happySessionId} --account ${agentAccount}.` };
+        }
+        if (registeringPids.has(pid)) {
+          return { type: 'error', errorMessage: 'This session is still starting. Try again once it has connected.' };
+        }
+        logger.debug(`[DAEMON RUN] Stopping session ${happySessionId} to switch it to login ${agentAccount}`);
+        stopSession(happySessionId);
+        if (!(await waitForExit(pid, 15_000))) {
+          return { type: 'error', errorMessage: 'The session did not stop in time, so its login was not changed. Try again.' };
+        }
+        stopped = true;
+      }
+      const result = await resumeSession(happySessionId, { ...options, agentAccount });
+      if (result.type !== 'error' || !stopped) return result;
+      // It was running a moment ago: don't leave it stopped over a login
+      // that couldn't be reached.
+      const restored = await resumeSession(happySessionId, options);
+      return {
+        type: 'error',
+        errorMessage: restored.type === 'success'
+          ? `${result.errorMessage} The session carries on under its current login.`
+          : result.errorMessage,
+      };
     };
 
     // Stop a session by sessionId or PID fallback
@@ -1027,6 +1133,7 @@ export async function startDaemon(): Promise<void> {
     apiMachine.setRPCHandlers({
       spawnSession,
       resumeSession,
+      switchSessionAccount,
       stopSession,
       requestShutdown: () => requestShutdown('happy-app')
     });

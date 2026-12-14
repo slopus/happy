@@ -109,6 +109,8 @@ fun newSessionLikeSession(session: Session, mirror: ComposerMirror?): SessionSta
             effortLevel = effortLevel,
             sessionType = SessionType.Simple,
             worktreeKey = null,
+            // Its login: another chat like this one runs where this one does.
+            agentAccount = metadata?.agentAccountId,
         ),
         target = target,
     )

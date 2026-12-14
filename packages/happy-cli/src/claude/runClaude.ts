@@ -15,6 +15,7 @@ import { getEnvironmentInfo } from '@/ui/doctor';
 import { configuration } from '@/configuration';
 import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
 import { initialMachineMetadata } from '@/daemon/run';
+import { agentAccountMetadata, sessionAgentAccount } from '@/agentAccounts/agentAccounts';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
 import { startHookServer } from '@/claude/utils/startHookServer';
 import { generateHookSettingsFile, cleanupHookSettingsFile } from '@/claude/utils/generateHookSettings';
@@ -90,6 +91,17 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         throw new Error('Daemon-spawned sessions cannot use local/interactive mode. Use --happy-starting-mode remote or spawn sessions directly from terminal.');
     }
 
+    // The login chosen with `--account`: its CLAUDE_CONFIG_DIR reaches Claude
+    // through claudeEnvVars (an explicit --claude-env still wins). It also goes
+    // into this process's env, as remote mode does with claudeEnvVars anyway,
+    // so every transcript lookup that defaults to process.env (fork backfill,
+    // session checks) reads this login's projects folder.
+    const agentAccount = sessionAgentAccount('claude');
+    if (agentAccount) {
+        options = { ...options, claudeEnvVars: { ...agentAccount.env, ...options.claudeEnvVars } };
+        Object.assign(process.env, agentAccount.env);
+    }
+
     // Set backend for offline warnings (before any API calls)
     connectionState.setBackend('Claude');
 
@@ -159,6 +171,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         ...(forkedFromSessionId ? { parentSessionId: forkedFromSessionId } : {}),
         ...(forkedFromMessageId ? { forkedFromMessageId } : {}),
         ...(isSideChat ? { isSideChat: true } : {}),
+        ...agentAccountMetadata(agentAccount),
     };
 
     // Check for session reconnection env vars (set by daemon for resume-in-place)
@@ -300,6 +313,8 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
             ...meta,
             lifecycleState: 'running',
             archivedBy: undefined,
+            // A resume may run under another login (switch-session-account).
+            ...agentAccountMetadata(agentAccount),
             // This process starts over on the configured model, whatever the last one ran.
             currentModelCode: configuredModel,
         }));
