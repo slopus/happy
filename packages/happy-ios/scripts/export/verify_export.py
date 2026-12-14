@@ -10,11 +10,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from production import BUNDLE, MOBILE, take_mobile_inputs
+from production import MOBILE, VARIANTS, take_mobile_inputs, variant_for
 
 
-# The public Release client for this bundle, as in AppConfigurationTests.
-GOOGLE_CLIENT = '902947412706-3a9fl74rsj3566r0a9i2310mgeu1qd09'
 
 
 def require(condition, reason):
@@ -59,20 +57,22 @@ def verify_app(app, dsym_dir, team):
     return ids
 
 
-def verify_production(plist, mobile, artifact):
-    require(plist.get('HappyAppVariant') == 'production', f'Wrong HappyAppVariant in {artifact}')
+def verify_variant(plist, mobile, artifact, variant):
+    google = VARIANTS[variant]['google']
+    require(plist.get('HappyAppVariant') == variant, f'Wrong HappyAppVariant in {artifact}')
     for name, (key, pattern) in MOBILE.items():
         expected = mobile.get(name, '')
         require(re.fullmatch(pattern, expected) and plist.get(key) == expected,
                 f'Invalid or mismatched {key} in {artifact}')
-    require(plist.get('GIDClientID') == f'{GOOGLE_CLIENT}.apps.googleusercontent.com',
+    require(plist.get('GIDClientID') == f'{google}.apps.googleusercontent.com',
             f'Wrong GIDClientID in {artifact}')
-    require(any(f'com.googleusercontent.apps.{GOOGLE_CLIENT}' in entry.get('CFBundleURLSchemes', [])
+    require(any(f'com.googleusercontent.apps.{google}' in entry.get('CFBundleURLSchemes', [])
                 for entry in plist.get('CFBundleURLTypes', [])), f'Missing Google callback in {artifact}')
 
 
-def verify(archive, ipa, bundle, team, *, mobile=None):
-    if bundle == BUNDLE and mobile is None:
+def verify(archive, ipa, bundle, team, *, mobile=None, build_number=None):
+    variant = variant_for(bundle)
+    if variant and mobile is None:
         mobile = take_mobile_inputs()  # Standalone verification also requires the expected inputs.
     original = only((archive / 'Products/Applications').glob('*.app'), 'archived app')
     with tempfile.TemporaryDirectory() as scratch:
@@ -81,9 +81,11 @@ def verify(archive, ipa, bundle, team, *, mobile=None):
         app = only((Path(scratch) / 'Payload').glob('*.app'), 'exported app')
         source, target = info(original), info(app)
         require(target['CFBundleIdentifier'] == bundle, 'Wrong bundle ID for this upload')
-        if bundle == BUNDLE:
-            verify_production(source, mobile, 'archive')
-            verify_production(target, mobile, 'IPA')
+        if variant:
+            verify_variant(source, mobile, 'archive', variant)
+            verify_variant(target, mobile, 'IPA', variant)
+        if build_number:
+            require(target['CFBundleVersion'] == build_number, f'Expected build {build_number}')
         for key in ('CFBundleIdentifier', 'CFBundleShortVersionString', 'CFBundleVersion'):
             require(source[key] == target[key], f'{key} changed between archive and export')
         dsym_dir = archive / 'dSYMs'

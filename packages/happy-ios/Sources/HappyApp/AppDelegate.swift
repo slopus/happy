@@ -100,7 +100,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) { open(userActivity) }
 
     /// A universal link (the entitlements): a bot invitation on
-    /// app.happy.engineering, a Happy Cloud invite (`/join` on the web
+    /// app.happy.engineering, a Happy Cloud invite (`/join` on a server host or the web
     /// host or join.happy.engineering, every variant), a Happy Cloud
     /// server's web link (`https://<name>.happybases.com/…`), which opens
     /// on that server alone, a link.happy.page share link, which opens

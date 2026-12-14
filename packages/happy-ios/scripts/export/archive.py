@@ -11,13 +11,13 @@ import tempfile
 from uuid import UUID
 
 from ios_keychain import signing_identity
-from production import BUNDLE, TEAM, take_mobile_inputs
+from production import BUNDLE, TEAM, VARIANTS, take_mobile_inputs
 
 
-def export_options(identity, profile):
+def export_options(identity, profile, bundle=BUNDLE):
     return dict(destination='export', method='app-store-connect', teamID=TEAM,
                 signingStyle='manual', signingCertificate=identity,
-                provisioningProfiles={BUNDLE: profile}, uploadSymbols=True,
+                provisioningProfiles={bundle: profile}, uploadSymbols=True,
                 manageAppVersionAndBuildNumber=False)
 
 
@@ -39,15 +39,19 @@ def install(folder, mobile, uuid):
                 installed.unlink()
 
 
-def build(out, identity, uuid, mobile_inputs):
+def build(out, identity, uuid, mobile_inputs, variant='production', build_number=None):
+    settings = VARIANTS[variant]
     options = out / 'ExportOptions.plist'
-    options.write_bytes(plistlib.dumps(export_options(identity, uuid)))
+    options.write_bytes(plistlib.dumps(export_options(identity, uuid, settings['bundle'])))
+    # A preview's build number is this upload's; production keeps the checked-in one.
+    number = [f'CURRENT_PROJECT_VERSION={build_number}'] if build_number else []
     archive = out / 'Happy.xcarchive'
     with (out / 'archive.log').open('wb') as log:
         subprocess.run(['/usr/bin/xcodebuild', 'archive', '-project', 'packages/happy-ios/Happy.xcodeproj',
-                        '-scheme', 'Happy', '-configuration', 'Release', '-destination', 'generic/platform=iOS',
+                        '-scheme', settings['scheme'], '-configuration', settings['configuration'],
+                        '-destination', 'generic/platform=iOS',
                         '-derivedDataPath', out / 'DerivedData', '-archivePath', archive,
-                        f'HAPPY_DISTRIBUTION_PROFILE={uuid}'], env=dict(os.environ, **mobile_inputs),
+                        f'HAPPY_DISTRIBUTION_PROFILE={uuid}', *number], env=dict(os.environ, **mobile_inputs),
                        stdout=log, stderr=subprocess.STDOUT, check=True)
     with (out / 'export.log').open('wb') as log:
         subprocess.run(['/usr/bin/xcodebuild', '-exportArchive', '-archivePath', archive,
@@ -57,19 +61,26 @@ def build(out, identity, uuid, mobile_inputs):
 
 def main():
     out = Path(os.environ.pop('HAPPY_OUTPUT'))
+    variant = os.environ.pop('HAPPY_VARIANT', 'production')
+    build_number = os.environ.pop('HAPPY_BUILD_NUMBER', '') or None
+    bundle = VARIANTS[variant]['bundle']
     mobile_inputs = take_mobile_inputs()
     # Xcode gives this ambient override precedence even over explicit settings.
     os.environ.pop('XCODE_XCCONFIG_FILE', None)
+    # The signing secret is production's; another variant brings its own profile.
     if os.environ.pop('APPLE_TEAM_ID') != TEAM or os.environ.pop('APPLE_BUNDLE_ID') != BUNDLE:
         raise ValueError('Expected Happy production signing inputs')
     p12 = b64decode(os.environ.pop('APPLE_DISTRIBUTION_P12_BASE64'))
     password = os.environ.pop('APPLE_DISTRIBUTION_P12_PASSWORD')
     mobile = b64decode(os.environ.pop('APPLE_PROVISIONING_PROFILE_BASE64'))
+    variant_profile = os.environ.pop('HAPPY_VARIANT_PROFILE_BASE64', '')
+    if variant != 'production':
+        mobile = b64decode(variant_profile)
     # Decode the CMS without security cms importing into the default keychain.
     # Xcode validates the profile and the signing chain during manual signing.
     info = plistlib.loads(subprocess.check_output(
         ['/usr/bin/openssl', 'smime', '-verify', '-noverify', '-inform', 'der'], input=mobile))
-    if info['Entitlements']['application-identifier'] != f'{TEAM}.{BUNDLE}':
+    if info['Entitlements']['application-identifier'] != f'{TEAM}.{bundle}':
         raise ValueError('Wrong application identifier in profile')
     folder = Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
     folder.mkdir(parents=True, exist_ok=True)
@@ -81,7 +92,7 @@ def main():
             if not any(hashlib.sha1(c).hexdigest().upper() == identity for c in info['DeveloperCertificates']):
                 raise ValueError('Certificate does not match provisioning profile')
             with install(folder, mobile, info['UUID']):
-                build(out, identity, info['UUID'], mobile_inputs)
+                build(out, identity, info['UUID'], mobile_inputs, variant, build_number)
 
 
 if __name__ == '__main__':

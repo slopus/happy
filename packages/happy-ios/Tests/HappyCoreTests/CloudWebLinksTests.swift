@@ -85,6 +85,35 @@ final class CloudWebLinksTests: XCTestCase {
         }
         XCTAssertEqual(CloudInviteLink("https://join.happy.engineering/"), .invalid)
         XCTAssertNil(CloudInviteLink("https://join.happy.engineering/join#\(token)"))
+    }
+
+    func testInvitesOnAServersOwnHost() throws {
+        let token = "q7Xk2_bN-9vLmR4tY8wE1zA6sD3fG5hJ0kP2oI9uYtR"
+        let invite = CloudInviteLink.invite(try XCTUnwrap(CloudInvite(token: token)))
+        for url in ["https://acme.happybases.com/join#\(token)", "https://ACME.happybases.com/join#\(token)",
+                    "https://acme.happybases.com/join?utm_source=mail#\(token)", "https://my-team-2.happybases.com/join#\(token)"] {
+            XCTAssertEqual(CloudInviteLink(url), invite, url)
+            XCTAssertEqual(CloudLink(url), .invite(invite), url)
+            // An invite, never a share link or a page: nothing else reads it.
+            XCTAssertNil(CloudWebLink.parse(url), url)
+            XCTAssertEqual(InstanceLinkRoute.route(url, connections: [], active: nil), .notALink, url)
+            XCTAssertEqual(HappyCode(url), .notHappy, url)
+        }
+        // The token from the fragment only, and a token that isn't one opens as an invite that doesn't work.
+        for url in ["https://acme.happybases.com/join", "https://acme.happybases.com/join?token=\(token)",
+                    "https://acme.happybases.com/join#\(token)A", "https://acme.happybases.com/join#"] {
+            XCTAssertEqual(CloudInviteLink(url), .invalid, url)
+        }
+        for url in ["https://acme.happybases.com/join/#\(token)", "https://acme.happybases.com/Join#\(token)",
+                    "https://acme.happybases.com/#\(token)", "https://api.happybases.com/join#\(token)",
+                    "https://a.happybases.com/join#\(token)", "https://acme.happybases.com:443/join#\(token)",
+                    "https://me@acme.happybases.com/join#\(token)", "http://acme.happybases.com/join#\(token)",
+                    "https://a.b.happybases.com/join#\(token)", "https://acme.happybases.com.evil.com/join#\(token)",
+                    "https://acme.evil.com/join#\(token)"] {
+            XCTAssertNil(CloudInviteLink(url), url)
+        }
+        // Never printed: the token stays out of every description.
+        XCTAssertFalse(String(describing: CloudInviteLink("https://acme.happybases.com/join#\(token)")!).contains(token))
         XCTAssertNil(CloudInviteLink("https://join.happy.engineering:8443/#\(token)"))
     }
 }

@@ -290,7 +290,7 @@ public final class AppCoordinator {
         // sign-in, which usually takes it in its own session first.
         if CloudGoogle.handle(url) { return true }
         // A Happy Cloud link: an invite, in either form
-        // (`https://<join>/#…`, `https://<web>/join#…`, `happy://cloud/join#…`), opens on its
+        // (`https://<name>.<web>/join#…`, `https://<join>/#…`, `https://<web>/join#…`, `happy://cloud/join#…`), opens on its
         // invite; `happy://cloud/servers` on the account's servers. Both
         // stay in the app, Settings' Happy Cloud switch on or off; a newer
         // one takes the place of one still waiting or on screen.

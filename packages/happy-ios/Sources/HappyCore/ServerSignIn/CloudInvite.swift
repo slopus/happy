@@ -27,10 +27,12 @@ public struct CloudInvite: Equatable, Sendable, CustomStringConvertible, CustomD
 
 /// A link to an invite, in any of its forms:
 ///
-/// - `https://<join>/#<token>`, the link people are sent (a universal
-///   link; `<join>` is `HappyCloud.join`), its path `/` or none;
-/// - `https://<web>/join#<token>`, the link people were sent before it,
-///   still taken (`<web>` is `HappyCloud.web`);
+/// - `https://<name>.<web>/join#<token>`, the link people are sent: on
+///   the server's own web app host (a universal link; `<web>` is
+///   `HappyCloud.web`, `<name>` a name the accounts service could accept);
+/// - `https://<join>/#<token>` (`<join>` is `HappyCloud.join`), its path
+///   `/` or none, and `https://<web>/join#<token>`, the links people were
+///   sent before it, still taken;
 /// - `happy://cloud/join#<token>`, what the web page's Open in Happy opens.
 ///
 /// One grammar, the same on every Happy client, read off the link as it
@@ -44,8 +46,9 @@ public struct CloudInvite: Equatable, Sendable, CustomStringConvertible, CustomD
 ///   ignored (links pick up `?utm_source=…` on their way), and a token in
 ///   one is never read.
 ///
-/// The web host's other pages (its server picker at `/`) and other hosts
-/// (`<name>.<web>`, a server's web app) are not invite links.
+/// The web host's other pages (its server picker at `/`) and a server
+/// host's other paths (its web app's pages and share links,
+/// `CloudWebLink`) are not invite links.
 public enum CloudInviteLink: Equatable, Sendable {
     case invite(CloudInvite)
     /// A link to the invite page without a token that could be one: no
@@ -65,6 +68,9 @@ public enum CloudInviteLink: Equatable, Sendable {
         case ("https", HappyCloud.join.lowercased()):
             guard parts.path.isEmpty || parts.path == "/" else { return nil }
         case ("https", HappyCloud.web.lowercased()), ("happy", "cloud"):
+            guard parts.path.utf8.elementsEqual("/join".utf8) else { return nil }
+        case ("https", let host) where host.hasSuffix("." + HappyCloud.web.lowercased())
+            && HappyCloud.isValidName(String(host.dropLast(HappyCloud.web.count + 1))):
             guard parts.path.utf8.elementsEqual("/join".utf8) else { return nil }
         default: return nil
         }

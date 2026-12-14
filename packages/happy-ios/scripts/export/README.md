@@ -15,7 +15,28 @@ PATH=/opt/homebrew/bin:$PATH /usr/bin/python3 -B packages/happy-ios/scripts/expo
 ```
 
 Xcode archives and exports `Happy` Release in one temporary user session
-with the checked-in build number. Nothing uploads. Keep `Happy.xcarchive`,
+with the checked-in build number. Nothing uploads.
+
+A preview (`Happy (preview)`, `com.slopus.happy.preview`) takes its build
+number and its App Store provisioning profile:
+
+```sh
+PATH=/opt/homebrew/bin:$PATH /usr/bin/python3 -B packages/happy-ios/scripts/export/export.py \
+  --preview --build <N> --profile <preview.mobileprovision>
+```
+
+`<N>` is one above the preview's highest build of the version in App Store
+Connect (`list_builds`); it is passed to Xcode as `CURRENT_PROJECT_VERSION`
+for this archive only, never committed, and verification refuses an IPA
+with another. The profile is an `IOS_APP_STORE` profile for the preview's
+bundle ID that includes the distribution certificate in **iOS signing**
+(the App Store Connect plugin's `list_profiles`, `download_profile` or
+`create_profile`); that secret's own profile is production's. The same
+shared inputs, overlay and checks apply, with the preview's variant and
+Google client.
+
+The temporary keychain never locks itself: macOS's default five-minute lock
+would otherwise end an archive with `errSecInternalComponent`. Keep `Happy.xcarchive`,
 `export/Happy.ipa` and `verified.json` together in `.context/happy-ios-*`.
 
 Verification compares all three inputs with the built Info.plist in both the

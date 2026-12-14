@@ -50,6 +50,9 @@ def signing_identity(p12, password, intermediate):
         try:
             security(f'create-keychain -p {gateway} {keychain}')
             security(f'unlock-keychain -p {gateway} {keychain}')
+            # Without a timeout: the default locks it after five minutes, mid-archive,
+            # and codesign then fails with errSecInternalComponent.
+            security(f'set-keychain-settings {keychain}')
             security(f'import {private} -k {keychain} -x -T /usr/bin/codesign -P "{password}"')
             private.unlink()
             security(f'set-key-partition-list -S apple-tool:,apple: -s -k {gateway} {keychain}')

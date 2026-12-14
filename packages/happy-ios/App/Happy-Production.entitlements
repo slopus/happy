@@ -11,8 +11,9 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:app.happy.engineering</string>
-		<!-- Happy Cloud's invite links, https://join.happy.engineering/#<token> and the older
-		     https://happybases.com/join#<token>, and its servers' links, https://<name>.happybases.com/…,
+		<!-- Happy Cloud's invite links, https://<name>.happybases.com/join#<token> and the older
+		     https://join.happy.engineering/#<token> and https://happybases.com/join#<token>, and its
+		     servers' links, https://<name>.happybases.com/…,
 		     in every variant: they open in the installed app. The site associations list /join and
 		     the Happy link paths only. -->
 		<string>applinks:happybases.com</string>

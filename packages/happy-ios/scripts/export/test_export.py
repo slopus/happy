@@ -52,6 +52,10 @@ class ExportTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'default lookup'):
                 with ios_keychain.signing_identity(b'p12', 'dummy', b'g3'):
                     self.fail('Would sign with missing default identity')
+            # It never locks itself mid-archive.
+            commands = [call.args[0].split()[0] for call in security.call_args_list]
+            self.assertIn('set-keychain-settings', commands)
+            self.assertLess(commands.index('unlock-keychain'), commands.index('set-keychain-settings'))
             self.assertEqual(run.call_args.args[0][1], 'delete-keychain')
 
     def test_export_requires_nonempty_matching_symbols(self):

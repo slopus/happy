@@ -1375,7 +1375,11 @@ final class CloudInviteTests: XCTestCase {
             "https://user:pass@happybases.com/join#\(token)",
             "https://@happybases.com/join#\(token)",
             "https://happybases.com./join#\(token)",
-            "https://acme.happybases.com/join#\(token)",
+            // A server's own host takes `/join` alone (`CloudWebLinksTests`).
+            "https://acme.happybases.com/join/#\(token)",
+            "https://acme.happybases.com/#\(token)",
+            "https://acme.happybases.com:443/join#\(token)",
+            "https://api.happybases.com/join#\(token)",
             "https://happybases.com.evil.example/join#\(token)",
             "https://evil.example/join#\(token)",
             "https://evil.example/?next=https://happybases.com/join#\(token)",

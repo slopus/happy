@@ -346,14 +346,19 @@ split contract (v1, frozen 2026-11-15).
   your profile) says why on Connecting, with Try Again and Back to
   servers, never Create again, whose name is taken now.
 - **Invite links** (`CloudInviteLink`, `CloudInviteViewController`). An
-  invite is a private link in one of three forms, and all open in the app
+  invite is a private link in one of four forms, and all open in the app
   and finish there, with no browser but a provider's own sign-in sheet:
-  - `https://join.happy.engineering/#<token>`, the link people are sent
-    now: a universal link on a host of its own (`HappyCloud.join`), its
-    path `/` or none, the token only ever the fragment. Every variant
-    claims `applinks:join.happy.engineering`.
-  - `https://happybases.com/join#<token>`, the link people were sent
-    before, still taken: a universal link. Every variant claims
+  - `https://<name>.happybases.com/join#<token>`, the link people are
+    sent now: a universal link on the server's own web app host, under
+    `applinks:*.happybases.com` (whose site association lists `/join`
+    beside the Happy link paths), the token only ever the fragment. It is
+    an invite and nothing else: never a share link (`CloudWebLink` reads
+    no `/join`) and never a page in the app's browser.
+  - `https://join.happy.engineering/#<token>`, sent before it: a
+    universal link on a host of its own (`HappyCloud.join`), its path `/`
+    or none. Every variant claims `applinks:join.happy.engineering`.
+  - `https://happybases.com/join#<token>`, sent before both, still
+    taken: a universal link. Every variant claims
     `applinks:happybases.com` (the
     web host, `HappyCloud.web`); the host's
     `/.well-known/apple-app-site-association` lists the apps for `/join`
