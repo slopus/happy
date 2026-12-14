@@ -77,6 +77,41 @@ final class CloudWebLinksTests: XCTestCase {
         XCTAssertEqual(references.agents(in: "Open \(here)."), ["a1"])
     }
 
+    func testReadsTheWebPagesOpenInHappyLink() throws {
+        let link = try XCTUnwrap(CloudWebLink.parse("happy://cloud/servers/core/artifacts/abc?version=2"))
+        XCTAssertEqual(link.server, "core")
+        XCTAssertEqual(link.url, "happy://artifacts/abc?version=2")
+        XCTAssertEqual(CloudWebLink.parse("HAPPY://Cloud/servers/core/agents/a1")?.server, "core")
+        XCTAssertEqual(CloudWebLink.parse("happy://cloud/servers/core/agents/x1/files/src/Foo%20Bar.tsx#L42-L50")?.target,
+                       .file(.init(target: .agent("x1"), path: "src/Foo Bar.tsx", lines: 42...50)))
+        for url in [
+            "happy://cloud/servers/core", // the server itself: CloudLink.server
+            "happy://cloud/servers/core/",
+            "happy://cloud/servers/api/agents/a1",
+            "happy://cloud/servers/Core/agents/a1",
+            "happy://cloud/servers/core/artifacts/abc?utm_source=x",
+            "happy://cloud/servers/core/abcdefghijklmnopqrstuvwx/artifacts/a1",
+            "happy://cloud/servers/core/#/settings/members",
+            "happy://cloud/server/core/agents/a1",
+            "happy://other/servers/core/agents/a1",
+        ] {
+            XCTAssertNil(CloudWebLink.parse(url), url)
+        }
+        XCTAssertEqual(CloudLink("happy://cloud/servers/core"), .server("core"))
+        XCTAssertNil(CloudLink("happy://cloud/servers/core/artifacts/abc?version=2"), "not the server alone")
+
+        var core = AgentConnection(id: "core-1", name: "Core")
+        core.server = "https://core.happy-clusters.com"
+        var other = AgentConnection(id: "other-1", name: "Other")
+        other.server = "https://other.happy-clusters.com"
+        let opened = "happy://cloud/servers/core/artifacts/abc?version=2"
+        guard case .open("core-1", let found) = InstanceLinkRoute.route(opened, connections: [other, core], active: "other-1") else {
+            return XCTFail("not opened on core")
+        }
+        XCTAssertEqual(found.target, .reference(.init(kind: .artifact, id: "abc", version: 2)))
+        XCTAssertEqual(InstanceLinkRoute.route(opened, connections: [other], active: "other-1"), .unknownServer("core"))
+    }
+
     func testInvitesOnTheJoinHost() throws {
         let token = String(repeating: "a", count: 42) + "_"
         for url in ["https://join.happy.engineering/#\(token)", "https://join.happy.engineering#\(token)",

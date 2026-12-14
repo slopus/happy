@@ -18,7 +18,13 @@ public enum CloudWebLink {
     /// exactly one: another host or scheme, a port or userinfo, a name the
     /// accounts service couldn't accept, a path `HappyLink` doesn't read
     /// canonically, an instance link.
+    ///
+    /// The web page's Open in Happy writes the same link as
+    /// `happy://cloud/servers/<name>/<rest>`, read exactly as the web link
+    /// `https://<name>.<web>/<rest>` is; `happy://cloud/servers/<name>`
+    /// alone is the server (`CloudLink.server`), not this.
     public static func parse(_ url: String) -> HappyLink? {
+        if let web = appLinkWeb(url) { return parse(web) }
         guard url.utf16.count <= HappyLink.maxLength, url.hasPrefix(scheme) else { return nil }
         let rest = url.dropFirst(scheme.count)
         guard let slash = rest.firstIndex(of: "/") else { return nil }
@@ -66,4 +72,19 @@ public enum CloudWebLink {
     }
 
     private static let scheme = "https://"
+    private static let appPrefix = "happy://cloud/servers/"
+
+    /// `happy://cloud/servers/<name>/<rest>` as its web link; nil for
+    /// anything else. The scheme and host in any case, as `CloudLink` reads
+    /// them; the rest as written.
+    private static func appLinkWeb(_ url: String) -> String? {
+        guard url.utf8.count > appPrefix.utf8.count,
+              url.utf8.prefix(appPrefix.utf8.count).allSatisfy({ $0 < 128 }),
+              url.prefix(appPrefix.count).lowercased() == appPrefix else { return nil }
+        let rest = url.dropFirst(appPrefix.count)
+        guard let slash = rest.firstIndex(of: "/") else { return nil }
+        let name = rest[..<slash]
+        guard HappyCloud.isValidName(String(name)) else { return nil }
+        return scheme + name + "." + HappyCloud.web + rest[slash...]
+    }
 }
