@@ -10,7 +10,7 @@ import UIKit
 /// mark and name with a close button, the save line (where the account is
 /// kept, with the switch where the role allows both), Connect with where
 /// the provider has more than one way, then that way's steps: ChatGPT's
-/// code to enter at OpenAI, which finishes by itself; Claude's setup
+/// one button, which opens OpenAI's page over the app; Claude's setup
 /// token; an API key; Bedrock's key or AWS keys; a custom endpoint. Once
 /// connected it says so, with Add another (the same form again) and Done.
 /// Secrets are sent once and kept nowhere here. Like the provider sign-in
@@ -30,14 +30,14 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     /// The server has no such sign-in: it is offered no more.
     var unavailable: ((CloudSignIn.CLI) -> Void)?
 
-    private enum Phase { case idle, busy, waiting, done }
+    private enum Phase { case idle, busy, done }
     private var phase = Phase.idle
     private var way: ProviderRow.Way
     private var saveTo: CloudProvider.Destination
     /// Bedrock signs with AWS access keys rather than a Bedrock API key.
     private var awsKeys = false
-    private var signIn: CloudSignIn?
     private var follow: Task<Void, Never>?
+    private lazy var chatGPT = ChatGPTSignIn(client: client, anchor: view)
 
     private let scroll = UIScrollView()
     private let column = UIStackView()
@@ -52,14 +52,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private let problem = UILabel()
     private let actions = UIStackView()
     private var fields: [String: UITextField] = [:]
-    // ChatGPT's plan, updated in place as its sign-in moves.
-    private let code = UILabel()
-    private let codeSpinner = UIActivityIndicatorView(style: .medium)
-    private var copyButton: UIButton?
-    private var openButton: UIButton?
-    private let waitSpinner = UIActivityIndicatorView(style: .medium)
-    private let waitText = UILabel()
-    private var tryAgainButton: UIButton?
 
     init(client: AgentClient, row: ProviderRow, destinations: [CloudProvider.Destination], server: String, added: @escaping (String?) -> Void) {
         self.client = client
@@ -146,7 +138,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         actions.distribution = .fillEqually
         column.addArrangedSubview(actions)
         render(rebuild: true)
-        if way == .plan { startSignIn() }
     }
 
     private func header() -> UIView {
@@ -259,9 +250,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             for part in done ? [success()] : form() { body.addArrangedSubview(part) }
         }
         for field in fields.values { field.isEnabled = !busy }
-        // The plan's failure is said in its own step.
-        problem.isHidden = way == .plan && !done
-        updateSignIn()
         renderActions()
         if let sheet = sheetPresentationController, view.window != nil {
             view.layoutIfNeeded()
@@ -282,16 +270,17 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             actions.addArrangedSubview(Self.button(Text.done, prominent: true, id: "provider-sheet-done") { [weak self] in self?.dismiss(animated: true) })
             return
         }
-        // ChatGPT's plan finishes by itself: no button under it.
-        guard way != .plan else { return actions.isHidden = true }
         actions.isHidden = false
         let title = switch (way, provider) {
+        case (.plan, _): Strings.ChatGPTSignIn.button
         case (.token, _): Text.connect
         case (.endpoint, _): Text.addEndpoint
         case (_, .bedrock): Text.addKeys
         default: Text.addKey
         }
-        let submit = Self.button(title, prominent: true, id: "provider-sheet-submit") { [weak self] in self?.submit() }
+        let submit = Self.button(title, prominent: true, id: way == .plan ? "provider-chatgpt-sign-in" : "provider-sheet-submit") { [weak self] in
+            if self?.way == .plan { self?.startSignIn() } else { self?.submit() }
+        }
         submit.configuration?.showsActivityIndicator = phase == .busy
         submit.isEnabled = phase != .busy
         actions.addArrangedSubview(submit)
@@ -334,32 +323,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private func form() -> [UIView] {
         switch (way, provider) {
         case (.plan, _):
-            code.font = UIFont(name: FontFace.mono.rawValue, size: 22) ?? .monospacedSystemFont(ofSize: 22, weight: .regular)
-            code.textColor = UIColor(Palette.startText)
-            code.accessibilityIdentifier = "provider-device-code"
-            let copy = Self.small(Text.copy, dark: false, id: "provider-device-copy") { [weak self] in self?.copyCode() }
-            copyButton = copy
-            let codeRow = UIStackView(arrangedSubviews: [codeSpinner, code, copy, UIView()])
-            codeRow.spacing = 10
-            codeRow.alignment = .center
-            let open = Self.small(Text.copyAndOpen, dark: true, id: "provider-device-open", external: true) { [weak self] in
-                self?.copyCode()
-                if let url = self?.signIn?.url { UIApplication.shared.open(url) }
-            }
-            openButton = open
-            waitText.font = Self.font(.regular, 14)
-            waitText.numberOfLines = 0
-            waitText.accessibilityIdentifier = "provider-device-wait"
-            let wait = UIStackView(arrangedSubviews: [waitSpinner, waitText])
-            wait.spacing = 8
-            wait.alignment = .center
-            let again = Self.small(Text.tryAgain, dark: false, id: "provider-device-again") { [weak self] in self?.startSignIn() }
-            tryAgainButton = again
-            return [
-                Self.step(1, Text.copyCode, [codeRow]),
-                Self.step(2, Text.enterAtOpenAI, [Self.leading(open)]),
-                Self.step(3, Text.comeBack, [wait, Self.leading(again)]),
-            ]
+            // One button, under the form: nothing to read or type.
+            return []
         case (.token, _):
             let command = UILabel()
             command.text = Text.command
@@ -471,16 +436,13 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         phase = .idle
         problem.text = nil
         render(rebuild: true)
-        if way == .plan { startSignIn() }
     }
 
-    /// A sign-in already started was for the other place: it is let go and
-    /// started again for this one.
+    /// Where the account is kept, switched while nothing is running.
     private func flipSaveTo() {
         guard phase != .busy, switchable else { return }
         saveTo = saveTo == .team ? .mine : .team
         render(rebuild: false)
-        if way == .plan { startSignIn() }
     }
 
     private func addAnother() {
@@ -491,7 +453,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         phase = .idle
         problem.text = nil
         render(rebuild: true)
-        if way == .plan { startSignIn() }
     }
 
     private func value(_ key: String) -> String {
@@ -563,82 +524,43 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
     // MARK: ChatGPT's plan
 
-    /// Starts (or starts again) ChatGPT's device sign-in into where the
-    /// account is kept: the code comes a moment after, from the server.
+    /// ChatGPT's sign-in into where the account is kept: OpenAI's page
+    /// over the app, the button spinning until the server's word, and a
+    /// short line when it didn't finish.
     private func startSignIn() {
+        guard phase == .idle else { return }
         abandonSignIn()
         phase = .busy
         problem.text = nil
         render(rebuild: false)
-        let client = client, container = saveTo.container(vendor: "codex")
+        let container = saveTo.container(vendor: "codex"), run = chatGPT
         follow = Task { @MainActor [weak self] in
             do {
-                let started = try await client.startCloudSignIn(.codex, container: container)
-                guard !Task.isCancelled else { return await client.cancelCloudSignIn(.codex) }
-                self?.show(started)
-                let end = try await client.waitForCloudSignIn(started, tick: { [weak self] next in
-                    Task { @MainActor [weak self] in if !Task.isCancelled { self?.show(next) } }
-                })
+                _ = try await run.run(container: container)
                 guard !Task.isCancelled, let self else { return }
-                signIn = end
-                switch end.status {
-                case .succeeded: connected(vendor: "codex")
-                case .cancelled: phase = .idle; render(rebuild: false)
-                default:
-                    phase = .idle
-                    problem.text = end.failureText
-                    render(rebuild: false)
-                }
+                follow = nil
+                connected(vendor: "codex")
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                if AgentClient.unavailable(error) {
+                follow = nil
+                if ChatGPTSignIn.unavailable(error) {
                     unavailable?(.codex)
                     ways.removeAll { $0 == .plan }
                 }
                 phase = .idle
-                problem.text = AgentClient.unavailable(error) ? Strings.Providers.notAvailable : ProviderFlows.words(error)
+                problem.text = ChatGPTSignIn.words(error)
                 render(rebuild: false)
             }
         }
     }
 
-    private func show(_ next: CloudSignIn) {
-        signIn = next
-        if phase == .busy, next.userCode != nil || next.url != nil { phase = .waiting }
-        updateSignIn()
-    }
-
-    /// The code, the buttons and the wait line as the sign-in stands.
-    private func updateSignIn() {
-        guard way == .plan, phase != .done else { return }
-        let current = signIn.flatMap { $0.ended ? nil : $0 }
-        code.text = current?.userCode
-        code.isHidden = current?.userCode == nil
-        if current?.userCode == nil, problem.text == nil { codeSpinner.startAnimating() } else { codeSpinner.stopAnimating() }
-        copyButton?.isHidden = current?.userCode == nil
-        openButton?.isEnabled = current?.url != nil
-        let stopped = phase == .idle
-        waitText.text = stopped ? problem.text ?? Text.waitingOpenAI : Text.waitingOpenAI
-        waitText.textColor = stopped && problem.text != nil ? UIColor(Palette.textDestructive) : UIColor(Palette.startText).withAlphaComponent(0.6)
-        if stopped { waitSpinner.stopAnimating() } else { waitSpinner.startAnimating() }
-        tryAgainButton?.isHidden = !stopped
-    }
-
-    private func copyCode() {
-        guard let value = signIn?.userCode else { return }
-        UIPasteboard.general.string = value
-        copyButton?.configuration?.title = Text.copied
-    }
-
-    /// Lets go of a sign-in this sheet started, cancelling it on the server.
+    /// Lets go of a sign-in this sheet started; the run cancels it on the
+    /// server.
     private func abandonSignIn() {
         follow?.cancel()
         follow = nil
-        guard let running = signIn, !running.ended else { signIn = nil; return }
-        signIn = nil
-        let client = client
-        Task { await client.cancelCloudSignIn(.codex) }
+        chatGPT.close()
     }
 
     // MARK: Parts

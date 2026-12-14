@@ -190,9 +190,10 @@ extension ModelCatalog {
 }
 
 /// A sign-in the server runs for a subscription (`/v0/provider-clis`,
-/// ONBOARDING-API §4–5): ChatGPT's device code (`codex`), or Claude's page
-/// whose code is pasted back (`claude`). The server keeps every token; the
-/// phone shows the code and the page, and polls until it ends.
+/// ONBOARDING-API §4–5): ChatGPT's browser sign-in that comes back to the
+/// phone's loopback listener, or its device code (`codex`); or Claude's
+/// page whose code is pasted back (`claude`). The server keeps every token;
+/// the phone shows the code and the page, and polls until it ends.
 public struct CloudSignIn: Equatable, Sendable {
     public enum CLI: String, Sendable {
         case codex, claude
@@ -203,6 +204,8 @@ public struct CloudSignIn: Equatable, Sendable {
     public var cli: CLI
     public var id: String
     public var status: Status
+    /// `device` or `browser`, once the server gave its page.
+    public var method: String?
     public var url: URL?
     public var userCode: String?
     public var acceptsCode: Bool
@@ -211,9 +214,9 @@ public struct CloudSignIn: Equatable, Sendable {
     public var errorMessage: String?
     public var providerId: String?
 
-    public init(cli: CLI, id: String, status: Status, url: URL? = nil, userCode: String? = nil, acceptsCode: Bool = false, expiresAt: Date? = nil,
+    public init(cli: CLI, id: String, status: Status, method: String? = nil, url: URL? = nil, userCode: String? = nil, acceptsCode: Bool = false, expiresAt: Date? = nil,
                 errorCode: String? = nil, errorMessage: String? = nil, providerId: String? = nil) {
-        self.cli = cli; self.id = id; self.status = status; self.url = url; self.userCode = userCode; self.acceptsCode = acceptsCode
+        self.cli = cli; self.id = id; self.status = status; self.method = method; self.url = url; self.userCode = userCode; self.acceptsCode = acceptsCode
         self.expiresAt = expiresAt; self.errorCode = errorCode; self.errorMessage = errorMessage; self.providerId = providerId
     }
 
@@ -227,6 +230,7 @@ public struct CloudSignIn: Equatable, Sendable {
             cli: cli, id: id,
             // A status this build doesn't know yet is still going.
             status: operation?["status"]?.stringValue.flatMap(Status.init(rawValue:)) ?? .running,
+            method: authorization?["method"]?.stringValue,
             url: authorization?["url"]?.stringValue.flatMap(Self.web),
             userCode: authorization?["userCode"]?.stringValue,
             acceptsCode: authorization?["acceptsCode"]?.boolValue ?? false,
@@ -356,7 +360,7 @@ extension AgentClient {
         container == CloudProvider.personal ? .object(["scope": .string("private")]) : .object(["providerId": .string(container)])
     }
 
-    private static func mutation() -> JSONValue { .string("ios-" + UUID().uuidString.lowercased()) }
+    private static func mutation() -> JSONValue { .string(mutationId()) }
 
     private func signIn(_ cli: CloudSignIn.CLI, _ method: String, _ path: String, json: JSONValue? = nil) async throws -> CloudSignIn {
         let value = try await decode(JSONValue.self, method, path, json: json)
@@ -365,11 +369,16 @@ extension AgentClient {
     }
 
     /// Starts (or joins the person's running) sign-in for `cli` into
-    /// `container`. A server without it answers 404 or 501.
-    public func startCloudSignIn(_ cli: CloudSignIn.CLI, container: String) async throws -> CloudSignIn {
-        let started = try await signIn(cli, "POST", "/v0/provider-clis/\(cli.rawValue)/sign-in", json: .object([
-            "method": .string(cli.method), "target": Self.target(container), "mutationId": Self.mutation(),
-        ]))
+    /// `container`: in the browser when `loopbackPort` is the port the
+    /// phone's listener bound, else the CLI's own way. A server without it
+    /// answers 404 or 501.
+    public func startCloudSignIn(_ cli: CloudSignIn.CLI, container: String, loopbackPort: Int? = nil) async throws -> CloudSignIn {
+        var body: [String: JSONValue] = ["method": .string(cli.method), "target": Self.target(container), "mutationId": Self.mutation()]
+        if let loopbackPort {
+            body["method"] = .string("browser")
+            body["loopbackPort"] = .number(Double(loopbackPort))
+        }
+        let started = try await signIn(cli, "POST", "/v0/provider-clis/\(cli.rawValue)/sign-in", json: .object(body))
         guard started.providerId == container else { throw CloudSignInDestinationConflict() }
         return started
     }

@@ -15,18 +15,21 @@ private struct NoSocket: WebSocketConnector {
 }
 
 /// A Happy Cloud server as ONBOARDING-API v1 has it: one connection of
-/// each kind, ChatGPT's device sign-in that ends once polled twice.
+/// each kind, and ChatGPT's browser sign-in coming back to `loopbackPort`,
+/// which ends once its callback is forwarded. Without `browser`, an older
+/// server's device code only.
 private actor CloudProvidersServer: AgentTransport {
     let grants: [String]
     let startFailure: Int?
-    let succeeds: Bool
-    private var polls = 0
+    let browser: Bool
+    let loopbackPort = Int.random(in: 42_000...48_000)
     private(set) var started: [String] = []
     private(set) var keys: [String: JSONValue] = [:]
     private(set) var cancellations = 0
+    private(set) var callbacks: [JSONValue] = []
 
-    init(grants: [String] = ["providers.own", "providers.manage", "content.write", "bots.manage", "config.manage"], startFailure: Int? = nil, succeeds: Bool = true) {
-        self.grants = grants; self.startFailure = startFailure; self.succeeds = succeeds
+    init(grants: [String] = ["providers.own", "providers.manage", "content.write", "bots.manage", "config.manage"], startFailure: Int? = nil, browser: Bool = true) {
+        self.grants = grants; self.startFailure = startFailure; self.browser = browser
     }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
@@ -49,11 +52,18 @@ private actor CloudProvidersServer: AgentTransport {
             if let startFailure {
                 return .init(status: startFailure, body: Data(#"{"error":"Not available.","code":"unsupported"}"#.utf8))
             }
-            // As production answers: the code comes from the CLI a moment later.
-            return ok(Self.cli("running", code: false))
+            return ok(Self.browser("waiting", port: loopbackPort))
         case ("GET", "/v0/provider-clis/codex"):
-            polls += 1
-            return ok(Self.cli(succeeds && polls >= 2 ? "succeeded" : "waiting"))
+            // How it signs in, and the sign-in as it stands once one started.
+            let signIn = browser
+                ? #"{"methods":["device","browser"],"loopback":{"host":"127.0.0.1","ports":[\#(loopbackPort)],"path":"/auth/callback"}}"#
+                : #"{"methods":["device"]}"#
+            let status = cancellations > 0 ? "cancelled" : callbacks.isEmpty ? "waiting" : "succeeded"
+            let operation = started.isEmpty ? #"{"providerCli":{"operation":null}}"# : Self.browser(status, port: loopbackPort)
+            return ok(operation.replacingOccurrences(of: #"{"providerCli":{"#, with: #"{"providerCli":{"signIn":\#(signIn),"#))
+        case ("POST", "/v0/provider-clis/codex/sign-in/callback"):
+            callbacks.append(try JSONValue.decode(body ?? Data()))
+            return ok(Self.browser("succeeded", port: loopbackPort))
         case ("POST", "/v0/provider-clis/codex/cancel"):
             cancellations += 1
             return ok("{}")
@@ -69,9 +79,9 @@ private actor CloudProvidersServer: AgentTransport {
     func reset() async {}
     func close() async {}
 
-    static func cli(_ status: String, code: Bool = true) -> String {
-        let authorization = code ? #"{"method":"device","url":"https://auth.openai.com/codex/device","userCode":"ABCD-1234","acceptsCode":false,"expiresAt":1755400600000}"# : "null"
-        return #"{"providerCli":{"id":"codex","operation":{"id":"q7","kind":"sign_in","status":"\#(status)","authorization":\#(authorization),"target":{"providerId":"private"},"error":null}}}"#
+    static func browser(_ status: String, port: Int) -> String {
+        let authorization = #"{"method":"browser","url":"https://auth.openai.com/oauth/authorize?client_id=app_x&state=s-42","userCode":null,"openedByProgram":false,"acceptsCode":false,"callback":{"url":"http://127.0.0.1:\#(port)/auth/callback"},"expiresAt":4102444800000}"#
+        return #"{"providerCli":{"id":"codex","operation":{"id":"q8","kind":"sign_in","status":"\#(status)","authorization":\#(authorization),"target":{"providerId":"private"},"error":null}}}"#
     }
 }
 
@@ -79,7 +89,18 @@ private struct ProvidersTimedOut: Error {}
 
 @MainActor
 final class HostedProvidersTests: XCTestCase {
-    func testTheListChatGPTsDeviceSignInAndGrokKeys() async throws {
+    /// ChatGPT's page, never the real one: nothing leaves the test.
+    private lazy var pages = Pages()
+
+    override func setUp() async throws {
+        _ = pages
+    }
+
+    override func tearDown() async throws {
+        ChatGPTSignIn.pageForTests = nil
+    }
+
+    func testTheListChatGPTsSignInAndGrokKeys() async throws {
         let server = CloudProvidersServer()
         let (list, navigation, window, session) = try await host(server)
 
@@ -92,18 +113,45 @@ final class HostedProvidersTests: XCTestCase {
         capture(window, "providers-list")
 
         try openLink("happy://settings/providers/add/openai", session: session, from: list)
-        let device = try await until { navigation.topViewController as? DeviceSignInViewController }
-        let code = try XCTUnwrap(Self.find(UILabel.self, in: device.view) { $0.accessibilityIdentifier == "provider-device-code" })
-        _ = try await until(seconds: 8) { code.text == "ABCD-1234" ? true : nil }
+        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
         _ = try await until { navigation.transitionCoordinator == nil ? true : nil }
-        capture(window, "providers-device")
-        let body = await server.started.first ?? ""
-        XCTAssertTrue(body.contains(#""target":{"scope":"private"}"#) || body.contains(#""scope":"private""#), body)
-        XCTAssertTrue(body.contains(#""method":"device""#), body)
-        _ = try await until(seconds: 12) { navigation.topViewController === list ? true : nil }
+        // One button and nothing else; nothing starts until it is tapped.
+        let button = try XCTUnwrap(Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
+        XCTAssertEqual(button.configuration?.title, "Sign in with ChatGPT")
+        XCTAssertEqual(Self.visible(in: screen.view), ["provider-chatgpt-sign-in"])
+        let none = await server.started
+        XCTAssertTrue(none.isEmpty)
+        capture(window, "providers-chatgpt")
+
+        button.sendActions(for: .touchUpInside)
+        // Bound before the start, the port sent; the page opened with the server's address.
+        let opened = try await until { pages.urls.first }
+        XCTAssertEqual(opened.host, "auth.openai.com")
+        let body = try JSONValue.decode(Data((await server.started.first ?? "").utf8))
+        XCTAssertEqual(body["method"], .string("browser"))
+        XCTAssertEqual(body["loopbackPort"], .number(Double(server.loopbackPort)))
+        XCTAssertEqual(body["target"], .object(["scope": .string("private")]))
+        XCTAssertTrue(button.configuration?.showsActivityIndicator == true, "the button spins, and nothing else shows")
+        XCTAssertEqual(Self.visible(in: screen.view), ["provider-chatgpt-sign-in"])
+        capture(window, "providers-chatgpt-running")
+
+        // OpenAI's redirect, as the page in front would follow it.
+        let callback = "http://127.0.0.1:\(server.loopbackPort)/auth/callback?code=c-1&state=s-42"
+        let (data, response) = try await Self.direct.data(from: URL(string: callback)!)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("Signed in"))
+        _ = try await until(seconds: 8) { navigation.topViewController === list ? true : nil }
         _ = try await until { (list.presentedViewController as? UIAlertController)?.title == "ChatGPT connected" ? true : nil }
         _ = try await until { list.presentedViewController?.transitionCoordinator == nil ? true : nil }
         capture(window, "providers-connected")
+        let callbacks = await server.callbacks, cancellations = await server.cancellations
+        XCTAssertEqual(callbacks.count, 1, "forwarded once")
+        XCTAssertEqual(callbacks.first?["url"], .string(callback))
+        XCTAssertNotNil(callbacks.first?["mutationId"]?.stringValue)
+        XCTAssertEqual(cancellations, 0)
+        // The listener closed with it.
+        let again = try? await Self.direct.data(from: URL(string: callback)!)
+        XCTAssertNil(again)
         await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
 
         list.choose()
@@ -185,16 +233,62 @@ final class HostedProvidersTests: XCTestCase {
         XCTAssertTrue(starts.isEmpty)
     }
 
+    /// Closing ChatGPT's page stops the button, says so, and cancels the
+    /// sign-in on the server; the button is there to tap again.
+    func testClosingChatGPTsPageSaysSoAndCanStartAgain() async throws {
+        let server = CloudProvidersServer()
+        let (list, navigation, window, _) = try await host(server)
+        list.open(.providersAddOpenAI, destination: .mine)
+        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
+        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        button.sendActions(for: .touchUpInside)
+        _ = try await until { pages.urls.first }
+        pages.closeByPerson()
+        let problem = try XCTUnwrap(Self.find(UILabel.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-problem" })
+        _ = try await until { problem.isHidden ? nil : true }
+        XCTAssertEqual(problem.text, "Sign-in cancelled.")
+        XCTAssertFalse(button.configuration?.showsActivityIndicator ?? true)
+        _ = try await until { await server.cancellations == 1 ? true : nil }
+        capture(window, "providers-chatgpt-cancelled")
+        // Its port is free again: a second tap binds it and starts again.
+        button.sendActions(for: .touchUpInside)
+        _ = try await until { pages.urls.count == 2 ? true : nil }
+        let starts = await server.started
+        XCTAssertEqual(starts.count, 2)
+    }
+
     func testNativeBackCancelsChatGPTOnTheServer() async throws {
-        let server = CloudProvidersServer(succeeds: false)
+        let server = CloudProvidersServer()
         let (list, navigation, _, _) = try await host(server)
         list.open(.providersAddOpenAI, destination: .mine)
-        let device = try await until { navigation.topViewController as? DeviceSignInViewController }
-        let code = try XCTUnwrap(Self.find(UILabel.self, in: device.view) { $0.accessibilityIdentifier == "provider-device-code" })
-        _ = try await until(seconds: 8) { code.text == "ABCD-1234" ? true : nil }
+        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
+        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        button.sendActions(for: .touchUpInside)
+        _ = try await until { pages.urls.first }
         navigation.popViewController(animated: false)
         _ = try await until { await server.cancellations == 1 ? true : nil }
         XCTAssertTrue(navigation.topViewController === list)
+        // The listener went with the screen.
+        let callback = "http://127.0.0.1:\(server.loopbackPort)/auth/callback?code=c-1&state=s-42"
+        let reached = try? await Self.direct.data(from: URL(string: callback)!)
+        XCTAssertNil(reached)
+    }
+
+    /// A server without the browser's sign-in: no device code on a phone,
+    /// a short line, and the way hidden.
+    func testAnOlderServerSaysTheSignInIsntAvailable() async throws {
+        let server = CloudProvidersServer(browser: false)
+        let (list, navigation, _, _) = try await host(server)
+        list.open(.providersAddOpenAI, destination: .mine)
+        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
+        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        button.sendActions(for: .touchUpInside)
+        let problem = try XCTUnwrap(Self.find(UILabel.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-problem" })
+        _ = try await until { problem.isHidden ? nil : true }
+        XCTAssertEqual(problem.text, Strings.Providers.notAvailable)
+        let starts = await server.started
+        XCTAssertTrue(starts.isEmpty, "nothing started: no device code")
+        XCTAssertFalse(list.adding.families.contains { $0.methods.contains(.signIn) })
     }
 
     func testClaudesSetupTokenOpensFromItsOwnScreen() async throws {
@@ -225,8 +319,12 @@ final class HostedProvidersTests: XCTestCase {
         let (list, navigation, _, _) = try await host(CloudProvidersServer(startFailure: status))
         XCTAssertTrue(list.adding.families.contains { $0.methods.contains(.signIn) })
         list.open(.providersAddOpenAI, destination: .mine)
-        let device = try await until { navigation.topViewController as? DeviceSignInViewController }
-        _ = try await until { (device.presentedViewController as? UIAlertController)?.title == "Sign-in failed" ? true : nil }
+        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
+        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        button.sendActions(for: .touchUpInside)
+        let problem = try XCTUnwrap(Self.find(UILabel.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-problem" })
+        _ = try await until { problem.isHidden ? nil : true }
+        XCTAssertEqual(problem.text, Strings.Providers.notAvailable)
         XCTAssertFalse(list.adding.families.contains { $0.methods.contains(.signIn) })
         XCTAssertTrue(list.adding.families.contains { $0.methods.contains(.setupToken) })
         list.load()
@@ -282,6 +380,27 @@ final class HostedProvidersTests: XCTestCase {
         throw ProvidersTimedOut()
     }
 
+    /// Straight to 127.0.0.1, as the page in front reaches it: past any
+    /// proxy the machine running the tests has.
+    private static var direct: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.connectionProxyDictionary = [:]
+        configuration.timeoutIntervalForRequest = 5
+        return URLSession(configuration: configuration)
+    }
+
+    /// The identifiers of what shows in `view`, in order.
+    private static func visible(in view: UIView) -> [String] {
+        var shown: [String] = []
+        func walk(_ view: UIView) {
+            guard !view.isHidden, view.alpha > 0 else { return }
+            if view is UIButton || view is UILabel { return shown.append(view.accessibilityIdentifier ?? "unnamed") }
+            view.subviews.forEach(walk)
+        }
+        walk(view)
+        return shown
+    }
+
     private static func find<T: UIView>(_ type: T.Type, in view: UIView, where test: (T) -> Bool) -> T? {
         if let match = view as? T, test(match) { return match }
         for child in view.subviews { if let found = find(type, in: child, where: test) { return found } }
@@ -300,5 +419,21 @@ final class HostedProvidersTests: XCTestCase {
             try? image.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/ios-\(name).png"))
         }
     }
+}
+/// OpenAI's page as the tests see it: the addresses opened, and the
+/// person closing the last one.
+@MainActor
+private final class Pages {
+    private(set) var urls: [URL] = []
+    private var close: (@MainActor () -> Void)?
+
+    init() {
+        ChatGPTSignIn.pageForTests = { [weak self] url, closed in
+            self?.urls.append(url)
+            self?.close = closed
+        }
+    }
+
+    func closeByPerson() { close?() }
 }
 #endif

@@ -115,15 +115,7 @@ extension Strings {
                 }
             }
 
-            // ChatGPT's plan.
-            static let copyCode = "Copy this code"
             static let copy = "Copy"
-            static let copied = "Copied"
-            static let enterAtOpenAI = "Enter it at OpenAI"
-            static let copyAndOpen = "Copy code and open OpenAI"
-            static let comeBack = "Come back here"
-            static let waitingOpenAI = "Waiting for OpenAI. This finishes by itself."
-            static let tryAgain = "Try again"
 
             // Claude's setup token.
             static let runCommand = "Run this where Claude Code is signed in"

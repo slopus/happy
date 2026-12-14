@@ -143,7 +143,6 @@ class ProviderSignInViewController: UIViewController {
     let flows: ProviderFlows
     let stack = UIStackView()
     let status = UILabel()
-    let spinner = UIActivityIndicatorView(style: .medium)
     var follow: Task<Void, Never>?
 
     init(flows: ProviderFlows, title: String) {
@@ -174,7 +173,6 @@ class ProviderSignInViewController: UIViewController {
         status.textColor = .secondaryLabel
         status.textAlignment = .center
         status.numberOfLines = 0
-        spinner.hidesWhenStopped = true
     }
 
     func label(_ text: String, style: UIFont.TextStyle = .body, mono: Bool = false) -> UILabel {
@@ -195,63 +193,30 @@ class ProviderSignInViewController: UIViewController {
         return button
     }
 
-    /// Opens the vendor's page in Safari: the person may already be signed
-    /// in there, and the code works on any device.
-    func openPage(_ url: URL?) {
-        guard let url else { return }
-        UIApplication.shared.open(url)
-    }
-
-    /// The sign-in's end: the list is read again and the screen goes back to
-    /// it, or the server's words for what went wrong, with a way to start over.
-    func finished(_ signIn: CloudSignIn, success: String, restart: @escaping () -> Void) {
-        spinner.stopAnimating()
-        switch signIn.status {
-        case .succeeded:
-            flows.added()
-            status.text = success
-            if let navigation = navigationController {
-                navigation.popViewController(animated: true)
-                let showSuccess = { [weak navigation] in
-                    guard let top = navigation?.topViewController, top.viewIfLoaded?.window != nil else { return }
-                    Alerts.show(success, nil, on: top)
-                }
-                if let transition = navigation.transitionCoordinator {
-                    transition.animate(alongsideTransition: nil) { _ in showSuccess() }
-                } else {
-                    showSuccess()
-                }
-            }
-        case .cancelled:
-            navigationController?.popViewController(animated: true)
-        default:
-            status.text = signIn.failureText
-            let alert = UIAlertController(title: signIn.errorCode == "expired" ? Strings.Providers.codeExpired : Strings.Providers.signInFailed,
-                                          message: signIn.failureText, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel) { [weak self] _ in self?.navigationController?.popViewController(animated: true) })
-            alert.addAction(UIAlertAction(title: Strings.Providers.tryAgain, style: .default) { _ in restart() })
-            present(alert, animated: true)
+    /// A sign-in that ended signed in: the list is read again and the
+    /// screen goes back to it, saying so.
+    func succeeded(_ success: String) {
+        flows.added()
+        guard let navigation = navigationController else { return }
+        navigation.popViewController(animated: true)
+        let showSuccess = { [weak navigation] in
+            guard let top = navigation?.topViewController, top.viewIfLoaded?.window != nil else { return }
+            Alerts.show(success, nil, on: top)
         }
-    }
-
-    func failedToStart(_ error: any Error, cli: CloudSignIn.CLI) {
-        spinner.stopAnimating()
-        if AgentClient.unavailable(error) { flows.unavailable(cli) }
-        let message = AgentClient.unavailable(error) ? Strings.Providers.notAvailable : ProviderFlows.words(error)
-        status.text = message
-        let alert = UIAlertController(title: Strings.Providers.signInFailed, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default) { [weak self] _ in self?.navigationController?.popViewController(animated: true) })
-        present(alert, animated: true)
+        if let transition = navigation.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { _ in showSuccess() }
+        } else {
+            showSuccess()
+        }
     }
 }
 
-/// ChatGPT's device sign-in (§4): the code to type at OpenAI, a way to
-/// copy it and open the page, and the server's word when it is done.
-final class DeviceSignInViewController: ProviderSignInViewController {
-    private let code = UILabel()
-    private var signIn: CloudSignIn?
-    private var copy: UIButton?
-    private var open: UIButton?
+/// ChatGPT's sign-in (§4): one button. A tap opens OpenAI's page over
+/// the app and the button spins until the server's word; a sign-in that
+/// didn't finish says why in a short line, and the button is there again.
+final class ChatGPTSignInViewController: ProviderSignInViewController {
+    private var signIn: UIButton?
+    private lazy var run = ChatGPTSignIn(client: flows.client, anchor: view)
 
     init(flows: ProviderFlows) {
         super.init(flows: flows, title: Strings.Providers.signInChatGPT)
@@ -259,78 +224,46 @@ final class DeviceSignInViewController: ProviderSignInViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.accessibilityIdentifier = "provider-device"
-        code.font = .monospacedSystemFont(ofSize: 34, weight: .semibold)
-        code.textAlignment = .center
-        code.text = "····-····"
-        code.accessibilityIdentifier = "provider-device-code"
-        let copy = button(Strings.Providers.copy, id: "provider-device-copy") { [weak self] in self?.copyCode() }
-        let open = button(Strings.Providers.openOpenAI, prominent: true, id: "provider-device-open") { [weak self] in self?.openPage(self?.signIn?.url) }
-        let cancel = button(Strings.Common.cancel, id: "provider-device-cancel") { [weak self] in self?.cancel() }
-        self.copy = copy; self.open = open
-        copy.isEnabled = false; open.isEnabled = false
-        let waiting = UIStackView(arrangedSubviews: [spinner, status])
-        waiting.axis = .vertical
-        waiting.spacing = 8
-        for view in [label(Strings.Providers.deviceInstructions, style: .headline), code, copy, open, waiting, cancel] as [UIView] { stack.addArrangedSubview(view) }
-        start()
+        view.accessibilityIdentifier = "provider-chatgpt"
+        let signIn = button(Strings.ChatGPTSignIn.button, prominent: true, id: "provider-chatgpt-sign-in") { [weak self] in self?.start() }
+        self.signIn = signIn
+        status.textColor = UIColor(Palette.textDestructive)
+        status.accessibilityIdentifier = "provider-chatgpt-problem"
+        status.isHidden = true
+        stack.addArrangedSubview(signIn)
+        stack.addArrangedSubview(status)
     }
 
     private func start() {
-        status.text = nil
-        spinner.startAnimating()
-        follow?.cancel()
-        let client = flows.client, container = flows.destination.container(vendor: "codex")
+        guard follow == nil else { return }
+        status.isHidden = true
+        signIn?.configuration?.showsActivityIndicator = true
+        let container = flows.destination.container(vendor: "codex"), run = run
         follow = Task { @MainActor [weak self] in
             do {
-                let started = try await client.startCloudSignIn(.codex, container: container)
-                guard !Task.isCancelled else {
-                    await client.cancelCloudSignIn(.codex)
-                    return
-                }
-                self?.show(started)
-                // The code comes a moment after the start, from the server's
-                // CLI: each poll shows what has come.
-                let end = try await client.waitForCloudSignIn(started, tick: { [weak self] next in
-                    Task { @MainActor [weak self] in if !Task.isCancelled { self?.show(next) } }
-                })
-                guard !Task.isCancelled else { return }
-                self?.signIn = end
-                self?.finished(end, success: Strings.Providers.chatGPTConnected) { self?.start() }
+                _ = try await run.run(container: container)
+                self?.follow = nil
+                self?.signIn?.configuration?.showsActivityIndicator = false
+                self?.succeeded(Strings.Providers.chatGPTConnected)
             } catch is CancellationError {
             } catch {
-                guard !Task.isCancelled else { return }
-                self?.failedToStart(error, cli: .codex)
+                guard !Task.isCancelled, let self else { return }
+                follow = nil
+                signIn?.configuration?.showsActivityIndicator = false
+                if ChatGPTSignIn.unavailable(error) { flows.unavailable(.codex) }
+                status.text = ChatGPTSignIn.words(error)
+                status.isHidden = false
             }
         }
-    }
-
-    private func show(_ signIn: CloudSignIn) {
-        self.signIn = signIn
-        code.text = signIn.userCode ?? code.text
-        copy?.isEnabled = signIn.userCode != nil
-        open?.isEnabled = signIn.url != nil
-        status.text = Strings.Providers.waiting
-    }
-
-    private func copyCode() {
-        guard let value = signIn?.userCode else { return }
-        UIPasteboard.general.string = value
-        copy?.configuration?.title = Strings.Providers.copied
-    }
-
-    private func cancel() {
-        follow?.cancel()
-        navigationController?.popViewController(animated: true)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         guard navigationController?.viewControllers.contains(where: { $0 === self }) != true else { return }
+        // Cancelled on the server by the run itself.
         follow?.cancel()
-        guard let signIn, !signIn.ended else { return }
-        let client = flows.client
-        Task { await client.cancelCloudSignIn(.codex) }
+        follow = nil
+        run.close()
     }
 }
 

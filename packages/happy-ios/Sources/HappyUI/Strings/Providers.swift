@@ -83,11 +83,8 @@ extension Strings {
         static let destinationRefused = "Can’t add to this connection"
         static let destinationRefusedHint = "You don’t have permission to save providers to the requested connection. Nothing was added."
 
-        static let deviceInstructions = "Enter this code at OpenAI"
         static let copy = "Copy"
         static let copied = "Copied"
-        static let openOpenAI = "Open OpenAI"
-        static let waiting = "Waiting for you to finish…"
 
         static let connect = "Connect"
         static let addSetupToken = "Add setup token"
@@ -100,7 +97,6 @@ extension Strings {
         static let chatGPTConnected = "ChatGPT connected"
         static let claudeConnected = "Claude connected"
         static let keyAdded = "API key added"
-        static let codeExpired = "Code expired"
         static let signInFailed = "Sign-in failed"
         static let couldNotAddKey = "Couldn’t add the key"
         static let tryAgain = "Try Again"

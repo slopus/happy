@@ -301,8 +301,8 @@ final class HappyCloudUITests: XCTestCase {
         capture("45-refused")
         refused.buttons["Cancel"].tap()
 
-        // ChatGPT's device sign-in, on the server: a code to enter at
-        // OpenAI, then cancelled. No token ever reaches the phone.
+        // ChatGPT's sign-in: one button, which opens OpenAI's page over the
+        // app (not tapped here). No token ever reaches the phone.
         let add = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add a provider'")).firstMatch
         require(add.waitForExistence(timeout: 10), "no Add after the refusal")
         add.tap()
@@ -312,14 +312,12 @@ final class HappyCloudUITests: XCTestCase {
         require(signIn.waitForExistence(timeout: 10), "the server's ChatGPT sign-in isn't offered")
         signIn.tap()
         if mine.waitForExistence(timeout: 5) { mine.tap() }
-        let code = app.staticTexts["provider-device-code"]
-        require(code.waitForExistence(timeout: 20), "no device screen")
-        let shown = NSPredicate(format: "label MATCHES '[A-Z0-9]{3,}-[A-Z0-9]{3,}'")
-        require(XCTWaiter.wait(for: [expectation(for: shown, evaluatedWith: code)], timeout: 120) == .completed, "no code from OpenAI: \(code.label)")
-        XCTAssertTrue(app.buttons["provider-device-open"].isEnabled, "Open OpenAI is off")
-        capture("46-device-code")
-        app.buttons["provider-device-cancel"].tap()
-        require(add.waitForExistence(timeout: 10), "cancel didn't come back to the list")
+        let button = app.buttons["provider-chatgpt-sign-in"]
+        require(button.waitForExistence(timeout: 20), "no ChatGPT sign-in screen")
+        XCTAssertTrue(button.isEnabled)
+        capture("46-chatgpt-sign-in")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        require(add.waitForExistence(timeout: 10), "back didn't come back to the list")
 
         // Claude's: a setup token only, with no page to open and no code to paste.
         add.tap()

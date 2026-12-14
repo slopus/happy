@@ -145,7 +145,7 @@ final class ProviderChooser {
         }) { [weak self] in self?.added() }
         switch page {
         case .providersAddOpenAI:
-            host.navigationController?.pushViewController(DeviceSignInViewController(flows: flows), animated: true)
+            host.navigationController?.pushViewController(ChatGPTSignInViewController(flows: flows), animated: true)
         case .providersAddAnthropic:
             host.navigationController?.pushViewController(ClaudeSignInViewController(flows: flows), animated: true)
         case .providersAddAPIKey:
