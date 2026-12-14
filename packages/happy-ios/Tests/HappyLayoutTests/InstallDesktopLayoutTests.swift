@@ -65,6 +65,31 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
     }
 
+    /// "No computer handy?" sits where the first screen's "or" is, its own
+    /// size and centred, and Continue on this phone where its Scan QR code
+    /// is: the two screens' buttons and lines in the same places.
+    func testNoComputerAndContinueOnThisPhoneAreWhereOrAndScanWere() {
+        let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
+            StartLayout.Slide(
+                title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
+                body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
+            )
+        }
+        let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 150, height: 56),
+                                separator: CGSize(width: 14, height: 20), slides: slides, dots: CGSize(width: 120, height: 26))
+        let layout = InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
+                                          numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
+                                          button: CGSize(width: 150, height: 56), note: CGSize(width: 125.6, height: 20))
+        XCTAssertEqual(start.button, CGRect(x: 56.5, y: 638, width: 280, height: 56))
+        XCTAssertEqual(layout.button, start.button)
+        XCTAssertEqual(layout.note, CGRect(x: 134, y: 706, width: 126, height: 20))
+        XCTAssertEqual(layout.note.minY, start.separator.minY)
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 738, width: 280, height: 56))
+        XCTAssertEqual(layout.secondary, start.cloud)
+        // Without a line, nothing is placed for it.
+        XCTAssertEqual(self.layout().0.note, .zero)
+    }
+
     /// The art is the slides' square at the slides' place; the words follow it as a slide's do.
     func testTheArtIsWhereTheSlidesArtIs() {
         let (layout, start) = layout()

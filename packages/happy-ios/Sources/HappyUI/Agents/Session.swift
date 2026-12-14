@@ -26,8 +26,8 @@ final class Session {
     private(set) weak var context: AppContext?
     lazy var onboarding = OnboardingDriver(client: client, id: accountID, server: server, setup: setup)
     /// The connection's wait for its computer's setup (`SetupWait`): a
-    /// pairing's, or a server's whose sign-in on Happy Desktop this phone
-    /// approved. A server signed in to here alone is never marked.
+    /// pairing's, or a server's whose setup the person took to their
+    /// computer (Set up AI on your computer). Otherwise a server is never marked.
     private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
@@ -197,7 +197,8 @@ final class Session {
         setup = OnboardingDriver.Setup(
             wait: { [weak account] in account?.agentConnections.accounts.first { $0.id == accountID }?.setup },
             heard: { [weak account] in account?.agentConnections.heardSetup($0, for: accountID) },
-            end: { [weak account] in account?.agentConnections.endSetupWait(accountID) }
+            end: { [weak account] in account?.agentConnections.endSetupWait(accountID) },
+            begin: { [weak account] in account?.agentConnections.awaitSetup(accountID) }
         )
         self.engine = engine
         self.localSettings = account.localSettings

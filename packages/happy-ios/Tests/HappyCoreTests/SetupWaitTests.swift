@@ -211,8 +211,8 @@ final class SetupWaitTests: XCTestCase {
         XCTAssertNil(old.setup)
     }
 
-    /// A Happy Cloud server whose sign-in on Happy Desktop was approved
-    /// here says it in its onboarding's `finished`; one from before gates
+    /// A Happy Cloud server whose setup the person took to their computer
+    /// says it in its onboarding's `finished`; one from before gates
     /// doesn't say. Asking is a GET and nothing else.
     func testAServerSaysItInItsOnboardingAndIsOnlyRead() async throws {
         let open = #"{"finished":false,"completed":true,"blocking":[],"gates":[{"id":"mobileApp","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"registered":false}}]}"#

@@ -4,9 +4,14 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Desktop has already chosen Local or Cloud. Both show a QR code this
-/// scanner can read. Two numbered steps say how to get to it, the first a
-/// link to the download; manual entry stays in reach. Its picture is still:
+/// Open Happy on your computer, the first screen's Get started. Desktop
+/// chooses Local or Happy Cloud; both end in a QR code this scanner reads
+/// (Local's pairing, or Happy Cloud's sign-in for this phone,
+/// `PhonePairingLink`). Two numbered steps say how to get to it, the first
+/// a link to the download; Scan QR code opens the scanner, and manual
+/// entry stays in reach in ⋯ and the scanner. Under it, "No computer
+/// handy?" and Continue on this phone open Happy Cloud's sign-in here
+/// (`CloudScreens.first`). Its picture is still:
 /// nothing here moves beside the instructions, on arrival or under a tap.
 /// Two more of Happy's pictures fill what room is left, tilted and as still
 /// (`InstallDesktopLayout.Filler`): decoration only, so they take no touch
@@ -47,8 +52,10 @@ final class InstallDesktopViewController: UIViewController {
         label.string = string
         return label
     }
-    private let paste = RoundButton(title: Strings.Start.paste)
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+    /// Over Continue on this phone, faint, where the first screen's "or" is.
+    private let note = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 0, alignment: .center)
+    private let phone = RoundButton(title: Strings.Start.onThisPhone)
     private lazy var more = UIBarButtonItem(
         image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
@@ -57,7 +64,7 @@ final class InstallDesktopViewController: UIViewController {
         }])
     )
     private var busy = false {
-        didSet { scan.isLoading = busy; paste.isEnabled = !busy; more.isEnabled = !busy }
+        didSet { scan.isLoading = busy; phone.isEnabled = !busy; more.isEnabled = !busy }
     }
 
     init(context: AppContext) {
@@ -91,15 +98,14 @@ final class InstallDesktopViewController: UIViewController {
         site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
-        paste.accessibilityIdentifier = "install-desktop-paste"
-        paste.glass = .regular
-        paste.label.color = Palette.startText
-        paste.onTap = { [weak self] in
-            guard let self else { return }
-            AccountAdding.enterLink(context: context, from: self, message: Strings.Start.pasteMessage) { [weak self] in self?.busy = $0 }
-        }
+        note.string = Strings.Start.noComputer
+        note.accessibilityIdentifier = "install-desktop-no-computer"
+        phone.accessibilityIdentifier = "install-desktop-phone"
+        phone.glass = .regular
+        phone.label.color = Palette.startText
+        phone.onTap = { [weak self] in self?.continueOnPhone() }
         // Under everything else: a filler never covers a word or a control.
-        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, paste] {
+        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, scan, note, phone] as [UIView] {
             scroll.addSubview(subview)
         }
         reference.install(in: view)
@@ -118,13 +124,14 @@ final class InstallDesktopViewController: UIViewController {
             size: view.bounds.size,
             safeArea: safeArea,
             barBottom: view.safeAreaInsets.top,
-            // The first screen's own, toggle included: the TV where its
-            // mark is, Scan QR code and Paste a link where its two buttons are.
+            // The first screen's own: the TV where its mark is, Scan QR
+            // code and Continue on this phone where its two buttons are.
             start: reference.layout(size: view.bounds.size, safeArea: safeArea),
             title: titleLabel.measurable,
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
-            button: button
+            button: button,
+            note: note.measurable.size(fitting: StartLayout.Metrics.buttonMinWidth)
         )
         self.layout = layout
         scroll.frame = view.bounds
@@ -136,7 +143,8 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
-        paste.setLayoutFrame(layout.secondary)
+        note.setLayoutFrame(layout.note)
+        phone.setLayoutFrame(layout.secondary)
         place(upperFiller, layout.upper)
         place(lowerFiller, layout.lower)
     }
@@ -185,6 +193,13 @@ final class InstallDesktopViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         Analytics.shared.onboardingStepLeft(self)
+    }
+
+    /// No computer: Happy Cloud's sign-in, on this phone.
+    private func continueOnPhone() {
+        guard !busy else { return }
+        Analytics.shared.onboardingWayChosen(.happyCloud)
+        navigationController?.pushViewController(CloudScreens.first(context: context), animated: true)
     }
 
     /// The scanner; whatever it reads, `HappyScan` routes.

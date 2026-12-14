@@ -50,6 +50,8 @@ extension Analytics {
         return switch problem {
         case .agentConnection(let error): .mobilePairingFailed(method: .direct, start: start, errorCode: .init(error))
         case .invalidServer: .signInFailed(method: .teamServer, errorCode: .invalidAddress)
+        case .invalidPhonePairing: .signInFailed(method: .happyCloud, errorCode: .invalidToken)
+        case .retiredDesktopSignIn: .signInFailed(method: .happyCloud, errorCode: .expired)
         case .notHappy, .invalidTerminal, .invalidAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .invalidCode)
         case .deviceNeedsAccount: .mobilePairingFailed(method: .relay, start: start, errorCode: .signInRequired)
         case .accountNotShareable: .mobilePairingFailed(method: .relay, start: start, errorCode: .rejected)

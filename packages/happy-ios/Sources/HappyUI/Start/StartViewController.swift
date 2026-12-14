@@ -10,16 +10,14 @@ import UIKit
 /// top left. The standard bar, clear over Grain Gradient, has ⋯ at the
 /// right (`StartMenu`: the other self-hosted ways in, then Get help).
 /// Desktop's welcome slides (`StartGalleryView.startSlides`), what Happy
-/// is, are in the middle whichever way is chosen. Over Start is a toggle,
-/// Self Hosted (chosen first) or Happy Cloud with its Beta tag
-/// (`ConnectToggle`): it only chooses Start's words and next step. Pair my
-/// computer opens Open Happy on your computer and its scanner
-/// (`InstallDesktopViewController`); Sign up opens the sign-in
-/// (`CloudScreens.first`). Under Start, after a faint "or", Scan QR code
-/// opens the scanner straight away on either side (`AccountAdding.begin`):
-/// `HappyScan` routes whatever it reads, a computer's code, Happy
-/// Desktop's Cloud sign-in, a team server's or a Happy Cloud invite, so the
-/// choice above it never has to be right. `StartLayout` places it all.
+/// is, are in the middle. Desktop comes first: Get started opens Open
+/// Happy on your computer (`InstallDesktopViewController`), where the
+/// computer shows a code for Local or Happy Cloud alike, and where Continue
+/// on this phone opens Happy Cloud's sign-in for someone without one.
+/// Under Get started, after a faint "or", Scan QR code opens the scanner
+/// straight away (`AccountAdding.begin`): `HappyScan` routes whatever it
+/// reads, a computer's code, a team server's or a Happy Cloud invite.
+/// `StartLayout` places it all.
 final class StartViewController: UIViewController {
     enum Colors {
         static let grain = GrainPalette(
@@ -37,25 +35,16 @@ final class StartViewController: UIViewController {
         }
     }
 
-    /// Where the agents run: the toggle's two halves, in its order.
-    enum Way: Int {
-        case computer, cloud
-    }
-
     private let context: AppContext
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
     private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
-    /// Happy Cloud's half tagged Beta, or Beta · Waitlist while a server
-    /// of this phone's is on the waitlist.
-    private let toggle: ConnectToggle
-    private let start = RoundButton(title: Strings.Start.computerAction)
+    private let start = RoundButton(title: Strings.Start.getStarted)
     /// Between Start and Scan QR code, faint.
     private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
     /// Scan QR code: Start's size in regular glass, the secondary action
     /// beside the filled one.
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
-    private(set) var way: Way
     private lazy var more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
         UIDeferredMenuElement.uncached { [weak self] done in
             guard let self else { return done([]) }
@@ -70,12 +59,8 @@ final class StartViewController: UIViewController {
         didSet { scan.isLoading = busy; start.isEnabled = !busy; more.isEnabled = !busy }
     }
 
-    init(context: AppContext, way: Way = .computer) {
+    init(context: AppContext) {
         self.context = context
-        self.way = way
-        toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud],
-                               identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
-                               tags: [nil, context.account.agentConnections.waitlisted.isEmpty ? Strings.Start.cloudTag : Strings.Start.cloudTagWaitlist])
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -96,8 +81,6 @@ final class StartViewController: UIViewController {
         start.onTap = { [weak self] in self?.next() }
         gallery.accessibilityIdentifier = "start-slides"
         scroll.addSubview(gallery)
-        toggle.onChange = { [weak self] number in self?.choose(Way(rawValue: number) ?? .computer) }
-        scroll.addSubview(toggle)
         scroll.addSubview(start)
         or.string = Strings.Start.or
         or.accessibilityIdentifier = "start-or"
@@ -108,8 +91,6 @@ final class StartViewController: UIViewController {
         scan.accessibilityIdentifier = "start-scan"
         scan.onTap = { [weak self] in self?.startScan() }
         scroll.addSubview(scan)
-        toggle.choose(way.rawValue, animated: false)
-        start.title = title(for: way)
         let bar = UINavigationBarAppearance()
         bar.configureWithTransparentBackground()
         navigationItem.standardAppearance = bar
@@ -161,24 +142,23 @@ final class StartViewController: UIViewController {
         let bounds = view.bounds
         var insets = view.safeAreaInsets
         if let bar = navigationController?.navigationBar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
-        let layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or, toggle: toggle,
+        let layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or,
                                  slides: gallery.slides, dots: gallery.dotsSize)
         scroll.frame = bounds
         scroll.contentSize = CGSize(width: bounds.width, height: insets.top + layout.contentHeight + insets.bottom)
         gallery.setLayoutFrame(layout.gallery)
         gallery.apply(layout)
-        toggle.setLayoutFrame(layout.toggle)
         start.frame = layout.button
         or.setLayoutFrame(layout.separator)
         scan.setLayoutFrame(layout.cloud)
     }
 
-    private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel, toggle: ConnectToggle,
+    private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel,
                                slides: [StartLayout.Slide], dots: CGSize) -> StartLayout {
         StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
-                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height)
+                    slides: slides, dots: dots)
     }
 
     /// The first screen's pieces, measured and never shown, for the next
@@ -187,16 +167,14 @@ final class StartViewController: UIViewController {
     @MainActor
     final class Reference {
         private let slides = StartGalleryView.Measure()
-        private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud], identifiers: ["", ""],
-                                           tags: [nil, Strings.Start.cloudTag])
-        private let start = RoundButton(title: Strings.Start.cloudAction)
+        private let start = RoundButton(title: Strings.Start.getStarted)
         private let scan = RoundButton(title: Strings.Onboarding.scanButton)
         private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
 
         init() { or.string = Strings.Start.or }
 
         func install(in view: UIView) {
-            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or] as [UIView] {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [start, scan, or] as [UIView] {
                 piece.isHidden = true
                 piece.isAccessibilityElement = false
                 piece.accessibilityElementsHidden = true
@@ -206,7 +184,7 @@ final class StartViewController: UIViewController {
 
         /// The first screen's layout in a window this big.
         func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
-            StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
+            StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or,
                                        slides: slides.slides, dots: slides.dotsSize)
         }
 
@@ -220,30 +198,13 @@ final class StartViewController: UIViewController {
         }
     }
 
-    private func title(for way: Way) -> String {
-        way == .cloud ? Strings.Start.cloudAction : Strings.Start.computerAction
-    }
-
-    /// The toggle chose `way`: Start's words, and the next step it opens.
-    private func choose(_ way: Way) {
-        guard way != self.way else { return }
-        self.way = way
-        start.title = title(for: way)
-        view.setNeedsLayout()
-    }
-
-    /// The chosen way's next step: Happy Cloud's sign-in, or getting Happy
-    /// for the computer, then its code. Never a waitlisted server's page,
-    /// even with one on this phone: the sign-in leads to every server the
-    /// account may join, and the waitlist opens only from its own server.
+    /// Open Happy on your computer: its code, or Continue on this phone.
     private func next() {
-        Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
-        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
-        navigationController?.pushViewController(next, animated: true)
+        Analytics.shared.onboardingWayChosen(.myComputer)
+        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
     }
 
-    /// The scanner, on either side of the toggle; whatever it reads,
-    /// `HappyScan` routes.
+    /// The scanner; whatever it reads, `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
         Analytics.shared.onboardingWayChosen(.scanCode)

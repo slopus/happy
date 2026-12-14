@@ -1119,10 +1119,10 @@ final class ClusterHarness {
         if alone {
             say("start")
             await pause()
-            (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
-            await pause(1)
-            say("sign up")
             (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            await pause(1)
+            say("continue on this phone")
+            (find("install-desktop-phone", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
             await pause(4)
             say("sign in")
             await pause()

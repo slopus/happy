@@ -3,12 +3,13 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The screen after the first one's Start (InstallDesktopViewController,
+/// The screen after the first one's Get started (InstallDesktopViewController,
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
-/// Scan QR code where Start was (centred, as wide as its label, at least
-/// 280, as far above the bottom inset as Start), and the words where the slides' words
-/// and dots were, in a slide's type:
+/// Scan QR code where Get started was (centred, as wide as its label, at
+/// least 280, as far above the bottom inset as it), "No computer handy?"
+/// where the "or" was and Continue on this phone where Scan QR code was,
+/// and the words where the slides' words and dots were, in a slide's type:
 ///
 ///     TV scene                       the slides' art square and place
 ///     24 (16 in a short window)
@@ -93,6 +94,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public var link: CGRect
     public var linkLabel: CGRect
     public var button: CGRect
+    /// The line over the second action, its own size, centred where the
+    /// first screen's "or" is; zero without one.
+    public var note: CGRect
     public var secondary: CGRect
     /// The fillers; nil where there is no room for one.
     public var upper: Filler?
@@ -106,9 +110,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// `numbers` and `steps` are each step's number and its words; the
     /// first step's words are the site's link. `barBottom` is where this
     /// screen's bar ends, from the window's top: the upper filler's room
-    /// starts there.
+    /// starts there. `note` is the line over the second action, its own size.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize) {
+                button buttonSize: CGSize, note noteSize: CGSize = .zero) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -133,6 +137,13 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         }
         button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
         secondary = start.cloud == .zero ? .zero : start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
+        if noteSize.height > 0, start.separator != .zero {
+            let noteWidth = min(textWidth, ceil(noteSize.width))
+            note = CGRect(x: safeArea.left + ((width - noteWidth) / 2).rounded(), y: start.separator.minY + button.minY - start.button.minY,
+                          width: noteWidth, height: ceil(noteSize.height))
+        } else {
+            note = .zero
+        }
         art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
         self.title = centred(titleSize, y)
