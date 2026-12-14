@@ -61,6 +61,10 @@ enum SettingsIndex {
     static var multilingualDictation: Entry { Entry(id: "multilingual-dictation", title: Strings.Record.multilingual, glyph: "language-outline", tile: .green) }
     /// On Agents, this phone's own: the chat's pages beside it, a preview.
     static var chatPages: Entry { Entry(id: "chat-pages", title: Strings.ChatPages.setting, glyph: "albums-outline", tile: .purple) }
+    /// On Agents, with chat pages: the context ring, or the line.
+    static var contextRing: Entry { Entry(id: "context-ring", title: Strings.ChatPages.contextRing, glyph: "ellipse-outline", tile: .purple) }
+    /// On Agents, with chat pages: the send button a shade off the glass, or white.
+    static var subtleSend: Entry { Entry(id: "subtle-send", title: Strings.ChatPages.subtleSend, glyph: "arrow-up-circle-outline", tile: .purple) }
     static var scanTerminal: Entry { Entry(id: "scan-terminal", title: Strings.connectTerminal, glyph: "qr-code-outline", tile: .indigo) }
     static var enterTerminal: Entry { Entry(id: "enter-terminal", title: Strings.enterTerminalURL, glyph: "link-outline", tile: .indigo) }
     /// An agent connection's Support Happy row, under Profile, and its Voice page.
@@ -92,7 +96,7 @@ enum SettingsIndex {
     /// is Data and Storage's. Disconnect is left
     /// out: a search doesn't offer to take the computer away.
     static var computer: [Entry] {
-        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, privacySettings, analytics, connectAgent, addAccount] + aboutRows
+        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, contextRing, subtleSend, privacySettings, analytics, connectAgent, addAccount] + aboutRows
     }
 
     /// Cloud has no project settings; paired and self-hosted agents keep them.

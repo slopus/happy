@@ -261,6 +261,19 @@ final class DictationLanguageTests: XCTestCase {
         XCTAssertFalse(LocalSettings(storage: storage).chatPages)
     }
 
+    func testTheContextRingAndSubtleSendAreOnUntilSwitchedOff() {
+        let storage = InMemoryKeyValueStore()
+        let settings = LocalSettings(storage: storage)
+        XCTAssertTrue(settings.contextRing)
+        XCTAssertTrue(settings.subtleSendButton)
+        settings.contextRing = false
+        settings.subtleSendButton = false
+        XCTAssertFalse(LocalSettings(storage: storage).contextRing)
+        XCTAssertFalse(LocalSettings(storage: storage).subtleSendButton)
+        settings.contextRing = true
+        XCTAssertTrue(LocalSettings(storage: storage).contextRing)
+    }
+
     private func listen(keyboard: String? = nil, successful: String? = nil, preferred: [String] = [], installed: [String] = [], multilingual: Bool = true) -> [String] {
         DictationLanguage.listening(keyboard: keyboard, successful: successful, preferred: preferred, installed: installed, supported: supported, multilingual: multilingual)
     }

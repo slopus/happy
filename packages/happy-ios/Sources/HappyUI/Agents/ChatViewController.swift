@@ -254,6 +254,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// between, the tab bar under the composer; none for a preview or new
     /// work, and only with Settings › Agents › Chat pages on.
     private lazy var pagesOn = !previewing && newTask == nil && session.localSettings.chatPages
+    /// With pages, the context ring in the composer's row, not the line under it.
+    private lazy var ringOn = pagesOn && session.localSettings.contextRing
     private let pager = ChatPagerView()
     private let tabs = ChatPagesTabBar()
     private let awayStrip = ChatAwayStrip()
@@ -692,6 +694,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func setUpPages() {
+        card.subtlePrimary = session.localSettings.subtleSendButton
         card.usesGlass = true
         // The card's glass reads the page under it as the tabs' does: no
         // ground fading in behind it.
@@ -774,6 +777,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     #if DEBUG
     /// The harness's context, where its computer reports no model.
     func showContext(_ gauge: AgentContextGauge) {
+        guard ringOn else {
+            meter.show(gauge)
+            let rowChanged = self.gauge == nil
+            self.gauge = gauge
+            if rowChanged { view.setNeedsLayout() }
+            return
+        }
         contextRing.show(gauge)
         if card.ringAccessory !== contextRing { card.ringAccessory = contextRing }
     }
@@ -1444,7 +1454,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             : AgentContextGauge.derive(catalog: session.models.catalog, context: chat.context, selection: mode)
         // With pages, the ring after the model and effort, which never moves the
         // card; the row under it stays empty.
-        if pagesOn {
+        if ringOn {
             if let next { contextRing.show(next) }
             let ring = next == nil ? nil : contextRing
             if card.ringAccessory !== ring { card.ringAccessory = ring }

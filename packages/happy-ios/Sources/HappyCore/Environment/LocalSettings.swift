@@ -127,6 +127,21 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? "true" : nil, forKey: Keys.chatPages) }
     }
 
+    /// Settings › Agents › Context ring: with chat pages, the context share
+    /// as a ring at the end of the composer's row (the default), or the
+    /// line under the composer.
+    public var contextRing: Bool {
+        get { storage.string(forKey: Keys.contextLine) != "true" }
+        set { storage.set(newValue ? nil : "true", forKey: Keys.contextLine) }
+    }
+
+    /// Settings › Agents › Subtle send button: with chat pages, the round
+    /// button a step off the glass (the default), or white as elsewhere.
+    public var subtleSendButton: Bool {
+        get { storage.string(forKey: Keys.sendButtonWhite) != "true" }
+        set { storage.set(newValue ? nil : "true", forKey: Keys.sendButtonWhite) }
+    }
+
     /// Settings › Appearance › Group tool calls: in an agent's chat each
     /// run of tool calls is one grey line (the default), or every call is
     /// a row of its own.
@@ -225,6 +240,8 @@ public final class LocalSettings: Sendable {
         static let dictationStaysHome = "dictationStaysHome"
         static let dictationOneLanguage = "dictationOneLanguage"
         static let chatPages = "chatPages"
+        static let contextLine = "contextLine"
+        static let sendButtonWhite = "sendButtonWhite"
         static let toolCallsUngrouped = "toolCallsUngrouped"
         static let subtasksHighlighted = "subtasksHighlighted"
         static let thinkingShown = "thinkingShown"

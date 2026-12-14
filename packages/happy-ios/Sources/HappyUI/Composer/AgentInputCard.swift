@@ -423,6 +423,10 @@ public final class AgentInputCardView: UIView {
     }
     /// Glass, the card rounds as the chat pages' tabs and strip do.
     private var shellRadius: CGFloat { usesGlass ? ChatPagesTabsLayout.Metrics.radius : metrics.shellRadius }
+    /// On glass, the round button a shade off the card rather than white.
+    var subtlePrimary = true {
+        didSet { primaryButton.inked = usesGlass && subtlePrimary }
+    }
     var usesGlass = false {
         didSet {
             guard usesGlass != oldValue else { return }
@@ -435,7 +439,7 @@ public final class AgentInputCardView: UIView {
                 glassView = glass
             }
             glassView?.isHidden = !usesGlass
-            primaryButton.inked = usesGlass
+            primaryButton.inked = usesGlass && subtlePrimary
             applyAppearance()
             setNeedsLayout()
         }
