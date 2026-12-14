@@ -73,42 +73,77 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
     }
 }
 
-/// The tab bar under the composer: one item a page, the chat's carrying
-/// how many replies came while it was away. The keyboard covers it.
-final class ChatPagesTabBar: UITabBar, UITabBarDelegate {
+/// The tabs under the composer: a short row of icons, no titles, the
+/// shown page's in full ink; a dot on the chat's while replies wait.
+/// The keyboard covers it.
+final class ChatPagesTabBar: UIView {
     var onPick: ((ChatPage) -> Void)?
     private(set) var pages: [ChatPage] = []
+    private var buttons: [UIButton] = []
+    private let dot = UIView()
+    private var selected = ChatPage.chat
+    private var unread = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        delegate = self
         accessibilityIdentifier = "chat-tabs"
+        dot.backgroundColor = UIColor(Palette.textDestructive)
+        dot.isUserInteractionEnabled = false
+        dot.isHidden = true
+        addSubview(dot)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    /// Its height from the screen's foot.
+    func height(safeBottom: CGFloat) -> CGFloat {
+        ChatPagesTabsLayout(width: bounds.width, count: pages.count, safeBottom: safeBottom).height
+    }
+
     func show(_ pages: [ChatPage]) {
         guard pages != self.pages else { return }
-        let selected = selectedItem.flatMap { ChatPage(rawValue: $0.tag) }
         self.pages = pages
-        setItems(pages.map { page in
-            let item = UITabBarItem(title: page.title, image: .icon(page.icon, size: 24), tag: page.rawValue)
-            item.accessibilityIdentifier = "chat-tab-\(page)"
-            return item
-        }, animated: false)
-        select(selected ?? .chat)
+        buttons.forEach { $0.removeFromSuperview() }
+        buttons = pages.map { page in
+            let button = UIButton(type: .system)
+            button.setImage(.icon(page.icon, size: 20), for: .normal)
+            button.accessibilityLabel = page.title
+            button.accessibilityIdentifier = "chat-tab-\(page)"
+            button.addAction(UIAction { [weak self] _ in self?.onPick?(page) }, for: .touchUpInside)
+            insertSubview(button, belowSubview: dot)
+            return button
+        }
+        apply()
+        setNeedsLayout()
     }
 
     func select(_ page: ChatPage) {
-        selectedItem = items?.first { $0.tag == page.rawValue }
+        selected = page
+        apply()
     }
 
     func setUnread(_ count: Int) {
-        items?.first { $0.tag == ChatPage.chat.rawValue }?.badgeValue = count > 0 ? "\(count)" : nil
+        unread = count
+        apply()
     }
 
-    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        if let page = ChatPage(rawValue: item.tag) { onPick?(page) }
+    private func apply() {
+        for (page, button) in zip(pages, buttons) {
+            button.tintColor = UIColor(page == selected ? Palette.text : Palette.textSecondary)
+            button.accessibilityTraits = page == selected ? [.button, .selected] : .button
+        }
+        dot.isHidden = unread == 0
+        buttons.first?.accessibilityValue = unread > 0 ? Strings.ChatPages.new(unread) : nil
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let layout = ChatPagesTabsLayout(width: bounds.width, count: buttons.count, safeBottom: 0)
+        for (button, frame) in zip(buttons, layout.buttons) { button.frame = frame }
+        if let first = layout.buttons.first {
+            dot.frame = ChatPagesTabsLayout.dot(button: first)
+            dot.layer.cornerRadius = dot.frame.height / 2
+        }
     }
 }
 

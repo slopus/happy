@@ -681,7 +681,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The tab bar's height from the screen's foot; none without pages.
     private var tabBarHeight: CGFloat {
         guard pagesOn else { return 0 }
-        return tabs.sizeThatFits(view.bounds.size).height
+        return tabs.height(safeBottom: view.safeAreaInsets.bottom)
     }
 
     private func setUpPages() {

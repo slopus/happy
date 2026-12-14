@@ -34,12 +34,46 @@ public struct ChatPagesLayout: Equatable, Sendable {
     }
 }
 
+/// The tabs under the composer: a row of small icons and no titles,
+/// `Metrics.spacing` apart and centred, reaching into the bottom safe
+/// area by `Metrics.intoSafeArea` so the row stays short.
+public struct ChatPagesTabsLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let row: CGFloat = 30
+        public static let button: CGFloat = 44
+        public static let spacing: CGFloat = 20
+        public static let intoSafeArea: CGFloat = 10
+        /// The unread dot, on the icon's top trailing corner.
+        public static let dot: CGFloat = 7
+        public static let dotOffset = CGPoint(x: 9, y: -8)
+    }
+
+    /// The row's height from the screen's foot.
+    public var height: CGFloat
+    /// Each button, in the bar.
+    public var buttons: [CGRect]
+
+    public init(width: CGFloat, count: Int, safeBottom: CGFloat) {
+        typealias M = Metrics
+        height = M.row + max(0, safeBottom - M.intoSafeArea)
+        let total = CGFloat(count) * M.button + CGFloat(max(0, count - 1)) * M.spacing
+        let x = (width - total) / 2
+        buttons = (0..<count).map { CGRect(x: x + CGFloat($0) * (M.button + M.spacing), y: (M.row - M.button) / 2, width: M.button, height: M.button) }
+    }
+
+    /// The dot over a button whose icon is centred in it.
+    public static func dot(button: CGRect) -> CGRect {
+        typealias M = Metrics
+        return CGRect(x: button.midX + M.dotOffset.x - M.dot / 2, y: button.midY + M.dotOffset.y - M.dot / 2, width: M.dot, height: M.dot)
+    }
+}
+
 /// The strip over the composer while the transcript is swiped away: the
 /// agent's working line at its leading end, and how many replies came
 /// since at its trailing end, the card's width, `Metrics.gap` above it.
 public struct ChatAwayStripLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let height: CGFloat = 40
+        public static let height: CGFloat = 32
         public static let gap: CGFloat = 8
         /// The count's side inset, as the working line's (`WorkingLayout.Metrics.side`).
         public static let side: CGFloat = 16
