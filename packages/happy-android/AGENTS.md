@@ -1842,9 +1842,9 @@ change its wire behaviour on Android alone.
   Enter link manually takes a pasted link. An account with no
   servers never sees the list empty (Steve): the name form comes in its
   place, and its back signs the account out, to the welcome.
-  There is no join with a code: an invite is a private link, in exactly three
-  forms: `https://join.happy.engineering/#<token>` (Steve, 2026-12-13: the
-  link people are sent from now on, its own domain), the older
+  There is no join with a code: an invite is a private link, in exactly four
+  forms: a server's own `https://<name>.WEB/join#<token>` (Steve, 2026-12-13:
+  the link people are sent from now on), `https://join.happy.engineering/#<token>`, the older
   `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com), which keeps
   working, and `happy://cloud/join#<token>` (the web join
   page's "Open in Happy"), the token 43 characters of base64url and only
@@ -1857,10 +1857,12 @@ change its wire behaviour on Android alone.
   an invite all the same, shown as "Invalid invitation" with nothing asked;
   user info, a port, another host or another path is no invite at all.
   Every build claims `https://join.happy.engineering` path `/` (its
-  `assetlinks.json` must list the build) and
-  `/join` on the web host as `autoVerify` app links, on
-  `MainActivity` in the main manifest, and that path only (`/` is the
-  server picker, `<name>.WEB` the servers' web apps); it verifies once
+  `assetlinks.json` must list the build), `/join` on the web host, and
+  `/join` on every `<name>.WEB` (in the server share-link filter; an invite,
+  never a share link, since `CloudInviteLink.of` is asked first) as
+  `autoVerify` app links, on
+  `MainActivity` in the main manifest, and on the web host that path only (`/` is the
+  server picker); it verifies once
   `https://WEB/.well-known/assetlinks.json` lists the build's package and
   signing certificate, and until then the browser's join page takes it and
   hands over by the scheme. Android 11 and older verify an app's links all

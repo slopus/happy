@@ -21,11 +21,15 @@ sealed interface CloudInviteLink {
 
         /** Where invite links are sent from now on, `https://join.happy.engineering/#<token>`: the host's own page, `/`. */
         const val JOIN_HOST = "join.happy.engineering"
+
+        /** A Happy Cloud server's name, the label left of the web host in its own invite link; lowercase as the cluster makes them. */
+        private val SERVER_NAME = Regex("[a-z0-9][a-z0-9-]{1,30}[a-z0-9]", RegexOption.IGNORE_CASE)
         private const val JOIN_PATH = "/"
 
         /**
          * [link] as an invite link, by the one grammar every Happy client
-         * reads: `https://join.happy.engineering/#<token>` (the raw path
+         * reads: a server's own `https://<name>.<webHost>/join#<token>`,
+         * `https://join.happy.engineering/#<token>` (the raw path
          * exactly `/`), or the older `https://<webHost>/join#<token>` and
          * `happy://cloud/join#<token>` (the raw path exactly `/join`: no
          * `/join/`, nothing percent-encoded), the scheme and host in any
@@ -34,8 +38,9 @@ sealed interface CloudInviteLink {
          * never read from one.
          *
          * Null for anything that isn't that address: another host or path
-         * (the web host's `/` is the server picker and `<name>.<webHost>` a
-         * server's web app), user info, a port, and wherever the build has
+         * (the web host's `/` is the server picker and every other path of
+         * `<name>.<webHost>` a server's web app), a host more than one name
+         * deep, user info, a port, and wherever the build has
          * no Happy Cloud (a null [webHost]). At that address, a fragment
          * that is missing, misshapen or doubled (`#a#b`) is [Malformed].
          */
@@ -54,6 +59,9 @@ sealed interface CloudInviteLink {
                 "https" -> when {
                     host.equals(JOIN_HOST, ignoreCase = true) -> JOIN_PATH
                     host.equals(webHost, ignoreCase = true) -> PATH
+                    // A server's own invite link (Steve, 2026-12-13): https://<name>.<webHost>/join#<token>.
+                    host.endsWith(".$webHost", ignoreCase = true) &&
+                        SERVER_NAME.matches(host.dropLast(webHost.length + 1)) -> PATH
                     else -> null
                 }
                 SCHEME -> PATH.takeIf { host.equals(SCHEME_HOST, ignoreCase = true) }

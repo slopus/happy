@@ -66,6 +66,8 @@ class CloudInviteInAppTest {
 
     /** Both forms, and the web one decorated on its way, as links get. */
     private val forms = listOf(
+        "https://acme.happybases.com/join#$token",
+        "https://join.happy.engineering/#$token",
         "https://happybases.com/join#$token",
         "happy://cloud/join#$token",
         "https://happybases.com/join?utm_source=chat&fbclid=x#$token",
@@ -134,7 +136,7 @@ class CloudInviteInAppTest {
     fun otherLinksOpenAsBefore() {
         val went = Went()
         val opener = agent(went)
-        val others = listOf("https://happybases.com/", "https://acme.happybases.com/join#$token", "https://happybases.com/join/#$token", "https://example.com/join#$token")
+        val others = listOf("https://happybases.com/", "https://acme.happybases.com/#$token", "https://happybases.com/join/#$token", "https://example.com/join#$token")
         others.forEach(opener::open)
         assertEquals(others, went.browsed)
         assertNull(DeepLinks.pending.value)
@@ -234,7 +236,7 @@ class CloudInviteInAppTest {
             assertTrue("not loaded either", cloudInviteNavigation(form) { false })
             assertNull("and nothing opens", DeepLinks.pending.value)
         }
-        for (other in listOf("https://happybases.com/", "https://acme.happybases.com/join#$token", "https://example.com/", "about:blank")) {
+        for (other in listOf("https://happybases.com/", "https://acme.happybases.com/#$token", "https://example.com/", "about:blank")) {
             assertEquals(false, cloudInviteNavigation(other) { error("not asked") })
         }
         assertNull(DeepLinks.pending.value)

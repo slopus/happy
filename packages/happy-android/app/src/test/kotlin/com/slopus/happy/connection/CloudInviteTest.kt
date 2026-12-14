@@ -23,6 +23,9 @@ class CloudInviteTest {
     fun theThreeFormsCarryTheToken() {
         assertEquals(43, token.length)
         for (form in listOf(
+            "https://acme.happybases.com/join#$token",
+            "https://Acme-Team.HappyBases.com/join#$token",
+            "https://acme.happybases.com/join?utm_source=mail#$token",
             "https://join.happy.engineering/#$token",
             "https://JOIN.Happy.Engineering/#$token",
             "https://join.happy.engineering/?utm_source=mail#$token",
@@ -41,7 +44,7 @@ class CloudInviteTest {
     /** Links get decorated on their way (`?utm_source=`, `?fbclid=`): the query is not read, whatever it holds, and the fragment's token stands. */
     @Test
     fun aQueryIsIgnored() {
-        for (address in listOf("https://join.happy.engineering/", "https://happybases.com/join", "happy://cloud/join")) {
+        for (address in listOf("https://acme.happybases.com/join", "https://join.happy.engineering/", "https://happybases.com/join", "happy://cloud/join")) {
             for (query in listOf("?", "?x=1", "?utm_source=mail&fbclid=abc", "?token=wrong", "?a b", "?x={y}|z", "?q=%zz")) {
                 val form = "$address$query#$token"
                 assertEquals(form.replace(token, "…"), CloudInvite(token), link(form))
@@ -52,7 +55,7 @@ class CloudInviteTest {
     /** At the invite's address, but with no token to use: the screen says "Invalid invitation" and asks the API nothing. */
     @Test
     fun atTheAddressAnythingButABareTokenIsMalformed() {
-        for (address in listOf("https://join.happy.engineering/", "https://happybases.com/join", "happy://cloud/join")) {
+        for (address in listOf("https://acme.happybases.com/join", "https://join.happy.engineering/", "https://happybases.com/join", "happy://cloud/join")) {
             for (rest in listOf(
                 "",
                 "#",
@@ -92,12 +95,22 @@ class CloudInviteTest {
             "http://join.happy.engineering/#$token",
             "https://x.join.happy.engineering/#$token",
             "https://join.happy.engineering.evil.example/#$token",
-            "https://join.happybases.com/join#$token",
             "https://happybases.com/#$token",
             "https://happybases.com#$token",
             // The server picker and a server's web app.
             "https://happybases.com/",
-            "https://acme.happybases.com/join#$token",
+            // A server's own: `/join` alone, one valid name deep, and nothing else of its web app.
+            "https://acme.happybases.com/#$token",
+            "https://acme.happybases.com/join/#$token",
+            "https://acme.happybases.com/artifacts/r1#$token",
+            "https://x.acme.happybases.com/join#$token",
+            "https://a.happybases.com/join#$token",
+            "https://-acme.happybases.com/join#$token",
+            "https://acme_team.happybases.com/join#$token",
+            "https://acme.happybases.com:443/join#$token",
+            "https://user@acme.happybases.com/join#$token",
+            "http://acme.happybases.com/join#$token",
+            "https://acme.happybases.com.evil.example/join#$token",
             // The path is `/join` to the letter: no trailing slash, nothing percent-encoded, nothing after it.
             "https://happybases.com/join/#$token",
             "https://happybases.com/join/?x=1#$token",

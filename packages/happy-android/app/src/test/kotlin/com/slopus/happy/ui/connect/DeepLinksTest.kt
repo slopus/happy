@@ -91,7 +91,9 @@ class DeepLinksTest {
         // Any other host or path is no invite: the web's own, or an app path with no screen.
         assertNull(parseDeepLink("https://$host/#$token"))
         assertNull(parseDeepLink("https://$host/"))
-        assertNull(parseDeepLink("https://acme.$host/join#$token"))
+        // A server's own invite link is an invite; anything else of its web app isn't one.
+        assertEquals(DeepLink.CloudServerInvite(com.slopus.happy.connection.CloudInvite(token)), parseDeepLink("https://acme.$host/join#$token"))
+        assertNull(parseDeepLink("https://acme.$host/#$token"))
         assertNull(parseDeepLink("https://join.$host/#$token"))
         // `/join` to the letter, on the host alone: a trailing slash, a port or user info is not the invite's address.
         assertNull(parseDeepLink("https://$host/join/#$token"))

@@ -119,6 +119,8 @@
                 <data android:pathPrefix="/surfaces/" />
                 <data android:pathPrefix="/users/" />
                 <data android:pathPrefix="/spaces/" />
+                <!-- A server's own invite link, https://<name>.WEB/join#<token>: an invite (CloudInviteLink.of), never a share link. -->
+                <data android:path="/join" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
