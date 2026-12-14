@@ -27,6 +27,27 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
     private let http: any HTTPTransport
     private let relay: String
     private let api: String
+    /// Shared by copies of this scan. Relay cancellation can erase an
+    /// already published result, even when its acknowledgement was lost.
+    private actor Delivery {
+        enum State { case open, submitting(UUID?), cancelled }
+        private(set) var state = State.open
+        /// Only one of cancellation or initial submission can go first.
+        func begin(_ action: State) -> State {
+            let previous = state
+            if case .open = previous { state = action }
+            return previous
+        }
+    }
+    private let delivery = Delivery()
+
+    /// A lost acknowledgement is resolved only by this grant's redemption.
+    public var submittedHandoff: UUID? {
+        get async {
+            guard case .submitting(let handoff) = await delivery.state else { return nil }
+            return handoff
+        }
+    }
     /// How a pause before asking again is waited out; tests make it short.
     var pause: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// How many times a busy answer (`429`, `503`) is asked again.
@@ -74,6 +95,7 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         public var current: @Sendable () async throws -> String
         public var renew: @Sendable (_ refused: String) async -> String?
         public var isCurrent: @Sendable () async -> Bool
+        var cancelHandoff: (@Sendable (_ handoff: String, _ token: String) async -> Void)?
         public init(current: @escaping @Sendable () async throws -> String, renew: @escaping @Sendable (String) async -> String?,
                     isCurrent: @escaping @Sendable () async -> Bool = { true }) {
             self.current = current; self.renew = renew; self.isCurrent = isCurrent
@@ -173,6 +195,7 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
 
     /// Tells the relay this phone gave up; whatever it answers, nothing more is asked.
     public func cancel() async {
+        guard case .open = await delivery.begin(.cancelled) else { return }
         _ = try? await post(relay + "/v2/auth/sign-in-request/cancel", ["id": Self.id(link.publicKey), "claimSecret": secret], retries: 0)
     }
 
@@ -191,19 +214,27 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
     @discardableResult
     public func approve(_ request: Request, bearer: Bearer, onboarding: Intent? = nil,
                         rejected: (@Sendable (String) async -> Void)? = nil) async throws -> Intent? {
-        let grant = try await grant(request, bearer: bearer, onboarding: onboarding)
+        let (grant, token) = try await grant(request, bearer: bearer, onboarding: onboarding)
         // The cluster rechecks inference when it grants the request. It may
         // have accepted the other intent since the phone's last read.
         let accepted = onboarding == nil ? nil : grant.onboarding.flatMap(Intent.init(rawValue:))
+        let handoff = accepted == .inference ? grant.handoffId.flatMap(UUID.init(uuidString:)) : nil
         let (status, data) = try await post(relay + "/v2/auth/sign-in-request/result",
-                                            ["id": request.id, "claimSecret": secret, "result": grant.sealed], retriesOffline: true, bearer: bearer) {
-            if accepted == .inference, let id = grant.handoffId, UUID(uuidString: id) != nil { await rejected?(id) }
+                                            ["id": request.id, "claimSecret": secret, "result": grant.sealed],
+                                            retriesOffline: true, bearer: bearer, handoff: handoff) {
+            guard handoff != nil, let id = grant.handoffId else { return }
+            // Dismissing the scanner can cancel its task. Cleanup belongs
+            // to the issued grant and must survive that dismissal.
+            await Task {
+                if let cancel = bearer.cancelHandoff { await cancel(id, token) }
+                else { await rejected?(id) }
+            }.value
         }
         guard status == 204 else { throw Self.relayFailure(status, data) }
         return accepted
     }
 
-    private func grant(_ request: Request, bearer: Bearer, onboarding: Intent?) async throws -> Grant {
+    private func grant(_ request: Request, bearer: Bearer, onboarding: Intent?) async throws -> (Grant, String) {
         let body = ["requestId": request.id, "publicKey": request.publicKey, "document": request.document, "signature": request.signature]
         guard await bearer.isCurrent() else { throw Failure.cancelled }
         var token: String
@@ -214,7 +245,7 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
             switch status {
             case 200:
                 guard let grant = try? JSONDecoder().decode(Grant.self, from: data), CanonicalBase64URL.decode(grant.sealed) != nil else { throw Failure.invalid }
-                return grant
+                return (grant, token)
             case 401:
                 guard await bearer.isCurrent() else { throw Failure.cancelled }
                 guard !renewed, let next = await bearer.renew(token) else { throw Failure.unauthorized }
@@ -247,7 +278,7 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
     /// `retriesOffline`, after no answer) up to `retries` times.
     private func post(_ address: String, _ body: [String: String], authorization: String? = nil, onboarding: Intent? = nil,
                       retries: Int = Self.retries, retriesOffline: Bool = false, bearer: Bearer? = nil,
-                      rejected: (@Sendable () async -> Void)? = nil) async throws -> (Int, Data) {
+                      handoff: UUID? = nil, rejected: (@Sendable () async -> Void)? = nil) async throws -> (Int, Data) {
         guard let url = URL(string: address) else { throw Failure.invalid }
         var headers = ["Content-Type": "application/json", "Accept": "application/json"]
         if let authorization { headers["Authorization"] = "Bearer " + authorization }
@@ -257,8 +288,21 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         var attempt = 0
         while true {
             if let bearer {
-                try Task.checkCancellation()
-                guard await bearer.isCurrent() else { throw Failure.cancelled }
+                let current = await bearer.isCurrent()
+                if Task.isCancelled || !current {
+                    // No result was ever submitted. On a retry an earlier
+                    // attempt could already have reached the desktop.
+                    if attempt == 0 { await rejected?() }
+                    try Task.checkCancellation()
+                    throw Failure.cancelled
+                }
+            }
+            if let rejected, attempt == 0 {
+                switch await delivery.begin(.submitting(handoff)) {
+                case .open: break
+                case .cancelled: await rejected(); throw Failure.cancelled
+                case .submitting: throw Failure.alreadyApproved
+                }
             }
             let response: HTTPResponse
             do {

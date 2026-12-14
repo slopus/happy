@@ -173,7 +173,10 @@ final class OnboardingPresenter {
         guard let navigation else { return }
         self.navigation = nil
         shown = nil
-        navigation.dismiss(animated: true)
+        // A redeemed optional grant can finish with a relay error still
+        // over the walk. Dismiss the whole walk from its presenting home.
+        if let home, home.presentedViewController === navigation { home.dismiss(animated: true) }
+        else { navigation.dismiss(animated: true) }
     }
 
     // MARK: Screens
