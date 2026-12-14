@@ -188,31 +188,48 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertEqual(ModelPickers.details(usage["claude-work"], now: now).map(\.label), ["Week", "Updated 2 min ago"])
     }
 
-    /// On Happy Cloud a connection is the group ("Any account") and its
-    /// own accounts are listed a step in under it, each a choice; the one
-    /// the chat is on is checked in place of the group.
+    /// On Happy Cloud, as desktop: connections group by their vendor's
+    /// family; one alone in it is headed "Any account" or its pinned
+    /// account, never its own name again, and lists "Any account" with its
+    /// accounts a step in under it, each a choice, under the fallback note.
     func testACloudConnectionsAccountsSitUnderIt() {
-        let codex = menus.services.first { $0.id == "codex" }!
-        let pools = ["codex": [CloudProvider.Credential(id: "s", vendor: "codex", kind: "oauth", label: "Codex Steve"),
-                               CloudProvider.Credential(id: "a", vendor: "codex", kind: "oauth", label: "Codex Ada")]]
-        let content = ModelPickers.accountsContent(codex, menus: menus, usage: [:], pools: pools, pinned: "a", pickable: true)
-        guard case .option(let key, _, let detail, let checked, _, _) = content.lines[0] else { return XCTFail() }
-        XCTAssertEqual(key, ModelPickers.key(.provider, "codex"))
-        XCTAssertEqual(detail, "Any account")
+        let cloud = catalog.connections([
+            CloudProvider(id: "claude-code", name: "Claude Code", scope: .team, source: .tenant, vendors: ["claude-code"], models: ["anthropic/opus-5"]),
+            CloudProvider(id: "codex", name: "ChatGPT", scope: .team, source: .tenant, vendors: ["codex"], models: ["openai/sol"]),
+        ])
+        let selection = AgentWire.Mode(providerId: "claude-code", modelId: "anthropic/opus-5", effort: "high", serviceTier: nil, permissionMode: "auto")
+        let menus = ModelMenus(catalog: cloud, selection: selection)
+        let pools = ["claude-code": [CloudProvider.Credential(id: "s", vendor: "claude-code", kind: "oauth", label: "Claude Code Steve"),
+                                     CloudProvider.Credential(id: "a", vendor: "claude-code", kind: "oauth_token", label: "Claude Code Ada")]]
+        let headings = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: nil).lines.compactMap { line -> String? in
+            if case .heading(let service, let account, _, _, _) = line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
+        }
+        XCTAssertEqual(headings, ["OpenAI", "Claude · Any account"], "a connection's own name is never said twice")
+        let pinnedHeading = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: "a").lines.first { if case .heading("Claude", _, _, _, _) = $0 { true } else { false } }
+        guard case .heading(_, let named, _, _, _)? = pinnedHeading else { return XCTFail() }
+        XCTAssertEqual(named, "Ada")
+
+        let claude = menus.services.first { $0.id == "claude" }!
+        let content = ModelPickers.accountsContent(claude, menus: menus, usage: [:], pools: pools, pinned: "a", pickable: true)
+        XCTAssertEqual(content.lines[0], .note("Falls back to another account if refused"))
+        guard case .option(let key, let label, _, let checked, _, _) = content.lines[1] else { return XCTFail() }
+        XCTAssertEqual(key, ModelPickers.key(.provider, "claude-code"))
+        XCTAssertEqual(label, "Any account")
         XCTAssertFalse(checked)
         let members = content.lines.compactMap { line -> (key: String, label: String, checked: Bool, pickable: Bool)? in
             if case .member(let key, let label, let checked, _, let pickable, _) = line { (key, label, checked, pickable) } else { nil }
         }
-        XCTAssertEqual(members.map { $0.label }, ["Steve", "Ada"])
+        XCTAssertEqual(members.map { $0.label }, ["Steve", "Ada · Setup token"])
         XCTAssertEqual(members.map { $0.checked }, [false, true])
         XCTAssertEqual(members.map { $0.pickable }, [true, true])
-        XCTAssertEqual(ModelPickers.member(key: members[1].key)?.pool, "codex")
+        XCTAssertEqual(ModelPickers.member(key: members[1].key)?.pool, "claude-code")
         XCTAssertEqual(ModelPickers.member(key: members[1].key)?.credential, "a")
-        XCTAssertEqual(content.selected, 2, "the list opens on the pinned account")
-        // Not pinned, the group is checked; without a way to pin, the accounts are no choice.
-        let any = ModelPickers.accountsContent(codex, menus: menus, usage: [:], pools: pools)
+        XCTAssertEqual(content.selected, 3, "the list opens on the pinned account")
+        // Not pinned, "Any account" is checked; without a way to pin, there is no choice and no note.
+        let any = ModelPickers.accountsContent(claude, menus: menus, usage: [:], pools: pools)
         XCTAssertEqual(any.selected, 0)
         XCTAssertFalse(any.lines.contains { if case .member(_, _, _, _, true, _) = $0 { true } else { false } })
+        XCTAssertFalse(any.lines.contains { if case .note = $0 { true } else { false } })
     }
 
     func testEachPickIsTheModeItNames() {

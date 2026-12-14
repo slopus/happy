@@ -28,6 +28,9 @@ struct PickerContent: Equatable {
 
     enum Line: Equatable {
         case notice(String, warning: Bool)
+        /// A quiet line about the list, at the panel's text edge as its
+        /// windows are (desktop's `routed-note`).
+        case note(String)
         /// A service: its name, its account, its windows' gauges, and the
         /// service whose accounts it opens.
         case heading(service: String, account: String?, gauges: [Gauge], opens: String?, label: String)
@@ -104,8 +107,8 @@ enum PickerType {
             return width
         case .windows(let windows):
             return 2 * M.inset + 2 * M.padding + (windows.map(windowWidth).max() ?? 0)
-        // A notice wraps.
-        case .notice, .separator:
+        // A notice and a note wrap.
+        case .notice, .note, .separator:
             return 0
         }
     }
@@ -130,6 +133,11 @@ enum PickerType {
             .block(ceil((text as NSString).boundingRect(
                 with: CGSize(width: max(1, width - 2 * M.inset - 2 * M.padding - M.checkColumn), height: .greatestFiniteMagnitude),
                 options: .usesLineFragmentOrigin, attributes: [.font: notice], context: nil
+            ).height) + 2 * M.detailsInsetY)
+        case .note(let text):
+            .block(ceil((text as NSString).boundingRect(
+                with: CGSize(width: max(1, width - 2 * M.inset - 2 * M.padding), height: .greatestFiniteMagnitude),
+                options: .usesLineFragmentOrigin, attributes: [.font: detail], context: nil
             ).height) + 2 * M.detailsInsetY)
         case .windows(let windows):
             .block(PickerPanelLayout.detailsHeight(lines: windows.count, primary: windows.first?.primary == true))
@@ -295,6 +303,13 @@ final class PickerLineView: UIControl {
             isEnabled = false
             accessibilityLabel = text
             accessibilityTraits = .staticText
+        case .note(let text):
+            title.font = PickerType.detail
+            title.text = text
+            title.numberOfLines = 0
+            isEnabled = false
+            accessibilityLabel = text
+            accessibilityTraits = .staticText
         case .separator:
             isEnabled = false
             isAccessibilityElement = false
@@ -360,6 +375,8 @@ final class PickerLineView: UIControl {
             highlight.backgroundColor = isHighlighted ? UIColor(Palette.panelPressed) : nil
         case .notice(_, let warning):
             title.textColor = warning ? UIColor(Palette.usageCritical) : secondary
+        case .note:
+            title.textColor = secondary
         case .separator:
             backgroundColor = UIColor(Palette.panelDivider)
         case .windows:
@@ -416,6 +433,8 @@ final class PickerLineView: UIControl {
             title.frame = PickerLineLayout(line: named, leading: [Piece(PickerType.size(label, PickerType.link), shrinks: true)]).leading[0]
         case .notice:
             title.frame = named.insetBy(dx: M.padding, dy: M.detailsInsetY)
+        case .note:
+            title.frame = bounds.insetBy(dx: M.padding, dy: M.detailsInsetY)
         case .separator:
             break
         case .windows:

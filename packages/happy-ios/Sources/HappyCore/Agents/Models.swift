@@ -63,8 +63,11 @@ public struct ModelCatalog: Equatable, Sendable {
         /// Its switched-on models the daemon keeps out of the pickers (a
         /// reference's `hidden`); a selection on one still works.
         public var hiddenModels: [String]
+        /// A Happy Cloud connection (desktop's `cloudPoolLabel`): grouped by
+        /// its vendor's family, and named on its heading only beside another.
+        public var cloud: Bool
 
-        public init(id: String, name: String?, type: String, enabled: Bool, hidden: Bool, models: [Model], hiddenModels: [String] = []) {
+        public init(id: String, name: String?, type: String, enabled: Bool, hidden: Bool, models: [Model], hiddenModels: [String] = [], cloud: Bool = false) {
             self.id = id
             self.name = name
             self.type = type
@@ -72,6 +75,7 @@ public struct ModelCatalog: Equatable, Sendable {
             self.hidden = hidden
             self.models = models
             self.hiddenModels = hiddenModels
+            self.cloud = cloud
         }
 
         /// Switched off, or on with nothing to offer: its models can't be picked.
@@ -247,6 +251,9 @@ public struct ModelMenus: Equatable, Sendable {
         /// The account whose models the service lists: the selected one when
         /// it is this service's, else the first that is switched on.
         public var account: String
+        /// Happy Cloud's connections (desktop's `omitSoleAccountName`): the
+        /// heading names an account only when there is a choice of them.
+        public var cloud = false
 
         public var shown: Account? { accounts.first { $0.id == account } ?? accounts.first }
     }
@@ -284,14 +291,17 @@ public struct ModelMenus: Equatable, Sendable {
             }
             guard !offered.isEmpty else { continue }
             let account = Account(id: provider.id, label: provider.name ?? provider.id, models: offered)
-            if let index = services.firstIndex(where: { $0.id == provider.type }) {
+            // Happy Cloud's connections group by their vendor's family (desktop's `serviceOf`).
+            let id = provider.cloud ? Self.family(provider.type) : provider.type
+            if let index = services.firstIndex(where: { $0.id == id }) {
                 services[index].accounts.append(account)
                 if provider.id == selection.providerId { services[index].account = provider.id }
             } else {
-                services.append(Service(id: provider.type, label: Self.serviceName(provider.type), accounts: [account], account: provider.id))
+                let label = provider.cloud ? Self.familyName(id) : Self.serviceName(provider.type)
+                services.append(Service(id: id, label: label, accounts: [account], account: provider.id, cloud: provider.cloud))
             }
             // A switched-off account is listed, but a service opens on one that works.
-            if let index = services.firstIndex(where: { $0.id == provider.type }), !provider.isDisabled,
+            if let index = services.firstIndex(where: { $0.id == id }), !provider.isDisabled,
                catalog.provider(services[index].account)?.isDisabled == true,
                !services[index].accounts.contains(where: { $0.id == selection.providerId }) {
                 services[index].account = provider.id
@@ -358,6 +368,29 @@ public struct ModelMenus: Equatable, Sendable {
         case "grok": "Grok"
         default:
             type.split(whereSeparator: { $0 == "_" || $0 == "-" }).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        }
+    }
+
+    /// The family a Happy Cloud vendor belongs to (desktop's `familyOf`):
+    /// Claude's subscription and API are one, ChatGPT's is OpenAI's.
+    public static func family(_ type: String) -> String {
+        switch type {
+        case "claude-code", "claude_code", "anthropic": "claude"
+        case "codex": "openai"
+        default: type
+        }
+    }
+
+    /// A family's name (desktop's `happyAgentServiceName`).
+    public static func familyName(_ family: String) -> String {
+        switch family {
+        case "claude": "Claude"
+        case "openai": "OpenAI"
+        case "anthropic": "Anthropic"
+        case "bedrock": "Amazon Bedrock"
+        case "grok": "Grok"
+        case "xai": "xAI"
+        default: serviceName(family)
         }
     }
 

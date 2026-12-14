@@ -149,7 +149,7 @@ extension ModelCatalog {
         catalog.providers = CloudProvider.sorted(listed).map { connection in
             let offered = connection.models.compactMap { id in models.first { $0.id == id } }
             let vendor = connection.vendors.first ?? connection.id.replacingOccurrences(of: "operator:", with: "")
-            return Provider(id: connection.id, name: connection.displayName, type: vendor, enabled: connection.enabled, hidden: false, models: offered)
+            return Provider(id: connection.id, name: connection.displayName, type: vendor, enabled: connection.enabled, hidden: false, models: offered, cloud: true)
         }
         let ids = Set(catalog.providers.map(\.id))
         catalog.providers += providers.filter {

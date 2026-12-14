@@ -353,7 +353,7 @@ extension Strings {
     /// A Happy Cloud connection as a choice: the provider picks which of its accounts.
     public static let anyAccount = "Any account"
     /// Under a connection's accounts: a pick is where a chat starts, not a promise.
-    public static let fallsBack = "A chat moves to another account if its own is refused."
+    public static let fallsBack = "Falls back to another account if refused"
     /// A service's heading, read aloud: its account and each window it shows.
     public static func headingLabel(_ service: String, _ account: String, _ windows: [String]) -> String {
         (["\(service) account: \(account)"] + windows).joined(separator: ", ")
