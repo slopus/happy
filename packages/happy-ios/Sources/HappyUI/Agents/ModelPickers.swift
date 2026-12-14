@@ -158,7 +158,7 @@ final class ModelState {
             }
             let text = read.text
             if let offline {
-                Task {
+                Task { [listing] in
                     await offline.update {
                         $0.config = text
                         if let listing { $0.cloudProviders = listing }
