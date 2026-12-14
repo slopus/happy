@@ -73,8 +73,10 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
     public struct Bearer: Sendable {
         public var current: @Sendable () async throws -> String
         public var renew: @Sendable (_ refused: String) async -> String?
-        public init(current: @escaping @Sendable () async throws -> String, renew: @escaping @Sendable (String) async -> String?) {
-            self.current = current; self.renew = renew
+        public var isCurrent: @Sendable () async -> Bool
+        public init(current: @escaping @Sendable () async throws -> String, renew: @escaping @Sendable (String) async -> String?,
+                    isCurrent: @escaping @Sendable () async -> Bool = { true }) {
+            self.current = current; self.renew = renew; self.isCurrent = isCurrent
         }
     }
 
@@ -194,7 +196,7 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         // have accepted the other intent since the phone's last read.
         let accepted = onboarding == nil ? nil : grant.onboarding.flatMap(Intent.init(rawValue:))
         let (status, data) = try await post(relay + "/v2/auth/sign-in-request/result",
-                                            ["id": request.id, "claimSecret": secret, "result": grant.sealed], retriesOffline: true) {
+                                            ["id": request.id, "claimSecret": secret, "result": grant.sealed], retriesOffline: true, bearer: bearer) {
             if accepted == .inference, let id = grant.handoffId, UUID(uuidString: id) != nil { await rejected?(id) }
         }
         guard status == 204 else { throw Self.relayFailure(status, data) }
@@ -203,16 +205,18 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
 
     private func grant(_ request: Request, bearer: Bearer, onboarding: Intent?) async throws -> Grant {
         let body = ["requestId": request.id, "publicKey": request.publicKey, "document": request.document, "signature": request.signature]
+        guard await bearer.isCurrent() else { throw Failure.cancelled }
         var token: String
         do { token = try await bearer.current() } catch is CancellationError { throw CancellationError() } catch { throw Failure.unauthorized }
         var renewed = false
         while true {
-            let (status, data) = try await post(api + "/v1/device-grants", body, authorization: token, onboarding: onboarding)
+            let (status, data) = try await post(api + "/v1/device-grants", body, authorization: token, onboarding: onboarding, bearer: bearer)
             switch status {
             case 200:
                 guard let grant = try? JSONDecoder().decode(Grant.self, from: data), CanonicalBase64URL.decode(grant.sealed) != nil else { throw Failure.invalid }
                 return grant
             case 401:
+                guard await bearer.isCurrent() else { throw Failure.cancelled }
                 guard !renewed, let next = await bearer.renew(token) else { throw Failure.unauthorized }
                 renewed = true
                 token = next
@@ -242,7 +246,8 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
     /// Posts `body`, asking again after a `429` or `503` (and, with
     /// `retriesOffline`, after no answer) up to `retries` times.
     private func post(_ address: String, _ body: [String: String], authorization: String? = nil, onboarding: Intent? = nil,
-                      retries: Int = Self.retries, retriesOffline: Bool = false, rejected: (@Sendable () async -> Void)? = nil) async throws -> (Int, Data) {
+                      retries: Int = Self.retries, retriesOffline: Bool = false, bearer: Bearer? = nil,
+                      rejected: (@Sendable () async -> Void)? = nil) async throws -> (Int, Data) {
         guard let url = URL(string: address) else { throw Failure.invalid }
         var headers = ["Content-Type": "application/json", "Accept": "application/json"]
         if let authorization { headers["Authorization"] = "Bearer " + authorization }
@@ -251,6 +256,10 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         var backoff: Duration = .seconds(1)
         var attempt = 0
         while true {
+            if let bearer {
+                try Task.checkCancellation()
+                guard await bearer.isCurrent() else { throw Failure.cancelled }
+            }
             let response: HTTPResponse
             do {
                 response = try await http.send(request)

@@ -30,6 +30,7 @@ final class OnboardingPresenter {
     struct Join {
         let joined, profiled: Bool
         var onboarding: Onboarding?
+        var revision: UUID?
     }
     static var joins: [String: Join] = [:]
     static var serverPictures: [String: Data] = [:]
@@ -60,7 +61,7 @@ final class OnboardingPresenter {
         guard driver.presenter !== self, let home else { return }
         driver.presenter = nil
         driver.send(.shown(.other))
-        let join = Self.joins.removeValue(forKey: id)
+        let join = Self.joins.removeValue(forKey: id).flatMap { $0.revision == driver.revision ? $0 : nil }
         if let onboarding = join?.onboarding { driver.seed(onboarding) }
         driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true))
         driver.presenter = self

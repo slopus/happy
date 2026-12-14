@@ -26,6 +26,7 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [HTTPRequest] = []
     var grant: (Int, String) = (200, #"{"sealed":"c2VhbGVk","expiresAt":4102444800000}"#)
+    var issuingGrant: (@MainActor @Sendable () async throws -> Void)?
     let requester = Requester()
     var requests: [HTTPRequest] { lock.withLock { _requests } }
     /// The sign-in's own requests, in order.
@@ -38,7 +39,9 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
             let name = String(decoding: request.body ?? Data(), as: UTF8.self).contains("globex") ? "globex" : "acme"
             return HTTPResponse(status: 200, body: Data(#"{"token_type":"Bearer","access_token":"\#(Self.token(for: name))","expires_in":3600}"#.utf8))
         case "POST /v2/auth/sign-in-request/claim": return HTTPResponse(status: 200, body: Data(requester.claimed.utf8))
-        case "POST /v1/device-grants": return HTTPResponse(status: grant.0, body: Data(grant.1.utf8))
+        case "POST /v1/device-grants":
+            try await issuingGrant?()
+            return HTTPResponse(status: grant.0, body: Data(grant.1.utf8))
         case "POST /v2/auth/sign-in-request/result", "POST /v2/auth/sign-in-request/cancel": return HTTPResponse(status: 204, body: Data())
         default: throw URLError(.notConnectedToInternet)
         }
@@ -57,6 +60,11 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
 private actor Server: AgentTransport {
     var onboarding: String
     var asked: [String] = []
+    private var offline = false
+    func setOffline(_ value: Bool) { offline = value }
+    private var delayNextRead = false
+    private(set) var delaying = false
+    func delayRead() { delayNextRead = true }
 
     init(_ onboarding: String) { self.onboarding = onboarding }
     func say(_ onboarding: String) { self.onboarding = onboarding }
@@ -66,7 +74,17 @@ private actor Server: AgentTransport {
         asked.append("\(method) \(path)")
         switch path {
         case "/v0/health": return HTTP1Response(status: 200, body: Data(#"{"ready":true}"#.utf8))
-        case "/v0/onboarding": return HTTP1Response(status: 200, body: Data(onboarding.utf8))
+        case "/v0/onboarding":
+            if offline { throw URLError(.notConnectedToInternet) }
+            if delayNextRead {
+                delayNextRead = false
+                delaying = true
+                let old = onboarding
+                try await Task.sleep(for: .milliseconds(600))
+                delaying = false
+                return HTTP1Response(status: 200, body: Data(old.utf8))
+            }
+            return HTTP1Response(status: 200, body: Data(onboarding.utf8))
         default: return HTTP1Response(status: 200, body: Data("{}".utf8))
         }
     }
@@ -135,11 +153,14 @@ final class HostedComputerSignInTests: XCTestCase {
         return nil
     }
 
-    private func launch(_ server: Server, _ network: CloudNetwork) async throws -> App {
+    private func launch(_ server: Server, _ network: CloudNetwork, other: Server? = nil) async throws -> App {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in server },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { credential in
+                if let other, credential.signIn?.userId != "u1" || credential.publicUrl == HappyCloud.server(named: "globex") { return other }
+                return server
+            },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
             transport: network, connector: NoSockets())
         account.agentConnections.tokens = OAuthTokenClient(http: network)
@@ -153,7 +174,10 @@ final class HostedComputerSignInTests: XCTestCase {
         coordinator.start()
         addTeardownBlock { @MainActor in
             CloudScreens.account = nil
-            for connection in account.agentConnections.accounts { Session.forget(connection.id) }
+            for connection in account.agentConnections.accounts {
+                OnboardingCache.forgetComputer(for: connection.id)
+                Session.forget(connection.id)
+            }
             window.rootViewController?.presentedViewController?.dismiss(animated: false)
             window.isHidden = true
             hostWindow?.makeKey()
@@ -165,11 +189,11 @@ final class HostedComputerSignInTests: XCTestCase {
     }
 
     @discardableResult
-    private func signedIn(to name: String, _ app: App) async throws -> String {
+    private func signedIn(to name: String, _ app: App, user: String = "u1") async throws -> String {
         let server = HappyCloud.server(named: name)
         let method = HappyCloud.method(server: server)
         let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
-        return try await app.connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: "u1"),
+        return try await app.connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: user),
                                                    access: .init(token: CloudNetwork.token(for: name), expiresAt: .distantFuture), name: name.capitalized).id
     }
 
@@ -205,6 +229,125 @@ final class HostedComputerSignInTests: XCTestCase {
     }
 
     private func confirming(_ step: ComputerSignInViewController) -> Bool { if case .confirming = step.stage { true } else { false } }
+
+    func testOfflineLaunchPollingMissedHintsAndResyncAlwaysUseTheServerAnswer() async throws {
+        let interval = OnboardingDriver.setupInterval
+        OnboardingDriver.setupInterval = .milliseconds(120)
+        defer { OnboardingDriver.setupInterval = interval }
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"pending","required":true,"expiresAt":1}}"#)
+        await server.setOffline(true)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let session = try XCTUnwrap(Session.session(for: id, context: app.context))
+        let driver = session.onboarding
+        try await until("failed launch GET was retried") { await server.asked.filter { $0 == "GET /v0/onboarding" }.count >= 2 }
+        XCTAssertNil(driver.flow.onboarding)
+        await server.setOffline(false)
+        try await until("recovered without an SSE event") { driver.flow.pinned == Onboarding.setupGate }
+        XCTAssertEqual(driver.flow.onboarding?.desktopHandoff?.state, .pending, "the server owns expiry")
+
+        await server.say(#"{"gates":[],"finished":true}"#)
+        await session.store.externalEvent(.object(["type": .string("onboarding.updated"), "payload": .object(["state": .string("complete")])]))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(driver.flow.pinned, Onboarding.setupGate, "neither an event payload nor a missing field releases the wait")
+
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"unrecognized","required":false}}"#)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(driver.flow.pinned, Onboarding.setupGate)
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        try await until("missed the redemption event") { driver.flow.onboarding?.desktopHandoff?.state == .waiting }
+        OnboardingDriver.setupInterval = .seconds(60)
+        try await Task.sleep(for: .milliseconds(300))
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        await session.store.externalResync(loadSidebar: false)
+        try await until("a stream gap re-reads the server") { driver.flow.screen == .away }
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        await session.store.externalEvent(.object(["type": .string("onboarding.updated")]))
+        try await until("hint rechecks fresh gates") { driver.flow.pinned == Onboarding.computerGate }
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testOtherAccountOrServerCannotInheritAPendingHandoff() async throws {
+        let acme = Server(#"{"gates":[],"desktopHandoff":{"state":"pending","required":true}}"#)
+        let other = Server(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        let app = try await launch(acme, CloudNetwork(), other: other)
+        let first = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: first)
+        try await until("the original account waits") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let waiting = try XCTUnwrap(Session.session(for: first, context: app.context)?.onboarding)
+        for (name, user) in [("acme", "u2"), ("globex", "u1")] {
+            let otherID = try await signedIn(to: name, app, user: user)
+            XCTAssertNotEqual(otherID, first)
+            try await app.account.switchAccount(to: otherID)
+            let driver = try XCTUnwrap(Session.session(for: otherID, context: app.context)?.onboarding)
+            try await until("other login starts fresh") { driver.flow.onboarding?.desktopHandoff?.state == .complete }
+            XCTAssertEqual(driver.flow.screen, .away)
+            XCTAssertEqual(waiting.flow.onboarding?.desktopHandoff?.state, .pending)
+            try await app.account.switchAccount(to: first)
+            try await until("original wait restored") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        }
+        await acme.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        try await waiting.read()
+        XCTAssertEqual(waiting.flow.screen, .away)
+        let originalWrites = await acme.writes, otherWrites = await other.writes
+        XCTAssertTrue(originalWrites.isEmpty && otherWrites.isEmpty)
+    }
+
+    func testSameMemberSignsInAgainDuringGrantWithoutHandingOffTheNewSession() async throws {
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        let network = CloudNetwork()
+        let app = try await launch(server, network)
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("original QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let original = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        let bearer = try XCTUnwrap(app.connections.cloudBearer(for: id))
+        let link = try XCTUnwrap(SignInRequestLink(network.requester.text))
+        let approval = app.connections.computerSignIn(link)
+        let request = try await approval.claim()
+        OnboardingCache.keepComputerSignedIn(for: id)
+        network.issuingGrant = { [weak self] in
+            guard let self else { throw CancellationError() }
+            await server.say(Self.nothingLinked)
+            let again = try await self.signedIn(to: "acme", app)
+            XCTAssertEqual(id, again)
+        }
+        defer { network.issuingGrant = nil }
+        do { try await original.approve(approval, request: request, bearer: bearer); XCTFail("approval was replaced") }
+        catch ComputerSignIn.Failure.cancelled {}
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: id))
+        let current = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        XCTAssertFalse(original === current)
+        try await until("older server, same person, new login") { current.flow.pinned == "inference" }
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testDelayedReadFromPreviousLoginCannotFinishForTheNextOne() async throws {
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let session = try XCTUnwrap(Session.session(for: id, context: app.context))
+        try await until("original session waits") { session.onboarding.flow.pinned == Onboarding.setupGate }
+        let original = session.onboarding
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
+        await server.delayRead()
+        let read = Task { try? await original.read() }
+        try await until("old session GET in flight") { await server.delaying }
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        let again = try await signedIn(to: "acme", app)
+        XCTAssertEqual(id, again)
+        try await until("a fresh QR for this login") { session.onboarding.flow.pinned == Onboarding.computerGate }
+        await read.value
+        XCTAssertEqual(session.onboarding.flow.pinned, Onboarding.computerGate)
+        XCTAssertFalse(original === session.onboarding)
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
 
     func testNothingLinkedSignsTheComputerInWithNoSkipThenOpensTheServer() async throws {
         let server = Server(Self.nothingLinked)
@@ -253,7 +396,7 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual(grant.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"), "the open server's own session")
         let result = try XCTUnwrap(network.requests.first { $0.url.path.hasSuffix("/result") })
         XCTAssertEqual(result.url.host, URL(string: HappyCloud.accounts)?.host, "the relay, never the code's host")
-        XCTAssertTrue(OnboardingCache.computerSignedIn(HappyCloud.server(named: "acme")))
+        XCTAssertTrue(OnboardingCache.computerSignedIn(for: acme))
         try await Task.sleep(for: .milliseconds(300))
         let writes = await server.writes
         XCTAssertTrue(writes.contains("POST /v0/onboarding/complete"), "the walk ended there: \(writes)")
@@ -274,7 +417,7 @@ final class HostedComputerSignInTests: XCTestCase {
         try await shot(app, "continue-on-computer-optional")
         await computer.secondary?.action?()
         try await until("on to Team") { self.step(OnboardingTeammatesViewController.self, over: app) != nil }
-        XCTAssertFalse(OnboardingCache.computerSignedIn(HappyCloud.server(named: "acme")))
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme))
     }
 
     /// They don't match cancels; a phone signed in from another device is
@@ -306,7 +449,7 @@ final class HostedComputerSignInTests: XCTestCase {
                        "This phone’s sign-in came from another device, so it can’t sign in other devices. Sign in on your computer directly.")
         try await shot(app, "computer-sign-in-ineligible")
         XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
-        XCTAssertFalse(OnboardingCache.computerSignedIn(HappyCloud.server(named: "acme")))
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme))
     }
 
     /// Entered or scanned anywhere else, the code goes to the server on
@@ -337,7 +480,7 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual(done.primary.title, "Done")
         try await shot(app, "computer-sign-in-done")
         XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"))
-        XCTAssertFalse(OnboardingCache.computerSignedIn(HappyCloud.server(named: "acme")), "only onboarding's step is kept")
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme), "only onboarding's step is kept")
     }
 }
 

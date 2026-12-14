@@ -96,4 +96,76 @@ final class DesktopHandoffTests: XCTestCase {
         XCTAssertThrowsError(try OnboardingTests.read(#"{"gates":[],"desktopHandoff":{"state":"future","required":true}}"#))
         XCTAssertNil(try OnboardingTests.read(#"{"gates":[],"finished":true}"#).desktopHandoff)
     }
+
+    func testRedeemedPairAfterInterruptionCompletesQuietlyOnceOnlyWhenUnblocked() throws {
+        for finished in [true, false] {
+            let value = try OnboardingTests.read(#"{"finished":\#(finished),"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true},"gates":[{"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}]}"#)
+            var flow = OnboardingFlow(onboarding: value.computerStep())
+            XCTAssertNil(flow.step(.opened(joined: true)))
+            let ticket = try XCTUnwrap(flow.step(.shown(.home))).ticket
+            XCTAssertEqual(flow.screen, .away, "no second QR or landing")
+            XCTAssertNil(flow.step(.read(value.computerStep())))
+            XCTAssertNil(flow.step(.completed(ticket, "ignored")))
+            XCTAssertNil(flow.step(.read(value.computerStep())))
+            XCTAssertEqual(flow.screen, .away)
+        }
+        for blocked in [#""blocking":["profile"]"#, #""gates":[{"id":"profile","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true}]"#] {
+            let gates = blocked.contains("gates") ? "" : #""gates":[],"#
+            let value = try OnboardingTests.read(#"{\#(gates)\#(blocked),"finished":false,"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
+            XCTAssertEqual(opened(value).screen, .walking)
+        }
+        let required = try OnboardingTests.read(#"{"gates":[],"desktopHandoff":{"state":"none","required":true,"pairRedeemed":true}}"#)
+        XCTAssertEqual(opened(required).pinned, Onboarding.computerGate)
+    }
+
+    func testAnotherSessionCanFinishWhileThePhoneIsWalkingOrSubmitting() throws {
+        let idle = try OnboardingTests.read(#"{"finished":false,"gates":[],"desktopHandoff":{"state":"none","required":false}}"#)
+        let done = try answer("complete", required: false).computerStep()
+        for submitting in [true, false] {
+            var flow = opened(idle)
+            let ticket = submitting ? try XCTUnwrap(flow.step(.leave(Onboarding.computerGate))).ticket : nil
+            XCTAssertNil(flow.step(.read(done)))
+            XCTAssertEqual(flow.screen, .away)
+            if let ticket { XCTAssertNil(flow.step(.completed(ticket, "stale"))) }
+            XCTAssertEqual(flow.screen, .away)
+            XCTAssertNil(flow.step(.opened(joined: true)))
+        }
+    }
+
+    func testMalformedHandoffCannotFallThroughToAnOldPhoneWalk() throws {
+        for json in [#"{"gates":[],"desktopHandoff":null}"#, #"{"desktopHandoff":{"state":"waiting","required":false}}"#,
+                     #"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":"true"}}"#,
+                     #"{"gates":[],"desktopHandoff":{"state":"none","required":false,"sessionBinding":"not-valid"}}"#,
+                     #"{"gates":[null],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#,
+                     #"{"gates":[],"blocking":"yes","desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#,
+                     #"{"gates":[],"desktopHandoff":{"state":"pending"}}"#] {
+            XCTAssertThrowsError(try OnboardingTests.read(json))
+        }
+    }
+
+    func testProviderBecomingInvalidDuringSubmitReopensRequiredPairing() throws {
+        let idle = try OnboardingTests.read(#"{"gates":[],"desktopHandoff":{"state":"none","required":false}}"#)
+        var flow = opened(idle)
+        let ticket = try XCTUnwrap(flow.step(.leave(Onboarding.computerGate))).ticket
+        let blocked = try OnboardingTests.read(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        XCTAssertNil(flow.step(.read(blocked.computerStep())))
+        XCTAssertEqual(flow.screen, .walking)
+        XCTAssertEqual(flow.pinned, Onboarding.computerGate)
+        XCTAssertNil(flow.step(.completed(ticket, "late")))
+        XCTAssertEqual(flow.screen, .walking)
+    }
+
+    func testBothWritesSendOnlyTheCurrentBindingAndSupportOlderServers() async throws {
+        let server = ProvidersServer()
+        let client = AgentClient(transport: server, token: "member")
+        let binding = String(repeating: "a", count: 43)
+        await server.answer("POST /v0/onboarding/gates/teammates/skip", 200, #"{"gates":[]}"#)
+        await server.answer("POST /v0/onboarding/complete", 200, "{}")
+        for value in [nil, binding] {
+            _ = try await client.skipOnboardingGate("teammates", sessionBinding: value)
+            try await client.completeOnboarding(sessionBinding: value)
+        }
+        let bodies = await server.bodies
+        XCTAssertEqual(bodies, [[:], [:], ["sessionBinding": binding], ["sessionBinding": binding]])
+    }
 }

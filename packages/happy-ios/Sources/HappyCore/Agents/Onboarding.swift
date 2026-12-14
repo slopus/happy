@@ -38,12 +38,22 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// still holds the person (Update Happy) rather than vanishing.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        guard c.contains(.gates) else { self = try Legacy(from: decoder).onboarding; return }
-        desktopHandoff = try c.decodeIfPresent(DesktopHandoff.self, forKey: .desktopHandoff)
+        if c.contains(.desktopHandoff) {
+            // A broken new response is never a legacy answer. A later GET
+            // can repair it without releasing a wait or completing locally.
+            desktopHandoff = try c.decode(DesktopHandoff.self, forKey: .desktopHandoff)
+            if let binding = desktopHandoff?.sessionBinding, !DesktopHandoff.validBinding(binding) {
+                throw DecodingError.dataCorruptedError(forKey: .desktopHandoff, in: c, debugDescription: "Invalid session binding")
+            }
+            gates = try c.decode([OnboardingGate].self, forKey: .gates)
+            blocking = try c.decodeIfPresent([String].self, forKey: .blocking) ?? []
+        } else {
+            guard c.contains(.gates) else { self = try Legacy(from: decoder).onboarding; return }
+            gates = ((try? c.decodeIfPresent([Lossy<OnboardingGate>].self, forKey: .gates)) ?? []).compactMap(\.value)
+            blocking = (try? c.decodeIfPresent([String].self, forKey: .blocking)) ?? []
+        }
         finished = (try? c.decodeIfPresent(Bool.self, forKey: .finished)) ?? (try? c.decodeIfPresent(Bool.self, forKey: .completed)) ?? false
-        blocking = (try? c.decodeIfPresent([String].self, forKey: .blocking)) ?? []
-        gates = ((try? c.decodeIfPresent([Lossy<OnboardingGate>].self, forKey: .gates)) ?? []).compactMap(\.value)
-            .filter { !OnboardingGate.retired.contains($0.id) }
+        gates.removeAll { OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
     }
 
@@ -308,8 +318,12 @@ extension AgentClient {
 
     /// Skips an optional gate: for the person alone (a member gate) or the
     /// whole team (a server gate). Answers what onboarding is now.
-    public func skipOnboardingGate(_ id: String) async throws -> Onboarding {
-        try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: .object([:]))
+    public func skipOnboardingGate(_ id: String, sessionBinding: String? = nil) async throws -> Onboarding {
+        try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: Self.onboardingBody(sessionBinding))
+    }
+
+    private static func onboardingBody(_ sessionBinding: String?) -> JSONValue {
+        .object(sessionBinding.map { ["sessionBinding": .string($0)] } ?? [:])
     }
 
     /// Only a grant the relay definitively refused may be cancelled here.
@@ -323,8 +337,8 @@ extension AgentClient {
     /// Answers the conversation the person lands in (`landingAgentId`):
     /// their own Chief of Staff; nil for home.
     @discardableResult
-    public func completeOnboarding() async throws -> String? {
-        let body = try JSONEncoder().encode(JSONValue.object([:]))
+    public func completeOnboarding(sessionBinding: String? = nil) async throws -> String? {
+        let body = try JSONEncoder().encode(Self.onboardingBody(sessionBinding))
         let response = try await transport.request(method: "POST", path: "/v0/onboarding/complete", credential: token, body: body, headers: [:], category: .query)
         if response.status == 401 { throw AgentClientError.revoked }
         if response.status == 409, let body = try? JSONValue.decode(response.body), body["code"]?.stringValue == "onboarding_incomplete" {
