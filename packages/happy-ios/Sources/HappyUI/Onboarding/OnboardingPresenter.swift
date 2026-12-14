@@ -7,9 +7,8 @@ import UIKit
 /// Projects this connection's walk over home. A new home adopts the same driver.
 /// A pairing whose computer is still being set up walks its one step here
 /// too (`SetupWait`): Continue setup on your computer, until it says so.
-/// A Happy Cloud server's walk has a step of the phone's own after its AI
-/// and Tools steps: Continue on your computer, which signs the computer in
-/// (`Onboarding.computerStep`).
+/// A Cloud walk can hand inference off at its final computer step and
+/// use the same waiting screen until the desktop finishes.
 @MainActor
 final class OnboardingPresenter {
     private let session: Session
@@ -30,6 +29,7 @@ final class OnboardingPresenter {
 
     struct Join {
         let joined, profiled: Bool
+        var onboarding: Onboarding?
     }
     static var joins: [String: Join] = [:]
     static var serverPictures: [String: Data] = [:]
@@ -43,8 +43,9 @@ final class OnboardingPresenter {
         // Closed over a step that blocks: back in front, so are its steps.
         foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.driver.presenter === self, self.driver.flow.closed else { return }
-                self.driver.send(.opened())
+                guard let self, self.driver.presenter === self else { return }
+                if self.driver.flow.closed { self.driver.send(.opened()) }
+                if self.session.isCloud { Task { try? await self.driver.read() } }
             }
         }
     }
@@ -60,6 +61,7 @@ final class OnboardingPresenter {
         driver.presenter = nil
         driver.send(.shown(.other))
         let join = Self.joins.removeValue(forKey: id)
+        if let onboarding = join?.onboarding { driver.seed(onboarding) }
         driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true))
         driver.presenter = self
         coverHome()
@@ -194,8 +196,7 @@ final class OnboardingPresenter {
             return screen
         case .computerSignIn(let linked):
             let step = OnboardingComputerViewController(context: context, session: session, required: !linked)
-            step.signedIn = { [driver] in driver.computerSignedIn() }
-            // Nothing linked for AI: signing the computer in is the only way on.
+            // Only a required inference handoff prevents Skip for now.
             step.secondary?.isHidden = !plan.skippable
             step.secondary?.action = { [driver] in driver.skipComputer() }
             if plan.currentDone { step.showDone { [driver] in driver.send(.leave(gate.id)) } }

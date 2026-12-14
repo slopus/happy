@@ -152,7 +152,7 @@ public struct PhonePairing: Sendable, CustomStringConvertible {
         let data = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
         let request = HTTPRequest(method: "POST", url: url, headers: ["Content-Type": "application/json", "Accept": "application/json"], body: data)
         do {
-            let response = try await http.send(request)
+            let response = try await http.send(request.cloudCredentials())
             return (response.status, response.body)
         } catch is CancellationError {
             throw CancellationError()

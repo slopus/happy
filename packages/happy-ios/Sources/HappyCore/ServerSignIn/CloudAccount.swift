@@ -155,7 +155,7 @@ public actor CloudAccount {
     static func start(identity: String, http: any HTTPTransport, now: @escaping @Sendable () -> Date) async throws -> CloudAccount {
         let response = try await http.send(HTTPRequest(method: "POST", url: URL(string: HappyCloud.api + "/v1/session")!,
                                                        headers: ["Accept": "application/json", "Content-Type": "application/json"],
-                                                       body: try JSONEncoder().encode(["id_token": identity])))
+                                                       body: try JSONEncoder().encode(["id_token": identity])).cloudCredentials())
         guard (200..<300).contains(response.status) else { throw refusal(response, endsPass: false) }
         let (access, grant) = try OAuthTokenClient(http: http, now: now).accept(response.body, previous: session, typed: false)
         return CloudAccount(access: access, grant: grant, http: http, now: now)
@@ -399,7 +399,7 @@ public actor CloudAccount {
     private func send(_ method: String, url: URL, body: Data?, accept: String, token: String) async throws -> HTTPResponse {
         var headers = ["Accept": accept, "Authorization": "Bearer \(token)"]
         if body != nil { headers["Content-Type"] = "application/json" }
-        return try await http.send(HTTPRequest(method: method, url: url, headers: headers, body: body))
+        return try await http.send(HTTPRequest(method: method, url: url, headers: headers, body: body).cloudCredentials())
     }
 
     /// Whether the session ended: refused at refresh, or refused again

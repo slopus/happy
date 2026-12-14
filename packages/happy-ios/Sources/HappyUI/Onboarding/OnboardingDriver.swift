@@ -24,15 +24,15 @@ final class OnboardingDriver {
     private let setup: Setup?
     /// Still held, or still to be asked.
     var awaitsSetup: Bool { holds && setup?.wait() != nil }
-    /// The walk is the wait's (`Onboarding.setup`): a pairing's always is,
-    /// and nothing is completed or skipped there from here. A server's
-    /// never is: its setup is no longer handed to the computer, it signs
-    /// the computer in from its own walk (Continue on your computer,
-    /// `Onboarding.computerStep`).
+    /// A locally paired computer's setup is separate from a Cloud grant.
     let holds: Bool
     /// The server's onboarding as it last answered, before the phone's own
     /// step is put in it.
     private var answered: Onboarding?
+    private var stopped = false
+    private enum GrantCheck { case reconcile, finishPair }
+    private var checkingGrant: GrantCheck?
+    private var grantRevision = 0
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
     private var following: Task<Void, Never>?
@@ -51,42 +51,92 @@ final class OnboardingDriver {
         // its own walk now, with Continue on your computer in it.
         if server != nil, setup?.wait() != nil { setup?.end() }
         holds = setup != nil && server == nil
-        answered = server.flatMap(OnboardingCache.read)
         flow = OnboardingFlow(onboarding: holds ? Onboarding.setup(setup?.wait()) : nil)
-        if !holds { flow = OnboardingFlow(onboarding: shaped(answered)) }
     }
 
-    /// The server's answer as the walk reads it: with Continue on your
-    /// computer after its AI and Tools steps.
-    private func shaped(_ onboarding: Onboarding?) -> Onboarding? {
-        guard let onboarding, let server else { return onboarding }
-        return onboarding.computerStep(signedIn: OnboardingCache.computerSignedIn(server))
+    func stop() {
+        stopped = true
+        following?.cancel()
+        presenter = nil
     }
 
-    /// A server's answer, kept as it came, read into the walk.
+    /// The initial read from this join can only precede a live response.
+    func seed(_ onboarding: Onboarding) {
+        if answered == nil { take(onboarding) }
+    }
+
     private func take(_ onboarding: Onboarding) {
+        guard !stopped, let server else { return }
+        // A missing field during a rolling upgrade cannot release a wait.
+        guard answered?.desktopHandoff == nil || onboarding.desktopHandoff != nil else { return }
         answered = onboarding
-        send(.read(shaped(onboarding) ?? onboarding))
+        let check = checkingGrant
+        checkingGrant = nil
+        let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(server)
+        send(.read(onboarding.computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
+        if onboarding.desktopHandoff?.waiting == true { followSetup() }
+        if check == .finishPair, flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
     }
 
-    /// Continue on your computer signed a computer in: kept, so the step
-    /// stays done, and AI, when nothing was linked, is the computer's to
-    /// set up; the walk goes on from it.
-    func computerSignedIn() {
-        guard let server else { return }
-        OnboardingCache.keepComputerSignedIn(server)
-        if let answered { send(.read(shaped(answered) ?? answered)) }
-        send(.leave(Onboarding.computerGate))
+    /// Recheck the requirement at approval, since pairing can take time
+    /// and a provider can have been added or invalidated in the meantime.
+    func approve(_ signIn: ComputerSignIn, request: ComputerSignIn.Request, bearer: ComputerSignIn.Bearer) async throws {
+        try await read()
+        guard let server, !stopped, flow.screen == .walking, flow.pinned == Onboarding.computerGate,
+              let gate = flow.plan?.current else { throw ComputerSignIn.Failure.cancelled }
+        let intent: ComputerSignIn.Intent = gate.blocking ? .inference : .pair
+        let accepted: ComputerSignIn.Intent?
+        do {
+            accepted = try await signIn.approve(request, bearer: bearer, onboarding: intent) { [client] id in
+                try? await client.cancelDesktopHandoff(id)
+            }
+        } catch {
+            // The grant may have been issued despite a lost relay response.
+            refreshGrant()
+            throw error
+        }
+        guard !stopped else { return }
+        if answered?.desktopHandoff == nil, accepted == nil {
+            // Only a server without either part of the new contract uses
+            // the old mark. It is ignored by every handoff-aware response.
+            OnboardingCache.keepComputerSignedIn(server)
+            if let answered { take(answered) }
+            send(.leave(Onboarding.computerGate))
+        } else if accepted == .inference, var pending = answered, pending.desktopHandoff?.state == .some(.none) {
+            // The cluster has confirmed a pending handoff. Hold even if
+            // the first GET is lost. Never regress a redeemed grant.
+            pending.desktopHandoff?.state = .pending
+            pending.desktopHandoff?.required = true
+            take(pending)
+        } else if (accepted ?? intent) == .pair {
+            // No desktop work is required. A grant that changed modes
+            // first needs the fresh gate to replace the blocking one.
+            if flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
+            else { return refreshGrant(.finishPair) }
+        }
+        // The relay accepted a sealed grant. Only the server can say it was
+        // redeemed or that the desktop has finished. Never leave inference.
+        refreshGrant()
+    }
+
+    private func refreshGrant(_ check: GrantCheck = .reconcile) {
+        guard !stopped else { return }
+        // An SSE-triggered read from before the grant cannot reconcile it.
+        grantRevision += 1
+        checkingGrant = check
         Task { try? await read() }
+        followSetup()
     }
 
     /// Skip for now on Continue on your computer: made here, so only this
     /// walk passes it.
     func skipComputer() {
+        guard checkingGrant == nil, flow.plan?.skippable == true else { return }
         send(.leave(Onboarding.computerGate))
     }
 
     func send(_ event: OnboardingFlow.Event) {
+        guard !stopped else { return }
         let before = flow
         let effect = flow.step(event)
         if holds, let setup {
@@ -100,25 +150,36 @@ final class OnboardingDriver {
         if flow != before { presenter?.render() }
     }
 
-    /// Asks a waiting pairing's computer again and again, only while its
-    /// home or its wait is on screen and the app is in front: nothing tells
-    /// the phone that setup ended. Ends with the mark, or with home.
+    private var needsFollow: Bool {
+        awaitsSetup || (HappyCloud.isCloud(server) && (answered == nil || checkingGrant != nil || answered?.desktopHandoff?.waiting == true))
+    }
+
+    /// SSE is a hint. While waiting, a short fallback poll covers missed
+    /// events and the grant deadline. Only the server declares expiry.
     func followSetup() {
-        guard awaitsSetup, following == nil else { return }
+        guard !stopped, needsFollow, following == nil, presenter != nil else { return }
         following = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self, awaitsSetup, presenter != nil else { break }
-                if flow.top != .other, UIApplication.shared.applicationState == .active { try? await read() }
-                try? await Task.sleep(for: Self.setupInterval)
+            defer { self?.following = nil }
+            while let self, !Task.isCancelled, needsFollow, presenter != nil {
+                if holds, flow.top != .other, UIApplication.shared.applicationState == .active { try? await read() }
+                var interval = Self.setupInterval
+                if let left = answered?.desktopHandoff?.expiry?.timeIntervalSinceNow, left > 0, left < 3 {
+                    interval = min(interval, .seconds(left + 0.1))
+                }
+                do { try await Task.sleep(for: interval) } catch { return }
+                if !holds, needsFollow, presenter != nil, flow.top != .other, UIApplication.shared.applicationState == .active {
+                    try? await read()
+                }
             }
-            self?.following = nil
         }
     }
 
     /// Keep the deadline even if the transport is slow to acknowledge cancellation.
     private func complete(_ ticket: Int) {
         Task {
+            guard !stopped else { return }
             let request = Task {
+                guard !stopped else { throw CancellationError() }
                 let landing = try await client.completeOnboarding()
                 try Task.checkCancellation()
                 Analytics.shared.onboardingCompleted(connection: id, landing: landing)
@@ -149,6 +210,7 @@ final class OnboardingDriver {
             if queue.isEmpty { reading = false } else { queue.removeFirst().resume() }
         }
         try Task.checkCancellation()
+        guard !stopped else { throw CancellationError() }
         if holds, let setup {
             // Asked only while marked; what it says moves the mark and the walk with it.
             var wait = setup.wait()
@@ -171,9 +233,10 @@ final class OnboardingDriver {
             }
             send(.leave(gate.id))
         } else {
-            let answer = try await client.onboardingAnswer()
-            if let server { OnboardingCache.keep(answer.body, for: server) }
-            take(answer.onboarding)
+            let revision = grantRevision
+            let answer = try await client.onboarding()
+            try Task.checkCancellation()
+            if revision == grantRevision { take(answer) }
         }
     }
 }

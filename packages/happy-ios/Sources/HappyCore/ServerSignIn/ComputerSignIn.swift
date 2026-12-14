@@ -174,27 +174,44 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         _ = try? await post(relay + "/v2/auth/sign-in-request/cancel", ["id": Self.id(link.publicKey), "claimSecret": secret], retries: 0)
     }
 
-    /// They match: the cluster seals a grant for the computer as the open
-    /// server's member, and the relay passes it on.
-    public func approve(_ request: Request, bearer: Bearer) async throws {
-        let sealed = try await grant(request, bearer: bearer)
-        let (status, data) = try await post(relay + "/v2/auth/sign-in-request/result", ["id": request.id, "claimSecret": secret, "result": sealed], retriesOffline: true)
-        guard status == 204 else { throw Self.relayFailure(status, data) }
+    /// Only the final onboarding step has an intent. It belongs to the
+    /// cluster request alone, outside both the signed document and the relay.
+    public enum Intent: String, Sendable { case inference, pair }
+
+    private struct Grant: Decodable {
+        let sealed: String
+        let onboarding: String?
+        let handoffId: String?
     }
 
-    /// `POST /v1/device-grants`: the sealed grant, opaque here.
-    func grant(_ request: Request, bearer: Bearer) async throws -> String {
+    /// The cluster seals a grant for the computer and the relay passes it
+    /// on. An older cluster may ignore the intent, so return only its echo.
+    @discardableResult
+    public func approve(_ request: Request, bearer: Bearer, onboarding: Intent? = nil,
+                        rejected: (@Sendable (String) async -> Void)? = nil) async throws -> Intent? {
+        let grant = try await grant(request, bearer: bearer, onboarding: onboarding)
+        // The cluster rechecks inference when it grants the request. It may
+        // have accepted the other intent since the phone's last read.
+        let accepted = onboarding == nil ? nil : grant.onboarding.flatMap(Intent.init(rawValue:))
+        let (status, data) = try await post(relay + "/v2/auth/sign-in-request/result",
+                                            ["id": request.id, "claimSecret": secret, "result": grant.sealed], retriesOffline: true) {
+            if accepted == .inference, let id = grant.handoffId, UUID(uuidString: id) != nil { await rejected?(id) }
+        }
+        guard status == 204 else { throw Self.relayFailure(status, data) }
+        return accepted
+    }
+
+    private func grant(_ request: Request, bearer: Bearer, onboarding: Intent?) async throws -> Grant {
         let body = ["requestId": request.id, "publicKey": request.publicKey, "document": request.document, "signature": request.signature]
         var token: String
         do { token = try await bearer.current() } catch is CancellationError { throw CancellationError() } catch { throw Failure.unauthorized }
         var renewed = false
         while true {
-            let (status, data) = try await post(api + "/v1/device-grants", body, authorization: token)
+            let (status, data) = try await post(api + "/v1/device-grants", body, authorization: token, onboarding: onboarding)
             switch status {
             case 200:
-                struct Answer: Decodable { let sealed: String }
-                guard let sealed = (try? JSONDecoder().decode(Answer.self, from: data))?.sealed, CanonicalBase64URL.decode(sealed) != nil else { throw Failure.invalid }
-                return sealed
+                guard let grant = try? JSONDecoder().decode(Grant.self, from: data), CanonicalBase64URL.decode(grant.sealed) != nil else { throw Failure.invalid }
+                return grant
             case 401:
                 guard !renewed, let next = await bearer.renew(token) else { throw Failure.unauthorized }
                 renewed = true
@@ -224,12 +241,13 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
 
     /// Posts `body`, asking again after a `429` or `503` (and, with
     /// `retriesOffline`, after no answer) up to `retries` times.
-    private func post(_ address: String, _ body: [String: String], authorization: String? = nil, retries: Int = Self.retries,
-                      retriesOffline: Bool = false) async throws -> (Int, Data) {
+    private func post(_ address: String, _ body: [String: String], authorization: String? = nil, onboarding: Intent? = nil,
+                      retries: Int = Self.retries, retriesOffline: Bool = false, rejected: (@Sendable () async -> Void)? = nil) async throws -> (Int, Data) {
         guard let url = URL(string: address) else { throw Failure.invalid }
         var headers = ["Content-Type": "application/json", "Accept": "application/json"]
         if let authorization { headers["Authorization"] = "Bearer " + authorization }
         let request = HTTPRequest(method: "POST", url: url, headers: headers, body: try JSONSerialization.data(withJSONObject: body, options: .sortedKeys))
+            .cloudCredentials(onboarding: onboarding)
         var backoff: Duration = .seconds(1)
         var attempt = 0
         while true {
@@ -245,6 +263,9 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
                 backoff = min(backoff * 2, .seconds(30))
                 continue
             }
+            // After a lost acknowledgement the relay may already have
+            // delivered the grant. Only an explicit first refusal can undo it.
+            if attempt == 0, [400, 403, 404, 410].contains(response.status) { await rejected?() }
             guard response.status == 429 || response.status == 503, attempt < retries else { return (response.status, response.body) }
             attempt += 1
             let said = response.headers.first { $0.key.lowercased() == "retry-after" }.flatMap { Int($0.value.trimmingCharacters(in: .whitespaces)) }
