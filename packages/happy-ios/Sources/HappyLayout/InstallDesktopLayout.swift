@@ -19,6 +19,16 @@ import CoreGraphics
 ///     8
 ///     2.  Follow setup until you see a QR code.
 ///
+/// Under the steps, Pair my computer's picture of the button to click in
+/// Happy Desktop (`preview`, `DesktopPreviewLayout`) and a faint line
+/// under it (`hint`), both centred in the words' column:
+///
+///     2.  Install and open Happy…
+///     16
+///     [Desktop preview]
+///     12
+///     A QR code will appear on your computer.
+///
 /// The two steps are one block, centred: their numbers start on its left
 /// edge in one column, as wide as the wider, and their words start
 /// together after it, so a step that wraps wraps under its own words. The
@@ -71,6 +81,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         public static let lowerAcross: CGFloat = 0.872
         public static let lowerDown: CGFloat = 0.44
         public static let lowerDegrees: CGFloat = 11
+        /// The steps to the Desktop preview, and the preview to its line.
+        public static let previewGap: CGFloat = 16
+        public static let hintGap: CGFloat = 12
     }
 
     /// A picture in the screen's free room: a square of `side` about
@@ -98,6 +111,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// first screen's "or" is; zero without one.
     public var note: CGRect
     public var secondary: CGRect
+    /// The Desktop preview and the line under it; zero without them.
+    public var preview: CGRect = .zero
+    public var hint: CGRect = .zero
     /// The fillers; nil where there is no room for one.
     public var upper: Filler?
     public var lower: Filler?
@@ -112,7 +128,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// screen's bar ends, from the window's top: the upper filler's room
     /// starts there. `note` is the line over the second action, its own size.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, note noteSize: CGSize = .zero) {
+                button buttonSize: CGSize, note noteSize: CGSize = .zero, preview previewSize: CGSize = .zero, hint hintText: Measurable? = nil) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -125,10 +141,14 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let rowHeights = zip(numberSizes, wordSizes).map { max($0.height, $1.height) }
         let stepsHeight = rowHeights.reduce(0, +) + M.stepGap * CGFloat(max(0, rowHeights.count - 1))
         let buttonWidth = min(textWidth, max(StartLayout.Metrics.buttonMinWidth, buttonSize.width))
+        let previewFitted = CGSize(width: min(textWidth, previewSize.width), height: previewSize.height)
+        let hintSize = hintText?.size(fitting: textWidth) ?? .zero
+        let previewHeight = previewFitted.height > 0 ? M.previewGap + previewFitted.height : 0
+        let hintHeight = hintSize.height > 0 ? M.hintGap + hintSize.height : 0
 
         // The first screen's slides and dots, or these words if they need more.
         let side = start.art.height
-        let words = titleSize.height + M.titleGap + stepsHeight
+        let words = titleSize.height + M.titleGap + stepsHeight + previewHeight + hintHeight
         let stage = max(start.gallery.height, side + start.artGap + words)
         let artY = start.gallery.minY + start.art.minY
         let buttonY = max(start.button.minY, artY + stage + M.margin)
@@ -158,6 +178,17 @@ public struct InstallDesktopLayout: Equatable, Sendable {
             y += height + M.stepGap
         }
         steps = rows
+        let stepsBottom = y - (rows.isEmpty ? 0 : M.stepGap)
+        y = stepsBottom
+        if previewFitted.height > 0 {
+            preview = centred(previewFitted, y + M.previewGap)
+            y = preview.maxY
+        }
+        if hintSize.height > 0 {
+            hint = centred(hintSize, y + M.hintGap)
+            y = hint.maxY
+        }
+        let blockBottom = y
         // The site's target is its step's words, at least a text action's height around their middle.
         let site = rows.first?.text ?? .zero
         let targetHeight = max(M.linkMinHeight, site.height)
@@ -165,7 +196,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
         contentHeight = max(size.height, button.maxY + start.bottomPadding + safeArea.bottom)
 
-        let wordsBottom = rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY
+        let wordsBottom = max(blockBottom, rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY)
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).
         typealias Room = (top: CGFloat, bottom: CGFloat, below: CGFloat)
         let upperRoom: Room = (barBottom, art.minY, M.fillerArtMargin)

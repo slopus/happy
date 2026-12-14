@@ -10,13 +10,35 @@ enum PairingStage: Equatable {
     case connecting
     /// The emoji are up and the person is asked.
     case asking(emoji: [String])
-    /// Emoji match was tapped, the person's one answer: the pairing
+    /// They match was tapped, the person's one answer: the pairing
     /// finishes (an older computer asks there too, and is waited for), the
     /// computer's account is added, and it opens. Nothing more is asked or
     /// said here: this stays until home takes its place.
     case pairing(emoji: [String])
+    /// The emoji are up and the other device is asked, not this one (an
+    /// older Happy Desktop confirms them itself): only Cancel.
+    case watching(emoji: [String])
     /// Failed, expired or cancelled from the computer: why.
     case ended(String)
+}
+
+/// What a pairing screen says. Every emoji comparison on the phone
+/// (a computer to pair, Happy Desktop's sign-in to approve, this phone's
+/// sign-in from Happy Desktop) is this one screen in its own words.
+struct PairingWords: Equatable {
+    var title = "Link your computer"
+    var question = "Does your computer show the same four emoji, in this order?"
+    var connecting = "Connecting to your computer…"
+    var hint = "Only pair if all four match."
+    /// After They match, until what it opens takes this screen's place.
+    var waiting = "Waiting for your computer…"
+    /// `watching`'s question: the other device answers.
+    var watching = "Check that your computer shows the same four emoji, in this order, and confirm there."
+    var cancel = "Cancel"
+    var back = "Back"
+
+    static let decline = "Don’t match"
+    static let accept = "They match"
 }
 
 /// The pairing screen's content (`AgentPairingLayout`) on the first
@@ -26,12 +48,7 @@ enum PairingStage: Equatable {
 /// under it, then the question over the emoji, the two answers as equal
 /// pills, and one quiet status line under them.
 final class AgentPairingView: UIView {
-    static let title = "Link your computer"
-    static let question = "Does your computer show the same four emoji, in this order?"
-    /// After Emoji match, until the computer's home takes this screen's
-    /// place: true of a computer that asks nothing more, and of an older
-    /// one that is still to be answered on.
-    static let waiting = "Waiting for your computer…"
+    let words: PairingWords
 
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let scrollView = UIScrollView()
@@ -43,7 +60,7 @@ final class AgentPairingView: UIView {
         art.accessibilityElementsHidden = true
         return art
     }()
-    let titleLabel = StartGalleryView.titleLabel(AgentPairingView.title)
+    let titleLabel: StyledLabel
     /// Where Open Happy on your computer has its TV and title.
     private let anchor = InstallDesktopViewController.Anchor()
     /// The bar over this screen, as over that one.
@@ -52,9 +69,10 @@ final class AgentPairingView: UIView {
     let heading = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary, alignment: .center)
     let question = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     let emoji = PairingEmojiLabel()
-    /// The answers look alike: neither is the filled primary.
-    let decline = RoundButton(title: "Don’t match")
-    let accept = RoundButton(title: "Emoji match")
+    /// The answers look alike, and neither is the filled primary or
+    /// chosen for the person: Don't match on the left, They match on the right.
+    let decline = RoundButton(title: PairingWords.decline)
+    let accept = RoundButton(title: PairingWords.accept)
     private var statusLabels: [StyledLabel] = []
     private var checks: [IconView] = []
     private var spinners: [UIActivityIndicatorView] = []
@@ -64,16 +82,21 @@ final class AgentPairingView: UIView {
     private let statusRoom = StyledLabel(style: TextStyles.restorePath, color: Palette.startTextSecondary)
     /// Each line's mark: nil none, true a checkmark, false a spinner.
     private var shownStatus: [(done: Bool?, text: String)] = []
-    /// Back takes the answers' place once pairing has ended.
+    /// Back (or Cancel) takes the answers' place once pairing has ended,
+    /// or while the other device is asked.
     private var ended = false
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(words: PairingWords = PairingWords()) {
+        self.words = words
+        titleLabel = StartGalleryView.titleLabel(words.title)
+        super.init(frame: .zero)
+        accept.accessibilityIdentifier = "pairing-match"
+        decline.accessibilityIdentifier = "pairing-decline"
         addSubview(gradient)
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.alwaysBounceVertical = false
         addSubview(scrollView)
-        questionRoom.string = Self.question
+        questionRoom.string = [words.question, words.watching].max { $0.count < $1.count } ?? words.question
         emojiRoom.string = "🙂"
         statusRoom.string = "Waiting"
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
@@ -99,13 +122,16 @@ final class AgentPairingView: UIView {
         switch stage {
         case .connecting:
             question.string = ""; emoji.string = ""; faded = false
-            shownStatus = [(false, "Connecting to your computer…")]
-        case .asking(let words):
-            question.string = Self.question; show(words); faded = false
-            shownStatus = [(nil, "Only pair if all four match.")]
-        case .pairing(let words):
-            question.string = Self.question; show(words); faded = true
-            shownStatus = [(false, Self.waiting)]
+            shownStatus = [(false, words.connecting)]
+        case .asking(let shown):
+            question.string = words.question; show(shown); faded = false
+            shownStatus = [(nil, words.hint)]
+        case .pairing(let shown):
+            question.string = words.question; show(shown); faded = true
+            shownStatus = [(false, words.waiting)]
+        case .watching(let shown):
+            question.string = words.watching; show(shown); faded = false
+            shownStatus = []
         case .ended(let reason):
             question.string = reason; emoji.string = ""; faded = false
             shownStatus = []
@@ -125,12 +151,12 @@ final class AgentPairingView: UIView {
             // The chosen answer keeps only its outline; both wait, faded.
             accept.isOutlined = true
             accept.isEnabled = false; decline.isEnabled = false
-        case .ended:
+        case .ended, .watching:
             ended = true
             accept.isHidden = true; decline.isHidden = false
             decline.isEnabled = true
         }
-        decline.title = ended ? "Back" : "Don’t match"
+        if case .watching = stage { decline.title = words.cancel } else { decline.title = ended ? words.back : PairingWords.decline }
         // On the gradient in its ink; an outline change sets the theme's.
         for button in [decline, accept] { button.label.color = Palette.startText }
         if faded { accept.alpha = 0.55; decline.alpha = 0.55 }
@@ -350,7 +376,7 @@ final class AgentPairingViewController: UIViewController, AccountAddingFlow {
 /// and `used`.
 public enum AgentPairingPreview {
     @MainActor
-    public static func make(context: AppContext, stage: String, name: String = "Kirill’s MacBook Pro") -> UINavigationController {
+    public static func make(context: AppContext, stage: String, name: String = "Alex’s MacBook Pro") -> UINavigationController {
         let bundle: [String: Any] = [
             "v": 1, "a": "127.0.0.1", "p": 1, "n": name,
             "t": CanonicalBase64URL.encode(Data(repeating: 7, count: 32)),

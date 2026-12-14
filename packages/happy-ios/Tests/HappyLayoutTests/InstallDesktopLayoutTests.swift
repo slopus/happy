@@ -275,4 +275,23 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.button.minY, layout.art.minY + start.gallery.height + 16, accuracy: 0.001)
         XCTAssertEqual(layout.contentHeight, layout.button.maxY + 48 + 34)
     }
+
+    /// Pair my computer: the Desktop preview 16 under the steps and its
+    /// line 12 under that, both centred; Scan QR code stays where Start was.
+    func testThePreviewAndItsLineFollowTheSteps() {
+        let size = phone
+        let start = start(size: size)
+        let layout = InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
+                                          numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 48)],
+                                          button: CGSize(width: 150, height: 56), preview: CGSize(width: 280, height: 98), hint: .fixed(width: 240, height: 20))
+        let lastStep = try! XCTUnwrap(layout.steps.last)
+        XCTAssertEqual(layout.preview, CGRect(x: 56.5, y: lastStep.text.maxY + 16, width: 280, height: 98))
+        XCTAssertEqual(layout.hint, CGRect(x: 76.5, y: layout.preview.maxY + 12, width: 240, height: 20))
+        XCTAssertEqual(layout.button.minY, start.button.minY)
+        XCTAssertLessThanOrEqual(layout.hint.maxY, layout.button.minY - InstallDesktopLayout.Metrics.margin)
+        if let lower = layout.lower {
+            XCTAssertGreaterThan(lower.center.y - lower.side, layout.hint.maxY, "a filler never covers the preview or its line")
+        }
+    }
 }
+

@@ -11,6 +11,13 @@ import UIKit
 /// computer (Connect your AI's Set up AI on your computer), until the
 /// server's onboarding is finished there or the person chooses Continue on
 /// this phone, which brings the server's own steps back.
+///
+/// Once a Happy Cloud server's walk is done on the phone (nothing left to
+/// show, finishing, or landing), Setup Desktop comes last, while the
+/// server's offer stands (`SetupDesktopOffer`): in the walk's place, or
+/// over home when there was nothing to walk. Skip for now and Happy
+/// Desktop's sign-in approved here both answer it, and the walk ends as it
+/// would have (home, or the chat it lands on).
 @MainActor
 final class OnboardingPresenter {
     private let session: Session
@@ -36,6 +43,10 @@ final class OnboardingPresenter {
     static var serverPictures: [String: Data] = [:]
     static var created: Set<String> = []
 
+    /// Setup Desktop's offers; a test's own.
+    var offers = SetupDesktopOffer.shared
+    private var answered: NSObjectProtocol?
+
     init(session: Session, context: AppContext, id: String, home: UIViewController) {
         self.session = session
         self.context = context
@@ -48,10 +59,15 @@ final class OnboardingPresenter {
                 self.driver.send(.opened())
             }
         }
+        answered = NotificationCenter.default.addObserver(forName: SetupDesktopOffer.answered, object: nil, queue: .main) { [weak self] note in
+            guard (note.userInfo?["id"] as? String) == id else { return }
+            MainActor.assumeIsolated { self?.render() }
+        }
     }
 
     isolated deinit {
         foreground.map(NotificationCenter.default.removeObserver)
+        answered.map(NotificationCenter.default.removeObserver)
         cover?.removeFromSuperview()
         if driver.presenter == nil { driver.send(.shown(.other)) }
     }
@@ -107,6 +123,12 @@ final class OnboardingPresenter {
             givePicture(onboarding)
         }
         guard home.presentedViewController === navigation, let stack = home.navigationController, stack.topViewController === home else { return }
+        if offersSetupDesktop(flow) {
+            if offers.isPending(id) { return showSetupDesktop() }
+            // Answered while the walk's completion is still on its way: it
+            // stays until that comes, never showing the last step again.
+            if case .finishing = flow.screen, navigation?.viewControllers.first is SetupDesktopViewController { return }
+        }
         if case .landing(let agent) = flow.screen {
             let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
             session.warm.tap(agent)
@@ -165,6 +187,47 @@ final class OnboardingPresenter {
         exit.accessibilityIdentifier = "onboarding-exit"
         bar.rightBarButtonItem = exit
         return screen
+    }
+
+    /// The walk is done on the phone, so Setup Desktop may come: a Happy
+    /// Cloud server not held for its computer, finishing or landing, or
+    /// away with nothing left to show of what it read.
+    private func offersSetupDesktop(_ flow: OnboardingFlow) -> Bool {
+        guard session.isCloud, !driver.holds else { return false }
+        switch flow.screen {
+        case .finishing, .landing: return true
+        case .away: return flow.plan.map { $0.current == nil } ?? false
+        case .walking: return false
+        }
+    }
+
+    /// Setup Desktop in the walk's place, or presented over home with
+    /// nothing walked. Its Skip for now answers the offer.
+    private func showSetupDesktop() {
+        guard let home else { return }
+        cover?.removeFromSuperview()
+        cover = nil
+        if let navigation, navigation.viewControllers.first is SetupDesktopViewController { return }
+        let screen = SetupDesktopViewController(context: context, server: HappyCloud.handle(server: session.server) ?? serverName)
+        screen.navigationItem.hidesBackButton = true
+        screen.onSkip = { [weak self] in
+            guard let self else { return }
+            offers.complete(id)
+            render()
+        }
+        shown = nil
+        if let navigation {
+            navigation.view.isUserInteractionEnabled = true
+            navigation.view.endEditing(true)
+            navigation.progress.set(nil, animated: true)
+            navigation.setViewControllers([screen], animated: true)
+        } else {
+            let navigation = OnboardingNavigationController(rootViewController: screen)
+            navigation.modalPresentationStyle = .fullScreen
+            AppCoordinator.applyAppearance(to: navigation.navigationBar)
+            self.navigation = navigation
+            home.present(navigation, animated: true)
+        }
     }
 
     private func close() {

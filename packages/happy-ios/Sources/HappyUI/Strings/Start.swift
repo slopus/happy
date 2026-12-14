@@ -24,13 +24,12 @@ extension Strings {
 
         /// The toggle over Start: where the agents run, and Start's words
         /// for each (the next step it opens).
-        public static let toggleSelfHosted = "Self Hosted"
-        public static let toggleCloud = "Happy Cloud"
-        /// The tag on the toggle's Happy Cloud.
-        public static let cloudTag = "Beta"
-        /// Happy Cloud's tag while a server of this phone's waits on the waitlist.
-        public static let cloudTagWaitlist = "Beta · Waitlist"
-        public static let cloudAction = "Sign up"
+        public static let toggleSelfHosted = "Local"
+        public static let toggleCloud = "Cloud"
+        /// Cloud's tag while a server of this phone's waits on the waitlist.
+        public static let cloudTagWaitlist = "Waitlist"
+        /// After the Happy Cloud mark (`HappyCloudMarkImage.lead`).
+        public static let cloudAction = "Setup Happy Cloud"
         public static let computerAction = "Pair my computer"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"

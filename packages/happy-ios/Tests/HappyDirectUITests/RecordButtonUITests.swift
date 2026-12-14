@@ -81,7 +81,7 @@ final class RecordButtonUITests: XCTestCase {
     private func home() {
         if record.waitForExistence(timeout: 8) { return }
         print("HAPPY_PAIR_READY")
-        let match = app.buttons["Emoji match"]
+        let match = app.buttons["They match"]
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, !match.exists {
             for alert in [app.alerts.firstMatch, springboard.alerts.firstMatch] where alert.buttons["Open"].exists {

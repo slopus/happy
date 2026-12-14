@@ -24,7 +24,8 @@ private final class PairingAPI: HTTPTransport, @unchecked Sendable {
             _answers[action] = queue
             return first
         }
-        guard let next else { throw URLError(.notConnectedToInternet) }
+        // -1: the request left and its answer was lost.
+        guard let next, next.0 >= 0 else { throw URLError(.networkConnectionLost) }
         return HTTPResponse(status: next.0, body: Data(next.1.utf8))
     }
 }
@@ -125,5 +126,88 @@ final class PhonePairingTests: XCTestCase {
         let bodies = http.bodies("cancel")
         XCTAssertEqual(bodies.count, 1)
         XCTAssertEqual(Set(bodies[0].keys), ["code", "phoneSecret"])
+    }
+
+    // MARK: The phone confirms (confirmation: "phone")
+
+    private let claimedForPhone = #"{"emoji":["🦊","🌵","🚲","🍋"],"expiresAt":4102444800000,"confirmation":"phone"}"#
+    private let redeemed = #"{"access_token":"jwt","token_type":"Bearer","expires_in":3600,"refresh_token":"new","serverName":"acme"}"#
+
+    /// Opted in, the claim says the phone confirms; They match posts the
+    /// code and the same secret to confirm, and only then is it redeemed.
+    func testThePhoneConfirmsWithTheSameSecretBeforeRedeeming() async throws {
+        let http = PairingAPI()
+        http.answer("claim", 200, claimedForPhone)
+        http.answer("confirm", 200, #"{"approved":true}"#)
+        http.answer("redeem", 200, redeemed)
+        let pairing = PhonePairing(link, http: http, api: api)
+        let claim = try await pairing.claim()
+        XCTAssertEqual(claim.confirmation, .phone)
+        XCTAssertEqual(claim.emoji, ["🦊", "🌵", "🚲", "🍋"])
+        XCTAssertTrue(http.bodies("confirm").isEmpty, "nothing is confirmed before the person says so")
+        try await pairing.confirmRetrying(until: claim.expiresAt, interval: .milliseconds(5))
+        _ = try await pairing.waitForApproval(until: claim.expiresAt, interval: .milliseconds(5))
+        let confirms = http.bodies("confirm")
+        XCTAssertEqual(confirms.count, 1)
+        XCTAssertEqual(Set(confirms[0].keys), ["code", "phoneSecret"])
+        XCTAssertEqual(confirms[0]["code"], code)
+        XCTAssertEqual(PhonePairing.hash(confirms[0]["phoneSecret"] ?? ""), http.bodies("claim").first?["phoneSecretHash"])
+        let order = http.requests.map(\.url.lastPathComponent)
+        XCTAssertEqual(order, ["claim", "confirm", "redeem"])
+    }
+
+    /// No field is an older Happy Desktop's claim: the computer confirms.
+    /// Any value this phone doesn't know fails closed.
+    func testAMissingConfirmationIsTheComputersAndAnUnknownOneFailsClosed() async throws {
+        let legacy = PairingAPI()
+        legacy.answer("claim", 200, #"{"emoji":["🦊","🌵","🚲","🍋"],"expiresAt":4102444800000}"#)
+        let claim = try await PhonePairing(link, http: legacy, api: api).claim()
+        XCTAssertEqual(claim.confirmation, .desktop)
+        for value in ["\"desktop\"", "\"both\"", "\"\"", "1", "true"] {
+            let http = PairingAPI()
+            http.answer("claim", 200, #"{"emoji":["🦊","🌵","🚲","🍋"],"expiresAt":4102444800000,"confirmation":"# + value + "}")
+            do { _ = try await PhonePairing(link, http: http, api: api).claim(); XCTFail(value) } catch let thrown as PhonePairing.Failure { XCTAssertEqual(thrown, .invalid, value) }
+        }
+    }
+
+    /// A claim whose answer was lost is asked again with the same hash and
+    /// answers the same; a refusal is not asked again.
+    func testALostClaimAnswerIsAskedAgainWithTheSameHash() async throws {
+        let http = PairingAPI()
+        http.answer("claim", -1)
+        http.answer("claim", 503)
+        http.answer("claim", 200, claimedForPhone)
+        let claim = try await PhonePairing(link, http: http, api: api).claimRetrying(delay: .milliseconds(1))
+        XCTAssertEqual(claim.confirmation, .phone)
+        let hashes = http.bodies("claim").map { $0["phoneSecretHash"] }
+        XCTAssertEqual(hashes.count, 3)
+        XCTAssertEqual(Set(hashes).count, 1, "one secret per scan")
+
+        let taken = PairingAPI()
+        taken.answer("claim", 409, #"{"code":"claimed"}"#)
+        do { _ = try await PhonePairing(link, http: taken, api: api).claimRetrying(delay: .milliseconds(1)); XCTFail() }
+        catch let thrown as PhonePairing.Failure { XCTAssertEqual(thrown, .claimed) }
+        XCTAssertEqual(taken.requests.count, 1)
+    }
+
+    /// A confirm whose answer was lost is sent again; the repeat answers
+    /// the same. A cancelled code ends it.
+    func testALostConfirmIsSentAgainAndACancelledCodeEndsIt() async throws {
+        let http = PairingAPI()
+        http.answer("confirm", -1)
+        http.answer("confirm", 200, #"{"approved":true}"#)
+        let pairing = PhonePairing(link, http: http, api: api)
+        try await pairing.confirmRetrying(until: Date().addingTimeInterval(5), interval: .milliseconds(1))
+        XCTAssertEqual(http.bodies("confirm").count, 2)
+        XCTAssertEqual(Set(http.bodies("confirm").map { $0["phoneSecret"] }).count, 1)
+
+        let cancelled = PairingAPI()
+        cancelled.answer("confirm", 410, #"{"code":"cancelled"}"#)
+        do { try await PhonePairing(link, http: cancelled, api: api).confirmRetrying(until: Date().addingTimeInterval(5)); XCTFail() }
+        catch let thrown as PhonePairing.Failure { XCTAssertEqual(thrown, .cancelled) }
+        let refused = PairingAPI()
+        refused.answer("confirm", 200, #"{"approved":false}"#)
+        do { try await PhonePairing(link, http: refused, api: api).confirm(); XCTFail() }
+        catch let thrown as PhonePairing.Failure { XCTAssertEqual(thrown, .invalid) }
     }
 }

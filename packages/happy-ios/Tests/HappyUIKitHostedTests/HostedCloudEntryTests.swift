@@ -100,12 +100,12 @@ final class HostedCloudEntryTests: XCTestCase {
         let cold = try await until { steps().count == 1 }
         XCTAssertTrue(cold)
         let first = try XCTUnwrap(steps().first)
-        XCTAssertEqual(first.titleLabel.string, "Confirm on your computer")
+        XCTAssertEqual(first.screen.titleLabel.string, Strings.PhonePairing.title)
         // Warm, with the first still up: the new code's step in its place.
         XCTAssertTrue(coordinator.open(url))
         let warm = try await until { steps().count == 1 && steps().first !== first }
         XCTAssertTrue(warm)
-        XCTAssertEqual(steps().first?.titleLabel.string, "Confirm on your computer")
+        XCTAssertEqual(steps().first?.screen.titleLabel.string, Strings.PhonePairing.title)
         withExtendedLifetime(coordinator) {}
     }
 

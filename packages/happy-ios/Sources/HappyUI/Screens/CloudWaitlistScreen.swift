@@ -316,7 +316,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// Joined, the primary button's action: Start's Pair my computer,
     /// over this screen, whose Back comes back here, still signed in.
     private func pairComputer() {
-        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
+        navigationController?.pushViewController(InstallDesktopViewController(context: context, kind: .local), animated: true)
     }
 
     /// Why a reserve didn't go through: the API's own words where it has

@@ -5,7 +5,7 @@ import CoreGraphics
 
 /// Connect Agent's pairing screen: the computer's name and the question
 /// over the four emoji, the two answers as equal pills (Don't match on the
-/// left, Emoji match on the right, stacked when they don't fit), and a
+/// left, They match on the right, stacked when they don't fit), and a
 /// status line under them. The emoji's room is centred on the screen, the
 /// name and question over it and the rest under it; when the name and
 /// question don't fit over the middle, the emoji move down below them, and
@@ -118,7 +118,7 @@ public struct AgentPairingLayout: Equatable, Sendable {
     public var emoji: CGRect
     public var decline: CGRect
     public var accept: CGRect
-    /// The answers sit side by side; false: stacked, Emoji match first.
+    /// The answers sit side by side; false: stacked, They match first.
     public var sideBySide: Bool
     /// One action across the answers' row in their place (Back, once
     /// pairing has ended).

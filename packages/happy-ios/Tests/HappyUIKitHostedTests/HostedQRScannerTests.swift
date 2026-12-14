@@ -56,6 +56,12 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
         set { lock.withLock { _redeem = newValue } }
     }
     private var _redeem = (202, #"{"state":"claimed"}"#)
+    /// What the claim answers: an older Happy Desktop's (no `confirmation`) unless set.
+    var claim: String {
+        get { lock.withLock { _claim } }
+        set { lock.withLock { _claim = newValue } }
+    }
+    private var _claim = #"{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":4102444800000}"#
     func asked(_ request: String) -> [HTTPRequest] { requests.filter { "\($0.method) \($0.url.path)" == request } }
     func forget() { lock.withLock { _requests = [] } }
 
@@ -66,7 +72,8 @@ private final class EveryNetwork: HTTPTransport, @unchecked Sendable {
         case "POST /v1/auth": return ok(#"{"success":true,"token":"token-\#(UUID().uuidString)"}"#)
         case "GET /v1/auth/request/status": return ok(#"{"status":"pending","supportsV2":true}"#)
         case "POST /v1/auth/response", "POST /v1/auth/account/response": return ok(#"{"success":true}"#)
-        case "POST /v1/phone-pairing/claim": return ok(#"{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":4102444800000}"#)
+        case "POST /v1/phone-pairing/claim": return ok(claim)
+        case "POST /v1/phone-pairing/confirm": return ok(#"{"approved":true}"#)
         case "POST /v1/phone-pairing/redeem":
             let (status, body) = redeem
             return HTTPResponse(status: status, body: Data(body.utf8))
@@ -222,9 +229,9 @@ final class HostedQRScannerTests: XCTestCase {
     private var accountCode: String { "happy:///account?" + keyText }
     /// Happy Desktop's code for this phone, signed in to Happy Cloud there.
     private var cloudCode: String { PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32)) }
-    /// Happy Desktop's retired code for approving its sign-in here.
-    private var retiredCode: String {
-        HappyCode.retiredDesktopSignInPrefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32)) + "." + CanonicalBase64URL.encode(Data(repeating: 5, count: 32))
+    /// Happy Desktop's request to approve its sign-in here.
+    private var signInCode: String {
+        DesktopSignInLink.prefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32)) + "." + CanonicalBase64URL.encode(Data(repeating: 5, count: 32))
     }
 
     /// A computer's direct pairing bundle, as `happy://direct?` and as
@@ -302,18 +309,20 @@ final class HostedQRScannerTests: XCTestCase {
     }
 
     /// Happy Desktop's code for this phone, signed in or out: the step
-    /// claims it at Happy Cloud's API alone and shows its four emoji under
-    /// "Confirm on your computer", with Cancel the only way out, which
-    /// tells the API and closes. The retired approval code only says so.
+    /// claims it at Happy Cloud's API alone and, from an older Happy
+    /// Desktop (no `confirmation`), shows its four emoji with Cancel the
+    /// only way out, which tells the API and closes. Its sign-in approval
+    /// code opens its own step, which asks nothing without a Happy Cloud
+    /// server here to approve with.
     private func confirmsOnTheComputer(_ intent: ScanIntent, _ context: AppContext, _ network: EveryNetwork) async throws {
         network.forget()
         let (result, navigation) = try await camera(cloudCode, intent, context)
         XCTAssertEqual(result, .signingIn)
         try await wait { self.pairingStep(over: navigation)?.stage == .confirming(["🐶", "🍕", "🚀", "🌵"]) }
         let step = try XCTUnwrap(pairingStep(over: navigation))
-        XCTAssertEqual(step.titleLabel.string, "Confirm on your computer")
-        XCTAssertTrue(step.primary.isHidden)
-        XCTAssertEqual(step.secondary?.title, "Cancel")
+        XCTAssertEqual(step.screen.titleLabel.string, Strings.PhonePairing.title)
+        XCTAssertTrue(step.screen.accept.isHidden, "the computer answers, not this phone")
+        XCTAssertEqual(step.screen.decline.title, "Cancel")
         XCTAssertNil(step.navigationItem.rightBarButtonItem)
         XCTAssertNil(step.navigationItem.leftBarButtonItem)
         // A relay account here polls its own server meanwhile; the code goes to the Cloud API alone.
@@ -321,17 +330,21 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertEqual(pairingRequests.first.map { "\($0.method) \($0.url.absoluteString)" }, "POST \(HappyCloud.api)/v1/phone-pairing/claim")
         XCTAssertTrue(pairingRequests.allSatisfy { $0.url.absoluteString.hasPrefix(HappyCloud.api + "/v1/phone-pairing/") }, "nothing but the Cloud API")
         XCTAssertFalse(network.requests.contains { $0.url.host == "link.happy.page" }, "nothing to the link's host")
-        step.secondary?.tapped()
+        step.screen.decline.tapped()
         try await wait { self.pairingStep(over: navigation) == nil && network.asked("POST /v1/phone-pairing/cancel").count == 1 }
         XCTAssertEqual(context.account.agentConnections.accounts.count, 0, "nothing signed in")
 
         network.forget()
-        let (retired, stack) = try await camera(retiredCode, intent, context)
-        XCTAssertEqual(retired, .ended)
-        let said = try await alert(over: stack)
-        XCTAssertEqual(said, "\(Strings.Scan.retiredDesktopSignInTitle) | \(Strings.Scan.retiredDesktopSignIn)")
-        XCTAssertEqual(network.requests.count, 0, "the retired code is sent nowhere")
-        stack.presentedViewController?.dismiss(animated: false)
+        let (signIn, stack) = try await camera(signInCode, intent, context)
+        XCTAssertEqual(signIn, .signingIn)
+        var top: UIViewController = stack
+        try await wait {
+            top = stack
+            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+            return ((top as? CloudNavigationController)?.topViewController as? DesktopSignInViewController)?.stage == .failed(Strings.DesktopSignIn.noAccount)
+        }
+        XCTAssertFalse(network.requests.contains { $0.url.path.hasPrefix("/v0/desktop-signin") }, "no Happy Cloud server here: nothing asked")
+        top.dismiss(animated: false)
     }
 
     /// The first screen's scanner (Add, with nothing here yet): the
@@ -423,9 +436,9 @@ final class HostedQRScannerTests: XCTestCase {
             try await wait { if case .failed = self.pairingStep(over: navigation)?.stage { true } else { false } }
             let step = try XCTUnwrap(pairingStep(over: navigation))
             XCTAssertEqual(step.stage, .failed(Strings.PhonePairing.failed(failure)))
-            XCTAssertEqual(step.secondary?.title, "Close")
+            XCTAssertEqual(step.screen.decline.title, "Close")
             XCTAssertEqual(context.account.agentConnections.accounts.count, 0)
-            step.secondary?.tapped()
+            step.screen.decline.tapped()
             try await wait { self.pairingStep(over: navigation) == nil }
             XCTAssertEqual(network.asked("POST /v1/phone-pairing/cancel").count, 0, "over already: nothing to cancel")
         }
@@ -444,6 +457,36 @@ final class HostedQRScannerTests: XCTestCase {
         let result = await HappyScan.open(cloudCode, intent: .connect, context: context, on: host, start: .pasteLink)
         XCTAssertEqual(result, .signingIn)
         try await wait { ((sheet.presentedViewController as? CloudNavigationController)?.topViewController as? PhonePairingViewController)?.stage == .confirming(["🐶", "🍕", "🚀", "🌵"]) }
+    }
+
+    /// Happy Desktop opted in: this phone compares the emoji. Nothing is
+    /// confirmed until They match; Don't match cancels the code and
+    /// confirms nothing.
+    func testThePhoneAnswersWhenHappyDesktopAsksIt() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        network.claim = #"{"emoji":["🦊","🌵","🚲","🍋"],"expiresAt":4102444800000,"confirmation":"phone"}"#
+        let (_, navigation) = try await camera(cloudCode, .connect, context)
+        try await wait { self.pairingStep(over: navigation)?.stage == .asking(["🦊", "🌵", "🚲", "🍋"]) }
+        let step = try XCTUnwrap(pairingStep(over: navigation))
+        XCTAssertFalse(step.screen.accept.isHidden)
+        XCTAssertEqual(step.screen.accept.title, "They match")
+        XCTAssertEqual(step.screen.decline.title, "Don’t match")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(network.asked("POST /v1/phone-pairing/confirm").count, 0, "nothing confirmed before the person answers")
+        XCTAssertEqual(network.asked("POST /v1/phone-pairing/redeem").count, 0)
+        step.screen.decline.tapped()
+        try await wait { self.pairingStep(over: navigation) == nil && network.asked("POST /v1/phone-pairing/cancel").count == 1 }
+        XCTAssertEqual(network.asked("POST /v1/phone-pairing/confirm").count, 0)
+
+        network.forget()
+        let (_, again) = try await camera(cloudCode, .connect, context)
+        try await wait { self.pairingStep(over: again)?.stage == .asking(["🦊", "🌵", "🚲", "🍋"]) }
+        try XCTUnwrap(pairingStep(over: again)).screen.accept.tapped()
+        try await wait { network.asked("POST /v1/phone-pairing/redeem").count > 0 }
+        let order = network.requests.map(\.url.path).filter { $0.hasPrefix("/v1/phone-pairing/") }
+        XCTAssertEqual(Array(order.prefix(3)), ["/v1/phone-pairing/claim", "/v1/phone-pairing/confirm", "/v1/phone-pairing/redeem"])
+        pairingStep(over: again)?.navigationController?.dismiss(animated: false)
     }
 
     /// Confirmed on the computer: the phone redeems its own session for

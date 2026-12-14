@@ -11,11 +11,12 @@ import UIKit
 /// right (`StartMenu`: the other self-hosted ways in, then Get help).
 /// Desktop's welcome slides (`StartGalleryView.startSlides`), what Happy
 /// is, are in the middle whichever way is chosen. Over Start is a toggle,
-/// Self Hosted (chosen first) or Happy Cloud with its Beta tag
-/// (`ConnectToggle`; Steve, 2026-12-14): it only chooses Start's words and
-/// next step. Pair my computer opens Open Happy on your computer
-/// (`InstallDesktopViewController`), whose Continue on this phone is Happy
-/// Cloud's sign-in too; Sign up opens the sign-in (`CloudScreens.first`).
+/// Local (chosen first) or Cloud (`ConnectToggle`; Kirill, 2026-12-14): it
+/// only chooses Start's words and next step. Local's Pair my computer opens
+/// its instructions straight away (`InstallDesktopViewController`, `.local`);
+/// Cloud's Setup Happy Cloud, with the Happy Cloud mark, opens Happy
+/// Cloud's sign-in on this phone (`CloudScreens.first`), whose server ends
+/// with Setup Desktop (`SetupDesktopViewController`).
 /// Under Start, after a faint "or", Scan QR code opens the scanner straight
 /// away on either side (`AccountAdding.begin`): `HappyScan` routes whatever
 /// it reads, a computer's code, a team server's or a Happy Cloud invite, so
@@ -46,8 +47,8 @@ final class StartViewController: UIViewController {
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
     private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
-    /// Happy Cloud's half tagged Beta, or Beta · Waitlist while a server
-    /// of this phone's is on the waitlist.
+    /// Cloud's half tagged Waitlist while a server of this phone's is on
+    /// the waitlist.
     private let toggle: ConnectToggle
     private let start = RoundButton(title: Strings.Start.computerAction)
     /// Between Start and Scan QR code, faint.
@@ -75,7 +76,7 @@ final class StartViewController: UIViewController {
         self.way = way
         toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud],
                                identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
-                               tags: [nil, context.account.agentConnections.waitlisted.isEmpty ? Strings.Start.cloudTag : Strings.Start.cloudTagWaitlist])
+                               tags: [nil, context.account.agentConnections.waitlisted.isEmpty ? nil : Strings.Start.cloudTagWaitlist])
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -110,6 +111,7 @@ final class StartViewController: UIViewController {
         scroll.addSubview(scan)
         toggle.choose(way.rawValue, animated: false)
         start.title = title(for: way)
+        HappyCloudMarkImage.lead(start, when: { [weak self] in self?.way == .cloud })
         let bar = UINavigationBarAppearance()
         bar.configureWithTransparentBackground()
         navigationItem.standardAppearance = bar
@@ -188,7 +190,7 @@ final class StartViewController: UIViewController {
     final class Reference {
         private let slides = StartGalleryView.Measure()
         private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud], identifiers: ["", ""],
-                                           tags: [nil, Strings.Start.cloudTag])
+                                           tags: [nil, nil])
         private let start = RoundButton(title: Strings.Start.computerAction)
         private let scan = RoundButton(title: Strings.Onboarding.scanButton)
         private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
@@ -232,14 +234,14 @@ final class StartViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// The chosen way's next step: Happy Cloud's sign-in, or Open Happy on
-    /// your computer (its code, or Continue on this phone). Never a
+    /// The chosen way's next step: Happy Cloud's sign-in, or Local's Pair
+    /// my computer, its instructions and the scanner. Never a
     /// waitlisted server's page, even with one on this phone: the sign-in
     /// leads to every server the account may join, and the waitlist opens
     /// only from its own server.
     private func next() {
         Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
-        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
+        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context, kind: .local)
         navigationController?.pushViewController(next, animated: true)
     }
 

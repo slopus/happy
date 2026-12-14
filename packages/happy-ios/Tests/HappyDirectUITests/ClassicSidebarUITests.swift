@@ -18,7 +18,7 @@ final class ClassicSidebarUITests: XCTestCase {
     func testPair() {
         app.launch()
         print("CLASSIC_STEP pair")
-        let match = app.buttons["Emoji match"]
+        let match = app.buttons["They match"]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, !match.exists {

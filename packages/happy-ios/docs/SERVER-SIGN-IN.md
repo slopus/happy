@@ -694,40 +694,64 @@ split contract (v1, frozen 2026-11-15).
     never the link's host or a server, with no credential. Each scan
     makes a 32-byte secret, kept in memory only: `claim` sends the code
     and the secret's lowercase hex SHA-256 and gets four emoji, shown as
-    sent, and `expiresAt`. The step says "Confirm on your computer"; its
-    only action is Cancel (which posts `cancel`).
+    sent, `expiresAt` and who confirms (`confirmation`). A claim whose
+    answer was lost (offline, 5xx) is asked again with the same secret,
+    which answers the same (`claimRetrying`). The step is the pairing
+    screen (`AgentPairingView`), "Sign in with your computer".
+  - `confirmation: "phone"` (Happy Desktop opted in): the phone shows the
+    four emoji with Don't match and They match, equal, neither chosen.
+    Only They match posts `confirm` `{code, phoneSecret}` (asked again
+    while no answer comes; a repeat answers 200 until redeemed), then
+    redeems. Don't match posts `cancel`. No field: an older Happy
+    Desktop confirms itself; the phone shows the emoji and Cancel only.
+    Any other value fails closed (`Failure.invalid`).
   - `redeem` with the secret every 2 s until `expiresAt`: 202 waits; 429
-    and 5xx back off from 3 s, doubling; 410 (expired, cancelled — Desktop
-    said they don't match or started over), 404 and 403 are final, and
-    the step says so with Close. 200 is a fresh token set for the same
-    account and server: installed as that Cloud server's native sign-in
-    (`client_id` happy, resource and audience `<name>.<base>/`, refreshed
-    at the API's `/token`), the member read from the server, and the
-    server opened at once: no sign-in, profile or Done of the phone's
-    own. A session here as the same member takes the new one in place;
-    another member's is never replaced (`AgentConnections.addServer`).
+    and 5xx back off from 3 s, doubling; 410 (expired, cancelled), 404
+    and 403 are final, and the step says so with Close. 200 is a fresh
+    token set for the same account and server: installed as that Cloud
+    server's native sign-in (`client_id` happy, resource and audience
+    `<name>.<base>/`, refreshed at the API's `/token`), tried up to three
+    times (the code can't be redeemed twice), the member read from the
+    server, and the server opened at once: no sign-in, profile, Done or
+    Setup Desktop of the phone's own. A session here as the same member
+    takes the new one in place; another member's is never replaced
+    (`AgentConnections.addServer`).
   - The production app alone claims `applinks:link.happy.page`; its site
-    association has to list `#1/phone?*` for the Camera to open the app.
-  - Happy Desktop's old request for this phone to approve its sign-in
-    (`#1/signin?`, `/v0/desktop-signin/*`) is gone from the app: its code
-    only says it is no longer used, read no further and sent nowhere.
+    association has to list `#1/phone?*` and `#1/signin?*` for the Camera
+    to open the app.
   - Tests: `PhonePairingTests`, `ScanRouteTests`, `HostedQRScannerTests`
-    (signed in and out; expired, cancelled, used; under a sheet; confirmed
-    on the computer, the server opened and another member's session
-    kept), `HostedCloudEntryTests` (cold and warm links),
-    `StartUITests` (the scanner and manual entry).
-- **Setting a server up on the computer** (`SetupWait`,
-  `OnboardingDriver.handOff`). Connect your AI offers "Set up AI on your
-  computer" until a provider is linked (a sign-in cancelled or failed
-  leaves it). It marks that server alone to wait for the computer
-  (kept through a restart) and shows Continue setup on your computer:
-  "Open Happy Cloud on your computer, sign in with the same account and
-  choose @<server>. Happy will open here when setup is complete." While
-  held the phone only reads `GET /v0/onboarding`, completing and
-  skipping nothing; the server's events and reconnects read it again,
-  and finished it opens by itself. Continue on this phone clears the
-  mark and brings the server's own steps back. Skip for now and Continue
-  are unchanged. Tests: `HostedCloudSetupHandOffTests`, `SetupWaitTests`.
+    (signed in and out; expired, cancelled, used; under a sheet; the
+    phone confirming; confirmed on the computer, the server opened and
+    another member's session kept), `HostedCloudEntryTests` (cold and
+    warm links), `StartUITests` (the scanner and manual entry).
+- **Approving Happy Desktop's sign-in** (`DesktopSignInLink`,
+  `DesktopSignIn`, `DesktopSignInViewController`). Happy Desktop's Resume
+  mobile onboarding shows `https://link.happy.page/#1/signin?<requestId>.<qrSecret>`
+  (each 43 characters of base64url). A phone signed in to a Happy Cloud
+  server approves it with that server's own session: the open one when it
+  can, the only one, or the person's choice; none says to sign in first.
+  `POST /v0/desktop-signin/preview` answers the computer's name, the
+  account, the server, `expiresAt` and four `emoji`; without exactly four
+  showable emoji it is refused and nothing is approved. The pairing
+  screen shows "Sign <computer> in to @server" with the emoji and Don't
+  match / They match; only They match posts `approve`, once. A lost
+  answer is never sent again (a repeat answers 404): the step says the
+  computer may already be signed in. Approved, that server's Setup
+  Desktop is answered and the server opens; the phone's onboarding is
+  untouched. Tests: `DesktopSignInTests`, `ScanRouteTests`,
+  `HostedQRScannerTests`.
+- **Setup Desktop** (`SetupDesktopOffer`, `SetupDesktopViewController`,
+  `OnboardingPresenter`). A Happy Cloud server joined or created in the
+  phone's own sign-in is offered Setup Desktop last, once its walk is
+  done on the phone: "Your server @acme is ready. Use it on your computer
+  too.", Pair my computer (Happy Cloud's instructions, with a picture of
+  Desktop's Resume mobile onboarding, then the scanner) or Skip for now,
+  which opens the server. The offer is kept per connection across
+  launches until Skip or an approved desktop sign-in answers it. A
+  server signed in from Happy Desktop's code is never offered it.
+  Connect your AI no longer hands setup to the computer: it is Skip for
+  now (when optional) and Continue. A server marked by an earlier build
+  (`SetupWait`) is still read until its setup is over.
 
 ## Sign-in
 

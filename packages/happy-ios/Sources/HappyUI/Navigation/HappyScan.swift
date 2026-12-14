@@ -139,6 +139,11 @@ enum HappyScan {
             while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
             presenter.present(PhonePairingViewController.flow(link, context: context), animated: true)
             return .signingIn
+        case .desktopSignIn(let link):
+            var presenter = controller
+            while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+            presenter.present(DesktopSignInViewController.flow(link, context: context), animated: true)
+            return .signingIn
         case .connectAgent:
             PairingFlow.openIfAgentPairing(text, context: context, on: controller, start: start)
             return .pairing
@@ -348,8 +353,8 @@ enum HappyScan {
             Alerts.show(Strings.Scan.accountNotShareableTitle, Strings.Scan.accountNotShareable, on: controller)
         case .invalidPhonePairing:
             Alerts.show(Strings.Scan.invalidPhonePairingTitle, Strings.Scan.invalidPhonePairing, on: controller)
-        case .retiredDesktopSignIn:
-            Alerts.show(Strings.Scan.retiredDesktopSignInTitle, Strings.Scan.retiredDesktopSignIn, on: controller)
+        case .invalidDesktopSignIn:
+            Alerts.show(Strings.Scan.invalidDesktopSignInTitle, Strings.Scan.invalidDesktopSignIn, on: controller)
         }
     }
 

@@ -45,7 +45,7 @@ final class VaultUITests: XCTestCase {
             app.open(url)
         }
         print("VAULT_PAIR_READY")
-        let match = app.buttons["Emoji match"]
+        let match = app.buttons["They match"]
         guard match.waitForExistence(timeout: 120) else { return false }
         pause(1.5)
         capture("00-pairing-emoji")

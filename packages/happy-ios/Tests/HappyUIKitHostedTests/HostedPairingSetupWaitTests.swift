@@ -225,7 +225,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         // The person's one answer.
         screen.accept.onTap?()
         try await until("waiting, both answers faded") { !screen.accept.isEnabled && !screen.decline.isEnabled }
-        XCTAssertEqual(labels(in: screen).filter { $0 != AgentPairingView.question && $0 != AgentPairingView.title && $0 != "Kirill’s MacBook Pro" && !["Emoji match", "Don’t match"].contains($0) }, [AgentPairingView.waiting],
+        XCTAssertEqual(labels(in: screen).filter { $0 != PairingWords().question && $0 != PairingWords().title && $0 != "Kirill’s MacBook Pro" && ![PairingWords.accept, PairingWords.decline].contains($0) }, [PairingWords().waiting],
                        "one line while it finishes: no success, nothing to press")
 
         // Its home takes the pairing screen's place, dissolving, never pushed, with nothing between.
@@ -303,7 +303,7 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(600))
         XCTAssertTrue(app.navigation.topViewController === pairing, "it went on before the computer answered")
         XCTAssertTrue(app.account.agentConnections.accounts.isEmpty, "paired before the computer's proof")
-        XCTAssertTrue(labels(in: screen).contains(AgentPairingView.waiting))
+        XCTAssertTrue(labels(in: screen).contains(PairingWords().waiting))
         XCTAssertFalse(screen.accept.isEnabled)
         await computer.answerThere()
         try await until("the computer's home") { self.home(app) != nil && app.navigation.viewControllers.count == 1 }

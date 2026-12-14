@@ -94,7 +94,7 @@ final class HostedLinkOverMenuTests: XCTestCase {
         XCTAssertTrue(home, "\(navigation.viewControllers)")
         try await Task.sleep(for: .milliseconds(500))
 
-        let install = InstallDesktopViewController(context: context)
+        let install = InstallDesktopViewController(context: context, kind: .local)
         navigation.pushViewController(install, animated: false)
         let cover = Cover()
         install.present(cover, animated: false)

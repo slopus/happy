@@ -312,6 +312,8 @@ enum CloudScreens {
             if added || signedIn.needsProfile {
                 OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile)
             }
+            // Joined or made here: Setup Desktop comes last, once its walk is done on the phone.
+            if added { SetupDesktopOffer.shared.offer(id) }
             return (id, added)
         }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
@@ -2358,7 +2360,10 @@ final class CloudField: UIView {
 /// `create`, `email` and `code` (email's two steps,
 /// the address in `name`), `invite` (the invite link in `name`, signed
 /// out; `inviteSignedIn` under the token), `start`, `startInstall` and
-/// `startWelcome` (the first screen and what its two buttons open), and
+/// `startWelcome` (the first screen and what its two buttons open;
+/// `startInstall` with `name` "cloud" is Happy Cloud's instructions),
+/// `setupDesktop` (Setup Desktop, `name` the handle), `desktopSignIn` and
+/// `phonePairing` (the emoji steps, their state in `name`), and
 /// `setupWait` (Continue setup on your computer; a server's with `name`
 /// set, its handle). `http` is where the welcome's
 /// sign-ins and the invite's requests go. On
@@ -2470,8 +2475,8 @@ public enum CloudScreensPreview {
             navigation.setViewControllers([invite], animated: false)
         // The first screen, on each side of its toggle; Connect's, with Close;
         // and what each side's Start opens.
-        case "start", "startComputer", "connect":
-            let start = StartViewController(context: context)
+        case "start", "startComputer", "startCloud", "connect":
+            let start = StartViewController(context: context, way: screen == "startCloud" ? .cloud : .computer)
             if screen == "connect" { start.onClose = {} }
             navigation.setViewControllers([start], animated: false)
         case "startWelcome":
@@ -2506,7 +2511,19 @@ public enum CloudScreensPreview {
                 }
             }
         case "startInstall":
-            navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
+            navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context, kind: name == "cloud" ? .cloud : .local)], animated: false)
+        // Setup Desktop, a server's last offer (`name` its handle), and
+        // Pair my computer's Happy Cloud instructions after it.
+        case "setupDesktop":
+            let step = SetupDesktopViewController(context: context, server: HappyCloud.handle(name ?? "acme"))
+            step.navigationItem.hidesBackButton = true
+            navigation.setViewControllers([step], animated: false)
+        // Approving Happy Desktop's sign-in, or signing in from its code,
+        // in the state `name` says, asking no server.
+        case "desktopSignIn":
+            if let step = DesktopSignInViewController.preview(name ?? "asking", context: context) { navigation.setViewControllers([step], animated: false) }
+        case "phonePairing":
+            if let step = PhonePairingViewController.preview(name ?? "asking", context: context) { navigation.setViewControllers([step], animated: false) }
         // The wait for a computer's setup (`SetupWait`), alone: a pairing's,
         // or with `name` a server's (its handle) whose AI is being set up
         // on the computer.

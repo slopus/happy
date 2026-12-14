@@ -60,14 +60,12 @@ private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
 
-/// Connect your AI's Set up AI on your computer: the server's setup goes
-/// to Happy on the computer. The phone holds on Continue setup on your
-/// computer, saying where to finish it, and only reads the server: nothing
-/// is completed or skipped from here. Finished there, the server opens by
-/// itself; Continue on this phone brings its own steps back, and it is
-/// never held again.
+/// Setup Desktop, a Happy Cloud server's last offer once its walk is done
+/// on the phone: over home while it stands, answered by Skip for now or by
+/// Happy Desktop's sign-in approved here, and never offered again. Connect
+/// your AI hands nothing to the computer.
 @MainActor
-final class HostedCloudSetupHandOffTests: XCTestCase {
+final class HostedSetupDesktopTests: XCTestCase {
     private static func gate(_ id: String) -> String {
         #"{"id":"\#(id)","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}}"#
     }
@@ -169,15 +167,6 @@ final class HostedCloudSetupHandOffTests: XCTestCase {
         return flow
     }
 
-    /// Continue setup on your computer, standing over home.
-    private func wait(over app: App) -> OnboardingNoticeViewController? {
-        guard let screen = walk(over: app)?.viewControllers.last as? OnboardingNoticeViewController,
-              screen.titleLabel.string == Strings.SetupWait.title else { return nil }
-        return screen
-    }
-
-    private func mark(_ id: String, _ app: App) -> SetupWait? { app.connections.accounts.first { $0.id == id }?.setup }
-
     /// The server's own read of its onboarding, as an `onboarding.updated`
     /// event or a reconnect makes it (`Session.followCloud`).
     private func reads(_ id: String, _ app: App) async throws {
@@ -198,72 +187,70 @@ final class HostedCloudSetupHandOffTests: XCTestCase {
         return step
     }
 
-    func testSetUpOnTheComputerWaitsThenOpensByItselfAndOnlyReads() async throws {
-        let server = Server(Self.unfinished)
+    /// Setup Desktop, standing over home.
+    private func setupDesktop(over app: App) -> SetupDesktopViewController? {
+        walk(over: app)?.viewControllers.first as? SetupDesktopViewController
+    }
+
+    private func offered(_ id: String) {
+        SetupDesktopOffer.shared.offer(id)
+        addTeardownBlock { SetupDesktopOffer.shared.complete(id) }
+    }
+
+    func testConnectYourAIOffersNoHandOff() async throws {
+        let app = try await launch(Server(Self.unfinished))
+        let acme = try await signedIn(to: "acme", app)
+        offered(acme)
+        let step = try await onConnectYourAI(app, acme)
+        XCTAssertNil(step.tertiary, "no Set up AI on your computer")
+        XCTAssertEqual(step.secondary?.title, "Skip for now")
+        XCTAssertNil(setupDesktop(over: app), "Setup Desktop waits for the walk to be done")
+    }
+
+    func testSetupDesktopComesLastAndSkipOpensTheServerForGood() async throws {
+        let server = Server(Self.finished)
         let app = try await launch(server)
         let acme = try await signedIn(to: "acme", app)
-        let step = try await onConnectYourAI(app, acme)
-        XCTAssertEqual(step.tertiary?.title, "Set up AI on your computer")
-        XCTAssertEqual(step.tertiary?.isHidden, false, "offered before anything is linked")
-        XCTAssertEqual(step.secondary?.title, "Skip for now", "Skip for now stays")
-        XCTAssertEqual(step.primary.title, "Continue")
-        XCTAssertFalse(step.primary.isEnabled, "Continue as before: off until linked")
-        let before = await server.writes
+        offered(acme)
+        try await app.account.switchAccount(to: acme)
+        try await until("Setup Desktop") { self.setupDesktop(over: app) != nil }
+        let step = try XCTUnwrap(setupDesktop(over: app))
+        step.view.layoutIfNeeded()
+        XCTAssertEqual(step.titleLabel.string, "Setup Desktop")
+        XCTAssertEqual(step.bodyLabel.string, "Your server @acme is ready. Use it on your computer too.")
+        XCTAssertEqual(step.primary.title, "Pair my computer")
+        XCTAssertEqual(step.secondary?.title, "Skip for now")
 
-        step.tertiary?.tapped()
-        try await until("Continue setup on your computer") { self.wait(over: app) != nil }
-        XCTAssertEqual(mark(acme, app), .waiting)
-        let wait = try XCTUnwrap(wait(over: app))
-        wait.view.layoutIfNeeded()
-        XCTAssertEqual(wait.bodyLabel.string, "Open Happy Cloud on your computer, sign in with the same account and choose @acme. Happy will open here when setup is complete.")
-        XCTAssertTrue(wait.primary.isHidden)
-        XCTAssertEqual(wait.secondary?.title, "Continue on this phone")
+        step.primary.tapped()
+        try await until("Happy Cloud's instructions") { (self.walk(over: app)?.topViewController as? InstallDesktopViewController)?.kind == .cloud }
+        walk(over: app)?.popViewController(animated: false)
+        XCTAssertTrue(SetupDesktopOffer.shared.isPending(acme), "looking at the instructions answers nothing")
 
-        // Read again while the answer is the same, it stays.
-        try await reads(acme, app)
-        XCTAssertNotNil(self.wait(over: app))
-        // Setup finishes on the computer: the server, by itself.
-        await server.say(Self.finished)
-        try await reads(acme, app)
+        try XCTUnwrap(setupDesktop(over: app)).secondary?.tapped()
         try await until("home, with nothing over it") { self.home(app)?.presentedViewController == nil }
-        XCTAssertNil(mark(acme, app))
+        XCTAssertFalse(SetupDesktopOffer.shared.isPending(acme))
+        try await reads(acme, app)
         try await Task.sleep(for: .milliseconds(400))
-        let writes = await server.writes
-        XCTAssertEqual(writes, before, "from the hand-off on, the phone only reads: nothing completed or skipped")
+        XCTAssertNil(home(app)?.presentedViewController, "never offered again")
     }
 
-    func testContinueOnThisPhoneBringsConnectYourAIBackAndIsKeptThroughARestart() async throws {
-        let server = Server(Self.unfinished)
-        let store = InMemoryAgentConnectionCredentialStore()
-        let directory = try directory()
-        let app = try await launch(server, store: store, directory: directory)
+    func testAnApprovedDesktopSignInAnswersIt() async throws {
+        let app = try await launch(Server(Self.finished))
         let acme = try await signedIn(to: "acme", app)
-        try await onConnectYourAI(app, acme).tertiary?.tapped()
-        try await until("Continue setup on your computer") { self.wait(over: app) != nil }
-        app.window.isHidden = true
-
-        // Kept through a restart.
-        let again = try await launch(server, store: store, directory: directory)
-        XCTAssertEqual(mark(acme, again), .waiting)
-        try await until("the wait, again") { self.wait(over: again) != nil }
-        let held = await server.writes
-        XCTAssertFalse(held.contains { $0.contains("onboarding") }, "\(held)")
-
-        // The computer was left: Connect your AI here again, as it was.
-        await self.wait(over: again)?.secondary?.action?()
-        try await until("Connect your AI in the wait's place") { self.inference(over: again) != nil }
-        XCTAssertNil(mark(acme, again))
-        let flow = try XCTUnwrap(Session.session(for: acme, context: again.context)).onboarding
-        XCTAssertFalse(flow.holds)
-        XCTAssertEqual(inference(over: again)?.tertiary?.isHidden, false, "offered again")
+        offered(acme)
+        try await app.account.switchAccount(to: acme)
+        try await until("Setup Desktop") { self.setupDesktop(over: app) != nil }
+        SetupDesktopOffer.shared.answer(acme)
+        try await until("home, with nothing over it") { self.home(app)?.presentedViewController == nil }
     }
-}
 
-private extension UIView {
-    func firstDescendant(where matches: (UIView) -> Bool) -> UIView? {
-        if matches(self) { return self }
-        for view in subviews { if let found = view.firstDescendant(where: matches) { return found } }
-        return nil
+    func testAServerNotOfferedOpensOnHome() async throws {
+        let app = try await launch(Server(Self.finished))
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("home") { self.home(app) != nil }
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertNil(setupDesktop(over: app))
     }
 }
 #endif

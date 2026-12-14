@@ -4,9 +4,13 @@ extension Strings {
     /// Signing in from Happy Desktop's code (`PhonePairingViewController`).
     /// English only, as the first screen's are.
     enum PhonePairing {
-        static let title = "Confirm on your computer"
-        static let body = "Check that your computer shows the same four emoji, then confirm there."
-        static let opening = "Opening Happy…"
+        static let title = "Sign in with your computer"
+        static let heading = "Use the Happy Cloud account on your computer"
+        static let checking = "Checking the code…"
+        static let hint = "Only sign in if all four match."
+        static let opening = "Signing in…"
+        static let watching = "Check that your computer shows the same four emoji, in this order, and confirm there."
+        static let mismatch = "Nothing was signed in. If you didn’t start this on your own computer, ignore its code."
         static let cancel = "Cancel"
         static let close = "Close"
         static let emojiLabel = "Verification emoji: "

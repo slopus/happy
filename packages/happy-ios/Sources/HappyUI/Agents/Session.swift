@@ -197,8 +197,7 @@ final class Session {
         setup = OnboardingDriver.Setup(
             wait: { [weak account] in account?.agentConnections.accounts.first { $0.id == accountID }?.setup },
             heard: { [weak account] in account?.agentConnections.heardSetup($0, for: accountID) },
-            end: { [weak account] in account?.agentConnections.endSetupWait(accountID) },
-            begin: { [weak account] in account?.agentConnections.awaitSetup(accountID) }
+            end: { [weak account] in account?.agentConnections.endSetupWait(accountID) }
         )
         self.engine = engine
         self.localSettings = account.localSettings

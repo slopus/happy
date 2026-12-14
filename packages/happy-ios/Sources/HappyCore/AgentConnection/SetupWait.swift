@@ -13,10 +13,10 @@ import HappyWire
 /// A connection paired before this, or signed in to, has no mark and is
 /// never asked. The person can always open it anyway, which clears it too.
 ///
-/// A Happy Cloud server is marked the same way, and only one way: the
-/// person chose Set up AI on your computer on its Connect your AI step
-/// (`AgentConnections.awaitSetup`), so its setup is the computer's to
-/// walk. Its own `GET /v0/onboarding` says the rest
+/// A Happy Cloud server may carry the same mark from an earlier build,
+/// whose Connect your AI step offered Set up AI on your computer
+/// (`AgentConnections.awaitSetup`); nothing sets it now (Setup Desktop
+/// comes last instead, `SetupDesktopOffer`). Its own `GET /v0/onboarding` says the rest
 /// (`Answer.init(_:)`): unfinished holds the phone on the same step,
 /// finished clears the mark, and Continue on this phone clears it too,
 /// for the phone's own walk. A server signed in to on the phone alone is

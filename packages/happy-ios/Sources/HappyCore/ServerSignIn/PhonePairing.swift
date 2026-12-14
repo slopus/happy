@@ -10,11 +10,20 @@ import HappyWire
 ///
 /// 1. `claim`: the code and the SHA-256 of a secret made here for this
 ///    scan alone, kept in memory only. The API answers four emoji, which
-///    the phone shows as they are, and when the code expires.
-/// 2. `redeem`, every two seconds while the person confirms the same four
-///    on the computer: `202` until they do; then, once, a new token set
-///    for that account and server, its own refresh family.
-/// 3. `cancel`, when the person cancels here; it is idempotent.
+///    the phone shows as they are, when the code expires, and who
+///    confirms them (`Confirmation`). A claim whose answer was lost is
+///    asked again with the same secret, which answers the same
+///    (`claimRetrying`).
+/// 2. With `confirmation: "phone"` (Happy Desktop opted in), the person
+///    compares the four here and says They match: only then `confirm`
+///    (`POST /v1/phone-pairing/confirm`), asked again until it answers
+///    while the code lasts, since a repeat answers the same. Don't match
+///    is `cancel`. Without the field (an older Happy Desktop), the
+///    computer confirms, as before. Any other value fails closed.
+/// 3. `redeem`, every two seconds: `202` until the code is confirmed;
+///    then, once, a new token set for that account and server, its own
+///    refresh family.
+/// 4. `cancel`, when the person cancels here; it is idempotent.
 ///
 /// The server is named only by the redeemed tokens; its address is built
 /// from the app's own base (`HappyCloud.server(named:)`). Neither the
@@ -39,9 +48,18 @@ public struct PhonePairing: Sendable, CustomStringConvertible {
         Hashing.sha256(Data(secret.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Who says the emoji match.
+    public enum Confirmation: Equatable, Sendable {
+        /// This phone: They match, then `confirm`.
+        case phone
+        /// Happy Desktop, as before the phone confirmed (no field).
+        case desktop
+    }
+
     public struct Claim: Equatable, Sendable {
         public var emoji: [String]
         public var expiresAt: Date
+        public var confirmation: Confirmation = .desktop
     }
 
     /// The token set Happy Desktop's approval let this phone redeem.
@@ -75,13 +93,61 @@ public struct PhonePairing: Sendable, CustomStringConvertible {
 
     /// Claims the code for this scan.
     public func claim() async throws -> Claim {
-        struct Body: Decodable { let emoji: [String]; let expiresAt: Double }
+        struct Body: Decodable { let emoji: [String]; let expiresAt: Double; let confirmation: String? }
         let (status, data) = try await post("claim", ["code": link.code, "phoneSecretHash": Self.hash(secret)])
         guard status == 200 else { throw Self.failure(status, data) }
-        guard let body = try? JSONDecoder().decode(Body.self, from: data), body.emoji.count == 4,
-              body.emoji.allSatisfy({ !$0.isEmpty && $0.count <= 2 && $0.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) } })
-        else { throw Failure.invalid }
-        return Claim(emoji: body.emoji, expiresAt: Date(timeIntervalSince1970: body.expiresAt / 1000))
+        guard let body = try? JSONDecoder().decode(Body.self, from: data), let emoji = PairingEmoji.valid(body.emoji) else { throw Failure.invalid }
+        let confirmation: Confirmation
+        switch body.confirmation {
+        case nil: confirmation = .desktop
+        case "phone": confirmation = .phone
+        // A newer way to confirm this phone doesn't know: never guessed at.
+        default: throw Failure.invalid
+        }
+        return Claim(emoji: emoji, expiresAt: Date(timeIntervalSince1970: body.expiresAt / 1000), confirmation: confirmation)
+    }
+
+    /// Claims, asking again with the same secret when no answer came
+    /// (offline) or the API was busy: the same scan's claim answers the
+    /// same while it lasts, so a lost answer is never a lost code.
+    public func claimRetrying(attempts: Int = 4, delay: Duration = .seconds(1)) async throws -> Claim {
+        var attempt = 1
+        while true {
+            do { return try await claim() }
+            catch let failure as Failure where attempt < attempts {
+                switch failure {
+                case .offline: try await Task.sleep(for: delay)
+                case .retry(let after): try await Task.sleep(for: max(after, delay))
+                default: throw failure
+                }
+            }
+            attempt += 1
+        }
+    }
+
+    /// The person said the four emoji match: tells the API, once it
+    /// answers `{approved: true}`. Only ever after They match.
+    public func confirm() async throws {
+        struct Body: Decodable { let approved: Bool }
+        let (status, data) = try await post("confirm", ["code": link.code, "phoneSecret": secret])
+        guard status == 200 else { throw Self.failure(status, data) }
+        guard (try? JSONDecoder().decode(Body.self, from: data))?.approved == true else { throw Failure.invalid }
+    }
+
+    /// `confirm`, asked again while no answer comes or the API is busy,
+    /// until `expiresAt`: a repeat answers the same until redeemed.
+    public func confirmRetrying(until expiresAt: Date, interval: Duration = .seconds(2)) async throws {
+        var backoff: Duration = .seconds(2)
+        while Date() < expiresAt {
+            try Task.checkCancellation()
+            do { return try await confirm() }
+            catch Failure.offline { try await Task.sleep(for: interval) }
+            catch Failure.retry(let after) {
+                try await Task.sleep(for: max(after, backoff))
+                backoff = min(backoff * 2, .seconds(30))
+            }
+        }
+        throw Failure.expired
     }
 
     /// Asks once whether the computer confirmed; redeemed, the tokens.
@@ -138,6 +204,7 @@ public struct PhonePairing: Sendable, CustomStringConvertible {
         let code = (try? JSONValue.decode(data))?["code"]?.stringValue
         switch status {
         case 409: return .claimed
+        case 400: return .invalid
         case 410: return code == "cancelled" ? .cancelled : .expired
         case 404: return .notFound
         case 403: return .forbidden

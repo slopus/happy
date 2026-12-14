@@ -18,10 +18,9 @@ import Foundation
 /// - `https://link.happy.page/#1/phone?<code>`: Happy Desktop, signed in
 ///   to Happy Cloud, offering this phone the same account and server
 ///   (`PhonePairingLink`).
-/// - `https://link.happy.page/#1/signin?…`: Happy Desktop's old request for
-///   a phone to approve its Happy Cloud sign-in. Retired: a phone no
-///   longer approves one (Happy Desktop signs in with the account itself),
-///   so it is told apart only to say so (`Problem.retiredDesktopSignIn`).
+/// - `https://link.happy.page/#1/signin?<requestId>.<qrSecret>`: Happy
+///   Desktop asking a phone signed in to Happy Cloud to approve its
+///   sign-in, after both show the same four emoji (`DesktopSignInLink`).
 public enum HappyCode: Equatable, Sendable {
     /// A computer asking to be connected to a Happy account.
     case terminal(publicKey: Data)
@@ -31,6 +30,8 @@ public enum HappyCode: Equatable, Sendable {
     case agentConnection(PairingLink)
     /// Happy Desktop's offer of its Happy Cloud account and server.
     case phonePairing(PhonePairingLink)
+    /// Happy Desktop asking this phone to approve its Happy Cloud sign-in.
+    case desktopSignIn(DesktopSignInLink)
     /// A team server to sign in to, from Happy Desktop's code.
     case server(ServerLink)
     /// A Happy link whose content is broken, expired or from a newer app.
@@ -46,13 +47,9 @@ public enum HappyCode: Equatable, Sendable {
         case server
         /// Happy Desktop's phone sign-in code that isn't well-formed.
         case phonePairing
-        /// Happy Desktop's retired sign-in approval code: never read past
-        /// its prefix, never sent anywhere.
-        case retiredDesktopSignIn
+        /// Happy Desktop's sign-in approval code that isn't well-formed.
+        case desktopSignIn
     }
-
-    /// Happy Desktop's retired sign-in approval code begins so.
-    public static let retiredDesktopSignInPrefix = "https://link.happy.page/#1/signin?"
 
     public init(_ text: String, now: Date = Date()) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,8 +57,8 @@ public enum HappyCode: Equatable, Sendable {
             self = PhonePairingLink(text).map(Self.phonePairing) ?? .invalid(.phonePairing)
             return
         }
-        if text.hasPrefix(Self.retiredDesktopSignInPrefix) {
-            self = .invalid(.retiredDesktopSignIn)
+        if text.hasPrefix(DesktopSignInLink.prefix) {
+            self = DesktopSignInLink(text).map(Self.desktopSignIn) ?? .invalid(.desktopSignIn)
             return
         }
         if PairingLink.isAgentConnection(text) {

@@ -17,7 +17,7 @@ final class InstallDesktopFillersTests: XCTestCase {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
                                         credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
         let context = AppContext(account: account, variant: .development, version: "test")
-        let screen = InstallDesktopViewController(context: context)
+        let screen = InstallDesktopViewController(context: context, kind: .local)
         let navigation = UINavigationController(rootViewController: screen)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = navigation

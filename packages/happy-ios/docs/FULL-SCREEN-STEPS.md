@@ -15,7 +15,9 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`, `keepsArt`) + `CloudWaitlistLayout` | Form, Letter variant |
 | Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
 | Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
-| Confirm on your computer (Happy Desktop's Cloud code for this phone) | `PhonePairingViewController` | `CloudStageLayout` (centered, hero-anchored) | Status |
+| Sign in with your computer (Happy Desktop's Cloud code for this phone) | `PhonePairingViewController` | `AgentPairingLayout` (hero-anchored) | Status |
+| Link your computer (approving Happy Desktop's sign-in) | `DesktopSignInViewController` | `AgentPairingLayout` (hero-anchored) | Status |
+| Setup Desktop (a Cloud server's last offer) | `SetupDesktopViewController` | `CloudStageLayout` (raised, hero-anchored) | Action |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
 | Onboarding: notifications, notices; Continue setup on your computer (`SetupWait`, a pairing's or a Cloud server's) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised; the wait is `letter`, its still TV and title where Open Happy on your computer has them, `InstallDesktopViewController.Anchor`) | Status |

@@ -49,7 +49,7 @@ final class TVAlignmentTests: XCTestCase {
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil), variant: .development, version: "test")
         for size in [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)] {
-            let install = InstallDesktopViewController(context: context)
+            let install = InstallDesktopViewController(context: context, kind: .local)
             let installStack = UINavigationController(rootViewController: UIViewController())
             installStack.pushViewController(install, animated: false)
             _ = show(installStack, size: size)

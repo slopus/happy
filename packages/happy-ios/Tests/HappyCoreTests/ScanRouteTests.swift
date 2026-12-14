@@ -34,14 +34,19 @@ final class ScanRouteTests: XCTestCase {
         XCTAssertNotNil(PhonePairingLink("https://link.happy.page/#1/phone?q2X8yR0pLkV3m9TfWc1nZb7Ha4Ue6sJdGo5iBtNwPxE"))
     }
 
-    /// Happy Desktop's retired code for approving its sign-in here is told
-    /// apart only to say it is no longer used; nothing reads it.
-    func testTheRetiredDesktopSignInCodeIsRefusedSafely() {
-        let text = HappyCode.retiredDesktopSignInPrefix + keyText + "." + keyText
+    /// Happy Desktop's request to approve its Happy Cloud sign-in goes to
+    /// its own step from every scan; a malformed one says so. It is never
+    /// logged.
+    func testDesktopSignInGoesToItsOwnStep() throws {
+        let text = DesktopSignInLink.prefix + keyText + "." + keyText
+        let link = try XCTUnwrap(DesktopSignInLink(text))
+        XCTAssertEqual("\(link)", "DesktopSignInLink(redacted)")
         for intent in [ScanIntent.addAccount, .migrate, .connect] {
             for account in [true, false] {
-                XCTAssertEqual(route(text, intent, account: account), .problem(.retiredDesktopSignIn))
-                XCTAssertEqual(route(text + "=", intent, account: account), .problem(.retiredDesktopSignIn))
+                XCTAssertEqual(route(text, intent, account: account), .desktopSignIn(link))
+                for broken in [text + "=", String(text.dropLast()), DesktopSignInLink.prefix + keyText, DesktopSignInLink.prefix + keyText + "." + keyText + "." + keyText] {
+                    XCTAssertEqual(route(broken, intent, account: account), .problem(.invalidDesktopSignIn), broken)
+                }
             }
         }
     }

@@ -34,7 +34,7 @@ final class AgentPairingViewTests: XCTestCase {
         screen.show(.connecting, name: "Mac")
         XCTAssertTrue(screen.accept.isHidden)
         screen.show(.asking(emoji: emoji), name: "Mac")
-        XCTAssertEqual(screen.accept.accessibilityLabel, "Emoji match")
+        XCTAssertEqual(screen.accept.accessibilityLabel, "They match")
         XCTAssertTrue(screen.accept.isEnabled && screen.decline.isEnabled)
         XCTAssertEqual(screen.accept.glass, screen.decline.glass)
         XCTAssertEqual(screen.accept.size, screen.decline.size)
@@ -44,7 +44,7 @@ final class AgentPairingViewTests: XCTestCase {
         XCTAssertFalse(screen.accept.isEnabled || screen.decline.isEnabled)
         XCTAssertEqual(screen.accept.alpha, 0.55, accuracy: 0.001)
         XCTAssertEqual(screen.decline.alpha, 0.55, accuracy: 0.001)
-        XCTAssertEqual(screen.accept.title, "Emoji match")
+        XCTAssertEqual(screen.accept.title, "They match")
         // One line, with a spinner, until home takes the screen's place: no success state.
         let layout = screen.layout()
         XCTAssertEqual(layout.status.count, 1)
