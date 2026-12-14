@@ -140,7 +140,10 @@ final class ComputerSignInViewController: CloudStageViewController {
         work = Task { [weak self, signIn, onboarding] in
             do {
                 if let onboarding {
-                    try await onboarding.approve(signIn, request: request, bearer: bearer)
+                    try await onboarding.approve(signIn, request: request, bearer: bearer) { [weak self] in
+                        guard let self, case .failed = stage, navigationController?.presentingViewController != nil else { return }
+                        dismiss(animated: true)
+                    }
                     self?.dismiss(animated: true)
                 } else {
                     try await signIn.approve(request, bearer: bearer)

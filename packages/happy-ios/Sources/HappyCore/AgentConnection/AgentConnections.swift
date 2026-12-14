@@ -116,14 +116,25 @@ public final class AgentConnections {
               !signedOut(id), !isWaitlisted(id) else { return nil }
         let authorization = authorization(credential, for: id)
         let revision = signIns[id]
-        let current: @MainActor @Sendable () -> Bool = { [weak self] in
+        let original: @MainActor @Sendable () -> Bool = { [weak self] in
             guard let self else { return false }
-            return activeID == id && signIns[id] == revision && credentials[id] != nil && !signedOut(id) && !isWaitlisted(id)
+            return signIns[id] == revision && credentials[id] != nil && !signedOut(id) && !isWaitlisted(id)
         }
-        return ComputerSignIn.Bearer(current: { try await authorization.bearer() }, renew: { refused in
+        let current: @MainActor @Sendable () -> Bool = { [weak self] in self?.activeID == id && original() }
+        var bearer = ComputerSignIn.Bearer(current: { try await authorization.bearer() }, renew: { refused in
             if case .token(let next) = await authorization.renew(after: refused) { return next }
             return nil
         }, isCurrent: { await current() })
+        // Switching away leaves the original login available for cleanup.
+        // Pin the credential that issued the grant, even if the shared
+        // authorization is replaced while the cancellation is in flight.
+        bearer.cancelHandoff = { [makeTransport] handoff, token in
+            guard await original() else { return }
+            let transport = makeTransport(credential)
+            try? await AgentClient(transport: transport, token: token).cancelDesktopHandoff(handoff)
+            await transport.close()
+        }
+        return bearer
     }
 
     /// Open anyway: `id` is no longer held for its computer's setup.

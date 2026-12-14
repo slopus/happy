@@ -27,6 +27,7 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
     private var _requests: [HTTPRequest] = []
     var grant: (Int, String) = (200, #"{"sealed":"c2VhbGVk","expiresAt":4102444800000}"#)
     var issuingGrant: (@MainActor @Sendable () async throws -> Void)?
+    var loseResult = false
     let requester = Requester()
     var requests: [HTTPRequest] { lock.withLock { _requests } }
     /// The sign-in's own requests, in order.
@@ -42,7 +43,13 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
         case "POST /v1/device-grants":
             try await issuingGrant?()
             return HTTPResponse(status: grant.0, body: Data(grant.1.utf8))
-        case "POST /v2/auth/sign-in-request/result", "POST /v2/auth/sign-in-request/cancel": return HTTPResponse(status: 204, body: Data())
+        case "POST /v2/auth/sign-in-request/result":
+            if loseResult {
+                if paths().filter({ $0.hasSuffix("/result") }).count == 1 { throw URLError(.networkConnectionLost) }
+                return HTTPResponse(status: 410, body: Data())
+            }
+            return HTTPResponse(status: 204, body: Data())
+        case "POST /v2/auth/sign-in-request/cancel": return HTTPResponse(status: 204, body: Data())
         default: throw URLError(.notConnectedToInternet)
         }
     }
@@ -60,6 +67,8 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
 private actor Server: AgentTransport {
     var onboarding: String
     var asked: [String] = []
+    private(set) var cancellations: [String] = []
+    private(set) var cancelledAsOriginalMember = false
     private var offline = false
     func setOffline(_ value: Bool) { offline = value }
     private var delayNextRead = false
@@ -74,6 +83,15 @@ private actor Server: AgentTransport {
         asked.append("\(method) \(path)")
         switch path {
         case "/v0/health": return HTTP1Response(status: 200, body: Data(#"{"ready":true}"#.utf8))
+        case "/v0/onboarding/desktop/cancel":
+            let json = try JSONDecoder().decode([String: String].self, from: body ?? Data())
+            guard let id = json["handoffId"], json.count == 1 else { throw URLError(.badServerResponse) }
+            cancellations.append(id)
+            cancelledAsOriginalMember = credential == CloudNetwork.token(for: "acme")
+            if cancelledAsOriginalMember, onboarding.contains(id) {
+                onboarding = #"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#
+            }
+            return HTTP1Response(status: 200, body: Data(#"{"cancelled":true}"#.utf8))
         case "/v0/onboarding":
             if offline { throw URLError(.notConnectedToInternet) }
             if delayNextRead {
@@ -295,6 +313,100 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(originalWrites.isEmpty && otherWrites.isEmpty)
     }
 
+    func testSwitchAfterGrantBeforeResultCleansUpOnlyOriginalLoginAndAllowsRescan() async throws {
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        let other = Server(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        let network = CloudNetwork()
+        let app = try await launch(server, network, other: other)
+        let globex = try await signedIn(to: "globex", app)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("original QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let original = try XCTUnwrap(Session.session(for: acme, context: app.context)?.onboarding)
+        let bearer = try XCTUnwrap(app.connections.cloudBearer(for: acme))
+        let approval = app.connections.computerSignIn(try XCTUnwrap(SignInRequestLink(network.requester.text)))
+        let request = try await approval.claim()
+        let handoff = UUID().uuidString
+        network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"inference","handoffId":"\#(handoff)"}"#)
+        network.issuingGrant = {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"pending","required":true,"handoffId":"\#(handoff)"}}"#)
+            try await original.read() // the grant's SSE hint beat its HTTP reply
+            XCTAssertEqual(original.flow.pinned, Onboarding.setupGate)
+            try await app.account.switchAccount(to: globex)
+        }
+        defer { network.issuingGrant = nil }
+        do { try await original.approve(approval, request: request, bearer: bearer); XCTFail("the phone switched servers") }
+        catch ComputerSignIn.Failure.cancelled {}
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
+        let cancelled = await server.cancellations, originalMember = await server.cancelledAsOriginalMember, otherWrites = await other.writes
+        XCTAssertEqual(cancelled, [handoff])
+        XCTAssertTrue(originalMember)
+        XCTAssertTrue(otherWrites.isEmpty)
+        try await until("the source rechecks after cancelling the grant") { original.flow.onboarding?.desktopHandoff?.state == .some(.none) }
+        try await app.account.switchAccount(to: acme)
+        try await until("the source offers a fresh scan") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+    }
+
+    func testLostResultReplyClearsOnlyAfterMatchingRedemptionAndThenOpensHome() async throws {
+        try await lostReply(required: true)
+    }
+
+    func testDesktopRedeemsWhilePhoneIsRetryingALostResult() async throws {
+        try await lostReply(required: true, early: true)
+    }
+
+    func testLostPairReplyFinishesOnceWhenServerConfirmsOptionalRedemption() async throws {
+        try await lostReply(required: false)
+    }
+
+    private func lostReply(required: Bool, early: Bool = false) async throws {
+        let handoff = UUID().uuidString
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":\#(required)}}"#)
+        let network = CloudNetwork()
+        network.loseResult = true
+        network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"\#(required ? "inference" : "pair")","handoffId":"\#(handoff)"}"#)
+        let app = try await launch(server, network)
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        let original = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        computer.open(network.requester.text)
+        try await until("approval") { self.approval(over: computer).map(self.confirming) == true }
+        let overlay = try XCTUnwrap(approval(over: computer))
+        overlay.primary.tapped()
+        if early {
+            try await until("first submission") { network.paths().contains("/v2/auth/sign-in-request/result") }
+            XCTAssertEqual(overlay.stage, .approving)
+        } else {
+            try await until("reply lost, no redemption yet") { if case .failed = overlay.stage { true } else { false } }
+        }
+        if required && !early {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false,"handoffId":"\#(UUID().uuidString)"}}"#)
+            try await original.read()
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertNotNil(overlay.view.window, "an unrelated handoff cannot confirm this scan")
+        }
+        if required {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false,"handoffId":"\#(handoff)"}}"#)
+            try await original.read()
+            try await until("stale error gone, ordinary wait visible", 3) {
+                self.step(OnboardingNoticeViewController.self, over: app) != nil && overlay.view.window == nil
+            }
+        } else {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
+            try await original.read()
+            try await until("pair completed") { await server.writes.contains("POST /v0/onboarding/complete") }
+        }
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        try await original.read()
+        try await until("home without a stale overlay", 3) { self.home(app)?.presentedViewController == nil && overlay.view.window == nil }
+        let writes = await server.writes
+        XCTAssertEqual(writes, required ? [] : ["POST /v0/onboarding/complete"])
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/cancel"))
+        XCTAssertEqual(network.paths().filter { $0 == "/v1/device-grants" }.count, 1)
+    }
+
     func testSameMemberSignsInAgainDuringGrantWithoutHandingOffTheNewSession() async throws {
         let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
         let network = CloudNetwork()
@@ -308,6 +420,7 @@ final class HostedComputerSignInTests: XCTestCase {
         let approval = app.connections.computerSignIn(link)
         let request = try await approval.claim()
         OnboardingCache.keepComputerSignedIn(for: id)
+        network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"inference","handoffId":"\#(UUID().uuidString)"}"#)
         network.issuingGrant = { [weak self] in
             guard let self else { throw CancellationError() }
             await server.say(Self.nothingLinked)
