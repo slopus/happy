@@ -39,6 +39,7 @@ final class OnboardingDriver {
     }
     private enum GrantCheck { case reconcile, finishPair }
     private var checkingGrant: GrantCheck?
+    private var lostApproval: (handoff: UUID, recovered: @MainActor () -> Void)?
     private var readRevision = 0
     private var binding: String? { answered?.desktopHandoff?.sessionBinding }
     private var completion: Task<Void, Never>?
@@ -71,6 +72,7 @@ final class OnboardingDriver {
 
     func stop() {
         endedSession = true
+        lostApproval = nil
         cancelCompletion()
         following?.cancel()
         presenter = nil
@@ -98,6 +100,11 @@ final class OnboardingDriver {
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
         send(.read(onboarding.computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
+        if let lostApproval, redeemed(lostApproval.handoff) {
+            self.lostApproval = nil
+            lostApproval.recovered()
+        }
+        if onboarding.desktopHandoff?.state == .complete { lostApproval = nil }
         if onboarding.desktopHandoff?.waiting == true { followSetup() }
         if check == .finishPair, flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
         if let retry, retry.after <= .now, onboarding.canFinishOnPhone {
@@ -107,7 +114,9 @@ final class OnboardingDriver {
 
     /// Recheck the requirement at approval, since pairing can take time
     /// and a provider can have been added or invalidated in the meantime.
-    func approve(_ signIn: ComputerSignIn, request: ComputerSignIn.Request, bearer: ComputerSignIn.Bearer) async throws {
+    func approve(_ signIn: ComputerSignIn, request: ComputerSignIn.Request, bearer: ComputerSignIn.Bearer,
+                 recovered: @escaping @MainActor () -> Void = {}) async throws {
+        lostApproval = nil
         let login = binding
         try await read()
         guard login == binding, server != nil, !stopped, flow.screen == .walking, flow.pinned == Onboarding.computerGate,
@@ -119,7 +128,12 @@ final class OnboardingDriver {
                 try? await client.cancelDesktopHandoff(id)
             }
         } catch {
-            // The grant may have been issued despite a lost relay response.
+            // The desktop can redeem before or after the lost relay reply.
+            // An unrelated target or new login never confirms this scan.
+            if let grant = await signIn.submittedHandoff, await bearer.isCurrent(), !stopped, binding == login {
+                if redeemed(grant) { return }
+                lostApproval = (grant, recovered)
+            }
             refreshGrant()
             throw error
         }
@@ -145,6 +159,12 @@ final class OnboardingDriver {
         // The relay accepted a sealed grant. Only the server can say it was
         // redeemed or that the desktop has finished. Never leave inference.
         refreshGrant()
+    }
+
+    private func redeemed(_ grant: UUID) -> Bool {
+        guard let handoff = answered?.desktopHandoff, handoff.state == .waiting,
+              let id = handoff.handoffId else { return false }
+        return UUID(uuidString: id) == grant
     }
 
     private func refreshGrant(_ check: GrantCheck = .reconcile) {
@@ -206,6 +226,7 @@ final class OnboardingDriver {
 
     private func resetWalk() {
         cancelCompletion()
+        lostApproval = nil
         readRevision += 1
         checkingGrant = nil
         let top = flow.top

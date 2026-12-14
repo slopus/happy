@@ -101,6 +101,53 @@ final class CloudDeviceTests: XCTestCase {
             } catch ComputerSignIn.Failure.expired {}
             let bodies = await server.bodies
             XCTAssertEqual(bodies, lost ? [] : [["handoffId": id]])
+            await signIn.cancel()
+            XCTAssertTrue(http.requests("POST /v2/auth/sign-in-request/cancel").isEmpty, "never erase a previously submitted result")
         }
+    }
+
+    func testTaskCancelledBeforeResultCleansOnlyAnIdentifiedInferenceGrant() async throws {
+        let requester = SignInRequester()
+        let id = UUID().uuidString
+        for (intent, handoff) in [("inference", id), ("inference", "invalid"), ("pair", id)] {
+            let http = FakeHTTP(), server = ProvidersServer()
+            await server.answer("POST /v0/onboarding/desktop/cancel", 200, #"{"cancelled":true}"#)
+            http.onRaw("POST /v2/auth/sign-in-request/claim", requester.claimed())
+            http.on("POST /v1/device-grants") { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+                return (200, Data(#"{"sealed":"c2VhbGVk","onboarding":"\#(intent)","handoffId":"\#(handoff)"}"#.utf8))
+            }
+            let approval = ComputerSignIn(requester.link, http: http)
+            let request = try await approval.claim()
+            let task = Task {
+                try await approval.approve(request, bearer: .init(current: { "original" }, renew: { _ in nil }), onboarding: .inference) { id in
+                    XCTAssertFalse(Task.isCancelled)
+                    try? await AgentClient(transport: server, token: "original").cancelDesktopHandoff(id)
+                }
+            }
+            do { _ = try await task.value; XCTFail("the approval was interrupted") } catch is CancellationError {}
+            let bodies = await server.bodies
+            XCTAssertEqual(bodies, intent == "inference" && handoff == id ? [["handoffId": id]] : [])
+            XCTAssertTrue(http.requests("POST /v2/auth/sign-in-request/result").isEmpty)
+        }
+    }
+
+    func testSwitchAfterLostResultAckCannotCancelEitherRelayOrHandoff() async throws {
+        let requester = SignInRequester(), http = FakeHTTP()
+        http.onRaw("POST /v2/auth/sign-in-request/claim", requester.claimed())
+        http.onRaw("POST /v1/device-grants", #"{"sealed":"c2VhbGVk","onboarding":"inference","handoffId":"\#(UUID().uuidString)"}"#)
+        http.on("POST /v2/auth/sign-in-request/result") { _ in throw URLError(.networkConnectionLost) }
+        var approval = ComputerSignIn(requester.link, http: http)
+        approval.pause = { _ in }
+        let bearer = ComputerSignIn.Bearer(current: { "original" }, renew: { _ in nil }, isCurrent: {
+            http.requests("POST /v2/auth/sign-in-request/result").isEmpty
+        })
+        do {
+            try await approval.approve(try await approval.claim(), bearer: bearer, onboarding: .inference) { _ in XCTFail("delivery may have succeeded") }
+            XCTFail("switched away before retry")
+        } catch ComputerSignIn.Failure.cancelled {}
+        await approval.cancel()
+        XCTAssertEqual(http.requests("POST /v2/auth/sign-in-request/result").count, 1)
+        XCTAssertTrue(http.requests("POST /v2/auth/sign-in-request/cancel").isEmpty)
     }
 }
