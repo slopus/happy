@@ -36,9 +36,8 @@
     <string name="start_guide_download">Pobierz Happy z %1$s na komputer.</string>
     <string name="start_guide_open_local">Zainstaluj i otwórz Happy. Pozostaw wybrane Własny serwer. Kliknij przycisk pokazany poniżej.</string>
     <string name="start_guide_open_cloud">Zainstaluj i otwórz Happy. Kliknij przycisk pokazany poniżej.</string>
-    <string name="start_guide_note_local">Połącz AI albo przejdź od razu do kodu QR.</string>
     <string name="start_guide_note_cloud">Na komputerze pojawi się kod QR.</string>
-    <string name="start_desktop_preview">Podgląd na komputerze</string>
+    <string name="start_desktop_preview">Aplikacja Happy na Twoim komputerze</string>
     <string name="start_desktop_self_host">Hostuj na tym komputerze</string>
     <string name="start_desktop_resume">Wznów konfigurację z telefonu</string>
     <string name="emoji_match_title">Czy emoji się zgadzają?</string>

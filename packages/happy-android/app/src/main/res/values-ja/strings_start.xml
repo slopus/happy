@@ -36,9 +36,8 @@
     <string name="start_guide_download">パソコンで %1$s から Happy をダウンロードします。</string>
     <string name="start_guide_open_local">Happy をインストールして開きます。セルフホストを選んだまま、下に示すボタンをクリックします。</string>
     <string name="start_guide_open_cloud">Happy をインストールして開き、下に示すボタンをクリックします。</string>
-    <string name="start_guide_note_local">AI を接続するか、QR コードまでスキップします。</string>
     <string name="start_guide_note_cloud">パソコンに QR コードが表示されます。</string>
-    <string name="start_desktop_preview">パソコンでの表示</string>
+    <string name="start_desktop_preview">パソコンの Happy デスクトップアプリ</string>
     <string name="start_desktop_self_host">このパソコンでセルフホスト</string>
     <string name="start_desktop_resume">モバイルのセットアップを再開</string>
     <string name="emoji_match_title">絵文字は一致していますか？</string>

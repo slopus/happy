@@ -36,9 +36,8 @@
     <string name="start_guide_download">Baixa Happy des de %1$s a l’ordinador.</string>
     <string name="start_guide_open_local">Instal·la i obre Happy. Deixa seleccionat Autoallotjat. Fes clic al botó que es mostra a sota.</string>
     <string name="start_guide_open_cloud">Instal·la i obre Happy. Fes clic al botó que es mostra a sota.</string>
-    <string name="start_guide_note_local">Connecta la teva IA o salta directament al codi QR.</string>
     <string name="start_guide_note_cloud">Apareixerà un codi QR a l’ordinador.</string>
-    <string name="start_desktop_preview">Vista a l’ordinador</string>
+    <string name="start_desktop_preview">L’app d’escriptori de Happy a l’ordinador</string>
     <string name="start_desktop_self_host">Allotja en aquest ordinador</string>
     <string name="start_desktop_resume">Reprèn la configuració del mòbil</string>
     <string name="emoji_match_title">Coincideixen els emojis?</string>

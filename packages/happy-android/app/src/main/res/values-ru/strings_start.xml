@@ -36,9 +36,8 @@
     <string name="start_guide_download">Скачайте Happy с %1$s на компьютер.</string>
     <string name="start_guide_open_local">Установите и откройте Happy. Оставьте выбранным «Свой сервер». Нажмите кнопку, показанную ниже.</string>
     <string name="start_guide_open_cloud">Установите и откройте Happy. Нажмите кнопку, показанную ниже.</string>
-    <string name="start_guide_note_local">Подключите ИИ или сразу перейдите к QR-коду.</string>
     <string name="start_guide_note_cloud">На компьютере появится QR-код.</string>
-    <string name="start_desktop_preview">Так это выглядит на компьютере</string>
+    <string name="start_desktop_preview">Приложение Happy на вашем компьютере</string>
     <string name="start_desktop_self_host">Разместить на этом компьютере</string>
     <string name="start_desktop_resume">Продолжить настройку с телефона</string>
     <string name="emoji_match_title">Эмодзи совпадают?</string>

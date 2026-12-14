@@ -36,9 +36,8 @@
     <string name="start_guide_download">Scarica Happy da %1$s sul computer.</string>
     <string name="start_guide_open_local">Installa e apri Happy. Lascia selezionato Self-hosted. Fai clic sul pulsante mostrato qui sotto.</string>
     <string name="start_guide_open_cloud">Installa e apri Happy. Fai clic sul pulsante mostrato qui sotto.</string>
-    <string name="start_guide_note_local">Collega la tua IA o passa subito al codice QR.</string>
     <string name="start_guide_note_cloud">Sul computer comparirà un codice QR.</string>
-    <string name="start_desktop_preview">Anteprima sul computer</string>
+    <string name="start_desktop_preview">L’app desktop di Happy sul tuo computer</string>
     <string name="start_desktop_self_host">Ospita su questo computer</string>
     <string name="start_desktop_resume">Riprendi la configurazione dal telefono</string>
     <string name="emoji_match_title">Le emoji corrispondono?</string>

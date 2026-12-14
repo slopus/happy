@@ -36,9 +36,8 @@
     <string name="start_guide_download">Descarga Happy desde %1$s en tu ordenador.</string>
     <string name="start_guide_open_local">Instala y abre Happy. Deja seleccionado Autoalojado. Haz clic en el botón que se muestra abajo.</string>
     <string name="start_guide_open_cloud">Instala y abre Happy. Haz clic en el botón que se muestra abajo.</string>
-    <string name="start_guide_note_local">Conecta tu IA o salta directamente al código QR.</string>
     <string name="start_guide_note_cloud">Aparecerá un código QR en tu ordenador.</string>
-    <string name="start_desktop_preview">Vista en el ordenador</string>
+    <string name="start_desktop_preview">La app de escritorio de Happy en tu ordenador</string>
     <string name="start_desktop_self_host">Alojar en este ordenador</string>
     <string name="start_desktop_resume">Reanudar la configuración del móvil</string>
     <string name="emoji_match_title">¿Coinciden los emoji?</string>

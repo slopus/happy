@@ -305,11 +305,16 @@ win:
   steps (`InstallSteps`): "Download Happy from happy.engineering on your
   computer." (the row opens the site) and "Install and open Happy.", Self
   Hosted's with "Keep Self Hosted selected.", then "Click the button shown
-  below." Under them `DesktopMiniature`, desktop's dark welcome small and
-  still: its Self Hosted / Cloud toggle over a white "Self host on this
-  computer", or Happy Cloud's mark and "Resume mobile onboarding"; fixed
-  colours, no tap, read as one ("Desktop preview, …"). Then a note (Self
-  Hosted: connect AI or skip to the QR code; Cloud: a QR code will appear),
+  below." Under them `DesktopMiniature`, as wide as the words: desktop's
+  window, small and still, titled "Happy desktop app on your computer",
+  with its welcome's dark sky, Self Hosted / Cloud toggle and both actions
+  (a white "Self host on this computer", "or", a quiet "Resume mobile
+  onboarding"; no H mark, cloud mark or Beta), all one width hugging the
+  widest label with 20 at each side, the toggle and the other action faded
+  to 55%, and a black-and-white arrow resting past the words of the one to
+  click; fixed colours and dp-sized words, no tap, read as one ("Happy
+  desktop app on your computer, …"). Then, for Cloud only, a note (a QR
+  code will appear),
   and Scan QR code, filled, in the first screen's Scan QR code's very
   bounds (Kirill: no jump): Self Hosted's alone, with back and ⋮ in its bar
   (Happy Cloud on the phone alone is the toggle's); Cloud's 8 over Skip for

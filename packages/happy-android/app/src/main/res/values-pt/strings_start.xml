@@ -36,9 +36,8 @@
     <string name="start_guide_download">Baixe o Happy em %1$s no seu computador.</string>
     <string name="start_guide_open_local">Instale e abra o Happy. Mantenha Auto-hospedado selecionado. Clique no botão mostrado abaixo.</string>
     <string name="start_guide_open_cloud">Instale e abra o Happy. Clique no botão mostrado abaixo.</string>
-    <string name="start_guide_note_local">Conecte sua IA ou pule direto para o código QR.</string>
     <string name="start_guide_note_cloud">Um código QR aparecerá no seu computador.</string>
-    <string name="start_desktop_preview">Prévia no computador</string>
+    <string name="start_desktop_preview">O app Happy para computador no seu computador</string>
     <string name="start_desktop_self_host">Hospedar neste computador</string>
     <string name="start_desktop_resume">Retomar a configuração do celular</string>
     <string name="emoji_match_title">Os emojis são iguais?</string>

@@ -43,9 +43,8 @@
     <string name="start_guide_download">Download Happy from %1$s on your computer.</string>
     <string name="start_guide_open_local">Install and open Happy. Keep Self Hosted selected. Click the button shown below.</string>
     <string name="start_guide_open_cloud">Install and open Happy. Click the button shown below.</string>
-    <string name="start_guide_note_local">Connect your AI or skip ahead to the QR code.</string>
     <string name="start_guide_note_cloud">A QR code will appear on your computer.</string>
-    <string name="start_desktop_preview">Desktop preview</string>
+    <string name="start_desktop_preview">Happy desktop app on your computer</string>
     <string name="start_desktop_self_host">Self host on this computer</string>
     <string name="start_desktop_resume">Resume mobile onboarding</string>
     <!-- Four emoji compared on the phone: a computer signing this phone in (PhoneSignIn.kt) or this phone signing a computer in (DesktopSignIn.kt, %1$s the server's @name). -->

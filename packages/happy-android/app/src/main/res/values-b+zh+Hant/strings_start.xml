@@ -36,9 +36,8 @@
     <string name="start_guide_download">在電腦上從 %1$s 下載 Happy。</string>
     <string name="start_guide_open_local">安裝並開啟 Happy。保持選取自行託管。點按下方所示的按鈕。</string>
     <string name="start_guide_open_cloud">安裝並開啟 Happy。點按下方所示的按鈕。</string>
-    <string name="start_guide_note_local">連接你的 AI，或直接跳到 QR 碼。</string>
     <string name="start_guide_note_cloud">你的電腦上會出現一個 QR 碼。</string>
-    <string name="start_desktop_preview">電腦端預覽</string>
+    <string name="start_desktop_preview">你電腦上的 Happy 桌面應用程式</string>
     <string name="start_desktop_self_host">在這台電腦上自行託管</string>
     <string name="start_desktop_resume">繼續手機上的設定</string>
     <string name="emoji_match_title">表情符號一致嗎？</string>

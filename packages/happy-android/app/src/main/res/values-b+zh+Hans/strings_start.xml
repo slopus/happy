@@ -36,9 +36,8 @@
     <string name="start_guide_download">在电脑上从 %1$s 下载 Happy。</string>
     <string name="start_guide_open_local">安装并打开 Happy。保持选中自托管。点击下方所示的按钮。</string>
     <string name="start_guide_open_cloud">安装并打开 Happy。点击下方所示的按钮。</string>
-    <string name="start_guide_note_local">连接你的 AI，或直接跳到二维码。</string>
     <string name="start_guide_note_cloud">你的电脑上会出现一个二维码。</string>
-    <string name="start_desktop_preview">电脑端预览</string>
+    <string name="start_desktop_preview">你电脑上的 Happy 桌面应用</string>
     <string name="start_desktop_self_host">在这台电脑上自托管</string>
     <string name="start_desktop_resume">继续手机上的设置</string>
     <string name="emoji_match_title">表情符号一致吗？</string>

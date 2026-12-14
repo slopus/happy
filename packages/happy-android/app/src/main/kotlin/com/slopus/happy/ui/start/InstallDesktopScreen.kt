@@ -86,7 +86,7 @@ object InstallDesktopTags {
     const val MORE = "installDesktop.more"
     /** The still, small likeness of Happy on the computer, with the button to click there ([DesktopMiniature]). */
     const val MINIATURE = "installDesktop.miniature"
-    /** What comes on the computer after that click. */
+    /** Happy Cloud's: what comes on the computer after that click. */
     const val NOTE = "installDesktop.note"
     /** The still robot in the room over the TV, and the still sparkles in the room under the steps ([InstallFillers]). */
     const val ROBOT = "installDesktop.robot"
@@ -127,13 +127,14 @@ enum class DesktopGuide { SelfHosted, Cloud }
  *                      site; "Install and open Happy.", with Self Hosted's
  *                      "Keep Self Hosted selected." ([guide]), and to click the
  *                      button shown under the steps
- *   miniature          [DesktopMiniature], 16 under the steps: Happy on
- *                      the computer, small, dark and still, with the one
- *                      button to click there (Self host on this computer
- *                      under its Self Hosted / Cloud toggle, or Resume mobile
- *                      onboarding with Happy Cloud's mark). A picture: no
- *                      tap, read out as one
- *   note               12 under it, what comes next on the computer
+ *   miniature          [DesktopMiniature], 16 under the steps, as wide as
+ *                      the words: desktop's window, small, dark and still,
+ *                      its welcome's toggle and both actions, an arrow on
+ *                      the one to click there (Self host on this computer,
+ *                      or Resume mobile onboarding). A picture: no tap,
+ *                      read out as one
+ *   note               Happy Cloud's only, 12 under it: a QR code will
+ *                      appear on the computer
  *   robot, sparkles    two more of Happy's scenes, small and still, in the
  *                      room the words leave: the robot over the TV to
  *                      the left, tilted 12 back (beside the TV, a little
@@ -183,18 +184,28 @@ fun InstallDesktopScreen(
             artModifier = Modifier.onPlaced { places.art = it }.testTag(InstallDesktopTags.ART),
             words = {
                 InstallWords(onOpenSite, guide, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE))
-                DesktopMiniature(guide, Modifier.padding(top = DesktopMiniatureSpec.gap).testTag(InstallDesktopTags.MINIATURE))
-                Text(
-                    stringResource(if (guide == DesktopGuide.SelfHosted) R.string.start_guide_note_local else R.string.start_guide_note_cloud),
-                    style = StartGallerySpec.body,
-                    color = heroText(secondary = true),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = DesktopMiniatureSpec.noteGap)
-                        .onPlaced { places.steps = it }
-                        .testTag(InstallDesktopTags.NOTE),
+                // The sparkles' room starts under the last words: the miniature's, or Happy Cloud's note under it.
+                val cloud = guide == DesktopGuide.Cloud
+                DesktopMiniature(
+                    guide,
+                    Modifier
+                        .padding(top = DesktopMiniatureSpec.gap)
+                        .then(if (cloud) Modifier else Modifier.onPlaced { places.steps = it })
+                        .testTag(InstallDesktopTags.MINIATURE),
                 )
+                if (cloud) {
+                    Text(
+                        stringResource(R.string.start_guide_note_cloud),
+                        style = StartGallerySpec.body,
+                        color = heroText(secondary = true),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = DesktopMiniatureSpec.noteGap)
+                            .onPlaced { places.steps = it }
+                            .testTag(InstallDesktopTags.NOTE),
+                    )
+                }
             },
             actions = {
                 HeroActionsTop()

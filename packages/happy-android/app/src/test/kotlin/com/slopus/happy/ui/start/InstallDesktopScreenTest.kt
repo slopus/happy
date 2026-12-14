@@ -74,6 +74,9 @@ class InstallDesktopScreenTest {
 
     private val taps = mutableListOf<String>()
 
+    /** A part inside the miniature, which is read as one picture. */
+    private fun inner(tag: String) = rule.onNode(hasTestTag(tag), useUnmergedTree = true).getUnclippedBoundsInRoot()
+
     private fun show(dark: Boolean = false, guide: DesktopGuide = DesktopGuide.SelfHosted, skips: Boolean = false) {
         rule.setHappyContent(dark = dark) {
             InstallDesktopScreen(
@@ -102,12 +105,24 @@ class InstallDesktopScreenTest {
         show()
         val steps = rule.node(InstallDesktopTags.DESCRIPTION).bounds
         val miniature = rule.node(InstallDesktopTags.MINIATURE).bounds
-        val note = rule.node(InstallDesktopTags.NOTE).bounds
         assertDp("the miniature 16 under the steps", steps.bottom + 16.dp, miniature.top)
         assertDp("the miniature centred", (PHONE_WIDTH / 2f).dp, (miniature.left + miniature.right) / 2)
-        assertDp("the note 12 under it", miniature.bottom + 12.dp, note.top)
-        rule.onNodeWithContentDescription("Desktop preview, Self host on this computer").assertExists()
-        rule.onNodeWithText("Connect your AI or skip ahead to the QR code.").assertExists()
+        val title = rule.node(InstallDesktopTags.TITLE).bounds
+        assertDp("the miniature as wide as the words", title.width, miniature.width)
+        rule.onNodeWithContentDescription("Happy desktop app on your computer, Self host on this computer").assertExists()
+        rule.node(InstallDesktopTags.NOTE).assertDoesNotExist()
+        rule.onNodeWithText("Connect your AI", substring = true).assertDoesNotExist()
+        // Both of desktop's actions and the toggle one width, narrower than the window; the arrow on Self host on this computer, past its words.
+        val button = inner(DesktopMiniatureTags.BUTTON)
+        val toggle = inner(DesktopMiniatureTags.TOGGLE)
+        val other = inner(DesktopMiniatureTags.OTHER)
+        assertTrue("inset well inside the window", button.width < miniature.width * 0.75f)
+        assertDp("the toggle and the actions alike", toggle.width, button.width)
+        assertDp("both actions alike", other.width, button.width)
+        assertDp("centred", (miniature.left + miniature.right) / 2, (button.left + button.right) / 2)
+        rule.onNodeWithText("Beta").assertDoesNotExist()
+        assertTrue("Self host on this computer is the upper action", button.top - miniature.top < miniature.height * 0.75f)
+        rule.onNode(hasTestTag(DesktopMiniatureTags.CURSOR), useUnmergedTree = true).assertExists()
         rule.node(InstallDesktopTags.MINIATURE).performClick()
         assertEquals(emptyList<String>(), taps)
         rule.onNodeWithText("No computer handy?").assertDoesNotExist()
@@ -131,9 +146,12 @@ class InstallDesktopScreenTest {
         assertTrue("the two low, in the window", skip.bottom <= (PHONE_HEIGHT - 24).dp)
         rule.onNodeWithText("Skip for now").performClick()
         rule.onNodeWithText("Install and open Happy. Click the button shown below.").assertExists()
-        rule.onNodeWithContentDescription("Desktop preview, Resume mobile onboarding").assertExists()
+        rule.onNodeWithContentDescription("Happy desktop app on your computer, Resume mobile onboarding").assertExists()
         rule.onNodeWithText("A QR code will appear on your computer.").assertExists()
-        rule.node(DesktopMiniatureTags.TOGGLE).assertDoesNotExist()
+        val miniature = rule.node(InstallDesktopTags.MINIATURE).bounds
+        val button = inner(DesktopMiniatureTags.BUTTON)
+        assertTrue("Resume mobile onboarding is the lower action", button.top - miniature.top > miniature.height * 0.6f)
+        assertDp("the note 12 under the miniature", miniature.bottom + 12.dp, rule.node(InstallDesktopTags.NOTE).bounds.top)
         rule.node(InstallDesktopTags.SCAN).performClick()
         assertEquals(listOf("skip", "scan"), taps)
     }
@@ -314,8 +332,8 @@ class InstallDesktopScreenTest {
     fun theRobotIsOverTheTvAndTheSparklesUnderTheSteps() {
         show()
         val art = rule.node(InstallDesktopTags.ART).bounds
-        // The sparkles' room starts under the last words, the note under the miniature.
-        val steps = rule.node(InstallDesktopTags.NOTE).bounds
+        // The sparkles' room starts under the last words, the miniature.
+        val steps = rule.node(InstallDesktopTags.MINIATURE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!
@@ -325,7 +343,8 @@ class InstallDesktopScreenTest {
         assertNear("the sparkles' tilted box", tilted(62, InstallFillerSpec.SPARKLES_TILT), sparkles.width)
         assertNear("the robot towards the start", (PHONE_WIDTH * InstallFillerSpec.ROBOT_ACROSS).dp, (robot.left + robot.right) / 2)
         assertTrue("the robot under the bar", robot.top >= bar + 12.dp - 1.dp)
-        assertTrue("the robot over the TV", robot.bottom <= art.top - 12.dp + 1.dp)
+        // Over the TV where the room holds it; with the window's miniature taking room, beside it instead.
+        assertTrue("the robot over or beside the TV", robot.bottom <= art.top - 12.dp + 1.dp || robot.right <= art.left - 12.dp + 1.dp)
         assertNear("the sparkles towards the end", (PHONE_WIDTH * InstallFillerSpec.SPARKLES_ACROSS).dp, (sparkles.left + sparkles.right) / 2)
         assertNear("the sparkles down their room", steps.bottom + (scan.top - steps.bottom) * InstallFillerSpec.SPARKLES_DOWN, (sparkles.top + sparkles.bottom) / 2)
         assertTrue("the sparkles under the steps", sparkles.top >= steps.bottom + 12.dp - 1.dp)
@@ -339,8 +358,8 @@ class InstallDesktopScreenTest {
         show()
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
-        // The sparkles' room starts under the last words, the note under the miniature.
-        val steps = rule.node(InstallDesktopTags.NOTE).bounds
+        // The sparkles' room starts under the last words, the miniature.
+        val steps = rule.node(InstallDesktopTags.MINIATURE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!
