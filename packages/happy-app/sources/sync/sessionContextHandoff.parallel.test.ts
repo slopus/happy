@@ -163,6 +163,22 @@ describe('bounded live-history preparation', () => {
         expect(mock.rpc).not.toHaveBeenCalled();
     });
 
+    it('pins only the active side chat segment and still guards its ancestors', async () => {
+        const prepared = await prepareSessionContinuationContext('source', { sideChat: { parentSessionId: 'root', throughSeq: 1 } });
+        expect(mock.read).toHaveBeenCalledWith('source', 1);
+        for (const ancestor of ids.slice(1)) expect(mock.read).toHaveBeenCalledWith(ancestor);
+        mock.sessions['older-2'].seq++;
+        expect(prepared.assertCurrent).toThrow('source-changed');
+    });
+
+    it('guards the parent route even when a clear boundary excludes the root from the archive', async () => {
+        mock.sessions.source.metadata.portableContextBoundary = { id: 'fresh-clear', afterSeq: 0 };
+        const prepared = await prepareSessionContinuationContext('source', { sideChat: { parentSessionId: 'root', throughSeq: 1 } });
+        expect(mock.read).toHaveBeenCalledTimes(1);
+        mock.sessions.root.metadata.conversationActiveSessionId = 'replacement';
+        expect(prepared.assertCurrent).toThrow('source-changed');
+    });
+
     it('checks all source identities again when the last parallel verification finishes', async () => {
         const prepared = await prepareSessionContinuationContext('source'); let rejection: unknown;
         mock.verify.mockImplementation(async (id: string) => { await wait(id === 'source' ? 10 : 1000); });

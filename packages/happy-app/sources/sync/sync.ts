@@ -2168,7 +2168,7 @@ class Sync {
     }
 
     /** Detached, complete, bounded-by-source history. Never evicts the visible UI window. */
-    public readPortableContextSegment = async (id: string) => {
+    public readPortableContextSegment = async (id: string, sideChatThroughSeq?: number) => {
         const owner = this.encryption;
         const generation = this.sessionDeletionMutationGenerations.get(id);
         if (!await this.refreshConversationSession(id)) throw new Error('portable-context-source-unavailable');
@@ -2188,6 +2188,10 @@ class Sync {
         ]);
         const initial = fingerprint(metadata);
         const sourceMessageRevision = [source.seq, source.lastMessageAt] as const;
+        const afterSeq = metadata.portableContextBoundary?.afterSeq ?? 0;
+        if (sideChatThroughSeq !== undefined && (!Number.isSafeInteger(sideChatThroughSeq)
+            || sideChatThroughSeq < afterSeq || sideChatThroughSeq > source.seq
+            || sideChatThroughSeq >= SEQ_BACKWARD_INITIAL_SENTINEL)) throw new Error('portable-context-source-changed');
         const assertIdentityCurrent = () => {
             const live = storage.getState().sessions[id];
             if (this.encryption !== owner || !accountRuntimeCurrent() || generation !== this.sessionDeletionMutationGenerations.get(id)
@@ -2198,18 +2202,36 @@ class Sync {
         const assertCurrent = () => {
             assertIdentityCurrent();
             const live = storage.getState().sessions[id];
-            if (live.seq !== sourceMessageRevision[0] || live.lastMessageAt !== sourceMessageRevision[1]) throw new Error('portable-context-source-changed');
+            if (sideChatThroughSeq !== undefined) {
+                if (!Number.isSafeInteger(live.seq) || live.seq < sourceMessageRevision[0]) throw new Error('portable-context-source-changed');
+            } else if (live.seq !== sourceMessageRevision[0] || live.lastMessageAt !== sourceMessageRevision[1]) {
+                throw new Error('portable-context-source-changed');
+            }
         };
         assertCurrent();
         if (this.portableContextSegmentCacheOwner !== owner) this.resetPortableContextSegmentCache(owner);
-        const matches = (entry: PortableContextSegmentCacheEntry) => entry.encryption === encryption && entry.blobKey === blobKey
+        // Bounded reads must neither consume nor publish a full-revision cache entry.
+        const matches = (entry: PortableContextSegmentCacheEntry) => sideChatThroughSeq === undefined
+            && entry.encryption === encryption && entry.blobKey === blobKey
             && entry.deletionGeneration === generation && entry.identity === initial
             && entry.seq === sourceMessageRevision[0] && entry.lastMessageAt === sourceMessageRevision[1];
+        let pinnedMessageId: string | undefined;
         const verifyHeadCurrent = async (head: PortableContextHead) => {
             try {
                 assertCurrent();
                 if (!await this.refreshConversationSession(id)) throw new Error('portable-context-source-unavailable');
                 assertCurrent();
+                if (sideChatThroughSeq !== undefined) {
+                    // Server rows are append-only. Re-prove the exact last included row,
+                    // not the absence of later messages. An empty prefix has no anchor.
+                    if (sideChatThroughSeq === afterSeq) return;
+                    const anchor = await fetchMessagePageWithDeadline(`/v3/sessions/${encodeURIComponent(id)}/messages?before_seq=${sideChatThroughSeq + 1}&limit=1`);
+                    assertCurrent();
+                    const rows = anchor.data?.messages;
+                    if (!anchor.ok || !Array.isArray(rows) || rows.length !== 1 || rows[0]?.seq !== sideChatThroughSeq
+                        || rows[0].id !== pinnedMessageId) throw new Error('portable-context-source-changed');
+                    return;
+                }
                 const tail = await fetchMessagePageWithDeadline(`/v3/sessions/${encodeURIComponent(id)}/messages?after_seq=${head.throughSeq}&limit=1`);
                 assertCurrent();
                 if (!tail.ok || !tail.data || !Array.isArray(tail.data.messages) || tail.data.messages.length) throw new Error('portable-context-source-changed');
@@ -2237,10 +2259,9 @@ class Sync {
             }
             return resultOf(data);
         }
-        this.forgetPortableContextSegment(id);
-        const afterSeq = metadata.portableContextBoundary?.afterSeq ?? 0;
+        if (sideChatThroughSeq === undefined) this.forgetPortableContextSegment(id);
         const head: PortableContextHead = { sessionId: id, afterSeq, throughSeq: afterSeq };
-        let before = SEQ_BACKWARD_INITIAL_SENTINEL;
+        let before = sideChatThroughSeq === undefined ? SEQ_BACKWARD_INITIAL_SENTINEL : sideChatThroughSeq + 1;
         let firstPage = true;
         const items: ReturnType<typeof portableItemsFromRows> = [];
         const privateToolIds = new Set<string>();
@@ -2251,7 +2272,14 @@ class Sync {
             if (!response.ok || !response.data || !Array.isArray(response.data.messages)) throw new Error('portable-context-history-unavailable');
             const rows = response.data.messages;
             if (rows.some(row => !Number.isSafeInteger(row.seq) || row.seq <= 0 || row.seq >= before)) throw new Error('portable-context-invalid-page');
-            if (firstPage) { head.throughSeq = Math.max(afterSeq, ...rows.map(row => row.seq)); firstPage = false; }
+            if (firstPage) {
+                head.throughSeq = Math.max(afterSeq, ...rows.map(row => row.seq));
+                if (sideChatThroughSeq !== undefined && sideChatThroughSeq > afterSeq) {
+                    pinnedMessageId = rows.find(row => row.seq === sideChatThroughSeq)?.id;
+                    if (!pinnedMessageId) throw new Error('portable-context-source-changed');
+                }
+                firstPage = false;
+            }
             const admitted = rows.filter(row => row.seq > afterSeq && row.seq <= head.throughSeq);
             const decrypted = await detached.decryptMessages(admitted);
             assertCurrent();
@@ -2340,7 +2368,7 @@ class Sync {
         // without a new server row; retry those known gaps rather than caching.
         // Non-recoverable providers (e.g. Antigravity/Gemini) have deterministic
         // omissions and are safe to cache for the same verified revision.
-        if (!hasRetryableNativeResultGap) {
+        if (sideChatThroughSeq === undefined && !hasRetryableNativeResultGap) {
             const serialized = JSON.stringify(data);
             const bytes = (serialized.length + initial.length) * 2;
             if (bytes <= Sync.PORTABLE_CONTEXT_CACHE_MAX_BYTES) {

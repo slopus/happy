@@ -141,7 +141,7 @@ export async function readFrozenPrefix(machineId: string, rootId: string, predec
 /** Read every live logical segment and reuse any independent branch's frozen prefix. */
 export async function prepareSessionContinuationContext(
     id: string,
-    options?: { boundary?: PortableForkBoundary },
+    options?: { boundary?: PortableForkBoundary; sideChat?: { parentSessionId: string; throughSeq: number } },
 ): Promise<PreparedSessionContinuationContext> {
     assertAccountRuntime();
     const account = getRuntimeAccountSelection(), encryption = sync.encryption;
@@ -152,9 +152,13 @@ export async function prepareSessionContinuationContext(
     await awaitPendingPortableFork(id);
     assertOwner();
     assertPortableContextSourceScope(storage.getState().sessions[id]?.metadata);
+    // Only the active segment can grow. Keep strict tail checks on all ancestors.
+    const readSegment = (sourceId: string) => sourceId === id && options?.sideChat
+        ? sync.readPortableContextSegment(sourceId, options.sideChat.throughSeq)
+        : sync.readPortableContextSegment(sourceId);
     const cachedIds = cachedLiveLineage(id);
     const prefetched = cachedIds ? await mapLiveSegments(cachedIds, async value => {
-        try { return { status: 'fulfilled' as const, value: await sync.readPortableContextSegment(value) }; }
+        try { return { status: 'fulfilled' as const, value: await readSegment(value) }; }
         catch (reason) { return { status: 'rejected' as const, reason }; }
     }, assertOwner) : undefined;
     assertOwner();
@@ -175,7 +179,7 @@ export async function prepareSessionContinuationContext(
         seen.add(current);
         const speculative = available.get(current);
         if (speculative?.status === 'rejected') throw speculative.reason;
-        const segment = speculative?.status === 'fulfilled' ? speculative.value : await sync.readPortableContextSegment(current);
+        const segment = speculative?.status === 'fulfilled' ? speculative.value : await readSegment(current);
         assertOwner(); segment.assertCurrent();
         const metadata: Metadata | null | undefined = storage.getState().sessions[current]?.metadata;
         if (!metadata?.machineId || !metadata.path) throw new Error('portable-context-source-unavailable');
@@ -198,7 +202,15 @@ export async function prepareSessionContinuationContext(
     }
     const resolvedRoot = resolveConversationRootSessionId(storage.getState().sessions, id);
     if ((!resolvedRoot && hasConversationClaim(storage.getState().sessions, id)) || (resolvedRoot && resolvedRoot !== rootSessionId)) throw new Error('portable-context-ambiguous-conversation');
-    const assertCurrent = () => { assertOwner(); segments.forEach(segment => segment.assertCurrent()); };
+    const assertCurrent = () => {
+        assertOwner();
+        segments.forEach(segment => segment.assertCurrent());
+        if (options?.sideChat) {
+            const root = storage.getState().sessions[rootSessionId]?.metadata;
+            if (rootSessionId !== options.sideChat.parentSessionId || !root || root.conversationSwitch || root.conversationDeletePlan
+                || (root.conversationActiveSessionId ?? rootSessionId) !== id) throw new Error('portable-context-source-changed');
+        }
+    };
     const assertIdentityCurrent = () => { assertOwner(); segments.forEach(segment => segment.assertIdentityCurrent()); };
     const verifyCurrent = async () => {
         assertCurrent();

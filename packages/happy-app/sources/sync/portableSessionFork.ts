@@ -268,6 +268,10 @@ export async function forkPortableSession(source: PortableForkSource, options: F
                 storage.getState().applySessions([{ ...current, metadata: updated.metadata, metadataVersion: updated.version }]);
             }
         };
+        // Capture the durable parent frontier once, before any async preparation.
+        // New messages belong to the parent, not to this independent side chat.
+        const sideChat = options.sideChat ? { parentSessionId: options.sideChat.parentSessionId, throughSeq: original.seq } : undefined;
+        const prepare = () => prepareSessionContinuationContext(source.sessionId, { boundary, sideChat });
         if (options.instant) {
             const lineage = collectCachedSourceLineage(source.sessionId);
             const loadedMessages = storage.getState().sessionMessages?.[source.sessionId]?.messages ?? [];
@@ -281,10 +285,7 @@ export async function forkPortableSession(source: PortableForkSource, options: F
                     minAfterSeq,
                 )
                 : [];
-            const preparePromise = prepareSessionContinuationContext(
-                source.sessionId,
-                boundary ? { boundary } : undefined,
-            );
+            const preparePromise = prepare();
             void preparePromise.catch(() => {});
             const spawned = options.existingTargetSessionId
                 ? ({ type: 'success' as const, sessionId: options.existingTargetSessionId })
@@ -337,10 +338,7 @@ export async function forkPortableSession(source: PortableForkSource, options: F
                     assertAttemptCurrent();
                     const prepared = attempt === 1
                         ? await preparePromise
-                        : await prepareSessionContinuationContext(
-                            source.sessionId,
-                            boundary ? { boundary } : undefined,
-                        );
+                        : await prepare();
                     assertAttemptCurrent();
                     prepared.assertCurrent();
                     assertSource();
@@ -357,10 +355,7 @@ export async function forkPortableSession(source: PortableForkSource, options: F
             });
             return { type: 'success', sessionId: spawnedTargetId };
         }
-        const prepared = await prepareSessionContinuationContext(
-            source.sessionId,
-            boundary ? { boundary } : undefined,
-        );
+        const prepared = await prepare();
         prepared.assertCurrent();
         assertSource();
         const spawned = options.existingTargetSessionId

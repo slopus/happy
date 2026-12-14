@@ -289,6 +289,17 @@ describe('independent portable session fork', () => {
         releaseRead();
     });
 
+    it('pins only the active side chat source before async work and commits while it advances', async () => {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        const sideChat = { version: 1 as const, parentSessionId: 'source' };
+        const work = forkPortableSession(source, { sideChat });
+        m.sessions.source.seq = 6;
+        expect(await work).toEqual({ type: 'success', sessionId: 'target' });
+        expect(m.read).toHaveBeenCalledWith('source', 5);
+        expect(m.sessions.target.metadata.portableContext.heads).toEqual([{ sessionId: 'source', afterSeq: 0, throughSeq: 5 }]);
+        expect(m.sessions.target.metadata.sideChat).toEqual(sideChat);
+    });
+
     it('supports cross-agent portable fork with sideChat metadata and prevents leaking incompatible source model slugs', async () => {
         const { forkPortableSession } = await import('./portableSessionFork');
         const sideChat = { version: 1 as const, parentSessionId: 'source', originTitle: 'RPC 排查' };

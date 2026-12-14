@@ -2035,6 +2035,84 @@ describe('complete detached portable source pagination', () => {
         expect(segment.items.map(item => item.seq)).toEqual([5, 6]);
         expect(segment.head.afterSeq).toBe(4);
     });
+    it('pins side chat before refresh, across pages and through upload while the parent keeps writing', async () => {
+        const decrypt = await reader();
+        const id = 'writer-session';
+        const advance = (seq: number) => storage.getState().applySessions([{ ...storage.getState().sessions[id], seq, lastMessageAt: 1000 + seq }]);
+        advance(501);
+        const throughSeq = storage.getState().sessions[id].seq;
+        let latest = throughSeq;
+        serveRows(510);
+        const serve = mocks.apiRequest.getMockImplementation()!;
+        mocks.apiRequest.mockImplementation(async path => {
+            advance(++latest);
+            return serve(path);
+        });
+        advance(++latest);
+        const segment = await sync.readPortableContextSegment(id, throughSeq);
+        expect(segment.head).toEqual({ sessionId: id, afterSeq: 0, throughSeq: 501 });
+        expect(segment.items.map(item => item.seq)).toEqual(Array.from({ length: 501 }, (_, i) => i + 1));
+        expect(decrypt).toHaveBeenCalledTimes(2);
+        expect(mocks.apiRequest.mock.calls[0][0]).toContain('before_seq=502&');
+        advance(++latest);
+        segment.assertCurrent();
+        await segment.verifyCurrent();
+        // A later strict read must not adopt the frozen prefix as complete history.
+        serveRows(510);
+        advance(510);
+        expect((await sync.readPortableContextSegment(id)).head.throughSeq).toBe(510);
+    });
+
+    it('rechecks the pinned message and rejects a lost or replaced side chat boundary', async () => {
+        await reader();
+        serveRows(2);
+        const segment = await sync.readPortableContextSegment('writer-session', 2);
+        serveRows(1);
+        await expect(segment.verifyCurrent()).rejects.toThrow('source-changed');
+        mocks.apiRequest.mockResolvedValue({ ok: true, json: async () => ({ messages: [{ ...raw(2), id: 'replaced' }], hasMore: false }) });
+        await expect(segment.verifyCurrent()).rejects.toThrow('source-changed');
+    });
+
+    it('does not reuse stale history or relax identity and clear fences for side chat', async () => {
+        await reader();
+        const id = 'writer-session';
+        serveRows(1);
+        await expect(sync.readPortableContextSegment(id, 2)).rejects.toThrow('source-changed');
+        serveRows(3);
+        const segment = await sync.readPortableContextSegment(id, 2);
+        const session = storage.getState().sessions[id];
+        storage.getState().applySessions([{ ...session, seq: 3, metadata: { ...session.metadata!,
+            portableContextBoundary: { id: '6c6a92b2-7397-40ef-8e0e-4900c83f2c16', afterSeq: 3 } } }]);
+        expect(() => segment.assertCurrent()).toThrow('source-changed');
+        await expect(sync.readPortableContextSegment(id, 2)).rejects.toThrow('source-changed');
+    });
+
+    it('keeps an empty post-clear prefix empty even if new rows arrive immediately', async () => {
+        const decrypt = await reader();
+        const id = 'writer-session';
+        const session = storage.getState().sessions[id];
+        storage.getState().applySessions([{ ...session, seq: 3, metadata: { ...session.metadata!,
+            portableContextBoundary: { id: '6c6a92b2-7397-40ef-8e0e-4900c83f2c16', afterSeq: 2 } } }]);
+        serveRows(3);
+        const segment = await sync.readPortableContextSegment(id, 2);
+        expect(segment.head).toEqual({ sessionId: id, afterSeq: 2, throughSeq: 2 });
+        expect(segment.items).toEqual([]);
+        expect(decrypt.mock.calls.flatMap(([rows]) => rows)).toEqual([]);
+        await segment.verifyCurrent();
+    });
+
+    it('rejects an unavailable anchor check and a change in the parent thread', async () => {
+        await reader();
+        const id = 'writer-session';
+        serveRows(2);
+        const segment = await sync.readPortableContextSegment(id, 2);
+        mocks.apiRequest.mockResolvedValueOnce({ ok: false, status: 503 });
+        await expect(segment.verifyCurrent()).rejects.toThrow('source-changed');
+        const session = storage.getState().sessions[id];
+        storage.getState().applySessions([{ ...session, seq: 3, metadata: { ...session.metadata!, codexThreadId: 'other-thread' } }]);
+        expect(() => segment.assertCurrent()).toThrow('source-changed');
+    });
+
     it('rejects a newer source record after capture instead of silently dropping it', async () => {
         await reader();
         mocks.apiRequest.mockImplementation(async (path: string) => ({ ok: true, json: async () => ({
