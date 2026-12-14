@@ -9,7 +9,7 @@ import {
     ConversationActivityStatus,
     SkillConversationActivity,
 } from '@/utils/conversationActivity';
-import { useSubagentInspector } from './subagent/SubagentInspectorContext';
+import { subagentSplitKey, useSubagentInspector } from './subagent/SubagentInspectorContext';
 import { SkillBrowserProgress } from './SkillBrowserProgress';
 import { SubagentActivityGroup } from './subagent/SubagentActivityGroup';
 
@@ -39,6 +39,33 @@ export const ConversationActivityStrip = React.memo(function ConversationActivit
         [activities.skills, activities.subagents],
     );
 
+    const openSubagentIds = React.useMemo(() => {
+        if (!inspector?.openSplitKeys?.size || activities.subagents.length === 0) return undefined;
+        const set = new Set<string>();
+        for (const item of activities.subagents) {
+            if (inspector.openSplitKeys.has(subagentSplitKey('native', item.id))) {
+                set.add(item.id);
+            }
+        }
+        return set.size > 0 ? set : undefined;
+    }, [activities.subagents, inspector?.openSplitKeys]);
+    const focusedSubagentId = React.useMemo(() => {
+        if (!inspector?.focusedSplitKey || activities.subagents.length === 0) return null;
+        const match = activities.subagents.find(item => subagentSplitKey('native', item.id) === inspector.focusedSplitKey);
+        return match?.id ?? null;
+    }, [activities.subagents, inspector?.focusedSplitKey]);
+    const handleTileSubagents = React.useMemo(() => (
+        inspector?.openAll
+            ? () => inspector.openAll!(activities.subagents.map(item => ({
+                kind: 'native' as const,
+                id: item.id,
+                title: item.title,
+                status: item.status,
+                provider: item.provider,
+            })))
+            : undefined
+    ), [activities.subagents, inspector]);
+
     if (suppressed || (activities.skills.length === 0 && activities.subagents.length === 0)) {
         return null;
     }
@@ -55,7 +82,10 @@ export const ConversationActivityStrip = React.memo(function ConversationActivit
                         key="subagent-group"
                         activities={activities.subagents}
                         selectedId={inspector?.selection?.id}
-                        onOpen={inspector ? (item) => inspector.open({ id: item.id, title: item.title, status: item.status }) : undefined}
+                        openIds={openSubagentIds}
+                        focusedId={focusedSubagentId}
+                        onTileAll={handleTileSubagents}
+                        onOpen={inspector ? (item) => inspector.open({ kind: 'native', id: item.id, title: item.title, status: item.status, provider: item.provider }) : undefined}
                         nested={props.nested}
                     />
                 ))}

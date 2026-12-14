@@ -5,7 +5,9 @@ export type PersistedUtilityTab =
     | { id: string; kind: 'launcher'; title: string }
     | { id: string; kind: 'linked'; title: string }
     | { id: string; kind: 'files'; title: string; mode: 'changes' | 'allFiles' }
-    | { id: string; kind: 'capabilities'; title: string };
+    | { id: string; kind: 'capabilities'; title: string }
+    | { id: string; kind: 'delegated-task'; taskId: string; parentSessionId: string; title: string }
+    | { id: string; kind: 'subagent'; activityId: string; parentSessionId: string; title: string; provider?: string };
 
 export type PersistedSideChatLayoutSnapshot = {
     version: 2;
@@ -25,6 +27,15 @@ export function isPersistedUtilityTab(value: unknown): value is PersistedUtility
     if (typeof t.id !== 'string' || !t.id || typeof t.title !== 'string') return false;
     if (t.kind === 'launcher' || t.kind === 'linked' || t.kind === 'capabilities') return true;
     if (t.kind === 'files') return t.mode === 'changes' || t.mode === 'allFiles';
+    if (t.kind === 'delegated-task') {
+        return typeof t.taskId === 'string' && t.taskId.length > 0
+            && typeof t.parentSessionId === 'string' && t.parentSessionId.length > 0;
+    }
+    if (t.kind === 'subagent') {
+        return typeof t.activityId === 'string' && t.activityId.length > 0
+            && typeof t.parentSessionId === 'string' && t.parentSessionId.length > 0
+            && (t.provider === undefined || typeof t.provider === 'string');
+    }
     return false;
 }
 

@@ -22,21 +22,26 @@ export const SubagentInspectorPanel = React.memo(function SubagentInspectorPanel
     selection,
     sessionId,
     surfaceColor,
+    embeddedInPane = false,
 }: {
     onBack: () => void;
     selection: SubagentInspectorSelection;
     sessionId: string;
     surfaceColor?: string;
+    embeddedInPane?: boolean;
 }) {
     const { theme } = useUnistyles();
     const session = useSession(sessionId);
     const { messages } = useSessionMessages(sessionId);
     const groupToolCalls = useSetting('groupToolCalls');
     const rightSwipePanel = useRightSwipePanel();
-    React.useEffect(() => rightSwipePanel?.registerBackHandler(() => {
-        onBack();
-        return true;
-    }), [onBack, rightSwipePanel]);
+    React.useEffect(() => {
+        if (embeddedInPane) return;
+        return rightSwipePanel?.registerBackHandler(() => {
+            onBack();
+            return true;
+        });
+    }, [embeddedInPane, onBack, rightSwipePanel]);
     const transcript = React.useMemo(
         () => findSubagentTranscript(messages, selection.id),
         [messages, selection.id],
@@ -57,7 +62,13 @@ export const SubagentInspectorPanel = React.memo(function SubagentInspectorPanel
         [groupToolCalls, session?.active, status, transcriptMessages],
     );
     const [expandedGroups, setExpandedGroups] = React.useState<Set<string>>(() => new Set());
-    React.useEffect(() => setExpandedGroups(new Set()), [selection.id]);
+    const [promptExpanded, setPromptExpanded] = React.useState(!embeddedInPane);
+    const [promptToggleFocused, setPromptToggleFocused] = React.useState(false);
+    const [promptToggleHovered, setPromptToggleHovered] = React.useState(false);
+    React.useEffect(() => {
+        setExpandedGroups(new Set());
+        setPromptExpanded(!embeddedInPane);
+    }, [embeddedInPane, selection.id]);
     const toggleGroup = React.useCallback((groupId: string) => {
         setExpandedGroups((current) => {
             const next = new Set(current);
@@ -69,39 +80,57 @@ export const SubagentInspectorPanel = React.memo(function SubagentInspectorPanel
     const taskPrompt = typeof transcript?.agent.tool.input?.prompt === 'string'
         ? transcript.agent.tool.input.prompt.trim()
         : '';
+    const collapsiblePrompt = embeddedInPane && (taskPrompt.length > 260 || taskPrompt.split('\n').length > 6);
     const hasTranscriptContent = taskPrompt.length > 0 || transcriptMessages.length > 0;
+    const modelMeta = [liveActivity?.model, liveActivity?.effort].filter(Boolean).join(' · ');
 
     return (
         <View style={[styles.container, surfaceColor !== undefined && { backgroundColor: surfaceColor }]} testID="subagent-inspector-panel">
-            <View style={styles.header}>
-                <Pressable
-                    accessibilityLabel={t('common.back')}
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    onPress={onBack}
-                    style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-                    testID="subagent-inspector-back"
-                >
-                    <Ionicons name="arrow-back" size={20} color={theme.colors.text} />
-                </Pressable>
-                <View style={styles.heading}>
-                    <Text style={styles.eyebrow}>{t('toolGroup.subagentLabel')}</Text>
-                    <Text numberOfLines={2} style={styles.title} testID="subagent-inspector-title">
-                        {title}
+            {embeddedInPane ? (
+                <View style={styles.compactHeader} testID="subagent-pane-meta">
+                    <Text numberOfLines={1} style={styles.compactMetaText} testID="subagent-inspector-model">
+                        {modelMeta || title}
                     </Text>
-                    {liveActivity?.model || liveActivity?.effort ? (
-                        <Text numberOfLines={2} style={styles.metadata} testID="subagent-inspector-model">
-                            {[liveActivity.model, liveActivity.effort].filter(Boolean).join(' · ')}
-                        </Text>
+                    {liveActivity ? (
+                        <View style={styles.statusPill}>
+                            <SubagentStatusIcon status={status} />
+                            <Text style={styles.statusText} testID="subagent-inspector-status">
+                                {getStatusLabel(status)}
+                            </Text>
+                        </View>
                     ) : null}
                 </View>
-                <View style={styles.statusPill}>
-                    <SubagentStatusIcon status={status} />
-                    <Text style={styles.statusText} testID="subagent-inspector-status">
-                        {getStatusLabel(status)}
-                    </Text>
+            ) : (
+                <View style={styles.header}>
+                    <Pressable
+                        accessibilityLabel={t('common.back')}
+                        accessibilityRole="button"
+                        hitSlop={8}
+                        onPress={onBack}
+                        style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+                        testID="subagent-inspector-back"
+                    >
+                        <Ionicons name="arrow-back" size={20} color={theme.colors.text} />
+                    </Pressable>
+                    <View style={styles.heading}>
+                        <Text style={styles.eyebrow}>{t('toolGroup.subagentLabel')}</Text>
+                        <Text numberOfLines={2} style={styles.title} testID="subagent-inspector-title">
+                            {title}
+                        </Text>
+                        {modelMeta ? (
+                            <Text numberOfLines={2} style={styles.metadata} testID="subagent-inspector-model">
+                                {modelMeta}
+                            </Text>
+                        ) : null}
+                    </View>
+                    <View style={styles.statusPill}>
+                        <SubagentStatusIcon status={status} />
+                        <Text style={styles.statusText} testID="subagent-inspector-status">
+                            {getStatusLabel(status)}
+                        </Text>
+                    </View>
                 </View>
-            </View>
+            )}
 
             {hasTranscriptContent ? (
                 <ScrollView
@@ -112,9 +141,36 @@ export const SubagentInspectorPanel = React.memo(function SubagentInspectorPanel
                     {taskPrompt.length > 0 && (
                         <View style={styles.taskBlock} testID="subagent-inspector-task-block">
                             <Text style={styles.taskLabel}>{t('tools.names.task')}</Text>
-                            <Text selectable style={styles.taskText} testID="subagent-inspector-task">
+                            <Text
+                                selectable
+                                numberOfLines={collapsiblePrompt && !promptExpanded ? 6 : undefined}
+                                style={embeddedInPane ? [styles.taskText, styles.compactTaskText] : styles.taskText}
+                                testID="subagent-inspector-task"
+                            >
                                 {taskPrompt}
                             </Text>
+                            {collapsiblePrompt ? (
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={t(promptExpanded ? 'delegation.collapse' : 'delegation.expand')}
+                                    accessibilityState={{ expanded: promptExpanded }}
+                                    onPress={() => setPromptExpanded(value => !value)}
+                                    onHoverIn={() => setPromptToggleHovered(true)}
+                                    onHoverOut={() => setPromptToggleHovered(false)}
+                                    onFocus={() => setPromptToggleFocused(true)}
+                                    onBlur={() => setPromptToggleFocused(false)}
+                                    style={({ pressed }) => [
+                                        styles.promptToggleButton,
+                                        (pressed || promptToggleHovered) && styles.promptTogglePressed,
+                                        promptToggleFocused && styles.promptToggleFocused,
+                                    ]}
+                                    testID="subagent-prompt-toggle"
+                                >
+                                    <Text style={styles.promptToggleText}>
+                                        {t(promptExpanded ? 'delegation.collapse' : 'delegation.expand')}
+                                    </Text>
+                                </Pressable>
+                            ) : null}
                         </View>
                     )}
                     {displayItems.map((item) => {
@@ -199,6 +255,48 @@ const styles = StyleSheet.create((theme) => ({
         flex: 1,
         minHeight: 0,
         backgroundColor: theme.colors.surface,
+    },
+    compactHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: theme.colors.divider,
+    },
+    compactMetaText: {
+        flex: 1,
+        minWidth: 0,
+        color: theme.colors.textSecondary,
+        fontSize: 11,
+        lineHeight: 16,
+    },
+    compactTaskText: {
+        fontSize: 13,
+        lineHeight: 20,
+    },
+    promptToggleButton: {
+        alignSelf: 'flex-start',
+        marginTop: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 7,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    promptTogglePressed: {
+        backgroundColor: theme.colors.surfacePressed,
+    },
+    promptToggleFocused: {
+        borderColor: theme.colors.textLink,
+    },
+    promptToggleText: {
+        color: theme.colors.text,
+        fontSize: 12,
+        lineHeight: 16,
     },
     header: {
         minHeight: 64,

@@ -2025,6 +2025,8 @@ failedContinueTask: "Продолжить незавершённую задач�
             idle: "Ожидание",
             noCurrentAction: "Нет записей об активности",
             viewDetails: "Нажмите или используйте Enter для просмотра деталей",
+            tileRight: "Плиткой справа",
+            openInSplit: "Открыто",
         },
         subagentLabel: 'Субагент',
         openSubagentDetails: ({ title }: { title: string }) => `Просмотреть сведения о субагенте: ${title}`,

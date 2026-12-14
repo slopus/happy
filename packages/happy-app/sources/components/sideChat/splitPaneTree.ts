@@ -838,3 +838,163 @@ export function detectSplitDropZone(
     if (minDist === distLeft) return 'left';
     return 'right';
 }
+
+export const BALANCED_RIGHT_TWO_COL_MIN_WIDTH = 1040;
+export const BALANCED_RIGHT_TWO_ROW_MIN_HEIGHT = 480;
+export const BALANCED_RIGHT_STACK_MIN_WIDTH = 760;
+
+/**
+ * Computes how many non-main panes fit comfortably beside Main for automatic subagent/delegation
+ * tiling without producing cramped strips (stageWidth excludes the left sidebar:
+ * >= 1040px -> 2x2; >= 760px -> 1x2; narrow -> 1).
+ */
+export function computeComfortableRightLeafCap(stageWidth?: number, stageHeight?: number): number {
+    const width = typeof stageWidth === 'number' && Number.isFinite(stageWidth) && stageWidth > 0 ? stageWidth : 1200;
+    const height = typeof stageHeight === 'number' && Number.isFinite(stageHeight) && stageHeight > 0 ? stageHeight : 900;
+    const canTwoCols = width >= BALANCED_RIGHT_TWO_COL_MIN_WIDTH;
+    const canTwoRows = height >= BALANCED_RIGHT_TWO_ROW_MIN_HEIGHT;
+    if (canTwoCols && canTwoRows) return Math.min(4, SPLIT_MAX_LEAVES - 1);
+    if (canTwoRows && width >= BALANCED_RIGHT_STACK_MIN_WIDTH) return Math.min(2, SPLIT_MAX_LEAVES - 1);
+    return 1;
+}
+
+/**
+ * Places a tab into a balanced right-side grid beside Main:
+ * - Already present -> activates in its existing leaf (`didSplit: false`).
+ * - No non-main leaves -> splits horizontally beside Main (`ratio: 0.48`).
+ * - Below comfortable right-leaf cap & `SPLIT_MAX_LEAVES` -> splits the largest non-main leaf
+ *   (vertical first for 1->2, then horizontal on top/bottom rows for 2->3->4 = symmetric 2x2).
+ * - At capacity -> appends as a tab into the preferred/last non-main leaf (`didSplit: false`).
+ */
+export function placeTabInBalancedRightGrid(
+    root: SplitPaneNode,
+    tabId: string,
+    options?: {
+        mainTabId?: string;
+        createId?: (prefix: string) => string;
+        stageWidth?: number;
+        stageHeight?: number;
+        maxRightLeaves?: number;
+        preferredFallbackPaneId?: string;
+    },
+): { root: SplitPaneNode; paneId: string; didSplit: boolean } {
+    const mainTabId = options?.mainTabId ?? MAIN_SESSION_TAB_ID;
+    const createId = options?.createId ?? ((prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`);
+
+    const existing = findPaneByTabId(root, tabId);
+    if (existing) {
+        return { root: setPaneActiveTab(root, existing.id, tabId), paneId: existing.id, didSplit: false };
+    }
+
+    const leaves = listLeaves(root);
+    const nonMainLeaves = leaves.filter(leaf => !leaf.tabIds.includes(mainTabId));
+    if (nonMainLeaves.length === 0) {
+        const opened = openTabInSplitTree(root, tabId, {
+            mainTabId,
+            createId,
+            defaultSplitDirection: 'horizontal',
+            defaultRatio: 0.48,
+        });
+        return { root: opened.root, paneId: opened.paneId, didSplit: true };
+    }
+
+    const fallbackLeaf = (
+        options?.preferredFallbackPaneId
+            ? nonMainLeaves.find(leaf => leaf.id === options.preferredFallbackPaneId)
+            : undefined
+    ) ?? nonMainLeaves[nonMainLeaves.length - 1];
+
+    const appendToFallback = (): { root: SplitPaneNode; paneId: string; didSplit: boolean } => {
+        const next = updateLeaf(root, fallbackLeaf.id, leaf => ({
+            ...leaf,
+            tabIds: leaf.tabIds.includes(tabId) ? leaf.tabIds : [...leaf.tabIds, tabId],
+            activeTabId: tabId,
+        }));
+        return { root: next, paneId: fallbackLeaf.id, didSplit: false };
+    };
+
+    const cap = Math.max(
+        1,
+        Math.min(
+            options?.maxRightLeaves ?? computeComfortableRightLeafCap(options?.stageWidth, options?.stageHeight),
+            SPLIT_MAX_LEAVES - 1,
+        ),
+    );
+    if (leaves.length >= SPLIT_MAX_LEAVES || nonMainLeaves.length >= cap) {
+        return appendToFallback();
+    }
+
+    const stageW = typeof options?.stageWidth === 'number' && Number.isFinite(options.stageWidth) && options.stageWidth > 0
+        ? options.stageWidth
+        : 1520;
+    const stageH = typeof options?.stageHeight === 'number' && Number.isFinite(options.stageHeight) && options.stageHeight > 0
+        ? options.stageHeight
+        : 900;
+    const layout = computeSplitLayout(root, stageW, stageH);
+    const nonMainRects = layout.leaves.filter(rect => !rect.pane.tabIds.includes(mainTabId));
+    if (nonMainRects.length === 0) {
+        return appendToFallback();
+    }
+
+    // Pick the largest-area right-side leaf; tie-break top-to-bottom, then left-to-right.
+    nonMainRects.sort((a, b) => {
+        const areaDiff = (b.width * b.height) - (a.width * a.height);
+        if (Math.abs(areaDiff) > 4) return areaDiff;
+        if (a.y !== b.y) return a.y - b.y;
+        return a.x - b.x;
+    });
+
+    const minSplitW = SPLIT_MIN_PANE_WIDTH * 2 + SPLIT_DEFAULT_GAP;
+    const minSplitH = SPLIT_MIN_PANE_HEIGHT * 2 + SPLIT_DEFAULT_GAP;
+
+    for (const candidate of nonMainRects) {
+        const canHorizontal = candidate.width >= minSplitW;
+        const canVertical = candidate.height >= minSplitH;
+        if (!canHorizontal && !canVertical) continue;
+
+        let direction: SplitDirection;
+        if (nonMainLeaves.length === 1) {
+            // On wide 2x2-capable stages (cap >= 4), split 1 -> 2 horizontally first so the
+            // two tasks sit side-by-side at full height and subsequent 3 -> 4 splits build
+            // top row [1 | 2], bottom row [3 | 4] in natural reading order.
+            // On medium stages (cap === 2), stack 1 -> 2 vertically.
+            if (canHorizontal && (cap >= 4 || !canVertical || candidate.width > candidate.height * 1.4)) {
+                direction = 'horizontal';
+            } else {
+                direction = 'vertical';
+            }
+        } else if (canHorizontal && (!canVertical || candidate.width >= candidate.height)) {
+            direction = 'horizontal';
+        } else {
+            direction = 'vertical';
+        }
+
+        const split = splitPaneWithNewTab(root, candidate.pane.id, direction, tabId, {
+            placement: 'after',
+            ratio: 0.5,
+            createId,
+        });
+        let nextRoot = split.root;
+        // When the right area expands into 2 side-by-side columns and the root split is still
+        // at an untouched default single-column ratio beside Main (0.44..0.54), rebalance to
+        // give the 2-column right grid comfortable per-column width (~360-385px) while keeping
+        // Main readable (~36%).
+        if (
+            direction === 'horizontal'
+            && nextRoot.type === 'split'
+            && nextRoot.direction === 'horizontal'
+            && nextRoot.first.type === 'leaf'
+            && nextRoot.first.tabIds.includes(mainTabId)
+            && nextRoot.ratio >= 0.44
+            && nextRoot.ratio <= 0.54
+        ) {
+            nextRoot = {
+                ...nextRoot,
+                ratio: clampSplitRatio(0.36),
+            };
+        }
+        return { root: nextRoot, paneId: split.paneId, didSplit: true };
+    }
+
+    return appendToFallback();
+}

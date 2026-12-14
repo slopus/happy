@@ -384,4 +384,47 @@ describe('ConversationActivityStrip', () => {
 
         act(() => renderer.unmount());
     });
+
+    it('renders Tile right button for multi-subagent groups and marks open split subagents without collapsing on tile click', () => {
+        const onTileAll = vi.fn();
+        const activities = [
+            { kind: 'subagent' as const, id: 'sub-a', title: 'Reviewer A', status: 'running' as const, currentAction: 'rg src', updatedAt: 1000, order: 0, depth: 0, provider: 'codex' },
+            { kind: 'subagent' as const, id: 'sub-b', title: 'Reviewer B', status: 'completed' as const, currentAction: null, updatedAt: 2000, order: 1, depth: 0, provider: 'claude' },
+        ];
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <SubagentActivityGroup
+                    activities={activities}
+                    openIds={new Set(['sub-a'])}
+                    focusedId="sub-a"
+                    onOpen={vi.fn()}
+                    onTileAll={onTileAll}
+                />,
+            );
+        });
+
+        expect(renderer.root.findByProps({ testID: 'activity-subagent-open-sub-a' })).toBeDefined();
+        expect(renderer.root.findAllByProps({ testID: 'activity-subagent-open-sub-b' })).toHaveLength(0);
+
+        const tileBtn = renderer.root.findByProps({ testID: 'subagent-activity-group-tile' });
+        act(() => tileBtn.props.onPress());
+        expect(onTileAll).toHaveBeenCalledTimes(1);
+        // Group stays expanded after clicking Tile right
+        expect(renderer.root.findByProps({ testID: 'subagent-activity-list' })).toBeDefined();
+
+        // Single-activity group hides Tile right button
+        act(() => {
+            renderer.update(
+                <SubagentActivityGroup
+                    activities={[activities[0]]}
+                    onOpen={vi.fn()}
+                    onTileAll={onTileAll}
+                />,
+            );
+        });
+        expect(renderer.root.findAllByProps({ testID: 'subagent-activity-group-tile' })).toHaveLength(0);
+
+        act(() => renderer.unmount());
+    });
 });

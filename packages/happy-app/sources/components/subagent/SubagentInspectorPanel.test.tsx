@@ -312,4 +312,39 @@ describe('SubagentInspectorPanel', () => {
         act(() => renderer.unmount());
         expect(mocks.panelBackHandler).toBeNull();
     });
+
+    it('omits the duplicate back header and collapses long task prompts in embeddedInPane mode', () => {
+        const longPrompt = Array.from({ length: 10 }, (_, idx) => `Step ${idx + 1}: inspect component boundaries and verify split pane layout.`).join('\n');
+        mocks.messages = [toolMessage('1', {
+            sessionSubagent: 'agent-target',
+            prompt: longPrompt,
+        })];
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <SubagentInspectorPanel embeddedInPane onBack={vi.fn()} selection={selection} sessionId="session-one" />,
+            );
+        });
+
+        expect(renderer.root.findAllByProps({ testID: 'subagent-inspector-back' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'subagent-pane-meta' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'subagent-inspector-task' }).props.numberOfLines).toBe(6);
+        expect(renderer.root.findByProps({ testID: 'subagent-prompt-toggle' }).props.accessibilityState).toEqual({ expanded: false });
+
+        act(() => renderer.root.findByProps({ testID: 'subagent-prompt-toggle' }).props.onPress());
+        expect(renderer.root.findByProps({ testID: 'subagent-inspector-task' }).props.numberOfLines).toBeUndefined();
+        expect(renderer.root.findByProps({ testID: 'subagent-prompt-toggle' }).props.accessibilityState).toEqual({ expanded: true });
+        expect(mocks.panelBackHandler).toBeNull();
+        act(() => renderer.unmount());
+
+        // P2-2: Unhydrated / missing liveActivity does not fabricate a spinning "Running" pill in embeddedInPane mode
+        mocks.messages = [];
+        act(() => {
+            renderer = TestRenderer.create(
+                <SubagentInspectorPanel embeddedInPane onBack={vi.fn()} selection={selection} sessionId="session-one" />,
+            );
+        });
+        expect(renderer.root.findAllByProps({ testID: 'subagent-inspector-status' })).toHaveLength(0);
+        act(() => renderer.unmount());
+    });
 });

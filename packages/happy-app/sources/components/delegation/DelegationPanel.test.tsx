@@ -314,4 +314,52 @@ describe('real delegation panels', () => {
         expect(renderer.root.findByProps({ testID: 'delegation-gate-resolved' })).toBeDefined();
         expect(mocks.compose).not.toHaveBeenCalled();
     });
+
+    it('supports embeddedInPane mode with compact header, collapsible long prompt, live child session tab, and smart default tabs', async () => {
+        const longPrompt = Array.from({ length: 12 }, (_, idx) => `Requirement line ${idx + 1}: check invariant and verify no regressions.`).join('\n');
+        const runningTask: DelegatedTask = {
+            ...task,
+            id: 'task-live',
+            childSessionId: 'child-live-1',
+            status: 'running',
+            resultAvailable: false,
+            result: undefined,
+            prompt: longPrompt,
+        };
+        mocks.session = {
+            id: 'child-live-1',
+            metadata: { flavor: 'codex', capabilities: { delegation: 1 }, delegationRoles: [role], delegatedTasks: [runningTask] },
+        };
+        mocks.read.mockResolvedValueOnce(runningTask);
+
+        const renderLiveChild = vi.fn((childId: string) => React.createElement('View', { testID: `embedded-child-${childId}` }));
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <SubagentInspectorProvider sessionId="parent-a">
+                    <Probe />
+                    <DelegationInspectorPanel
+                        embeddedInPane
+                        sessionId="parent-a"
+                        selection={{ kind: 'delegated-task', id: 'task-live', parentSessionId: 'parent-a', title: 'Live Task', status: 'running' }}
+                        onBack={() => {}}
+                        onCompose={mocks.compose}
+                        renderLiveChildSession={renderLiveChild}
+                    />
+                </SubagentInspectorProvider>,
+            );
+        });
+
+        // No duplicate back header; shows compact meta bar and auto-selects Live session while running
+        expect(renderer.root.findAllByProps({ testID: 'delegation-panel-back' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'delegation-pane-meta' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'delegation-live-session' })).toBeDefined();
+        expect(renderLiveChild).toHaveBeenCalledWith('child-live-1', { active: true });
+
+        // Switching to Task tab reveals collapsed long prompt with expand/collapse toggle
+        await press('delegation-task-tab');
+        const promptNode = renderer.root.findByProps({ testID: 'delegation-task-prompt' });
+        expect(promptNode.props.numberOfLines).toBe(6);
+        await press('delegation-prompt-toggle');
+        expect(renderer.root.findByProps({ testID: 'delegation-task-prompt' }).props.numberOfLines).toBeUndefined();
+    });
 });

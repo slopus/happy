@@ -593,4 +593,85 @@ describe('useSideChatWorkspaceStore', () => {
             expect(wsFreshVert.layout.direction).toBe('vertical');
         }
     });
+
+    it('opens delegated-task and native subagent tabs into balanced right-side panes, tiles all atomically, and restores across reload', () => {
+        const store = useSideChatWorkspaceStore.getState();
+
+        // Start with an untouched launcher -> 1st delegated task replaces launcher cleanly
+        store.syncPersistedSideChats('parent-sub', [], '打开面板');
+        const id1 = store.openDelegatedTaskTab(
+            'parent-sub',
+            { taskId: 'task-1', parentSessionId: 'parent-sub', title: 'Codex Review 1' },
+            { stageWidth: 1600, stageHeight: 900 },
+        );
+        expect(id1).toBe('sc-delegated-task-1');
+        expect(useSideChatWorkspaceStore.getState().workspaces['parent-sub'].tabs.map(t => t.id)).toEqual(['sc-delegated-task-1']);
+        expect(listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-sub'].layout)).toHaveLength(2);
+
+        // 2nd click on a different subagent automatically splits a new pane on wide stage
+        const id2 = store.openSubagentTab(
+            'parent-sub',
+            { activityId: 'agent-2', parentSessionId: 'parent-sub', title: 'Explore Codebase', provider: 'claude' },
+            { stageWidth: 1600, stageHeight: 900 },
+        );
+        expect(id2).toBe('sc-subagent-agent-2');
+        expect(listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-sub'].layout)).toHaveLength(3);
+
+        // Re-clicking an already-open tab updates title and focuses its pane without duplicating
+        store.openDelegatedTaskTab(
+            'parent-sub',
+            { taskId: 'task-1', parentSessionId: 'parent-sub', title: 'Codex Review 1 (v2)' },
+            { stageWidth: 1600, stageHeight: 900 },
+        );
+        const wsAfterReclick = useSideChatWorkspaceStore.getState().workspaces['parent-sub'];
+        expect(wsAfterReclick.tabs).toHaveLength(2);
+        expect(wsAfterReclick.tabs.find(t => t.id === id1)?.title).toBe('Codex Review 1 (v2)');
+        expect(wsAfterReclick.activeTabId).toBe(id1);
+
+        // Maximize Main, then tile 4 items atomically -> clears maximize and forms 1 Main + 2x2 grid (5 leaves)
+        store.setMaximizedPane('parent-sub', MAIN_SESSION_PANE_ID);
+        const tiled = store.tileSubagentsInStage('parent-sub', [
+            { kind: 'delegated-task', taskId: 'task-1', parentSessionId: 'parent-sub', title: 'Codex Review 1 (v2)' },
+            { kind: 'subagent', activityId: 'agent-2', parentSessionId: 'parent-sub', title: 'Explore Codebase', provider: 'claude' },
+            { kind: 'delegated-task', taskId: 'task-3', parentSessionId: 'parent-sub', title: 'Reviewer C' },
+            { kind: 'delegated-task', taskId: 'task-4', parentSessionId: 'parent-sub', title: 'Judge' },
+        ], { stageWidth: 1600, stageHeight: 900 });
+        expect(tiled).toHaveLength(4);
+        const wsTiled = useSideChatWorkspaceStore.getState().workspaces['parent-sub'];
+        expect(wsTiled.maximizedPaneId).toBeNull();
+        expect(wsTiled.maximized).toBe(false);
+        expect(listLeaves(wsTiled.layout)).toHaveLength(5);
+
+        // Simulate reload: reset in-memory store, restore persisted snapshot -> all 4 subagent panes survive
+        useSideChatWorkspaceStore.getState().resetForTest();
+        useSideChatWorkspaceStore.getState().syncPersistedSideChats('parent-sub', [], '打开面板');
+        const wsReloaded = useSideChatWorkspaceStore.getState().workspaces['parent-sub'];
+        expect(wsReloaded.tabs.map(t => t.id).sort()).toEqual([
+            'sc-delegated-task-1',
+            'sc-delegated-task-3',
+            'sc-delegated-task-4',
+            'sc-subagent-agent-2',
+        ]);
+        expect(listLeaves(wsReloaded.layout)).toHaveLength(5);
+
+        // P1-3: Tiling on narrow stage keeps ws.activeTabId synced with leaf.activeTabId,
+        // and re-tiling after widening splits previously shared tabs out into separate panes.
+        store.tileSubagentsInStage('parent-narrow-tile', [
+            { kind: 'delegated-task', taskId: 'nt-1', parentSessionId: 'parent-narrow-tile', title: 'Task 1' },
+            { kind: 'delegated-task', taskId: 'nt-2', parentSessionId: 'parent-narrow-tile', title: 'Task 2' },
+        ], { stageWidth: 700, stageHeight: 900 });
+        const wsNarrow = useSideChatWorkspaceStore.getState().workspaces['parent-narrow-tile'];
+        expect(listLeaves(wsNarrow.layout)).toHaveLength(2);
+        const sharedSideLeaf = listLeaves(wsNarrow.layout).find(l => !l.tabIds.includes(MAIN_SESSION_TAB_ID))!;
+        expect(sharedSideLeaf.tabIds).toEqual(['sc-delegated-nt-1', 'sc-delegated-nt-2']);
+        expect(wsNarrow.activeTabId).toBe('sc-delegated-nt-1');
+        expect(sharedSideLeaf.activeTabId).toBe('sc-delegated-nt-1');
+
+        store.tileSubagentsInStage('parent-narrow-tile', [
+            { kind: 'delegated-task', taskId: 'nt-1', parentSessionId: 'parent-narrow-tile', title: 'Task 1' },
+            { kind: 'delegated-task', taskId: 'nt-2', parentSessionId: 'parent-narrow-tile', title: 'Task 2' },
+        ], { stageWidth: 1200, stageHeight: 900 });
+        const wsWidened = useSideChatWorkspaceStore.getState().workspaces['parent-narrow-tile'];
+        expect(listLeaves(wsWidened.layout)).toHaveLength(3);
+    });
 });

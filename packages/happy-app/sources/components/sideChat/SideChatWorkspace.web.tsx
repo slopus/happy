@@ -77,7 +77,12 @@ import {
 import { SideChatMessageContext } from './SideChatMessageContext';
 import { buildSideChatSummaryVariants, buildSingleReplyVariants } from './summarizeSideChat';
 import { bringBackDraftStore } from './bringBackRuntime';
-import type { MainPaneBodyRect, SideChatSplitStageProps, SideChatWorkspaceProps } from './SideChatWorkspace';
+import type {
+    MainPaneBodyRect,
+    SideChatSplitStageProps,
+    SideChatWorkspaceProps,
+    SubagentSplitTabMeta,
+} from './SideChatWorkspace';
 import {
     SIDE_CHAT_AGENT_DISPLAY_LABELS,
     useSideChatDraftModeSelector,
@@ -129,6 +134,8 @@ function resolveSideChatTabTitle(tab: SideChatTab | { kind: 'main-session'; titl
         case 'linked': return t('sideChat.linkedItems');
         case 'files': return t(tab.mode === 'changes' ? 'sideChat.diffItem' : 'sideChat.filesItem');
         case 'capabilities': return t('sideChat.capabilitiesItem');
+        case 'delegated-task': return t('delegation.taskTitle');
+        case 'subagent': return t('toolGroup.subagentLabel');
         default: return t('sideChat.tabTitle');
     }
 }
@@ -1990,7 +1997,9 @@ function SideChatTabPill({
     isActive,
     isHovered,
     canClose,
+    singleTab = false,
     liveTargetInfo,
+    subagentMeta,
     tabRef,
     onHoverEnter,
     onHoverLeave,
@@ -2005,8 +2014,12 @@ function SideChatTabPill({
     isActive: boolean;
     isHovered: boolean;
     canClose: boolean;
+    /** When this pill is the sole tab in its pane, allow it to shrink to fit the tab strip without clipping its badge or close button. */
+    singleTab?: boolean;
     /** Precomputed snapshot cache for O(1) dragover `canDrop` checks (V2R2-P2-4). */
     liveTargetInfo?: LiveTabDropTargetInfo;
+    /** Reactive status / version metadata for subagent and delegated-task tabs. */
+    subagentMeta?: SubagentSplitTabMeta | null;
     tabRef: (el: HTMLButtonElement | null) => void;
     onHoverEnter: () => void;
     onHoverLeave: () => void;
@@ -2036,6 +2049,8 @@ function SideChatTabPill({
     liveTargetInfoRef.current = liveTargetInfo;
 
     const isEligibleDropTab = (tab.kind === 'sidechat-draft' && !tab.materializing) || tab.kind === 'sidechat-session';
+    const isSubagentLike = tab.kind === 'delegated-task' || tab.kind === 'subagent';
+    const resolvedDisplayTitle = subagentMeta?.title?.trim() || resolveSideChatTabTitle(tab);
 
     React.useEffect(() => {
         const el = pillRef.current;
@@ -2046,12 +2061,12 @@ function SideChatTabPill({
             parentRootId: dragConfig.parentRootId,
             tabId: tab.id,
             sourcePaneId: dragConfig.paneId,
-            title: tab.title,
+            title: resolvedDisplayTitle,
             previewSurface: c.surface,
             previewTextColor: c.text,
             previewBorderColor: c.divider,
         });
-    }, [c.divider, c.surface, c.text, dragConfig?.disabled, dragConfig?.paneId, dragConfig?.parentRootId, tab]);
+    }, [c.divider, c.surface, c.text, dragConfig?.disabled, dragConfig?.paneId, dragConfig?.parentRootId, resolvedDisplayTitle, tab]);
 
     React.useEffect(() => {
         const el = pillRef.current;
@@ -2112,6 +2127,18 @@ function SideChatTabPill({
         });
     }, [isEligibleDropTab, tab]);
 
+    const statusDotColor = subagentMeta?.status === 'running'
+        ? c.textLink
+        : subagentMeta?.status === 'completed'
+            ? c.success
+            : subagentMeta?.status === 'failed'
+                ? c.textDestructive
+                : subagentMeta?.status === 'attention'
+                    ? c.warning
+                    : subagentMeta?.status === 'cancelled'
+                        ? c.textSecondary
+                        : null;
+
     return (
         <div
             ref={pillRef}
@@ -2124,7 +2151,7 @@ function SideChatTabPill({
             style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                maxWidth: 168,
+                maxWidth: singleTab ? '100%' : (isSubagentLike ? 220 : 168),
                 minWidth: 0,
                 borderRadius: 8,
                 background: dragOver
@@ -2135,7 +2162,7 @@ function SideChatTabPill({
                             ? c.surfacePressed
                             : 'transparent',
                 border: `1px solid ${dragOver ? c.accent : isActive ? c.divider : 'transparent'}`,
-                flexShrink: 0,
+                flexShrink: singleTab ? 1 : 0,
                 transition: 'background-color 110ms ease, border-color 110ms ease',
             }}
         >
@@ -2146,6 +2173,7 @@ function SideChatTabPill({
                 tabIndex={isActive ? 0 : -1}
                 aria-selected={isActive}
                 data-testid={`sidechat-tab-${tab.id}`}
+                title={resolvedDisplayTitle}
                 onClick={onSelect}
                 onKeyDown={event => onKeyDown(event, index)}
                 style={{
@@ -2157,13 +2185,44 @@ function SideChatTabPill({
                     fontSize: 12,
                     fontWeight: isActive || dragOver ? 600 : 400,
                     cursor: 'pointer',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    maxWidth: canClose ? 136 : 164,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    minWidth: 0,
+                    flex: singleTab ? '1 1 auto' : undefined,
+                    maxWidth: singleTab ? '100%' : (isSubagentLike ? (canClose ? 190 : 214) : (canClose ? 136 : 164)),
                 }}
             >
-                {resolveSideChatTabTitle(tab)}
+                {statusDotColor && (
+                    <span
+                        data-testid={`sidechat-tab-status-${tab.id}`}
+                        data-status={subagentMeta?.status}
+                        aria-hidden="true"
+                        style={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: 999,
+                            background: statusDotColor,
+                            flexShrink: 0,
+                        }}
+                    />
+                )}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flexShrink: 1 }}>
+                    {resolvedDisplayTitle}
+                </span>
+                {subagentMeta?.badge && (
+                    <span
+                        data-testid={`sidechat-tab-badge-${tab.id}`}
+                        style={{
+                            fontSize: 10,
+                            lineHeight: 1.2,
+                            color: c.textSecondary,
+                            flexShrink: 0,
+                        }}
+                    >
+                        {subagentMeta.badge}
+                    </span>
+                )}
             </button>
             {canClose && (
                 <button
@@ -2183,6 +2242,7 @@ function SideChatTabPill({
                         font: 'inherit',
                         fontSize: 12,
                         lineHeight: 1,
+                        flexShrink: 0,
                     }}
                 >
                     ×
@@ -2203,6 +2263,9 @@ export function SideChatWorkspace({
     onOpenCapabilities,
     renderFilesPane,
     renderCapabilitiesPane,
+    renderDelegatedTaskPane,
+    renderSubagentPane,
+    resolveSubagentTabMeta,
     renderEmbeddedSession,
     onTransferAnnotationsToTarget,
     onReturnAnnotationsToParent,
@@ -2532,7 +2595,11 @@ export function SideChatWorkspace({
                                 isActive={isActive}
                                 isHovered={isHovered}
                                 canClose={canClose}
+                                singleTab={tabs.length === 1}
                                 liveTargetInfo={tab.kind === 'sidechat-session' ? liveTabTargetsBySessionId.get(tab.sessionId) : undefined}
+                                subagentMeta={(tab.kind === 'delegated-task' || tab.kind === 'subagent')
+                                    ? resolveSubagentTabMeta?.(tab)
+                                    : undefined}
                                 tabRef={el => { tabRefs.current.set(tab.id, el); }}
                                 onHoverEnter={() => setHoveredTabId(tab.id)}
                                 onHoverLeave={() => setHoveredTabId(current => (current === tab.id ? null : current))}
@@ -2765,6 +2832,74 @@ export function SideChatWorkspace({
                     </div>
                 )
             )}
+
+            {activeTab?.kind === 'delegated-task' && (
+                renderDelegatedTaskPane ? (
+                    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                        {renderDelegatedTaskPane(activeTab, {
+                            active,
+                            onCloseTab: () => { void handleCloseTab(activeTab.id, true); },
+                        })}
+                    </div>
+                ) : (
+                    <div
+                        data-testid="sidechat-subagent-unavailable"
+                        style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, textAlign: 'center', color: c.textSecondary, fontSize: 13 }}
+                    >
+                        <span>{t('delegation.paneUnavailable')}</span>
+                        <button
+                            type="button"
+                            onClick={() => { void handleCloseTab(activeTab.id, true); }}
+                            style={{
+                                border: `1px solid ${c.divider}`,
+                                borderRadius: 10,
+                                padding: '8px 14px',
+                                background: c.surfaceHigh,
+                                color: c.text,
+                                font: 'inherit',
+                                fontSize: 13,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            {t('sideChat.close')}
+                        </button>
+                    </div>
+                )
+            )}
+
+            {activeTab?.kind === 'subagent' && (
+                renderSubagentPane ? (
+                    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                        {renderSubagentPane(activeTab, {
+                            active,
+                            onCloseTab: () => { void handleCloseTab(activeTab.id, true); },
+                        })}
+                    </div>
+                ) : (
+                    <div
+                        data-testid="sidechat-subagent-unavailable"
+                        style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, textAlign: 'center', color: c.textSecondary, fontSize: 13 }}
+                    >
+                        <span>{t('delegation.paneUnavailable')}</span>
+                        <button
+                            type="button"
+                            onClick={() => { void handleCloseTab(activeTab.id, true); }}
+                            style={{
+                                border: `1px solid ${c.divider}`,
+                                borderRadius: 10,
+                                padding: '8px 14px',
+                                background: c.surfaceHigh,
+                                color: c.text,
+                                font: 'inherit',
+                                fontSize: 13,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            {t('sideChat.close')}
+                        </button>
+                    </div>
+                )
+            )}
         </div>
     );
 }
@@ -2798,6 +2933,9 @@ export function SideChatSplitStage({
     onMainPaneRectChange,
     renderFilesPane,
     renderCapabilitiesPane,
+    renderDelegatedTaskPane,
+    renderSubagentPane,
+    resolveSubagentTabMeta,
     onCollapseSplit,
 }: SideChatSplitStageProps) {
     const stageVisible = visible !== false;
@@ -3256,7 +3394,7 @@ export function SideChatSplitStage({
     );
 
     const cardSurface = paneSurfaceColor ?? c.surface;
-    const COMPACT_PANE_HEADER_WIDTH = 260;
+    const COMPACT_PANE_HEADER_WIDTH = 410;
 
     React.useEffect(() => {
         if (!stageVisible) {
@@ -3499,8 +3637,12 @@ export function SideChatSplitStage({
                                             isActive={isTabActive}
                                             isHovered={hoveredTabId === tabId}
                                             canClose={canClose}
+                                            singleTab={pane.tabIds.length === 1}
                                             liveTargetInfo={resolvedTab.kind === 'sidechat-session'
                                                 ? liveTabTargetsBySessionId.get(resolvedTab.sessionId)
+                                                : undefined}
+                                            subagentMeta={(resolvedTab.kind === 'delegated-task' || resolvedTab.kind === 'subagent')
+                                                ? resolveSubagentTabMeta?.(resolvedTab)
                                                 : undefined}
                                             tabRef={el => { tabRefs.current.set(tabId, el); }}
                                             onHoverEnter={() => setHoveredTabId(tabId)}
@@ -3524,25 +3666,41 @@ export function SideChatSplitStage({
                             </div>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
                                 {compactHeader ? (
-                                    <button
-                                        ref={el => { moreTriggerRefs.current.set(pane.id, el); }}
-                                        type="button"
-                                        data-testid={`split-pane-more-${pane.id}`}
-                                        data-split-pane-overflow-root="true"
-                                        aria-haspopup="menu"
-                                        aria-expanded={openOverflowPaneId === pane.id}
-                                        aria-label={t('sideChat.moreActions')}
-                                        title={t('sideChat.moreActions')}
-                                        onClick={() => {
-                                            setOpenAddMenuPaneId(null);
-                                            setOpenOverflowPaneId(curr => (curr === pane.id ? null : pane.id));
-                                        }}
-                                        onMouseEnter={() => setHoveredAction(`more:${pane.id}`)}
-                                        onMouseLeave={() => setHoveredAction(curr => (curr === `more:${pane.id}` ? null : curr))}
-                                        style={headerButtonStyle(`more:${pane.id}`, openOverflowPaneId === pane.id)}
-                                    >
-                                        ⋯
-                                    </button>
+                                    <>
+                                        <button
+                                            ref={el => { moreTriggerRefs.current.set(pane.id, el); }}
+                                            type="button"
+                                            data-testid={`split-pane-more-${pane.id}`}
+                                            data-split-pane-overflow-root="true"
+                                            aria-haspopup="menu"
+                                            aria-expanded={openOverflowPaneId === pane.id}
+                                            aria-label={t('sideChat.moreActions')}
+                                            title={t('sideChat.moreActions')}
+                                            onClick={() => {
+                                                setOpenAddMenuPaneId(null);
+                                                setOpenOverflowPaneId(curr => (curr === pane.id ? null : pane.id));
+                                            }}
+                                            onMouseEnter={() => setHoveredAction(`more:${pane.id}`)}
+                                            onMouseLeave={() => setHoveredAction(curr => (curr === `more:${pane.id}` ? null : curr))}
+                                            style={headerButtonStyle(`more:${pane.id}`, openOverflowPaneId === pane.id)}
+                                        >
+                                            ⋯
+                                        </button>
+                                        {showCollapseAll(pane) && (
+                                            <button
+                                                type="button"
+                                                data-testid="sidechat-collapse-split"
+                                                aria-label={t('sideChat.collapseSplit')}
+                                                title={t('sideChat.collapseSplit')}
+                                                onClick={onCollapseSplit}
+                                                onMouseEnter={() => setHoveredAction(`collapse:${pane.id}`)}
+                                                onMouseLeave={() => setHoveredAction(curr => (curr === `collapse:${pane.id}` ? null : curr))}
+                                                style={headerButtonStyle(`collapse:${pane.id}`)}
+                                            >
+                                                <CollapseSplitIcon size={15} />
+                                            </button>
+                                        )}
+                                    </>
                                 ) : (
                                     <>
                                         <button
@@ -3801,6 +3959,74 @@ export function SideChatSplitStage({
                             <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                                 {renderCapabilitiesPane({ active: isBodyActive })}
                             </div>
+                        )}
+                        {tab.kind === 'delegated-task' && (
+                            renderDelegatedTaskPane ? (
+                                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                                    {renderDelegatedTaskPane(tab, {
+                                        active: isBodyActive,
+                                        onCloseTab: () => { void handleCloseTab(tab.id, true); },
+                                    })}
+                                </div>
+                            ) : (
+                                <div
+                                    data-testid="sidechat-subagent-unavailable"
+                                    style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, textAlign: 'center', color: c.textSecondary, fontSize: 13 }}
+                                >
+                                    <span>{t('delegation.paneUnavailable')}</span>
+                                    <button
+                                        type="button"
+                                        data-testid="sidechat-subagent-unavailable-close"
+                                        onClick={() => { void handleCloseTab(tab.id, true); }}
+                                        style={{
+                                            border: `1px solid ${c.divider}`,
+                                            borderRadius: 10,
+                                            padding: '7px 14px',
+                                            background: c.surfaceHigh,
+                                            color: c.text,
+                                            font: 'inherit',
+                                            fontSize: 12,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        {t('sideChat.close')}
+                                    </button>
+                                </div>
+                            )
+                        )}
+                        {tab.kind === 'subagent' && (
+                            renderSubagentPane ? (
+                                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                                    {renderSubagentPane(tab, {
+                                        active: isBodyActive,
+                                        onCloseTab: () => { void handleCloseTab(tab.id, true); },
+                                    })}
+                                </div>
+                            ) : (
+                                <div
+                                    data-testid="sidechat-subagent-unavailable"
+                                    style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, textAlign: 'center', color: c.textSecondary, fontSize: 13 }}
+                                >
+                                    <span>{t('delegation.paneUnavailable')}</span>
+                                    <button
+                                        type="button"
+                                        data-testid="sidechat-subagent-unavailable-close"
+                                        onClick={() => { void handleCloseTab(tab.id, true); }}
+                                        style={{
+                                            border: `1px solid ${c.divider}`,
+                                            borderRadius: 10,
+                                            padding: '7px 14px',
+                                            background: c.surfaceHigh,
+                                            color: c.text,
+                                            font: 'inherit',
+                                            fontSize: 12,
+                                            cursor: 'pointer',
+                                        }}
+                                    >
+                                        {t('sideChat.close')}
+                                    </button>
+                                </div>
+                            )
                         )}
                     </div>
                 );
@@ -4092,7 +4318,7 @@ export function SideChatSplitStage({
                             <button
                                 type="button"
                                 role="menuitem"
-                                data-testid="sidechat-collapse-split"
+                                data-testid={`split-pane-more-collapse-${pane.id}`}
                                 onClick={() => {
                                     setOpenOverflowPaneId(null);
                                     onCollapseSplit();

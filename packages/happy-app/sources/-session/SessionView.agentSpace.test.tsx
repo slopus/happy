@@ -131,6 +131,7 @@ const mocks = vi.hoisted(() => ({
     fileViewPanelSuspender: null as Promise<void> | null,
     sessionMessages: [] as Message[],
     openSubagent: undefined as ((selection: import('@/components/subagent/SubagentInspectorContext').SubagentInspectorSelection) => void) | undefined,
+    openAllSubagents: undefined as ((selections: readonly import('@/components/subagent/SubagentInspectorContext').SubagentInspectorSelection[]) => void) | undefined,
     session: {
         id: 'session-1',
         seq: 1,
@@ -314,6 +315,7 @@ vi.mock('@/components/ChatList', async () => {
         ChatList: (props: { followLatestRequest?: number }) => {
             const inspector = useSubagentInspector();
             mocks.openSubagent = inspector?.open;
+            mocks.openAllSubagents = inspector?.openAll;
             return ReactModule.createElement('ChatList', props);
         },
     };
@@ -618,6 +620,7 @@ describe('SessionView Agent-space boundary', () => {
         mocks.fileViewPanelSuspender = null;
         mocks.sessionMessages = [];
         mocks.openSubagent = undefined;
+        mocks.openAllSubagents = undefined;
         mocks.globalRightSidebarShortcut = undefined;
         mocks.spaceAgent = null;
         mocks.canResume = false;
@@ -2500,12 +2503,32 @@ describe('SessionView Agent-space boundary', () => {
         const mainStyle = [renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean);
         expect(mainStyle).toContainEqual(expect.objectContaining({ borderRadius: 20, top: 0, height: 800 }));
 
-        // 4. Opening a Subagent inspector suspends Orca Split Stage cleanly and returns to it on Back
-        act(() => mocks.openSubagent?.({ id: 'agent-one', title: 'Reviewer', status: 'completed' }));
-        expect(renderer.root.findByType('SubagentInspectorPanel')).toBeDefined();
+        // 4. Opening native subagents & delegated tasks routes into Orca Split Stage (keeping it mounted and auto-splitting 2nd pane)
+        const { listLeaves } = await import('@/components/sideChat/splitPaneTree');
+        act(() => mocks.openSubagent?.({ kind: 'native', id: 'agent-one', title: 'Reviewer', status: 'completed' }));
+        expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
+        expect(useSideChatWorkspaceStore.getState().workspaces['session-1'].tabs.some(t => t.id === 'sc-subagent-agent-one')).toBe(true);
+
+        act(() => mocks.openSubagent?.({ kind: 'delegated-task', id: 'task-two', parentSessionId: 'session-1', title: 'Codex Audit', status: 'running' }));
+        const wsAfterSecond = useSideChatWorkspaceStore.getState().workspaces['session-1'];
+        expect(wsAfterSecond.tabs.some(t => t.id === 'sc-delegated-task-two')).toBe(true);
+        expect(listLeaves(wsAfterSecond.layout).length).toBeGreaterThanOrEqual(3);
+
+        // 5. Role configuration drawer (agent-roles) still suspends Orca Split Stage cleanly,
+        // and clicking a subagent while agent-roles is open routes straight back into Orca Split Stage (P1-1).
+        act(() => mocks.openSubagent?.({ kind: 'agent-roles', id: 'agent-roles', title: 'Assistants', status: 'completed' }));
+        expect(renderer.root.findByType('DelegationInspectorPanel')).toBeDefined();
         expect(renderer.root.findAllByType('SideChatSplitStage')).toHaveLength(0);
-        act(() => renderer.root.findByType('SubagentInspectorPanel').props.onBack());
-        expect(renderer.root.findAllByType('SubagentInspectorPanel')).toHaveLength(0);
+        act(() => mocks.openSubagent?.({ kind: 'delegated-task', id: 'task-three', parentSessionId: 'session-1', title: 'Quick Review', status: 'running' }));
+        expect(renderer.root.findAllByType('DelegationInspectorPanel')).toHaveLength(0);
+        expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
+        expect(useSideChatWorkspaceStore.getState().workspaces['session-1'].tabs.some(t => t.id === 'sc-delegated-task-three')).toBe(true);
+
+        // Role drawer back action still restores Orca Split Stage cleanly
+        act(() => mocks.openSubagent?.({ kind: 'agent-roles', id: 'agent-roles', title: 'Assistants', status: 'completed' }));
+        expect(renderer.root.findByType('DelegationInspectorPanel')).toBeDefined();
+        act(() => renderer.root.findByType('DelegationInspectorPanel').props.onBack());
+        expect(renderer.root.findAllByType('DelegationInspectorPanel')).toHaveLength(0);
         expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
 
         act(() => renderer.unmount());

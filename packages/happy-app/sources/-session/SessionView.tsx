@@ -28,14 +28,19 @@ import { getSideChatMetadata } from '@slopus/happy-wire';
 import { BringBackComposer, guardDirtyBringBackEditor, useBringBackSnippets, prepareBringBackMessage, restoreBringBackSnippets } from '@/components/sideChat/BringBackComposer';
 import { MainHeaderSplitControls, MainPaneDragHandle } from '@/components/sideChat/MainHeaderSplitControls';
 import { SideChatParentReturnButton } from '@/components/sideChat/SideChatParentReturnButton';
-import { SideChatSplitStage, SideChatWorkspace, type MainPaneBodyRect } from '@/components/sideChat/SideChatWorkspace';
+import { SideChatSplitStage, SideChatWorkspace, type MainPaneBodyRect, type SubagentSplitTabMeta } from '@/components/sideChat/SideChatWorkspace';
 import { findPaneById, findPaneByTabId, listLeaves, MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from '@/components/sideChat/splitPaneTree';
 import { SIDE_CHAT_OPEN_INTENT_TTL_MS, useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
 import { useLinkedSideChatSummary, useSideChatParentInfo } from '@/components/sideChat/useLinkedSideChatSummary';
 import { useDictatingSplitTabIds } from '@/voice/dictatingSplitTabRegistry';
 import { MainChatAnnotationDropZone } from '@/components/sideChat/MainChatAnnotationDropZone';
 import { SideChatHostContext } from '@/components/sideChat/SideChatHostContext';
-import { useSideChatWorkspaceStore } from '@/components/sideChat/useSideChatWorkspaceStore';
+import {
+    useSideChatWorkspaceStore,
+    type SideChatDelegatedTaskTab,
+    type SideChatSubagentOpenDescriptor,
+    type SideChatSubagentTab,
+} from '@/components/sideChat/useSideChatWorkspaceStore';
 import { isDraftOperationInFlight, runDraftExclusive, runDraftsExclusive } from '@/components/sideChat/sideChatDraftLocks';
 import { resolvePortableForkAgent } from '@/sync/portableForkRuntime';
 import { listSessionSideChats } from '@/sync/sideChatQuery';
@@ -145,9 +150,12 @@ import { useDesktopWorkspaceLayout } from '@/hooks/useDesktopWorkspaceLayout';
 import { resolveRunningSessionTurnModes } from '@/utils/runningSessionTurnModes';
 import { supportsCodexFast } from '@/utils/codexFast';
 import {
+    subagentSplitKey,
     SubagentInspectorProvider,
     useSubagentInspector,
+    type SubagentInspectorSelection,
 } from '@/components/subagent/SubagentInspectorContext';
+import { collectConversationActivities } from '@/utils/conversationActivity';
 import { SubagentInspectorPanel } from '@/components/subagent/SubagentInspectorPanel';
 import { DelegationInspectorPanel } from '@/components/delegation/DelegationPanel';
 import { RoleDetailPanel } from '@/components/delegation/RoleDetailPanel';
@@ -508,6 +516,8 @@ type SessionViewProps = {
     fileOpenRequest?: { path: string; requestId: string };
     embedded?: boolean;
     hideEmbeddedHeader?: boolean;
+    /** Hide composer & inactive resume chrome in read-only embedded live transcript streams (e.g. delegated subagent panes). */
+    hideEmbeddedComposer?: boolean;
     /** Secondary split-pane view: subscribes without taking over the main foreground route. */
     secondaryPane?: boolean;
     /** False when an embedded secondary pane is hidden/collapsed so its portaled popovers close (V2R1-P2-12). */
@@ -993,13 +1003,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     }, [session?.metadata]);
     const canShowSideChatPanel = Platform.OS === 'web' && desktopRightPanelAvailable && !props.embedded && isSideChatSourceSupported;
     const sideChatMaximized = useSideChatWorkspaceStore(state => Boolean(state.workspaces[sideChatRootId]?.maximized));
-    const orcaSplitStageCanOwnStage = Platform.OS === 'web'
+    const canRouteSubagentToSplitStage = Platform.OS === 'web'
         && canShowSideChatPanel
         && Boolean(session)
-        && !subagentSelection
         && !fileWorkspaceOpen
-        && !desktopMotionWorkspace
-        && !roleDetailOpen;
+        && !desktopMotionWorkspace;
+    const orcaSplitStageCanOwnStage = canRouteSubagentToSplitStage
+        && !subagentSelection;
     const sideChatMaximizedActive = showDesktopRightPanel
         && canShowSideChatPanel
         && sideChatMaximized
@@ -1121,6 +1131,136 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         }
         setDesktopRightPanelCollapsed(false);
     }, [setDesktopRightPanelCollapsed, setZenMode, zenMode]);
+
+    const subagentSplitSignature = useSideChatWorkspaceStore(state => {
+        if (!canShowSideChatPanel || !orcaSplitStageActive) return '';
+        const ws = state.workspaces[sideChatRootId];
+        if (!ws || ws.tabs.length === 0) return '';
+        const visibleTabIds = ws.maximizedPaneId
+            ? new Set(findPaneById(ws.layout, ws.maximizedPaneId)?.tabIds ?? [])
+            : null;
+        const keys: string[] = [];
+        for (const tab of ws.tabs) {
+            if (visibleTabIds && !visibleTabIds.has(tab.id)) continue;
+            if (tab.kind === 'delegated-task') keys.push(subagentSplitKey('delegated-task', tab.taskId));
+            else if (tab.kind === 'subagent') keys.push(subagentSplitKey('native', tab.activityId));
+        }
+        if (keys.length === 0) return '';
+        const activeFocusPaneId = ws.maximizedPaneId ?? ws.focusedPaneId;
+        const focusedPane = findPaneById(ws.layout, activeFocusPaneId);
+        const focusedTab = focusedPane?.activeTabId ? ws.tabs.find(t => t.id === focusedPane.activeTabId) : null;
+        const focusedKey = focusedTab?.kind === 'delegated-task'
+            ? subagentSplitKey('delegated-task', focusedTab.taskId)
+            : focusedTab?.kind === 'subagent'
+                ? subagentSplitKey('native', focusedTab.activityId)
+                : '';
+        return `${focusedKey}|${keys.join(',')}`;
+    });
+
+    const orcaStageSizeRef = React.useRef({ width: 0, height: 0 });
+    orcaStageSizeRef.current = {
+        width: workspaceRowWidth || Math.max(0, windowWidth - (desktopLeftSidebarVisible ? desktopLeftSidebarWidth : 0)),
+        height: workspaceRowHeight || windowHeight,
+    };
+
+    const openSubagentInSplitStage = React.useCallback((nextSelection: SubagentInspectorSelection): boolean => {
+        if (!canRouteSubagentToSplitStage) return false;
+        if (nextSelection.kind === 'agent-roles' || nextSelection.kind === 'role-detail') return false;
+        const store = useSideChatWorkspaceStore.getState();
+        const { width, height } = orcaStageSizeRef.current;
+        if (nextSelection.kind === 'delegated-task') {
+            store.openDelegatedTaskTab(
+                sideChatRootId,
+                {
+                    taskId: nextSelection.id,
+                    parentSessionId: nextSelection.parentSessionId ?? sessionId,
+                    title: nextSelection.title || nextSelection.id,
+                },
+                { stageWidth: width, stageHeight: height },
+            );
+        } else {
+            store.openSubagentTab(
+                sideChatRootId,
+                {
+                    activityId: nextSelection.id,
+                    parentSessionId: nextSelection.parentSessionId ?? sessionId,
+                    title: nextSelection.title || nextSelection.id,
+                    ...(nextSelection.provider ? { provider: nextSelection.provider } : {}),
+                },
+                { stageWidth: width, stageHeight: height },
+            );
+        }
+        setDesktopPanelMode('sideChat');
+        expandRightPanelForSideChat();
+        return true;
+    }, [canRouteSubagentToSplitStage, expandRightPanelForSideChat, sessionId, sideChatRootId]);
+
+    const tileSubagentsInSplitStage = React.useCallback((selections: readonly SubagentInspectorSelection[]): boolean => {
+        if (!canRouteSubagentToSplitStage) return false;
+        const descriptors: SideChatSubagentOpenDescriptor[] = [];
+        for (const item of selections) {
+            if (item.kind === 'agent-roles' || item.kind === 'role-detail') continue;
+            if (item.kind === 'delegated-task') {
+                descriptors.push({
+                    kind: 'delegated-task',
+                    taskId: item.id,
+                    parentSessionId: item.parentSessionId ?? sessionId,
+                    title: item.title || item.id,
+                });
+            } else {
+                descriptors.push({
+                    kind: 'subagent',
+                    activityId: item.id,
+                    parentSessionId: item.parentSessionId ?? sessionId,
+                    title: item.title || item.id,
+                    ...(item.provider ? { provider: item.provider } : {}),
+                });
+            }
+        }
+        if (descriptors.length === 0) return false;
+        const { width, height } = orcaStageSizeRef.current;
+        useSideChatWorkspaceStore.getState().tileSubagentsInStage(
+            sideChatRootId,
+            descriptors,
+            { stageWidth: width, stageHeight: height },
+        );
+        setDesktopPanelMode('sideChat');
+        expandRightPanelForSideChat();
+        return true;
+    }, [canRouteSubagentToSplitStage, expandRightPanelForSideChat, sessionId, sideChatRootId]);
+
+    const openSubagentInSplitStageRef = React.useRef(openSubagentInSplitStage);
+    openSubagentInSplitStageRef.current = openSubagentInSplitStage;
+    const tileSubagentsInSplitStageRef = React.useRef(tileSubagentsInSplitStage);
+    tileSubagentsInSplitStageRef.current = tileSubagentsInSplitStage;
+    const setSubagentSplitBridgeRef = React.useRef(subagentInspector?.setSplitBridge);
+    setSubagentSplitBridgeRef.current = subagentInspector?.setSplitBridge;
+
+    React.useEffect(() => {
+        const setBridge = subagentInspector?.setSplitBridge;
+        if (!setBridge) return;
+        if (!canRouteSubagentToSplitStage) {
+            setBridge(null);
+            return;
+        }
+        const [focusedPart, openPart] = subagentSplitSignature.split('|');
+        const openSplitKeys = new Set<string>(openPart ? openPart.split(',').filter(Boolean) : []);
+        const focusedSplitKey = focusedPart || null;
+        setBridge({
+            open: (sel) => openSubagentInSplitStageRef.current(sel),
+            openAll: (items) => tileSubagentsInSplitStageRef.current(items),
+            openSplitKeys,
+            focusedSplitKey,
+        });
+    }, [
+        canRouteSubagentToSplitStage,
+        subagentInspector?.setSplitBridge,
+        subagentSplitSignature,
+    ]);
+
+    React.useEffect(() => () => {
+        setSubagentSplitBridgeRef.current?.(null);
+    }, []);
 
     const openSideChatPanel = React.useCallback(() => {
         if (!canShowSideChatPanel) return;
@@ -1668,6 +1808,126 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         </FileWorkspaceContext.Provider>
     ), []);
 
+    // Delegated-task live child stream is a read-only monitor pane (follow-up guidance routes back
+    // to Main Chat via onCompose), so omit the embedded composer and inactive-resume chrome to avoid
+    // narrow-pane toolbar crowding and maximize live transcript reading height.
+    const renderLiveDelegatedChildSession = React.useCallback((childSessionId: string, options?: { active?: boolean }) => (
+        <FileWorkspaceContext.Provider value={null}>
+            <SessionView
+                key={childSessionId}
+                id={childSessionId}
+                embedded
+                hideEmbeddedHeader
+                hideEmbeddedComposer
+                secondaryPane
+                paneActive={options?.active ?? true}
+                fullWidth
+            />
+        </FileWorkspaceContext.Provider>
+    ), []);
+
+    const composeDelegationFromPane = React.useCallback((text: string) => {
+        if (delegationSessionRef.current !== sessionId || storage.getState().sessions[sessionId]?.metadata?.capabilities?.delegation !== 1) return;
+        const composer = sessionComposerHandleRef.current;
+        if (!composer) return;
+        const sub = composer.getSubmission();
+        const nextText = sub.rawText.trim() ? `${sub.rawText}\n\n${text}` : text;
+        composer.setMessage(nextText, { literal: sub.literalDraft, references: sub.references });
+        revealMainForComposer();
+    }, [revealMainForComposer, sessionId]);
+
+    const hasOpenNativeSubagentTab = subagentSplitSignature.includes('native:');
+    const currentSubagentActivities = React.useMemo(
+        () => (canShowSideChatPanel && hasOpenNativeSubagentTab ? collectConversationActivities(cachedMessages).subagents : []),
+        [cachedMessages, canShowSideChatPanel, hasOpenNativeSubagentTab],
+    );
+
+    const resolveSplitSubagentTabMeta = React.useCallback((
+        tab: SideChatDelegatedTaskTab | SideChatSubagentTab,
+    ): SubagentSplitTabMeta | null => {
+        if (tab.kind === 'delegated-task') {
+            const ownerSession = tab.parentSessionId === sessionId
+                ? session
+                : storage.getState().sessions[tab.parentSessionId];
+            const tasks = ownerSession?.metadata?.delegationV2?.tasks ?? ownerSession?.metadata?.delegatedTasks;
+            const task = tasks?.find(item => item.id === tab.taskId && item.parentSessionId === tab.parentSessionId);
+            if (!task) return null;
+            const gov = ownerSession?.metadata?.delegationGovernanceV1?.tasks?.find(
+                item => item.taskId === tab.taskId && item.parentSessionId === tab.parentSessionId,
+            );
+            const status: SubagentSplitTabMeta['status'] = gov?.awaitingDecision
+                ? 'attention'
+                : task.status === 'starting' || task.status === 'running' || task.status === 'waiting-for-input'
+                    ? 'running'
+                    : task.status === 'completed'
+                        ? 'completed'
+                        : task.status === 'cancelled'
+                            ? 'cancelled'
+                            : 'failed';
+            const badge = gov?.maxVersions ? `v${task.version}/${gov.maxVersions}` : `v${task.version}`;
+            return {
+                title: task.title,
+                status,
+                badge,
+                provider: task.agent,
+            };
+        }
+        const activities = tab.parentSessionId === sessionId
+            ? currentSubagentActivities
+            : collectConversationActivities(storage.getState().sessionMessages[tab.parentSessionId]?.messages ?? []).subagents;
+        const activity = activities.find(item => item.id === tab.activityId);
+        if (!activity) return null;
+        return {
+            title: activity.title ?? undefined,
+            status: activity.status,
+            provider: activity.provider ?? undefined,
+        };
+    }, [currentSubagentActivities, session, sessionId]);
+
+    const renderSplitDelegatedTaskPane = React.useCallback((
+        tab: SideChatDelegatedTaskTab,
+        options: { active: boolean; onCloseTab: () => void },
+    ) => (
+        <DelegationInspectorPanel
+            key={`split-delegated:${tab.parentSessionId}:${tab.taskId}`}
+            embeddedInPane
+            paneActive={options.active}
+            surfaceColor="transparent"
+            sessionId={sessionId}
+            selection={{
+                kind: 'delegated-task',
+                id: tab.taskId,
+                parentSessionId: tab.parentSessionId,
+                title: tab.title,
+                status: 'running',
+            }}
+            onBack={options.onCloseTab}
+            onCompose={composeDelegationFromPane}
+            renderLiveChildSession={renderLiveDelegatedChildSession}
+        />
+    ), [composeDelegationFromPane, renderLiveDelegatedChildSession, sessionId]);
+
+    const renderSplitSubagentPane = React.useCallback((
+        tab: SideChatSubagentTab,
+        options: { active: boolean; onCloseTab: () => void },
+    ) => (
+        <SubagentInspectorPanel
+            key={`split-subagent:${tab.parentSessionId}:${tab.activityId}`}
+            embeddedInPane
+            surfaceColor="transparent"
+            sessionId={tab.parentSessionId}
+            selection={{
+                kind: 'native',
+                id: tab.activityId,
+                parentSessionId: tab.parentSessionId,
+                title: tab.title,
+                status: 'running',
+                provider: tab.provider,
+            }}
+            onBack={options.onCloseTab}
+        />
+    ), []);
+
     // Overlay state is managed as a browser-style history stack so the
     // sidebar's back / forward arrows can navigate between chat ↔ diff ↔ file
     // without a per-overlay close button. Stack + cursor live in one piece
@@ -2175,7 +2435,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const effectivePaneActive = props.secondaryPane
         ? Boolean(props.paneActive ?? true) && isFocused
         : isFocused && !mainPaneHiddenBySplit;
-    const effectiveComposerVisible = effectivePaneActive && !mainComposerObscuredByOverlay;
+    const effectiveComposerVisible = effectivePaneActive && !mainComposerObscuredByOverlay && !props.hideEmbeddedComposer;
 
     const resizableReadingFrame = dreamskin && !props.embedded && !props.fullWidth && showChip
         && !showDesktopRightPanel && !fileWorkspaceOpen && !desktopMotionWorkspace && !mainComposerObscuredByOverlay;
@@ -2284,6 +2544,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             secondaryPane={props.secondaryPane}
                             paneActive={effectivePaneActive}
                             composerVisible={effectiveComposerVisible}
+                            hideEmbeddedComposer={Boolean(props.embedded && props.hideEmbeddedComposer)}
                             routeOwner={routeOwner}
                             verifiedRouteOwnerEpoch={verifiedRouteOwnerEpoch}
                             session={session}
@@ -2720,6 +2981,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                                     onOpenCapabilities={() => setDesktopPanelMode('capabilities')}
                                     renderFilesPane={renderSplitFilesPane}
                                     renderCapabilitiesPane={renderSplitCapabilitiesPane}
+                                    renderDelegatedTaskPane={renderSplitDelegatedTaskPane}
+                                    renderSubagentPane={renderSplitSubagentPane}
+                                    resolveSubagentTabMeta={resolveSplitSubagentTabMeta}
                                     renderEmbeddedSession={renderEmbeddedSideChat}
                                     onTransferAnnotationsToTarget={transferAnnotationsToSideChat}
                                     onReturnAnnotationsToParent={returnAnnotationsToParent}
@@ -2760,6 +3024,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     onMainPaneRectChange={handleOrcaMainPaneRectChange}
                     renderFilesPane={renderSplitFilesPane}
                     renderCapabilitiesPane={renderSplitCapabilitiesPane}
+                    renderDelegatedTaskPane={renderSplitDelegatedTaskPane}
+                    renderSubagentPane={renderSplitSubagentPane}
+                    resolveSubagentTabMeta={resolveSplitSubagentTabMeta}
                     onCollapseSplit={collapseSplit}
                 />
             )}
@@ -2996,6 +3263,7 @@ function SessionViewLoaded({
     secondaryPane = false,
     paneActive = true,
     composerVisible = true,
+    hideEmbeddedComposer = false,
     routeOwner,
     verifiedRouteOwnerEpoch,
     session,
@@ -3014,6 +3282,7 @@ function SessionViewLoaded({
     secondaryPane?: boolean;
     paneActive?: boolean;
     composerVisible?: boolean;
+    hideEmbeddedComposer?: boolean;
     routeOwner: SessionRouteOwner | null;
     verifiedRouteOwnerEpoch: number | null;
     session: Session;
@@ -3903,7 +4172,7 @@ function SessionViewLoaded({
             <View style={{ flexBasis: 0, flexGrow: 1, flexShrink: 1, minHeight: 0, paddingBottom: safeArea.bottom + (Platform.OS !== 'web' && isRunningOnMac() ? 8 : 0) }}>
                 <AgentContentView
                     content={content}
-                    input={input}
+                    input={hideEmbeddedComposer ? null : input}
                     placeholder={projectTaskContext && placeholder ? <>{inactiveHint}{placeholder}</> : placeholder}
                     conversationFirst={projectTaskContext}
                     inputAccessory={projectTaskContext && !placeholder ? inactiveHint : undefined}

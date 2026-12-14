@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    computeComfortableRightLeafCap,
     computeSplitLayout,
     createInitialSplitTree,
     detectSplitDropZone,
@@ -10,6 +11,7 @@ import {
     moveTabInSplitTree,
     normalizeSplitTree,
     openTabInSplitTree,
+    placeTabInBalancedRightGrid,
     removeTabFromSplitTree,
     replaceTabIdInSplitTree,
     resetSplitBranchRatio,
@@ -271,5 +273,79 @@ describe('splitPaneTree (Orca full-stage recursive horizontal + vertical splits)
         for (const leaf of extreme.leaves) {
             expect(leaf.height).toBeGreaterThan(0);
         }
+    });
+
+    it('places 1->2->3->4->5 tabs into a symmetric 2x2 right-side grid on wide screens and respects medium/narrow viewport caps', () => {
+        expect(computeComfortableRightLeafCap(1200, 900)).toBe(4);
+        expect(computeComfortableRightLeafCap(900, 900)).toBe(2);
+        expect(computeComfortableRightLeafCap(700, 900)).toBe(1);
+        expect(computeComfortableRightLeafCap(1400, 420)).toBe(1);
+
+        const createId = makeIdGen();
+        let root: SplitPaneNode = createInitialSplitTree();
+
+        const r1 = placeTabInBalancedRightGrid(root, 'sc-delegated-1', { createId, stageWidth: 1200, stageHeight: 900 });
+        expect(r1.didSplit).toBe(true);
+        root = r1.root;
+        expect(listLeaves(root)).toHaveLength(2);
+
+        const r2 = placeTabInBalancedRightGrid(root, 'sc-delegated-2', { createId, stageWidth: 1200, stageHeight: 900 });
+        expect(r2.didSplit).toBe(true);
+        root = r2.root;
+        expect(listLeaves(root)).toHaveLength(3);
+
+        const r3 = placeTabInBalancedRightGrid(root, 'sc-delegated-3', { createId, stageWidth: 1200, stageHeight: 900 });
+        expect(r3.didSplit).toBe(true);
+        root = r3.root;
+        expect(listLeaves(root)).toHaveLength(4);
+
+        const r4 = placeTabInBalancedRightGrid(root, 'sc-delegated-4', { createId, stageWidth: 1200, stageHeight: 900 });
+        expect(r4.didSplit).toBe(true);
+        root = r4.root;
+        expect(listLeaves(root)).toHaveLength(5);
+
+        // Verify symmetric 2x2 right-side geometry beside Main in reading order (top: 1 | 2, bottom: 3 | 4)
+        const wideLayout = computeSplitLayout(root, 1200, 900, { gap: 10 });
+        const rightLeaves = wideLayout.leaves.filter(l => !l.pane.tabIds.includes(MAIN_SESSION_TAB_ID));
+        expect(rightLeaves).toHaveLength(4);
+        const xs = Array.from(new Set(rightLeaves.map(l => l.x))).sort((a, b) => a - b);
+        const ys = Array.from(new Set(rightLeaves.map(l => l.y))).sort((a, b) => a - b);
+        expect(xs).toHaveLength(2);
+        expect(ys).toHaveLength(2);
+        const byPos = [...rightLeaves].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+        expect(byPos.map(l => l.pane.activeTabId)).toEqual([
+            'sc-delegated-1',
+            'sc-delegated-2',
+            'sc-delegated-3',
+            'sc-delegated-4',
+        ]);
+        for (const leaf of rightLeaves) {
+            expect(leaf.width).toBeGreaterThanOrEqual(360);
+        }
+
+        // 5th tab appends cleanly into an existing right leaf without exceeding 4 right leaves
+        const r5 = placeTabInBalancedRightGrid(root, 'sc-delegated-5', { createId, stageWidth: 1200, stageHeight: 900 });
+        expect(r5.didSplit).toBe(false);
+        root = r5.root;
+        expect(listLeaves(root)).toHaveLength(5);
+        expect(findPaneByTabId(root, 'sc-delegated-5')?.tabIds).toContain('sc-delegated-5');
+
+        // Re-opening an already-present tab activates without duplicating or splitting
+        const reopen = placeTabInBalancedRightGrid(root, 'sc-delegated-2', { createId, stageWidth: 1200, stageHeight: 900 });
+        expect(reopen.didSplit).toBe(false);
+        expect(reopen.paneId).toBe(r2.paneId);
+        expect(listLeaves(reopen.root)).toHaveLength(5);
+
+        // Medium 900x900 stage caps at 2 stacked right panes; 3rd attaches as a tab
+        let medRoot: SplitPaneNode = createInitialSplitTree();
+        const m1 = placeTabInBalancedRightGrid(medRoot, 'sc-subagent-1', { createId, stageWidth: 900, stageHeight: 900 });
+        medRoot = m1.root;
+        const m2 = placeTabInBalancedRightGrid(medRoot, 'sc-subagent-2', { createId, stageWidth: 900, stageHeight: 900 });
+        expect(m2.didSplit).toBe(true);
+        medRoot = m2.root;
+        const m3 = placeTabInBalancedRightGrid(medRoot, 'sc-subagent-3', { createId, stageWidth: 900, stageHeight: 900 });
+        expect(m3.didSplit).toBe(false);
+        medRoot = m3.root;
+        expect(listLeaves(medRoot)).toHaveLength(3);
     });
 });

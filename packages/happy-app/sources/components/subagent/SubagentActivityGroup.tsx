@@ -12,7 +12,10 @@ import { SubagentActivityTooltip } from './SubagentActivityTooltip';
 export type SubagentActivityGroupProps = {
     activities: SubagentConversationActivity[];
     selectedId?: string | null;
+    openIds?: ReadonlySet<string>;
+    focusedId?: string | null;
     onOpen?: (activity: SubagentConversationActivity) => void;
+    onTileAll?: () => void;
     nested?: boolean;
 };
 
@@ -74,7 +77,15 @@ function Avatar({ activity, indicator = false }: { activity: SubagentConversatio
     );
 }
 
-export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({ activities, selectedId, onOpen, nested }: SubagentActivityGroupProps) {
+export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
+    activities,
+    selectedId,
+    openIds,
+    focusedId: activePaneId,
+    onOpen,
+    onTileAll,
+    nested,
+}: SubagentActivityGroupProps) {
     const { theme } = useUnistyles();
     const [expanded, setExpanded] = React.useState(true);
     const [compact, setCompact] = React.useState(Platform.OS !== 'web');
@@ -82,6 +93,8 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
     const [focusedId, setFocusedId] = React.useState<string | null>(null);
     const [headerHovered, setHeaderHovered] = React.useState(false);
     const [headerFocused, setHeaderFocused] = React.useState(false);
+    const [tileHovered, setTileHovered] = React.useState(false);
+    const [tileFocused, setTileFocused] = React.useState(false);
     const groupId = React.useId();
     const dismissHint = React.useCallback(() => setHintId(null), []);
     const running = activities.filter(activity => activity.status === 'running');
@@ -120,37 +133,60 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
             onLayout={event => setCompact(event.nativeEvent.layout.width < 540)}
             testID="subagent-activity-group"
         >
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${t('toolGroup.subagents.count', { count: activities.length })}, ${summary}`}
-                accessibilityState={{ expanded }}
-                aria-expanded={expanded}
-                {...(Platform.OS === 'web' ? { 'aria-controls': `${groupId}-list` } : {})}
-                onPress={() => { dismissHint(); setExpanded(value => !value); }}
-                onHoverIn={() => setHeaderHovered(true)}
-                onHoverOut={() => setHeaderHovered(false)}
-                onFocus={() => setHeaderFocused(true)}
-                onBlur={() => setHeaderFocused(false)}
-                style={({ pressed }) => [styles.header, (pressed || headerHovered) && styles.pressed, headerFocused && styles.focused]}
-                testID="subagent-activity-group-toggle"
-            >
-                <View style={styles.avatarStack}>
-                    {activities.slice(0, 3).map((activity, index) => <View key={activity.id} style={index ? styles.stackedAvatar : undefined}><Avatar activity={activity} /></View>)}
-                </View>
-                <View style={styles.headerCopy}>
-                    <Text numberOfLines={1} style={styles.heading}>{t('toolGroup.subagents.count', { count: activities.length })}</Text>
-                    <Text numberOfLines={1} style={[styles.summary, !running.length && !failures && styles.secondary, failures > 0 && !running.length && styles.error]}>{summary}</Text>
-                </View>
-                <View style={styles.headerMeta}>
-                    {totalDuration ? <Text style={styles.time} testID="subagent-group-duration">{totalDuration}</Text> : null}
-                    <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={theme.colors.textSecondary} />
-                </View>
-            </Pressable>
+            <View style={styles.headerRow}>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('toolGroup.subagents.count', { count: activities.length })}, ${summary}`}
+                    accessibilityState={{ expanded }}
+                    aria-expanded={expanded}
+                    {...(Platform.OS === 'web' ? { 'aria-controls': `${groupId}-list` } : {})}
+                    onPress={() => { dismissHint(); setExpanded(value => !value); }}
+                    onHoverIn={() => setHeaderHovered(true)}
+                    onHoverOut={() => setHeaderHovered(false)}
+                    onFocus={() => setHeaderFocused(true)}
+                    onBlur={() => setHeaderFocused(false)}
+                    style={({ pressed }) => [styles.header, (pressed || headerHovered) && styles.pressed, headerFocused && styles.focused]}
+                    testID="subagent-activity-group-toggle"
+                >
+                    <View style={styles.avatarStack}>
+                        {activities.slice(0, 3).map((activity, index) => <View key={activity.id} style={index ? styles.stackedAvatar : undefined}><Avatar activity={activity} /></View>)}
+                    </View>
+                    <View style={styles.headerCopy}>
+                        <Text numberOfLines={1} style={styles.heading}>{t('toolGroup.subagents.count', { count: activities.length })}</Text>
+                        <Text numberOfLines={1} style={[styles.summary, !running.length && !failures && styles.secondary, failures > 0 && !running.length && styles.error]}>{summary}</Text>
+                    </View>
+                    <View style={styles.headerMeta}>
+                        {totalDuration ? <Text style={styles.time} testID="subagent-group-duration">{totalDuration}</Text> : null}
+                        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={theme.colors.textSecondary} />
+                    </View>
+                </Pressable>
+                {onTileAll && activities.length >= 2 ? (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('toolGroup.subagents.tileRight')}
+                        onPress={() => { dismissHint(); onTileAll(); }}
+                        onHoverIn={() => setTileHovered(true)}
+                        onHoverOut={() => setTileHovered(false)}
+                        onFocus={() => setTileFocused(true)}
+                        onBlur={() => setTileFocused(false)}
+                        style={({ pressed }) => [
+                            styles.tileButton,
+                            (pressed || tileHovered) && styles.pressed,
+                            tileFocused && styles.focused,
+                        ]}
+                        testID="subagent-activity-group-tile"
+                    >
+                        <Ionicons name="grid-outline" size={13} color={theme.colors.textSecondary} />
+                        <Text style={styles.tileButtonText}>{t('toolGroup.subagents.tileRight')}</Text>
+                    </Pressable>
+                ) : null}
+            </View>
             {expanded ? (
                 <View nativeID={`${groupId}-list`} style={styles.list} testID="subagent-activity-list">
                     {activities.map(activity => {
                         const title = activity.title || activity.id;
-                        const selected = selectedId === activity.id;
+                        const isOpenInSplit = Boolean(openIds?.has(activity.id));
+                        const selected = selectedId === activity.id || activePaneId === activity.id;
                         const rowDuration = duration(timestamp(activity.startedAt), activity.status === 'running' ? now : timestamp(activity.completedAt));
                         const subtitle = (activity.status === 'failed' && activity.failureSummary) || activity.currentAction || statusLabel(activity.status);
                         const previewVisible = Platform.OS === 'web' && hintId === activity.id && !selected;
@@ -162,6 +198,11 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
                                 <Text style={[styles.action, compact && styles.compactAction, activity.status === 'failed' && activity.failureSummary ? styles.error : undefined]} numberOfLines={1}>{subtitle}</Text>
                             </View>
                             <View style={[styles.rowMeta, compact && styles.compactMeta]}>
+                                {isOpenInSplit ? (
+                                    <View style={styles.openPill} testID={`activity-subagent-open-${activity.id}`}>
+                                        <Text style={styles.openPillText}>{t('toolGroup.subagents.openInSplit')}</Text>
+                                    </View>
+                                ) : null}
                                 <Status status={activity.status} compact={compact} />
                                 {rowDuration ? <Text style={[styles.time, compact && styles.compactTime]} testID={`activity-subagent-duration-${activity.id}`}>{rowDuration}</Text> : null}
                             </View>
@@ -212,7 +253,40 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
 const styles = StyleSheet.create(theme => ({
     group: { minWidth: 0, marginTop: 8, marginBottom: 8 },
     nestedGroup: { marginTop: 4, marginBottom: 4 },
-    header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 3, paddingVertical: 7, marginBottom: 6, borderWidth: 1, borderColor: 'transparent', borderRadius: 8 },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+    header: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 3, paddingVertical: 7, borderWidth: 1, borderColor: 'transparent', borderRadius: 8 },
+    tileButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        flexShrink: 0,
+        paddingHorizontal: 9,
+        paddingVertical: 6,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    tileButtonText: {
+        fontSize: 12,
+        lineHeight: 16,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    openPill: {
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
+    },
+    openPillText: {
+        fontSize: 10,
+        lineHeight: 14,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
     avatarStack: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, paddingLeft: 1 },
     stackedAvatar: { marginLeft: -9 },
     avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.surfacePressed, borderWidth: 1, borderColor: theme.colors.divider, flexShrink: 0 },

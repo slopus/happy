@@ -1,6 +1,14 @@
 // Native keeps the standard mobile right-drawer flow. Split-pane Side Chat is PC Web first.
 import type * as React from 'react';
 import type { Session } from '@/sync/storageTypes';
+import type { SideChatDelegatedTaskTab, SideChatSubagentTab } from './useSideChatWorkspaceStore';
+
+export type SubagentSplitTabMeta = {
+    title?: string;
+    status?: 'running' | 'completed' | 'failed' | 'cancelled' | 'attention';
+    badge?: string;
+    provider?: string;
+};
 
 export type MainPaneBodyRect = {
     visible: boolean;
@@ -38,6 +46,17 @@ export type SideChatWorkspaceProps = {
         options?: { active?: boolean },
     ) => React.ReactNode;
     renderCapabilitiesPane?: (options?: { active?: boolean }) => React.ReactNode;
+    renderDelegatedTaskPane?: (
+        tab: SideChatDelegatedTaskTab,
+        options: { active: boolean; onCloseTab: () => void },
+    ) => React.ReactNode;
+    renderSubagentPane?: (
+        tab: SideChatSubagentTab,
+        options: { active: boolean; onCloseTab: () => void },
+    ) => React.ReactNode;
+    resolveSubagentTabMeta?: (
+        tab: SideChatDelegatedTaskTab | SideChatSubagentTab,
+    ) => SubagentSplitTabMeta | null;
     renderEmbeddedSession: (sessionId: string, options?: { active?: boolean }) => React.ReactNode;
     onTransferAnnotationsToTarget: (
         sourceSessionId: string,

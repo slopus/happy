@@ -15,6 +15,7 @@ import {
 import {
     activateTabInTree,
     areSplitTreesEqual,
+    computeComfortableRightLeafCap,
     createInitialSplitTree,
     findPaneById,
     findPaneByTabId,
@@ -25,6 +26,7 @@ import {
     moveTabInSplitTree,
     normalizeSplitTree,
     openTabInSplitTree,
+    placeTabInBalancedRightGrid,
     removeTabFromSplitTree,
     replaceTabIdInSplitTree,
     resetSplitBranchRatio,
@@ -108,13 +110,44 @@ export type SideChatSessionTab = {
     agent: PortableForkAgent;
 };
 
+export type SideChatDelegatedTaskTab = {
+    id: string;
+    kind: 'delegated-task';
+    taskId: string;
+    parentSessionId: string;
+    title: string;
+};
+
+export type SideChatSubagentTab = {
+    id: string;
+    kind: 'subagent';
+    activityId: string;
+    parentSessionId: string;
+    title: string;
+    provider?: string;
+};
+
+export type SideChatSubagentOpenDescriptor =
+    | { kind: 'delegated-task'; taskId: string; parentSessionId: string; title: string }
+    | { kind: 'subagent'; activityId: string; parentSessionId: string; title: string; provider?: string };
+
+export function makeDelegatedTaskTabId(taskId: string): string {
+    return `sc-delegated-${taskId}`;
+}
+
+export function makeSubagentTabId(activityId: string): string {
+    return `sc-subagent-${activityId}`;
+}
+
 export type SideChatTab =
     | SideChatLauncherTab
     | SideChatLinkedTab
     | SideChatFilesTab
     | SideChatCapabilitiesTab
     | SideChatDraftTab
-    | SideChatSessionTab;
+    | SideChatSessionTab
+    | SideChatDelegatedTaskTab
+    | SideChatSubagentTab;
 
 export type SideChatParentWorkspace = {
     tabs: SideChatTab[];
@@ -172,6 +205,21 @@ type SideChatWorkspaceStoreState = {
     openLinkedTab: (parentRootId: string, linkedTitle: string, targetPaneId?: string) => string;
     openFilesTab: (parentRootId: string, title: string, mode?: 'changes' | 'allFiles', targetPaneId?: string) => string;
     openCapabilitiesTab: (parentRootId: string, title: string, targetPaneId?: string) => string;
+    openDelegatedTaskTab: (
+        parentRootId: string,
+        params: { taskId: string; parentSessionId: string; title: string },
+        options?: { targetPaneId?: string; stageWidth?: number; stageHeight?: number },
+    ) => string;
+    openSubagentTab: (
+        parentRootId: string,
+        params: { activityId: string; parentSessionId: string; title: string; provider?: string },
+        options?: { targetPaneId?: string; stageWidth?: number; stageHeight?: number },
+    ) => string;
+    tileSubagentsInStage: (
+        parentRootId: string,
+        items: readonly SideChatSubagentOpenDescriptor[],
+        options?: { stageWidth?: number; stageHeight?: number },
+    ) => string[];
     splitPaneWithLauncher: (
         parentRootId: string,
         sourcePaneId: string,
@@ -303,6 +351,23 @@ function toPersistedUtilityTabs(tabs: readonly SideChatTab[]): PersistedUtilityT
             result.push({ id: tab.id, kind: tab.kind, title: tab.title });
         } else if (tab.kind === 'files') {
             result.push({ id: tab.id, kind: 'files', title: tab.title, mode: tab.mode });
+        } else if (tab.kind === 'delegated-task') {
+            result.push({
+                id: tab.id,
+                kind: 'delegated-task',
+                taskId: tab.taskId,
+                parentSessionId: tab.parentSessionId,
+                title: tab.title,
+            });
+        } else if (tab.kind === 'subagent') {
+            result.push({
+                id: tab.id,
+                kind: 'subagent',
+                activityId: tab.activityId,
+                parentSessionId: tab.parentSessionId,
+                title: tab.title,
+                ...(tab.provider ? { provider: tab.provider } : {}),
+            });
         }
     }
     return result;
@@ -580,6 +645,281 @@ function resolveMaximizedAfterReveal(
  * Hydrates persisted drafts, persisted utility tab descriptors, and deferred split layout
  * before any mutation can run (R2-P0-2, V3R1-P1-1).
  */
+function buildSubagentDescriptorTab(descriptor: SideChatSubagentOpenDescriptor): SideChatDelegatedTaskTab | SideChatSubagentTab {
+    if (descriptor.kind === 'delegated-task') {
+        return {
+            id: makeDelegatedTaskTabId(descriptor.taskId),
+            kind: 'delegated-task',
+            taskId: descriptor.taskId,
+            parentSessionId: descriptor.parentSessionId,
+            title: descriptor.title,
+        };
+    }
+    return {
+        id: makeSubagentTabId(descriptor.activityId),
+        kind: 'subagent',
+        activityId: descriptor.activityId,
+        parentSessionId: descriptor.parentSessionId,
+        title: descriptor.title,
+        ...(descriptor.provider ? { provider: descriptor.provider } : {}),
+    };
+}
+
+function updateSubagentDescriptorTab(
+    existing: SideChatTab,
+    descriptor: SideChatSubagentOpenDescriptor,
+): SideChatTab {
+    if (existing.kind === 'delegated-task' && descriptor.kind === 'delegated-task') {
+        if (existing.title === descriptor.title && existing.parentSessionId === descriptor.parentSessionId) {
+            return existing;
+        }
+        return {
+            ...existing,
+            title: descriptor.title || existing.title,
+            parentSessionId: descriptor.parentSessionId,
+        };
+    }
+    if (existing.kind === 'subagent' && descriptor.kind === 'subagent') {
+        const nextProvider = descriptor.provider ?? existing.provider;
+        if (
+            existing.title === descriptor.title
+            && existing.parentSessionId === descriptor.parentSessionId
+            && existing.provider === nextProvider
+        ) {
+            return existing;
+        }
+        return {
+            ...existing,
+            title: descriptor.title || existing.title,
+            parentSessionId: descriptor.parentSessionId,
+            ...(nextProvider ? { provider: nextProvider } : {}),
+        };
+    }
+    return existing;
+}
+
+function findSafeSideLauncherToReplace(
+    current: SideChatParentWorkspace,
+    targetPaneId?: string,
+): SideChatLauncherTab | null {
+    if (targetPaneId) {
+        return findLauncherToReplace(current, targetPaneId);
+    }
+    const leaves = listLeaves(current.layout);
+    for (const leaf of leaves) {
+        if (leaf.tabIds.includes(MAIN_SESSION_TAB_ID)) continue;
+        const activeId = leaf.activeTabId ?? leaf.tabIds[0];
+        if (!activeId) continue;
+        const candidate = current.tabs.find(
+            (tab): tab is SideChatLauncherTab => tab.kind === 'launcher' && tab.id === activeId,
+        );
+        if (candidate && (leaf.tabIds.length === 1 || leaf.activeTabId === candidate.id)) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+function insertSubagentDescriptorsIntoWorkspace(
+    current: SideChatParentWorkspace,
+    descriptors: readonly SideChatSubagentOpenDescriptor[],
+    options?: {
+        targetPaneId?: string;
+        stageWidth?: number;
+        stageHeight?: number;
+        clearMaximize?: boolean;
+        splitSharedTabs?: boolean;
+    },
+): { nextWs: SideChatParentWorkspace; openedIds: string[] } {
+    if (descriptors.length === 0) {
+        return { nextWs: current, openedIds: [] };
+    }
+
+    const deduped: SideChatSubagentOpenDescriptor[] = [];
+    const seen = new Set<string>();
+    for (const item of descriptors) {
+        const id = item.kind === 'delegated-task'
+            ? makeDelegatedTaskTabId(item.taskId)
+            : makeSubagentTabId(item.activityId);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        deduped.push(item);
+    }
+
+    const rightLeafCap = computeComfortableRightLeafCap(options?.stageWidth, options?.stageHeight);
+    let nextTabs = [...current.tabs];
+    let nextLayout = current.layout;
+    let nextPending = current.pendingPersistedLayout;
+    const openedIds: string[] = [];
+    let firstTouchedPaneId: string | null = null;
+    let lastTouchedPaneId: string | null = null;
+
+    for (const descriptor of deduped) {
+        const tabId = descriptor.kind === 'delegated-task'
+            ? makeDelegatedTaskTabId(descriptor.taskId)
+            : makeSubagentTabId(descriptor.activityId);
+        openedIds.push(tabId);
+
+        const existingIndex = nextTabs.findIndex(tab => tab.id === tabId);
+        if (existingIndex !== -1) {
+            const updated = updateSubagentDescriptorTab(nextTabs[existingIndex], descriptor);
+            if (updated !== nextTabs[existingIndex]) {
+                nextTabs[existingIndex] = updated;
+            }
+            const existingOwner = findPaneByTabId(nextLayout, tabId);
+            const allLeaves = listLeaves(nextLayout);
+            const nonMainCount = allLeaves.filter(l => !l.tabIds.includes(MAIN_SESSION_TAB_ID)).length;
+            const shouldSplitOutFromSharedPane = Boolean(
+                options?.splitSharedTabs
+                && existingOwner
+                && existingOwner.tabIds.length > 1
+                && allLeaves.length < SPLIT_MAX_LEAVES
+                && nonMainCount < rightLeafCap,
+            );
+            if (shouldSplitOutFromSharedPane) {
+                const paired = createPairedNodeIdGenerators();
+                const detached = removeTabFromSplitTree(nextLayout, tabId, MAIN_SESSION_TAB_ID);
+                const placed = placeTabInBalancedRightGrid(detached, tabId, {
+                    mainTabId: MAIN_SESSION_TAB_ID,
+                    createId: paired.forCurrent,
+                    stageWidth: options?.stageWidth,
+                    stageHeight: options?.stageHeight,
+                    preferredFallbackPaneId: existingOwner!.id,
+                });
+                nextLayout = placed.root;
+                if (!firstTouchedPaneId) firstTouchedPaneId = placed.paneId;
+                lastTouchedPaneId = placed.paneId;
+                if (nextPending) {
+                    const detachedPending = removeTabFromSplitTree(nextPending, tabId, MAIN_SESSION_TAB_ID);
+                    nextPending = placeTabInBalancedRightGrid(detachedPending, tabId, {
+                        mainTabId: MAIN_SESSION_TAB_ID,
+                        createId: paired.forPending,
+                        stageWidth: options?.stageWidth,
+                        stageHeight: options?.stageHeight,
+                        preferredFallbackPaneId: resolvePendingTargetPaneId(detachedPending, undefined, placed.paneId),
+                    }).root;
+                }
+                continue;
+            }
+            nextLayout = activateTabInTree(nextLayout, tabId);
+            if (nextPending) {
+                nextPending = activateTabInTree(nextPending, tabId);
+            }
+            const owner = findPaneByTabId(nextLayout, tabId);
+            if (owner) {
+                if (!firstTouchedPaneId) firstTouchedPaneId = owner.id;
+                lastTouchedPaneId = owner.id;
+            }
+            continue;
+        }
+
+        const tab = buildSubagentDescriptorTab(descriptor);
+        const workingWs: SideChatParentWorkspace = {
+            ...current,
+            tabs: nextTabs,
+            layout: nextLayout,
+            focusedPaneId: lastTouchedPaneId ?? current.focusedPaneId,
+        };
+        const launcherToReplace = findSafeSideLauncherToReplace(workingWs, options?.targetPaneId);
+        const paired = createPairedNodeIdGenerators();
+
+        if (launcherToReplace) {
+            nextTabs = [...nextTabs.filter(entry => entry.id !== launcherToReplace.id), tab];
+            nextLayout = activateTabInTree(
+                replaceTabIdInSplitTree(nextLayout, launcherToReplace.id, tab.id),
+                tab.id,
+            );
+            const ownerPaneId = findPaneByTabId(nextLayout, tab.id)?.id ?? current.focusedPaneId;
+            if (!firstTouchedPaneId) firstTouchedPaneId = ownerPaneId;
+            lastTouchedPaneId = ownerPaneId;
+            if (nextPending) {
+                nextPending = findPaneByTabId(nextPending, launcherToReplace.id)
+                    ? activateTabInTree(replaceTabIdInSplitTree(nextPending, launcherToReplace.id, tab.id), tab.id)
+                    : placeTabInBalancedRightGrid(nextPending, tab.id, {
+                        mainTabId: MAIN_SESSION_TAB_ID,
+                        createId: paired.forPending,
+                        stageWidth: options?.stageWidth,
+                        stageHeight: options?.stageHeight,
+                        preferredFallbackPaneId: resolvePendingTargetPaneId(nextPending, options?.targetPaneId, ownerPaneId),
+                    }).root;
+            }
+        } else {
+            nextTabs = [...nextTabs, tab];
+            if (options?.targetPaneId) {
+                const opened = openTabInSplitTree(nextLayout, tab.id, {
+                    targetPaneId: options.targetPaneId,
+                    mainTabId: MAIN_SESSION_TAB_ID,
+                    createId: paired.forCurrent,
+                });
+                nextLayout = opened.root;
+                if (!firstTouchedPaneId) firstTouchedPaneId = opened.paneId;
+                lastTouchedPaneId = opened.paneId;
+                if (nextPending) {
+                    nextPending = openTabInSplitTree(nextPending, tab.id, {
+                        targetPaneId: resolvePendingTargetPaneId(nextPending, options.targetPaneId, opened.paneId),
+                        mainTabId: MAIN_SESSION_TAB_ID,
+                        createId: paired.forPending,
+                    }).root;
+                }
+            } else {
+                const placed = placeTabInBalancedRightGrid(nextLayout, tab.id, {
+                    mainTabId: MAIN_SESSION_TAB_ID,
+                    createId: paired.forCurrent,
+                    stageWidth: options?.stageWidth,
+                    stageHeight: options?.stageHeight,
+                    preferredFallbackPaneId: resolveTargetSidePaneId(workingWs),
+                });
+                nextLayout = placed.root;
+                if (!firstTouchedPaneId) firstTouchedPaneId = placed.paneId;
+                lastTouchedPaneId = placed.paneId;
+                if (nextPending) {
+                    nextPending = placeTabInBalancedRightGrid(nextPending, tab.id, {
+                        mainTabId: MAIN_SESSION_TAB_ID,
+                        createId: paired.forPending,
+                        stageWidth: options?.stageWidth,
+                        stageHeight: options?.stageHeight,
+                        preferredFallbackPaneId: resolvePendingTargetPaneId(nextPending, undefined, placed.paneId),
+                    }).root;
+                }
+            }
+        }
+    }
+
+    nextLayout = normalizeWorkspaceLayout(nextLayout, nextTabs);
+    const focusTargetTabId = deduped.length > 1 ? openedIds[0] : openedIds[openedIds.length - 1];
+    // Re-activate focusTargetTabId so `ws.activeTabId` and its leaf's visible `activeTabId`
+    // stay strictly synchronized even when multiple tiled tabs land in a shared pane (P1-3).
+    nextLayout = activateTabInTree(nextLayout, focusTargetTabId);
+    if (nextPending) {
+        nextPending = activateTabInTree(nextPending, focusTargetTabId);
+    }
+    const persistedPending = nextPending && layoutReferencesUnloadedLiveTabs(nextPending, nextTabs)
+        ? nextPending
+        : null;
+    const focusedPaneId = findPaneByTabId(nextLayout, focusTargetTabId)?.id
+        ?? (deduped.length > 1 ? firstTouchedPaneId : lastTouchedPaneId)
+        ?? current.focusedPaneId;
+    const maxState = options?.clearMaximize
+        ? { maximizedPaneId: null, maximized: false }
+        : resolveMaximizedAfterReveal(nextLayout, current.maximizedPaneId, focusedPaneId);
+
+    const nextWs: SideChatParentWorkspace = {
+        ...current,
+        tabs: nextTabs,
+        activeTabId: focusTargetTabId,
+        layout: nextLayout,
+        pendingPersistedLayout: persistedPending,
+        pendingPersistedFocusedPaneId: persistedPending
+            ? (findPaneByTabId(persistedPending, focusTargetTabId)?.id ?? focusedPaneId)
+            : null,
+        pendingPersistedMaximizedPaneId: persistedPending ? maxState.maximizedPaneId : null,
+        focusedPaneId,
+        hasPersistedFocus: true,
+        ...maxState,
+    };
+    return { nextWs, openedIds };
+}
+
 function ensureRestoredWorkspace(
     workspaces: Record<string, SideChatParentWorkspace>,
     parentRootId: string,
@@ -1369,6 +1709,58 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
             return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
         });
         return resultId;
+    },
+
+    openDelegatedTaskTab: (parentRootId, params, options) => {
+        let resultId = makeDelegatedTaskTabId(params.taskId);
+        set((state) => {
+            const { accountKey, workspaces } = resolveAccountWorkspaces(state);
+            const current = ensureRestoredWorkspace(workspaces, parentRootId);
+            const { nextWs, openedIds } = insertSubagentDescriptorsIntoWorkspace(
+                current,
+                [{ kind: 'delegated-task', ...params }],
+                options,
+            );
+            resultId = openedIds[0] ?? resultId;
+            persistWorkspaceState(parentRootId, nextWs);
+            return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
+        });
+        return resultId;
+    },
+
+    openSubagentTab: (parentRootId, params, options) => {
+        let resultId = makeSubagentTabId(params.activityId);
+        set((state) => {
+            const { accountKey, workspaces } = resolveAccountWorkspaces(state);
+            const current = ensureRestoredWorkspace(workspaces, parentRootId);
+            const { nextWs, openedIds } = insertSubagentDescriptorsIntoWorkspace(
+                current,
+                [{ kind: 'subagent', ...params }],
+                options,
+            );
+            resultId = openedIds[0] ?? resultId;
+            persistWorkspaceState(parentRootId, nextWs);
+            return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
+        });
+        return resultId;
+    },
+
+    tileSubagentsInStage: (parentRootId, items, options) => {
+        if (items.length === 0) return [];
+        let opened: string[] = [];
+        set((state) => {
+            const { accountKey, workspaces } = resolveAccountWorkspaces(state);
+            const current = ensureRestoredWorkspace(workspaces, parentRootId);
+            const { nextWs, openedIds } = insertSubagentDescriptorsIntoWorkspace(
+                current,
+                items,
+                { ...options, clearMaximize: true, splitSharedTabs: true },
+            );
+            opened = openedIds;
+            persistWorkspaceState(parentRootId, nextWs);
+            return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
+        });
+        return opened;
     },
 
     splitPaneWithLauncher: (parentRootId, sourcePaneId, direction, launcherTitle, placement = 'after') => {

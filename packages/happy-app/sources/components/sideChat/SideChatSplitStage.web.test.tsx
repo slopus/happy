@@ -688,4 +688,54 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         act(() => root.render(renderFresh(true)));
         expect(useSideChatWorkspaceStore.getState().workspaces['parent-fresh'].tabs[0].kind).toBe('sidechat-draft');
     });
+
+    it('renders delegated-task and native subagent tabs with live status badges inside balanced right-side panes and supports closing', async () => {
+        mocks.sessions['parent-substage'] = makeSession('parent-substage');
+        act(() => {
+            useSideChatWorkspaceStore.getState().tileSubagentsInStage('parent-substage', [
+                { kind: 'delegated-task', taskId: 'rev-1', parentSessionId: 'parent-substage', title: 'Steward 复审' },
+                { kind: 'subagent', activityId: 'sub-2', parentSessionId: 'parent-substage', title: '代码检索', provider: 'claude' },
+            ], { stageWidth: 1600, stageHeight: 900 });
+        });
+
+        const renderStage = () => (
+            <SideChatSplitStage
+                parentRootSessionId="parent-substage"
+                parentExecutionSessionId="parent-substage"
+                parentConversationSessionIds={['parent-substage']}
+                parentSession={mocks.sessions['parent-substage']}
+                visible
+                active
+                fuseMainHeader
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <div data-testid={`live-${id}`}>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1600}
+                stageHeight={900}
+                onMainPaneRectChange={vi.fn()}
+                renderDelegatedTaskPane={(tab) => <div data-testid={`delegated-body-${tab.taskId}`}>delegated:{tab.title}</div>}
+                renderSubagentPane={(tab) => <div data-testid={`subagent-body-${tab.activityId}`}>subagent:{tab.title}</div>}
+                resolveSubagentTabMeta={(tab) => tab.kind === 'delegated-task'
+                    ? { title: 'Steward 第 2 轮复审', status: 'running', badge: 'v2/3' }
+                    : { title: '代码检索', status: 'completed' }}
+                onCollapseSplit={vi.fn()}
+            />
+        );
+
+        act(() => root.render(renderStage()));
+
+        expect(document.querySelector('[data-testid="delegated-body-rev-1"]')?.textContent).toBe('delegated:Steward 复审');
+        expect(document.querySelector('[data-testid="subagent-body-sub-2"]')?.textContent).toBe('subagent:代码检索');
+        expect(document.querySelector('[data-testid="sidechat-tab-status-sc-delegated-rev-1"]')?.getAttribute('data-status')).toBe('running');
+        expect(document.querySelector('[data-testid="sidechat-tab-badge-sc-delegated-rev-1"]')?.textContent).toBe('v2/3');
+        expect(document.querySelector('[data-testid="sidechat-tab-status-sc-subagent-sub-2"]')?.getAttribute('data-status')).toBe('completed');
+
+        // Closing one subagent tab removes it cleanly while keeping the sibling pane visible
+        const closeBtn = document.querySelector('[data-testid="sidechat-tab-close-sc-subagent-sub-2"]') as HTMLButtonElement;
+        await act(async () => { closeBtn.click(); });
+        expect(document.querySelector('[data-testid="subagent-body-sub-2"]')).toBeNull();
+        expect(document.querySelector('[data-testid="delegated-body-rev-1"]')).not.toBeNull();
+    });
 });

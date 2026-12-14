@@ -7,11 +7,12 @@ import { DelegationRoleInputSchema, type DecisionGateAction, type DelegationRole
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 import { Modal } from '@/modal';
-import { useSession } from '@/sync/storage';
+import { useMachine, useSession } from '@/sync/storage';
+import { isHiddenRetiredSession } from '@/sync/retiredSessions';
 import { listDelegationRoles, saveDelegationRole, deleteDelegationRole, readDelegatedTask, cancelDelegatedTask, resolveDelegatedTaskGate } from '@/sync/apiDelegation';
 import { useRightSwipePanel } from '../RightSwipePanelHost';
 import { PanelTabs, type PanelTab } from '../PanelTabs';
-import { useSubagentInspector, type SubagentInspectorSelection } from '../subagent/SubagentInspectorContext';
+import { useSubagentInspector, type DelegatedTaskViewTab, type SubagentInspectorSelection } from '../subagent/SubagentInspectorContext';
 import { DelegationDecisionGateCard } from './DelegationDecisionGateCard';
 
 const EMPTY_ROLES: DelegationRole[] = [];
@@ -48,19 +49,48 @@ function Button({ label, onPress, disabled, selected, destructive, testID }: {
 
 export { DelegatedTaskGroup } from './DelegatedTaskGroup';
 
-export function DelegationInspectorPanel({ sessionId, selection, onBack, onCompose, surfaceColor }: {
-    sessionId: string; selection: SubagentInspectorSelection; onBack: () => void; onCompose: (text: string) => void; surfaceColor?: string;
+export function DelegationInspectorPanel({
+    sessionId,
+    selection,
+    onBack,
+    onCompose,
+    surfaceColor,
+    embeddedInPane = false,
+    paneActive = true,
+    renderLiveChildSession,
+}: {
+    sessionId: string;
+    selection: SubagentInspectorSelection;
+    onBack: () => void;
+    onCompose: (text: string) => void;
+    surfaceColor?: string;
+    embeddedInPane?: boolean;
+    paneActive?: boolean;
+    renderLiveChildSession?: (childSessionId: string, options?: { active?: boolean }) => React.ReactNode;
 }) {
     const panel = useRightSwipePanel();
-    React.useEffect(() => panel?.registerBackHandler(() => { onBack(); return true; }), [panel, onBack]);
+    React.useEffect(() => {
+        if (embeddedInPane) return;
+        return panel?.registerBackHandler(() => { onBack(); return true; });
+    }, [embeddedInPane, panel, onBack]);
     const compose = (text: string) => {
-        if (panel?.isOpen) panel.closePanel(() => onCompose(text));
+        if (!embeddedInPane && panel?.isOpen) panel.closePanel(() => onCompose(text));
         else onCompose(text);
     };
     return selection.kind === 'agent-roles'
         ? <AgentRolesPanel key={`${sessionId}:roles`} sessionId={sessionId} initialRoleId={selection.roleId} surfaceColor={surfaceColor} onBack={onBack} onCompose={compose} />
-        : <DelegatedTaskPanel key={`${selection.parentSessionId ?? sessionId}:${selection.id}`} sessionId={selection.parentSessionId ?? sessionId} taskId={selection.id}
-            readOnly={!!selection.parentSessionId && selection.parentSessionId !== sessionId} surfaceColor={surfaceColor} onBack={onBack} onCompose={compose} />;
+        : <DelegatedTaskPanel
+            key={`${selection.parentSessionId ?? sessionId}:${selection.id}`}
+            sessionId={selection.parentSessionId ?? sessionId}
+            taskId={selection.id}
+            readOnly={!!selection.parentSessionId && selection.parentSessionId !== sessionId}
+            surfaceColor={surfaceColor}
+            embeddedInPane={embeddedInPane}
+            paneActive={paneActive}
+            renderLiveChildSession={renderLiveChildSession}
+            onBack={onBack}
+            onCompose={compose}
+        />;
 }
 
 function Header({ title, subtitle, onBack }: { title: string; subtitle?: string; onBack: () => void }) {
@@ -168,23 +198,51 @@ function Field({ label, children }: React.PropsWithChildren<{ label: string }>) 
     return <View style={styles.field}><Text style={styles.caption}>{label}</Text>{children}</View>;
 }
 
-function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor, readOnly = false }: { sessionId: string; taskId: string; onBack: () => void; onCompose: (text: string) => void; surfaceColor?: string; readOnly?: boolean }) {
+function isLongPromptText(text: string | undefined): boolean {
+    if (!text) return false;
+    return text.length > 260 || text.split('\n').length > 6;
+}
+
+function DelegatedTaskPanel({
+    sessionId,
+    taskId,
+    onBack,
+    onCompose,
+    surfaceColor,
+    readOnly = false,
+    embeddedInPane = false,
+    paneActive = true,
+    renderLiveChildSession,
+}: {
+    sessionId: string;
+    taskId: string;
+    onBack: () => void;
+    onCompose: (text: string) => void;
+    surfaceColor?: string;
+    readOnly?: boolean;
+    embeddedInPane?: boolean;
+    paneActive?: boolean;
+    renderLiveChildSession?: (childSessionId: string, options?: { active?: boolean }) => React.ReactNode;
+}) {
     const session = useSession(sessionId);
+    const machineActive = useMachine(session?.metadata?.machineId ?? '')?.active ?? false;
     const inspector = useSubagentInspector();
     const { theme } = useUnistyles();
     const live = (session?.metadata?.delegationV2?.tasks ?? session?.metadata?.delegatedTasks)?.find(item => item.id === taskId && item.parentSessionId === sessionId);
     const liveGovernance = session?.metadata?.delegationGovernanceV1?.tasks?.find(item => item.taskId === taskId && item.parentSessionId === sessionId);
     const preferences = inspector?.taskViews?.current.get(taskId);
-    const [tab, setTab] = React.useState<'task' | 'context' | 'result'>(preferences?.tab ?? 'task');
+    const [tab, setTab] = React.useState<DelegatedTaskViewTab>(preferences?.tab ?? 'task');
     const [version, setVersion] = React.useState<number | undefined>(preferences?.version);
     const [task, setTask] = React.useState<DelegatedTask | null>(null);
     const [loading, setLoading] = React.useState(false);
     const [cancelling, setCancelling] = React.useState(false);
     const [resolvingGate, setResolvingGate] = React.useState(false);
     const [cancelRequested, setCancelRequested] = React.useState(false);
+    const [promptExpanded, setPromptExpanded] = React.useState(!embeddedInPane);
     const [error, setError] = React.useState<string | null>(null);
     const alive = React.useRef(true);
     const generation = React.useRef(0);
+    const userPickedTabRef = React.useRef(Boolean(preferences?.tab));
     const load = React.useCallback(async () => {
         const current = ++generation.current; setLoading(true); setError(null);
         try { const record = await readDelegatedTask(sessionId, taskId); if (alive.current && generation.current === current) { setTask(record); setCancelRequested(record.cancelRequested === true); } }
@@ -192,10 +250,48 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
         finally { if (alive.current && generation.current === current) setLoading(false); }
     }, [sessionId, taskId]);
     React.useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; generation.current += 1; }; }, [load]);
+    const prevMachineActiveRef = React.useRef(machineActive);
+    React.useEffect(() => {
+        const wasActive = prevMachineActiveRef.current;
+        prevMachineActiveRef.current = machineActive;
+        if (!wasActive && machineActive && !task && error && !loading) {
+            void load();
+        }
+    }, [machineActive, task, error, loading, load]);
     const summary = task ?? live;
     const currentSummary = live && (!task || live.version > task.version || (live.version === task.version && live.updatedAt >= task.updatedAt)) ? live : task;
     const effectiveMaxVersions = task?.effectiveMaxVersions ?? liveGovernance?.maxVersions;
     const isActive = currentSummary ? ['starting', 'running', 'waiting-for-input'].includes(currentSummary.status) : false;
+    const liveChildSessionId = currentSummary?.childSessionId ?? summary?.childSessionId ?? null;
+    const liveChildSession = useSession(liveChildSessionId ?? '');
+    const canShowLiveSession = Boolean(
+        embeddedInPane
+        && renderLiveChildSession
+        && liveChildSessionId
+        && liveChildSessionId !== sessionId
+        && liveChildSession?.id === liveChildSessionId
+        && !isHiddenRetiredSession(liveChildSession),
+    );
+    const hasPendingDecisionGate = Boolean(
+        (task?.decisionGate && !task.decisionGate.resolvedAt)
+        || liveGovernance?.awaitingDecision,
+    );
+
+    React.useEffect(() => {
+        if (!embeddedInPane || userPickedTabRef.current) return;
+        let preferred: DelegatedTaskViewTab = 'task';
+        if (hasPendingDecisionGate) {
+            preferred = 'task';
+        } else if (isActive && canShowLiveSession) {
+            preferred = 'live';
+        } else if (!isActive && (currentSummary?.status === 'completed' || Boolean(task?.result))) {
+            preferred = 'result';
+        }
+        if (preferred !== tab) {
+            setTab(preferred);
+        }
+    }, [embeddedInPane, tab, canShowLiveSession, hasPendingDecisionGate, isActive, currentSummary?.status, Boolean(task?.result)]);
+
     const versions = new Map<number, DelegatedTaskVersion>((task?.history ?? []).map(item => [item.version, item]));
     if (task) versions.set(task.version, { version: task.version, prompt: task.prompt, context: task.context, status: task.status, startedAt: task.startedAt, updatedAt: task.updatedAt, finishedAt: task.finishedAt, error: task.error, result: task.result ?? versions.get(task.version)?.result });
     const selected = versions.get(version ?? task?.version ?? 0) ?? (task ? versions.get(task.version) : undefined);
@@ -226,24 +322,77 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
     const versionBadge = summary
         ? effectiveMaxVersions ? `v${summary.version}/${effectiveMaxVersions}` : `v${summary.version}`
         : undefined;
+    const effectiveTab: DelegatedTaskViewTab = tab === 'live' && !canShowLiveSession ? 'task' : tab;
     const tabs: PanelTab[] = [
+        ...(canShowLiveSession ? [{ key: 'live', label: t('delegation.live'), icon: 'radio-outline' as const }] : []),
         { key: 'task', label: t('delegation.task'), icon: 'document-text-outline' },
         { key: 'context', label: t('delegation.context'), icon: 'layers-outline' },
         { key: 'result', label: t('delegation.result'), icon: 'checkmark-circle-outline' },
     ];
-    return <View style={[styles.panel, surfaceColor !== undefined && { backgroundColor: surfaceColor }]} testID="delegation-task-inspector"><Header title={summary?.title ?? taskId} subtitle={summary ? `${summary.roleName} · ${agentLabel(summary.agent)} / ${summary.model || t('delegation.nativeDefault')} · ${versionBadge}` : taskId} onBack={onBack} />
-        <View style={styles.tabs}><PanelTabs activeTab={tab} tabs={tabs} testIDPrefix="delegation" touchTarget={Platform.OS !== 'web'} onTabChange={key => { const value = key as typeof tab; setTab(value); remember(value); }} /></View>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.panelBody}>
-            <View style={styles.toolbar}>
-                <View style={styles.actions}>
-                    {currentSummary ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-status">{delegatedStatusLabel(currentSummary.status)}</Text></View> : null}
-                    {versionBadge ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-budget">{versionBadge}</Text></View> : null}
+    const subtitleText = summary
+        ? `${summary.roleName} · ${agentLabel(summary.agent)} / ${summary.model || t('delegation.nativeDefault')}${versionBadge ? ` · ${versionBadge}` : ''}`
+        : taskId;
+    const collapsiblePrompt = embeddedInPane && isLongPromptText(task?.prompt);
+    return <View style={[styles.panel, surfaceColor !== undefined && { backgroundColor: surfaceColor }]} testID="delegation-task-inspector">
+        {embeddedInPane ? (
+            <View style={styles.compactMetaBar} testID="delegation-pane-meta">
+                <Text numberOfLines={1} style={styles.compactMetaText}>{subtitleText}</Text>
+                <View style={styles.compactMetaActions}>
+                    {loading ? <ActivityIndicator size="small" color={theme.colors.textLink} /> : null}
+                    {currentSummary ? (
+                        <View style={styles.compactStatusPill}>
+                            <Text style={styles.compactStatusText} testID="delegation-task-status">{delegatedStatusLabel(currentSummary.status)}</Text>
+                        </View>
+                    ) : null}
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('delegation.refresh')}
+                        disabled={loading}
+                        onPress={() => { void load(); }}
+                        testID="delegation-task-refresh"
+                        style={({ pressed }) => [styles.compactRefreshBtn, pressed && styles.pressed, loading && styles.disabled]}
+                    >
+                        <Ionicons name="refresh-outline" size={13} color={theme.colors.textSecondary} />
+                    </Pressable>
                 </View>
-                <View style={styles.actions}>{loading ? <ActivityIndicator size="small" color={theme.colors.textLink} /> : null}<Button label={t('delegation.refresh')} onPress={() => { void load(); }} disabled={loading} testID="delegation-task-refresh" /></View>
             </View>
+        ) : (
+            <Header title={summary?.title ?? taskId} subtitle={subtitleText} onBack={onBack} />
+        )}
+        <View style={[styles.tabs, embeddedInPane && styles.embeddedTabs]}>
+            <PanelTabs
+                activeTab={effectiveTab}
+                tabs={tabs}
+                testIDPrefix="delegation"
+                idPrefix={embeddedInPane ? `delegation-${taskId}` : undefined}
+                touchTarget={Platform.OS !== 'web'}
+                scrollable={embeddedInPane}
+                onTabChange={key => {
+                    const value = key as DelegatedTaskViewTab;
+                    userPickedTabRef.current = true;
+                    setTab(value);
+                    remember(value);
+                }}
+            />
+        </View>
+        {effectiveTab === 'live' && canShowLiveSession && liveChildSessionId ? (
+            <View style={styles.liveSessionHost} testID="delegation-live-session">
+                {renderLiveChildSession!(liveChildSessionId, { active: paneActive })}
+            </View>
+        ) : (
+        <ScrollView style={styles.scroll} contentContainerStyle={embeddedInPane ? styles.embeddedPanelBody : styles.panelBody}>
+            {!embeddedInPane ? (
+                <View style={styles.toolbar}>
+                    <View style={styles.actions}>
+                        {currentSummary ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-status">{delegatedStatusLabel(currentSummary.status)}</Text></View> : null}
+                        {versionBadge ? <View style={styles.statusPill}><Text style={styles.secondary} testID="delegation-task-budget">{versionBadge}</Text></View> : null}
+                    </View>
+                    <View style={styles.actions}>{loading ? <ActivityIndicator size="small" color={theme.colors.textLink} /> : null}<Button label={t('delegation.refresh')} onPress={() => { void load(); }} disabled={loading} testID="delegation-task-refresh" /></View>
+                </View>
+            ) : null}
             {error ? <Text style={styles.error} accessibilityRole="alert" testID="delegation-task-error">{error}</Text> : null}
             {live && task && (live.updatedAt > task.updatedAt || live.version !== task.version) ? <Text style={styles.caption}>{t('delegation.updateAvailable')}</Text> : null}
-            {tab === 'task' ? <>
+            {effectiveTab === 'task' ? <>
                 <DelegationDecisionGateCard
                     gate={task?.decisionGate}
                     verdict={task?.verdict}
@@ -253,7 +402,29 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
                     busy={resolvingGate || loading}
                     onResolve={(decision, note) => { void resolveGate(decision, note); }}
                 />
-                {task ? <View style={styles.taskBlock}><Field label={t('delegation.originalPrompt')}><Text selectable style={styles.body}>{task.prompt}</Text></Field></View> : null}
+                {task ? (
+                    <View style={styles.taskBlock}>
+                        <Field label={t('delegation.originalPrompt')}>
+                            <Text
+                                selectable
+                                numberOfLines={collapsiblePrompt && !promptExpanded ? 6 : undefined}
+                                style={styles.body}
+                                testID="delegation-task-prompt"
+                            >
+                                {task.prompt}
+                            </Text>
+                            {collapsiblePrompt ? (
+                                <View style={styles.promptToggleRow}>
+                                    <Button
+                                        label={t(promptExpanded ? 'delegation.collapse' : 'delegation.expand')}
+                                        onPress={() => setPromptExpanded(value => !value)}
+                                        testID="delegation-prompt-toggle"
+                                    />
+                                </View>
+                            ) : null}
+                        </Field>
+                    </View>
+                ) : null}
                 {live?.error || task?.error ? <Text selectable style={styles.error}>{live?.error ?? task?.error}</Text> : null}
                 <View style={styles.metadataCard} testID="delegation-task-metadata">
                     {summary ? <><Field label={t('delegation.role')}><Text selectable style={styles.body}>{summary.roleName}</Text>{summary.roleId ? <Text selectable style={styles.identifier}>{summary.roleId}</Text> : null}</Field>
@@ -264,9 +435,9 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
                 <Text style={styles.caption}>{t('delegation.accountBoundary')}</Text>
                 <Text style={styles.caption}>{t('delegation.snapshotHint')}</Text>
             </> : null}
-            {tab === 'context' ? <><Field label={t('delegation.originalPrompt')}><Text selectable style={styles.body}>{selected?.prompt ?? task?.prompt ?? ''}</Text></Field><Field label={t('delegation.context')}><Text selectable style={styles.body}>{(selected ? selected.context : task?.context) ?? t('delegation.noContext')}</Text></Field></> : null}
-            {tab === 'result' ? <>
-                <Field label={t('delegation.history')}><View style={styles.actions}>{[...versions.keys()].sort((a, b) => a - b).map(number => <Button key={number} label={`v${number}`} selected={selected?.version === number} onPress={() => { setVersion(number); remember(tab, number); }} testID={`delegation-version-${number}`} />)}</View></Field>
+            {effectiveTab === 'context' ? <><Field label={t('delegation.originalPrompt')}><Text selectable style={styles.body}>{selected?.prompt ?? task?.prompt ?? ''}</Text></Field><Field label={t('delegation.context')}><Text selectable style={styles.body}>{(selected ? selected.context : task?.context) ?? t('delegation.noContext')}</Text></Field></> : null}
+            {effectiveTab === 'result' ? <>
+                <Field label={t('delegation.history')}><View style={styles.actions}>{[...versions.keys()].sort((a, b) => a - b).map(number => <Button key={number} label={`v${number}`} selected={selected?.version === number} onPress={() => { setVersion(number); remember(effectiveTab, number); }} testID={`delegation-version-${number}`} />)}</View></Field>
                 {selected?.result ? <><Text selectable style={styles.result} testID="delegation-result-text">{selected.result.text}</Text>{selected.result.truncated ? <Text style={styles.error}>{t('delegation.truncated')}</Text> : null}</> : <Text style={styles.secondary}>{t('delegation.noResult')}</Text>}
                 <Text style={styles.caption}>{t('delegation.resultBoundary')}</Text>
             </> : null}
@@ -275,14 +446,63 @@ function DelegatedTaskPanel({ sessionId, taskId, onBack, onCompose, surfaceColor
             <View style={styles.actions}><Button label={t('delegation.append')} onPress={() => { if (!readOnly && session?.metadata?.capabilities?.delegation === 1) onCompose(t('delegation.appendPrompt', { id: taskId })); }} disabled={readOnly || session?.metadata?.capabilities?.delegation !== 1} testID="delegation-task-append" />
                 {isActive ? <Button label={t('delegation.cancelTask')} onPress={() => { void cancel(); }} disabled={readOnly || session?.metadata?.capabilities?.delegation !== 1 || cancelling || cancelRequested || currentSummary?.cancelRequested} destructive testID="delegation-task-cancel" /> : null}</View>
         </ScrollView>
+        )}
     </View>;
 }
 
 const styles = StyleSheet.create(theme => ({
     panel: { flex: 1, minHeight: 0, backgroundColor: theme.colors.surface },
+    compactMetaBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingTop: 5,
+        paddingBottom: 2,
+    },
+    compactMetaActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        flexShrink: 0,
+    },
+    compactStatusPill: {
+        borderRadius: 6,
+        backgroundColor: theme.colors.surfaceHigh,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+    },
+    compactStatusText: {
+        fontSize: 11,
+        lineHeight: 15,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    compactRefreshBtn: {
+        width: 24,
+        height: 24,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.surface,
+    },
+    compactMetaText: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 11,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    liveSessionHost: { flex: 1, minHeight: 0, overflow: 'hidden' },
+    promptToggleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
     panelHeader: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider, paddingHorizontal: 8, paddingVertical: 12 },
     back: { width: 40, height: 40, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: 'transparent' },
     panelBody: { padding: 16, gap: 14, paddingBottom: 28 },
+    embeddedPanelBody: { padding: 11, gap: 10, paddingBottom: 20 },
     heading: { minWidth: 0, fontSize: 14, lineHeight: 21, color: theme.colors.text, ...Typography.default('semiBold') },
     body: { fontSize: 13, lineHeight: 21, color: theme.colors.text, ...Typography.default() },
     secondary: { fontSize: 12, lineHeight: 18, color: theme.colors.textSecondary, ...Typography.default() },
@@ -291,6 +511,7 @@ const styles = StyleSheet.create(theme => ({
     error: { fontSize: 12, lineHeight: 19, color: theme.colors.textDestructive, ...Typography.default() },
     actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
     tabs: { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.divider },
+    embeddedTabs: { paddingHorizontal: 10, paddingVertical: 5 },
     scroll: { flex: 1, minHeight: 0 },
     toolbar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
     statusPill: { borderRadius: 8, backgroundColor: theme.colors.surfaceHigh, paddingHorizontal: 8, paddingVertical: 5 },

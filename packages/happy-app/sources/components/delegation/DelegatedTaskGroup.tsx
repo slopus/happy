@@ -6,7 +6,7 @@ import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 import { useSession } from '@/sync/storage';
 import { useDesktopReadingWidth } from '../DesktopReadingWidth';
-import { useSubagentInspector } from '../subagent/SubagentInspectorContext';
+import { subagentSplitKey, useSubagentInspector } from '../subagent/SubagentInspectorContext';
 import { SubagentActivityGroup } from '../subagent/SubagentActivityGroup';
 import { delegatedActivity } from './delegatedActivity';
 
@@ -34,12 +34,42 @@ export const DelegatedTaskGroup = React.memo(function DelegatedTaskGroup({ sessi
         .map(task => ({ task, governance: governanceByTaskId.get(task.id) }))
         .filter((entry): entry is { task: DelegatedTaskSummary; governance: DelegationTaskGovernanceSummary } =>
             Boolean(entry.governance?.awaitingDecision)), [ownTasks, governanceByTaskId]);
+    const openIds = React.useMemo(() => {
+        if (!inspector?.openSplitKeys?.size) return undefined;
+        const set = new Set<string>();
+        for (const activity of activities) {
+            if (inspector.openSplitKeys.has(subagentSplitKey('delegated-task', activity.id))) {
+                set.add(activity.id);
+            }
+        }
+        return set.size > 0 ? set : undefined;
+    }, [activities, inspector?.openSplitKeys]);
+    const focusedSplitId = React.useMemo(() => {
+        if (!inspector?.focusedSplitKey) return null;
+        const match = activities.find(activity => subagentSplitKey('delegated-task', activity.id) === inspector.focusedSplitKey);
+        return match?.id ?? null;
+    }, [activities, inspector?.focusedSplitKey]);
+    const handleTileAll = React.useMemo(() => (
+        inspector?.openAll
+            ? () => inspector.openAll!(activities.map(activity => ({
+                kind: 'delegated-task' as const,
+                id: activity.id,
+                parentSessionId: sessionId,
+                title: activity.title,
+                status: activity.status,
+                provider: activity.provider,
+            })))
+            : undefined
+    ), [activities, inspector, sessionId]);
     if (!activities.length || !inspector) return null;
     return <View style={{ width: '100%', maxWidth: readingWidth, alignSelf: 'center', paddingHorizontal: 16, marginVertical: 10 }} testID="delegated-task-group">
         <SubagentActivityGroup activities={activities}
             selectedId={inspector.selection?.kind === 'delegated-task' ? inspector.selection.id : null}
+            openIds={openIds}
+            focusedId={focusedSplitId}
+            onTileAll={handleTileAll}
             onOpen={activity => inspector.open({ kind: 'delegated-task', id: activity.id, parentSessionId: sessionId,
-                title: activity.title, status: activity.status })} />
+                title: activity.title, status: activity.status, provider: activity.provider })} />
         {activeGates.map(({ task, governance }) => {
             const activity = activities.find(item => item.id === task.id);
             return (
