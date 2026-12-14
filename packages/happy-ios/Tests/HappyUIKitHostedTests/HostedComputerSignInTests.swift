@@ -240,8 +240,8 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertNotNil(shown, "the computer's name and platform")
         XCTAssertEqual((approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-emoji" } as? PairingEmojiLabel)?.string,
                        network.requester.emoji.joined(separator: " "))
-        XCTAssertEqual(approval.primary.title, "They match")
-        XCTAssertEqual(approval.secondary?.title, "Don’t match")
+        XCTAssertEqual(approval.primary.title, "They Match")
+        XCTAssertEqual(approval.secondary?.title, "Don’t Match")
         try await shot(app, "computer-sign-in-confirm")
 
         approval.primary.tapped()
@@ -331,11 +331,7 @@ final class HostedComputerSignInTests: XCTestCase {
         await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: home, start: .scan)
         try await until("confirming") { self.approval(over: home).map(self.confirming) == true }
         approval(over: home)?.primary.tapped()
-        try await until("Finish on your computer") { self.approval(over: home)?.stage == .done }
-        let done = try XCTUnwrap(approval(over: home))
-        XCTAssertEqual(done.titleLabel.string, "Finish on your computer")
-        XCTAssertEqual(done.primary.title, "Done")
-        try await shot(app, "computer-sign-in-done")
+        try await until("gone by itself, no Done") { self.approval(over: home) == nil }
         XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"))
         XCTAssertFalse(OnboardingCache.computerSignedIn(HappyCloud.server(named: "acme")), "only onboarding's step is kept")
     }

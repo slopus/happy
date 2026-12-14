@@ -134,16 +134,9 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["install-desktop-site"].label.hasSuffix("happy.engineering"))
         XCTAssertTrue(app.staticTexts["Install and open Happy. Keep Self Hosted selected, then click the button shown below."].exists)
         XCTAssertFalse(app.buttons["install-desktop-paste"].exists, "no Paste a link")
-        let phone = app.buttons["install-desktop-phone"]
-        XCTAssertEqual(phone.label, "Continue on this phone")
-        XCTAssertLessThanOrEqual(phone.frame.maxY, scan.frame.minY)
-        XCTAssertEqual(phone.frame.width, scan.frame.width, accuracy: 0.5)
+        XCTAssertFalse(app.buttons["install-desktop-phone"].exists, "no Continue on this phone")
         pause(1)
         capture("open-happy-on-your-computer")
-
-        phone.tap()
-        XCTAssertTrue(app.buttons["cloud-github"].waitForExistence(timeout: 10), "Continue on this phone opened no Cloud sign-in")
-        capture("cloud-welcome")
     }
 
 

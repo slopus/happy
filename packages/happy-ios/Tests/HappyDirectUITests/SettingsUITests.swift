@@ -54,7 +54,7 @@ final class SettingsUITests: XCTestCase {
 
     /// The emoji check, from the phone's side, once the pairing screen is up.
     private func matchEmoji() {
-        let match = app.buttons["They match"]
+        let match = app.buttons["They Match"]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, !match.exists {

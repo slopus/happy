@@ -21,6 +21,12 @@ import CoreGraphics
 /// computer's name right under the title, and the question, the emoji,
 /// the answers and the status following down from there, scrolling when
 /// they don't fit (large text).
+///
+/// With `answersAtBottom` (Link your computer) the answers stand apart from
+/// the emoji, as every emoji question's do: stacked, They Match over
+/// Don't Match, as wide as the first screen's Scan QR code, at the
+/// bottom as a step's actions are (16 over the bottom inset, at least 16
+/// from the edge), the status line straight under the emoji instead.
 public struct AgentPairingLayout: Equatable, Sendable {
     public enum Metrics {
         public static let maxWidth: CGFloat = 440
@@ -40,6 +46,11 @@ public struct AgentPairingLayout: Equatable, Sendable {
         public static let markGap: CGFloat = 8
         /// Status lines kept: one, a hint, Pairing… or Paired.
         public static let keptStatusLines = 1
+        /// Answers at the bottom: over the bottom inset, at least
+        /// `bottomPadding` from the edge, by `bottomPadding`
+        /// (`CloudStageLayout`'s), as wide as Scan QR code at least.
+        public static let bottomPadding: CGFloat = 16
+        public static let bottomAnswerWidth: CGFloat = StartLayout.Metrics.buttonMinWidth
     }
 
     /// The TV and the title of the screen before, where that one had them.
@@ -81,11 +92,14 @@ public struct AgentPairingLayout: Equatable, Sendable {
         /// The TV and title over the name; nil: the name and question over
         /// the emoji, centred.
         public var hero: Hero?
+        /// The answers stacked at the bottom, apart from the emoji.
+        public var answersAtBottom: Bool
 
         public init(size: CGSize, safeArea: LayoutInsets, title: Measurable, question: Measurable, questionRoom: Measurable,
                     emoji: Measurable, emojiRoom: Measurable, decline: Measurable, accept: Measurable,
-                    status: [Measurable], statusRoom: Measurable, statusMarked: Bool = true, asks: Bool = true, hero: Hero? = nil) {
+                    status: [Measurable], statusRoom: Measurable, statusMarked: Bool = true, asks: Bool = true, hero: Hero? = nil, answersAtBottom: Bool = false) {
             self.hero = hero
+            self.answersAtBottom = answersAtBottom
             self.size = size
             self.safeArea = safeArea
             self.title = title
@@ -151,20 +165,27 @@ public struct AgentPairingLayout: Equatable, Sendable {
         let acceptLabel = input.accept.size(fitting: .greatestFiniteMagnitude)
         let half = max(0, (width - M.answerGap) / 2)
         let pillHeight = max(pill.height, declineLabel.height, acceptLabel.height)
-        sideBySide = max(declineLabel.width, acceptLabel.width) + pill.paddingHorizontal * 2 <= half
+        let bottom = input.answersAtBottom
+        sideBySide = !bottom && max(declineLabel.width, acceptLabel.width) + pill.paddingHorizontal * 2 <= half
         let answersTop = emojiTop + emojiRoom + M.emojiToAnswers
         var decline: CGRect
         var accept: CGRect
-        if sideBySide {
+        if bottom {
+            // Placed at the bottom once the rest is; here only their sizes.
+            let answerWidth = min(width, max(M.bottomAnswerWidth, max(declineLabel.width, acceptLabel.width) + pill.paddingHorizontal * 2))
+            let answerX = x + ((width - answerWidth) / 2).rounded()
+            accept = CGRect(x: answerX, y: 0, width: answerWidth, height: pillHeight)
+            decline = CGRect(x: answerX, y: pillHeight + M.answerGap, width: answerWidth, height: pillHeight)
+        } else if sideBySide {
             decline = CGRect(x: x, y: answersTop, width: half, height: pillHeight)
             accept = CGRect(x: x + width - half, y: answersTop, width: half, height: pillHeight)
         } else {
             accept = CGRect(x: x, y: answersTop, width: width, height: pillHeight)
             decline = CGRect(x: x, y: accept.maxY + M.answerGap, width: width, height: pillHeight)
         }
-        var single = CGRect(x: x, y: answersTop, width: width, height: pillHeight)
+        var single = bottom ? decline : CGRect(x: x, y: answersTop, width: width, height: pillHeight)
 
-        let askedStatusTop = max(accept.maxY, decline.maxY) + M.answersToStatus
+        let askedStatusTop = bottom ? answersTop - M.emojiToAnswers + M.answersToStatus : max(accept.maxY, decline.maxY) + M.answersToStatus
         let statusTop = input.asks ? askedStatusTop : question.minY
         let markRoom = input.statusMarked ? M.mark + M.markGap : 0
         let labelWidth = max(0, width - markRoom)
@@ -198,9 +219,21 @@ public struct AgentPairingLayout: Equatable, Sendable {
         title.origin.y += offset
         question.origin.y += offset
         emoji.origin.y += offset
-        decline.origin.y += offset
-        accept.origin.y += offset
-        single.origin.y += offset
+        var lowest = offset + blockHeight + M.edgePadding
+        if bottom {
+            // The answers' stack ends over the bottom inset, under the rest.
+            let stack = decline.maxY
+            let resting = size.height - max(insets.bottom, M.bottomPadding) - M.bottomPadding
+            let top = max(resting - stack, offset + blockHeight + M.answersToStatus)
+            decline.origin.y += top
+            accept.origin.y += top
+            single.origin.y += top
+            lowest = top + stack + M.bottomPadding
+        } else {
+            decline.origin.y += offset
+            accept.origin.y += offset
+            single.origin.y += offset
+        }
         for index in status.indices {
             status[index].mark.origin.y += offset
             status[index].label.origin.y += offset
@@ -212,6 +245,6 @@ public struct AgentPairingLayout: Equatable, Sendable {
         self.accept = accept
         self.single = single
         self.status = status
-        contentSize = CGSize(width: size.width, height: max(size.height, offset + blockHeight + M.edgePadding + insets.bottom))
+        contentSize = CGSize(width: size.width, height: max(size.height, lowest + insets.bottom))
     }
 }

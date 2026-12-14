@@ -11,7 +11,7 @@ final class SyncUITests: XCTestCase {
         print("DIRECT_SYNC_READY")
         let artifacts = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Artifacts")).firstMatch
         if !artifacts.waitForExistence(timeout: 8) {
-            let match = app.buttons["They match"]
+            let match = app.buttons["They Match"]
             let deadline = Date().addingTimeInterval(120)
             while Date() < deadline && !match.exists {
                 for alert in [app.alerts.firstMatch, XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch] where alert.buttons["Open"].exists { alert.buttons["Open"].tap() }

@@ -54,7 +54,7 @@ final class InstanceSwitchUITests: XCTestCase {
     private func agentHome() {
         if anyRow.waitForExistence(timeout: 8) { return }
         print("HAPPY_PAIR_READY")
-        let match = app.buttons["They match"]
+        let match = app.buttons["They Match"]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, !match.exists {

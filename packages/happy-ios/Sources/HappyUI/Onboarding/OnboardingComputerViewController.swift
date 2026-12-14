@@ -7,20 +7,23 @@ import UIKit
 /// Continue on your computer. The approval belongs to this session's
 /// onboarding driver, which either finishes here or follows desktop setup.
 /// Laid out as Pair self hosted agent is: its TV and title where the first
-/// screen's mark and title are, two numbered steps from the column's left
-/// edge (the download, a link; Desktop's Cloud side, Setup Happy Cloud,
-/// then the button shown), and a picture of Desktop with Continue mobile
-/// onboarding to click (`DesktopPreviewView`). Scan
-/// QR code is where the first screen's Scan QR code is (required: no
-/// Skip); optional, the step's own actions, Skip for now quiet under Scan
-/// QR code as on Connect your AI.
-/// Where the words leave no room for them there, the picture has less
-/// sky, then the step's own actions return.
+/// screen's mark and title are, then three numbered steps in the column
+/// (`GuideStepsLayout`): the download, a link; Desktop's welcome with
+/// Cloud chosen and Setup Happy Cloud pointed at; Continue mobile
+/// onboarding in Desktop's rainbow, pointed at (`DesktopPreviewView`,
+/// compact, as wide as the steps' words). Required (no Skip), Scan QR code
+/// is where the first screen's Scan QR code is; optional, the step's own
+/// actions, Skip for now quiet under Scan QR code as on Connect your AI.
+/// Where the words leave no room for that, the step's own actions return,
+/// then the TV and title go up under the bar.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
-    private let numbers = ["1.", "2."].map { OnboardingComputerViewController.stepLabel($0) }
-    private let site = SiteLink(prefix: Strings.Start.stepDownloadPrefix, label: OnboardingComputerViewController.stepLabel(""), linkColor: Palette.startText)
-    private let follow = OnboardingComputerViewController.stepLabel(Strings.Start.stepFollowCloud)
+    private let numbers = ["1.", "2.", "3."].map { OnboardingComputerViewController.stepLabel($0) }
+    private let site = SiteLink(prefix: Strings.Start.stepInstallPrefix, label: OnboardingComputerViewController.stepLabel(""), linkColor: Palette.startText)
+    private let select = OnboardingComputerViewController.stepLabel(Strings.Start.stepSelectCloud)
+    private let resume = OnboardingComputerViewController.stepLabel(Strings.Start.stepContinueMobile)
+    /// Desktop's welcome with Cloud chosen, then its Continue mobile onboarding.
+    let welcome = DesktopPreviewView(.cloudWelcome)
     let preview = DesktopPreviewView(.cloud)
     /// Required: that AI is set up there, over the steps, one line's room
     /// rather than a body's two, so a short phone keeps Scan QR code.
@@ -37,6 +40,10 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
     }()
     /// The actions in the first screen's places, while the words leave room.
     private var aligned = true
+    /// The TV and title where the first screen's are, while the words leave room.
+    private var anchored = true
+
+    override var anchorsToStart: Bool { anchored && super.anchorsToStart }
 
     private static func stepLabel(_ string: String) -> StyledLabel {
         let label = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startTextSecondary, alignment: .left)
@@ -60,9 +67,10 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.scan() }
-        follow.decoration = StartGalleryView.noOrphan
+        for label in [select, resume] { label.decoration = StartGalleryView.noOrphan }
+        for window in [welcome, preview] { window.compact = true }
         site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
-        for subview in numbers + [site, follow, preview] + [need].compactMap({ $0 }) as [UIView] { content.addSubview(subview) }
+        for subview in numbers + [site, select, resume, welcome, preview] + [need].compactMap({ $0 }) as [UIView] { content.addSubview(subview) }
         scroll.insertSubview(sparkles, at: 0)
         reference.install(in: view)
     }
@@ -91,57 +99,44 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
         min(primary.frame.minY, secondary.flatMap { $0.isHidden ? nil : $0.frame.minY } ?? .infinity)
     }
 
-    private struct Steps {
-        var need: CGRect, numbers: [CGRect], words: [CGRect], link: CGRect, linkLabel: CGRect, preview: CGRect, height: CGFloat
-    }
-
-    /// Pair self hosted agent's steps (`InstallDesktopLayout`), from the column's left edge.
-    private func steps(width: CGFloat) -> Steps {
-        typealias M = InstallDesktopLayout.Metrics
-        let numberSizes = numbers.map { $0.measurable.size(fitting: width) }
-        let numberWidth = numberSizes.map(\.width).max() ?? 0
-        let wordSizes = [site.label, follow].map { $0.measurable.size(fitting: max(0, width - numberWidth - M.numberGap)) }
-        let needSize = need?.measurable.size(fitting: width) ?? .zero
-        let needFrame = CGRect(x: ((width - needSize.width) / 2).rounded(), y: 0, width: needSize.width, height: needSize.height)
-        var y: CGFloat = needSize.height > 0 ? needFrame.maxY + M.titleGap : 0
-        var numberFrames: [CGRect] = [], wordFrames: [CGRect] = []
-        for (number, words) in zip(numberSizes, wordSizes) {
-            numberFrames.append(CGRect(x: 0, y: y, width: numberWidth, height: number.height))
-            wordFrames.append(CGRect(x: numberWidth + M.numberGap, y: y, width: words.width, height: words.height))
-            y += max(number.height, words.height) + M.stepGap
+    /// The steps in the column (`GuideStepsLayout`).
+    private func steps(width: CGFloat) -> GuideStepsLayout {
+        let window = { (view: DesktopPreviewView) in
+            Measurable { width in MainActor.assumeIsolated { view.layout(width: width).size } }
         }
-        y -= M.stepGap
-        let site = wordFrames[0]
-        let target = max(M.linkMinHeight, site.height)
-        let link = CGRect(x: site.minX - M.linkPadding, y: site.midY - target / 2, width: site.width + M.linkPadding * 2, height: target)
-        let label = CGRect(x: M.linkPadding, y: (target - site.height) / 2, width: site.width, height: site.height)
-        let size = preview.sizeThatFits(CGSize(width: width, height: 0))
-        let picture = CGRect(x: ((width - size.width) / 2).rounded(), y: y + M.previewGap, width: size.width, height: size.height)
-        return Steps(need: needFrame, numbers: numberFrames, words: wordFrames, link: link, linkLabel: label, preview: picture, height: picture.maxY)
+        return GuideStepsLayout(width: width, line: need?.measurable, numbers: numbers.map(\.measurable),
+                                words: [site.label.measurable, select.measurable, resume.measurable],
+                                windows: [nil, window(welcome), window(preview)])
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { steps(width: width).height }
 
     override func layoutContent() {
+        typealias M = InstallDesktopLayout.Metrics
         let steps = steps(width: content.bounds.width)
-        need?.setLayoutFrame(steps.need)
-        for (label, frame) in zip(numbers, steps.numbers) { label.setLayoutFrame(frame) }
-        site.setLayoutFrame(steps.link)
-        site.label.setLayoutFrame(steps.linkLabel)
-        follow.setLayoutFrame(steps.words[1])
-        preview.setLayoutFrame(steps.preview)
+        need?.setLayoutFrame(steps.line)
+        for (label, step) in zip(numbers, steps.steps) { label.setLayoutFrame(step.number) }
+        // The site's target: its words, at least a text action's height around their middle.
+        let words = steps.steps[0].words
+        let target = max(M.linkMinHeight, words.height)
+        site.setLayoutFrame(CGRect(x: words.minX - M.linkPadding, y: words.midY - target / 2, width: words.width + M.linkPadding * 2, height: target))
+        site.label.setLayoutFrame(CGRect(x: M.linkPadding, y: (target - words.height) / 2, width: words.width, height: words.height))
+        select.setLayoutFrame(steps.steps[1].words)
+        resume.setLayoutFrame(steps.steps[2].words)
+        welcome.setLayoutFrame(steps.steps[1].window)
+        preview.setLayoutFrame(steps.steps[2].window)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // Too little room for the first screen's places: less sky in the
-        // picture, then the step's own actions.
+        // Too little room for the first screen's places: the step's own
+        // actions, then the TV and title up under the bar.
         let bottom = view.bounds.height - view.safeAreaInsets.bottom
         let crowded = content.frame.maxY + InstallDesktopLayout.Metrics.margin > highestAction || primary.frame.maxY > bottom
             || (secondary.map { !$0.isHidden && $0.frame.maxY > bottom } ?? false)
         if crowded {
-            if !preview.compact { preview.compact = true; return relayout() }
             if aligned { aligned = false; return relayout() }
+            if anchored { anchored = false; return relayout() }
         }
         placeSparkles()
     }

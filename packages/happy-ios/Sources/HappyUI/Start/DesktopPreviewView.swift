@@ -4,13 +4,18 @@ import UIKit
 
 /// The guides' picture of Happy Desktop (`DesktopPreviewLayout`): Pair
 /// self hosted agent's shows the welcome, its toggle and Self host on this
-/// computer; Continue on your computer's shows Continue mobile onboarding
-/// alone, in Desktop's rainbow. An arrow
+/// computer; Continue on your computer's show the same welcome with Cloud
+/// chosen and Setup Happy Cloud, then Continue mobile onboarding alone,
+/// in Desktop's rainbow. An arrow
 /// cursor is on the action; the rest is faded, so it stands out. Always
 /// Desktop's dark window, whatever the phone's appearance. A picture, not
 /// a control: it takes no touch and reads out as one image.
 final class DesktopPreviewView: UIView {
-    enum Kind { case selfHosted, cloud }
+    enum Kind {
+        case selfHosted, cloudWelcome, cloud
+        /// Desktop's welcome, its toggle on this half.
+        var toggled: Int? { self == .selfHosted ? 0 : self == .cloudWelcome ? 1 : nil }
+    }
 
     private enum Colors {
         static let window = UIColor(red: 8 / 255, green: 7 / 255, blue: 18 / 255, alpha: 1)
@@ -68,11 +73,19 @@ final class DesktopPreviewView: UIView {
         layer.borderWidth = 1
         layer.borderColor = Colors.line.cgColor
         let words = Strings.DesktopPreview.self
-        let actionWords = kind == .selfHosted ? words.selfHost : words.resume
+        let actionWords = switch kind {
+        case .selfHosted: words.selfHost
+        case .cloudWelcome: Strings.Start.cloudAction
+        case .cloud: words.resume
+        }
         isAccessibilityElement = true
         accessibilityTraits = .image
         accessibilityLabel = words.label(actionWords)
-        accessibilityIdentifier = kind == .selfHosted ? "desktop-preview-self-hosted" : "desktop-preview-cloud"
+        accessibilityIdentifier = switch kind {
+        case .selfHosted: "desktop-preview-self-hosted"
+        case .cloudWelcome: "desktop-preview-cloud-welcome"
+        case .cloud: "desktop-preview-cloud"
+        }
         for (glow, color) in zip(glows, [Colors.violet, Colors.blue]) {
             glow.type = .radial
             glow.colors = [color.cgColor, color.withAlphaComponent(0).cgColor]
@@ -94,7 +107,7 @@ final class DesktopPreviewView: UIView {
 
         faded.alpha = Self.fade
         addSubview(faded)
-        if kind == .selfHosted {
+        if let toggled = kind.toggled {
             toggle.backgroundColor = Colors.control
             toggle.layer.borderWidth = 1
             toggle.layer.borderColor = Colors.controlLine.cgColor
@@ -104,7 +117,7 @@ final class DesktopPreviewView: UIView {
             for (index, (label, text)) in zip(toggleLabels, [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud]).enumerated() {
                 label.text = text
                 label.font = .systemFont(ofSize: 10, weight: .semibold)
-                label.textColor = index == 0 ? Colors.actionInk : .white
+                label.textColor = index == toggled ? Colors.actionInk : .white
                 faded.addSubview(label)
             }
             betaTag.text = Strings.Start.cloudTag
@@ -118,7 +131,7 @@ final class DesktopPreviewView: UIView {
         addSubview(action)
         actionLabel.text = actionWords
         actionLabel.font = .systemFont(ofSize: 10.5, weight: .bold)
-        if kind == .selfHosted {
+        if kind != .cloud {
             action.backgroundColor = .white
             actionLabel.textColor = Colors.actionInk
         } else {
@@ -171,8 +184,9 @@ final class DesktopPreviewView: UIView {
         let tagSize = Self.measure(betaTag)
         return DesktopPreviewLayout(
             width: width, caption: Self.measure(caption),
-            toggleLabels: kind == .selfHosted ? toggleLabels.map(Self.measure) : [],
-            tag: kind == .selfHosted ? CGSize(width: ceil(tagSize.width) + 8, height: ceil(tagSize.height) + 2) : .zero,
+            toggleLabels: kind.toggled == nil ? [] : toggleLabels.map(Self.measure),
+            tag: kind.toggled == nil ? .zero : CGSize(width: ceil(tagSize.width) + 8, height: ceil(tagSize.height) + 2),
+            selected: kind.toggled ?? 0,
             action: Self.measure(actionLabel), compact: compact ?? self.compact
         )
     }

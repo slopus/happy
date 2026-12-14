@@ -89,7 +89,7 @@ final class ChatViewingUITests: XCTestCase {
         let any = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "row:")).firstMatch
         if !any.waitForExistence(timeout: 8) {
             print("HAPPY_PAIR_READY")
-            let match = app.buttons["They match"]
+            let match = app.buttons["They Match"]
             XCTAssertTrue(match.waitForExistence(timeout: 120), "pairing never showed its emoji")
             pause(1.5)
             match.tap()

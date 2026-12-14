@@ -11,9 +11,8 @@ import UIKit
 /// first a link to the download, then a picture of Desktop's welcome with
 /// the button to click (`DesktopPreviewView`); Scan QR code opens the
 /// scanner, in the first screen's Scan QR code's place, and manual entry
-/// stays in reach in ⋯ and the scanner. Right over it, where the first
-/// screen's "or" is, Continue on this phone, a quiet action, opens Happy
-/// Cloud's sign-in here (`CloudScreens.first`). Its picture is still:
+/// stays in reach in ⋯ and the scanner. Nothing else is offered: Happy
+/// Cloud on this phone is the first screen's Cloud side. Its picture is still:
 /// nothing here moves beside the instructions, on arrival or under a tap.
 /// Two more of Happy's pictures fill what room is left, tilted and as still
 /// (`InstallDesktopLayout.Filler`): decoration only, so they take no touch
@@ -55,7 +54,6 @@ final class InstallDesktopViewController: UIViewController {
         return label
     }
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
-    private let phone = RoundButton(title: Strings.Start.onThisPhone, size: .normal, display: .inverted)
     /// Desktop's welcome, with the button to click.
     let preview = DesktopPreviewView(.selfHosted)
     private lazy var more = UIBarButtonItem(
@@ -66,7 +64,7 @@ final class InstallDesktopViewController: UIViewController {
         }])
     )
     private var busy = false {
-        didSet { scan.isLoading = busy; phone.isEnabled = !busy; more.isEnabled = !busy }
+        didSet { scan.isLoading = busy; more.isEnabled = !busy }
     }
 
     init(context: AppContext) {
@@ -101,11 +99,8 @@ final class InstallDesktopViewController: UIViewController {
         site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
-        phone.accessibilityIdentifier = "install-desktop-phone"
-        CloudStageViewController.quiet(phone)
-        phone.onTap = { [weak self] in self?.continueOnPhone() }
         // Under everything else: a filler never covers a word or a control.
-        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, preview, scan, phone] as [UIView] {
+        for subview in [upperFiller, lowerFiller, art, titleLabel] + numbers + [site, follow, preview, scan] as [UIView] {
             scroll.addSubview(subview)
         }
         reference.install(in: view)
@@ -125,7 +120,7 @@ final class InstallDesktopViewController: UIViewController {
             safeArea: safeArea,
             barBottom: view.safeAreaInsets.top,
             // The first screen's own: the TV where its mark is, Scan QR
-            // code where its Scan QR code is, Continue on this phone over it.
+            // code where its Scan QR code is.
             start: reference.layout(size: view.bounds.size, safeArea: safeArea),
             title: titleLabel.measurable,
             numbers: numbers.map(\.measurable),
@@ -146,7 +141,6 @@ final class InstallDesktopViewController: UIViewController {
         scan.setLayoutFrame(layout.button)
         preview.compact = layout.compactPreview
         preview.setLayoutFrame(layout.preview)
-        phone.setLayoutFrame(layout.secondary)
         place(upperFiller, layout.upper)
         place(lowerFiller, layout.lower)
     }
@@ -195,13 +189,6 @@ final class InstallDesktopViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         Analytics.shared.onboardingStepLeft(self)
-    }
-
-    /// No computer: Happy Cloud's sign-in, on this phone.
-    private func continueOnPhone() {
-        guard !busy else { return }
-        Analytics.shared.onboardingWayChosen(.happyCloud)
-        navigationController?.pushViewController(CloudScreens.first(context: context), animated: true)
     }
 
     /// The scanner; whatever it reads, `HappyScan` routes.

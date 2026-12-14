@@ -10,17 +10,12 @@ extension Strings {
         /// While the emoji are shown.
         static let question = "Do the emoji match?"
         static let body = "Check that your computer shows the same four emoji."
-        static let match = "They match"
-        static let noMatch = "Don’t match"
+        static let match = "They Match"
+        static let noMatch = "Don’t Match"
         static let cancel = "Cancel"
         static let close = "Close"
-        static let done = "Done"
         static let emojiLabel = "Verification emoji: "
         static let approving = "Signing in your computer…"
-        static let doneTitle = "Finish on your computer"
-        static func doneBody(_ server: String) -> String {
-            "Your computer can now sign in to \(server). Confirm the account there to finish."
-        }
         static let rejectedTitle = "Nothing was signed in"
         static let rejected = "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it."
         static let failedTitle = "Couldn’t sign in your computer"

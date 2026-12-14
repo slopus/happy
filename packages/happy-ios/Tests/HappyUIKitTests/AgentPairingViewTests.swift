@@ -24,7 +24,9 @@ final class AgentPairingViewTests: XCTestCase {
             }
             XCTAssertLessThan(screen.question.frame.maxY, screen.emoji.frame.minY)
             XCTAssertEqual(layout.status.count, 1)
-            XCTAssertGreaterThanOrEqual(layout.status[0].mark.minY, max(layout.accept.maxY, layout.decline.maxY) + 24 - 0.001)
+            XCTAssertGreaterThanOrEqual(layout.status[0].mark.minY, layout.emoji.maxY - 0.001)
+            XCTAssertGreaterThanOrEqual(layout.accept.minY, layout.status[0].label.maxY + 24 - 0.001)
+            XCTAssertLessThan(layout.accept.maxY, layout.decline.minY, "They Match over Don’t Match")
         }
     }
 
@@ -34,7 +36,7 @@ final class AgentPairingViewTests: XCTestCase {
         screen.show(.connecting, name: "Mac")
         XCTAssertTrue(screen.accept.isHidden)
         screen.show(.asking(emoji: emoji), name: "Mac")
-        XCTAssertEqual(screen.accept.accessibilityLabel, "They match")
+        XCTAssertEqual(screen.accept.accessibilityLabel, "They Match")
         XCTAssertTrue(screen.accept.isEnabled && screen.decline.isEnabled)
         XCTAssertEqual(screen.accept.glass, screen.decline.glass)
         XCTAssertEqual(screen.accept.size, screen.decline.size)
@@ -44,7 +46,7 @@ final class AgentPairingViewTests: XCTestCase {
         XCTAssertFalse(screen.accept.isEnabled || screen.decline.isEnabled)
         XCTAssertEqual(screen.accept.alpha, 0.55, accuracy: 0.001)
         XCTAssertEqual(screen.decline.alpha, 0.55, accuracy: 0.001)
-        XCTAssertEqual(screen.accept.title, "They match")
+        XCTAssertEqual(screen.accept.title, "They Match")
         // One line, with a spinner, until home takes the screen's place: no success state.
         let layout = screen.layout()
         XCTAssertEqual(layout.status.count, 1)

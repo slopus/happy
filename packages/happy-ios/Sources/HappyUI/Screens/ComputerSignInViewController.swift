@@ -10,11 +10,11 @@ import UIKit
 /// approves it for the Happy Cloud server open here, or the one onboarding
 /// just set up. The step claims the request (`ComputerSignIn`), verified
 /// against the scanned key, and shows the computer's name, what it runs
-/// and four emoji derived on the phone, with They match and They don't
-/// match. They match asks the cluster for the computer's grant with the
-/// server's own session and hands it to the relay; then Finish on your
-/// computer, where the person confirms the account. In onboarding the step
-/// goes away at once instead, and the walk goes on. They don't
+/// and four emoji derived on the phone, with They Match and They don't
+/// match. They Match asks the cluster for the computer's grant with the
+/// server's own session and hands it to the relay; then the step goes away
+/// at once, the computer finishing on its own (in onboarding, the walk
+/// goes on). They don't
 /// match, Cancel and anything else that puts it away while it still
 /// waits cancel the request. With no server open it claims nothing and
 /// says so. Status template, as Confirm on your computer.
@@ -23,7 +23,6 @@ final class ComputerSignInViewController: CloudStageViewController {
         case claiming
         case confirming(ComputerSignIn.Request)
         case approving
-        case done
         case rejected
         case failed(String)
     }
@@ -119,7 +118,6 @@ final class ComputerSignInViewController: CloudStageViewController {
     private func primaryTapped() {
         switch stage {
         case .confirming(let request): approve(request)
-        case .done: dismiss(animated: true)
         default: break
         }
     }
@@ -134,11 +132,11 @@ final class ComputerSignInViewController: CloudStageViewController {
             giveUp()
             dismiss(animated: true)
         case .approving: break
-        case .done, .rejected, .failed: dismiss(animated: true)
+        case .rejected, .failed: dismiss(animated: true)
         }
     }
 
-    /// They match: the grant, then the relay.
+    /// They Match: the grant, then the relay.
     private func approve(_ request: ComputerSignIn.Request) {
         guard let bearer else { return }
         guard Date() < request.expiresAt else { return fail(ComputerSignIn.Failure.expired, claimed: true) }
@@ -147,11 +145,10 @@ final class ComputerSignInViewController: CloudStageViewController {
             do {
                 if let onboarding {
                     try await onboarding.approve(signIn, request: request, bearer: bearer)
-                    self?.dismiss(animated: true)
                 } else {
                     try await signIn.approve(request, bearer: bearer)
-                    self?.stage = .done
                 }
+                self?.dismiss(animated: true)
             } catch is CancellationError {
             } catch {
                 self?.fail(error, claimed: true)
@@ -185,7 +182,7 @@ final class ComputerSignInViewController: CloudStageViewController {
             let signIn = signIn
             Task { await signIn.cancel() }
             stage = .rejected
-        case .approving, .done, .rejected, .failed: break
+        case .approving, .rejected, .failed: break
         }
         work?.cancel()
     }
@@ -204,7 +201,7 @@ final class ComputerSignInViewController: CloudStageViewController {
             computer.string = Text.computer(request.computer)
             emoji.string = request.emoji.joined(separator: " ")
             emoji.accessibilityLabel = Text.emojiLabel + request.emoji.joined(separator: ", ")
-        case .done, .rejected, .failed:
+        case .rejected, .failed:
             spinner.stopAnimating()
             computer.string = ""
             emoji.string = ""
@@ -213,18 +210,16 @@ final class ComputerSignInViewController: CloudStageViewController {
         case .claiming: (titleLabel.string, bodyLabel.string) = (Text.title, Text.body)
         case .confirming: (titleLabel.string, bodyLabel.string) = (Text.question, Text.body)
         case .approving: (titleLabel.string, bodyLabel.string) = (Text.title, Text.approving)
-        case .done: (titleLabel.string, bodyLabel.string) = (Text.doneTitle, Text.doneBody(serverName))
         case .rejected: (titleLabel.string, bodyLabel.string) = (Text.rejectedTitle, Text.rejected)
         case .failed(let reason): (titleLabel.string, bodyLabel.string) = (Text.failedTitle, reason)
         }
         let confirming = if case .confirming = stage { true } else { false }
-        primary.isHidden = !(confirming || stage == .done)
-        primary.title = stage == .done ? Text.done : Text.match
-        secondary?.isHidden = stage == .done
+        primary.isHidden = !confirming
+        primary.title = Text.match
         secondary?.title = switch stage {
         case .confirming: Text.noMatch
         case .claiming, .approving: Text.cancel
-        case .done, .rejected, .failed: Text.close
+        case .rejected, .failed: Text.close
         }
         secondary?.isEnabled = stage != .approving
         relayout()

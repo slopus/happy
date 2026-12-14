@@ -12,11 +12,12 @@ import UIKit
 /// person's own as the server lists them, and offers Add another. A row or
 /// its Add another opens that provider's sheet
 /// (`OnboardingProviderSheetViewController`). Continue is off until an
-/// account is connected or the gate is done; Skip for now while optional
-/// and open. Until an account is connected, Set up AI on your computer
-/// goes on, leaving AI to the computer: Continue on your computer, a few
-/// steps on, signs it in (`Onboarding.computerStep`), and with nothing
-/// linked it can't be skipped.
+/// account is connected or the gate is done. Required or optional, the
+/// one way past it until an account is connected is Set up AI on your
+/// computer (no Skip for now): it leaves AI to the computer without
+/// completing it here, and Continue on your computer, a few steps on,
+/// signs it in (`Onboarding.computerStep`), skippable only where AI is
+/// optional or already linked.
 /// After a connection the step stays for more until Continue.
 /// The rows scroll under the line while the actions stay put
 /// (`pinsActions`). The list is read again on `config.updated`.
@@ -42,7 +43,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         self.session = session
         self.handle = handle
         super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: Strings.CloudOnboarding.inferenceBody,
-                   primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skip : nil,
+                   primary: Strings.CloudOnboarding.continueAction,
                    tertiary: Strings.CloudOnboarding.inferenceOnComputer)
         pinsActions = true
         raisesHeader = true

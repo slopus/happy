@@ -34,15 +34,16 @@ extension Strings {
         public static let computerAction = "Pair self hosted agent"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"
-        /// Pair self hosted agent's way on without one: Happy Cloud's sign-in.
-        public static let onThisPhone = "Continue on this phone"
         /// Open Happy on your computer's two steps, for Local and Happy
         /// Cloud alike: both end in a code this phone scans. The first ends
         /// in the site, a link.
         public static let stepDownloadPrefix = "On your computer, download Happy from "
         public static let stepFollow = "Install and open Happy. Keep Self Hosted selected, then click the button shown below."
-        /// Continue on your computer's second step (Happy Cloud): Desktop's Cloud side first.
-        public static let stepFollowCloud = "Install and open Happy. Select Cloud and click Setup Happy Cloud, then click the button shown below."
+        /// Continue on your computer's three steps (Happy Cloud): the
+        /// download, Desktop's Cloud side, then the button that shows the code.
+        public static let stepInstallPrefix = "On your computer, download and install Happy from "
+        public static let stepSelectCloud = "Open Happy, select Cloud, then click Setup Happy Cloud."
+        public static let stepContinueMobile = "Click Continue mobile onboarding, then scan the QR code it shows."
         /// Pair self hosted agent's title.
         public static let installTitle = "Pair self hosted agent"
 

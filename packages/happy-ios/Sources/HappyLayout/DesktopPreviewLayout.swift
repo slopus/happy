@@ -8,8 +8,9 @@ import CoreGraphics
 /// column: its window, a title bar with its three coloured dots and
 /// "Happy desktop app on your computer", and under it what Desktop shows
 /// where the person clicks. Self hosted: the welcome's Self Hosted |
-/// Cloud toggle (Beta on Cloud) and Self host on this computer under it.
-/// Happy Cloud: Continue mobile onboarding alone, with more sky around it.
+/// Cloud toggle (Beta on Cloud) and Self host on this computer under it;
+/// the same with Cloud chosen (`selected` 1) and Setup Happy Cloud.
+/// Happy Cloud's next: Continue mobile onboarding alone, with more sky.
 /// Every control is one width, hugging the widest words with `padding`
 /// either side, so none reads as the phone's own; an arrow cursor's tip
 /// is inside the action, clear of its words:
@@ -75,8 +76,9 @@ public struct DesktopPreviewLayout: Equatable, Sendable {
     public var cursor: CGRect
 
     /// The words' own sizes: `toggleLabels` (Self Hosted, Cloud) and `tag`
-    /// for the welcome, none for the sign-in, and `action` either way.
-    public init(width available: CGFloat, caption captionSize: CGSize, toggleLabels: [CGSize] = [], tag tagSize: CGSize = .zero,
+    /// for the welcome, none for the sign-in, and `action` either way;
+    /// `selected`, the toggle's chosen half.
+    public init(width available: CGFloat, caption captionSize: CGSize, toggleLabels: [CGSize] = [], tag tagSize: CGSize = .zero, selected: Int = 0,
                 action actionSize: CGSize, compact: Bool = false) {
         typealias M = Metrics
         let width = min(M.maxWidth, max(0, available)).rounded(.down)
@@ -109,7 +111,7 @@ public struct DesktopPreviewLayout: Equatable, Sendable {
         if toggleLabels.count == 2 {
             toggle = CGRect(x: controlX, y: y, width: controlWidth, height: M.toggleHeight)
             let half = (controlWidth - 2 * M.toggleInset) / 2
-            thumb = CGRect(x: controlX + M.toggleInset, y: y + M.toggleInset, width: half, height: M.toggleHeight - 2 * M.toggleInset)
+            thumb = CGRect(x: controlX + M.toggleInset + half * CGFloat(min(max(selected, 0), 1)), y: y + M.toggleInset, width: half, height: M.toggleHeight - 2 * M.toggleInset)
             self.toggleLabels = toggleLabels.enumerated().map { index, size in
                 let w = min(size.width, half)
                 let cx = controlX + M.toggleInset + half * (CGFloat(index) + 0.5)
