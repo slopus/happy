@@ -76,6 +76,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.slopus.happy.R
 import com.slopus.happy.conversation.AccountUsage
+import com.slopus.happy.conversation.CloudPool
 import com.slopus.happy.conversation.ModeCatalog
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelMenus
@@ -268,7 +269,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
     if (current != null && !menus.listsSelection) {
         block()
         val provider = menus.selectedService?.let { service ->
-            if (service.accounts.size > 1) "${service.label} · ${menus.selectedAccount?.label ?: service.label}" else service.label
+            listOfNotNull(service.label, menus.selectedAccount?.let { headingAccount(service, it) }).joinToString(" · ")
         } ?: menus.selection.providerId
         lines += PickerLine.Heading(provider, null, emptyList(), null, provider)
         lines += PickerLine.Option(
@@ -284,9 +285,9 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
         val warning = reading?.warning
         // A Happy Cloud pool always says what it has left, as desktop's dial in its header does.
         val pool = reading?.takeIf { it.accounts.isNotEmpty() }?.let { it.week ?: it.session }
-        val spoken = listOfNotNull(stringResource(R.string.conversation_heading_label, service.label, account?.label ?: service.account), warning?.let { usageWarningText(it, now) }).joinToString(", ")
+        val spoken = listOfNotNull(stringResource(R.string.conversation_heading_label, service.label, account?.let { accountName(service, it) } ?: service.account), warning?.let { usageWarningText(it, now) }).joinToString(", ")
         lines += PickerLine.Heading(
-            service.label, account?.label,
+            service.label, account?.let { headingAccount(service, it) },
             listOfNotNull((warning?.window ?: pool)?.let { gauge(it, it.blocking) }),
             opens = service.id.takeIf { service.accounts.isNotEmpty() },
             label = spoken,
@@ -301,6 +302,36 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
         }
     }
     return lines
+}
+
+/**
+ * An account as the picker names it (desktop's `accountLabelOf`): a Happy
+ * Cloud pool as Team, Personal or the connection's own name, said with its
+ * type only where two pools of the family share that name; else the
+ * account's own name.
+ */
+@Composable
+internal fun accountName(service: ModelMenus.Service, account: ModelMenus.Account): String {
+    val team = stringResource(R.string.cloud_accounts_team)
+    val personal = stringResource(R.string.cloud_accounts_personal)
+    fun named(pool: CloudPool) = pool.name ?: if (pool.team) team else personal
+    val pool = account.pool ?: return account.label
+    val name = named(pool)
+    val peers = service.accounts.filter { it.id != account.id && it.pool != null && named(it.pool) == name }
+    if (peers.isEmpty()) return name
+    return "$name · ${if (peers.any { it.type == account.type }) account.id else ModeCatalog.providerName(account.type)}"
+}
+
+/**
+ * The account a service's heading names after it, never a name it already
+ * says: a Happy Cloud pool only when the family has a choice of them
+ * (desktop's `omitSoleAccountName`), a computer's account unless it is
+ * called what its service is.
+ */
+@Composable
+internal fun headingAccount(service: ModelMenus.Service, account: ModelMenus.Account): String? {
+    if (service.pooled && service.accounts.size < 2) return null
+    return accountName(service, account).takeUnless { it.equals(service.label, ignoreCase = true) }
 }
 
 /**
@@ -339,7 +370,7 @@ internal fun accountLines(service: ModelMenus.Service, menus: ModelMenus, usage:
     for (account in service.accounts) {
         val reading = usage[account.id]
         lines += PickerLine.Option(
-            PickerKeys.account(account.id), account.label,
+            PickerKeys.account(account.id), accountName(service, account),
             checked = account.id == service.shown?.id, disabled = menus.model(account) == null,
             gauge = reading?.let { r ->
                 if (r.signedOut) PickerGauge(signedOut, 0, AccountUsage.Tone.Critical, ring = false)
@@ -668,7 +699,8 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
             modifier = modifier
                 .then(NoIntrinsicWidth)
                 .fillMaxWidth()
-                .padding(start = ModelPickerSpec.padding + ModelPickerSpec.checkColumn, end = ModelPickerSpec.padding, top = ModelPickerSpec.detailsInsetY, bottom = ModelPickerSpec.detailsInsetY)
+                // On the panel's text margin, as its headings and windows are, not indented as a model under a check.
+                .padding(horizontal = ModelPickerSpec.padding, vertical = ModelPickerSpec.detailsInsetY)
                 .testTag(ModelPickerTags.NOTICE),
         )
         PickerLine.Separator -> Box(

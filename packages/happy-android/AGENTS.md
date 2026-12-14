@@ -2903,6 +2903,16 @@ accounts panel lists each account under the windows, "Steve · Max" with
 its week left, or Signed out / Paused. Picking one account to pin a chat
 to is not offered on the phone.
 
+A heading never says a name twice (desktop's `accountLabelOf` and
+`omitSoleAccountName`): each connection carries its pool (`CloudPool`,
+Team or Personal for Happy Cloud's own, else the connection's name) and
+goes under the family it serves (`ModeCatalog.family`: Claude, OpenAI),
+so Claude Code's connection reads "Claude", and "Claude  Team" only
+beside another Claude pool; the accounts panel lists the pools by those
+names. A computer's account is left off its heading when it is called
+what its service is (`headingAccount`). The list's notice stands on the
+panel's text margin, as its headings and windows do, not under a check.
+
 ### One-row composer
 
 The chat's composer is one row when the full card with one line would

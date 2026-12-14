@@ -64,7 +64,7 @@ internal object UsageParityFixtures {
 
     val connections = listOf(
         CloudConnection(
-            "claude-code", "Claude", "team", "tenant", listOf("claude-code"), listOf("opus"), 3,
+            "claude-code", "Claude Code", "team", "tenant", listOf("claude-code"), listOf("opus", "sonnet"), 3,
             listOf(
                 CloudCredential("c1", "claude-code", "oauth", "Claude Code Steve", true, "ready"),
                 CloudCredential("c2", "claude-code", "oauth", "Claude max (ann@happy.engineering)", true, "ready"),
@@ -120,21 +120,21 @@ internal object UsageParityFixtures {
         return connections.associate { it.id to AccountUsage.cloud(it, usage[it.id], now) }
     }
 
-    val catalog: ModeCatalog = ModeCatalog.parse(
-        Json.parseToJsonElement(
-            """{"config":{
-            "defaults":{"providerId":"claude-code","modelId":"opus","permissionMode":"auto"},
-            "models":{
-                "opus":{"name":"Opus 5 1M","efforts":["low","medium","high","max"],"defaultEffort":"high"},
-                "sonnet":{"name":"Sonnet 5","efforts":["low","high"],"defaultEffort":"high"},
-                "sol":{"name":"GPT-6 Sol","efforts":["low","medium","high"],"defaultEffort":"medium"}
-            },
-            "providers":{
-                "claude-code":{"name":"Team","type":"claude","enabled":true,"models":[{"id":"opus","enabled":true},{"id":"sonnet","enabled":true}]},
-                "private":{"name":"Personal","type":"claude","enabled":true,"models":[{"id":"opus","enabled":true}]},
-                "codex":{"name":"Team","type":"codex","enabled":true,"models":[{"id":"sol","enabled":true}]}
-            }}}""",
-        ).jsonObject,
+    /** As a Happy Cloud server's picker lists it: the connections, Claude Code's and the Personal one under Claude, ChatGPT's under OpenAI. */
+    val catalog: ModeCatalog = ModeCatalog.withConnections(
+        ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{
+                "defaults":{"providerId":"claude-code","modelId":"opus","permissionMode":"auto"},
+                "models":{
+                    "opus":{"name":"Opus 5 1M","efforts":["low","medium","high","max"],"defaultEffort":"high"},
+                    "sonnet":{"name":"Sonnet 5","efforts":["low","high"],"defaultEffort":"high"},
+                    "sol":{"name":"GPT-6 Sol","efforts":["low","medium","high"],"defaultEffort":"medium"}
+                },
+                "providers":{}}}""",
+            ).jsonObject,
+        ),
+        connections,
     )
 
     val mode = Mode("claude-code", "opus", "high", null, "auto")

@@ -48,10 +48,20 @@ data class ModeProvider(
     val hidden: Boolean,
     val models: List<ModelChoice>,
     val hiddenModels: Set<String> = emptySet(),
+    /** A Happy Cloud connection's pool, which the picker names it by; none for a computer's own account. */
+    val pool: CloudPool? = null,
 ) {
     /** Switched off, or on with nothing to offer: its models can't be picked. */
     val isDisabled: Boolean get() = !enabled || models.isEmpty()
 }
+
+/**
+ * How the model picker names a Happy Cloud connection (desktop's
+ * `cloudPoolLabel`): a connection the team named by its [name], a default one
+ * (Claude Code, Codex…) as the team's or the reader's own, Team or Personal.
+ */
+@Immutable
+data class CloudPool(val name: String?, val team: Boolean)
 
 /**
  * What a message can run with (API.md `GET /v0/config`): [models] is every
@@ -194,6 +204,7 @@ data class ModeCatalog(
                     type = type,
                     enabled = connection.enabled,
                     hidden = false,
+                    pool = CloudPool(connection.name.takeIf { connection.id !in DEFAULT_CONNECTIONS }, team = connection.scope == "team"),
                     models = connection.models.map { modelId ->
                         (catalog.defined[modelId] ?: ModelChoice("", "", null, modelId, modelId, emptyList(), null, emptyList()))
                             .copy(providerId = connection.id, providerName = connection.name, providerType = type)
@@ -211,6 +222,16 @@ data class ModeCatalog(
         /** The provider types of an endpoint a team defined itself, which is not a connection. */
         private val ENDPOINT_TYPES = setOf("openai_compatible", "anthropic_compatible")
 
+        /** Happy Cloud's own connections, which go by Team or Personal rather than their names (desktop's `DEFAULT_CONNECTION_IDS`). */
+        private val DEFAULT_CONNECTIONS = setOf("openai", "anthropic", "codex", "grok", "bedrock", "claude-code")
+
+        /** The model family a Happy Cloud connection's type serves, which the picker groups it under: Claude, not the CLI (desktop's `familyOf`). */
+        fun family(type: String): String = when (type) {
+            "claude-code", "claude_code", "anthropic" -> "claude"
+            "codex" -> "openai"
+            else -> type
+        }
+
         /** The service a provider type names ("Claude", "Codex"), titled when unknown. */
         fun providerName(type: String): String = when (type) {
             "bedrock" -> "Bedrock"
@@ -218,6 +239,7 @@ data class ModeCatalog(
             "codex" -> "Codex"
             "grok" -> "Grok"
             "kimi" -> "Kimi"
+            "openai" -> "OpenAI"
             else -> type.split('_', '-').filter { it.isNotEmpty() }.joinToString(" ") { part -> part.replaceFirstChar { it.uppercaseChar() } }
         }
     }

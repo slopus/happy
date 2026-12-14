@@ -21,7 +21,7 @@ data class ModelMenus(
     val speeds: List<ServiceTierOption> = emptyList(),
 ) {
     @Immutable
-    data class Account(val id: String, val label: String, val models: List<Choice>)
+    data class Account(val id: String, val label: String, val models: List<Choice>, val type: String = "", val pool: CloudPool? = null)
 
     /** A model on an account; [disabled] when its account is switched off or offers nothing. */
     @Immutable
@@ -38,6 +38,9 @@ data class ModelMenus(
         val account: String,
     ) {
         val shown: Account? get() = accounts.firstOrNull { it.id == account } ?: accounts.firstOrNull()
+
+        /** Happy Cloud's pools, grouped by the family they serve: the heading names a pool only when there is a choice of them. */
+        val pooled: Boolean get() = accounts.any { it.pool != null }
     }
 
     /** Why the selected account is named although it is not a choice. */
@@ -96,8 +99,10 @@ data class ModelMenus(
                 if (provider.hidden) continue
                 val offered = choices.filter { (provider.id == selection.providerId && it.id == selection.modelId) || it.id !in provider.hiddenModels }
                 if (offered.isEmpty()) continue
-                val account = Account(provider.id, provider.name ?: provider.id, offered)
-                val index = services.indexOfFirst { it.id == provider.type }
+                val account = Account(provider.id, provider.name ?: provider.id, offered, provider.type, provider.pool)
+                // A Happy Cloud pool goes under the family it serves (desktop's `serviceOf`), a computer's account under its type.
+                val serviceId = if (provider.pool != null) ModeCatalog.family(provider.type) else provider.type
+                val index = services.indexOfFirst { it.id == serviceId }
                 if (index >= 0) {
                     val service = services[index]
                     services[index] = service.copy(
@@ -105,10 +110,10 @@ data class ModelMenus(
                         account = if (provider.id == selection.providerId) provider.id else service.account,
                     )
                 } else {
-                    services += Service(provider.type, ModeCatalog.providerName(provider.type), listOf(account), provider.id)
+                    services += Service(serviceId, ModeCatalog.providerName(serviceId), listOf(account), provider.id)
                 }
                 // A switched-off account is listed, but a service opens on one that works.
-                val at = services.indexOfFirst { it.id == provider.type }
+                val at = services.indexOfFirst { it.id == serviceId }
                 val service = services[at]
                 if (!provider.isDisabled && catalog.provider(service.account)?.isDisabled == true && service.accounts.none { it.id == selection.providerId }) {
                     services[at] = service.copy(account = provider.id)

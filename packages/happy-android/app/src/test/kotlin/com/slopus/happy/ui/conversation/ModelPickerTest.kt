@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.CloudConnection
 import com.slopus.happy.chat.markdown.parseMarkdown
 import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.AgentInfo
@@ -151,6 +152,58 @@ class ModelPickerTest {
         rule.onNodeWithText("Haiku 5").assertDoesNotExist()
         assertEquals(listOf(listOf("claude", "work", "codex")), asked)
         shot("model-picker-models")
+    }
+
+    @Test fun `a removed account's notice stands on the panel's text margin over its model`() {
+        show(current = Mode("gone", "opus", "high", null, "auto"))
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        rule.node(ModelPickerTags.NOTICE).assertExists()
+        rule.onNodeWithText("The gone account is no longer configured on this Happy Agent.").assertExists()
+        shot("model-picker-notice")
+    }
+
+    /** Desktop's `accountLabelOf` and `omitSoleAccountName`: never "Claude Code  Claude Code". */
+    @Test fun `a Happy Cloud heading names its family, and a pool only when there is a choice of them`() {
+        fun connection(id: String, name: String, scope: String, vendor: String, model: String) =
+            CloudConnection(id, name, scope, "tenant", listOf(vendor), listOf(model), 1, emptyList(), true)
+        val cloud = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{"defaults":{"providerId":"claude-code","modelId":"opus","permissionMode":"auto"},
+                "models":{"opus":{"name":"Opus 5","efforts":["high"],"defaultEffort":"high"},"sol":{"name":"GPT-6 Sol","efforts":["medium"],"defaultEffort":"medium"}},
+                "providers":{}}}""",
+            ).jsonObject,
+        )
+        val team = listOf(connection("claude-code", "Claude Code", "team", "claude-code", "opus"), connection("codex", "Codex", "team", "codex", "sol"))
+        show(current = Mode("claude-code", "opus", "high", null, "auto"), catalog = ModeCatalog.withConnections(cloud, team))
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        rule.node(ModelPickerTags.heading("claude")).assertExists()
+        rule.node(ModelPickerTags.heading("openai")).assertExists()
+        rule.onNodeWithText("Claude").assertExists()
+        rule.onNodeWithText("OpenAI").assertExists()
+        rule.onNodeWithText("Claude Code").assertDoesNotExist()
+        rule.onNodeWithText("Codex").assertDoesNotExist()
+        rule.onNodeWithText("Team").assertDoesNotExist()
+    }
+
+    @Test fun `with a Personal pool beside the team's, each Claude heading names its pool`() {
+        fun connection(id: String, name: String, scope: String, vendor: String, model: String) =
+            CloudConnection(id, name, scope, "tenant", listOf(vendor), listOf(model), 1, emptyList(), true)
+        val cloud = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{"defaults":{"providerId":"claude-code","modelId":"opus","permissionMode":"auto"},
+                "models":{"opus":{"name":"Opus 5","efforts":["high"],"defaultEffort":"high"},"sol":{"name":"GPT-6 Sol","efforts":["medium"],"defaultEffort":"medium"}},
+                "providers":{}}}""",
+            ).jsonObject,
+        )
+        val team = listOf(connection("claude-code", "Claude Code", "team", "claude-code", "opus"), connection("codex", "Codex", "team", "codex", "sol"))
+        val menus = ModelMenus.of(ModeCatalog.withConnections(cloud, team + connection("private", "Personal", "private", "claude-code", "opus")), Mode("claude-code", "opus", "high", null, "auto"))
+        val claude = menus.services.first { it.id == "claude" }
+        rule.setHappyContent {
+            androidx.compose.material3.Text(listOf(headingAccount(claude, claude.accounts[0]), headingAccount(claude, claude.accounts[1]), headingAccount(menus.services.first { it.id == "openai" }, menus.services.first { it.id == "openai" }.accounts[0])).joinToString("|"))
+        }
+        rule.onNodeWithText("Team|Personal|null").assertExists()
     }
 
     @Test fun `a heading opens its accounts over the list, and an account switched keeps the models up on its model`() {
