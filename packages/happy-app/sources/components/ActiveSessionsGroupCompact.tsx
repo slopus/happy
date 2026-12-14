@@ -6,7 +6,9 @@ import { isSessionInProgress } from '@/utils/sessionDelegation';
 import { type SessionState, getSessionStateLabel } from '@/utils/sessionUtils';
 import { Typography } from '@/constants/Typography';
 import { StatusDot } from './StatusDot';
-import { type SessionRowData, useAllMachines, useLocalSettingMutable, useLocalSettingUpdater, useSetting } from '@/sync/storage';
+import { type SessionRowData, type SessionSideChatSummary, useAllMachines, useLocalSettingMutable, useLocalSettingUpdater, useSetting } from '@/sync/storage';
+import { DESKTOP_RIGHT_PANEL_MIN_WINDOW_WIDTH } from '@/utils/desktopNavigationLayout';
+import { useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { t } from '@/text';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
@@ -313,6 +315,98 @@ export function ActiveSessionsGroupCompact(props: ActiveSessionsGroupProps) {
     </View>;
 }
 
+const isSideChatAttentionState = (state: SessionState): boolean => (
+    isSessionInProgress(state) || state === 'permission_required'
+);
+
+const SideChatChildTree = React.memo(function SideChatChildTree({
+    childrenList,
+    nested,
+    onSelectChild,
+    parentSelected,
+    parentSessionId,
+    showLocation,
+}: {
+    childrenList: readonly SessionSideChatSummary[];
+    nested: boolean;
+    onSelectChild: (childId: string) => void;
+    parentSelected: boolean;
+    parentSessionId: string;
+    showLocation: boolean;
+}) {
+    const styles = stylesheet;
+    const { theme } = useUnistyles();
+    const [hoveredChildId, setHoveredChildId] = React.useState<string | null>(null);
+    const [focusedChildId, setFocusedChildId] = React.useState<string | null>(null);
+    const activeChildId = useSideChatNavigationIntentStore(state => (
+        Platform.OS === 'web' && parentSelected
+            ? (state.activeSideChatByParent[parentSessionId] ?? null)
+            : null
+    ));
+
+    return (
+        <View
+            style={[
+                styles.sideChatTree,
+                showLocation ? styles.sideChatTreeByTime : nested ? styles.sideChatTreeNested : styles.sideChatTreeProject,
+            ]}
+            testID={`session-row-sidechat-tree-${parentSessionId}`}
+        >
+            {childrenList.map((child) => {
+                const base = statusConfig(child.state, theme.colors);
+                const childStatus = child.hasUnread
+                    ? { ...base, dotColor: theme.colors.accent, isPulsing: false }
+                    : base;
+                const isActive = activeChildId === child.id;
+                const showStateBadge = isSideChatAttentionState(child.state) || child.state === 'failed';
+                const stateLabel = getSessionStateLabel(child.state);
+                return (
+                    <Pressable
+                        key={child.id}
+                        accessibilityLabel={`${child.name}, ${stateLabel}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive }}
+                        aria-current={isActive ? 'true' : undefined}
+                        focusable
+                        onBlur={() => setFocusedChildId(current => (current === child.id ? null : current))}
+                        onFocus={() => setFocusedChildId(child.id)}
+                        onHoverIn={() => setHoveredChildId(child.id)}
+                        onHoverOut={() => setHoveredChildId(current => (current === child.id ? null : current))}
+                        onPress={() => onSelectChild(child.id)}
+                        style={({ pressed }) => [
+                            styles.sideChatChildRow,
+                            isActive
+                                ? styles.sideChatChildRowSelected
+                                : (pressed || hoveredChildId === child.id) && styles.sideChatChildRowHovered,
+                            focusedChildId === child.id && styles.sideChatChildRowFocused,
+                        ]}
+                        testID={`session-row-sidechat-child-${child.id}`}
+                    >
+                        <View style={styles.sideChatChildDot}>
+                            <StatusDot color={childStatus.dotColor} isPulsing={childStatus.isPulsing} size={6} />
+                        </View>
+                        <Text
+                            numberOfLines={1}
+                            style={[
+                                styles.sideChatChildTitle,
+                                !child.isConnected && styles.sessionTitleDisconnected,
+                                isActive && styles.sideChatChildTitleSelected,
+                            ]}
+                        >
+                            {child.name}
+                        </Text>
+                        {showStateBadge ? (
+                            <Text numberOfLines={1} style={[styles.sideChatChildState, { color: base.color }]}>
+                                {stateLabel}
+                            </Text>
+                        ) : null}
+                    </Pressable>
+                );
+            })}
+        </View>
+    );
+});
+
 // Compact Codex-style session row. Runtime status stays visible while actions
 // and richer metadata remain available through hover disclosure.
 export const CompactSessionRow = React.memo(({ nested = false, onOrganize, session, selected, bulkSelected, selectionMode, showBorder, showLocation = false, onStartSelection, onToggleSelection, testID }: {
@@ -332,9 +426,24 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
     const { theme } = useUnistyles();
     const navigateToSession = useNavigateToSession();
     const organization = useSetting('sidebarOrganization');
-    const compactTitle = useWindowDimensions().width < 600;
+    const windowWidth = useWindowDimensions().width;
+    const compactTitle = windowWidth < 600;
     const [deleteConfirmationVisible, setDeleteConfirmationVisible] = React.useState(false);
     const [actionsAnchor, setActionsAnchor] = React.useState<SessionActionsAnchor | null>(null);
+    const [sideChatTreeOverride, setSideChatTreeOverride] = React.useState<boolean | null>(null);
+    const [badgeHovered, setBadgeHovered] = React.useState(false);
+    const [badgeFocused, setBadgeFocused] = React.useState(false);
+    const prevSelectedRef = React.useRef(Boolean(selected));
+    React.useEffect(() => {
+        setSideChatTreeOverride(null);
+    }, [session.id]);
+    React.useEffect(() => {
+        const isNowSelected = Boolean(selected);
+        if (isNowSelected && !prevSelectedRef.current) {
+            setSideChatTreeOverride(null);
+        }
+        prevSelectedRef.current = isNowSelected;
+    }, [selected]);
     const disclosure = useSessionRowDisclosure(session.name);
     const presentation = useSessionRowPresentation(session);
     const baseStatus = statusConfig(session.state, theme.colors);
@@ -344,15 +453,61 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
     const sessionTags = (organization.sessions[session.id]?.tagIds ?? [])
         .map((tagId) => organization.tags.find((tag) => tag.id === tagId))
         .filter((tag) => !!tag);
+    const sideChats = session.sideChats ?? [];
+    const sideChatCount = session.sideChatCount ?? sideChats.length;
+    const hasSideChats = sideChatCount > 0;
+    const defaultSideChatsExpanded = Boolean(selected) && !selectionMode;
+    const sideChatsExpanded = !selectionMode && sideChats.length > 0 && (sideChatTreeOverride ?? defaultSideChatsExpanded);
+    const activeChild = React.useMemo(
+        () => sideChats.find((child) => isSideChatAttentionState(child.state)) ?? null,
+        [sideChats],
+    );
+    const activeChildStatus = activeChild ? statusConfig(activeChild.state, theme.colors) : null;
 
     const handlePress = React.useCallback(() => {
         if (selectionMode) {
             onToggleSelection?.(session.id);
             return;
         }
+        useSideChatNavigationIntentStore.getState().clearOpenIntent();
         if (selected && session.snoozeUntil != null) void sync.acknowledgeSessionSnooze(session.id);
         navigateToSession(session.id);
     }, [navigateToSession, onToggleSelection, selectionMode, selected, session.id, session.snoozeUntil]);
+
+    const handleOpenSideChat = React.useCallback((targetChildId?: string) => {
+        if (selectionMode) {
+            onToggleSelection?.(session.id);
+            return;
+        }
+        if (selected && session.snoozeUntil != null) void sync.acknowledgeSessionSnooze(session.id);
+        const useDesktopSplit = Platform.OS === 'web' && windowWidth >= DESKTOP_RIGHT_PANEL_MIN_WINDOW_WIDTH;
+        if (useDesktopSplit) {
+            useSideChatNavigationIntentStore.getState().requestOpenSideChat(session.id, targetChildId);
+            navigateToSession(session.id);
+            return;
+        }
+        if (targetChildId) {
+            navigateToSession(targetChildId);
+            return;
+        }
+        navigateToSession(session.id);
+    }, [navigateToSession, onToggleSelection, selected, selectionMode, session.id, session.snoozeUntil, windowWidth]);
+
+    const handleSideChatBadgePress = React.useCallback((event?: { stopPropagation?: () => void }) => {
+        event?.stopPropagation?.();
+        if (selectionMode) {
+            onToggleSelection?.(session.id);
+            return;
+        }
+        if (sideChats.length > 0) {
+            setSideChatTreeOverride((current) => {
+                const currentlyExpanded = current ?? defaultSideChatsExpanded;
+                return !currentlyExpanded;
+            });
+            return;
+        }
+        handleOpenSideChat();
+    }, [defaultSideChatsExpanded, handleOpenSideChat, onToggleSelection, selectionMode, session.id, sideChats.length]);
 
     const handleContextMenu = React.useCallback((event: any) => {
         event.preventDefault?.();
@@ -408,6 +563,7 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
     const wake = session.snoozeUntil;
     const reminder = wake === null ? t('snooze.indefinite')
         : wake !== undefined && wake > Date.now() ? wakeLabel(wake) : null;
+    const badgeTintColor = theme.colors.textLink ?? theme.colors.accent;
     const itemContent = (
         <View
             style={[
@@ -419,83 +575,150 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
                 (selected || bulkSelected || !!actionsAnchor) && styles.sessionRowSelected
             ]}
         >
-            <Pressable
-                accessibilityLabel={`${session.name}, ${reminder ? reminder + ', ' : ''}${getSessionStateLabel(session.state)}${session.isConnected ? '' : `, ${t('status.disconnected')}`}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: !!selected }}
-                aria-current={selected ? 'page' : undefined}
-                focusable
-                onPress={handlePress}
-                style={styles.sessionPressTarget}
-                testID={testID ?? `session-row-${session.id}`}
-                {...menuProps}
-            >
-                <View style={[styles.sessionContent, showLocation && styles.sessionContentByTime]}>
-                    <View style={styles.sessionTitleRow}>
-                        {selectionMode ? renderLeadingIndicator() : null}
-                        <View
-                            style={styles.sessionTitleViewport}
-                            testID="session-row-title"
-                            {...(Platform.OS === 'web' ? {
-                                dataSet: {
-                                    marqueeActive: disclosure.visible && disclosure.titleOverflowing ? 'true' : 'false',
-                                },
-                            } as any : {})}
-                        >
-                            <Text
-                                style={[
-                                    styles.sessionTitle,
-                                    session.isConnected ? styles.sessionTitleConnected : styles.sessionTitleDisconnected
-                                ]}
-                                numberOfLines={compactTitle ? 2 : 1}
-                                testID="session-row-title-text"
+            <View style={[styles.sessionContentColumn, showLocation && styles.sessionContentByTime]}>
+                <Pressable
+                    accessibilityLabel={`${session.name}, ${reminder ? reminder + ', ' : ''}${getSessionStateLabel(session.state)}${session.isConnected ? '' : `, ${t('status.disconnected')}`}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!selected }}
+                    aria-current={selected ? 'page' : undefined}
+                    focusable
+                    onPress={handlePress}
+                    style={styles.sessionPressTarget}
+                    testID={testID ?? `session-row-${session.id}`}
+                    {...menuProps}
+                >
+                    <View style={styles.sessionMainContent}>
+                        <View style={styles.sessionTitleRow}>
+                            {selectionMode ? renderLeadingIndicator() : null}
+                            <View
+                                style={styles.sessionTitleViewport}
+                                testID="session-row-title"
+                                {...(Platform.OS === 'web' ? {
+                                    dataSet: {
+                                        marqueeActive: disclosure.visible && disclosure.titleOverflowing ? 'true' : 'false',
+                                    },
+                                } as any : {})}
                             >
-                                {session.name}
-                            </Text>
+                                <Text
+                                    style={[
+                                        styles.sessionTitle,
+                                        session.isConnected ? styles.sessionTitleConnected : styles.sessionTitleDisconnected
+                                    ]}
+                                    numberOfLines={compactTitle ? 2 : 1}
+                                    testID="session-row-title-text"
+                                >
+                                    {session.name}
+                                </Text>
+                            </View>
                         </View>
-                    </View>
-                    {reminder ? (
-                        <View style={styles.timeLocationRow}>
-                            <Feather name="clock" color={theme.colors.textSecondary} size={13} />
-                            <Text numberOfLines={1} style={styles.timeLocationText}>{reminder}</Text>
-                        </View>
-                    ) : showLocation ? (
-                        <View
-                            accessibilityLabel={`${presentation.project} · ${presentation.machine}`}
-                            style={styles.timeLocationRow}
-                        >
-                            <Feather color={stylesheet.timeLocationText.color} name="folder" size={13} />
-                            <Text numberOfLines={1} style={styles.timeLocationText}>
-                                {presentation.project} · {presentation.machine}
-                            </Text>
-                        </View>
-                    ) : null}
-                    {sessionTags.length > 0 ? (
-                        <View style={styles.sessionTags} testID={`session-row-tags-${session.id}`}>
-                            {sessionTags.slice(0, 2).map((tag) => (
-                                <View key={tag.id} style={styles.sessionTag} testID={`session-row-tag-${tag.id}`}>
-                                    <Text numberOfLines={1} style={styles.sessionTagText}>#{tag.name}</Text>
+                        {reminder ? (
+                            <View style={styles.timeLocationRow}>
+                                <Feather name="clock" color={theme.colors.textSecondary} size={13} />
+                                <Text numberOfLines={1} style={styles.timeLocationText}>{reminder}</Text>
+                            </View>
+                        ) : showLocation ? (
+                            <View
+                                accessibilityLabel={`${presentation.project} · ${presentation.machine}`}
+                                style={styles.timeLocationRow}
+                            >
+                                <Feather color={stylesheet.timeLocationText.color} name="folder" size={13} />
+                                <Text numberOfLines={1} style={styles.timeLocationText}>
+                                    {presentation.project} · {presentation.machine}
+                                </Text>
+                            </View>
+                        ) : null}
+                        {session.sideChatParentName ? (
+                            <View style={styles.sideChatOriginRow} testID={`session-row-sidechat-parent-${session.id}`}>
+                                <Feather color={theme.colors.textSecondary} name="corner-down-right" size={11} />
+                                <Text numberOfLines={1} style={styles.sideChatOriginText}>
+                                    {t('sideChat.fromParentLabel', { title: session.sideChatParentName })}
+                                </Text>
+                            </View>
+                        ) : null}
+                        {sessionTags.length > 0 ? (
+                            <View style={styles.sessionTags} testID={`session-row-tags-${session.id}`}>
+                                {sessionTags.slice(0, 2).map((tag) => (
+                                    <View key={tag.id} style={styles.sessionTag} testID={`session-row-tag-${tag.id}`}>
+                                        <Text numberOfLines={1} style={styles.sessionTagText}>#{tag.name}</Text>
+                                    </View>
+                                ))}
+                                {sessionTags.length > 2 ? <Text style={styles.sessionTagMore}>+{sessionTags.length - 2}</Text> : null}
+                            </View>
+                        ) : null}
+                        {!hasSideChats ? (
+                            <View style={styles.statusRow} testID="session-row-status">
+                                <View style={styles.statusDotContainer}>
+                                    <StatusDot color={status.dotColor} isPulsing={status.isPulsing} />
                                 </View>
-                            ))}
-                            {sessionTags.length > 2 ? <Text style={styles.sessionTagMore}>+{sessionTags.length - 2}</Text> : null}
-                        </View>
-                    ) : null}
-                    <View style={styles.statusRow} testID="session-row-status">
-                        <View style={styles.statusDotContainer}>
-                            <StatusDot color={status.dotColor} isPulsing={status.isPulsing} />
-                        </View>
-                        <Text style={[styles.statusText, { color: baseStatus.color }]} numberOfLines={1}>
-                            {presentation.status}
-                        </Text>
-                        {(session.sideChatCount ?? 0) > 0 ? (
-                            <View style={styles.sideChatBadge} testID={`session-row-sidechat-count-${session.id}`}>
-                                <Feather color={stylesheet.sideChatBadgeText.color} name="message-square" size={10} />
-                                <Text style={styles.sideChatBadgeText}>+{session.sideChatCount}</Text>
+                                <Text style={[styles.statusText, { color: baseStatus.color }]} numberOfLines={1}>
+                                    {presentation.status}
+                                </Text>
                             </View>
                         ) : null}
                     </View>
-                </View>
-            </Pressable>
+                </Pressable>
+                {hasSideChats ? (
+                    <View style={styles.statusRow} testID="session-row-status">
+                        <Pressable
+                            accessible={false}
+                            focusable={false}
+                            {...(Platform.OS === 'web' ? { tabIndex: -1 } as any : {})}
+                            onPress={handlePress}
+                            style={styles.statusPressTarget}
+                            {...menuProps}
+                        >
+                            <View style={styles.statusDotContainer}>
+                                <StatusDot color={status.dotColor} isPulsing={status.isPulsing} />
+                            </View>
+                            <Text style={[styles.statusText, { color: baseStatus.color }]} numberOfLines={1}>
+                                {presentation.status}
+                            </Text>
+                        </Pressable>
+                        <Pressable
+                            accessibilityLabel={t('sideChat.sidebarToggleHint', { count: sideChatCount })}
+                            accessibilityRole="button"
+                            accessibilityState={{ expanded: sideChatsExpanded }}
+                            aria-expanded={sideChatsExpanded}
+                            focusable
+                            hitSlop={{ top: 2, bottom: 6, left: 6, right: 6 }}
+                            onBlur={() => setBadgeFocused(false)}
+                            onFocus={() => setBadgeFocused(true)}
+                            onHoverIn={() => setBadgeHovered(true)}
+                            onHoverOut={() => setBadgeHovered(false)}
+                            onPress={handleSideChatBadgePress}
+                            style={({ pressed }) => [
+                                styles.sideChatBadge,
+                                sideChatsExpanded && styles.sideChatBadgeExpanded,
+                                (pressed || badgeHovered) && styles.sideChatBadgeHovered,
+                                badgeFocused && styles.sideChatBadgeFocused,
+                            ]}
+                            testID={`session-row-sidechat-count-${session.id}`}
+                        >
+                            {activeChildStatus ? (
+                                <StatusDot color={activeChildStatus.dotColor} isPulsing={activeChildStatus.isPulsing} size={6} />
+                            ) : (
+                                <Feather color={badgeTintColor} name="message-square" size={10} />
+                            )}
+                            <Text style={styles.sideChatBadgeText}>+{sideChatCount}</Text>
+                            {sideChats.length > 0 ? (
+                                <Feather
+                                    color={badgeTintColor}
+                                    name={sideChatsExpanded ? 'chevron-down' : 'chevron-right'}
+                                    size={11}
+                                />
+                            ) : null}
+                        </Pressable>
+                        <Pressable
+                            accessible={false}
+                            focusable={false}
+                            {...(Platform.OS === 'web' ? { tabIndex: -1 } as any : {})}
+                            onPress={handlePress}
+                            style={styles.statusTrailingPressTarget}
+                            {...menuProps}
+                        />
+                    </View>
+                ) : null}
+            </View>
             {!selectionMode ? (
                 <SessionRowActions
                     contextAnchor={actionsAnchor}
@@ -511,7 +734,7 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
         </View>
     );
 
-    return (
+    const parentRow = (
         <View
             ref={disclosure.wrapperRef}
             style={[styles.sessionRowWrapper, (disclosure.visible || !!actionsAnchor) && styles.sessionRowWrapperRaised]}
@@ -523,6 +746,22 @@ export const CompactSessionRow = React.memo(({ nested = false, onOrganize, sessi
                 presentation={presentation}
                 visible={!selectionMode && disclosure.visible && !deleteConfirmationVisible}
             />
+        </View>
+    );
+
+    return (
+        <View>
+            {parentRow}
+            {sideChatsExpanded ? (
+                <SideChatChildTree
+                    childrenList={sideChats}
+                    nested={nested}
+                    onSelectChild={handleOpenSideChat}
+                    parentSelected={Boolean(selected)}
+                    parentSessionId={session.id}
+                    showLocation={showLocation}
+                />
+            ) : null}
         </View>
     );
 });
@@ -609,11 +848,16 @@ const stylesheet = StyleSheet.create((theme) => ({
         shadowOpacity: Platform.OS === 'web' ? 0.18 : theme.colors.shadow.opacity,
         shadowRadius: 8,
     },
-    sessionContent: {
+    sessionContentColumn: {
         flex: 1,
         justifyContent: 'center',
         minWidth: 0,
         paddingVertical: 5,
+    },
+    sessionMainContent: {
+        flex: 1,
+        justifyContent: 'center',
+        minWidth: 0,
     },
     sessionContentByTime: {
         paddingVertical: 7,
@@ -629,6 +873,19 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexShrink: 1,
         fontSize: 12,
         lineHeight: 16,
+        ...Typography.default('regular'),
+    },
+    sideChatOriginRow: {
+        alignItems: 'center',
+        flexDirection: 'row',
+        gap: 4,
+        minWidth: 0,
+    },
+    sideChatOriginText: {
+        color: theme.colors.textSecondary,
+        flexShrink: 1,
+        fontSize: 11,
+        lineHeight: 15,
         ...Typography.default('regular'),
     },
     sessionTags: {
@@ -652,6 +909,17 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexDirection: 'row',
         minWidth: 0,
     },
+    statusPressTarget: {
+        alignItems: 'center',
+        flexDirection: 'row',
+        flexShrink: 1,
+        minWidth: 0,
+    },
+    statusTrailingPressTarget: {
+        flex: 1,
+        minWidth: 4,
+        alignSelf: 'stretch',
+    },
     statusDotContainer: {
         alignItems: 'center',
         height: 16,
@@ -669,15 +937,90 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 3,
-        paddingHorizontal: 6,
+        minHeight: Platform.OS === 'web' ? 20 : 32,
+        paddingHorizontal: Platform.OS === 'web' ? 6 : 8,
         paddingVertical: 1,
         borderRadius: 999,
-        backgroundColor: theme.colors.surfaceSelected,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    sideChatBadgeExpanded: {
+        backgroundColor: theme.colors.surface,
+        borderColor: theme.colors.textLink,
+    },
+    sideChatBadgeHovered: {
+        backgroundColor: theme.colors.surfacePressed,
+    },
+    sideChatBadgeFocused: {
+        borderColor: theme.colors.textLink,
     },
     sideChatBadgeText: {
         fontSize: 11,
         lineHeight: 14,
         color: theme.colors.textLink,
+        ...Typography.default('semiBold'),
+    },
+    sideChatTree: {
+        marginRight: 8,
+        marginTop: 2,
+        marginBottom: 4,
+        paddingLeft: 8,
+        borderLeftWidth: 1.5,
+        borderLeftColor: theme.colors.divider,
+        gap: 2,
+    },
+    sideChatTreeByTime: {
+        marginLeft: 20,
+    },
+    sideChatTreeNested: {
+        marginLeft: 40,
+    },
+    sideChatTreeProject: {
+        marginLeft: 44,
+    },
+    sideChatChildRow: {
+        minHeight: Platform.OS === 'web' ? 30 : 44,
+        paddingHorizontal: 8,
+        paddingVertical: Platform.OS === 'web' ? 5 : 8,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: 'transparent',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        minWidth: 0,
+    },
+    sideChatChildRowHovered: {
+        backgroundColor: theme.colors.surfacePressed,
+    },
+    sideChatChildRowSelected: {
+        backgroundColor: theme.colors.surfaceSelected,
+    },
+    sideChatChildRowFocused: {
+        borderColor: theme.colors.textLink,
+    },
+    sideChatChildDot: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 10,
+        height: 16,
+    },
+    sideChatChildTitle: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12.5,
+        lineHeight: 17,
+        color: theme.colors.text,
+        ...Typography.default('regular'),
+    },
+    sideChatChildTitleSelected: {
+        ...Typography.default('semiBold'),
+    },
+    sideChatChildState: {
+        flexShrink: 0,
+        fontSize: 11,
+        lineHeight: 15,
         ...Typography.default('semiBold'),
     },
     sessionPressTarget: {

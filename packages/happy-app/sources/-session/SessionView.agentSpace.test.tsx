@@ -73,6 +73,8 @@ const mocks = vi.hoisted(() => ({
     rightPanelRoute: true,
     platformOS: 'android',
     desktopRightPanelCollapsed: false,
+    extraSessions: {} as Record<string, any>,
+    storageListeners: new Set<() => void>(),
     globalRightSidebarShortcut: undefined as (() => void) | undefined,
     setDesktopRightPanelCollapsed: vi.fn(),
     updateSidebarOrganization: vi.fn(),
@@ -443,9 +445,16 @@ vi.mock('@/hooks/useAgentSpace', () => ({
 }));
 vi.mock('@/sync/storage', () => ({
     storage: {
+        subscribe: (listener: () => void) => {
+            mocks.storageListeners.add(listener);
+            return () => { mocks.storageListeners.delete(listener); };
+        },
         setState: (updater: any) => mocks.previewLocalSettings(updater({ localSettings: { desktopReadingWidth: mocks.desktopReadingWidth } })),
         getState: () => ({
-            sessions: { 'session-1': { draft: '', metadata: mocks.session.metadata } },
+            sessions: {
+                'session-1': { id: 'session-1', draft: '', metadata: mocks.session.metadata },
+                ...mocks.extraSessions,
+            },
             currentViewingSessionId: null,
             applyLocalSettings: vi.fn(),
             resetSessionAgentOverrides: vi.fn(),
@@ -509,19 +518,23 @@ vi.mock('@/utils/responsive', () => ({
     useIsTablet: () => mocks.isTablet,
 }));
 vi.mock('@/hooks/useSessionResultSyncing', () => ({ useSessionResultSyncing: () => false }));
-vi.mock('@/utils/sessionUtils', () => ({
-    formatPathRelativeToHome: (path: string) => path,
-    getResumeCommandBlock: () => null,
-    getSessionName: () => 'Health session',
-    useSessionStatus: () => ({
-        isConnected: mocks.statusConnected,
-        state: mocks.statusState,
-        statusColor: '#ffffff',
-        statusDotColor: '#00ff00',
-        statusText: 'Online',
-        isPulsing: false,
-    }),
-}));
+vi.mock('@/utils/sessionUtils', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@/utils/sessionUtils')>();
+    return {
+        ...actual,
+        formatPathRelativeToHome: (path: string) => path,
+        getResumeCommandBlock: () => null,
+        getSessionName: () => 'Health session',
+        useSessionStatus: () => ({
+            isConnected: mocks.statusConnected,
+            state: mocks.statusState,
+            statusColor: '#ffffff',
+            statusDotColor: '#00ff00',
+            statusText: 'Online',
+            isPulsing: false,
+        }),
+    };
+});
 vi.mock('@/utils/versionUtils', () => ({ isVersionSupported: () => true, MINIMUM_CLI_VERSION: '0.0.0' }));
 vi.mock('@/-session/sessionOverlayNav', () => ({
     useOverlayNav: {
@@ -567,6 +580,8 @@ describe('SessionView Agent-space boundary', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.motionPrepareClose.mockResolvedValue(true);
+        mocks.extraSessions = {};
+        mocks.storageListeners.clear();
         mocks.selectedImages = [];
         mocks.annotations = [];
         mocks.stagingSnapshot = { messages: [], barriers: {} };
@@ -2481,6 +2496,244 @@ describe('SessionView Agent-space boundary', () => {
         expect(renderer.root.findAllByType('SubagentInspectorPanel')).toHaveLength(0);
         expect(renderer.root.findByType('SideChatSplitStage').props.visible).toBe(true);
 
+        act(() => renderer.unmount());
+    });
+
+    it('surfaces linked side-chat count & active status in header, consumes sidebar direct-open intent to focus exact child tab, and renders return-to-parent only on standalone side chats', async () => {
+        const { useSideChatWorkspaceStore } = await import('@/components/sideChat/useSideChatWorkspaceStore');
+        const { useSideChatNavigationIntentStore } = await import('@/components/sideChat/sideChatNavigationIntent');
+        useSideChatWorkspaceStore.setState({ workspaces: {} });
+        useSideChatNavigationIntentStore.getState().resetForTest();
+
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1400;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'codex';
+        mocks.desktopRightPanelCollapsed = true;
+        mocks.extraSessions = {
+            'side-1': {
+                id: 'side-1',
+                seq: 1,
+                createdAt: 1000,
+                updatedAt: 1000,
+                active: true,
+                activeAt: 1000,
+                presence: 'online',
+                thinking: false,
+                metadata: {
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    summary: { text: 'HotRepo 讨论', updatedAt: 1000 },
+                    sideChat: { version: 1, parentSessionId: 'session-1' },
+                },
+                metadataVersion: 1,
+            },
+            'side-2': {
+                id: 'side-2',
+                seq: 2,
+                createdAt: 2000,
+                updatedAt: 2000,
+                active: true,
+                activeAt: 2000,
+                presence: 'online',
+                thinking: true,
+                metadata: {
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    summary: { text: 'Blender 测试', updatedAt: 2000 },
+                    sideChat: { version: 1, parentSessionId: 'session-1' },
+                },
+                metadataVersion: 1,
+            },
+        };
+
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+
+        // 1. MainHeaderSplitControls receives linked count=2 and hasActiveSideChat=true (side-2 is thinking)
+        expect(renderer.root.findByType('MainHeaderSplitControls').props).toMatchObject({
+            linkedSideChatCount: 2,
+            hasActiveSideChat: true,
+        });
+
+        // 2. Dispatching direct-open intent for side-2 expands right panel and activates sc-session-side-2 immediately
+        await act(async () => {
+            useSideChatNavigationIntentStore.getState().requestOpenSideChat('session-1', 'side-2');
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
+        expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
+        const ws = useSideChatWorkspaceStore.getState().workspaces['session-1'];
+        expect(ws?.activeTabId).toBe('sc-session-side-2');
+
+        act(() => renderer.unmount());
+
+        // 3. Standalone promoted side chat renders return-to-parent header button; embedded side chat omits it
+        mocks.session.metadata = {
+            ...mocks.session.metadata,
+            sideChat: { version: 1, parentSessionId: 'parent-origin', originTitle: '主对话标题', promotedAt: 1797000000000 },
+        } as any;
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        const returnBtn = renderer.root.findByProps({ testID: 'sidechat-return-parent' });
+        act(() => returnBtn.props.onPress());
+        expect(mocks.navigateToTaskSession).toHaveBeenCalledWith('parent-origin');
+        act(() => renderer.unmount());
+
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" embedded />);
+        });
+        expect(renderer.root.findAllByProps({ testID: 'sidechat-return-parent' })).toHaveLength(0);
+        act(() => renderer.unmount());
+
+        // 4. Arriving at an unrelated session clears a pre-existing stale intent, while a departing focused screen
+        //    preserves a newly dispatched cross-parent intent until navigation commits; preparing targets are rejected.
+        mocks.session.metadata = {
+            ...mocks.session.metadata,
+            flavor: 'codex',
+            sideChat: undefined,
+        } as any;
+        mocks.extraSessions = {
+            'side-preparing': {
+                id: 'side-preparing',
+                seq: 3,
+                createdAt: 3000,
+                updatedAt: 3000,
+                active: true,
+                activeAt: 3000,
+                presence: 'online',
+                thinking: false,
+                metadata: {
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    sideChat: { version: 1, parentSessionId: 'session-1', preparing: true },
+                },
+                metadataVersion: 1,
+            },
+        };
+        useSideChatWorkspaceStore.setState({ workspaces: {} });
+        useSideChatNavigationIntentStore.getState().resetForTest();
+        useSideChatNavigationIntentStore.getState().ensureAccount(mocks.accountKey);
+        useSideChatNavigationIntentStore.getState().requestOpenSideChat('other-parent', 'side-x');
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
+
+        // While session-1 remains mounted & focused, clicking a child of another parent must NOT be swallowed by session-1
+        await act(async () => {
+            useSideChatNavigationIntentStore.getState().requestOpenSideChat('other-parent', 'side-y');
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toMatchObject({
+            parentRootId: 'other-parent',
+            targetSessionId: 'side-y',
+        });
+
+        await act(async () => {
+            useSideChatNavigationIntentStore.getState().requestOpenSideChat('session-1', 'side-preparing');
+        });
+        const wsAfterPreparing = useSideChatWorkspaceStore.getState().workspaces['session-1'];
+        expect(wsAfterPreparing?.tabs.some(tab => tab.kind === 'sidechat-session' && tab.sessionId === 'side-preparing')).toBe(false);
+
+        // 5. Account switch clears pending open intent and active child highlight
+        act(() => {
+            useSideChatNavigationIntentStore.getState().setActiveSideChat('session-1', 'side-1');
+            useSideChatNavigationIntentStore.getState().requestOpenSideChat('session-1', 'side-1');
+            useSideChatNavigationIntentStore.getState().ensureAccount('synthetic-account-b');
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
+        expect(useSideChatNavigationIntentStore.getState().activeSideChatByParent).toEqual({});
+        act(() => renderer.unmount());
+
+        // 6. Cold hydration (!isDataReady) defers intent instead of falling back prematurely, then opens split pane once ready
+        mocks.navigateToTaskSession.mockClear();
+        mocks.isDataReady = false;
+        mocks.session.metadata = {
+            ...mocks.session.metadata,
+            flavor: 'codex',
+            sideChat: undefined,
+        } as any;
+        mocks.extraSessions = {
+            'side-cold': {
+                id: 'side-cold',
+                seq: 4,
+                createdAt: 4000,
+                updatedAt: 4000,
+                active: true,
+                activeAt: 4000,
+                presence: 'online',
+                thinking: false,
+                metadata: {
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    sideChat: { version: 1, parentSessionId: 'session-1' },
+                },
+                metadataVersion: 1,
+            },
+        };
+        useSideChatWorkspaceStore.setState({ workspaces: {} });
+        useSideChatNavigationIntentStore.getState().resetForTest();
+        useSideChatNavigationIntentStore.getState().ensureAccount(mocks.accountKey);
+        useSideChatNavigationIntentStore.getState().requestOpenSideChat('session-1', 'side-cold');
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toMatchObject({
+            parentRootId: 'session-1',
+            targetSessionId: 'side-cold',
+        });
+        expect(mocks.navigateToTaskSession).not.toHaveBeenCalled();
+
+        mocks.isDataReady = true;
+        await act(async () => {
+            renderer.update(<SessionView id="session-1" fullWidth={false} />);
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
+        expect(useSideChatWorkspaceStore.getState().workspaces['session-1']?.activeTabId).toBe('sc-session-side-cold');
+        act(() => renderer.unmount());
+
+        // 7. Matched parent without split support (!canShowSideChatPanel) consumes intent and falls back to navigating to verified child
+        mocks.navigateToTaskSession.mockClear();
+        mocks.isDataReady = true;
+        mocks.session.metadata = {
+            ...mocks.session.metadata,
+            flavor: 'openclaw',
+            sideChat: undefined,
+        } as any;
+        mocks.extraSessions = {
+            'side-fallback': {
+                id: 'side-fallback',
+                seq: 5,
+                createdAt: 5000,
+                updatedAt: 5000,
+                active: true,
+                activeAt: 5000,
+                presence: 'online',
+                thinking: false,
+                metadata: {
+                    path: '/repo',
+                    host: 'mac',
+                    flavor: 'codex',
+                    sideChat: { version: 1, parentSessionId: 'session-1' },
+                },
+                metadataVersion: 1,
+            },
+        };
+        useSideChatNavigationIntentStore.getState().resetForTest();
+        useSideChatNavigationIntentStore.getState().ensureAccount(mocks.accountKey);
+        useSideChatNavigationIntentStore.getState().requestOpenSideChat('session-1', 'side-fallback');
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionView id="session-1" />);
+        });
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
+        expect(mocks.navigateToTaskSession).toHaveBeenCalledWith('side-fallback');
         act(() => renderer.unmount());
     });
 

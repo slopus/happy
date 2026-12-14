@@ -79,6 +79,36 @@ describe('DesktopRightPanel', () => {
         expect(renderer.root.findAllByType('DesktopPanelResizeHandle')).toHaveLength(1);
         act(() => renderer.unmount());
     });
+
+    it('renders tab count badges and active indicator in PanelTabs when provided', () => {
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <DesktopRightPanel
+                    activeTab="capabilities"
+                    collapseAccessibilityLabel="Collapse"
+                    collapseLabel="Collapse"
+                    onCollapse={vi.fn()}
+                    onTabChange={vi.fn()}
+                    tabs={[
+                        { key: 'capabilities', label: 'Capabilities', icon: 'sparkles-outline' },
+                        { key: 'sideChat', label: 'Side chat', icon: 'chatbubbles-outline', badge: 2, badgeActive: true },
+                        { key: 'files', label: 'Files', icon: 'folder-outline', badge: 0 },
+                    ]}
+                >
+                    <React.Fragment />
+                </DesktopRightPanel>,
+            );
+        });
+
+        const sideChatTab = renderer.root.findByProps({ testID: 'desktop-right-panel-sideChat-tab' });
+        expect(sideChatTab.props.accessibilityLabel).toBe('Side chat (2)');
+        const badge = renderer.root.findByProps({ testID: 'desktop-right-panel-sideChat-badge' });
+        expect(badge.findByType('Text').props.children).toBe(2);
+        expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-files-badge' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-capabilities-badge' })).toHaveLength(0);
+        act(() => renderer.unmount());
+    });
 });
 
 // The photograph must be tinted once by the pane, including behind its header.

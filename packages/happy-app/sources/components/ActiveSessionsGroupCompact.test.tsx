@@ -7,6 +7,7 @@ import { ActiveSessionsGroupCompact } from './ActiveSessionsGroupCompact';
 import { SessionsList } from './SessionsList';
 import { loadPendingPermissionMessageId } from '@/utils/pendingPermission';
 import { sync } from '@/sync/sync';
+import { useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
 
 const mocks = vi.hoisted(() => {
     (globalThis as any).__DEV__ = false;
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => {
         sessions: [] as any[],
         pinnedOrder: [] as string[],
         pathname: '/',
+        windowWidth: 1024,
         routeNavigate: vi.fn(),
         navigateToSession: vi.fn(),
     };
@@ -47,7 +49,7 @@ vi.mock('react-native', async () => {
         View: 'View',
         FlatList: 'FlatList',
         ActivityIndicator: 'ActivityIndicator',
-        useWindowDimensions: () => ({ width: 1024, height: 768 }),
+        useWindowDimensions: () => ({ width: mocks.windowWidth, height: 768 }),
     };
 });
 vi.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
@@ -66,11 +68,11 @@ vi.mock('react-native-unistyles', () => ({
             accent: '#08f', divider: '#333', groupped: { background: '#111', sectionTitle: '#777' },
             radio: { active: '#08f' }, shadow: { color: '#000', opacity: 0.2 },
             surface: '#222', surfaceHigh: '#333', surfacePressed: '#444', surfaceSelected: '#555',
-            text: '#fff', textSecondary: '#999', success: '#0a0', header: { background: '#111' }, status: { error: '#f00' },
+            text: '#fff', textSecondary: '#999', textLink: '#38bdf8', success: '#0a0', header: { background: '#111' }, status: { error: '#f00' },
         } }),
     },
     useUnistyles: () => ({ theme: { colors: {
-        accent: '#08f', textSecondary: '#999',
+        accent: '#08f', textSecondary: '#999', textLink: '#38bdf8',
     } } }),
 }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
@@ -142,6 +144,8 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
         mocks.sessions = [];
         mocks.pinnedOrder = [];
         mocks.pathname = '/';
+        mocks.windowWidth = 1024;
+        useSideChatNavigationIntentStore.getState().resetForTest();
     });
 
     it.each(['projects', 'time'] as const)('lets the DreamSkin sidebar show through the %s list', (layoutMode) => {
@@ -365,6 +369,93 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
 
         expect(renderer.root.findByProps({ testID }).props.expanded).toBe(false);
         expect(mocks.expansion).toEqual({ 'projects:mac--%2FUsers%2Ftest%2Frepo': false });
+        act(() => renderer.unmount());
+    });
+
+    it('toggles indented side-chat tree from +N badge, auto-expands selected parent, highlights active child, and dispatches direct split open on wide Web', () => {
+        mocks.windowWidth = 1400;
+        const parentWithChildren = {
+            ...session,
+            id: 'parent-1',
+            name: '主对话',
+            sideChatCount: 2,
+            sideChats: [
+                { id: 'sc-1', name: 'HotRepo 讨论', state: 'completed' as const, isConnected: true, hasUnread: false, createdAt: 1000 },
+                { id: 'sc-2', name: 'Blender 测试', state: 'running' as const, isConnected: true, hasUnread: false, createdAt: 2000 },
+            ],
+        };
+        const promotedChild = {
+            ...session,
+            id: 'sc-promoted',
+            name: '独立子会话',
+            sideChat: { version: 1 as const, parentSessionId: 'parent-1', promotedAt: 1797000000000 },
+            sideChatParentId: 'parent-1',
+            sideChatParentName: '主对话',
+        };
+
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(
+                <ActiveSessionsGroupCompact sessions={[parentWithChildren, promotedChild]} />,
+            );
+        });
+
+        // Unselected parent starts collapsed with interactive +2 toggle; promoted row shows parent origin cue
+        const badge = renderer.root.findByProps({ testID: 'session-row-sidechat-count-parent-1' });
+        expect(badge.props.accessibilityRole).toBe('button');
+        expect(badge.props.accessibilityState).toEqual({ expanded: false });
+        expect(renderer.root.findAllByProps({ testID: 'session-row-sidechat-tree-parent-1' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'session-row-sidechat-parent-sc-promoted' })).toBeDefined();
+
+        // Clicking +2 expands the indented tree without navigating away
+        act(() => badge.props.onPress({ stopPropagation: vi.fn() }));
+        expect(mocks.navigateToSession).not.toHaveBeenCalled();
+        expect(renderer.root.findByProps({ testID: 'session-row-sidechat-tree-parent-1' })).toBeDefined();
+
+        // Clicking a child on wide desktop Web dispatches direct side-chat intent and navigates to parent
+        const childTwo = renderer.root.findByProps({ testID: 'session-row-sidechat-child-sc-2' });
+        act(() => childTwo.props.onPress());
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toMatchObject({
+            parentRootId: 'parent-1',
+            targetSessionId: 'sc-2',
+        });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('parent-1');
+
+        // Narrow/mobile viewport falls back to navigating directly to the child session
+        mocks.navigateToSession.mockClear();
+        useSideChatNavigationIntentStore.getState().resetForTest();
+        mocks.windowWidth = 800;
+        act(() => {
+            renderer.update(<ActiveSessionsGroupCompact selectedSessionId="parent-1" sessions={[parentWithChildren, promotedChild]} />);
+        });
+        act(() => renderer.root.findByProps({ testID: 'session-row-sidechat-child-sc-1' }).props.onPress());
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
+        expect(mocks.navigateToSession).toHaveBeenCalledWith('sc-1');
+
+        // Selecting a parent auto-expands its tree and reflects active child highlight from split workspace
+        act(() => renderer.unmount());
+        mocks.windowWidth = 1400;
+        useSideChatNavigationIntentStore.getState().setActiveSideChat('parent-1', 'sc-2');
+        act(() => {
+            renderer = TestRenderer.create(
+                <ActiveSessionsGroupCompact selectedSessionId="parent-1" sessions={[parentWithChildren]} />,
+            );
+        });
+        expect(renderer.root.findByProps({ testID: 'session-row-sidechat-tree-parent-1' })).toBeDefined();
+        expect(renderer.root.findByProps({ testID: 'session-row-sidechat-child-sc-2' }).props.accessibilityState).toEqual({ selected: true });
+        expect(renderer.root.findByProps({ testID: 'session-row-sidechat-child-sc-1' }).props.accessibilityState).toEqual({ selected: false });
+
+        // User can explicitly collapse the selected parent's tree; switching away and returning re-auto-expands it
+        act(() => renderer.root.findByProps({ testID: 'session-row-sidechat-count-parent-1' }).props.onPress({ stopPropagation: vi.fn() }));
+        expect(renderer.root.findAllByProps({ testID: 'session-row-sidechat-tree-parent-1' })).toHaveLength(0);
+        act(() => renderer.update(<ActiveSessionsGroupCompact selectedSessionId="other" sessions={[parentWithChildren]} />));
+        act(() => renderer.update(<ActiveSessionsGroupCompact selectedSessionId="parent-1" sessions={[parentWithChildren]} />));
+        expect(renderer.root.findByProps({ testID: 'session-row-sidechat-tree-parent-1' })).toBeDefined();
+
+        // Clicking a regular row clears any stale pending side-chat open intent
+        useSideChatNavigationIntentStore.getState().requestOpenSideChat('parent-1', 'sc-2');
+        act(() => renderer.root.findByProps({ testID: 'session-row-parent-1' }).props.onPress());
+        expect(useSideChatNavigationIntentStore.getState().pendingOpenIntent).toBeNull();
         act(() => renderer.unmount());
     });
 });

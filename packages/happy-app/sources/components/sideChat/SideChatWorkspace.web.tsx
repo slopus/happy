@@ -34,7 +34,8 @@ import {
     retireSideChatFirstTurnReceipt,
     type SideChatFirstTurnReceipt,
 } from './sideChatDraftPersistence';
-import { getSessionName } from '@/utils/sessionUtils';
+import { isSessionInProgress } from '@/utils/sessionDelegation';
+import { getSessionName, resolveSessionState } from '@/utils/sessionUtils';
 import { describeSpawnSessionError } from '@/utils/spawnSessionError';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import {
@@ -3901,9 +3902,45 @@ export function SideChatSplitStage({
                             }}
                             onMouseEnter={() => setHoveredAction(`add-linked:${pane.id}`)}
                             onMouseLeave={() => setHoveredAction(curr => (curr === `add-linked:${pane.id}` ? null : curr))}
-                            style={overflowMenuItemStyle(`add-linked:${pane.id}`)}
+                            style={{ ...overflowMenuItemStyle(`add-linked:${pane.id}`), justifyContent: 'space-between' }}
                         >
                             <span>{t('sideChat.linkedItems')}</span>
+                            {linkedSessions.length > 0 && (() => {
+                                const hasActiveLinked = linkedSessions.some((child) => {
+                                    const state = resolveSessionState(child).state;
+                                    return isSessionInProgress(state) || state === 'permission_required';
+                                });
+                                return (
+                                    <span
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: 4,
+                                            minWidth: 18,
+                                            height: 18,
+                                            padding: '0 6px',
+                                            borderRadius: 999,
+                                            fontSize: 11,
+                                            fontWeight: 600,
+                                            background: c.surfaceSelected,
+                                            color: hasActiveLinked ? c.accent : c.textSecondary,
+                                        }}
+                                    >
+                                        {hasActiveLinked && (
+                                            <span
+                                                style={{
+                                                    width: 5,
+                                                    height: 5,
+                                                    borderRadius: 999,
+                                                    background: c.accent,
+                                                }}
+                                            />
+                                        )}
+                                        {linkedSessions.length}
+                                    </span>
+                                );
+                            })()}
                         </button>
                     </div>
                 );

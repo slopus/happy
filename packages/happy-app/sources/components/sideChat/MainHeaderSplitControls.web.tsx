@@ -110,6 +110,8 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
     isMaximized,
     isCollapseHost,
     canShowFilePanel,
+    linkedSideChatCount = 0,
+    hasActiveSideChat = false,
     shortcutLabel,
     shortcutAria,
     onOpenSidebar,
@@ -251,9 +253,12 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
         />
     );
 
-    const openSidebarTitle = shortcutLabel
-        ? `${t('sideChat.openSidebarTooltip')} (${shortcutLabel})`
+    const openSidebarTooltipBase = linkedSideChatCount > 0
+        ? t('sideChat.openSidebarWithCountTooltip', { count: linkedSideChatCount })
         : t('sideChat.openSidebarTooltip');
+    const openSidebarTitle = shortcutLabel
+        ? `${openSidebarTooltipBase} (${shortcutLabel})`
+        : openSidebarTooltipBase;
 
     const renderPopover = () => {
         if (!openMenu || !menuPos || typeof document === 'undefined') return null;
@@ -335,9 +340,38 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
                     onClick={() => { setOpenMenu(null); onAddLinkedInMain(); }}
                     onMouseEnter={() => setHoveredKey('mi-linked')}
                     onMouseLeave={() => setHoveredKey(curr => (curr === 'mi-linked' ? null : curr))}
-                    style={menuItemStyle('mi-linked')}
+                    style={{ ...menuItemStyle('mi-linked'), justifyContent: 'space-between' }}
                 >
                     <span>{t('sideChat.linkedItems')}</span>
+                    {linkedSideChatCount > 0 && (
+                        <span
+                            data-testid={`main-header-add-linked-badge-${mainPaneId}`}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '0 6px',
+                                height: 18,
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                background: c.surfaceSelected,
+                                color: hasActiveSideChat ? c.accent : c.textSecondary,
+                            }}
+                        >
+                            {hasActiveSideChat && (
+                                <span
+                                    style={{
+                                        width: 5,
+                                        height: 5,
+                                        borderRadius: 999,
+                                        background: c.accent,
+                                    }}
+                                />
+                            )}
+                            {linkedSideChatCount}
+                        </span>
+                    )}
                 </button>
 
                 {openMenu === 'more' && (
@@ -444,6 +478,41 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
                 >
                     <SidebarPanelIcon size={15} />
                     {!compact && <span>{t('sideChat.sidebarEntry')}</span>}
+                    {linkedSideChatCount > 0 && (
+                        <span
+                            data-testid="session-header-sidechat-count"
+                            data-active={hasActiveSideChat ? 'true' : 'false'}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 4,
+                                minWidth: 18,
+                                height: 18,
+                                padding: '0 5px',
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                lineHeight: '14px',
+                                background: c.surfaceSelected,
+                                color: hasActiveSideChat ? c.accent : c.header.tint,
+                            }}
+                        >
+                            {hasActiveSideChat && (
+                                <span
+                                    data-testid="session-header-sidechat-active-dot"
+                                    style={{
+                                        width: 5,
+                                        height: 5,
+                                        borderRadius: 999,
+                                        background: c.accent,
+                                        flexShrink: 0,
+                                    }}
+                                />
+                            )}
+                            {linkedSideChatCount}
+                        </span>
+                    )}
                 </button>
                 {!compact && (
                     <button

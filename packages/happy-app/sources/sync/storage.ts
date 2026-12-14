@@ -93,6 +93,16 @@ interface SessionMessages {
 
 // Machine type is now imported from storageTypes - represents persisted machine data
 
+// Lightweight summary of an unpromoted side chat tucked under its parent sidebar row.
+export interface SessionSideChatSummary {
+    id: string;
+    name: string;
+    state: SessionState;
+    isConnected: boolean;
+    hasUnread: boolean;
+    createdAt?: number;
+}
+
 // Display-only row data — all primitives, cheap to deep-equal
 export interface SessionRowData {
     id: string;
@@ -105,6 +115,12 @@ export interface SessionRowData {
     sideChat?: Metadata['sideChat'];
     /** Count of unpromoted ephemeral side chats attached to this parent row. */
     sideChatCount?: number;
+    /** Unpromoted ephemeral side chats tucked under this parent row, sorted oldest-first. */
+    sideChats?: readonly SessionSideChatSummary[];
+    /** Resolved parent root session ID when this top-level row is a promoted side chat. */
+    sideChatParentId?: string;
+    /** Resolved parent session title (or originTitle fallback) when this top-level row is a promoted side chat. */
+    sideChatParentName?: string;
     avatarId: string;
     flavor: string | null;
     state: SessionState;

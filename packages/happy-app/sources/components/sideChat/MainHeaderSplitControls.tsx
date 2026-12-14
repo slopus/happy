@@ -18,6 +18,10 @@ export type MainHeaderSplitControlsProps = {
     isCollapseHost: boolean;
     /** Whether Files / Diff actions are available for this session. */
     canShowFilePanel: boolean;
+    /** Number of non-archived side chats linked to this parent conversation. */
+    linkedSideChatCount?: number;
+    /** True when at least one linked side chat is actively running or awaiting input/permission. */
+    hasActiveSideChat?: boolean;
     /** Human-readable keyboard shortcut hint (e.g. ⌥S / Alt+S). */
     shortcutLabel?: string;
     /** ARIA keyshortcuts string (e.g. Alt+S). */

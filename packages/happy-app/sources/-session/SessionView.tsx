@@ -24,10 +24,14 @@ import { MessageComposer, type MessageComposerHandle } from '@/components/Messag
 import { AnnotationComposer, useMessageAnnotations, prepareAnnotatedMessage, restoreAnnotatedMessage, transferMessageAnnotationsAtomic, getMessageAnnotationsSnapshot } from '@/components/annotations/MessageAnnotations';
 import { getTransferredAnnotations, pinAnnotationDisplayNumbers, recordTransferredAnnotations, rebindTransferredAnnotationsById, removeTransferredAnnotation, resolveMessageAnnotationNumbers } from '@/components/annotations/annotationTransferTracker';
 import { decodePersistedComposerDraft, encodePersistedComposerDraft, type ComposerReference } from '@/sync/composerReferences';
+import { getSideChatMetadata } from '@slopus/happy-wire';
 import { BringBackComposer, guardDirtyBringBackEditor, useBringBackSnippets, prepareBringBackMessage, restoreBringBackSnippets } from '@/components/sideChat/BringBackComposer';
 import { MainHeaderSplitControls, MainPaneDragHandle } from '@/components/sideChat/MainHeaderSplitControls';
+import { SideChatParentReturnButton } from '@/components/sideChat/SideChatParentReturnButton';
 import { SideChatSplitStage, SideChatWorkspace, type MainPaneBodyRect } from '@/components/sideChat/SideChatWorkspace';
-import { findPaneByTabId, MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from '@/components/sideChat/splitPaneTree';
+import { findPaneById, findPaneByTabId, listLeaves, MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from '@/components/sideChat/splitPaneTree';
+import { SIDE_CHAT_OPEN_INTENT_TTL_MS, useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
+import { useLinkedSideChatSummary, useSideChatParentInfo } from '@/components/sideChat/useLinkedSideChatSummary';
 import { useDictatingSplitTabIds } from '@/voice/dictatingSplitTabRegistry';
 import { MainChatAnnotationDropZone } from '@/components/sideChat/MainChatAnnotationDropZone';
 import { SideChatHostContext } from '@/components/sideChat/SideChatHostContext';
@@ -758,7 +762,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const navigation = useNavigation();
     const isFocused = useIsFocused();
     const executionSession = useSession(sessionId);
-    const conversationRoot = useSession(executionSession?.metadata?.conversationRootSessionId ?? sessionId);
+    const conversationRoot = useSession(props.conversationRootId ?? executionSession?.metadata?.conversationRootSessionId ?? sessionId);
     const session = React.useMemo(() => executionSession?.metadata?.conversationRootSessionId && conversationRoot?.metadata
         ? { ...executionSession, metadata: { ...executionSession.metadata, summary: conversationRoot.metadata.summary } }
         : executionSession, [executionSession, conversationRoot?.metadata?.summary]);
@@ -782,6 +786,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const isMacTauri = inTauri && typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
     const fileDiffsSidebarEnabled = useSetting('fileDiffsSidebar');
     const zenMode = useLocalSetting('zenMode');
+    const [, setZenMode] = useLocalSettingMutable('zenMode');
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const dreamskin = Platform.OS === 'web' && isTablet && desktopSkinId !== 'default';
     const reducedTransparency = useReducedTransparency();
@@ -1159,6 +1164,12 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     }, [isFocused, fileWorkspace?.enabled, fileWorkspace?.openRequestId]);
     const navigateToTaskSession = useNavigateToSession();
     const goalParentSessionId = session?.metadata?.goalBoard?.parentSessionId;
+    const ownSideChatMeta = React.useMemo(
+        () => (props.embedded ? null : (getSideChatMetadata(conversationRoot?.metadata) ?? getSideChatMetadata(session?.metadata))),
+        [conversationRoot?.metadata, props.embedded, session?.metadata],
+    );
+    const sideChatParentInfo = useSideChatParentInfo(ownSideChatMeta, !props.embedded && !goalParentSessionId);
+    const linkedSideChatSummary = useLinkedSideChatSummary(sideChatRootId, props.conversationSessionIds, canShowSideChatPanel);
 
     React.useEffect(() => {
         if (isFocused && !canShowFilePanel && desktopPanelMode === 'files') {
@@ -1188,13 +1199,19 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         };
     }, [session]);
 
+    const expandRightPanelForSideChat = React.useCallback(() => {
+        if (zenMode) {
+            setZenMode(false);
+        }
+        setDesktopRightPanelCollapsed(false);
+    }, [setDesktopRightPanelCollapsed, setZenMode, zenMode]);
+
     const openSideChatPanel = React.useCallback(() => {
         if (!canShowSideChatPanel) return;
         subagentInspector?.close();
         setDesktopPanelMode('sideChat');
-        if (zenMode) toggleLayoutRightSidebar();
-        else setDesktopRightPanelCollapsed(false);
-    }, [canShowSideChatPanel, setDesktopRightPanelCollapsed, subagentInspector, toggleLayoutRightSidebar, zenMode]);
+        expandRightPanelForSideChat();
+    }, [canShowSideChatPanel, expandRightPanelForSideChat, subagentInspector]);
 
     const openOneClickSidebar = React.useCallback((direction: 'horizontal' | 'vertical' = 'horizontal', forceNewSplit = false) => {
         if (!canShowSideChatPanel || !session) return;
@@ -1212,19 +1229,143 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         store.ensureDefaultSidePane(sideChatRootId, buildMainSideChatDraftDefaults(), { direction, forceNewSplit });
         subagentInspector?.close();
         setDesktopPanelMode('sideChat');
-        if (zenMode) toggleLayoutRightSidebar();
-        else setDesktopRightPanelCollapsed(false);
+        expandRightPanelForSideChat();
     }, [
         buildMainSideChatDraftDefaults,
         canShowSideChatPanel,
+        expandRightPanelForSideChat,
         props.conversationSessionIds,
         session,
-        setDesktopRightPanelCollapsed,
         sideChatRootId,
         subagentInspector,
-        toggleLayoutRightSidebar,
-        zenMode,
     ]);
+
+    const pendingSideChatOpenIntent = useSideChatNavigationIntentStore(state => state.pendingOpenIntent);
+    const conversationIdsRef = React.useRef(props.conversationSessionIds);
+    conversationIdsRef.current = props.conversationSessionIds;
+
+    // On route arrival / focus change (NOT on pendingOpenIntent updates), fence account state
+    // and clear any stale intent targeting an unrelated parent so departing focused screens never
+    // swallow a cross-parent click before navigation commits.
+    React.useEffect(() => {
+        if (props.embedded || !isFocused) return;
+        const intentStore = useSideChatNavigationIntentStore.getState();
+        intentStore.ensureAccount(getActiveAccountKey());
+        const existing = useSideChatNavigationIntentStore.getState().pendingOpenIntent;
+        if (!existing) return;
+        const matchesThisParent = existing.parentRootId === sideChatRootId
+            || existing.parentRootId === sessionId
+            || conversationIdsRef.current.includes(existing.parentRootId);
+        if (!matchesThisParent) {
+            intentStore.consumeOpenSideChat(existing.requestId);
+        }
+    }, [isFocused, props.embedded, sessionId, sideChatRootId]);
+
+    React.useEffect(() => {
+        if (!pendingSideChatOpenIntent || props.embedded || !isFocused || !isDataReady || !session) return;
+        const intentStore = useSideChatNavigationIntentStore.getState();
+        intentStore.ensureAccount(getActiveAccountKey());
+        const liveIntent = useSideChatNavigationIntentStore.getState().pendingOpenIntent;
+        if (!liveIntent || liveIntent.requestId !== pendingSideChatOpenIntent.requestId) return;
+
+        if (Date.now() - liveIntent.createdAt > SIDE_CHAT_OPEN_INTENT_TTL_MS) {
+            intentStore.consumeOpenSideChat(liveIntent.requestId);
+            return;
+        }
+
+        const matchesThisParent = liveIntent.parentRootId === sideChatRootId
+            || liveIntent.parentRootId === sessionId
+            || props.conversationSessionIds.includes(liveIntent.parentRootId);
+        if (!matchesThisParent) return;
+
+        intentStore.consumeOpenSideChat(liveIntent.requestId);
+        const sessions = storage.getState().sessions;
+        const resolver = createConversationSessionResolver(sessions);
+        const linked = listSessionSideChats(sessions, sideChatRootId, props.conversationSessionIds, { resolver });
+        const resolvedTargetRootId = liveIntent.targetSessionId
+            ? (resolver.resolveRoot(liveIntent.targetSessionId) ?? liveIntent.targetSessionId)
+            : undefined;
+        const targetSession = resolvedTargetRootId
+            ? linked.find(item => item.id === resolvedTargetRootId)
+            : undefined;
+
+        if (!canShowSideChatPanel) {
+            if (targetSession) {
+                navigateToTaskSession(targetSession.id);
+            }
+            return;
+        }
+
+        const store = useSideChatWorkspaceStore.getState();
+        const tombstones = new Set<string>();
+        for (const entry of Object.values(sessions)) {
+            if (isSessionArchived(entry) || Boolean(entry.metadata?.conversationDeletePlan)) {
+                tombstones.add(entry.id);
+            }
+        }
+        store.syncPersistedSideChats(sideChatRootId, linked, t('sideChat.openPanel'), { tombstonedSessionIds: tombstones });
+
+        if (targetSession) {
+            store.openSessionTab(sideChatRootId, targetSession);
+        } else {
+            store.ensureDefaultSidePane(sideChatRootId, buildMainSideChatDraftDefaults());
+        }
+        subagentInspector?.close();
+        setDesktopPanelMode('sideChat');
+        expandRightPanelForSideChat();
+    }, [
+        buildMainSideChatDraftDefaults,
+        canShowSideChatPanel,
+        expandRightPanelForSideChat,
+        isDataReady,
+        isFocused,
+        navigateToTaskSession,
+        pendingSideChatOpenIntent,
+        props.conversationSessionIds,
+        props.embedded,
+        session,
+        sessionId,
+        sideChatRootId,
+        subagentInspector,
+    ]);
+
+    const activeSideChatSessionId = useSideChatWorkspaceStore((state) => {
+        if (!showDesktopRightPanel || !canShowSideChatPanel || !isFocused || props.embedded) return null;
+        if (!orcaSplitStageActive && desktopPanelMode !== 'sideChat') return null;
+        const ws = state.workspaces[sideChatRootId];
+        if (!ws) return null;
+        if (!orcaSplitStageActive) {
+            const activeTab = ws.tabs.find(tab => tab.id === ws.activeTabId);
+            return activeTab?.kind === 'sidechat-session' ? activeTab.sessionId : null;
+        }
+        const mainPaneId = findPaneByTabId(ws.layout, MAIN_SESSION_TAB_ID)?.id ?? null;
+        if (ws.maximizedPaneId !== null) {
+            if (ws.maximizedPaneId === mainPaneId) return null;
+            const maxPane = findPaneById(ws.layout, ws.maximizedPaneId);
+            const maxTab = maxPane?.activeTabId ? ws.tabs.find(tab => tab.id === maxPane.activeTabId) : undefined;
+            return maxTab?.kind === 'sidechat-session' ? maxTab.sessionId : null;
+        }
+        const focusedPane = findPaneById(ws.layout, ws.focusedPaneId);
+        const focusedTabId = focusedPane?.activeTabId ?? null;
+        if (focusedTabId && focusedTabId !== MAIN_SESSION_TAB_ID) {
+            const focusedTab = ws.tabs.find(tab => tab.id === focusedTabId);
+            return focusedTab?.kind === 'sidechat-session' ? focusedTab.sessionId : null;
+        }
+        const visibleTabIds = new Set(listLeaves(ws.layout).map(leaf => leaf.activeTabId));
+        if (ws.activeTabId && visibleTabIds.has(ws.activeTabId)) {
+            const activeTab = ws.tabs.find(tab => tab.id === ws.activeTabId);
+            if (activeTab?.kind === 'sidechat-session') return activeTab.sessionId;
+        }
+        return null;
+    });
+    React.useEffect(() => {
+        if (props.embedded) return;
+        const store = useSideChatNavigationIntentStore.getState();
+        store.setActiveSideChat(sideChatRootId, activeSideChatSessionId);
+        return () => {
+            store.setActiveSideChat(sideChatRootId, null);
+        };
+    }, [activeSideChatSessionId, props.embedded, sideChatRootId]);
 
     // Reveal Main Chat across Orca split, legacy maximized Side Chat, maximized FileWorkspace,
     // and collapsed Motion chat whenever an action hosted in Files or Capabilities targets Main.
@@ -1943,6 +2084,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             isMaximized={Boolean(orcaMainPaneRect?.isMaximized)}
             isCollapseHost={Boolean(orcaMainPaneRect?.isCollapseHost)}
             canShowFilePanel={canShowFilePanel}
+            linkedSideChatCount={linkedSideChatSummary.count}
+            hasActiveSideChat={linkedSideChatSummary.hasActive}
             shortcutLabel={rightPanelShortcuts.rightLabel}
             shortcutAria={rightPanelShortcuts.rightAria}
             onOpenSidebar={() => openOneClickSidebar('horizontal', false)}
@@ -2068,12 +2211,23 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             {isTablet && !compactSessionHeader && <Text numberOfLines={1} style={{ color: theme.colors.text, fontSize: 12 }}>{t('goalBoard.returnToParent')}</Text>}
         </GoalBoardButton>
     ) : null;
+    const sideChatParentAction = showChip && !props.embedded && sideChatParentInfo && !goalParentSessionId ? (
+        <SideChatParentReturnButton
+            compact={!isTablet || compactSessionHeader}
+            onPress={() => {
+                sessionComposerHandleRef.current?.flushDraft();
+                navigateToTaskSession(sideChatParentInfo.parentId);
+            }}
+            parentTitle={sideChatParentInfo.parentTitle}
+        />
+    ) : null;
     const defaultHeaderRightSlot = (
         <View style={workspaceStyles.headerActions}>
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
             {readingWidthControl}
             {dreamskinHeaderActions}
             {goalParentAction}
+            {sideChatParentAction}
             {workspaceLink}
             {mainHeaderSplitControls}
             {moreButton}
@@ -2086,6 +2240,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             {readingWidthControl}
             {dreamskinHeaderActions}
             {goalParentAction}
+            {sideChatParentAction}
             {workspaceLink}
             {mainHeaderSplitControls}
             {moreButton}
@@ -2177,9 +2332,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
 
             {/* Content based on state */}
             <View nativeID={`session-route-${sessionId}`} testID="session-content" style={{ flex: 1, minHeight: 0, paddingTop: showSessionHeader ? safeArea.top + headerHeight + fileHeaderTopInset : 0 }}>
-                {!hideEmbeddedHeader && !taskConversation && !showSessionHeader && (goalParentAction || workspaceLink) && <View testID="goal-board-parent-floating-action" pointerEvents="box-none"
+                {!hideEmbeddedHeader && !taskConversation && !showSessionHeader && (goalParentAction || sideChatParentAction || workspaceLink) && <View testID="goal-board-parent-floating-action" pointerEvents="box-none"
                     style={{ position: 'absolute', top: safeArea.top + 8, right: safeArea.right + 8, zIndex: 2, flexDirection: 'row', gap: 4 }}>
-                    {goalParentAction}{workspaceLink}
+                    {goalParentAction}{sideChatParentAction}{workspaceLink}
                 </View>}
                 {canRenderCachedSession && (sessionResolution === 'retrying' || sessionResolution === 'error') && (
                     <View testID={sessionResolution === 'error' ? 'session-load-error-cached' : 'session-retrying-cached'}
@@ -2385,6 +2540,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             key: 'sideChat',
             label: t('sideChat.tabTitle'),
             icon: 'chatbubbles-outline' as const,
+            badge: linkedSideChatSummary.count > 0 ? linkedSideChatSummary.count : undefined,
+            badgeActive: linkedSideChatSummary.hasActive,
         }] : []),
     ];
 

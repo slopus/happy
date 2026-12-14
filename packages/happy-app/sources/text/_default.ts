@@ -1098,6 +1098,15 @@ export const en = {
         moreActions: 'More pane actions',
         sidebarEntry: 'Sidebar',
         openSidebarTooltip: 'Open side panel',
+        openSidebarWithCountTooltip: ({ count }: { count: number }) => (
+            count === 1 ? 'Open side panel (1 linked side chat)' : `Open side panel (${count} linked side chats)`
+        ),
+        sidebarToggleHint: ({ count }: { count: number }) => (
+            count === 1 ? 'Toggle 1 linked side chat' : `Toggle ${count} linked side chats`
+        ),
+        fromParentLabel: ({ title }: { title: string }) => `From · ${title}`,
+        returnToParent: 'Main chat',
+        returnToParentWithTitle: ({ title }: { title: string }) => `Return to main chat · ${title}`,
         dragMainPane: 'Drag main chat to split or merge',
     },
 

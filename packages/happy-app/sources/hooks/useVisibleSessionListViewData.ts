@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { getSideChatMetadata, isApplicationSession, isUnpromotedSideChat } from '@slopus/happy-wire';
-import { SessionListViewItem, useSessionListViewData } from '@/sync/storage';
+import { SessionListViewItem, type SessionSideChatSummary, useSessionListViewData } from '@/sync/storage';
 
 export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
     const data = useSessionListViewData();
@@ -11,15 +11,36 @@ export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
         // expose archive rows, their date headers, or their visibility toggle here.
         if (!data) return data;
 
-        const sideChatCounts = new Map<string, number>();
+        const sideChatsByParent = new Map<string, SessionSideChatSummary[]>();
+        const parentInfoByMemberId = new Map<string, { id: string; name: string }>();
+
         for (const item of data) {
             if (item.type !== 'active-sessions') continue;
             for (const row of item.sessions) {
                 if (isApplicationSession(row)) continue;
-                if (!isUnpromotedSideChat(row)) continue;
-                const parentId = getSideChatMetadata(row)?.parentSessionId;
-                if (parentId) {
-                    sideChatCounts.set(parentId, (sideChatCounts.get(parentId) ?? 0) + 1);
+                if (isUnpromotedSideChat(row)) {
+                    const sideChat = getSideChatMetadata(row);
+                    if (!sideChat || sideChat.preparing === true) continue;
+                    const list = sideChatsByParent.get(sideChat.parentSessionId);
+                    const summary: SessionSideChatSummary = {
+                        id: row.id,
+                        name: row.name,
+                        state: row.state,
+                        isConnected: row.isConnected,
+                        hasUnread: row.hasUnread,
+                        createdAt: row.createdAt,
+                    };
+                    if (list) list.push(summary);
+                    else sideChatsByParent.set(sideChat.parentSessionId, [summary]);
+                    continue;
+                }
+                const info = { id: row.id, name: row.name };
+                parentInfoByMemberId.set(row.id, info);
+                if (row.executionSessionId) parentInfoByMemberId.set(row.executionSessionId, info);
+                if (row.conversationSessionIds) {
+                    for (const memberId of row.conversationSessionIds) {
+                        parentInfoByMemberId.set(memberId, info);
+                    }
                 }
             }
         }
@@ -34,11 +55,35 @@ export function useVisibleSessionListViewData(): SessionListViewItem[] | null {
                         ...(row.executionSessionId ? [row.executionSessionId] : []),
                         ...(row.conversationSessionIds ?? []),
                     ]);
-                    let total = 0;
+                    const byChildId = new Map<string, SessionSideChatSummary>();
                     for (const memberId of memberIds) {
-                        total += sideChatCounts.get(memberId) ?? 0;
+                        const children = sideChatsByParent.get(memberId);
+                        if (!children) continue;
+                        for (const child of children) {
+                            if (!byChildId.has(child.id)) byChildId.set(child.id, child);
+                        }
                     }
-                    return total > 0 ? { ...row, sideChatCount: total } : row;
+                    const sideChats = byChildId.size > 0
+                        ? [...byChildId.values()].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+                        : undefined;
+
+                    const ownSideChat = getSideChatMetadata(row);
+                    let sideChatParentId: string | undefined;
+                    let sideChatParentName: string | undefined;
+                    if (ownSideChat && ownSideChat.promotedAt !== undefined) {
+                        const parentInfo = parentInfoByMemberId.get(ownSideChat.parentSessionId);
+                        sideChatParentId = parentInfo?.id ?? ownSideChat.parentSessionId;
+                        const resolvedName = parentInfo?.name?.trim() || ownSideChat.originTitle?.trim();
+                        if (resolvedName) sideChatParentName = resolvedName;
+                    }
+
+                    if (!sideChats && !sideChatParentId) return row;
+                    return {
+                        ...row,
+                        ...(sideChats ? { sideChatCount: sideChats.length, sideChats } : {}),
+                        ...(sideChatParentId ? { sideChatParentId } : {}),
+                        ...(sideChatParentName ? { sideChatParentName } : {}),
+                    };
                 });
             return sessions.length ? [{ ...item, sessions }] : [];
         });

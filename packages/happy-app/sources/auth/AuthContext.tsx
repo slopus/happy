@@ -22,6 +22,7 @@ import { clearSessionWarmCache } from '@/sync/sessionWarmCache';
 import { clearLocalHistoryCaches } from '@/sync/localHistoryStore';
 import { clearFirstSubmissionScope, getFirstSubmissionScope } from '@/sync/firstSubmissionScope';
 import { resetPortableForkRuntime } from '@/sync/portableForkRuntime';
+import { useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
 import { sessionTextStream } from '@/sync/sessionTextStream';
 import { serviceAuthorizationReturnPath, type ServiceAuthorizationLogin } from './serviceAuthorizationLogin';
 
@@ -48,6 +49,7 @@ export function AuthProvider({ children, initialCredentials }: { children: React
         sessionTextStream.activate(null);
         clearFirstSubmissionScope();
         resetPortableForkRuntime();
+        useSideChatNavigationIntentStore.getState().resetAll();
         apiSocket.disconnect();
         abortAccountRequests();
         setTransition('loading');

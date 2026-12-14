@@ -199,4 +199,34 @@ describe('MainHeaderSplitControls (Scheme A fused main header)', () => {
             previewBorderColor: '#6fa8dc',
         });
     });
+
+    it('surfaces linked side chat count and active indicator on collapsed Sidebar button (normal & compact) and split Add menu', () => {
+        const collapsedProps = {
+            ...baseProps(),
+            linkedSideChatCount: 2,
+            hasActiveSideChat: true,
+        };
+        act(() => root.render(<MainHeaderSplitControls {...collapsedProps} />));
+
+        const countBadge = document.querySelector('[data-testid="session-header-sidechat-count"]') as HTMLElement;
+        expect(countBadge).not.toBeNull();
+        expect(countBadge.textContent).toBe('2');
+        expect(countBadge.getAttribute('data-active')).toBe('true');
+        expect(document.querySelector('[data-testid="session-header-sidechat-active-dot"]')).not.toBeNull();
+
+        // Compact header still retains the linked count badge so side chats stay visible
+        act(() => root.render(<MainHeaderSplitControls {...collapsedProps} compact hasActiveSideChat={false} />));
+        const compactBadge = document.querySelector('[data-testid="session-header-sidechat-count"]') as HTMLElement;
+        expect(compactBadge).not.toBeNull();
+        expect(compactBadge.textContent).toBe('2');
+        expect(document.querySelector('[data-testid="session-header-sidechat-active-dot"]')).toBeNull();
+
+        // Split-open '+' menu also surfaces the linked side chat count next to Linked Items
+        act(() => root.render(<MainHeaderSplitControls {...collapsedProps} splitOpen fusedHeader paneWidth={640} />));
+        const addBtn = document.querySelector(`[data-testid="split-pane-add-${MAIN_SESSION_PANE_ID}"]`) as HTMLButtonElement;
+        act(() => addBtn.click());
+        const linkedMenuBadge = document.querySelector(`[data-testid="main-header-add-linked-badge-${MAIN_SESSION_PANE_ID}"]`) as HTMLElement;
+        expect(linkedMenuBadge).not.toBeNull();
+        expect(linkedMenuBadge.textContent).toBe('2');
+    });
 });

@@ -1102,6 +1102,11 @@ export const zhHans: TranslationStructure = {
         moreActions: '更多窗格操作',
         sidebarEntry: '侧栏',
         openSidebarTooltip: '一键打开侧栏',
+        openSidebarWithCountTooltip: ({ count }: { count: number }) => `一键打开侧栏（${count} 个关联侧聊）`,
+        sidebarToggleHint: ({ count }: { count: number }) => `展开或收起 ${count} 个关联侧聊`,
+        fromParentLabel: ({ title }: { title: string }) => `来自 · ${title}`,
+        returnToParent: '返回主对话',
+        returnToParentWithTitle: ({ title }: { title: string }) => `返回主对话 · ${title}`,
         dragMainPane: '拖动主对话以自由分屏或合并',
     },
 

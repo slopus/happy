@@ -124,6 +124,97 @@ describe('useVisibleSessionListViewData', () => {
         const rows = (renderer.root.findByType(View).props.value as any)[0].sessions;
         expect(rows.map((r: any) => r.id)).toEqual(['parent-root']);
         expect(rows[0].sideChatCount).toBe(1);
+        expect(rows[0].sideChats).toHaveLength(1);
+        expect(rows[0].sideChats[0].id).toBe('sc-root');
+        act(() => renderer.unmount());
+    });
+
+    it('projects sorted unpromoted sideChats excluding preparing drafts and attaches parent origin onto promoted side chats', () => {
+        fixtures.data = [
+            {
+                type: 'active-sessions',
+                sessions: [
+                    {
+                        id: 'parent-1',
+                        name: 'GPT + Blender 主对话',
+                        conversationSessionIds: ['parent-1', 'parent-exec-2'],
+                        active: true,
+                        archived: false,
+                        state: 'completed',
+                        isConnected: true,
+                        hasUnread: false,
+                    },
+                    {
+                        id: 'sc-later',
+                        name: 'Blender 测试',
+                        createdAt: 2000,
+                        active: true,
+                        archived: false,
+                        state: 'running',
+                        isConnected: true,
+                        hasUnread: false,
+                        sideChat: { version: 1, parentSessionId: 'parent-exec-2' },
+                    },
+                    {
+                        id: 'sc-earlier',
+                        name: 'HotRepo 讨论',
+                        createdAt: 1000,
+                        active: true,
+                        archived: false,
+                        state: 'completed',
+                        isConnected: true,
+                        hasUnread: true,
+                        sideChat: { version: 1, parentSessionId: 'parent-1' },
+                    },
+                    {
+                        id: 'sc-preparing',
+                        name: 'Draft',
+                        createdAt: 3000,
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: true,
+                        hasUnread: false,
+                        sideChat: { version: 1, parentSessionId: 'parent-1', preparing: true },
+                    },
+                    {
+                        id: 'sc-promoted-live',
+                        name: '独立子会话',
+                        createdAt: 4000,
+                        active: true,
+                        archived: false,
+                        state: 'completed',
+                        isConnected: true,
+                        hasUnread: false,
+                        sideChat: { version: 1, parentSessionId: 'parent-exec-2', promotedAt: 1797000000000 },
+                    },
+                    {
+                        id: 'sc-promoted-orphan',
+                        name: '已归档主对话的子会话',
+                        createdAt: 5000,
+                        active: true,
+                        archived: false,
+                        state: 'idle',
+                        isConnected: false,
+                        hasUnread: false,
+                        sideChat: { version: 1, parentSessionId: 'missing-parent', originTitle: '旧主对话', promotedAt: 1797000001000 },
+                    },
+                ],
+            },
+        ];
+
+        const renderer = renderVisibleRows();
+        const rows = (renderer.root.findByType(View).props.value as any)[0].sessions;
+        expect(rows.map((r: any) => r.id)).toEqual(['parent-1', 'sc-promoted-live', 'sc-promoted-orphan']);
+        expect(rows[0].sideChatCount).toBe(2);
+        expect(rows[0].sideChats).toEqual([
+            { id: 'sc-earlier', name: 'HotRepo 讨论', state: 'completed', isConnected: true, hasUnread: true, createdAt: 1000 },
+            { id: 'sc-later', name: 'Blender 测试', state: 'running', isConnected: true, hasUnread: false, createdAt: 2000 },
+        ]);
+        expect(rows[1].sideChatParentId).toBe('parent-1');
+        expect(rows[1].sideChatParentName).toBe('GPT + Blender 主对话');
+        expect(rows[2].sideChatParentId).toBe('missing-parent');
+        expect(rows[2].sideChatParentName).toBe('旧主对话');
         act(() => renderer.unmount());
     });
 });
