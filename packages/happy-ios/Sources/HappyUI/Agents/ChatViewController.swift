@@ -252,8 +252,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// Desktop's side panel as pages beside the chat (`ChatPage`), swiped
     /// between, the tab bar under the composer; none for a preview or new
-    /// work.
-    private lazy var pagesOn = !previewing && newTask == nil
+    /// work, and only with Settings › Agents › Chat pages on.
+    private lazy var pagesOn = !previewing && newTask == nil && session.localSettings.chatPages
     private let pager = ChatPagerView()
     private let tabs = ChatPagesTabBar()
     private let awayStrip = ChatAwayStrip()

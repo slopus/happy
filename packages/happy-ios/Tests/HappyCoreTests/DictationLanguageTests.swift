@@ -250,6 +250,17 @@ final class DictationLanguageTests: XCTestCase {
         XCTAssertTrue(LocalSettings(storage: storage).multilingualDictation)
     }
 
+    /// Chat pages are a preview: off until turned on.
+    func testChatPagesAreOffUntilTurnedOn() {
+        let storage = InMemoryKeyValueStore()
+        let settings = LocalSettings(storage: storage)
+        XCTAssertFalse(settings.chatPages)
+        settings.chatPages = true
+        XCTAssertTrue(LocalSettings(storage: storage).chatPages)
+        settings.chatPages = false
+        XCTAssertFalse(LocalSettings(storage: storage).chatPages)
+    }
+
     private func listen(keyboard: String? = nil, successful: String? = nil, preferred: [String] = [], installed: [String] = [], multilingual: Bool = true) -> [String] {
         DictationLanguage.listening(keyboard: keyboard, successful: successful, preferred: preferred, installed: installed, supported: supported, multilingual: multilingual)
     }

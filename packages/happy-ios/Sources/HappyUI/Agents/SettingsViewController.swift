@@ -838,6 +838,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.multilingualDictation, accessory: .toggle, isOn: context.account.localSettings.multilingualDictation, toggled: { [weak self] on in
                 self?.context.account.localSettings.multilingualDictation = on
             })].withFooter(Strings.Record.multilingualFooter),
+            [Row(SettingsIndex.chatPages, accessory: .toggle, isOn: context.account.localSettings.chatPages, toggled: { [weak self] on in
+                self?.context.account.localSettings.chatPages = on
+            })].withFooter(Strings.ChatPages.settingFooter),
         ]
     }
 

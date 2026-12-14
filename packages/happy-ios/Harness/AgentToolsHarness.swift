@@ -221,6 +221,8 @@ final class AgentToolsHarness {
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
             window.rootViewController = navigation
             window.layoutIfNeeded()
+            // `-page` or `-pages`: the chat's pages on, as Settings turns them on.
+            if arguments.contains("-page") || arguments.contains("-pages") { account.localSettings.chatPages = true }
             let chat = ChatViewController(session: session, agentId: "tools", title: "Flaky cache test", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             // `-page activity|changes|browser`: swiped to that page. Swiped

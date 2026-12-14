@@ -118,6 +118,15 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? nil : "true", forKey: Keys.dictationOneLanguage) }
     }
 
+    /// Settings › Agents › Chat pages, a preview while it is shaped: an
+    /// agent's chat gets desktop's side panel as pages beside it (Activity,
+    /// Changes, Browser), swiped between, with tabs under the composer.
+    /// Off by default; read as a chat opens.
+    public var chatPages: Bool {
+        get { storage.string(forKey: Keys.chatPages) == "true" }
+        set { storage.set(newValue ? "true" : nil, forKey: Keys.chatPages) }
+    }
+
     /// Settings › Appearance › Group tool calls: in an agent's chat each
     /// run of tool calls is one grey line (the default), or every call is
     /// a row of its own.
@@ -215,6 +224,7 @@ public final class LocalSettings: Sendable {
         static let zenMode = "zenMode"
         static let dictationStaysHome = "dictationStaysHome"
         static let dictationOneLanguage = "dictationOneLanguage"
+        static let chatPages = "chatPages"
         static let toolCallsUngrouped = "toolCallsUngrouped"
         static let subtasksHighlighted = "subtasksHighlighted"
         static let thinkingShown = "thinkingShown"
