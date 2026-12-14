@@ -2,42 +2,64 @@ import XCTest
 @testable import HappyLayout
 
 final class DesktopPreviewLayoutTests: XCTestCase {
-    private let caption = CGSize(width: 80, height: 12)
+    private let caption = CGSize(width: 180, height: 12)
+    private let toggle = [CGSize(width: 50, height: 12), CGSize(width: 28, height: 12)]
 
-    /// Local: the dots and caption, the toggle with Local chosen, and Self
-    /// host on this computer under it, each 89% of a 280 card, centred (rounded).
-    func testLocalHasTheToggleOverTheButton() {
-        let layout = DesktopPreviewLayout(width: 345, caption: caption, toggleLabels: [CGSize(width: 30, height: 12), CGSize(width: 32, height: 12)],
-                                          label: CGSize(width: 150, height: 13), icon: false)
-        XCTAssertEqual(layout.size, CGSize(width: 280, height: 8 + 12 + 8 + 24 + 6 + 28 + 12))
-        XCTAssertEqual(layout.dots, [CGRect(x: 10, y: 11, width: 6, height: 6), CGRect(x: 20, y: 11, width: 6, height: 6), CGRect(x: 30, y: 11, width: 6, height: 6)])
-        XCTAssertEqual(layout.caption, CGRect(x: 100, y: 8, width: 80, height: 12))
-        XCTAssertEqual(layout.toggle, CGRect(x: 16, y: 28, width: 249, height: 24))
-        XCTAssertEqual(layout.thumb, CGRect(x: 18, y: 30, width: 122.5, height: 20))
-        XCTAssertEqual(layout.toggleLabels, [CGRect(x: 64, y: 34, width: 30, height: 12), CGRect(x: 186, y: 34, width: 32, height: 12)])
-        XCTAssertEqual(layout.button, CGRect(x: 16, y: 58, width: 249, height: 28))
-        XCTAssertEqual(layout.icon, .zero)
-        XCTAssertEqual(layout.label, CGRect(x: 50, y: 7.5, width: 150, height: 13))
-        XCTAssertEqual(layout.labelScale, 1)
+    private func layout(width: CGFloat = 345, selfHost: CGSize = CGSize(width: 140, height: 13), target: DesktopPreviewLayout.Target = .selfHost) -> DesktopPreviewLayout {
+        DesktopPreviewLayout(width: width, caption: caption, toggleLabels: toggle, selfHost: selfHost, or: CGSize(width: 10, height: 11),
+                             resume: CGSize(width: 130, height: 13), target: target)
     }
 
-    /// Happy Cloud: no toggle; the mark before Resume mobile onboarding,
-    /// the two centred together.
-    func testCloudHasTheMarkBeforeTheWords() {
-        let layout = DesktopPreviewLayout(width: 280, caption: caption, toggleLabels: [], label: CGSize(width: 160, height: 13), icon: true)
-        XCTAssertEqual(layout.toggle, .zero)
-        XCTAssertEqual(layout.button, CGRect(x: 16, y: 28, width: 249, height: 28))
-        XCTAssertEqual(layout.icon, CGRect(x: 36, y: 7, width: 14, height: 14))
-        XCTAssertEqual(layout.label.minX, layout.icon.maxX + 4)
-        XCTAssertEqual(layout.size.height, 28 + 28 + 12)
+    /// The window: its bar with the dots and title, then the welcome's
+    /// mark, toggle, Self host on this computer, "or" and Resume mobile
+    /// onboarding, the controls one width, 68% of the window's, centred.
+    func testItIsDesktopsWelcomeInAWindow() {
+        let layout = layout()
+        XCTAssertEqual(layout.size, CGSize(width: 345, height: 20 + 10 + 16 + 8 + 22 + 7 + 26 + 2 + 11 + 2 + 26 + 12))
+        XCTAssertEqual(layout.bar, CGRect(x: 0, y: 0, width: 345, height: 20))
+        XCTAssertEqual(layout.dots.first, CGRect(x: 10, y: 7, width: 6, height: 6))
+        XCTAssertEqual(layout.caption, CGRect(x: 83, y: 4, width: 180, height: 12))
+        XCTAssertEqual(layout.mark, CGRect(x: 165, y: 30, width: 16, height: 16))
+        XCTAssertEqual(layout.toggle, CGRect(x: 55, y: 54, width: 235, height: 22))
+        XCTAssertEqual(layout.thumb, CGRect(x: 57, y: 56, width: 115.5, height: 18))
+        XCTAssertEqual(layout.selfHost.frame, CGRect(x: 55, y: 83, width: 235, height: 26))
+        XCTAssertEqual(layout.or, CGRect(x: 168, y: 111, width: 10, height: 11))
+        XCTAssertEqual(layout.resume.frame, CGRect(x: 55, y: 124, width: 235, height: 26))
+        XCTAssertEqual(layout.selfHost.icon, .zero)
+        XCTAssertEqual(layout.resume.icon, CGRect(x: 44, y: 7, width: 13, height: 13))
+        XCTAssertEqual(layout.resume.label.minX, layout.resume.icon.maxX + 4)
+        XCTAssertEqual(layout.selfHost.frame.width, layout.resume.frame.width)
     }
 
-    /// Words wider than the button (large text) shrink into it, never past its padding.
+    /// The cursor's tip is on the pointed button's right part, past its
+    /// words and short of its end.
+    func testTheCursorPointsAtTheButtonPastItsWords() {
+        for target in [DesktopPreviewLayout.Target.selfHost, .resume] {
+            let layout = layout(target: target)
+            let button = target == .selfHost ? layout.selfHost : layout.resume
+            let tip = layout.cursor.origin
+            XCTAssertTrue(button.frame.contains(tip), "\(target)")
+            XCTAssertGreaterThanOrEqual(tip.x, button.frame.minX + button.label.maxX + 8)
+            XCTAssertGreaterThan(tip.x, button.frame.midX)
+            XCTAssertLessThanOrEqual(tip.x, button.frame.maxX - 8)
+        }
+    }
+
+    /// Words wider than their button (large text) shrink into it, never past its padding.
     func testWideWordsShrinkIntoTheButton() {
-        let layout = DesktopPreviewLayout(width: 200, caption: caption, toggleLabels: [], label: CGSize(width: 400, height: 20), icon: true)
-        XCTAssertEqual(layout.button.width, 178)
-        XCTAssertEqual(layout.labelScale, (178 - 16 - 18) / 400, accuracy: 0.0001)
-        XCTAssertEqual(layout.icon.minX, 8)
-        XCTAssertEqual(layout.label.maxX, 178 - 8, accuracy: 0.001)
+        let layout = layout(width: 200, selfHost: CGSize(width: 400, height: 20))
+        XCTAssertEqual(layout.selfHost.frame.width, 136)
+        XCTAssertEqual(layout.selfHost.labelScale, (136 - 16) / 400, accuracy: 0.0001)
+        XCTAssertEqual(layout.selfHost.label.maxX, 136 - 8, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(layout.cursor.minX, layout.selfHost.frame.maxX - 8)
+    }
+
+    /// Compact (a short phone): no mark, and the rest 24 higher.
+    func testCompactLeavesOutTheMark() {
+        let full = layout(), compact = DesktopPreviewLayout(width: 345, caption: caption, toggleLabels: toggle, selfHost: CGSize(width: 140, height: 13),
+                                                           or: CGSize(width: 10, height: 11), resume: CGSize(width: 130, height: 13), target: .resume, compact: true)
+        XCTAssertEqual(compact.mark, .zero)
+        XCTAssertEqual(compact.toggle, full.toggle.offsetBy(dx: 0, dy: -24))
+        XCTAssertEqual(compact.size.height, full.size.height - 24)
     }
 }

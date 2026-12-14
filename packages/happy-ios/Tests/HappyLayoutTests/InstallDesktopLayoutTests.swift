@@ -259,7 +259,7 @@ final class InstallDesktopLayoutTests: XCTestCase {
         let start = start(size: size)
         let layout = InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
                                           numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 48)],
-                                          button: CGSize(width: 150, height: 56), preview: CGSize(width: 280, height: 98), hint: .fixed(width: 240, height: 20))
+                                          button: CGSize(width: 150, height: 56), preview: .fixed(width: 280, height: 98), hint: .fixed(width: 240, height: 20))
         let lastStep = try! XCTUnwrap(layout.steps.last)
         XCTAssertEqual(layout.preview, CGRect(x: 56.5, y: lastStep.text.maxY + 16, width: 280, height: 98))
         XCTAssertEqual(layout.hint, CGRect(x: 76.5, y: layout.preview.maxY + 12, width: 240, height: 20))
@@ -292,5 +292,29 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(short.secondary.minY, short.button.maxY + 4)
         XCTAssertEqual(short.contentHeight, short.secondary.maxY + 16 + 34)
         XCTAssertGreaterThan(short.contentHeight, 300, "it scrolls")
+    }
+
+    /// Where the picture and its line would push Scan QR code down, the
+    /// compact picture comes first, then without the line.
+    func testOnAShortPhoneThePictureGetsCompactThenLosesItsLine() {
+        let size = CGSize(width: 375, height: 667)
+        let start = start(size: size)
+        func layout(_ full: CGFloat) -> InstallDesktopLayout {
+            InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
+                                 numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 48)],
+                                 button: CGSize(width: 150, height: 56), preview: .fixed(width: 327, height: full),
+                                 compactPreview: .fixed(width: 327, height: full - 24), hint: .fixed(width: 240, height: 20))
+        }
+        let roomy = layout(60)
+        XCTAssertFalse(roomy.compactPreview)
+        XCTAssertNotEqual(roomy.hint, .zero)
+        var y: CGFloat = 60
+        while !layout(y).compactPreview { y += 1 }
+        let compact = layout(y)
+        XCTAssertEqual(compact.preview.height, y - 24)
+        XCTAssertNotEqual(compact.hint, .zero, "the line stays while the compact picture fits with it")
+        XCTAssertEqual(compact.button.minY, start.button.minY)
+        while layout(y).hint != .zero { y += 1 }
+        XCTAssertEqual(layout(y).button.minY, start.button.minY, "without its line, Scan QR code still stays put")
     }
 }

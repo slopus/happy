@@ -12,16 +12,15 @@ extension Strings {
         static let downloadPrefix = "On your computer, download Happy from "
         static let installLocal = "Install and open Happy. Keep Self Hosted selected, then click the button shown below."
         static let installCloud = "Install and open Happy, then click the button shown below."
-        static let hintLocal = "Connect your AI or skip ahead to the QR code."
-        static let hintCloud = "A QR code will appear on your computer."
+        static let hint = "A QR code will appear on your computer."
 
         /// The picture of Happy Desktop's welcome, and its buttons' words there.
-        static let previewCaption = "Happy Desktop"
+        static let previewCaption = "Happy desktop app on your computer"
         static let desktopLocal = "Self Hosted"
         static let desktopCloud = "Cloud"
         static let selfHost = "Self host on this computer"
         static let resume = "Resume mobile onboarding"
-        static func previewLabel(_ button: String) -> String { "Happy Desktop preview: the \(button) button" }
+        static func previewLabel(_ button: String) -> String { "Happy desktop app on your computer, pointing at \(button)" }
         /// Setup desktop app's way past it: the server opens.
         static let skip = "Skip for now"
     }

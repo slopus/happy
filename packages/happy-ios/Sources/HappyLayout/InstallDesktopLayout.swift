@@ -21,9 +21,9 @@ import CoreGraphics
 ///     8
 ///     2.  Follow setup until you see a QR code.
 ///
-/// Under the steps, the screen's picture of the button to click in
-/// Happy Desktop (`preview`, `DesktopPreviewLayout`) and a faint line
-/// under it (`hint`), both centred in the words' column:
+/// Under the steps, the screen's picture of Happy Desktop's welcome
+/// (`preview`, `DesktopPreviewLayout`), as wide as the words' column, and
+/// for Happy Cloud a faint line under it (`hint`):
 ///
 ///     2.  Install and open Happy…
 ///     16
@@ -114,6 +114,8 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// The Desktop preview and the line under it; zero without them.
     public var preview: CGRect = .zero
     public var hint: CGRect = .zero
+    /// The picture in its compact form, `compactPreview`'s, for a short phone.
+    public var compactPreview = false
     /// The fillers; nil where there is no room for one.
     public var upper: Filler?
     public var lower: Filler?
@@ -129,7 +131,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// starts there. `skip` is a quiet text action's own size under Scan QR code
     /// (Setup desktop app's Skip for now); zero leaves it out.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, skip skipSize: CGSize = .zero, preview previewSize: CGSize = .zero, hint hintText: Measurable? = nil) {
+                button buttonSize: CGSize, skip skipSize: CGSize = .zero, preview previewText: Measurable? = nil, compactPreview compactText: Measurable? = nil, hint hintText: Measurable? = nil) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -142,16 +144,14 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let rowHeights = zip(numberSizes, wordSizes).map { max($0.height, $1.height) }
         let stepsHeight = rowHeights.reduce(0, +) + M.stepGap * CGFloat(max(0, rowHeights.count - 1))
         let buttonWidth = min(textWidth, max(StartLayout.Metrics.buttonMinWidth, buttonSize.width))
-        let previewFitted = CGSize(width: min(textWidth, previewSize.width), height: previewSize.height)
-        let hintSize = hintText?.size(fitting: textWidth) ?? .zero
-        let previewHeight = previewFitted.height > 0 ? M.previewGap + previewFitted.height : 0
-        let hintHeight = hintSize.height > 0 ? M.hintGap + hintSize.height : 0
-
-        // The first screen's slides and dots, or these words if they need more.
         let side = start.art.height
-        let words = titleSize.height + M.titleGap + stepsHeight + previewHeight + hintHeight
-        let stage = max(start.gallery.height, side + start.artGap + words)
         let artY = start.gallery.minY + start.art.minY
+        // The first screen's slides and dots, or these words if they need more.
+        func stage(_ preview: CGSize, _ hint: CGSize) -> CGFloat {
+            let words = titleSize.height + M.titleGap + stepsHeight + (preview.height > 0 ? M.previewGap + preview.height : 0)
+                + (hint.height > 0 ? M.hintGap + hint.height : 0)
+            return max(start.gallery.height, side + start.artGap + words)
+        }
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
@@ -169,7 +169,17 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         } else {
             resting = start.cloud == .zero ? start.button.minY : start.cloud.minY
         }
-        let buttonY = max(resting, artY + stage + M.margin)
+        // The picture is as wide as the steps' column. Where it and its line
+        // would push Scan QR code down (a short phone), its compact form
+        // (`compactPreview`), then without the line, as long as one fits.
+        let full = previewText?.size(fitting: textWidth) ?? .zero
+        let small = compactText?.size(fitting: textWidth) ?? full
+        let line = hintText?.size(fitting: textWidth) ?? .zero
+        let choices = [(full, line), (small, line), (small, .zero)]
+        let chosen = choices.first { artY + stage($0.0, $0.1) + M.margin <= resting } ?? choices[2]
+        let (previewFitted, hintSize) = chosen
+        compactPreview = previewFitted != full
+        let buttonY = max(resting, artY + stage(previewFitted, hintSize) + M.margin)
         let place = start.cloud == .zero || skipHeight > 0 ? centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY) : start.cloud
         button = place.offsetBy(dx: 0, dy: buttonY - place.minY)
         secondary = skipHeight > 0 ? CGRect(x: button.minX, y: button.maxY + CloudStageLayout.Metrics.textActionGap, width: button.width, height: skipHeight) : .zero

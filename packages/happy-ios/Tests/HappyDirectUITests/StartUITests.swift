@@ -138,10 +138,9 @@ final class StartUITests: XCTestCase {
         let preview = app.images["desktop-preview-local"]
         XCTAssertTrue(preview.exists, "no picture of Desktop's button")
         XCTAssertFalse(preview.isHittable && app.buttons["desktop-preview-local"].exists, "the picture is no button")
-        let hint = app.staticTexts["install-desktop-hint"]
-        XCTAssertEqual(hint.label, "Connect your AI or skip ahead to the QR code.")
-        XCTAssertLessThanOrEqual(preview.frame.maxY, hint.frame.minY)
-        XCTAssertLessThanOrEqual(hint.frame.maxY, scan.frame.minY)
+        XCTAssertEqual(preview.label, "Happy desktop app on your computer, pointing at Self host on this computer")
+        XCTAssertFalse(app.staticTexts["install-desktop-hint"].exists, "Self Hosted's picture says it all")
+        XCTAssertLessThanOrEqual(preview.frame.maxY, scan.frame.minY)
         pause(1)
         capture("pair-my-computer-local")
     }

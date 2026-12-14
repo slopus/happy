@@ -14,7 +14,7 @@ import UIKit
 /// for Self Hosted keep Self Hosted selected), then a small, inert picture
 /// of the button to click in Happy Desktop (`DesktopPreviewView`): Self
 /// host on this computer, or Resume mobile onboarding with the Happy Cloud
-/// mark. A faint line under it says what comes next, and Scan QR code
+/// mark, as wide as the steps. For Happy Cloud a faint line under it says what comes next; Scan QR code
 /// opens the scanner, whose code (Self Hosted's pairing, or Happy
 /// Desktop's sign-in to approve, which answers the server's offer)
 /// `HappyScan` routes. Manual entry stays in ⋯ and the scanner. Its
@@ -120,7 +120,8 @@ final class InstallDesktopViewController: UIViewController {
         site.onTap = { UIApplication.shared.open(Strings.Onboarding.desktopURL) }
         scan.accessibilityIdentifier = "install-desktop-scan"
         scan.onTap = { [weak self] in self?.startScan() }
-        hint.string = kind == .local ? Strings.PairMyComputer.hintLocal : Strings.PairMyComputer.hintCloud
+        // Self Hosted's picture says it all; Happy Cloud's says what comes next.
+        hint.string = kind == .cloud ? Strings.PairMyComputer.hint : ""
         hint.accessibilityIdentifier = "install-desktop-hint"
         skip.accessibilityIdentifier = "install-desktop-skip"
         CloudStageViewController.quiet(skip)
@@ -159,8 +160,9 @@ final class InstallDesktopViewController: UIViewController {
             steps: [site.label.measurable, follow.measurable],
             button: button,
             skip: onSkip == nil ? .zero : skip.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-            preview: preview.sizeThatFits(CGSize(width: DesktopPreviewLayout.Metrics.maxWidth, height: 0)),
-            hint: hint.measurable
+            preview: preview.measurable(compact: false),
+            compactPreview: preview.measurable(compact: true),
+            hint: kind == .cloud ? hint.measurable : nil
         )
         self.layout = layout
         scroll.frame = view.bounds
@@ -173,7 +175,9 @@ final class InstallDesktopViewController: UIViewController {
         if layout.steps.count > 1 { follow.setLayoutFrame(layout.steps[1].text) }
         scan.setLayoutFrame(layout.button)
         skip.setLayoutFrame(layout.secondary)
+        preview.compact = layout.compactPreview
         preview.setLayoutFrame(layout.preview)
+        hint.isHidden = layout.hint == .zero
         hint.setLayoutFrame(layout.hint)
         place(upperFiller, layout.upper)
         place(lowerFiller, layout.lower)

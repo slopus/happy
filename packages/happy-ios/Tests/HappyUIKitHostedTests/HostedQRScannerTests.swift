@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import AVFoundation
 @testable import HappyCore
+import HappyLayout
 import HappyStore
 @testable import HappyUI
 import HappyWire
@@ -245,6 +246,13 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertEqual(welcome.glass, .regular)
         XCTAssertNil(guide.glass, "the filled one")
         XCTAssertEqual(guide.display, .filled)
+        // The picture of Desktop: the steps' column wide, clear of Scan QR code.
+        let guideScreen = try XCTUnwrap(navigation.topViewController as? InstallDesktopViewController)
+        let column = min(StartLayout.Metrics.columnMaxWidth, navigation.view.bounds.width - 2 * StartLayout.Metrics.sidePadding)
+        let picture = guideScreen.preview.convert(guideScreen.preview.bounds, to: nil)
+        print("PREVIEW guide \(picture)")
+        XCTAssertEqual(picture.width, column.rounded(.down))
+        XCTAssertLessThanOrEqual(picture.maxY, after.minY)
 
         let setup = InstallDesktopViewController(context: context, kind: .cloud)
         setup.onSkip = {}
@@ -258,6 +266,9 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(skipFrame.height, 44, "a whole target")
         XCTAssertGreaterThanOrEqual(skipFrame.minY, scan.maxY)
         XCTAssertLessThanOrEqual(skipFrame.maxY, setup.view.bounds.height - setup.view.safeAreaInsets.bottom)
+        let setupPicture = setup.preview.convert(setup.preview.bounds, to: nil)
+        print("PREVIEW setup \(setupPicture)")
+        XCTAssertLessThanOrEqual(setupPicture.maxY, scan.minY)
     }
 
     /// Onboarding's Scan QR code, on the first screen and on both guides,
