@@ -1093,6 +1093,7 @@ export const en = {
         dropSplitRight: 'Split Right',
         dropMergePane: 'Move to Pane',
         resizeVerticalHint: 'Drag vertically to resize (double-click to reset 50/50)',
+        closePane: 'Close pane',
         collapseSplit: 'Close split view',
         filesUnavailable: 'File browsing is unavailable for this session.',
         moreActions: 'More pane actions',

@@ -586,7 +586,7 @@ export const ru: TranslationStructure = {
         additional: 'Дополнительные инструкции',
     },
 
-    sideChat: en.sideChat,
+    sideChat: { ...en.sideChat, closePane: 'Закрыть панель' },
 
     directoryPicker: {
         locations: 'Расположения',

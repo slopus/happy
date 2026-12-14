@@ -857,7 +857,7 @@ export const zhHant: TranslationStructure = {
         additional: '補充說明',
     },
 
-    sideChat: en.sideChat,
+    sideChat: { ...en.sideChat, closePane: '關閉窗格' },
 
     directoryPicker: {
         locations: '位置',

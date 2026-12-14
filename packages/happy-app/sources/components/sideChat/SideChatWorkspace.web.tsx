@@ -2844,6 +2844,7 @@ export function SideChatSplitStage({
     const splitPaneWithNewDraft = useSideChatWorkspaceStore(state => state.splitPaneWithNewDraft);
     const ensureDefaultSidePane = useSideChatWorkspaceStore(state => state.ensureDefaultSidePane);
     const moveTabToPane = useSideChatWorkspaceStore(state => state.moveTabToPane);
+    const closeSidePane = useSideChatWorkspaceStore(state => state.closeSidePane);
     const resizeSplit = useSideChatWorkspaceStore(state => state.resizeSplit);
     const resetSplitRatio = useSideChatWorkspaceStore(state => state.resetSplitRatio);
     const focusPane = useSideChatWorkspaceStore(state => state.focusPane);
@@ -3093,10 +3094,25 @@ export function SideChatSplitStage({
         [layoutRoot, maximizedPaneId, stageHeight, stageWidth],
     );
 
+    const paneCount = listLeaves(layoutRoot).length;
     const atMaxLeaves = Math.max(
-        listLeaves(layoutRoot).length,
+        paneCount,
         workspace?.pendingPersistedLayout ? listLeaves(workspace.pendingPersistedLayout).length : 0,
     ) >= SPLIT_MAX_LEAVES;
+
+    const closePane = (pane: SplitLeafNode) => {
+        setOpenAddMenuPaneId(null);
+        setOpenOverflowPaneId(null);
+        setHoveredAction(null);
+        if (paneCount <= 2) {
+            // Keep the last side pane intact for reopening, including unsent drafts.
+            if (maximizedPaneId) setMaximizedPane(parentRootSessionId, null);
+            onCollapseSplit();
+            return;
+        }
+        pendingFocusRestoreRef.current = true;
+        closeSidePane(parentRootSessionId, pane.id);
+    };
 
     // Identify the top-rightmost visible pane for hosting the global "Collapse split" action.
     const topRightPaneId = React.useMemo(() => {
@@ -3108,6 +3124,10 @@ export function SideChatSplitStage({
             return best;
         }).pane.id;
     }, [computed.leaves]);
+
+    // The X already collapses the whole workspace when only one side pane remains.
+    const showCollapseAll = (pane: SplitLeafNode) => pane.id === topRightPaneId
+        && (paneCount > 2 || (paneCount > 1 && pane.tabIds.includes(MAIN_SESSION_TAB_ID)));
 
     // Sync Main Chat's exact body rectangle so SessionView positions `desktop-workspace-main`
     // cleanly without ever unmounting or losing state. When `fuseMainHeader` is enabled and Main
@@ -3379,7 +3399,6 @@ export function SideChatSplitStage({
                     && pane.activeTabId === MAIN_SESSION_TAB_ID,
                 );
                 const compactHeader = leaf.width < COMPACT_PANE_HEADER_WIDTH;
-                const isCollapseHost = pane.id === topRightPaneId || (!isMainOwner && computed.leaves.length === 1);
 
                 const handlePaneAdd = () => {
                     setOpenOverflowPaneId(null);
@@ -3591,7 +3610,7 @@ export function SideChatSplitStage({
                                         >
                                             {isPaneMaximized ? <RestorePaneIcon size={15} /> : <MaximizePaneIcon size={15} />}
                                         </button>
-                                        {isCollapseHost && (
+                                        {showCollapseAll(pane) && (
                                             <button
                                                 type="button"
                                                 data-testid="sidechat-collapse-split"
@@ -3606,6 +3625,24 @@ export function SideChatSplitStage({
                                             </button>
                                         )}
                                     </>
+                                )}
+                                {(!isMainOwner || paneCount === 1) && (
+                                    <button
+                                        type="button"
+                                        data-testid={paneCount <= 2 && pane.id === topRightPaneId
+                                            ? 'sidechat-collapse-split' : `split-pane-close-${pane.id}`}
+                                        data-split-close-pane={pane.id}
+                                        aria-label={t('sideChat.closePane')}
+                                        title={t('sideChat.closePane')}
+                                        onClick={() => closePane(pane)}
+                                        onMouseEnter={() => setHoveredAction(`close:${pane.id}`)}
+                                        onMouseLeave={() => setHoveredAction(null)}
+                                        style={{ ...headerButtonStyle(`close:${pane.id}`), outlineColor: c.textLink }}
+                                    >
+                                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                                        </svg>
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -3950,8 +3987,6 @@ export function SideChatSplitStage({
             {stageVisible && openOverflowLeaf && (() => {
                 const pane = openOverflowLeaf.pane;
                 const isPaneMaximized = maximizedPaneId === pane.id;
-                const isMainOwner = pane.tabIds.includes(MAIN_SESSION_TAB_ID);
-                const isCollapseHost = pane.id === topRightPaneId || (!isMainOwner && computed.leaves.length === 1);
                 const paneActiveTab = pane.activeTabId && pane.activeTabId !== MAIN_SESSION_TAB_ID
                     ? tabById.get(pane.activeTabId)
                     : undefined;
@@ -4053,7 +4088,7 @@ export function SideChatSplitStage({
                             </span>
                             <span>{t(isPaneMaximized ? 'sideChat.restore' : 'sideChat.maximize')}</span>
                         </button>
-                        {isCollapseHost && (
+                        {showCollapseAll(pane) && (
                             <button
                                 type="button"
                                 role="menuitem"

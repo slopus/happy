@@ -575,7 +575,7 @@ export const it: TranslationStructure = {
         additional: 'Istruzioni aggiuntive',
     },
 
-    sideChat: en.sideChat,
+    sideChat: { ...en.sideChat, closePane: 'Chiudi riquadro' },
 
     directoryPicker: {
         locations: 'Posizioni',

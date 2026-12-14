@@ -296,6 +296,16 @@ function replaceLeafWithNode(
     return { ...node, first, second };
 }
 
+/** Retire only the frame. Its tabs survive behind the destination's current tab. */
+export function mergeSidePane(root: SplitPaneNode, sourceId: string, destinationId: string): SplitPaneNode {
+    const source = findPaneById(root, sourceId);
+    const destination = findPaneById(root, destinationId);
+    if (!source || !destination || source === destination
+        || source.tabIds.includes(MAIN_SESSION_TAB_ID) || destination.tabIds.includes(MAIN_SESSION_TAB_ID)) return root;
+    const merged = updateLeaf(root, destinationId, leaf => ({ ...leaf, tabIds: [...leaf.tabIds, ...source.tabIds] }));
+    return collapseEmpty(updateLeaf(merged, sourceId, leaf => ({ ...leaf, tabIds: [], activeTabId: null }))) ?? root;
+}
+
 export function setPaneActiveTab(root: SplitPaneNode, paneId: string, tabId: string): SplitPaneNode {
     return updateLeaf(root, paneId, leaf => (
         leaf.tabIds.includes(tabId) && leaf.activeTabId !== tabId

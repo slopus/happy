@@ -18,6 +18,7 @@ it('keeps the desktop skin independent of the saved color pack and light prefere
 it('keeps a device-local reading width within the supported range', () => {
     expect(localSettingsParse({}).desktopReadingWidth).toBe(960);
     expect(localSettingsParse({ desktopReadingWidth: 1120 }).desktopReadingWidth).toBe(1120);
+    expect(localSettingsParse({ desktopReadingWidth: 1920 }).desktopReadingWidth).toBe(1920);
     expect(localSettingsParse({ desktopReadingWidth: 500 }).desktopReadingWidth).toBe(960);
     expect(localSettingsParse({ desktopReadingWidth: 'wide' }).desktopReadingWidth).toBe(960);
 });

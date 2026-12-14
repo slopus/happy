@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@/sync/storageTypes';
-import { MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from './splitPaneTree';
+import { findPaneByTabId, listLeaves, MAIN_SESSION_PANE_ID, MAIN_SESSION_TAB_ID } from './splitPaneTree';
 import type { SplitTabDragPayload } from './splitTabDrag';
 
 const mocks = vi.hoisted(() => ({
@@ -313,6 +313,11 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         expect(mountCount).toBe(1);
         expect(unmountCount).toBe(0);
 
+        const bottomId = mocks.draggableTabs.get('sc-session-side-live-1')!.sourcePaneId;
+        const bottomClose = document.querySelector<HTMLButtonElement>(`[data-split-close-pane="${bottomId}"]`)!;
+        expect(bottomClose.title).toBe('关闭窗格');
+        expect(document.querySelector(`[data-split-close-pane="${MAIN_SESSION_PANE_ID}"]`)).toBeNull();
+
         // 4. Click "左右分屏" button on the Main Chat pane -> directly opens a ready-to-type 3rd Side Chat split pane (1 step, no launcher detour), then open Files via '+' menu!
         const splitHBtn = document.querySelector(`[data-testid=split-pane-horizontal-${MAIN_SESSION_PANE_ID}]`) as HTMLButtonElement;
         act(() => { splitHBtn.click(); });
@@ -337,6 +342,53 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         expect(mocks.draggableTabs.get(MAIN_SESSION_TAB_ID)).toBeDefined();
         act(() => { (document.querySelector('[data-testid=sidechat-collapse-split]') as HTMLButtonElement).click(); });
         expect(onCollapse).toHaveBeenCalledTimes(1);
+
+        // Closing one of several side panes leaves the live pane active and its tabs intact.
+        const workspace = () => useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        const savedTabs = workspace().tabs;
+        act(() => { document.querySelector<HTMLButtonElement>(`[data-split-close-pane="${createdDraftPaneId}"]`)!.click(); });
+        expect(listLeaves(workspace().layout)).toHaveLength(2);
+        expect(workspace().tabs).toEqual(savedTabs);
+        expect(workspace().focusedPaneId).toBe(sidePaneId);
+        expect(workspace().activeTabId).toBe('sc-session-side-live-1');
+        expect(findPaneByTabId(workspace().layout, 'sc-session-side-live-1')?.tabIds).toHaveLength(3);
+        expect(unmountCount).toBe(0);
+        expect(onCollapse).toHaveBeenCalledTimes(1);
+        act(() => { document.querySelector<HTMLButtonElement>(`[data-testid="split-pane-maximize-${sidePaneId}"]`)!.click(); });
+        act(() => { document.querySelector<HTMLButtonElement>(`[data-split-close-pane="${sidePaneId}"]`)!.click(); });
+        expect(onCollapse).toHaveBeenCalledTimes(2);
+        expect(workspace().maximizedPaneId).toBeNull();
+        expect(workspace().tabs).toEqual(savedTabs);
+    });
+
+    it('closes a bottom pane directly and restores its unsent draft on reopen', () => {
+        const id = 'parent-bottom';
+        mocks.sessions = { [id]: makeSession(id) };
+        const store = useSideChatWorkspaceStore.getState();
+        store.syncPersistedSideChats(id, [], '打开面板');
+        const draft = store.ensureDefaultSidePane(id, { agent: 'codex', title: '侧聊' }, { direction: 'vertical' })!;
+        store.updateDraft(id, draft.id, { draftText: 'unsent' });
+        function Host() {
+            const [open, setOpen] = React.useState(true);
+            return <>
+                {!open && <button onClick={() => setOpen(true)}>恢复</button>}
+                <SideChatSplitStage
+                    parentRootSessionId={id} parentExecutionSessionId={id} parentConversationSessionIds={[id]}
+                    parentSession={mocks.sessions[id]} visible={open} active={open} fuseMainHeader
+                    canShowFilePanel onOpenFiles={vi.fn()} onOpenCapabilities={vi.fn()}
+                    renderEmbeddedSession={() => null} onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                    stageWidth={1200} stageHeight={800} onMainPaneRectChange={vi.fn()}
+                    onCollapseSplit={() => setOpen(false)}
+                />
+            </>;
+        }
+        act(() => root.render(<Host />));
+        expect(mount.querySelector('[data-direction="vertical"]')).not.toBeNull();
+        act(() => { mount.querySelector<HTMLButtonElement>('[data-split-close-pane]')!.click(); });
+        expect(mount.querySelector('[data-direction="vertical"]')).toBeNull();
+        act(() => { mount.querySelector('button')!.click(); });
+        expect(mount.querySelector('[data-direction="vertical"]')).not.toBeNull();
+        expect(useSideChatWorkspaceStore.getState().workspaces[id].tabs).toMatchObject([{ id: draft.id, draftText: 'unsent' }]);
     });
 
     it('keeps open side sessions mounted across maximize and collapse, stamps logical pane IDs, restores keyboard focus on close, and keeps drop preview aligned at max leaves (V3R1-P1-4, V3R1-P2-4/7/11/12)', async () => {
@@ -529,6 +581,9 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         expect(moreBtn).not.toBeNull();
         // Inline split buttons are hidden until overflow opens so the tab strip never shrinks to zero
         expect(document.querySelector(`[data-testid="split-pane-horizontal-${MAIN_SESSION_PANE_ID}"]`)).toBeNull();
+
+        expect(document.querySelectorAll('[data-split-close-pane]')).toHaveLength(5);
+        expect(mainHeader.querySelector('[data-split-close-pane]')).toBeNull();
 
         // Opening the compact overflow menu renders stage-level menu with split buttons disabled at 6 leaves (V3R3-P2-7, V3R3-P2-8)
         act(() => { moreBtn.click(); });

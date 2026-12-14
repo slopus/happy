@@ -122,7 +122,6 @@ import { GitFileStatus } from '@/sync/gitStatusFiles';
 import { useOverlayNav } from '@/-session/sessionOverlayNav';
 import { formatPathRelativeToHome, getResumeCommandBlock, getSessionName, useSessionStatus } from '@/utils/sessionUtils';
 import { useSessionQuickActions } from '@/hooks/useSessionQuickActions';
-import { useSessionManagementPreferences } from '@/hooks/useSessionManagementPreferences';
 import { useSessionTaskPermission } from '@/hooks/useSessionTaskPermission';
 import { useSessionWorkingDirectory } from '@/hooks/useSessionWorkingDirectory';
 import { useSessionResultSyncing } from '@/hooks/useSessionResultSyncing';
@@ -130,8 +129,8 @@ import { isVersionSupported, MINIMUM_CLI_VERSION } from '@/utils/versionUtils';
 import { getAgentAttachmentCapability } from '@/utils/newSessionExperience';
 import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
-import { Ionicons, Octicons } from '@expo/vector-icons';
-import { ReadingWidthRail } from '@/components/ReadingWidthRail';
+import { Ionicons } from '@expo/vector-icons';
+import { ReadingWidthHandles } from '@/components/ReadingWidthHandles';
 import { Redirect, useRouter, useNavigation } from 'expo-router';
 import { isHiddenRetiredSession as isRetiredSession, isRetiredAgentFlavor } from '@/sync/retiredSessions';
 import { SessionRouteCoordinationError, type SessionRouteOwner } from '@/sync/sessionRouteOwnership';
@@ -504,89 +503,6 @@ function SessionHeaderMoreAction({
     );
 }
 
-/** A session-local entry point backed by a device-local preference. */
-function DesktopReadingWidthControl() {
-    const { theme } = useUnistyles();
-    const [width, setWidth] = useLocalSettingMutable('desktopReadingWidth');
-    const pendingWidth = React.useRef<number | null>(null);
-    const previewWidth = React.useCallback((value: number) => {
-        if (!Number.isFinite(value)) return;
-        const nextWidth = Math.min(1280, Math.max(800, Math.round(value)));
-        pendingWidth.current = nextWidth;
-        storage.setState((state) => ({ localSettings: { ...state.localSettings, desktopReadingWidth: nextWidth } }));
-    }, []);
-    const commitWidth = React.useCallback((value?: number) => {
-        const nextWidth = typeof value === 'number' && Number.isFinite(value)
-            ? Math.min(1280, Math.max(800, Math.round(value)))
-            : pendingWidth.current;
-        if (nextWidth === null) return;
-        setWidth(nextWidth);
-        pendingWidth.current = null;
-    }, [setWidth]);
-    // Keep dragging cheap: preview in memory and persist once the interaction ends.
-    React.useEffect(() => commitWidth, [commitWidth]);
-    const [open, setOpen] = React.useState(false);
-    const rootRef = React.useRef<View>(null);
-
-    React.useEffect(() => {
-        if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return;
-        const closeOutside = (event: PointerEvent) => {
-            const root = rootRef.current as unknown as HTMLElement | null;
-            if (event.target instanceof Node && !root?.contains(event.target)) { commitWidth(); setOpen(false); }
-        };
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') { commitWidth(); setOpen(false); }
-        };
-        document.addEventListener('pointerdown', closeOutside, true);
-        document.addEventListener('keydown', closeOnEscape);
-        return () => {
-            document.removeEventListener('pointerdown', closeOutside, true);
-            document.removeEventListener('keydown', closeOnEscape);
-        };
-    }, [open, commitWidth]);
-
-    return <View ref={rootRef} style={[workspaceStyles.headerIconWrapper, { zIndex: open ? 1300 : 0 }]}>
-        <Pressable
-            accessibilityLabel={t('desktopWorkspace.readingWidth')}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            onPress={() => setOpen((current) => !current)}
-            style={({ pressed }) => [workspaceStyles.headerIconButton, open && workspaceStyles.headerIconButtonSelected, pressed && workspaceStyles.headerIconButtonPressed]}
-            testID="dreamskin-reading-width-button"
-        >
-            <Ionicons name="resize-outline" size={20} color={theme.colors.header.tint} />
-        </Pressable>
-        {open && <View
-            accessibilityLabel={t('desktopWorkspace.readingWidth')}
-            style={{
-                position: 'absolute', top: 44, right: 0, width: 280, padding: 16, borderRadius: 12,
-                backgroundColor: theme.colors.surface, borderColor: theme.colors.divider, borderWidth: StyleSheet.hairlineWidth,
-                shadowColor: theme.colors.shadow.color, shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: theme.colors.shadow.opacity, shadowRadius: 18, elevation: 12,
-            }}
-            testID="dreamskin-reading-width-menu"
-        >
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '600' }}>
-                    {t('desktopWorkspace.readingWidth')}
-                </Text>
-                <Text style={{ color: theme.colors.text, fontSize: 14, fontVariant: ['tabular-nums'] }}>{width} px</Text>
-            </View>
-            {Platform.OS === 'web' && <ReadingWidthRail
-                value={width}
-                min={800}
-                max={1280}
-                label={t('desktopWorkspace.readingWidth')}
-                accentColor={theme.colors.accent}
-                trackColor={theme.colors.divider}
-                iconColor={theme.colors.textSecondary}
-                onValueChange={previewWidth}
-                onValueCommit={(value) => { previewWidth(value); commitWidth(value); }}
-            />}
-        </View>}
-    </View>;
-}
-
 type SessionViewProps = {
     id: string;
     fileOpenRequest?: { path: string; requestId: string };
@@ -792,12 +708,12 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const reducedTransparency = useReducedTransparency();
     const desktopPaneSurface = !dreamskin ? undefined
         : reducedTransparency ? theme.colors.desktopSkin.readingSolid : theme.colors.desktopSkin.readingWide;
-    const desktopReadingWidth = useLocalSetting('desktopReadingWidth');
+    const [savedReadingWidth, setReadingWidth] = useLocalSettingMutable('desktopReadingWidth');
+    const [previewReadingWidth, setPreviewReadingWidth] = React.useState<number | null>(null);
+    const desktopReadingWidth = previewReadingWidth ?? savedReadingWidth;
     const sidebarOrganization = useSetting('sidebarOrganization');
     const updateSidebarOrganization = useSettingUpdater('sidebarOrganization');
     const [desktopRightPanelCollapsed, setDesktopRightPanelCollapsed] = useLocalSettingMutable('desktopRightPanelCollapsed');
-    const pinScope = React.useMemo(() => [sessionId], [sessionId]);
-    const { isPinned, togglePinned } = useSessionManagementPreferences(pinScope, { prune: false });
     const [desktopMainWidth, setDesktopMainWidth] = React.useState(0);
     const [desktopMainHeight, setDesktopMainHeight] = React.useState(0);
     const [workspaceRowWidth, setWorkspaceRowWidth] = React.useState(0);
@@ -1213,7 +1129,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         expandRightPanelForSideChat();
     }, [canShowSideChatPanel, expandRightPanelForSideChat, subagentInspector]);
 
-    const openOneClickSidebar = React.useCallback((direction: 'horizontal' | 'vertical' = 'horizontal', forceNewSplit = false) => {
+    const openOneClickSidebar = React.useCallback((direction: 'horizontal' | 'vertical') => {
         if (!canShowSideChatPanel || !session) return;
         const store = useSideChatWorkspaceStore.getState();
         const sessions = storage.getState().sessions;
@@ -1226,7 +1142,14 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         const resolver = createConversationSessionResolver(sessions);
         const linked = listSessionSideChats(sessions, sideChatRootId, props.conversationSessionIds, { resolver });
         store.syncPersistedSideChats(sideChatRootId, linked, t('sideChat.openPanel'), { tombstonedSessionIds: tombstones });
-        store.ensureDefaultSidePane(sideChatRootId, buildMainSideChatDraftDefaults(), { direction, forceNewSplit });
+        // Reopening a collapsed bottom pane must not stack a new draft above it.
+        const layout = useSideChatWorkspaceStore.getState().workspaces[sideChatRootId]?.layout;
+        const hasBottomPane = layout?.type === 'split' && layout.direction === 'vertical'
+            && findPaneByTabId(layout.first, MAIN_SESSION_TAB_ID) !== null;
+        store.ensureDefaultSidePane(sideChatRootId, buildMainSideChatDraftDefaults(), {
+            direction,
+            forceNewSplit: direction === 'vertical' && !hasBottomPane,
+        });
         subagentInspector?.close();
         setDesktopPanelMode('sideChat');
         expandRightPanelForSideChat();
@@ -2073,6 +1996,19 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         />
     ) : null;
 
+    const restoreSplitFocus = React.useRef(false);
+    const collapseSplit = () => {
+        restoreSplitFocus.current = true;
+        setDesktopRightPanelCollapsed(true);
+    };
+    React.useLayoutEffect(() => {
+        if (orcaSplitStageActive || !restoreSplitFocus.current) return;
+        restoreSplitFocus.current = false;
+        if (!isFocused) return;
+        const main = desktopMainRef.current as unknown as HTMLElement | null;
+        main?.querySelector<HTMLElement>('[data-testid="session-header-sidebar-toggle"]')?.focus({ preventScroll: true });
+    }, [isFocused, orcaSplitStageActive]);
+
     const mainHeaderSplitControls = fusedMainSplitEntry ? (
         <MainHeaderSplitControls
             splitOpen={orcaSplitStageActive}
@@ -2088,10 +2024,10 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             hasActiveSideChat={linkedSideChatSummary.hasActive}
             shortcutLabel={rightPanelShortcuts.rightLabel}
             shortcutAria={rightPanelShortcuts.rightAria}
-            onOpenSidebar={() => openOneClickSidebar('horizontal', false)}
+            onOpenSidebar={() => openOneClickSidebar('horizontal')}
             onSplitHorizontal={() => {
                 if (!orcaSplitStageActive) {
-                    openOneClickSidebar('horizontal', false);
+                    openOneClickSidebar('horizontal');
                     return;
                 }
                 useSideChatWorkspaceStore.getState().splitPaneWithNewDraft(
@@ -2103,7 +2039,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             }}
             onSplitVertical={() => {
                 if (!orcaSplitStageActive) {
-                    openOneClickSidebar('vertical', true);
+                    openOneClickSidebar('vertical');
                     return;
                 }
                 useSideChatWorkspaceStore.getState().splitPaneWithNewDraft(
@@ -2148,7 +2084,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     orcaMainPaneRect?.isMaximized ? null : mainSplitPaneId,
                 );
             }}
-            onCollapseSplit={() => setDesktopRightPanelCollapsed(true)}
+            onCollapseSplit={collapseSplit}
         />
     ) : null;
 
@@ -2158,8 +2094,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             onPress={() => setInfoPanelOpen((value) => !value)}
         />
     ) : null;
-    const showDreamskinHeaderActions = dreamskin && desktopMainWidth >= 1180 && !showDesktopRightPanel && showChip;
-    const isSessionPinned = dreamskin && isPinned(sessionId);
     const shareSession = () => {
         setInfoPanelOpen(false);
         Modal.show({
@@ -2168,37 +2102,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             props: { sessionId, title: headerProps.title },
         });
     };
-    const dreamskinHeaderActions = showDreamskinHeaderActions ? (
-        <>
-            <View style={workspaceStyles.headerIconWrapper}>
-                <Pressable
-                    accessibilityLabel={t('sessionShare.shareSession')}
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    onPress={shareSession}
-                    style={({ pressed }) => [workspaceStyles.headerIconButton, pressed && workspaceStyles.headerIconButtonPressed]}
-                    testID="dreamskin-session-share"
-                >
-                    <Ionicons name="share-outline" size={20} color={theme.colors.header.tint} />
-                </Pressable>
-            </View>
-            <View style={workspaceStyles.headerIconWrapper}>
-                <Pressable
-                    accessibilityLabel={t(isSessionPinned ? 'sessionInfo.unpinSession' : 'sessionInfo.pinSession')}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSessionPinned }}
-                    hitSlop={8}
-                    onPress={() => togglePinned(sessionId)}
-                    style={({ pressed }) => [workspaceStyles.headerIconButton, isSessionPinned && workspaceStyles.headerIconButtonSelected, pressed && workspaceStyles.headerIconButtonPressed]}
-                    testID="dreamskin-session-pin"
-                >
-                    <Octicons name="pin" size={19} color={isSessionPinned ? theme.colors.accent : theme.colors.header.tint} />
-                </Pressable>
-            </View>
-        </>
-    ) : null;
-    const readingWidthControl = dreamskin && desktopMainWidth >= 920 && !showDesktopRightPanel && showChip
-        ? <DesktopReadingWidthControl /> : null;
     const workspaceLink = showChip ? <SessionWorkspaceLink id={sessionId} metadata={session?.metadata} embedded={props.embedded} focused={isFocused}
         compact={Platform.OS === 'web' ? compactSessionHeader || !!props.embedded : !isTablet || compactSessionHeader || !!props.embedded} floating={!showSessionHeader} beforeNavigate={() => {
             // Save the imperative textarea before the destination composer renders.
@@ -2224,8 +2127,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const defaultHeaderRightSlot = (
         <View style={workspaceStyles.headerActions}>
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
-            {readingWidthControl}
-            {dreamskinHeaderActions}
             {goalParentAction}
             {sideChatParentAction}
             {workspaceLink}
@@ -2237,8 +2138,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const overlayHeaderRightSlot = (
         <View style={workspaceStyles.headerActions}>
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
-            {readingWidthControl}
-            {dreamskinHeaderActions}
             {goalParentAction}
             {sideChatParentAction}
             {workspaceLink}
@@ -2278,6 +2177,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         : isFocused && !mainPaneHiddenBySplit;
     const effectiveComposerVisible = effectivePaneActive && !mainComposerObscuredByOverlay;
 
+    const resizableReadingFrame = dreamskin && !props.embedded && !props.fullWidth && showChip
+        && !showDesktopRightPanel && !fileWorkspaceOpen && !desktopMotionWorkspace && !mainComposerObscuredByOverlay;
     const mainContent = (
         <>
             {Platform.OS === 'web' && <MotionArtifactPanel sessionId={sessionId} mode="request" />}
@@ -2319,7 +2220,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                         extraPathSegment={fileViewPath ?? undefined}
                         headerContentLeftInset={props.embedded || splitFileHeader ? 0 : persistentHeaderContentInset}
                         headerContentTopInset={fileHeaderTopInset}
-                        contentMaxWidth={(props.fullWidth || orcaSplitStageActive) ? desktopMainWidth || undefined : undefined}
+                        contentMaxWidth={(props.fullWidth || orcaSplitStageActive) ? desktopMainWidth || undefined
+                            : resizableReadingFrame ? desktopReadingWidth : undefined}
                         compactRightSlot={compactSessionHeader}
                         titleSlot={headerTitleSlot}
                         rightSlot={props.embedded ? workspaceLink : (diffViewOpen || !!fileViewPath) ? overlayHeaderRightSlot : defaultHeaderRightSlot}
@@ -2392,6 +2294,16 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     </DesktopReadingWidthContext.Provider>
                 )}
             </View>
+
+            {resizableReadingFrame && isFocused && (
+                <ReadingWidthHandles
+                    key={sessionId}
+                    available={desktopMainWidth}
+                    value={desktopReadingWidth}
+                    onPreview={setPreviewReadingWidth}
+                    onCommit={setReadingWidth}
+                />
+            )}
 
             {/* Read-only session-info dropdown, anchored under the header chip.
                 A sibling of the (padded) content view — not a child — so its
@@ -2848,7 +2760,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     onMainPaneRectChange={handleOrcaMainPaneRectChange}
                     renderFilesPane={renderSplitFilesPane}
                     renderCapabilitiesPane={renderSplitCapabilitiesPane}
-                    onCollapseSplit={() => setDesktopRightPanelCollapsed(true)}
+                    onCollapseSplit={collapseSplit}
                 />
             )}
         </View>

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { readingFrameWidth } from '@/utils/desktopReadingLayout';
 import { View, type LayoutChangeEvent } from 'react-native';
 import { desktopSkinBackgroundPosition, desktopSkinBackgroundUrl, photoDesktopSkin, type DesktopSkinId } from '@/desktopSkin';
 import { useReducedTransparency } from '@/hooks/useReducedTransparency';
@@ -44,7 +45,7 @@ export function DesktopSkinCanvas({ reading = false, photo = true, readingWidth 
             } as any} />}
             {reading && (
                 <View
-                    style={{ alignSelf: 'center', backgroundColor: readingSurface, borderRadius: 18, height: '100%', maxWidth: readingWidth + 250, width: '100%' }}
+                    style={{ alignSelf: 'center', backgroundColor: readingSurface, borderRadius: 18, height: '100%', maxWidth: readingFrameWidth(readingWidth, width), width: '100%' }}
                     testID="dreamskin-reading-surface"
                 />
             )}

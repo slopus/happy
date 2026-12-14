@@ -21,6 +21,7 @@ import {
     listLeaves,
     MAIN_SESSION_PANE_ID,
     MAIN_SESSION_TAB_ID,
+    mergeSidePane,
     moveTabInSplitTree,
     normalizeSplitTree,
     openTabInSplitTree,
@@ -197,6 +198,7 @@ type SideChatWorkspaceStoreState = {
         zone: SplitDropZone,
         insertIndex?: number,
     ) => void;
+    closeSidePane: (parentRootId: string, paneId: string) => void;
     resizeSplit: (parentRootId: string, splitId: string, ratio: number, persist?: boolean) => void;
     resetSplitRatio: (parentRootId: string, splitId: string) => void;
     focusPane: (parentRootId: string, paneId: string) => void;
@@ -1714,6 +1716,38 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
                     [parentRootId]: nextWs,
                 },
             };
+        });
+    },
+
+    closeSidePane: (parentRootId, paneId) => {
+        set((state) => {
+            const { accountKey, workspaces } = resolveAccountWorkspaces(state);
+            const current = workspaces[parentRootId];
+            if (!current) return state;
+            const sides = listLeaves(current.layout).filter(leaf => !leaf.tabIds.includes(MAIN_SESSION_TAB_ID));
+            const index = sides.findIndex(leaf => leaf.id === paneId);
+            if (index < 0 || sides.length < 2) return state;
+            const destination = sides[index + 1] ?? sides[index - 1];
+            const layout = mergeSidePane(current.layout, paneId, destination.id);
+            // Apply the same change before late live tabs are reconciled, including
+            // any not yet loaded tabs that still belong to the retiring pane.
+            const pending = current.pendingPersistedLayout
+                ? mergeSidePane(current.pendingPersistedLayout, paneId, destination.id)
+                : null;
+            const nextWs: SideChatParentWorkspace = {
+                ...current,
+                layout,
+                pendingPersistedLayout: pending,
+                focusedPaneId: destination.id,
+                pendingPersistedFocusedPaneId: pending ? destination.id : null,
+                hasPersistedFocus: true,
+                activeTabId: resolveSideTabFromLeaf(layout, destination.id, current.tabs) ?? current.activeTabId,
+                maximized: false,
+                maximizedPaneId: null,
+                pendingPersistedMaximizedPaneId: null,
+            };
+            persistWorkspaceState(parentRootId, nextWs);
+            return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
         });
     },
 

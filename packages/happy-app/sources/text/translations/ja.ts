@@ -578,7 +578,7 @@ export const ja: TranslationStructure = {
         additional: '追加の指示',
     },
 
-    sideChat: en.sideChat,
+    sideChat: { ...en.sideChat, closePane: 'ペインを閉じる' },
 
     directoryPicker: {
         locations: '場所',

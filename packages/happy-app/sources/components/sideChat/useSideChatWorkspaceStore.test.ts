@@ -360,6 +360,37 @@ describe('useSideChatWorkspaceStore', () => {
         expect(findPaneByTabId(afterClose.layout, MAIN_SESSION_TAB_ID)).not.toBeNull();
     });
 
+    it('merges a closing pane with its drafts and late sessions while preserving the visible neighbor across reload', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const id = 'parent-1';
+        const workspace = () => useSideChatWorkspaceStore.getState().workspaces[id];
+        const a = makeSideSession('a', id, 1000);
+        const b = makeSideSession('b', id, 2000);
+        store.syncPersistedSideChats(id, [a, b], '打开面板');
+        store.openSessionTab(id, a);
+        store.openSessionTab(id, b);
+        store.moveTabToPane(id, 'sc-session-b', MAIN_SESSION_PANE_ID, 'bottom');
+        const paneB = findPaneByTabId(workspace().layout, 'sc-session-b')!.id;
+        const paneA = findPaneByTabId(workspace().layout, 'sc-session-a')!.id;
+        const draft = store.openNewDraft(id, { agent: 'claude', title: 'Draft' }, paneB);
+        store.updateDraft(id, draft.id, { draftText: 'unsent' });
+        store.resetForTest();
+        store.syncPersistedSideChats(id, [a], '打开面板');
+        expect(workspace().pendingPersistedLayout).not.toBeNull();
+        store.closeSidePane(id, MAIN_SESSION_PANE_ID);
+        expect(listLeaves(workspace().layout)).toHaveLength(3);
+        store.setMaximizedPane(id, paneB);
+        store.closeSidePane(id, paneB);
+        expect(workspace()).toMatchObject({ focusedPaneId: paneA, maximizedPaneId: null, activeTabId: 'sc-session-a' });
+        expect(listLeaves(workspace().layout)).toHaveLength(2);
+        store.resetForTest();
+        store.syncPersistedSideChats(id, [a, b], '打开面板');
+        expect(findPaneByTabId(workspace().layout, 'sc-session-b')).toMatchObject({ id: paneA, activeTabId: 'sc-session-a' });
+        expect(findPaneByTabId(workspace().layout, draft.id)?.id).toBe(paneA);
+        expect(workspace().tabs.find(t => t.id === draft.id)).toMatchObject({ draftText: 'unsent' });
+        expect(workspace().dismissedSessionIds).toEqual([]);
+    });
+
     it('preserves unresolved saved promoted tabs across successive hydration batches, restores focus+maximize, persists closed dismissals, clears maximize on self edge-split, prefers visible leaf over hidden tab, and migrates v1 raw utility trees (V3R2-P1-1/2, V3R2-P2-2/3/4/11)', () => {
         const store = useSideChatWorkspaceStore.getState();
 

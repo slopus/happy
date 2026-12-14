@@ -1097,6 +1097,7 @@ export const zhHans: TranslationStructure = {
         dropSplitRight: '左右分屏 · 放右侧',
         dropMergePane: '合并到此窗格',
         resizeVerticalHint: '上下拖动自由调节高度（双击恢复 50/50）',
+        closePane: '关闭窗格',
         collapseSplit: '收起分屏',
         filesUnavailable: '当前会话未开启文件面板。',
         moreActions: '更多窗格操作',

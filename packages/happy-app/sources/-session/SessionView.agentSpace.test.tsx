@@ -29,7 +29,7 @@ import { Modal } from '@/modal';
 // @ts-expect-error The test only needs the small create/unmount surface typed below.
 import TestRenderer from 'react-test-renderer';
 
-vi.mock('@/components/ReadingWidthRail', () => ({ ReadingWidthRail: 'ReadingWidthRail' }));
+vi.mock('@/components/ReadingWidthHandles', () => ({ ReadingWidthHandles: 'ReadingWidthHandles' }));
 // Workspace identity/RPC fencing is exercised by SessionWorkspaceLink's own tests.
 vi.mock('@/components/goalBoard/SessionWorkspaceLink', () => ({ SessionWorkspaceLink: 'SessionWorkspaceLink' }));
 vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantBar: 'DelegationAssistantBar', DelegationInspectorPanel: 'DelegationInspectorPanel' }));
@@ -58,7 +58,6 @@ const mocks = vi.hoisted(() => ({
     reducedTransparency: false,
     desktopReadingWidth: 960,
     setDesktopReadingWidth: vi.fn(),
-    previewLocalSettings: vi.fn(),
     flushDraft: vi.fn(),
     updateDraft: vi.fn(),
     clearDraft: vi.fn(),
@@ -376,9 +375,6 @@ vi.mock('@/hooks/useSessionAgentComposer', () => ({ useSessionAgentComposer: (ar
     return mocks.agentComposer;
 } }));
 vi.mock('@/hooks/useComposerPrediction', () => ({ useComposerPrediction: () => ({ text: null, invalidate: vi.fn(), onTextChange: vi.fn(), onInputActivity: vi.fn() }) }));
-vi.mock('@/hooks/useSessionManagementPreferences', () => ({
-    useSessionManagementPreferences: () => ({ isPinned: () => false, togglePinned: vi.fn() }),
-}));
 vi.mock('@/hooks/useImagePicker', () => ({
     useImagePicker: () => ({
         selectedImages: mocks.selectedImages,
@@ -449,7 +445,6 @@ vi.mock('@/sync/storage', () => ({
             mocks.storageListeners.add(listener);
             return () => { mocks.storageListeners.delete(listener); };
         },
-        setState: (updater: any) => mocks.previewLocalSettings(updater({ localSettings: { desktopReadingWidth: mocks.desktopReadingWidth } })),
         getState: () => ({
             sessions: {
                 'session-1': { id: 'session-1', draft: '', metadata: mocks.session.metadata },
@@ -1560,7 +1555,7 @@ describe('SessionView Agent-space boundary', () => {
         act(() => renderer.unmount());
     });
 
-    it('uses the sidebar pin glyph and exposes a persistent body-width control in a wide DreamSkin session', () => {
+    it('keeps sharing in the dropdown and resizes the reading frame directly without header shortcuts', () => {
         mocks.isDataReady = true;
         mocks.windowWidth = 1600;
         mocks.isTablet = true;
@@ -1570,27 +1565,22 @@ describe('SessionView Agent-space boundary', () => {
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
         act(() => renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.onLayout({ nativeEvent: { layout: { width: 1360 } } }));
-        const pin = renderer.root.findByProps({ testID: 'dreamskin-session-pin' });
-        expect(pin.findByType('Octicons').props.name).toBe('pin');
-        const widthButton = renderer.root.findByProps({ testID: 'dreamskin-reading-width-button' });
-        act(() => widthButton.props.onPress());
-        expect(renderer.root.findByProps({ testID: 'dreamskin-reading-width-menu' })).toBeDefined();
-        const slider = renderer.root.findByType('ReadingWidthRail');
-        expect(slider.props).toMatchObject({ min: 800, max: 1280, value: 960 });
-        expect(renderer.root.findByProps({ testID: 'desktop-right-panel-motion' }).props.style).toContainEqual({ display: 'none' });
-        for (const value of [800, 1037, 1280]) {
-            act(() => slider.props.onValueChange(value));
-            expect(mocks.previewLocalSettings).toHaveBeenLastCalledWith({ localSettings: { desktopReadingWidth: value } });
+        for (const testID of ['dreamskin-session-share', 'dreamskin-session-pin', 'dreamskin-reading-width-button']) {
+            expect(renderer.root.findAllByProps({ testID })).toHaveLength(0);
         }
+        const handles = renderer.root.findByType('ReadingWidthHandles');
+        expect(handles.props).toMatchObject({ available: 1360, value: 960 });
+        act(() => handles.props.onPreview(1330));
+        expect(renderer.root.findByType('DesktopSkinCanvas').props.readingWidth).toBe(1330);
         expect(mocks.setDesktopReadingWidth).not.toHaveBeenCalled();
-        act(() => slider.props.onValueCommit(1280));
-        expect(mocks.setDesktopReadingWidth).toHaveBeenCalledExactlyOnceWith(1280);
-        act(() => slider.props.onValueChange(1001));
-        act(() => slider.props.onValueCommit(1001));
-        expect(mocks.setDesktopReadingWidth).toHaveBeenLastCalledWith(1001);
-        expect(renderer.root.findAllByProps({ testID: 'dreamskin-reading-width-increase' })).toHaveLength(0);
-        expect(renderer.root.findAllByProps({ testID: 'dreamskin-reading-width-decrease' })).toHaveLength(0);
-        expect(renderer.root.findByType('DesktopSkinCanvas').props.readingWidth).toBe(960);
+        act(() => {
+            handles.props.onPreview(null);
+            handles.props.onCommit(1330);
+        });
+        expect(mocks.setDesktopReadingWidth).toHaveBeenCalledExactlyOnceWith(1330);
+        act(() => renderer.root.findByProps({ testID: 'session-header-more-button' }).props.onPress());
+        act(() => renderer.root.findByType('SessionInfoDropdown').props.onShareSession());
+        expect(mocks.modalShow).toHaveBeenCalledWith(expect.objectContaining({ component: 'PublicSessionShareDialog' }));
         act(() => renderer.unmount());
     });
 
@@ -2420,6 +2410,28 @@ describe('SessionView Agent-space boundary', () => {
         act(() => toggle.props.onPress());
         expect(mocks.setDesktopRightPanelCollapsed).toHaveBeenLastCalledWith(false);
 
+        act(() => renderer.unmount());
+    });
+
+    it('restores the existing bottom pane when reopening from the vertical split shortcut', async () => {
+        const { useSideChatWorkspaceStore } = await import('@/components/sideChat/useSideChatWorkspaceStore');
+        useSideChatWorkspaceStore.setState({ workspaces: {} });
+        mocks.isDataReady = true;
+        mocks.windowWidth = 1600;
+        mocks.isTablet = true;
+        mocks.platformOS = 'web';
+        mocks.session.metadata.flavor = 'codex';
+        mocks.desktopRightPanelCollapsed = true;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
+        const workspace = () => useSideChatWorkspaceStore.getState().workspaces['session-1'];
+        const openBottom = () => renderer.root.findByType('MainHeaderSplitControls').props.onSplitVertical();
+        act(openBottom);
+        const original = workspace().tabs[0].id;
+        act(() => useSideChatWorkspaceStore.getState().updateDraft('session-1', original, { draftText: 'keep me' }));
+        act(openBottom);
+        expect(workspace().layout).toMatchObject({ type: 'split', direction: 'vertical' });
+        expect(workspace().tabs).toMatchObject([{ id: original, draftText: 'keep me' }]);
         act(() => renderer.unmount());
     });
 
