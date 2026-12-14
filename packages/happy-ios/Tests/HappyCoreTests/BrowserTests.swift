@@ -16,6 +16,20 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(BrowserPolicy.route(URL(string: "tel:1234")!), .system)
     }
 
+    /// A web page opens in the phone's own browser; only a loopback address
+    /// names the agent's computer and opens through it.
+    func testWebPagesOpenLocallyButLoopback() throws {
+        for link in ["https://github.com/slopus/happy", "http://Mac.local:3000/", "http://192.168.1.2:5173/", "https://8.8.8.8/", "https://[2606:4700::1111]/"] {
+            XCTAssertTrue(BrowserPolicy.opensLocally(try XCTUnwrap(URL(string: link))), link)
+        }
+        for host in ["localhost", "a.localhost", "127.0.0.1", "127.1", "0x7f000001", "0.0.0.0", "[::1]", "[::]", "[::ffff:127.0.0.1]"] {
+            XCTAssertFalse(BrowserPolicy.opensLocally(try XCTUnwrap(URL(string: "http://\(host):5173/"))), host)
+        }
+        for link in ["mailto:steve@example.com", "tel:1234", "wss://example.com/socket"] {
+            XCTAssertFalse(BrowserPolicy.opensLocally(try XCTUnwrap(URL(string: link))), link)
+        }
+    }
+
     /// A relay chat's or a signed-out screen's link has no agent connection
     /// to open through: a page goes to Safari, never to an error page.
     func testWithoutAConnectionPagesOpenInTheSystemBrowser() throws {

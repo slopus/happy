@@ -3,6 +3,7 @@ import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
+import SafariServices
 import UIKit
 import WebKit
 
@@ -670,13 +671,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID) }
+        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID, proxied: true) }
         return nil
     }
 }
 
 extension UIViewController {
-    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil) {
+    /// `proxied`: a window a page in the in-app browser opened, which stays
+    /// on that page's network wherever it goes.
+    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil, proxied: Bool = false) {
         // A Happy Cloud invite opens on its invite, in the app, before any
         // browser is made for it: its token is in no web view, no history
         // and no other app.
@@ -686,6 +689,10 @@ extension UIViewController {
         if HappyShareLink.parse(url.absoluteString) != nil || CloudWebLink.parse(url.absoluteString) != nil {
             return openHappyLink(url.absoluteString)
         }
+        // A web page opens in Safari over the app, on the phone's network,
+        // so it needs no computer to be connected; only a loopback address
+        // names the agent's computer and goes through it.
+        if !proxied, BrowserPolicy.opensLocally(url) { return present(SFSafariViewController(url: url), animated: true) }
         let session = session ?? browserConnection()
         guard BrowserPolicy.route(url, connected: session != nil) != .system else { UIApplication.shared.open(url); return }
         let browser = BrowserViewController(url: url, session: session, agentID: agentID)

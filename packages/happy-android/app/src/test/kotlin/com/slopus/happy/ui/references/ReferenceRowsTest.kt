@@ -79,7 +79,7 @@ class ReferenceRowsTest {
 
     private fun show(calls: Calls, dark: Boolean = false) {
         rule.setHappyContent(dark) {
-            val opener = LinkOpener.agent(context, "Studio", app = { url -> HappyReferences.opensInApp(url).also { if (it) calls.app += url } }) { calls.browsed += it }
+            val opener = LinkOpener.agent(context, "Studio", dark = false, app = { url -> HappyReferences.opensInApp(url).also { if (it) calls.app += url } }) { calls.browsed += it }
             ProvideLinks(opener) {
                 ConversationScreen(ConversationState(created = true, loaded = true, rows = listOf(row), agent = agent), ConversationScreenActions())
             }

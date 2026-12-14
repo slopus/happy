@@ -405,9 +405,10 @@ private fun rememberLinks(graph: AppGraph, nav: NavHostController, agent: String
         }
     }
     val computer = computerName(graph, agent)
-    return remember(nav, agent, computer, happy) {
+    val dark = HappyTheme.colors.dark
+    return remember(nav, agent, computer, dark, happy) {
         LinkOpener.agent(
-            context, computer,
+            context, computer, dark,
             app = { url -> happy?.open(url, agent) == true },
             opens = { url -> !com.slopus.happy.agent.HappyUrls.owns(url) || happy?.opens(url, agent) == true },
         ) { url -> nav.openBrowser(agent, url) }

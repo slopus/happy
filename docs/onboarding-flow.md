@@ -1,15 +1,13 @@
 # Happy Cloud onboarding
 
-Keep one flow per signed-in connection, including while another account is open. Apply `step(flow, event) → (flow, optional Complete)` serially. Start away, uncovered, with no gates read, no steps passed, no pending join or deferral, zero tickets and `other` on top. A cached server answer can seed the gates before opening.
+Keep one flow per signed-in connection, including while another account is open. Apply `step(flow, event) → (flow, optional Complete)` serially. Start away, uncovered, with no gates read, no steps passed, no pending join or deferral, not closed, zero tickets and `other` on top. A cached server answer can seed the gates before opening.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Away
-    Away --> Walking: step available over home or restored walk
-    Walking --> Walking: continue, skip, back or read
-    Walking --> Away: save and exit
-    Walking --> Leaving: exit while blocked
-    Leaving --> Away: opened again
+    Away --> Walking: step available over home or restored walk, unless closed
+    Walking --> Walking: continue, skip or read
+    Walking --> Away: exit (✕), blocked or not
     Walking --> Finishing: last step left
     Away --> Finishing: joined with no steps
     Away --> Away: quiet completion
@@ -20,11 +18,11 @@ stateDiagram-v2
 
 ## Events and rules
 
-- `opened(joined, profiled)` records a join on this connection and counts a profile saved during sign-in as passed. Reopening ends Leaving and drops the old pin so a blocker resolved elsewhere stays resolved. Cover home on opening for a pending join or a known step to show.
+- `opened(joined, profiled)` records a join on this connection and counts a profile saved during sign-in as passed. Opening clears `closed`, so a step that still blocks shows again, and one resolved elsewhere stays resolved. Platforms also send `opened` when the app returns to the foreground while the flow is `closed`. Cover home on opening for a pending join or a known step to show.
 - `shown(home | walk | other)` reports the top of the stack. Report `other` on detach. Open walks over home, adopt restored walks and remove obsolete ones. Leave other screens undisturbed. Keep Landing until the walk or home is on top, then replace the walk or push the conversation and send `landed`.
 - `read(answer)` replaces the gates. Serialize reads and skip responses. Keep the last answer on read failure. Reconcile on open, read and stack changes. Use server order after platform filtering. Phones pass over computer and payment steps. Ignore retired steps. A blocking gate always counts, including unknown gates. Otherwise offer known open gates with `canComplete`. Provider permissions only choose storage and team-only rows.
-- Keep the current gate pinned through reads, even once done. `leave(id)` advances only the current walking gate. Mark it passed and choose the first unpassed available gate, falling back to any blocker. A finished response offers no new steps. `back` pins the previous eligible step (including completed steps) or acts as `exit` on the first. Ignore taps outside Walking.
-- `exit` while blocked leaves the server for the previous usable account, another usable account or the start screen. Otherwise dismiss and defer optional steps for this session. A later blocker resumes the walk.
+- Keep the current gate pinned through reads, even once done. `leave(id)` advances only the current walking gate. Mark it passed and choose the first unpassed available gate, falling back to any blocker. A finished response offers no new steps. There is no way back to an earlier step: no Back button, and a platform's system back acts as `exit`. Ignore taps outside Walking.
+- `exit` (the bar's ✕) always closes the walk onto the server's home and never leaves the server: dismiss, drop the pin, clear the join and defer optional steps for this session. When a step blocked at that moment, the flow is also `closed`: nothing shows over home until the next `opened`. Otherwise a later blocker resumes the walk as soon as it is read.
 - `settled` drops the cover once the next screen is in place or after a bounded initial wait (Android uses 3 seconds). While finishing a join without a walk, keep the cover until the answer. When finishing a walk, hold its last step.
 
 ## Effect and answer

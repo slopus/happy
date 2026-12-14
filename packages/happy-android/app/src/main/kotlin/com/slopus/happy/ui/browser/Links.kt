@@ -82,9 +82,10 @@ object LinkTags {
  * long press offers the in-app browser, the phone's own browser, copying
  * and sharing ([LinkMenu]).
  *
- * With an agent connection open (Happy Protocol V2) the default and the
- * in-app choice are both the in-app browser through the agent ([proxied]),
- * as iOS's `openBrowser`; the outside browser is only ever asked for. On a
+ * With an agent connection open (Happy Protocol V2) a tap opens a web page
+ * in a Custom Tab on the phone's network, as iOS's `openBrowser`, and a
+ * loopback address and the in-app choice the in-app browser through the
+ * agent ([proxied]); the outside browser is only ever asked for. On a
  * Happy (relay) account the default stays what it always was, the phone's
  * browser, and "in the app" is a Custom Tab on the phone's network: there is
  * no agent whose network a page could use.
@@ -130,26 +131,34 @@ class LinkOpener internal constructor(
     companion object {
         /**
          * Agent mode: what the app opens itself ([app]: a reference, a Happy
-         * URL) there, web links in the in-app browser through [connectionId]
-         * ([navigateBrowser] pushes it), anything else (`mailto:`, `tel:`) to
-         * the system, as `BrowserPolicy.route` sorts them.
+         * URL) there; a tap on a web page opens a Custom Tab on the phone's
+         * network, [dark] or light as the app is, so it needs no computer to
+         * be connected ([BrowserPolicy.opensLocally]); a loopback address,
+         * and the menu's in-app choice, open the in-app browser through
+         * [connectionId] ([navigateBrowser] pushes it); anything else
+         * (`mailto:`, `tel:`) goes to the system, as `BrowserPolicy.route`
+         * sorts them.
          */
         fun agent(
             context: Context,
             computer: String,
+            dark: Boolean,
             app: (String) -> Boolean = { false },
             /** Whether one of the app's own links opens anything ([com.slopus.happy.ui.connection.HappyLinks.opens]); a screen that opens none, none. */
             opens: (String) -> Boolean = { url -> !com.slopus.happy.agent.HappyUrls.owns(url) },
             navigateBrowser: (String) -> Unit,
         ): LinkOpener {
-            val browse = { url: String ->
+            fun opener(local: Boolean) = { url: String ->
                 when {
                     app(url) -> Unit
+                    local && BrowserPolicy.opensLocally(url) -> openCustomTab(context, url, dark)
                     BrowserPolicy.route(url) == BrowserPolicy.Route.Web -> navigateBrowser(url)
                     else -> openOutside(context, url).let {}
                 }
             }
-            return LinkOpener(proxied = true, computer = computer, tap = browse, inApp = browse, external = { openOutside(context, it) }, opensUrl = opens)
+            val tap = opener(local = true)
+            val browse = opener(local = false)
+            return LinkOpener(proxied = true, computer = computer, tap = tap, inApp = browse, external = { openOutside(context, it) }, opensUrl = opens)
         }
 
         /**

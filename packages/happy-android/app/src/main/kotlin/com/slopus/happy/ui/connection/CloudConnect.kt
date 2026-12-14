@@ -721,7 +721,6 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override suspend fun keep(server: CloudServer, pass: CloudPass): CloudAnswer {
         val origin = HappyCloud.originOf(server.origin ?: server.url) ?: return CloudAnswer(Result.Failed, ServerAuthException.Reason.InvalidAddress)
-        if (HappyCloud.connection(graph.agentConnections.accounts.value, origin.value) == null) graph.cloudOnboardingMarks.joining(origin.value, open = graph.accountStore.registry.value.activeId)
         graph.cloudOnboardingMarks.keepTitle(origin.value, server.title)
         // Nothing replaced: a waitlisted sign-in already here is taken over, anyone else's stays.
         graph.agentConnections.keepServer(origin, pass.second, pass.first.access, HappyCloud.handle(origin.value) ?: origin.host, admission = ServerAccess.Waitlisted)
@@ -733,7 +732,6 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val existing = HappyCloud.connection(graph.agentConnections.accounts.value, address, graph.openAgentId.value)
         // Kept on its waitlist here: this sign-in takes that connection over, and is the server's join.
         val waited = existing?.takeIf { it.waitlisted }
-        if (existing == null) graph.cloudOnboardingMarks.joining(address, open = graph.accountStore.registry.value.activeId)
         graph.cloudOnboardingMarks.keepTitle(address, server.title)
         val flow = ServerSignInFlow(
             scope, graph.agentConnections, graph.serverAuth, waited?.id, waited?.instanceId, keepOnboarding = graph.cloudOnboardingMarks::keepOnboarding,

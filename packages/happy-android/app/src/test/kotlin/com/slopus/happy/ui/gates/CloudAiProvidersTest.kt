@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -111,9 +112,7 @@ class CloudAiProvidersTest {
         saveName = {},
         savePhoto = {},
         web = null,
-        onBack = { asked += "back" },
         exit = { asked += "exit" },
-        leaves = plan.blocked,
         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
         skippable = plan.skippable,
         leave = { asked += "leave" },
@@ -263,9 +262,12 @@ class CloudAiProvidersTest {
         val title = rule.node(CloudTags.TITLE).bounds
         assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead + CloudSpec.raisedArt + CloudSpec.artGap - CloudSpec.gap + CloudSpec.gap * 2, title.top)
         val close = rule.node(CloudOnboardingTags.SAVE_EXIT).bounds
-        // The back's mirror: the same button at the bar's other end, on the back's line.
-        val back = rule.node(com.slopus.happy.ui.components.HeaderTags.LEFT).bounds
-        assertBox("close", close, PHONE_WIDTH.dp - (back.right - back.left) - back.left, back.top, back.right - back.left, back.bottom - back.top)
+        // No Back between steps: the bar holds only the close, at its end, centred in it.
+        rule.onAllNodesWithTag(com.slopus.happy.ui.components.HeaderTags.LEFT).assertCountEquals(0)
+        val bar = rule.node(com.slopus.happy.ui.components.HeaderTags.BAR).bounds
+        val control = com.slopus.happy.ui.connection.CloudServersSpec.barControl
+        val inset = com.slopus.happy.ui.connection.CloudServersSpec.barInset
+        assertBox("close", close, PHONE_WIDTH.dp - inset - control, bar.top + (bar.bottom - bar.top - control) / 2, control, control)
         rule.onNodeWithContentDescription("Save and exit").performClick()
         assertEquals(listOf("exit"), asked)
         // The rows start under the body, never over it.

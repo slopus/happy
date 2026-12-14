@@ -11,7 +11,6 @@ final class OnboardingDriver {
     private let id: String
     private let server: String?
     private(set) var flow: OnboardingFlow
-    var previous: String?
     weak var presenter: OnboardingPresenter?
 
     /// A connection's wait for its computer's setup (`SetupWait`), which

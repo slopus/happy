@@ -758,8 +758,6 @@ class AppGraph(
         serverSignInState.value?.close()
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
-        // A Happy Cloud server joined here: its onboarding's Exit goes back to what is open now.
-        if (cloudId != null && existing == null) cloudOnboardingMarks.joining(address, open = accountStore.registry.value.activeId)
         cloudTitle?.let { cloudOnboardingMarks.keepTitle(address, it) }
         // A Happy Cloud server with the account signed in: its token comes from the account, no browser.
         val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) && it.signedIn() }

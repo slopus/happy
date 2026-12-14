@@ -8,7 +8,6 @@ sealed interface Screen {
     data object Walking : Screen
     data class Finishing(val ticket: Int) : Screen
     data class Landing(val agent: String) : Screen
-    data object Leaving : Screen
 }
 
 sealed interface Event {
@@ -16,7 +15,6 @@ sealed interface Event {
     data class Read(val onboarding: CloudOnboarding) : Event
     data class Shown(val top: Top) : Event
     data class Leave(val gate: String) : Event
-    data object Back : Event
     data object Exit : Event
     data class Completed(val ticket: Int, val agent: String?) : Event
     data object Landed : Event
@@ -33,6 +31,8 @@ data class OnboardingFlow(
     val passed: Set<String> = emptySet(),
     val pinned: String? = null,
     val later: Boolean = false,
+    /** Closed with ✕ while a step blocks: home stays until the server is opened again. */
+    val closed: Boolean = false,
     val joined: Boolean = false,
     val top: Top = Top.Other,
     val covered: Boolean = false,
@@ -48,8 +48,7 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
             val opened = copy(
                 joined = joined || event.joined,
                 passed = if (event.profiled) passed + "profile" else passed,
-                screen = if (screen == Screen.Leaving) Screen.Away else screen,
-                pinned = pinned.takeUnless { screen == Screen.Leaving },
+                closed = false,
             )
             val shows = opened.plan?.let { it.current != null && (!later || it.blocked) } == true
             opened.copy(covered = opened.joined || shows).settle()
@@ -58,15 +57,8 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
         is Event.Shown -> copy(top = event.top).settle()
         is Event.Leave -> if (screen != Screen.Walking || pinned != event.gate) Next(this)
             else copy(passed = passed + event.gate, pinned = null).settle(last = event.gate)
-        Event.Back, Event.Exit -> {
-            val previous = plan?.previous
-            when {
-                screen != Screen.Walking -> Next(this)
-                event == Event.Back && previous != null -> Next(copy(pinned = previous))
-                plan?.blocked == true -> Next(copy(screen = Screen.Leaving))
-                else -> Next(copy(screen = Screen.Away, pinned = null, later = true, joined = false, covered = false))
-            }
-        }
+        Event.Exit -> if (screen != Screen.Walking) Next(this)
+            else Next(copy(screen = Screen.Away, pinned = null, later = true, closed = plan?.blocked == true, joined = false, covered = false))
         is Event.Completed -> {
             if (screen != Screen.Finishing(event.ticket)) return Next(this)
             val landing = event.agent?.let(Screen::Landing)
@@ -83,7 +75,7 @@ private fun OnboardingFlow.settle(last: String? = pinned): Next {
     val plan = plan ?: return Next(this)
     if (screen == Screen.Away && top == Top.Other) return Next(this)
     if (plan.current != null) {
-        if (screen == Screen.Away && later && !plan.blocked) return Next(copy(covered = false))
+        if (screen == Screen.Away && (closed || later && !plan.blocked)) return Next(copy(covered = false))
         return Next(copy(screen = Screen.Walking, pinned = plan.current.id))
     }
     val away = copy(screen = Screen.Away, pinned = null, covered = false, joined = false)

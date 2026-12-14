@@ -36,7 +36,14 @@ class OnboardingDriver(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             events.collect { if (it.type == AgentEvent.HELLO || it.type in CloudOnboarding.REFRESH_EVENTS) asks.trySend(Unit) }
         }
-        scope.launch { active.distinctUntilChanged().collect { if (it) asks.trySend(Unit) } }
+        scope.launch {
+            active.distinctUntilChanged().collect {
+                if (!it) return@collect
+                // Closed over a step that blocks: back in front, so are its steps.
+                if (state.value.closed) send(Event.Opened())
+                asks.trySend(Unit)
+            }
+        }
         scope.launch {
             for (ask in asks) runCatching { check() } // Offline keeps the last answer.
         }

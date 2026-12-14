@@ -47,8 +47,7 @@ class CloudOnboardingFlowTest {
         saveName = { asked += "name $it" },
         savePhoto = { asked += "photo" },
         web = "https://acme.example/",
-        onBack = plan.previous?.let { previous -> { asked += "back $previous" } },
-        exit = if (plan.blocked) null else ({ asked += "exit" }),
+        exit = { asked += "exit" },
         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
         skippable = plan.skippable,
         leave = { asked += "leave" },
@@ -85,6 +84,17 @@ class CloudOnboardingFlowTest {
         show(CloudOnboarding(false, gates = listOf(OnboardingGate("sso", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Unknown))))
         rule.onNodeWithText("Update Happy to continue").assertIsDisplayed()
         rule.onNodeWithText("Open Google Play").assertIsDisplayed()
+    }
+
+    /** A required step after another: ✕ closes the walk like any other step's, and there is no way back to the step before. */
+    @Test
+    fun aRequiredStepHasExitAndNoBack() {
+        val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, blocking = true, kind = Kind.Inference(emptyList(), freeModel = true))
+        show(CloudOnboarding(false, gates = listOf(profileDone, inference)), passed = setOf("profile")) { actions(it, inference = aiHost()) }
+        rule.onNodeWithTag(com.slopus.happy.ui.components.HeaderTags.LEFT).assertDoesNotExist()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        rule.onNodeWithTag(CloudOnboardingTags.SAVE_EXIT).performClick()
+        assertEquals(listOf("exit"), asked)
     }
 
     @Test

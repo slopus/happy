@@ -1,10 +1,10 @@
 /// One walk per connection. See docs/onboarding-flow.md and its shared traces.
 public struct OnboardingFlow: Equatable, Sendable {
     public enum Top: String, Sendable { case home, walk, other }
-    public enum Screen: Equatable, Sendable { case away, walking, finishing(Int), landing(String), leaving }
+    public enum Screen: Equatable, Sendable { case away, walking, finishing(Int), landing(String) }
     public enum Event: Sendable {
         case opened(joined: Bool = false, profiled: Bool = false)
-        case read(Onboarding), shown(Top), leave(String), back, exit
+        case read(Onboarding), shown(Top), leave(String), exit
         case completed(Int, String?), landed, settled
     }
     public struct Complete: Sendable { public let ticket: Int }
@@ -15,6 +15,8 @@ public struct OnboardingFlow: Equatable, Sendable {
     public private(set) var pinned: String?
     public private(set) var top = Top.other
     public private(set) var covered = false
+    /// Closed with ✕ while a step blocks: home stays until the server is opened again.
+    public private(set) var closed = false
     private var later = false
     private var joined = false
     private var tickets = 0
@@ -28,7 +30,7 @@ public struct OnboardingFlow: Equatable, Sendable {
         case .opened(let join, let profiled):
             joined = joined || join
             if profiled { passed.insert("profile") }
-            if screen == .leaving { screen = .away; pinned = nil }
+            closed = false
             covered = joined || plan.map { $0.current != nil && (!later || $0.blocked) } == true
         case .read(let answer): onboarding = answer
         case .shown(let top): self.top = top
@@ -37,11 +39,10 @@ public struct OnboardingFlow: Equatable, Sendable {
             passed.insert(gate)
             pinned = nil
             return settle(last: gate)
-        case .back, .exit:
+        case .exit:
             guard screen == .walking else { return nil }
-            if case .back = event, let previous = plan?.previous { pinned = previous }
-            else if plan?.blocked == true { screen = .leaving }
-            else { screen = .away; pinned = nil; later = true; joined = false; covered = false }
+            closed = plan?.blocked == true
+            screen = .away; pinned = nil; later = true; joined = false; covered = false
             return nil
         case .completed(let ticket, let agent):
             guard screen == .finishing(ticket) else { return nil }
@@ -63,7 +64,7 @@ public struct OnboardingFlow: Equatable, Sendable {
     private mutating func settle(last: String?) -> Complete? {
         guard screen == .walking || (screen == .away && top != .other), let plan else { return nil }
         if let gate = plan.current {
-            if screen == .away && later && !plan.blocked { covered = false }
+            if screen == .away && (closed || later && !plan.blocked) { covered = false }
             else { screen = .walking; pinned = gate.id }
             return nil
         }

@@ -1364,11 +1364,7 @@ final class ClusterHarness {
             } else if step.hasPrefix("shot:") {
                 Self.keep(window, as: String(step.dropFirst("shot:".count)))
             } else if step == "back" {
-                if let back = top?.navigationItem.leftBarButtonItem, back.accessibilityIdentifier == "onboarding-back", let action = back.primaryAction {
-                    action.performWithSender(nil, target: nil)
-                } else {
-                    (home.presentedViewController as? UINavigationController)?.popViewController(animated: true)
-                }
+                (home.presentedViewController as? UINavigationController)?.popViewController(animated: true)
             } else if step == "photo", let profile = top as? CloudProfileViewController {
                 profile.choose(CloudProfileViewController.previewPhoto())
             } else if let notice = top as? CloudStageViewController {

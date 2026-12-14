@@ -71,7 +71,6 @@ import com.slopus.happy.agent.WireProfileResponse
 import com.slopus.happy.agent.decode
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
-import com.slopus.happy.onboarding.CloudOnboardingMarks
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.onboarding.Event
@@ -129,9 +128,8 @@ import kotlinx.serialization.Serializable
 object CloudOnboardingTags {
     const val PROGRESS = "cloudOnboarding.progress"
     const val PROBLEM = "cloudOnboarding.problem"
-    /** The bar's ✕: Save and exit, or Exit (leaving the server) while a step blocks. */
+    /** The bar's ✕: Save and exit, which closes the walk onto the server's home, whether or not a step blocks. */
     const val SAVE_EXIT = "cloudOnboarding.saveExit"
-    const val EXIT = "cloudOnboarding.exit"
     fun screen(key: String) = "cloudOnboarding.screen.$key"
 }
 
@@ -211,7 +209,6 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
         val current = driver.flow.value
         val screen = current.screen
         when {
-            screen == Screen.Leaving -> leaveServer(graph, connectionId, session.server)
             now == Top.Other -> Unit
             screen is Screen.Landing -> {
                 nav.navigate(ConversationRoute(connectionId, screen.agent)) {
@@ -249,10 +246,11 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
 
 /**
  * The walk, desktop's steps in the server's order ([OnboardingPlan],
- * happy-desktop AppCloudOnboarding.tsx), its words and its moves: Back to
- * the step before, Continue once a step is done, Skip for now on an
- * optional one still open, and Save and exit while nothing holds the
- * person. Every move is an [Event] to the flow, which says what is next.
+ * happy-desktop AppCloudOnboarding.tsx), its words and its moves: Continue
+ * once a step is done, Skip for now on an optional one still open, and
+ * Save and exit, which closes the walk onto home whether or not a step
+ * blocks. There is no way back to an earlier step. Every move is an
+ * [Event] to the flow, which says what is next.
  */
 @Composable
 private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: CloudOnboardingRoute) {
@@ -270,8 +268,8 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val profile by session.profile.state.collectAsStateWithLifecycle()
     val finishing = flow.screen is Screen.Finishing
     val client = session.client
-    // Back to the step before; on the first, Save and exit, or Exit while a step blocks. Held while the walk finishes.
-    BackHandler(flow.screen == Screen.Walking || finishing) { driver.send(Event.Back) }
+    // The system back closes the walk as ✕ does, never steps back to an earlier step. Held while the walk finishes.
+    BackHandler(flow.screen == Screen.Walking || finishing) { driver.send(Event.Exit) }
     val context = LocalContext.current
     // Each gate once as it comes to the screen: not again on a re-render, a rotation or a return from the background.
     var viewedGate by rememberSaveable { mutableStateOf<String?>(null) }
@@ -313,9 +311,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 saveName = { name -> session.profile.rename(name); driver.check() },
                 savePhoto = { jpeg -> session.profile.setPhoto(jpeg); driver.check() },
                 web = HappyCloud.webApp(session.server),
-                onBack = shown.previous?.let { { driver.send(Event.Back) } },
                 exit = { driver.send(Event.Exit) }.takeUnless { finishing },
-                leaves = shown.blocked,
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
@@ -435,12 +431,8 @@ class OnboardingActions(
     val savePhoto: suspend (ByteArray) -> Unit,
     /** The server in the web app, for what this server takes only there (invites, where it has no route for them). */
     val web: String?,
-    /** Back to the step before; null on the first. */
-    val onBack: (() -> Unit)?,
-    /** Save and exit, or while a step blocks ([leaves]) Exit; null while the flow finishes. */
+    /** Save and exit: closes the walk onto the server's home; null while the flow finishes. */
     val exit: (() -> Unit)?,
-    /** Exit leaves the server ([leaveServer]) rather than putting the flow away. */
-    val leaves: Boolean = false,
     /** The step on screen is done: Continue leaves it. */
     val done: Boolean = false,
     /** Skip for now is offered: an optional step still open that the person can do. */
@@ -457,37 +449,10 @@ class OnboardingActions(
     val notifications: NotificationsHost? = null,
 )
 
-/** The bar's round ✕: Save and exit, or Exit while a step blocks; each its own words for TalkBack and its own tag. */
+/** The bar's round ✕: Save and exit, whether or not a step blocks. */
 @Composable
 internal fun exitAction(actions: OnboardingActions): CloudAction? = actions.exit?.let {
-    if (actions.leaves) CloudAction(stringResource(R.string.cloud_onboarding_leave), it, tag = CloudOnboardingTags.EXIT)
-    else CloudAction(stringResource(R.string.cloud_onboarding_save_exit), it, tag = CloudOnboardingTags.SAVE_EXIT)
-}
-
-/**
- * Out of a server whose steps block the person (it does nothing for them
- * meanwhile): back to the account that was open when it was joined here,
- * else another that can be read, else the first screen. Its steps show
- * again whenever it is opened again.
- */
-private suspend fun leaveServer(graph: AppGraph, connectionId: String, server: String?) {
-    val other = graph.usableAccount(excluding = connectionId)
-    val next = when (val came = server?.let(graph.cloudOnboardingMarks::cameFrom)) {
-        is CloudOnboardingMarks.CameFrom.Account -> came.id.takeIf { id ->
-            id != connectionId && (graph.agentConnections.accounts.value.any { it.id == id && !it.waitlisted } ||
-                graph.accountStore.registry.value.entry(id)?.let { it.serverConfirmed && graph.accountStore.unreadable.value.readable(it) } == true)
-        } ?: other
-        CloudOnboardingMarks.CameFrom.Nothing -> null
-        null -> other
-    }
-    if (next != null) graph.open(next).join()
-    // A switch can be refused (for example, the account was removed). Never strand the walk in Leaving.
-    if (graph.accountStore.registry.value.activeId == connectionId) {
-        graph.whileSwitching {
-            withContext(Dispatchers.IO) { graph.accountStore.select(null) }
-            graph.auth.reload()
-        }
-    }
+    CloudAction(stringResource(R.string.cloud_onboarding_save_exit), it, tag = CloudOnboardingTags.SAVE_EXIT)
 }
 
 /** Continue on a step whose gate is done. */
@@ -518,13 +483,7 @@ internal fun CloudOnboardingFlow(
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = gate.id to plan.stance,
-            transitionSpec = {
-                // Back to an earlier step comes in from the left, as a pop does; anything else from the right.
-                val order = plan.gates.map { it.id }
-                val to = order.indexOf(targetState.first)
-                val back = to >= 0 && to < order.indexOf(initialState.first)
-                (slideInHorizontally { if (back) -it / 4 else it / 4 } + fadeIn()) togetherWith fadeOut()
-            },
+            transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() },
             label = "onboarding",
         ) { (id, stance) ->
             val shown = plan.gates.firstOrNull { it.id == id } ?: gate
@@ -582,7 +541,7 @@ internal fun Notice(
         pinActions = true,
         raised = true,
         title = title,
-        onBack = actions.onBack,
+        onBack = null,
         closeAction = exitAction(actions),
         body = body,
         art = art,
@@ -640,7 +599,7 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
                 }
             }
         },
-        onBack = actions.onBack,
+        onBack = null,
         closeAction = exitAction(actions),
     )
 }

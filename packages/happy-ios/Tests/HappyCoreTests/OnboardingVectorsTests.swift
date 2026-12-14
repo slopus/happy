@@ -25,7 +25,6 @@ final class OnboardingVectorsTests: XCTestCase {
                 let screen: String = switch flow.screen {
                 case .away: "away"
                 case .walking: "walking"
-                case .leaving: "leaving"
                 case .finishing(let ticket): "finishing:\(ticket)"
                 case .landing(let agent): "landing:\(agent)"
                 }
@@ -43,7 +42,6 @@ final class OnboardingVectorsTests: XCTestCase {
         case "opened": return .opened(joined: parts.count > 1, profiled: parts.last == "profiled")
         case "shown": return .shown(try XCTUnwrap(.init(rawValue: parts[1])))
         case "leave": return .leave(parts[1])
-        case "back": return .back
         case "exit": return .exit
         case "completed": return .completed(try XCTUnwrap(Int(parts[1])), parts.count == 3 ? parts[2] : nil)
         case "landed": return .landed

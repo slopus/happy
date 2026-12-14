@@ -2,8 +2,8 @@ import Foundation
 
 /// Where a Happy Cloud server's onboarding stands on a phone: desktop's flow
 /// (happy-desktop `happyAgentOnboardingFlowDerive`,
-/// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps,
-/// their order and Back are desktop's. A phone passes over what is only
+/// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps
+/// and their order are desktop's. A phone passes over what is only
 /// done on a computer (`passesOver`: adding a computer, payment): never a
 /// step, never waited on.
 ///
@@ -31,8 +31,6 @@ public struct OnboardingPlan: Equatable, Sendable {
     public var sequence: [String]
     /// The gate on screen; nil once nothing is left to show.
     public var current: OnboardingGate?
-    /// The step Back returns to; nil on the first.
-    public var previous: String?
     public var stance: Stance?
     /// A required step is still open, so the server refuses work until it
     /// is done: setup can't be put away for later.
@@ -56,7 +54,6 @@ public struct OnboardingPlan: Equatable, Sendable {
             ?? (onboarding.finished ? nil : gates.first { Self.shown($0) && !passed.contains($0.id) } ?? gates.first(where: \.blocking))
         self.current = current
         sequence = gates.filter { Self.stop($0) || $0.id == current?.id }.map(\.id)
-        previous = current.flatMap { current in sequence.firstIndex(of: current.id).flatMap { $0 > 0 ? sequence[$0 - 1] : nil } }
         stance = current.map(Self.stance)
     }
 

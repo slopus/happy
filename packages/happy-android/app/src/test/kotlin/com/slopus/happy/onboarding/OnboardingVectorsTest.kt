@@ -14,10 +14,10 @@ import org.junit.Test
 class OnboardingVectorsTest {
     private val file = File("../../../docs/onboarding-flow/vectors.json")
     private val scenarios = mapOf(
-        "walk" to "read:steps opened shown:home shown:walk settled leave:profile back leave:inference leave:profile leave:inference back completed:1:chief landed shown:other",
+        "walk" to "read:steps opened shown:home shown:walk settled leave:profile leave:inference completed:1:chief landed shown:other",
         "joined" to "opened:join shown:home read:finished settled completed:0:late completed:1:chief landed shown:other settled",
         "profileSaved" to "opened:profiled shown:home read:steps shown:walk settled leave:inference completed:1 shown:home completed:1:late",
-        "exit" to "shown:home read:steps shown:walk exit shown:home read:steps read:block shown:walk back shown:other opened shown:home",
+        "exit" to "shown:home read:steps shown:walk exit shown:home read:steps read:block shown:walk exit shown:home read:block shown:other opened shown:home",
         "quiet" to "shown:home read:empty completed:1:chief read:empty shown:other shown:home read:steps",
         "offline" to "opened:join shown:home settled read:empty completed:1",
         "legacy" to "opened:join shown:home read:legacy",
@@ -42,7 +42,6 @@ class OnboardingVectorsTest {
             })
             "leave" -> Event.Leave(parts[1])
             "completed" -> Event.Completed(parts[1].toInt(), parts.getOrNull(2))
-            "back" -> Event.Back
             "exit" -> Event.Exit
             "landed" -> Event.Landed
             "settled" -> Event.Settled
@@ -60,7 +59,6 @@ class OnboardingVectorsTest {
                 put("screen", when (val screen = flow.screen) {
                     Screen.Away -> "away"
                     Screen.Walking -> "walking"
-                    Screen.Leaving -> "leaving"
                     is Screen.Finishing -> "finishing:${screen.ticket}"
                     is Screen.Landing -> "landing:${screen.agent}"
                 })

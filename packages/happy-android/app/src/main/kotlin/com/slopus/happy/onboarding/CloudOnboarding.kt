@@ -159,7 +159,7 @@ data class OnboardingGate(
  * Where a Happy Cloud server's onboarding stands on a phone, as iOS's
  * OnboardingPlan: desktop's flow (happy-desktop
  * `happyAgentOnboardingFlowDerive`) over the gates a phone shows, so the
- * steps, their order and Back are desktop's. A phone passes over what is
+ * steps and their order are desktop's. A phone passes over what is
  * only done on a computer ([passesOver]: adding a computer, payment): never
  * a step, never waited on.
  *
@@ -178,8 +178,6 @@ data class OnboardingPlan(
     val sequence: List<String>,
     /** The gate on screen; null once nothing is left to show. */
     val current: OnboardingGate?,
-    /** The step Back returns to; null on the first. */
-    val previous: String?,
     val stance: Stance?,
     /** A required step is still open, so the server refuses work until it is done: setup can't be put away for later. */
     val blocked: Boolean,
@@ -223,12 +221,10 @@ data class OnboardingPlan(
             val current = gates.firstOrNull { it.id == pinned }
                 ?: if (onboarding.finished) null else gates.firstOrNull { shown(it) && it.id !in passed } ?: gates.firstOrNull { it.blocking }
             val sequence = gates.filter { stop(it) || it.id == current?.id }.map { it.id }
-            val index = current?.let { sequence.indexOf(it.id) } ?: -1
             return OnboardingPlan(
                 gates = gates,
                 sequence = sequence,
                 current = current,
-                previous = if (index > 0) sequence[index - 1] else null,
                 stance = current?.let(::stance),
                 blocked = gates.any { it.blocking },
                 owners = onboarding.owners,

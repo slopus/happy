@@ -20,21 +20,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     private val pictures = ConcurrentHashMap<String, ByteArray>()
-    private val cameFrom = ConcurrentHashMap<String, String>()
-
-    /** [server] is being joined here while [open] (an account's id; null: none) is open: its onboarding's Exit goes back there. */
-    fun joining(server: String, open: String?) {
-        cameFrom[server] = open.orEmpty()
-    }
-
-    /** What was open when [server] was joined here; null when not joined since the app started. */
-    fun cameFrom(server: String): CameFrom? = cameFrom[server]?.let { if (it.isEmpty()) CameFrom.Nothing else CameFrom.Account(it) }
-
-    sealed interface CameFrom {
-        data class Account(val id: String) : CameFrom
-        /** The first screen. */
-        data object Nothing : CameFrom
-    }
 
     /** [server] just created here, with the [picture] it was given (a JPEG). */
     fun create(server: String, picture: ByteArray?) {

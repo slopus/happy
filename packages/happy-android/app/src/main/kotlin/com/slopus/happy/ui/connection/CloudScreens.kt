@@ -343,7 +343,7 @@ internal fun CloudFrame(
     menu: List<CloudAction> = emptyList(),
     /**
      * A round ✕ at the bar's end, the back's look ([CloudAction.title] its
-     * content description): onboarding's Save and exit, or Exit. The bar
+     * content description): onboarding's Save and exit. The bar
      * shows for it without [onBack].
      */
     closeAction: CloudAction? = null,
@@ -2127,7 +2127,7 @@ internal fun CloudProfileScreen(
     onChoosePhoto: () -> Unit,
     onSubmit: (String) -> Unit,
     onBack: (() -> Unit)?,
-    /** Onboarding's Save and exit, or Exit ([CloudFrame]'s closeAction). */
+    /** Onboarding's Save and exit ([CloudFrame]'s closeAction). */
     closeAction: CloudAction? = null,
 ) {
     // The cursor after a suggested name, as iOS: ready to add to it or take it.

@@ -95,7 +95,7 @@ class CloudInviteInAppTest {
         val app = mutableListOf<String>()
     }
 
-    private fun agent(went: Went) = LinkOpener.agent(app, "Studio", app = { url -> went.app += url; false }) { went.browsed += it }
+    private fun agent(went: Went) = LinkOpener.agent(app, "Studio", dark = false, app = { url -> went.app += url; false }) { went.browsed += it }
 
     private fun legacy(went: Went) = LinkOpener.legacy(
         app,
@@ -131,13 +131,15 @@ class CloudInviteInAppTest {
         }
     }
 
-    /** What isn't an invite goes where it always did: the web host's picker, a server's web app, any other page. */
+    /** What isn't an invite opens as any page does: the web host's picker, a server's web app, any other page, in the phone's browser on a tap and the in-app browser when asked. */
     @Test
     fun otherLinksOpenAsBefore() {
         val went = Went()
         val opener = agent(went)
         val others = listOf("https://happybases.com/", "https://acme.happybases.com/#$token", "https://happybases.com/join/#$token", "https://example.com/join#$token")
         others.forEach(opener::open)
+        assertEquals(others.toSet(), others.map { shadowOf(app).nextStartedActivity?.dataString }.toSet())
+        others.forEach(opener::openInApp)
         assertEquals(others, went.browsed)
         assertNull(DeepLinks.pending.value)
     }
