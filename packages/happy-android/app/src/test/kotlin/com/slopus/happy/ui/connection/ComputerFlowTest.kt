@@ -19,11 +19,15 @@ import com.slopus.happy.agent.CloudWire
 import com.slopus.happy.agent.FakeAgent
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.connection.AccessToken
+import com.slopus.happy.connection.AgentOrigin
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.FakeComputer
 import com.slopus.happy.connection.FakeSignInServers
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.OAuthCredential
+import com.slopus.happy.connection.RequestCategory
+import com.slopus.happy.connection.Transport
+import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.jwt
 import com.slopus.happy.onboarding.ComputerStepMark
 import com.slopus.happy.testing.SoftwareKeys
@@ -49,6 +53,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * This phone signing a computer in: the computer's code from the system,
@@ -68,9 +75,26 @@ class ComputerFlowTest {
     private val servers = FakeSignInServers(FakeSignInServers.happy(computer))
     private val token = jwt(tenantOrigin.value, tag = "sam")
     private val tenant = FakeAgent((AgentClient.json.parseToJsonElement(CloudWire.BOOTSTRAP.replace("\"${Wire.USER}\"", "\"sam\"")) as JsonObject), name = "Acme")
+    private val orchard = FakeAgent(tenant.bootstrap, "Orchard")
+    private val orchardOrigin = AgentOrigin.parse("https://orchard.happy-clusters.com")
+    private val releases = CopyOnWriteArrayList<Pair<String, String>>()
+    private val acme = object : Transport by tenant {
+        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+            if (path == "/v0/onboarding/desktop/cancel") {
+                releases += credential to body!!.decodeToString()
+                handoff("none", true)
+                tenant.resources[path] = JsonObject(emptyMap())
+            }
+            return tenant.request(method, path, credential, body, headers, category)
+        }
+    }
     private val graph = AppGraph(
         ApplicationProvider.getApplicationContext(), "android/test", "http://127.0.0.1:9", SoftwareKeys(), databaseName = null,
-        cloudHttp = servers.http, agentTransport = { if (it.oauth != null) tenant else offlineTransport },
+        cloudHttp = servers.http, agentTransport = { when {
+            it.oauth == null -> offlineTransport
+            it.publicUrl == orchardOrigin.value -> orchard
+            else -> acme
+        } },
     )
     private val connections get() = graph.agentConnections
 
@@ -283,9 +307,9 @@ class ComputerFlowTest {
         assertTrue(rule.onAllNodes(isRoot()).fetchSemanticsNodes().isNotEmpty())
     }
 
-    private fun handoff(state: String, required: Boolean, finished: Boolean = false) {
+    private fun handoff(state: String, required: Boolean, finished: Boolean = false, handoffId: String = "session-handoff", redeemed: Boolean = false) {
         val status = if (required) "open" else "done"
-        onboarding("""{"finished":$finished,"desktopHandoff":{"state":"$state","required":$required,"handoffId":"session-handoff"},
+        onboarding("""{"finished":$finished,"desktopHandoff":{"state":"$state","required":$required,"handoffId":"$handoffId","pairRedeemed":$redeemed,"sessionBinding":"${"x".repeat(43)}"},
             "gates":[{"id":"inference","scope":"server","requirement":"required","status":"$status","blocking":$required,
                 "canComplete":true,"data":{"connected":["openai"]}}]}""")
     }
@@ -373,22 +397,23 @@ class ComputerFlowTest {
         assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
     }
 
-    private fun failedDelivery(status: Int) {
-        handoff("none", true)
+    private fun failedDelivery(status: Int?, inference: Boolean = true) {
+        handoff("none", inference)
         val id = signedIn()
         val happy = FakeSignInServers.happy(computer)
         servers.answer = { path, auth ->
             when (path) {
                 FakeSignInServers.GRANTS -> {
-                    handoff("pending", true)
-                    Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"inference","handoffId":"session-handoff","expiresAt":${System.currentTimeMillis() + 60_000}}""", null)
+                    if (inference) handoff("pending", true)
+                    val mode = if (inference) "inference" else "pair"
+                    Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"$mode","handoffId":"session-handoff","expiresAt":${System.currentTimeMillis() + 60_000}}""", null)
                 }
-                FakeSignInServers.RESULT -> Triple(status, "{}", null)
+                FakeSignInServers.RESULT -> if (status == null) throw java.io.IOException("lost result response") else Triple(status, "{}", null)
                 else -> happy(path, auth)
             }
         }
         show()
-        tap(OnboardingStepTags.ON_COMPUTER, id)
+        if (inference) tap(OnboardingStepTags.ON_COMPUTER, id)
         ready(step, id)
         camera.codes += computer.link
         scan()
@@ -406,9 +431,124 @@ class ComputerFlowTest {
 
     @Test fun anAmbiguousDeliveryDoesNotCancelAnAlreadyRedeemedGrant() {
         failedDelivery(500)
+        awaitTag(ComputerSignInTags.RETRY)
         handoff("waiting", false, finished = true)
         tenant.frames.trySend(Wire.hello("c5", gap = true))
-        settle { connections.accounts.value.single().awaitsSetup }
+        settle { waiting && !retryVisible() }
         assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
+        assertNoReplayOrCancellation()
+    }
+
+    private fun retryVisible() = rule.onAllNodes(hasTestTag(ComputerSignInTags.RETRY)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun assertNoReplayOrCancellation() {
+        assertEquals(1, count(FakeSignInServers.GRANTS))
+        assertEquals(1, count(FakeSignInServers.RESULT))
+        assertEquals(0, count(FakeSignInServers.CANCEL))
+        assertTrue(releases.isEmpty())
+    }
+
+    @Test fun aLostReplyNeedsTheRightHandoffOrDurableCompletionBeforeTheErrorGoesAway() {
+        failedDelivery(null)
+        awaitTag(ComputerSignInTags.RETRY)
+        val session = graph.agentSessions.running(connections.accounts.value.single().id)!!
+        runBlocking { session.onboarding!!.check() } // Still pending.
+        assertTrue(retryVisible())
+        handoff("waiting", false, finished = true, handoffId = "other-attempt")
+        runBlocking { session.onboarding!!.check() }
+        rule.waitForIdle()
+        assertTrue(retryVisible())
+        handoff("complete", false, finished = true)
+        tenant.frames.trySend(Wire.frame("c2", "onboarding.updated", JsonObject(emptyMap())))
+        settle { !connections.accounts.value.single().awaitsSetup && !retryVisible() && !waiting }
+        assertTrue(tenant.calls.none { it.startsWith("POST /v0/onboarding") })
+        assertNoReplayOrCancellation()
+    }
+
+    @Test fun anOptionalPairWithALostReplyCanFinishWithoutRetryingTheRelay() {
+        failedDelivery(null, inference = false)
+        awaitTag(ComputerSignInTags.RETRY)
+        handoff("none", false, finished = true, redeemed = true)
+        tenant.frames.trySend(Wire.frame("c1", "onboarding.updated", JsonObject(emptyMap())))
+        settle { !retryVisible() && "POST /v0/onboarding/complete" in tenant.calls }
+        assertEquals(1, tenant.calls.count { it == "POST /v0/onboarding/complete" })
+        assertFalse(connections.accounts.value.single().awaitsSetup)
+        assertNoReplayOrCancellation()
+    }
+
+    @Test fun dismissingALostReplyPreservesThePotentiallyPublishedResultAndTheWait() {
+        failedDelivery(null)
+        awaitTag(ComputerSignInTags.RETRY)
+        rule.onNodeWithText("Cancel").performClick()
+        settle { waiting && !retryVisible() }
+        handoff("waiting", false, finished = true)
+        val session = graph.agentSessions.running(connections.accounts.value.single().id)!!
+        runBlocking { session.onboarding!!.check() }
+        rule.waitForIdle()
+        assertTrue(waiting)
+        assertNoReplayOrCancellation()
+    }
+
+    /** Pause after the cluster has made a grant, before the phone can read its id and call /result. */
+    private fun interruptGrant(change: (String) -> Unit): String {
+        handoff("none", true)
+        val id = signedIn()
+        val happy = FakeSignInServers.happy(computer)
+        val resume = CountDownLatch(1)
+        servers.answer = { path, auth ->
+            if (path != FakeSignInServers.GRANTS) happy(path, auth) else {
+                check(resume.await(20, TimeUnit.SECONDS))
+                Triple(200, """{"sealed":"${FakeSignInServers.SEALED}","onboarding":"inference","handoffId":"session-handoff","expiresAt":${System.currentTimeMillis() + 60_000}}""", null)
+            }
+        }
+        show()
+        tap(OnboardingStepTags.ON_COMPUTER, id)
+        ready(step, id)
+        camera.codes += computer.link
+        scan()
+        assertCompare()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        try {
+            settle { count(FakeSignInServers.GRANTS) == 1 }
+            change(id)
+        } finally {
+            resume.countDown()
+        }
+        settle { count(FakeSignInServers.CANCEL) == 1 }
+        assertEquals(0, count(FakeSignInServers.RESULT))
+        return id
+    }
+
+    @Test fun switchingServersReleasesOnlyTheOriginalUndeliveredGrantEvenIfItsScreenWasDisposed() {
+        val other = runBlocking {
+            orchard.frames.trySend(Wire.hello("c0"))
+            connections.addServer(orchardOrigin,
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "orchard-refresh", "${orchardOrigin.value}/", "sam"),
+                AccessToken(jwt(orchardOrigin.value, tag = "sam"), System.currentTimeMillis() + 3_600_000), "Orchard")
+        }
+        val original = interruptGrant { id ->
+            runBlocking { graph.openSignedIn(other.id).await() }
+            settle { graph.openAgentId.value == other.id }
+            handoff("pending", true)
+            runBlocking { graph.agentSessions.running(id)!!.onboarding!!.check() }
+            assertTrue(connections.accounts.value.single { it.id == id }.awaitsSetup)
+        }
+        settle { !connections.accounts.value.single { it.id == original }.awaitsSetup }
+        assertEquals(listOf(token to """{"handoffId":"session-handoff"}"""), releases.toList())
+        assertEquals(other.id, graph.openAgentId.value)
+        assertTrue(orchard.calls.none { it.startsWith("POST /v0/onboarding") })
+        runBlocking { graph.openSignedIn(original).await() }
+        settle { graph.openAgentId.value == original && graph.agentSessions.running(original)?.onboarding?.flow?.value?.pinned == "inference" }
+        assertFalse(waiting)
+    }
+
+    @Test fun aReplacedLoginCannotReleaseAnOlderGrantThatAnswersLate() {
+        interruptGrant { id -> assertEquals(id, signedIn()) }
+        assertTrue(releases.isEmpty())
+    }
+
+    @Test fun aRevokedLoginDoesNotAccessItsServerWhenTheGrantAnswersLate() {
+        interruptGrant { id -> runBlocking { connections.update(id) { it.copy(revoked = true) } } }
+        assertTrue(releases.isEmpty())
     }
 }

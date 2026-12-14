@@ -46,6 +46,7 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.ClaimSecret
 import com.slopus.happy.connection.ComputerCode
+import com.slopus.happy.connection.ComputerDelivery
 import com.slopus.happy.connection.ComputerFailure
 import com.slopus.happy.connection.ComputerIssue
 import com.slopus.happy.connection.ComputerRequest
@@ -53,6 +54,8 @@ import com.slopus.happy.connection.ComputerSignInApi
 import com.slopus.happy.connection.GrantOnboarding
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.SealedGrant
+import com.slopus.happy.connection.ServerAccess
+import com.slopus.happy.onboarding.DesktopHandoff
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.Screen
@@ -69,10 +72,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /**
@@ -109,8 +111,19 @@ internal class ComputerTarget(
     val session: AgentSession?,
     val generation: Long,
     val current: () -> Boolean,
+    private val sameLogin: () -> Boolean,
     val token: suspend (stale: String?) -> String,
 ) {
+    /** Selecting another server stops delivery but doesn't sign out this claim's original login. */
+    suspend fun release(id: String) {
+        val original = session ?: return
+        original.cancelDesktop(generation, id) {
+            val handoff = original.onboarding?.answered?.value?.desktopHandoff
+            sameLogin() && (handoff?.state == DesktopHandoff.State.None ||
+                handoff?.state == DesktopHandoff.State.Pending && handoff.handoffId == id)
+        }
+    }
+
     /** A grant is requested only after comparing emoji. The gate may have changed since scanning. */
     suspend fun mode(): GrantOnboarding? {
         if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
@@ -136,8 +149,7 @@ object ComputerSignInTags {
 /**
  * One code's claim, from the scan to the grant the computer is given. The
  * secret is made here, per code, and never leaves memory; the claim is
- * cancelled at the relay whenever the page goes before the computer has
- * its grant, and on any failure after the claim.
+ * cancelled at the relay only when the result cannot have been delivered.
  */
 internal class ComputerSignInRequest : ViewModel() {
     var code: ComputerCode? = null
@@ -149,7 +161,7 @@ internal class ComputerSignInRequest : ViewModel() {
     private var request: ComputerRequest? = null
     private var matched = false
     private var grant: SealedGrant? = null
-    private var delivered = false
+    private val delivery = ComputerDelivery()
     private var job: Job? = null
     val started: Boolean get() = job != null || step is ComputerStep.Failed
 
@@ -194,19 +206,8 @@ internal class ComputerSignInRequest : ViewModel() {
         val api = api ?: return
         val mine = secret ?: return
         val target = target ?: return
-        val given = grant ?: api.grant(claimed, target.token, target.mode()).also { grant = it }
-        if (!target.current()) throw ComputerFailure(ComputerIssue.Unauthorized)
-        try {
-            api.result(claimed, mine, given)
-        } catch (failure: ComputerFailure) {
-            // A timeout or retryable response may already have delivered the grant. Never revoke on dismissal.
-            if (failure.issue in setOf(ComputerIssue.Expired, ComputerIssue.Cancelled, ComputerIssue.NotFound,
-                    ComputerIssue.Claimed, ComputerIssue.Forbidden, ComputerIssue.Unauthorized)) {
-                given.pending?.handoffId?.let { target.session?.cancelDesktop(target.generation, it) }
-            }
-            throw failure
-        }
-        delivered = true
+        val given = grant ?: api.grant(claimed, target.token, target.mode(), delivery, target.current).also { grant = it }
+        api.result(claimed, mine, given, delivery, target.current)
         if (!target.current()) throw ComputerFailure(ComputerIssue.Unauthorized)
         target.session?.onboarding?.let { driver ->
             if (given.pending != null) {
@@ -227,18 +228,45 @@ internal class ComputerSignInRequest : ViewModel() {
         job?.cancel()
         if (step !is ComputerStep.Compare) step = if (matched) ComputerStep.Granting(request ?: return) else ComputerStep.Claiming
         job = viewModelScope.launch {
-            try {
+            val issue = try {
                 block()
+                return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ComputerFailure) {
-                fail(e.issue)
+                e.issue
             } catch (e: AgentConnectionException) {
-                fail(if (e.reason == AgentConnectionException.Reason.SignInRequired) ComputerIssue.Unauthorized else ComputerIssue.Unavailable)
+                if (e.reason == AgentConnectionException.Reason.SignInRequired) ComputerIssue.Unauthorized else ComputerIssue.Unavailable
             } catch (_: Exception) {
-                fail(ComputerIssue.Unavailable)
+                ComputerIssue.Unavailable
+            }
+            val given = grant
+            fail(issue)
+            if (given != null && !delivery.safeToCancel) followDelivery(given)
+        }
+    }
+
+    /** A lost /result reply leaves the approval on top of the walk. The driver keeps reading
+     * onboarding through SSE and polling. Pending is only issuance, never proof of delivery. */
+    private suspend fun followDelivery(given: SealedGrant) {
+        val original = target ?: return
+        val driver = original.session?.onboarding ?: return
+        if (!original.current()) return
+        driver.refresh()
+        driver.answered.first { answer ->
+            val handoff = answer?.desktopHandoff
+            !original.current() || when (handoff?.state) {
+                DesktopHandoff.State.Waiting -> handoff.handoffId != null && handoff.handoffId == given.pending?.handoffId
+                DesktopHandoff.State.Complete -> true
+                DesktopHandoff.State.None -> given.onboarding == GrantOnboarding.Pair && answer.canFinishPair
+                else -> false
             }
         }
+        if (!original.current()) return
+        // Only remove the stale approval. The authoritative answer already moves the walk.
+        target = null
+        forget()
+        step = ComputerStep.Finished
     }
 
     private fun fail(issue: ComputerIssue) {
@@ -255,10 +283,17 @@ internal class ComputerSignInRequest : ViewModel() {
         val claimed = request ?: return
         val mine = secret ?: return
         val api = api ?: return
+        val original = target
+        val stopped = job
         request = null
-        if (delivered) return
-        // Not this ViewModel's scope, which is cancelled as the page goes.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { withContext(NonCancellable) { api.cancel(claimed.id, mine) } }
+        // The ViewModel may already be gone. An in-flight grant can still answer, and a result
+        // can still reach the relay. Wait for the call to settle before interpreting either.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            stopped?.join()
+            if (!delivery.safeToCancel) return@launch
+            delivery.handoffId?.let { id -> launch { original?.release(id) } }
+            api.cancel(claimed.id, mine)
+        }
     }
 
     private fun forget() {
@@ -287,10 +322,13 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
     val generation = connections.grant(id)
     val session = if (onboarding) graph.agentSessions.session(id) ?: return null else null
     val binding = session?.onboarding?.answered?.value?.desktopHandoff?.sessionBinding
-    fun current() = graph.openAgentId.value == id && generation == connections.grant(id) &&
+    fun sameLogin() = generation == connections.grant(id) &&
+        (session == null || graph.agentSessions.running(id) === session) &&
         session?.onboarding?.answered?.value?.desktopHandoff?.sessionBinding == binding &&
-        connections.accounts.value.any { it.id == id && it.signIn == account.signIn && !it.signInRequired && !it.revoked }
-    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current) { stale ->
+        connections.accounts.value.any { it.id == id && it.server == account.server && it.userId == account.userId &&
+            it.signIn == account.signIn && !it.signInRequired && !it.revoked && it.access == ServerAccess.Active }
+    fun current() = graph.openAgentId.value == id && sameLogin()
+    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
         val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
         if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
