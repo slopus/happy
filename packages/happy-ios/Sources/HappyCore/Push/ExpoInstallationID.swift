@@ -28,7 +28,20 @@ public struct ExpoInstallationID: Sendable {
 
     /// `keychainSearchQueryFor`: service is the bundle id, account and
     /// generic the key's UTF-8, no access group.
-    public var query: KeychainItemQuery {
+    public var query: KeychainItemQuery { Self.query(bundleIdentifier: bundleIdentifier) }
+
+    #if os(iOS)
+    /// A read for Cloud sign-in never creates or migrates the push ID.
+    static func existing() -> String? {
+        guard let bundle = Bundle.main.bundleIdentifier else { return nil }
+        if let data = try? SecurityKeychainBackend().copyData(query(bundleIdentifier: bundle)) {
+            return String(data: data, encoding: .utf8)
+        }
+        return UserDefaults.standard.string(forKey: key)
+    }
+    #endif
+
+    private static func query(bundleIdentifier: String) -> KeychainItemQuery {
         let encodedKey = Data(Self.key.utf8)
         return KeychainItemQuery(service: bundleIdentifier, account: encodedKey, generic: encodedKey)
     }

@@ -177,6 +177,7 @@ final class Session {
         }
         cloudFollowing?.cancel()
         cloudFollowing = nil
+        if isCloud { onboarding.stop() }
         connectionFollowing?.cancel()
         connectionFollowing = nil
         connectionObservation?.cancel()
@@ -276,7 +277,7 @@ final class Session {
     private func followCloud() {
         let store = store
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["surface.", "vault.settings.updated"])
+            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["surface.", "vault.settings.updated"], onResume: true)
             self?.read([.onboarding, .permissions, .vaults])
             for await event in events {
                 guard !Task.isCancelled, let self else { return }

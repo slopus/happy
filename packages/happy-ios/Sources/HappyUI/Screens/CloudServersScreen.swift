@@ -307,11 +307,9 @@ enum CloudScreens {
         let accounts = context.account
         // Hand off only a successful join, keyed by member connection (two may share a server).
         func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
-            await flow.readOnboarding(for: member)
+            let onboarding = await flow.readOnboarding(for: member)
             let (id, added) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
-            if added || signedIn.needsProfile {
-                OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile)
-            }
+            OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding)
             return (id, added)
         }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.

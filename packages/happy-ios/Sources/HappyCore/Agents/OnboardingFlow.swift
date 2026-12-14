@@ -32,10 +32,17 @@ public struct OnboardingFlow: Equatable, Sendable {
             if profiled { passed.insert("profile") }
             closed = false
             covered = joined || plan.map { $0.current != nil && (!later || $0.blocked) } == true
-        case .read(let answer): onboarding = answer
+        case .read(let answer):
+            onboarding = answer
+            // A handoff can end or be revoked while the wait is visible.
+            // The synthetic gate was never a server step to leave or skip.
+            if answer.desktopHandoff?.waiting == true { passed.remove(Onboarding.computerGate) }
         case .shown(let top): self.top = top
         case .leave(let gate):
             guard screen == .walking, pinned == gate else { return nil }
+            if let handoff = onboarding?.desktopHandoff {
+                guard handoff.state == .none, gate != Onboarding.computerGate || !handoff.required else { return nil }
+            }
             passed.insert(gate)
             pinned = nil
             return settle(last: gate)
@@ -66,6 +73,13 @@ public struct OnboardingFlow: Equatable, Sendable {
         if let gate = plan.current {
             if screen == .away && (closed || later && !plan.blocked) { covered = false }
             else { screen = .walking; pinned = gate.id }
+            return nil
+        }
+        if let onboarding, let handoff = onboarding.desktopHandoff,
+           handoff.state != .none || handoff.required || (onboarding.finished && screen == .away) {
+            // A server-owned completion must never produce a phone POST,
+            // even on a join, after Open anyway, or on a repeated read.
+            screen = .away; pinned = nil; covered = false; joined = false
             return nil
         }
         if !plan.legacy && (joined || screen == .walking) {

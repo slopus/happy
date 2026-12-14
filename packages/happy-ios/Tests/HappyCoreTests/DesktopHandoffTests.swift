@@ -1,0 +1,99 @@
+import Foundation
+@testable import HappyCore
+import XCTest
+
+final class DesktopHandoffTests: XCTestCase {
+    private func answer(_ state: String, required: Bool = true, finished: Bool = false) throws -> Onboarding {
+        try OnboardingTests.read(#"""
+        {"finished":\#(finished),"desktopHandoff":{"state":"\#(state)","required":\#(required),"expiresAt":4102444800000},"gates":[
+          {"id":"inference","scope":"member","requirement":"required","status":"\#(required ? "open" : "done")","blocking":\#(required),"canComplete":true,"data":{"connected":["invalid"]}},
+          {"id":"plugins","scope":"member","requirement":"optional","status":"open","canComplete":true},
+          {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}
+        ]}
+        """#)
+    }
+
+    private func opened(_ value: Onboarding) -> OnboardingFlow {
+        var flow = OnboardingFlow(onboarding: value.computerStep(signedIn: true))
+        XCTAssertNil(flow.step(.opened(joined: true)))
+        XCTAssertNil(flow.step(.shown(.home)))
+        return flow
+    }
+
+    func testBlockingInferenceCanBeDeferredEvenWhenAProviderIsListed() throws {
+        let idle = try answer("none")
+        var flow = opened(idle)
+        XCTAssertEqual(flow.pinned, "inference")
+        XCTAssertEqual(flow.plan?.sequence, ["inference", "plugins", "teammates", Onboarding.computerGate])
+        for gate in ["inference", "plugins", "teammates"] {
+            XCTAssertEqual(flow.pinned, gate)
+            XCTAssertNil(flow.step(.leave(gate)))
+            XCTAssertNil(flow.step(.read(idle.computerStep(walking: true))))
+        }
+        XCTAssertEqual(flow.pinned, Onboarding.computerGate)
+        XCTAssertFalse(try XCTUnwrap(flow.plan).skippable)
+        XCTAssertNil(flow.step(.leave(Onboarding.computerGate)), "no local finish")
+        XCTAssertEqual(flow.pinned, Onboarding.computerGate)
+        let pending = try answer("pending")
+        XCTAssertEqual(pending.desktopHandoff?.expiry, Date(timeIntervalSince1970: 4_102_444_800))
+        XCTAssertNil(flow.step(.read(pending.computerStep())))
+        XCTAssertEqual(flow.pinned, Onboarding.setupGate)
+        XCTAssertNil(flow.step(.read(idle.computerStep(walking: true))), "expired or revoked")
+        XCTAssertEqual(flow.pinned, Onboarding.computerGate, "ready to scan again")
+    }
+
+    func testWaitRestoresAndOnlyDesktopCompletionEndsIt() throws {
+        for state in ["pending", "waiting"] {
+            var flow = opened(try answer(state))
+            XCTAssertEqual(flow.pinned, Onboarding.setupGate)
+            let ready = try answer("waiting", required: false, finished: true).computerStep()
+            XCTAssertNil(ready.desktopHandoff?.expiry, "redemption no longer has the grant deadline")
+            XCTAssertNil(flow.step(.read(ready)))
+            XCTAssertEqual(flow.pinned, Onboarding.setupGate, "a provider alone cannot release the wait")
+            XCTAssertNil(flow.step(.exit))
+            XCTAssertNil(flow.step(.read(ready)))
+            XCTAssertEqual(flow.screen, .away)
+            XCTAssertNil(flow.step(.opened()))
+            XCTAssertEqual(flow.pinned, Onboarding.setupGate)
+            let done = try answer("complete", required: false)
+            XCTAssertNil(flow.step(.read(done.computerStep())))
+            XCTAssertNil(flow.step(.read(done.computerStep())))
+            XCTAssertEqual(flow.screen, .away)
+            XCTAssertNil(flow.pinned)
+            XCTAssertEqual(opened(done).screen, .away, "no repeat completion on join")
+        }
+    }
+
+    func testOptionalPairIsLastEvenWhenTheLastGateTurnsFinished() throws {
+        var flow = opened(try answer("none"))
+        XCTAssertNil(flow.step(.leave("inference")))
+        let linked = try answer("none", required: false, finished: true)
+        XCTAssertEqual(opened(linked).screen, .away, "already finished when opened")
+        XCTAssertNil(flow.step(.read(linked.computerStep(walking: true))))
+        XCTAssertNil(flow.step(.leave("plugins")))
+        XCTAssertNil(flow.step(.leave("teammates")))
+        XCTAssertEqual(flow.pinned, Onboarding.computerGate)
+        XCTAssertTrue(try XCTUnwrap(flow.plan).skippable)
+        let ticket = try XCTUnwrap(flow.step(.leave(Onboarding.computerGate))).ticket
+        XCTAssertNil(flow.step(.leave(Onboarding.computerGate)))
+        XCTAssertNil(flow.step(.completed(ticket, nil)))
+        XCTAssertNil(flow.step(.read(linked.computerStep())))
+        XCTAssertEqual(flow.screen, .away)
+        for state in ["paired", "complete", "desktop"] {
+            XCTAssertEqual(opened(try answer(state, required: false)).screen, .away)
+        }
+    }
+
+    func testSkipAndReadBothCarryTheSessionState() async throws {
+        let server = ProvidersServer()
+        let client = AgentClient(transport: server, token: "t")
+        await server.answer("GET /v0/onboarding", 200, #"{"gates":[],"desktopHandoff":{"state":"none","required":false}}"#)
+        await server.answer("POST /v0/onboarding/gates/plugins/skip", 200, #"{"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        let idle = try await client.onboarding()
+        let waiting = try await client.skipOnboardingGate("plugins")
+        XCTAssertEqual(idle.desktopHandoff?.state, .some(.none))
+        XCTAssertEqual(waiting.desktopHandoff?.state, .waiting)
+        XCTAssertThrowsError(try OnboardingTests.read(#"{"gates":[],"desktopHandoff":{"state":"future","required":true}}"#))
+        XCTAssertNil(try OnboardingTests.read(#"{"gates":[],"finished":true}"#).desktopHandoff)
+    }
+}

@@ -4,18 +4,10 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Continue on your computer (`Onboarding.computerStep`), after the AI and
-/// Tools steps: get Happy on the computer from happy.engineering, follow
-/// its setup until it shows a QR code, and Scan QR code here, which signs
-/// the computer in to this server (`ComputerSignInViewController`) and
-/// goes on with the walk once it has (`signedIn`), with no Done of its
-/// own. `required` (nothing linked for AI, which is then set up on the
-/// computer): no Skip for now, the only way on. Status template, as the
-/// notifications step.
+/// Continue on your computer. The approval belongs to this session's
+/// onboarding driver, which either finishes here or follows desktop setup.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
-    /// The computer has its grant; the walk goes on.
-    var signedIn: (@MainActor () -> Void)?
 
     init(context: AppContext, session: Session, required: Bool) {
         self.session = session
@@ -48,7 +40,7 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
         default: return say(Strings.ComputerSignIn.notASignInCode)
         }
         say(nil)
-        let flow = ComputerSignInViewController.flow(link, connection: session.accountID, context: context) { [weak self] in self?.signedIn?() }
+        let flow = ComputerSignInViewController.flow(link, connection: session.accountID, context: context, onboarding: session.onboarding)
         var presenter: UIViewController = self
         while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
         presenter.present(flow, animated: true)

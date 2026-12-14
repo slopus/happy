@@ -14,7 +14,7 @@ import UIKit
 /// match. They match asks the cluster for the computer's grant with the
 /// server's own session and hands it to the relay; then Finish on your
 /// computer, where the person confirms the account. In onboarding the step
-/// goes away at once instead, and the walk goes on (`signedIn`). They don't
+/// goes away at once instead, and the walk goes on. They don't
 /// match, Cancel and anything else that puts it away while it still
 /// waits cancel the request. With no server open it claims nothing and
 /// says so. Status template, as Confirm on your computer.
@@ -33,9 +33,8 @@ final class ComputerSignInViewController: CloudStageViewController {
     private let connection: String?
     /// The server as the person knows it, for what goes wrong with it.
     private let serverName: String
-    /// Onboarding's: called once the computer has its grant, after the
-    /// step has gone; nil shows Finish on your computer.
-    private let signedIn: (@MainActor () -> Void)?
+    /// Only an approval from the last onboarding step has a driver.
+    private let onboarding: OnboardingDriver?
     private let computer = CloudStageViewController.bodyLabel("")
     private let emoji = PairingEmojiLabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -47,12 +46,12 @@ final class ComputerSignInViewController: CloudStageViewController {
     /// The step in a navigation of its own, full screen, for the
     /// connection `connection` (nil: none open).
     static func flow(_ link: SignInRequestLink, connection: String?, context: AppContext,
-                     signedIn: (@MainActor () -> Void)? = nil) -> CloudNavigationController {
+                     onboarding: OnboardingDriver? = nil) -> CloudNavigationController {
         let connections = context.account.agentConnections
         let server = connection.flatMap(connections.server(for:))
         let name = server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
         let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap(connections.cloudBearer(for:)),
-                                                connection: connection, serverName: name, context: context, signedIn: signedIn)
+                                                connection: connection, serverName: name, context: context, onboarding: onboarding)
         let navigation = CloudNavigationController(rootViewController: step)
         navigation.modalPresentationStyle = .fullScreen
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -60,12 +59,12 @@ final class ComputerSignInViewController: CloudStageViewController {
     }
 
     init(_ signIn: ComputerSignIn, bearer: ComputerSignIn.Bearer?, connection: String?, serverName: String, context: AppContext,
-         signedIn: (@MainActor () -> Void)? = nil) {
+         onboarding: OnboardingDriver? = nil) {
         self.signIn = signIn
         self.bearer = bearer
         self.connection = connection
         self.serverName = serverName
-        self.signedIn = signedIn
+        self.onboarding = onboarding
         typealias Text = Strings.ComputerSignIn
         super.init(context: context, scene: .tv, title: Text.title, body: Text.body, primary: Text.match, secondary: Text.cancel, play: .still)
     }
@@ -138,15 +137,14 @@ final class ComputerSignInViewController: CloudStageViewController {
         guard let bearer else { return }
         guard Date() < request.expiresAt else { return fail(ComputerSignIn.Failure.expired, claimed: true) }
         stage = .approving
-        work = Task { [weak self, signIn] in
+        work = Task { [weak self, signIn, onboarding] in
             do {
-                try await signIn.approve(request, bearer: bearer)
-                guard let self else { return }
-                if let signedIn {
-                    // Onboarding goes on from here: no screen of its own.
-                    dismiss(animated: true) { signedIn() }
+                if let onboarding {
+                    try await onboarding.approve(signIn, request: request, bearer: bearer)
+                    self?.dismiss(animated: true)
                 } else {
-                    stage = .done
+                    try await signIn.approve(request, bearer: bearer)
+                    self?.stage = .done
                 }
             } catch is CancellationError {
             } catch {

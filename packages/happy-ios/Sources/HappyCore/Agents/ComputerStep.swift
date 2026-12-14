@@ -1,28 +1,48 @@
 import Foundation
 
-/// Continue on your computer: a step of a Happy Cloud server's onboarding
-/// made on the phone, never read from the server, right after its AI and
-/// Tools steps. The person gets Happy on their computer and signs it in to
-/// the server from here (`ComputerSignIn`). It replaces handing the
-/// server's setup to the computer (`SetupWait` is a pairing's alone now).
-///
-/// - Nothing linked for AI on the server yet: required, with no Skip; AI
-///   is then set up on the computer, so once the computer is signed in
-///   the phone passes over AI (`Onboarding.computerStep(signedIn:)`).
-/// - AI linked: optional, and Skip for now goes on as before.
-/// - A server with no AI step (one from before gates, or onboarding
-///   finished) has no such step.
-///
-/// Signing the computer in is kept per server on this phone
-/// (`OnboardingCache.computerSignedIn`); a skip lasts the walk.
 extension Onboarding {
-    /// The step's gate, made here.
+    /// The server's view of this session. Only `none` lets a phone walk
+    /// its steps and finish locally. The existence of a connection says
+    /// nothing about whether it works or satisfies the inference gate.
+    public struct DesktopHandoff: Decodable, Equatable, Sendable {
+        public enum State: String, Decodable, Sendable { case none, pending, waiting, desktop, paired, complete }
+        public var state: State
+        public var required: Bool
+        public var expiresAt: Double?
+        public var handoffId: String?
+
+        public var waiting: Bool { state == .pending || state == .waiting }
+        public var expiry: Date? {
+            state == .pending ? expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) } : nil
+        }
+    }
+
     public static let computerGate = "continueOnComputer"
 
-    /// The server's onboarding with Continue on your computer in place:
-    /// open after the AI and Tools steps, or done once the computer was
-    /// signed in, when AI is the computer's to set up and is passed over.
-    public func computerStep(signedIn: Bool) -> Onboarding {
+    /// A handoff replaces the walk, even when the last blocking gate
+    /// turned done. The desktop still has to finish onboarding. An idle
+    /// walk keeps its final pairing step when the last server gate closes.
+    public func computerStep(signedIn: Bool = false, walking: Bool = false) -> Onboarding {
+        guard let handoff = desktopHandoff else { return oldComputerStep(signedIn: signedIn) }
+        var shaped = self
+        if handoff.waiting {
+            shaped.finished = false
+            shaped.gates = [OnboardingGate(id: Self.setupGate, requirement: .required, kind: .setup)]
+        } else if handoff.state != .none {
+            // Already complete, or a target session. Neither is a source.
+            shaped.finished = true
+            shaped.gates = []
+        } else if handoff.required || !finished || walking {
+            shaped.finished = false
+            shaped.gates.append(OnboardingGate(id: Self.computerGate, requirement: handoff.required ? .required : .optional,
+                                                kind: .computerSignIn(linked: !handoff.required)))
+        }
+        return shaped
+    }
+
+    /// Servers without desktop handoffs still put the step after AI and
+    /// Tools and rely on the old local mark when the computer signs in.
+    private func oldComputerStep(signedIn: Bool) -> Onboarding {
         guard !legacy, gate(Self.computerGate) == nil, let ai = gates.firstIndex(where: { if case .inference = $0.kind { true } else { false } }) else { return self }
         var shaped = self
         let linked = Self.linked(gates[ai])

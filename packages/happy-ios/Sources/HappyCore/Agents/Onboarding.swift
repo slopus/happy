@@ -14,6 +14,8 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// The IDs of the gates that block the person.
     public var blocking: [String]
     public var gates: [OnboardingGate]
+    /// Present only on servers that coordinate onboarding across devices.
+    public var desktopHandoff: DesktopHandoff?
     /// The team's owners, whom a person waiting on a server gate asks.
     public var owners: [Owner] = []
 
@@ -30,13 +32,14 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
     /// still holds the person (Update Happy) rather than vanishing.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard c.contains(.gates) else { self = try Legacy(from: decoder).onboarding; return }
+        desktopHandoff = try c.decodeIfPresent(DesktopHandoff.self, forKey: .desktopHandoff)
         finished = (try? c.decodeIfPresent(Bool.self, forKey: .finished)) ?? (try? c.decodeIfPresent(Bool.self, forKey: .completed)) ?? false
         blocking = (try? c.decodeIfPresent([String].self, forKey: .blocking)) ?? []
         gates = ((try? c.decodeIfPresent([Lossy<OnboardingGate>].self, forKey: .gates)) ?? []).compactMap(\.value)
@@ -103,12 +106,11 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case mobileApp(MobileApp)
         case paymentMethod
         case payment
-        /// A computer paired a moment ago is still being set up there
-        /// (`SetupWait`): made on the phone, never read from a server.
+        /// Wait for desktop setup, on a pairing or a Cloud handoff.
         case setup
         /// Continue on your computer (`Onboarding.computerStep`): made on
-        /// the phone, never read from a server. `linked`: the server has
-        /// an AI provider, so the step may be skipped.
+        /// the phone, never read from a server. `linked`: no inference
+        /// requirement is outstanding, so the step may be skipped.
         case computerSignIn(linked: Bool)
         case unknown
     }
@@ -280,26 +282,9 @@ public struct OnboardingIncomplete: Error, Equatable, Sendable {
     public var blocking: [String]
 }
 
-/// The onboarding each Happy Cloud server last answered on this phone, by
-/// the server's address, kept as it was sent: what a launch shows from its
-/// first frame, a step or nothing, never a screen waiting for the network.
-/// Read again at once; whatever is read then replaces it. A join reads it
-/// before the server opens (`ServerSignInFlow.onboarding`).
+/// Display names and the computer mark for servers predating handoffs.
+/// A session's onboarding response is never cached by server address.
 public enum OnboardingCache {
-    private static let key = "happy.onboarding.cache.v1"
-
-    public static func read(_ server: String) -> Onboarding? {
-        guard let body = (UserDefaults.standard.dictionary(forKey: key) as? [String: Data])?[server] else { return nil }
-        return try? JSONDecoder().decode(Onboarding.self, from: body)
-    }
-
-    public static func keep(_ body: Data, for server: String) {
-        var kept = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
-        guard kept[server] != body else { return }
-        kept[server] = body
-        UserDefaults.standard.set(kept, forKey: key)
-    }
-
     private static let titlesKey = "happy.cloud.titles.v1"
 
     /// The server's name as its team sees it (Happy Cloud's display
@@ -318,21 +303,19 @@ public enum OnboardingCache {
 
 extension AgentClient {
     public func onboarding() async throws -> Onboarding {
-        try await onboardingAnswer().onboarding
-    }
-
-    /// `GET /v0/onboarding`, with the answer as the server sent it, for
-    /// `OnboardingCache`.
-    public func onboardingAnswer() async throws -> (onboarding: Onboarding, body: Data) {
-        let response = try await send("GET", "/v0/onboarding")
-        guard let onboarding = try? JSONDecoder().decode(Onboarding.self, from: response.body) else { throw AgentClientError.invalidResponse }
-        return (onboarding, response.body)
+        try await decode(Onboarding.self, "GET", "/v0/onboarding")
     }
 
     /// Skips an optional gate: for the person alone (a member gate) or the
     /// whole team (a server gate). Answers what onboarding is now.
     public func skipOnboardingGate(_ id: String) async throws -> Onboarding {
         try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: .object([:]))
+    }
+
+    /// Only a grant the relay definitively refused may be cancelled here.
+    /// The ID prevents an old response from cancelling a replacement grant.
+    public func cancelDesktopHandoff(_ id: String) async throws {
+        _ = try await send("POST", "/v0/onboarding/desktop/cancel", json: .object(["handoffId": .string(id)]))
     }
 
     /// Finishes onboarding, skipping every optional gate still open that the

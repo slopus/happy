@@ -136,17 +136,15 @@ public struct ServerSignInFlow: Sendable {
         return name?.isEmpty == false ? name : nil
     }
 
-    /// Reads the server's onboarding for the person signed in, kept in
-    /// `OnboardingCache` before the server opens, so its home opens on its
-    /// first step rather than waiting for it. Given up after a few seconds:
-    /// home then reads it itself.
-    public func readOnboarding(for signedIn: SignedIn) async {
+    /// The join's first snapshot travels with this sign-in only. A second
+    /// member or login on the same server can be in a different handoff.
+    public func readOnboarding(for signedIn: SignedIn) async -> Onboarding? {
         let transport = makeTransport(origin)
         defer { Task { await transport.close() } }
         let token = signedIn.access.token
         guard let read = try? await withTimeout(.seconds(4), { try await transport.request("/v0/onboarding", credential: token) }),
-              read.status == 200, (try? JSONDecoder().decode(Onboarding.self, from: read.body)) != nil else { return }
-        OnboardingCache.keep(read.body, for: origin.value)
+              read.status == 200 else { return nil }
+        return try? JSONDecoder().decode(Onboarding.self, from: read.body)
     }
 
     /// Saves `name` as the person's profile, which makes them a member the
