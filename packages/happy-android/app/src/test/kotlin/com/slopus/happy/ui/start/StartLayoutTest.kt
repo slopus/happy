@@ -144,8 +144,8 @@ class StartLayoutTest {
         }
         rule.node(StartTags.CLOSE).assertDoesNotExist()
         rule.node(StartTags.TOGGLE).assertExists()
-        rule.onNodeWithContentDescription("Happy Cloud, Beta · Waitlist").assertExists()
-        rule.onNodeWithText("Pair my computer").performClick()
+        rule.onNodeWithContentDescription("Cloud, Beta · Waitlist").assertExists()
+        rule.onNodeWithText("Pair self hosted agent").performClick()
         rule.onNodeWithText("Scan QR code").performClick()
         assertEquals(listOf("SelfHosted", "scan"), taps)
     }

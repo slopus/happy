@@ -355,7 +355,7 @@ class CloudWelcomeTest {
             CloudCreateScreen(name = "", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, first = true)
         }
         rule.onNodeWithText("Create your server").assertExists()
-        rule.onNodeWithText("Name your team’s first server. You can always change this later.").assertExists()
+        rule.onNodeWithText("Name your team’s server. You can always change this later.").assertExists()
         rule.onNodeWithText("Have an invite? Join a server").assertDoesNotExist()
     }
 }

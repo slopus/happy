@@ -142,7 +142,8 @@ fun PairingScreen(
         }
         is PairingState.Compare -> {
             words = {
-                Heading(stringResource(R.string.pairing_link_title), state.agentName)
+                // Every emoji check's template (ComputerSignInScreen's too): the question, the computer, the guidance, the four emoji.
+                Heading(stringResource(R.string.emoji_match_title), state.agentName)
                 Spacer(Modifier.height(PairingSpec.gap))
                 Line(stringResource(R.string.pairing_compare, state.agentName))
                 Spacer(Modifier.height(PairingSpec.gap))
@@ -159,7 +160,8 @@ fun PairingScreen(
         is PairingState.Confirming -> {
             // The question and the emoji stay, so nothing moves from Compare.
             words = {
-                Heading(stringResource(R.string.pairing_link_title), state.agentName)
+                // Every emoji check's template (ComputerSignInScreen's too): the question, the computer, the guidance, the four emoji.
+                Heading(stringResource(R.string.emoji_match_title), state.agentName)
                 Spacer(Modifier.height(PairingSpec.gap))
                 Line(stringResource(R.string.pairing_compare, state.agentName))
                 Spacer(Modifier.height(PairingSpec.gap))

@@ -27,14 +27,14 @@
     <string name="scan_close">Fechar</string>
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Fechar</string>
-    <string name="scan_hint">Aponte a câmera para o código QR</string>
+    <string name="scan_hint">Escaneie o código QR</string>
     <string name="scan_open_settings">Abrir configurações</string>
     <string name="scan_torch_on">Ligar a lanterna</string>
     <string name="scan_torch_off">Desligar a lanterna</string>
     <string name="state_animation_replay">Reproduzir de novo</string>
     <string name="scan_no_camera">Este dispositivo não tem câmera. Cole o link.</string>
     <string name="scan_camera_failed">Não foi possível iniciar a câmera. Tente de novo ou cole o link.</string>
-    <string name="scan_explanation">Pareie este celular enquanto configura o Local Happy no computador, ou depois em Settings › Mobile access.</string>
+    <string name="scan_explanation">Escaneie o código QR mostrado no app Happy para computador.</string>
     <string name="review_enjoying_happy">Está gostando do Happy?</string>
     <string name="review_yeah">Sim!</string>
 </resources>

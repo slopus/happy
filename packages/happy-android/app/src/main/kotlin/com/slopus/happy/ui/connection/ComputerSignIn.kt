@@ -99,8 +99,8 @@ internal sealed interface ComputerStep {
     class Compare(val request: ComputerRequest) : ComputerStep
     /** They match: the server grants, and the computer is given the grant. */
     class Granting(val request: ComputerRequest) : ComputerStep
-    /** The computer has its grant: the person finishes there. */
-    data object Finished : ComputerStep
+    /** The computer has its grant: the words and emoji stay while the page hands over or closes, with no page of its own. */
+    class Finished(val request: ComputerRequest?) : ComputerStep
     /** [retry]: it may go through if asked again (out of reach, or asked too often). */
     class Failed(val issue: ComputerIssue, val retry: Boolean) : ComputerStep
 }
@@ -217,7 +217,7 @@ internal class ComputerSignInRequest : ViewModel() {
                 runCatching { driver.check() }
             }
         }
-        step = ComputerStep.Finished
+        step = ComputerStep.Finished(claimed)
         forget()
     }
 
@@ -265,8 +265,9 @@ internal class ComputerSignInRequest : ViewModel() {
         if (!original.current()) return
         // Only remove the stale approval. The authoritative answer already moves the walk.
         target = null
+        val shown = request
         forget()
-        step = ComputerStep.Finished
+        step = ComputerStep.Finished(shown)
     }
 
     private fun fail(issue: ComputerIssue) {
@@ -348,9 +349,9 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     }
     LaunchedEffect(request) { if (!request.started) request.start(graph.computerSignIn, target) }
     val step = request.step
-    // From onboarding there is no Finish page: the walk goes on (or home waits while AI is set up on the computer).
-    if (route.onboarding && step is ComputerStep.Finished) {
-        LaunchedEffect(Unit) { handedOver(graph, nav, request.onboardingTarget(), leave) }
+    // There is no Finish page: from onboarding the walk goes on (or home waits while AI is set up on the computer); otherwise the page closes.
+    if (step is ComputerStep.Finished) {
+        LaunchedEffect(Unit) { if (route.onboarding) handedOver(graph, nav, request.onboardingTarget(), leave) else leave() }
     }
     BackHandler(onBack = close)
     ComputerSignInScreen(
@@ -378,18 +379,18 @@ private suspend fun handedOver(graph: AppGraph, nav: NavHostController, session:
         return
     }
     leave()
-    driver.send(Event.Leave(OnboardingGate.CONTINUE_ON_COMPUTER))
+    driver.send(Event.Leave(OnboardingGate.CONTINUE_ON_COMPUTER, handedOver = true))
 }
 
 /**
  * Signing a computer in, in "Open Happy on your computer"'s frame
- * ([HeroStep]) as the pairing is ([PairingScreen]): "Sign in your
- * computer", the computer's name right under it and its platform under
- * that; "Check that your computer shows the same four emoji", the four
- * emoji at 40 and which server it joins, with "They match" and "They don't
- * match" as the pairing's two equal pills; a spinner while it is claimed
- * and again while the server grants; then "Finish on your computer" with
- * Done. A failure says why, with Try again where asking again may help.
+ * ([HeroStep]) as the pairing is ([PairingScreen]): "Do the emoji
+ * match?", the computer's name and platform under it; "Check that your
+ * computer shows the same four emoji", the four emoji at 40 and which
+ * server it joins, with They Match over Don’t Match as the pairing's two
+ * equal pills; a spinner while it is claimed and again while the server
+ * grants, which stays until the page hands over or closes (no Finish page).
+ * A failure says why, with Try again where asking again may help.
  */
 @Composable
 internal fun ComputerSignInScreen(
@@ -417,9 +418,9 @@ internal fun ComputerSignInScreen(
 
     @Composable
     fun ColumnScope.Request(request: ComputerRequest) {
-        HeroTitle(stringResource(R.string.computer_sign_in_title))
-        Line(request.name, FontWeight.SemiBold, secondary = false, modifier = Modifier.padding(top = PairingSpec.nameGap).testTag(ComputerSignInTags.NAME))
-        Line(request.platform.title)
+        // The pairing's template (PairingScreen): the question, the computer, the guidance, the four emoji in the same place.
+        HeroTitle(stringResource(R.string.emoji_match_title))
+        Line("${request.name} · ${request.platform.title}", FontWeight.SemiBold, secondary = false, modifier = Modifier.padding(top = PairingSpec.nameGap).testTag(ComputerSignInTags.NAME))
         Spacer(Modifier.height(PairingSpec.gap))
         Line(stringResource(R.string.computer_sign_in_compare))
         Spacer(Modifier.height(PairingSpec.gap))
@@ -458,12 +459,10 @@ internal fun ComputerSignInScreen(
             words = { Request(step.request) }
             actions = { HeroActionsTop(); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
         }
-        ComputerStep.Finished -> {
-            words = {
-                HeroTitle(stringResource(R.string.computer_sign_in_finish_title))
-                Line(stringResource(R.string.computer_sign_in_finish_body))
-            }
-            actions = { HeroActionsTop(); RoundButton(stringResource(R.string.pairing_done), onClose, Modifier.testTag(ComputerSignInTags.DONE)) }
+        is ComputerStep.Finished -> {
+            // Granted: as it was while granting, until the page hands over or closes.
+            words = { step.request?.let { Request(it) } }
+            actions = { HeroActionsTop(); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
         }
         is ComputerStep.Failed -> {
             words = {

@@ -56,7 +56,7 @@ class ConnectToggleTest {
         assertDp("toggle height", 48, toggle.height)
         assertDp("as wide as start", start.width, toggle.width)
         assertDp("16 over start", start.top - 16.dp, toggle.bottom)
-        rule.onNodeWithText("Pair my computer").assertExists()
+        rule.onNodeWithText("Pair self hosted agent").assertExists()
         rule.node(StartTags.CLOSE).assertDoesNotExist()
         val selfHosted = rule.node(StartTags.TOGGLE_SELF_HOSTED).bounds
         val cloud = rule.node(StartTags.TOGGLE_CLOUD).bounds
@@ -64,7 +64,7 @@ class ConnectToggleTest {
         val beta = rule.node(ConnectToggleTags.badge(1)).bounds
         assertDp("beta straddles the top edge", toggle.top, (beta.top + beta.bottom) / 2)
         assertDp("beta 12 in from the half's end", toggle.right - 12.dp, beta.right)
-        rule.onNodeWithContentDescription("Happy Cloud, Beta").assertExists()
+        rule.onNodeWithContentDescription("Cloud, Beta").assertExists()
     }
 
     /** A tap only chooses: Start's words change, the slides (what Happy is) and everything else stay; Start goes the way chosen. */
@@ -80,7 +80,7 @@ class ConnectToggleTest {
         chosen(StartTags.TOGGLE_CLOUD)
         assertEquals(listOf(StartWay.SelfHosted), started)
         rule.onNodeWithText("Self Hosted").assertExists()
-        rule.onNodeWithText("Sign up").assertExists()
+        rule.onNodeWithText("Setup Happy Cloud").assertExists()
         rule.onNodeWithText("Any\u00A0model. Your\u00A0team. One\u00A0app.").assertExists()
         assertEquals(start, rule.node(StartTags.CONNECT).bounds)
         assertEquals(scan, rule.node(StartTags.SCAN).bounds)

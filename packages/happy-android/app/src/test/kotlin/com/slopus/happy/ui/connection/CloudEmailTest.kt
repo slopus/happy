@@ -103,7 +103,7 @@ class CloudEmailTest {
 
     private fun label(tag: String, text: String) = rule.node(tag).assert(hasAnyDescendant(hasText(text)))
 
-    /** The column's 363 (411 less 24 a side), the field 56 tall, Send code 48 above the bottom. */
+    /** The column's 363 (411 less 24 a side), the field 56 tall, Send code 24 above the bottom. */
     @Test
     fun theEmailStepAsksForAnAddress() {
         emailStep()
@@ -113,7 +113,7 @@ class CloudEmailTest {
         assertDp("field as wide as the column", (PHONE_WIDTH - 48).dp, field.width)
         assertDp("field 56 tall", 56.dp, field.height)
         val send = rule.node(CloudTags.PRIMARY).bounds
-        assertDp("send 48 above the bottom", (891 - 48).dp, send.bottom)
+        assertDp("send 24 above the bottom", (891 - 24).dp, send.bottom)
         assertDp("send centred", (PHONE_WIDTH / 2f).dp, (send.left + send.right) / 2)
         rule.node(CloudTags.EMAIL).assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.EmailAddress))
         // Nothing worth sending yet.
@@ -170,7 +170,7 @@ class CloudEmailTest {
     /**
      * The field under the words, then at the bottom, top to bottom:
      * Verify, Resend code 8 under it, Change email straight under that and
-     * 48 above the bottom; each as wide as the widest (at least 280) and
+     * 24 above the bottom; each as wide as the widest (at least 280) and
      * centred. Nothing else is on the step: no Paste in the field, no
      * "Open email app".
      */
@@ -191,7 +191,7 @@ class CloudEmailTest {
         assertEquals("verify under the field", true, verify.top >= field.bottom + 16.dp)
         assertDp("resend 8 under verify", verify.bottom + 8.dp, resend.top)
         assertDp("change email straight under resend", resend.bottom, change.top)
-        assertDp("change email 48 above the bottom", (891 - 48).dp, change.bottom)
+        assertDp("change email 24 above the bottom", (891 - 24).dp, change.bottom)
         for ((name, button) in listOf("verify" to verify, "resend" to resend, "change email" to change)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (button.left + button.right) / 2)
             assertDp("$name as wide as the others", verify.width, button.width)

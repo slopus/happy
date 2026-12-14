@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">Войдите на компьютере</string>
     <string name="computer_sign_in_compare">Проверьте, что на компьютере те же четыре эмодзи в том же порядке.</string>
     <string name="computer_sign_in_server">Он войдёт в %1$s от вашего имени.</string>
-    <string name="computer_sign_in_finish_title">Завершите на компьютере</string>
-    <string name="computer_sign_in_finish_body">Подтвердите аккаунт на компьютере, чтобы завершить вход.</string>
     <string name="computer_sign_in_failed">Не удалось выполнить вход на компьютере</string>
     <string name="computer_sign_in_error_invalid">Этот код недействителен. Получите новый код на компьютере.</string>
     <string name="computer_sign_in_error_unverified">Не удалось проверить этот код, поэтому вход не выполнен. Получите новый код на компьютере.</string>
@@ -21,6 +19,5 @@
     <string name="computer_step_title">Продолжите на компьютере</string>
     <string name="computer_step_body">Войдите в %1$s на компьютере с помощью этого телефона.</string>
     <string name="computer_step_body_ai">Войдите в %1$s на компьютере с помощью этого телефона, затем настройте там ИИ.</string>
-    <string name="computer_step_scan">Нажмите «Сканировать QR-код».</string>
     <string name="computer_step_not_code">Это не код входа. Отсканируйте QR-код, который показывает Happy на компьютере.</string>
 </resources>

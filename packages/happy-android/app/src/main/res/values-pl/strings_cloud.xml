@@ -51,7 +51,7 @@
     <string name="cloud_slide_source_title">Prywatny open source</string>
     <string name="cloud_slide_source_body">Każdą linię Happy Cloud udostępniamy do przeglądu wybranym klientom i firmom zajmującym się bezpieczeństwem.</string>
     <string name="cloud_servers_detail">Otwórz dowolny serwer, na którym jest twoje konto.</string>
-    <string name="cloud_create_first_detail">Nazwij pierwszy serwer zespołu. Później zawsze możesz to zmienić.</string>
+    <string name="cloud_create_first_detail">Nazwij serwer zespołu. Później zawsze możesz to zmienić.</string>
     <string name="cloud_sign_in_apple">Zaloguj się przez Apple</string>
     <string name="cloud_sign_in_github">Zaloguj się przez GitHub</string>
     <string name="cloud_sign_in_google">Kontynuuj z Google</string>

@@ -27,7 +27,7 @@ stateDiagram-v2
 
 ## Effect and answer
 
-`Complete(ticket)` sends `POST /v0/onboarding/complete` once and refreshes the gates afterward. Allocate increasing tickets starting at 1. Complete when a walk ends or a join has no steps, even if already finished. With no walk or join and only off-platform steps left, complete quietly once if unfinished and no ticket has been issued. A legacy server without gates never receives Complete.
+`Complete(ticket)` sends `POST /v0/onboarding/complete` once and refreshes the gates afterward. Allocate increasing tickets starting at 1. Complete when a walk ends or a join has no steps, even if already finished. With no walk or join and only off-platform steps left, complete quietly once if unfinished and no ticket has been issued. When the walk ends because this phone signed a computer in (`leave(id, handedOver)` on the phone's own Continue on your computer step) and the only open steps left are compute or AI, never complete, now or quietly later: go home as after `exit`. The desktop completes; if it never does, the next walk resumes those steps. Skip for now is unchanged. A legacy server without gates never receives Complete.
 
 Answer within 10 seconds with `completed(ticket, agent?)`. Only Finishing with that ticket accepts the answer. Quiet and stale answers do nothing. Use `landingAgentId` only for `landOn: "chief"`. Home, refusal, cancellation, failure and timeout all answer without an agent. Clear the join and pin, then reconcile any new steps on return home.
 

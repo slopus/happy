@@ -127,8 +127,6 @@ import kotlinx.serialization.Serializable
 object CloudOnboardingTags {
     const val PROGRESS = "cloudOnboarding.progress"
     const val PROBLEM = "cloudOnboarding.problem"
-    /** The bar's ✕: Save and exit, which closes the walk onto the server's home, whether or not a step blocks. */
-    const val SAVE_EXIT = "cloudOnboarding.saveExit"
     fun screen(key: String) = "cloudOnboarding.screen.$key"
 }
 
@@ -313,7 +311,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 saveName = { name -> session.profile.rename(name); driver.check() },
                 savePhoto = { jpeg -> session.profile.setPhoto(jpeg); driver.check() },
                 web = HappyCloud.webApp(session.server),
-                exit = { driver.send(Event.Exit) }.takeUnless { finishing },
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
@@ -449,8 +446,6 @@ class OnboardingActions(
     val savePhoto: suspend (ByteArray) -> Unit,
     /** The server in the web app, for what this server takes only there (invites, where it has no route for them). */
     val web: String?,
-    /** Save and exit: closes the walk onto the server's home; null while the flow finishes. */
-    val exit: (() -> Unit)?,
     /** The step on screen is done: Continue leaves it. */
     val done: Boolean = false,
     /** Skip for now is offered: an optional step still open that the person can do. */
@@ -478,12 +473,6 @@ class OnboardingActions(
      */
     val signInComputer: ((com.slopus.happy.connection.ComputerCode?) -> Unit)? = null,
 )
-
-/** The bar's round ✕: Save and exit, whether or not a step blocks. */
-@Composable
-internal fun exitAction(actions: OnboardingActions): CloudAction? = actions.exit?.let {
-    CloudAction(stringResource(R.string.cloud_onboarding_save_exit), it, tag = CloudOnboardingTags.SAVE_EXIT)
-}
 
 /** Continue on a step whose gate is done. */
 @Composable
@@ -522,7 +511,8 @@ internal fun CloudOnboardingFlow(
                 else HeldScreen(shown, stance, plan.owners, onboarding, actions)
             }
         }
-        if (plan.sequence.size > 1) Progress(plan.progress, Modifier.align(Alignment.TopCenter))
+        // The step on screen counts as begun, so the first already reads as progress.
+        if (plan.sequence.size > 1) Progress((plan.progress + if (plan.currentDone) 0f else 1f / plan.sequence.size).coerceAtMost(1f), Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -572,7 +562,6 @@ internal fun Notice(
         raised = true,
         title = title,
         onBack = null,
-        closeAction = exitAction(actions),
         body = body,
         art = art,
         primary = primary?.let { (label, act) -> CloudAction(label, { runner.run(0, failure, act) }, enabled = runner.running == null, loading = runner.running == 0) },
@@ -631,7 +620,6 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
             }
         },
         onBack = null,
-        closeAction = exitAction(actions),
     )
 }
 

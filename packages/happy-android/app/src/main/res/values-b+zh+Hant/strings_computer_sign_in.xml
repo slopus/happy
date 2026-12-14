@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">登入你的電腦</string>
     <string name="computer_sign_in_compare">請確認電腦上顯示相同的四個表情符號，且順序一致。</string>
     <string name="computer_sign_in_server">它將以你的身分登入 %1$s。</string>
-    <string name="computer_sign_in_finish_title">在電腦上完成</string>
-    <string name="computer_sign_in_finish_body">在電腦上確認你的帳號以完成登入。</string>
     <string name="computer_sign_in_failed">無法登入你的電腦</string>
     <string name="computer_sign_in_error_invalid">此代碼無效。請在電腦上取得新代碼。</string>
     <string name="computer_sign_in_error_unverified">無法驗證此代碼，因此未登入任何裝置。請在電腦上取得新代碼。</string>
@@ -21,6 +19,5 @@
     <string name="computer_step_title">在電腦上繼續</string>
     <string name="computer_step_body">用此手機在電腦上登入 %1$s。</string>
     <string name="computer_step_body_ai">用此手機在電腦上登入 %1$s，然後在那裡設定 AI。</string>
-    <string name="computer_step_scan">點按「掃描 QR 碼」。</string>
     <string name="computer_step_not_code">這不是登入代碼。請掃描電腦上 Happy 顯示的 QR 碼。</string>
 </resources>

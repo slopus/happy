@@ -3,8 +3,6 @@
     <string name="computer_sign_in_title">Inicie sessão no computador</string>
     <string name="computer_sign_in_compare">Verifique se o computador mostra os mesmos quatro emojis, na mesma ordem.</string>
     <string name="computer_sign_in_server">Ele vai entrar em %1$s como você.</string>
-    <string name="computer_sign_in_finish_title">Conclua no computador</string>
-    <string name="computer_sign_in_finish_body">Confirme sua conta no computador para concluir o login.</string>
     <string name="computer_sign_in_failed">Não foi possível fazer login no computador</string>
     <string name="computer_sign_in_error_invalid">Este código é inválido. Obtenha um novo código no computador.</string>
     <string name="computer_sign_in_error_unverified">Não foi possível verificar este código, então nada foi conectado. Obtenha um novo código no computador.</string>
@@ -21,6 +19,5 @@
     <string name="computer_step_title">Continue no computador</string>
     <string name="computer_step_body">Entre em %1$s no computador com este telefone.</string>
     <string name="computer_step_body_ai">Entre em %1$s no computador com este telefone e configure a IA lá.</string>
-    <string name="computer_step_scan">Toque em Escanear código QR.</string>
     <string name="computer_step_not_code">Este não é um código de login. Escaneie o código QR que o Happy mostra no computador.</string>
 </resources>

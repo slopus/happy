@@ -138,9 +138,8 @@ class ComputerFlowTest {
     /** The computer's name, platform and four emoji, the server it joins, and the two equal answers. */
     private fun assertCompare() {
         awaitTag(ComputerSignInTags.EMOJI)
-        await("Sign in your computer")
-        rule.onNodeWithText("Ada's MacBook").assertExists()
-        rule.onNodeWithText("macOS").assertExists()
+        await("Do the emoji match?")
+        rule.onNodeWithText("Ada's MacBook · macOS").assertExists()
         for (glyph in computer.emoji) rule.onAllNodes(hasText(glyph)).fetchSemanticsNodes().isNotEmpty().let(::assertTrue)
         rule.onNodeWithTag(ComputerSignInTags.MATCH).assertExists()
         rule.onNodeWithTag(ComputerSignInTags.MISMATCH).assertExists()
@@ -169,11 +168,10 @@ class ComputerFlowTest {
         assertCompare()
         await("@acme")
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
-        await("Finish on your computer")
+        // No Finish page: the page closes by itself once the computer has its grant.
+        settle { rule.onAllNodes(hasTestTag(ComputerSignInTags.EMOJI)).fetchSemanticsNodes().isEmpty() }
         assertDelivered()
         assertEquals(null, servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
-        rule.onNodeWithTag(ComputerSignInTags.DONE).performClick()
-        settle { rule.onAllNodes(hasTestTag(ComputerSignInTags.DONE)).fetchSemanticsNodes().isEmpty() }
         assertEquals(0, count(FakeSignInServers.CANCEL))
     }
 
@@ -252,7 +250,7 @@ class ComputerFlowTest {
         awaitTag(step)
         await("Continue on your computer")
         await("happy.engineering")
-        await("Tap Scan QR code.")
+        await("Select Cloud, then click Setup Happy Cloud.")
         rule.onNodeWithText("Skip for now").assertDoesNotExist()
         // Another code says what to scan.
         camera.codes += "https://example.com"
