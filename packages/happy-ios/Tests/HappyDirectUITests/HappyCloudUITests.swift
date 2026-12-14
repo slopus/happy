@@ -280,10 +280,8 @@ final class HappyCloudUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings:provider-family-grok"].exists, "no Grok in the chooser")
         Thread.sleep(forTimeInterval: 1)
         capture("42-chooser")
-        chatGPT.tap()
-        let key = app.buttons["settings:provider-method-api-key-openai"]
-        require(key.waitForExistence(timeout: 10), "no OpenAI key in ChatGPT's ways")
-        key.tap()
+        // A key goes in through Grok's one way: ChatGPT's sheet is below.
+        app.buttons["settings:provider-family-grok"].tap()
         let mine = app.buttons["My account"]
         if mine.waitForExistence(timeout: 5) {
             capture("43-save-to")
@@ -301,23 +299,20 @@ final class HappyCloudUITests: XCTestCase {
         capture("45-refused")
         refused.buttons["Cancel"].tap()
 
-        // ChatGPT's sign-in: one button, which opens OpenAI's page over the
-        // app (not tapped here). No token ever reaches the phone.
+        // ChatGPT's sign-in: its sheet, with one button that opens OpenAI's
+        // page over the app (not tapped here). No token reaches the phone.
         let add = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add a provider'")).firstMatch
         require(add.waitForExistence(timeout: 10), "no Add after the refusal")
         add.tap()
         require(chatGPT.waitForExistence(timeout: 10), "no chooser after the refusal")
         chatGPT.tap()
-        let signIn = app.buttons["settings:provider-method-sign-in"]
-        require(signIn.waitForExistence(timeout: 10), "the server's ChatGPT sign-in isn't offered")
-        signIn.tap()
         if mine.waitForExistence(timeout: 5) { mine.tap() }
         let button = app.buttons["provider-chatgpt-sign-in"]
-        require(button.waitForExistence(timeout: 20), "no ChatGPT sign-in screen")
+        require(button.waitForExistence(timeout: 20), "no ChatGPT sheet")
         XCTAssertTrue(button.isEnabled)
         capture("46-chatgpt-sign-in")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        require(add.waitForExistence(timeout: 10), "back didn't come back to the list")
+        app.buttons["provider-sheet-close"].tap()
+        require(add.waitForExistence(timeout: 10), "closing didn't come back to the list")
 
         // Claude's: a setup token only, with no page to open and no code to paste.
         add.tap()

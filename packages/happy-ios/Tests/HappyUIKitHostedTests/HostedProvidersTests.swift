@@ -113,14 +113,14 @@ final class HostedProvidersTests: XCTestCase {
         capture(window, "providers-list")
 
         try openLink("happy://settings/providers/add/openai", session: session, from: list)
-        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
-        _ = try await until { navigation.transitionCoordinator == nil ? true : nil }
-        // One button and nothing else; nothing starts until it is tapped.
-        let button = try XCTUnwrap(Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
-        XCTAssertEqual(button.configuration?.title, "Sign in with ChatGPT")
-        XCTAssertEqual(Self.visible(in: screen.view), ["provider-chatgpt-sign-in"])
+        // No screen of its own: ChatGPT's sheet over Inference, as onboarding has it, its button inline.
+        let sheet = try await chatGPTSheet(over: list)
+        XCTAssertTrue(navigation.topViewController === list)
+        let button = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
+        XCTAssertEqual(button.configuration?.attributedTitle.map { String($0.characters) }, "Sign in with ChatGPT")
+        XCTAssertNil(Self.find(UILabel.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-device-code" })
         let none = await server.started
-        XCTAssertTrue(none.isEmpty)
+        XCTAssertTrue(none.isEmpty, "nothing starts until it is tapped")
         capture(window, "providers-chatgpt")
 
         button.sendActions(for: .touchUpInside)
@@ -131,8 +131,8 @@ final class HostedProvidersTests: XCTestCase {
         XCTAssertEqual(body["method"], .string("browser"))
         XCTAssertEqual(body["loopbackPort"], .number(Double(server.loopbackPort)))
         XCTAssertEqual(body["target"], .object(["scope": .string("private")]))
-        XCTAssertTrue(button.configuration?.showsActivityIndicator == true, "the button spins, and nothing else shows")
-        XCTAssertEqual(Self.visible(in: screen.view), ["provider-chatgpt-sign-in"])
+        let spinning = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
+        XCTAssertTrue(spinning.configuration?.showsActivityIndicator == true, "the button spins")
         capture(window, "providers-chatgpt-running")
 
         // OpenAI's redirect, as the page in front would follow it.
@@ -140,9 +140,7 @@ final class HostedProvidersTests: XCTestCase {
         let (data, response) = try await Self.direct.data(from: URL(string: callback)!)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("Signed in"))
-        _ = try await until(seconds: 8) { navigation.topViewController === list ? true : nil }
-        _ = try await until { (list.presentedViewController as? UIAlertController)?.title == "ChatGPT connected" ? true : nil }
-        _ = try await until { list.presentedViewController?.transitionCoordinator == nil ? true : nil }
+        _ = try await until(seconds: 8) { Self.find(UILabel.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-connected" } }
         capture(window, "providers-connected")
         let callbacks = await server.callbacks, cancellations = await server.cancellations
         XCTAssertEqual(callbacks.count, 1, "forwarded once")
@@ -155,20 +153,16 @@ final class HostedProvidersTests: XCTestCase {
         await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
 
         list.choose()
-        let sheet = try XCTUnwrap(list.presentedViewController as? UINavigationController)
-        _ = try await until { sheet.transitionCoordinator == nil ? true : nil }
-        let chooser = try XCTUnwrap(sheet.topViewController as? SettingsPageViewController)
+        let chooserSheet = try XCTUnwrap(list.presentedViewController as? UINavigationController)
+        _ = try await until { chooserSheet.transitionCoordinator == nil ? true : nil }
+        let chooser = try XCTUnwrap(chooserSheet.topViewController as? SettingsPageViewController)
         XCTAssertEqual(chooser.shownRowIDs, [["provider-family-chatgpt", "provider-family-claude", "provider-family-grok", "provider-family-custom"]])
         XCTAssertEqual(chooser.shownRow("provider-family-chatgpt")?.subtitle, "Sign in or API key")
         XCTAssertEqual(chooser.shownRow("provider-family-grok")?.subtitle, "xAI API key")
         capture(window, "providers-chooser")
+        // ChatGPT goes straight to its sheet, which holds both its ways; the
+        // chooser goes first, and with both places allowed it asks where.
         chooser.tapRow("provider-family-chatgpt")
-        let ways = try await until { sheet.topViewController !== chooser ? sheet.topViewController as? SettingsPageViewController : nil }
-        _ = try await until { sheet.transitionCoordinator == nil ? true : nil }
-        XCTAssertEqual(ways.shownRowIDs, [["provider-method-sign-in", "provider-method-api-key-openai"]])
-        capture(window, "providers-chooser-chatgpt")
-        // The sheet goes before the way opens: both places are allowed, so it asks where.
-        ways.tapRow("provider-method-api-key-openai")
         _ = try await until { (list.presentedViewController as? UIAlertController)?.title == "Save to" ? true : nil }
         await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
         for (destination, container) in [(CloudProvider.Destination.mine, "private"), (.team, "grok")] {
@@ -233,59 +227,63 @@ final class HostedProvidersTests: XCTestCase {
         XCTAssertTrue(starts.isEmpty)
     }
 
-    /// Closing ChatGPT's page stops the button, says so, and cancels the
-    /// sign-in on the server; the button is there to tap again.
-    func testClosingChatGPTsPageSaysSoAndCanStartAgain() async throws {
+    /// Closing ChatGPT's page puts the button back and says nothing; the
+    /// sign-in is cancelled on the server, and a second tap starts again.
+    func testClosingChatGPTsPageSaysNothingAndCanStartAgain() async throws {
         let server = CloudProvidersServer()
-        let (list, navigation, window, _) = try await host(server)
+        let (list, _, window, _) = try await host(server)
         list.open(.providersAddOpenAI, destination: .mine)
-        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
-        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        let sheet = try await chatGPTSheet(over: list)
+        let button = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
         button.sendActions(for: .touchUpInside)
         _ = try await until { pages.urls.first }
         pages.closeByPerson()
-        let problem = try XCTUnwrap(Self.find(UILabel.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-problem" })
-        _ = try await until { problem.isHidden ? nil : true }
-        XCTAssertEqual(problem.text, "Sign-in cancelled.")
-        XCTAssertFalse(button.configuration?.showsActivityIndicator ?? true)
+        let idle = try await until {
+            Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" && $0.configuration?.showsActivityIndicator == false }
+        }
         _ = try await until { await server.cancellations == 1 ? true : nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(sheet.presentedViewController, "no alert")
+        let problem = Self.find(UILabel.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-problem" }
+        XCTAssertTrue(problem?.text?.isEmpty ?? true, "no line")
         capture(window, "providers-chatgpt-cancelled")
-        // Its port is free again: a second tap binds it and starts again.
-        button.sendActions(for: .touchUpInside)
+        idle.sendActions(for: .touchUpInside)
         _ = try await until { pages.urls.count == 2 ? true : nil }
         let starts = await server.started
         XCTAssertEqual(starts.count, 2)
     }
 
-    func testNativeBackCancelsChatGPTOnTheServer() async throws {
+    func testClosingTheSheetCancelsChatGPTOnTheServer() async throws {
         let server = CloudProvidersServer()
-        let (list, navigation, _, _) = try await host(server)
+        let (list, _, _, _) = try await host(server)
         list.open(.providersAddOpenAI, destination: .mine)
-        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
-        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        let sheet = try await chatGPTSheet(over: list)
+        let button = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
         button.sendActions(for: .touchUpInside)
         _ = try await until { pages.urls.first }
-        navigation.popViewController(animated: false)
+        await withCheckedContinuation { done in list.dismiss(animated: false) { done.resume() } }
         _ = try await until { await server.cancellations == 1 ? true : nil }
-        XCTAssertTrue(navigation.topViewController === list)
-        // The listener went with the screen.
+        // The listener went with the sheet.
         let callback = "http://127.0.0.1:\(server.loopbackPort)/auth/callback?code=c-1&state=s-42"
         let reached = try? await Self.direct.data(from: URL(string: callback)!)
         XCTAssertNil(reached)
     }
 
     /// A server without the browser's sign-in: no device code on a phone,
-    /// a short line, and the way hidden.
+    /// a system alert, and the way hidden.
     func testAnOlderServerSaysTheSignInIsntAvailable() async throws {
         let server = CloudProvidersServer(browser: false)
-        let (list, navigation, _, _) = try await host(server)
+        let (list, _, window, _) = try await host(server)
         list.open(.providersAddOpenAI, destination: .mine)
-        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
-        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        let sheet = try await chatGPTSheet(over: list)
+        let button = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
         button.sendActions(for: .touchUpInside)
-        let problem = try XCTUnwrap(Self.find(UILabel.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-problem" })
-        _ = try await until { problem.isHidden ? nil : true }
-        XCTAssertEqual(problem.text, Strings.Providers.notAvailable)
+        let alert = try await until { sheet.presentedViewController as? UIAlertController }
+        XCTAssertEqual(alert.title, "Couldn’t sign in to ChatGPT")
+        XCTAssertEqual(alert.message, Strings.Providers.notAvailable)
+        XCTAssertEqual(alert.actions.map(\.title), [Strings.Common.ok])
+        _ = try await until { alert.transitionCoordinator == nil ? true : nil }
+        capture(window, "providers-chatgpt-error")
         let starts = await server.started
         XCTAssertTrue(starts.isEmpty, "nothing started: no device code")
         XCTAssertFalse(list.adding.families.contains { $0.methods.contains(.signIn) })
@@ -316,15 +314,14 @@ final class HostedProvidersTests: XCTestCase {
     func test501HidesTheSignInUntilCapabilitiesRefresh() async throws { try await unavailable(501) }
 
     private func unavailable(_ status: Int) async throws {
-        let (list, navigation, _, _) = try await host(CloudProvidersServer(startFailure: status))
+        let (list, _, _, _) = try await host(CloudProvidersServer(startFailure: status))
         XCTAssertTrue(list.adding.families.contains { $0.methods.contains(.signIn) })
         list.open(.providersAddOpenAI, destination: .mine)
-        let screen = try await until { navigation.topViewController as? ChatGPTSignInViewController }
-        let button = try await until { Self.find(UIButton.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" } }
+        let sheet = try await chatGPTSheet(over: list)
+        let button = try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" })
         button.sendActions(for: .touchUpInside)
-        let problem = try XCTUnwrap(Self.find(UILabel.self, in: screen.view) { $0.accessibilityIdentifier == "provider-chatgpt-problem" })
-        _ = try await until { problem.isHidden ? nil : true }
-        XCTAssertEqual(problem.text, Strings.Providers.notAvailable)
+        let alert = try await until { sheet.presentedViewController as? UIAlertController }
+        XCTAssertEqual(alert.message, Strings.Providers.notAvailable)
         XCTAssertFalse(list.adding.families.contains { $0.methods.contains(.signIn) })
         XCTAssertTrue(list.adding.families.contains { $0.methods.contains(.setupToken) })
         list.load()
@@ -389,16 +386,11 @@ final class HostedProvidersTests: XCTestCase {
         return URLSession(configuration: configuration)
     }
 
-    /// The identifiers of what shows in `view`, in order.
-    private static func visible(in view: UIView) -> [String] {
-        var shown: [String] = []
-        func walk(_ view: UIView) {
-            guard !view.isHidden, view.alpha > 0 else { return }
-            if view is UIButton || view is UILabel { return shown.append(view.accessibilityIdentifier ?? "unnamed") }
-            view.subviews.forEach(walk)
-        }
-        walk(view)
-        return shown
+    /// ChatGPT's sheet over the list, settled.
+    private func chatGPTSheet(over list: UIViewController) async throws -> OnboardingProviderSheetViewController {
+        let sheet = try await until { list.presentedViewController as? OnboardingProviderSheetViewController }
+        _ = try await until { sheet.view.window != nil && sheet.transitionCoordinator == nil ? true : nil }
+        return sheet
     }
 
     private static func find<T: UIView>(_ type: T.Type, in view: UIView, where test: (T) -> Bool) -> T? {

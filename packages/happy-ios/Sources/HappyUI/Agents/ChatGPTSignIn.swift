@@ -217,13 +217,22 @@ final class ChatGPTSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
         switch error {
         case Failure.unavailable: return Strings.Providers.notAvailable
         case Failure.noPort: return Text.noPort
-        case Failure.cancelled: return Text.cancelled
+        case Failure.cancelled: return ""
         case Failure.expired: return Text.expired
         case Failure.failed(let signIn): return signIn.failureText
         case AgentClientError.status(400, _, _), AgentClientError.status(409, _, _): return Text.notMatched
         default:
             return AgentClient.unavailable(error) ? Strings.Providers.notAvailable : ProviderFlows.words(error)
         }
+    }
+
+    /// The system alert for a sign-in that didn't finish; nil when the
+    /// person closed ChatGPT's page, which says nothing.
+    static func alert(_ error: any Error) -> UIAlertController? {
+        if case Failure.cancelled = error { return nil }
+        let alert = UIAlertController(title: Strings.ChatGPTSignIn.failed, message: words(error), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
+        return alert
     }
 
     /// Whether `error` says the server has no such sign-in: hide it.

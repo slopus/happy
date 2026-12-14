@@ -525,8 +525,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     // MARK: ChatGPT's plan
 
     /// ChatGPT's sign-in into where the account is kept: OpenAI's page
-    /// over the app, the button spinning until the server's word, and a
-    /// short line when it didn't finish.
+    /// over the app and the button spinning until the server's word. A
+    /// closed page puts the button back; anything else is a system alert.
     private func startSignIn() {
         guard phase == .idle else { return }
         abandonSignIn()
@@ -549,8 +549,8 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
                     ways.removeAll { $0 == .plan }
                 }
                 phase = .idle
-                problem.text = ChatGPTSignIn.words(error)
                 render(rebuild: false)
+                if let alert = ChatGPTSignIn.alert(error) { present(alert, animated: true) }
             }
         }
     }
@@ -648,14 +648,14 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     }
 
     private static func button(_ title: String, prominent: Bool, id: String, action: @escaping () -> Void) -> UIButton {
-        var look = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
+        if prominent { return PrimaryButton.make(title, id: id, action: action) }
+        var look = UIButton.Configuration.gray()
         look.cornerStyle = .capsule
-        look.baseBackgroundColor = prominent ? .black : nil
-        look.baseForegroundColor = prominent ? .white : UIColor(Palette.startText)
+        look.baseForegroundColor = UIColor(Palette.startText)
         look.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: font(.semiBold, 17)]))
         let button = UIButton(configuration: look, primaryAction: UIAction { _ in action() })
         button.accessibilityIdentifier = id
-        button.heightAnchor.constraint(equalToConstant: 52).isActive = true
+        button.heightAnchor.constraint(equalToConstant: PrimaryButton.height).isActive = true
         return button
     }
 }

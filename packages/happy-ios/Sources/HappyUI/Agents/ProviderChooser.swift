@@ -64,6 +64,8 @@ final class ProviderChooser {
 
     private func pick(_ family: ProviderFamily, destination: CloudProvider.Destination?) {
         if family.methods.count == 1, let method = family.methods.first { return add(method, destination: destination) }
+        // ChatGPT's sheet holds both of its ways, the plan's button inline.
+        if family.kind == .chatGPT, family.methods.contains(.signIn) { return add(.signIn, destination: destination) }
         typealias Text = Strings.Providers
         let ways = SettingsPageViewController(title: Text.family(family.kind)) { [weak self] in
             [family.methods.map { method in
@@ -145,7 +147,7 @@ final class ProviderChooser {
         }) { [weak self] in self?.added() }
         switch page {
         case .providersAddOpenAI:
-            host.navigationController?.pushViewController(ChatGPTSignInViewController(flows: flows), animated: true)
+            openChatGPT(destination: picked, on: host)
         case .providersAddAnthropic:
             host.navigationController?.pushViewController(ClaudeSignInViewController(flows: flows), animated: true)
         case .providersAddAPIKey:
@@ -153,6 +155,23 @@ final class ProviderChooser {
         default:
             break
         }
+    }
+
+    /// ChatGPT's sheet, as onboarding shows it: where it is kept, its plan
+    /// or an API key, and the plan's one button, which opens OpenAI's page
+    /// over the app right there.
+    private func openChatGPT(destination: CloudProvider.Destination, on host: UIViewController) {
+        let row = ProviderRow(provider: .chatGPT, accounts: 0, ways: [.plan] + (offer.apiKeys ? [.key] : []))
+        let server = session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
+            ?? (session.computerName.isEmpty ? Strings.CloudOnboarding.yourServer : session.computerName)
+        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: [destination], server: server) { [weak self] _ in
+            self?.added()
+        }
+        sheet.unavailable = { [weak self] cli in
+            self?.offer.signIns.remove(cli)
+            self?.changed()
+        }
+        host.present(sheet.inSheet(), animated: true)
     }
 
     func chooseDestination(_ page: HappyLink.SettingsPage, vendor: String?) {

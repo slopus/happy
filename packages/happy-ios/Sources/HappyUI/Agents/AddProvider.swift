@@ -136,14 +136,12 @@ struct ProviderFlows {
     }
 }
 
-/// The pieces both sign-in screens are made of: a column of text and
+/// The pieces a sign-in screen is made of: a column of text and
 /// buttons, read top to bottom.
 @MainActor
 class ProviderSignInViewController: UIViewController {
     let flows: ProviderFlows
     let stack = UIStackView()
-    let status = UILabel()
-    var follow: Task<Void, Never>?
 
     init(flows: ProviderFlows, title: String) {
         self.flows = flows
@@ -152,8 +150,6 @@ class ProviderSignInViewController: UIViewController {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    deinit { follow?.cancel() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -169,10 +165,6 @@ class ProviderSignInViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: view.readableContentGuide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.readableContentGuide.trailingAnchor),
         ])
-        status.font = .preferredFont(forTextStyle: .footnote)
-        status.textColor = .secondaryLabel
-        status.textAlignment = .center
-        status.numberOfLines = 0
     }
 
     func label(_ text: String, style: UIFont.TextStyle = .body, mono: Bool = false) -> UILabel {
@@ -191,79 +183,6 @@ class ProviderSignInViewController: UIViewController {
         button.accessibilityIdentifier = id
         button.addAction(UIAction { _ in action() }, for: .touchUpInside)
         return button
-    }
-
-    /// A sign-in that ended signed in: the list is read again and the
-    /// screen goes back to it, saying so.
-    func succeeded(_ success: String) {
-        flows.added()
-        guard let navigation = navigationController else { return }
-        navigation.popViewController(animated: true)
-        let showSuccess = { [weak navigation] in
-            guard let top = navigation?.topViewController, top.viewIfLoaded?.window != nil else { return }
-            Alerts.show(success, nil, on: top)
-        }
-        if let transition = navigation.transitionCoordinator {
-            transition.animate(alongsideTransition: nil) { _ in showSuccess() }
-        } else {
-            showSuccess()
-        }
-    }
-}
-
-/// ChatGPT's sign-in (§4): one button. A tap opens OpenAI's page over
-/// the app and the button spins until the server's word; a sign-in that
-/// didn't finish says why in a short line, and the button is there again.
-final class ChatGPTSignInViewController: ProviderSignInViewController {
-    private var signIn: UIButton?
-    private lazy var run = ChatGPTSignIn(client: flows.client, anchor: view)
-
-    init(flows: ProviderFlows) {
-        super.init(flows: flows, title: Strings.Providers.signInChatGPT)
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.accessibilityIdentifier = "provider-chatgpt"
-        let signIn = button(Strings.ChatGPTSignIn.button, prominent: true, id: "provider-chatgpt-sign-in") { [weak self] in self?.start() }
-        self.signIn = signIn
-        status.textColor = UIColor(Palette.textDestructive)
-        status.accessibilityIdentifier = "provider-chatgpt-problem"
-        status.isHidden = true
-        stack.addArrangedSubview(signIn)
-        stack.addArrangedSubview(status)
-    }
-
-    private func start() {
-        guard follow == nil else { return }
-        status.isHidden = true
-        signIn?.configuration?.showsActivityIndicator = true
-        let container = flows.destination.container(vendor: "codex"), run = run
-        follow = Task { @MainActor [weak self] in
-            do {
-                _ = try await run.run(container: container)
-                self?.follow = nil
-                self?.signIn?.configuration?.showsActivityIndicator = false
-                self?.succeeded(Strings.Providers.chatGPTConnected)
-            } catch is CancellationError {
-            } catch {
-                guard !Task.isCancelled, let self else { return }
-                follow = nil
-                signIn?.configuration?.showsActivityIndicator = false
-                if ChatGPTSignIn.unavailable(error) { flows.unavailable(.codex) }
-                status.text = ChatGPTSignIn.words(error)
-                status.isHidden = false
-            }
-        }
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        guard navigationController?.viewControllers.contains(where: { $0 === self }) != true else { return }
-        // Cancelled on the server by the run itself.
-        follow?.cancel()
-        follow = nil
-        run.close()
     }
 }
 
