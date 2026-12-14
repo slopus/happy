@@ -100,6 +100,33 @@ class CloudProvidersTest {
     }
 
     @Test
+    fun chatGptsPlanIsOfferedOnAPhoneOnlyWhereItsBrowserSignInComesBack() = runTest {
+        val older = """{"providerClis":[{"id":"codex","signIn":{"methods":["device"]}},{"id":"claude"}]}"""
+        assertEquals(setOf("claude"), CloudProviders.phoneSignIns(AgentClient(Server(mapOf("GET /v0/provider-clis" to listOf(200 to older))), "t")))
+        assertEquals(setOf("codex", "claude"), CloudProviders.phoneSignIns(AgentClient(Server(mapOf("GET /v0/provider-clis" to listOf(200 to clis))), "t")))
+        val said = CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true)
+        assertFalse(said.withSignIns(setOf("claude")).codexSignIn)
+        assertTrue(said.withSignIns(setOf("codex")).codexSignIn)
+        // The source says nothing until it knows, so a sheet never changes under the person.
+        for ((answer, offered) in listOf(older to false, clis to true)) {
+            val server = Server(
+                mapOf(
+                    "GET /v0/cloud/providers" to listOf(200 to """{"providers":[],"capabilities":{"apiKeys":true,"claudeSetupToken":false,"codexSignIn":true}}"""),
+                    "GET /v0/provider-clis" to listOf(200 to answer),
+                ),
+            )
+            val client = AgentClient(server, "t")
+            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val source = CloudProvidersSource({ CloudProviders.read(client) }, { CloudProviders.phoneSignIns(client) }, kotlinx.coroutines.flow.MutableSharedFlow(), scope)
+            assertEquals(null, source.capabilities.value)
+            runCurrent()
+            assertEquals(offered, source.capabilities.value!!.codexSignIn)
+            assertTrue(source.capabilities.value!!.apiKeys)
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun signInsNotMountedYetOfferNone() = runBlocking {
         val client = AgentClient(Server(mapOf("GET /v0/provider-clis" to listOf(501 to """{"error":"machine local","code":"machine_local"}"""))), "t")
         assertEquals(emptySet<String>(), CloudProviders.signIns(client))

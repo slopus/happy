@@ -191,7 +191,7 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val scope = rememberCoroutineScope()
     val source = remember(session, scope) {
-        CloudProvidersSource({ CloudProviders.read(session.client) }, { CloudProviders.signIns(session.client) }, session.events, scope)
+        CloudProvidersSource({ CloudProviders.read(session.client) }, { CloudProviders.phoneSignIns(session.client) }, session.events, scope)
     }
     val state by source.connections.collectAsStateWithLifecycle()
     val capabilities by source.capabilities.collectAsStateWithLifecycle()

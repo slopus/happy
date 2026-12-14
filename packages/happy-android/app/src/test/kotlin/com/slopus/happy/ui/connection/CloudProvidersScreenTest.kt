@@ -197,6 +197,42 @@ class CloudProvidersScreenTest {
     }
 
     @Test
+    fun withoutChatGptsBrowserSignInItsKeyOpensStraightAway() {
+        var picked: CloudProviderFlow? = null
+        rule.setHappyContent {
+            CloudAddChooser(
+                CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = false),
+                onPick = { picked = it },
+                onDismiss = {},
+                chatGpt = { ChatGptSignIn(listOf(CloudDestination.Private), null, onDone = {}) { _, _ -> FakeSignIn(CloudSignInRun.State.Idle) } },
+            )
+        }
+        rule.onNodeWithTag(CloudProvidersTags.family(ProviderFamily.Kind.ChatGpt)).performClick()
+        rule.waitForIdle()
+        // No plan, no button, no alert: the key form itself.
+        assertEquals(CloudProviderFlow.ApiKey(CloudProviders.OPENAI), picked)
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.OPEN).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Couldn't sign in").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theSaveToSwitchAndButtonStayPutThroughASignInAndItsFailure() {
+        val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Idle)
+        rule.setHappyContent { ChatGptSignInSection(state.value, listOf(CloudDestination.Private, CloudDestination.Team), CloudDestination.Team, {}, {}) }
+        fun bounds() = listOf("${CloudProvidersTags.SAVE_TO}.team", CloudProvidersTags.OPEN).map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        val idle = bounds()
+        for (next in listOf(
+            CloudSignInRun.State.Starting,
+            CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s", null, false, browser = true),
+            CloudSignInRun.State.Failed("expired", null),
+            CloudSignInRun.State.Idle,
+        )) {
+            rule.runOnIdle { state.value = next }
+            assertEquals(idle, bounds())
+        }
+    }
+
+    @Test
     fun aFailureIsAnAlertNeverWordsOnThePage() {
         val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Failed(CloudSignInRun.UNAVAILABLE, null))
         rule.setHappyContent {

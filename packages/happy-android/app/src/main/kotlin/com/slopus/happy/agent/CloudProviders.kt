@@ -186,8 +186,13 @@ data class CloudCapabilities(
         )
     }
 
-    /** With Claude's plan offered where the server lists its sign-in, as desktop reads it. */
-    fun withSignIns(signIns: Set<String>): CloudCapabilities = copy(claudeSignIn = claudeSignIn || CloudProviders.CLAUDE in signIns)
+    /**
+     * With Claude's plan offered where the server lists its sign-in, as
+     * desktop reads it, and ChatGPT's only where a phone can finish it: the
+     * server says where its browser sign-in comes back ([CloudProviders.phoneSignIns]).
+     */
+    fun withSignIns(signIns: Set<String>): CloudCapabilities =
+        copy(codexSignIn = codexSignIn && CloudProviders.CODEX in signIns, claudeSignIn = claudeSignIn || CloudProviders.CLAUDE in signIns)
 }
 
 /** `GET /v0/cloud/providers`: the connections, and what may be added where the server says. */
@@ -358,6 +363,19 @@ object CloudProviders {
             ?.let(CloudLoopback::parse)
     } catch (e: AgentApiException) {
         if (e.status == 404 || e.status == 501) null else throw e
+    }
+
+    /**
+     * The sign-ins a phone can finish here: [signIns], but `codex` only
+     * where its browser sign-in says where it comes back ([CloudLoopback]):
+     * a phone has no device code.
+     */
+    suspend fun phoneSignIns(client: AgentClient): Set<String> = try {
+        client.decode<JsonObject>("GET", "/v0/provider-clis")["providerClis"].arr.orEmpty().mapNotNull { it.obj }
+            .filter { it["id"].str != CODEX || CloudLoopback.parse(it) != null }
+            .mapNotNull { it["id"].str }.toSet()
+    } catch (e: AgentApiException) {
+        if (e.status == 404 || e.status == 501) emptySet() else throw e
     }
 
     /** AWS access keys as a credential's secret: the JSON text Happy Cloud reads them from. */
@@ -600,7 +618,8 @@ class CloudProvidersSource(
         state.value = try {
             val list = read()
             reported = list.capabilities
-            (reported?.withSignIns(listed.orEmpty()) ?: listed?.let(CloudCapabilities::listed))?.let { capabilityState.value = it }
+            // Only once the sign-ins are known: what a sheet offers never changes under it.
+            listed?.let { signIns -> capabilityState.value = (reported ?: CloudCapabilities.listed(signIns)).withSignIns(signIns) }
             State.Loaded(list.connections)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

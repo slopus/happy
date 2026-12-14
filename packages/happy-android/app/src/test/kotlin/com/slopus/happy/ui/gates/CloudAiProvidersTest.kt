@@ -279,6 +279,47 @@ class CloudAiProvidersTest {
     }
 
     @Test
+    fun withoutChatGptsBrowserSignInTheSheetIsTheKeyFormAlone() {
+        rule.setHappyContent { step(inference, host(capabilities = everything.copy(codexSignIn = false)))() }
+        rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodesWithText("Connect with").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Sign in with ChatGPT").fetchSemanticsNodes().size)
+        rule.node(AiProviderTags.FIELD).assertIsDisplayed()
+        rule.onNodeWithText("Happy checks the key with OpenAI before saving it.").assertIsDisplayed()
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test
+    fun theSheetsControlsStayPutThroughASignInAndItsFailure() {
+        val signIn = kotlinx.coroutines.flow.MutableStateFlow<CloudSignInRun.State>(CloudSignInRun.State.Idle)
+        val host = host().let { base ->
+            InferenceHost(base.providers, base.capabilities, base.customCount, base.allowed, base.addCredential, { _, _, _ ->
+                object : CloudSignInHandle {
+                    override val current = signIn
+                    override fun start() {}
+                    override fun sendCode(code: String) {}
+                    override fun close() {}
+                }
+            }, base.defineCustom, base.saveBedrockRegion, base.changed)
+        }
+        rule.setHappyContent { step(inference, host)() }
+        rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
+        rule.waitForIdle()
+        fun bounds() = listOf(AiProviderTags.SAVE_LINE, AiProviderTags.way(AiWay.Plan), AiProviderTags.SUBMIT).map { rule.node(it).bounds }
+        val idle = bounds()
+        for (next in listOf(
+            CloudSignInRun.State.Starting,
+            CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s", null, false, browser = true),
+            CloudSignInRun.State.Failed("expired", null),
+        )) {
+            rule.runOnIdle { signIn.value = next }
+            rule.waitForIdle()
+            assertEquals(idle, bounds())
+        }
+    }
+
+    @Test
     fun bedrockIsTeamOnlyWithNoSwitch() {
         rule.setHappyContent { step(inference)() }
         rule.node(AiProviderTags.row(AiProvider.Bedrock)).performClick()

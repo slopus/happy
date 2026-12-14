@@ -532,7 +532,12 @@ win:
     ChatGPT's family page in Add's sheet (`ChatGptSignIn`, no pushed page of
     its own; `providers/add/openai` opens the sheet there), in onboarding the
     AI sheet's action. No device code, waiting page or pasted address on a
-    phone. Its tap binds a loopback on 127.0.0.1 at the first free port of
+    phone, so the plan is offered only where codex's entry in `GET
+    /v0/provider-clis` lists `browser` with a `loopback`
+    (`CloudProviders.phoneSignIns`, `CloudCapabilities.withSignIns`); the
+    sheet's choices are published only once that is read, and without it
+    ChatGPT is its API key alone (Settings opens the key form, onboarding's
+    sheet is the key form), with no button, gap or alert. Its tap binds a loopback on 127.0.0.1 at the first free port of
     codex's `signIn.loopback` in `GET /v0/provider-clis` (`CloudLoopback`,
     `LoopbackServer`), starts `{method: "browser", loopbackPort}` and opens
     the authorize URL in a Custom Tab (`FollowBrowserSignIn`). The listener

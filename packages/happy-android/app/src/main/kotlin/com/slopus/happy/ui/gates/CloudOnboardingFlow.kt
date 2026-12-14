@@ -341,7 +341,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     val providers = remember(scope) {
                         CloudProvidersSource(
                             { CloudProviders.read(client) },
-                            { CloudProviders.signIns(client) },
+                            { CloudProviders.phoneSignIns(client) },
                             session.events,
                             scope,
                             readCustom = if (team) suspend { CloudProviders.customCount(client) } else null,
