@@ -32,6 +32,8 @@ final class OnboardingDriver {
     private var stopped = false
     private enum GrantCheck { case reconcile, finishPair }
     private var checkingGrant: GrantCheck?
+    /// The leave in progress ends a walk whose Complete is Desktop's (`leaveApproved`).
+    private var desktopCompletes = false
     private var grantRevision = 0
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
@@ -75,7 +77,32 @@ final class OnboardingDriver {
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(server)
         send(.read(onboarding.computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
         if onboarding.desktopHandoff?.waiting == true { followSetup() }
-        if check == .finishPair, flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
+        if check == .finishPair, flow.plan?.skippable == true { leaveApproved() }
+    }
+
+    /// After this phone approved a computer (optional, `.pair`): with only
+    /// the computer's own steps left open (compute, or AI deferred to it)
+    /// and nothing else to act on, the walk ends here without the phone's
+    /// Complete; Desktop owes it on a paired handoff. Otherwise, as before.
+    private func leaveApproved() {
+        desktopCompletes = Self.desktopCompletes(answered)
+        defer { desktopCompletes = false }
+        send(.leave(Onboarding.computerGate))
+    }
+
+    /// The walk's Complete is Desktop's: the server speaks the handoff
+    /// contract, compute or AI is still open for it, and every other step
+    /// anyone here could act on is done or skipped.
+    static func desktopCompletes(_ onboarding: Onboarding?) -> Bool {
+        guard let onboarding, onboarding.desktopHandoff != nil else { return false }
+        let open = onboarding.gates.filter { $0.status == .open && $0.canComplete && $0.id != Onboarding.computerGate && $0.id != Onboarding.setupGate }
+        let desktops = open.filter {
+            switch $0.kind {
+            case .computer, .inference: true
+            default: false
+            }
+        }
+        return !desktops.isEmpty && desktops.count == open.count
     }
 
     /// Recheck the requirement at approval, since pairing can take time
@@ -111,7 +138,7 @@ final class OnboardingDriver {
         } else if (accepted ?? intent) == .pair {
             // No desktop work is required. A grant that changed modes
             // first needs the fresh gate to replace the blocking one.
-            if flow.plan?.skippable == true { send(.leave(Onboarding.computerGate)) }
+            if flow.plan?.skippable == true { leaveApproved() }
             else { return refreshGrant(.finishPair) }
         }
         // The relay accepted a sealed grant. Only the server can say it was
@@ -144,6 +171,9 @@ final class OnboardingDriver {
             if let effect { flow.step(.completed(effect.ticket, nil)) }
             // Open anyway: no longer held, now or after a restart.
             if case .exit = event, before.screen == .walking { setup.end() }
+        } else if let effect, desktopCompletes {
+            // Desktop completes this walk; home, with nothing sent.
+            flow.step(.completed(effect.ticket, nil))
         } else if let effect {
             complete(effect.ticket)
         }
