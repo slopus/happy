@@ -79,7 +79,11 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
 final class ChatPagesTabBar: UIView {
     var onPick: ((ChatPage) -> Void)?
     private(set) var pages: [ChatPage] = []
-    private let glass = GlassCapsuleView(interactive: true)
+    /// The card's column in the bar, which the capsule takes.
+    var column: (x: CGFloat, width: CGFloat) = (0, 0) {
+        didSet { if column != oldValue { setNeedsLayout() } }
+    }
+    private let glass = GlassCapsuleView(interactive: true, tinted: false)
     private let pill = UIView()
     private var buttons: [UIButton] = []
     private let dot = UIView()
@@ -103,7 +107,7 @@ final class ChatPagesTabBar: UIView {
 
     /// Its height from the screen's foot.
     func height(safeBottom: CGFloat) -> CGFloat {
-        ChatPagesTabsLayout(width: bounds.width, count: pages.count, safeBottom: safeBottom).height
+        ChatPagesTabsLayout.height(safeBottom: safeBottom)
     }
 
     func show(_ pages: [ChatPage]) {
@@ -149,7 +153,7 @@ final class ChatPagesTabBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let layout = ChatPagesTabsLayout(width: bounds.width, count: buttons.count, safeBottom: 0)
+        let layout = ChatPagesTabsLayout(column: column, count: buttons.count, safeBottom: 0)
         glass.frame = layout.capsule
         for (button, frame) in zip(buttons, layout.buttons) { button.frame = frame }
         if let index = pages.firstIndex(of: selected), layout.buttons.indices.contains(index) {
@@ -167,9 +171,8 @@ final class ChatPagesTabBar: UIView {
 /// line, as the transcript's header has it, and how many replies came
 /// since. A tap goes back to the chat.
 final class ChatAwayStrip: UIControl {
-    /// The surface under the glass, so what scrolls beneath doesn't read through.
-    private let ground = UIView()
-    private let glass = GlassCapsuleView(interactive: true)
+    /// The composer's glass, untinted, as the card and the tabs have it.
+    private let glass = GlassCapsuleView(interactive: true, tinted: false)
     private let working = WorkingView()
     private let done = UILabel()
     private let count = UILabel()
@@ -178,9 +181,6 @@ final class ChatAwayStrip: UIControl {
     override init(frame: CGRect) {
         super.init(frame: frame)
         glass.isUserInteractionEnabled = false
-        ground.isUserInteractionEnabled = false
-        ground.backgroundColor = UIColor(Palette.surface).withAlphaComponent(0.85)
-        addSubview(ground)
         addSubview(glass)
         for label in [done, count] {
             label.font = Fonts.ui(.regular, size: WorkingLayout.Metrics.fontSize)
@@ -220,8 +220,6 @@ final class ChatAwayStrip: UIControl {
     func place(_ layout: ChatAwayStripLayout) {
         if frame != layout.frame { frame = layout.frame }
         glass.frame = bounds
-        ground.frame = bounds
-        ground.layer.cornerRadius = bounds.height / 2
         working.frame = layout.working
         done.frame = layout.working.inset(by: UIEdgeInsets(top: 0, left: WorkingLayout.Metrics.side, bottom: 0, right: 8))
         count.isHidden = layout.count == nil
@@ -261,6 +259,10 @@ final class ChatActivityViewController: UITableViewController {
         tableView.accessibilityIdentifier = "chat-activity"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         tableView.backgroundColor = UIColor(Palette.groupedBackground)
+        // Its cards keep the composer's sides (`ChatScreenLayout.Metrics.paddingH`).
+        tableView.cellLayoutMarginsFollowReadableWidth = false
+        tableView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: ChatScreenLayout.Metrics.paddingH, bottom: 0, trailing: ChatScreenLayout.Metrics.paddingH)
+        viewRespectsSystemMinimumLayoutMargins = false
     }
 
     /// The chat as it is now; only what this page draws is compared.

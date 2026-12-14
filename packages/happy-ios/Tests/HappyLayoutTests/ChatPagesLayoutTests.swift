@@ -64,16 +64,22 @@ final class ChatPagesLayoutTests: XCTestCase {
         XCTAssertEqual(strip.pagesBottom(height: 874), 241)
     }
 
-    func testTheTabsAreASmallCapsuleCentred() {
-        let tabs = ChatPagesTabsLayout(width: 402, count: 4, safeBottom: 34)
+    /// The tabs take the card's column, so the card, the strip and the
+    /// tabs share their sides.
+    func testTheTabsLineUpWithTheCard() {
+        let tabs = ChatPagesTabsLayout(column: (x: 8, width: 386), count: 4, safeBottom: 34)
         XCTAssertEqual(tabs.height, 64)
-        XCTAssertEqual(tabs.capsule, CGRect(x: 107, y: 0, width: 188, height: 40))
+        XCTAssertEqual(ChatPagesTabsLayout.height(safeBottom: 34), 64)
+        XCTAssertEqual(tabs.capsule, CGRect(x: 8, y: 0, width: 386, height: 40))
         XCTAssertEqual(tabs.buttons, [
-            CGRect(x: 2, y: 2, width: 46, height: 36),
-            CGRect(x: 48, y: 2, width: 46, height: 36),
-            CGRect(x: 94, y: 2, width: 46, height: 36),
-            CGRect(x: 140, y: 2, width: 46, height: 36),
+            CGRect(x: 2, y: 2, width: 95.5, height: 36),
+            CGRect(x: 97.5, y: 2, width: 95.5, height: 36),
+            CGRect(x: 193, y: 2, width: 95.5, height: 36),
+            CGRect(x: 288.5, y: 2, width: 95.5, height: 36),
         ])
-        XCTAssertEqual(ChatPagesTabsLayout.dot(button: tabs.buttons[0]), CGRect(x: 30.5, y: 8.5, width: 7, height: 7))
+        let strip = ChatAwayStripLayout(card: CGRect(x: 8, y: 681, width: 386, height: 102), count: nil)
+        XCTAssertEqual(strip.frame.minX, tabs.capsule.minX)
+        XCTAssertEqual(strip.frame.maxX, tabs.capsule.maxX)
+        XCTAssertEqual(ChatPagesTabsLayout.dot(button: tabs.buttons[0]), CGRect(x: 55.25, y: 8.5, width: 7, height: 7))
     }
 }

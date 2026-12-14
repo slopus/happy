@@ -836,6 +836,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if controller.additionalSafeAreaInsets.bottom != bottom { controller.additionalSafeAreaInsets.bottom = bottom }
         }
         if tabs.frame != layout.tabBar { tabs.frame = layout.tabBar }
+        tabs.column = (card.minX, card.width)
     }
 
     // MARK: Detail
