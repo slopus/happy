@@ -73,6 +73,28 @@ public struct ChatPagesTabsLayout: Equatable, Sendable {
         Metrics.capsule + max(0, safeBottom - Metrics.intoSafeArea)
     }
 
+    /// The selection pill at `progress`, the pager's place in pages
+    /// (1.5 is half way from the second to the third): it slides with the
+    /// pages, from one button to the next, never jumping.
+    public func pill(progress: CGFloat) -> CGRect {
+        guard let first = buttons.first, let last = buttons.last else { return .zero }
+        let clamped = min(max(progress, 0), CGFloat(buttons.count - 1))
+        let x = first.minX + clamped * first.width
+        return CGRect(x: min(x, last.minX), y: first.minY, width: first.width, height: first.height)
+    }
+
+    /// How fully a button's icon is the selected ink at `progress`: 1 under
+    /// the pill, 0 a button away or more.
+    public static func emphasis(index: Int, progress: CGFloat) -> CGFloat {
+        max(0, 1 - abs(progress - CGFloat(index)))
+    }
+
+    /// The button under a tap at `x` in the bar, if any.
+    public func button(at x: CGFloat) -> Int? {
+        let inCapsule = x - capsule.minX
+        return buttons.firstIndex { $0.minX <= inCapsule && inCapsule < $0.maxX }
+    }
+
     /// The dot over a button whose icon is centred in it.
     public static func dot(button: CGRect) -> CGRect {
         typealias M = Metrics

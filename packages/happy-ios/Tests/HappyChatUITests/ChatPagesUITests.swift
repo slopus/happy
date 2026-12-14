@@ -63,9 +63,54 @@ final class ChatPagesUITests: XCTestCase {
         XCTAssertTrue(selected(app, "browser"))
     }
 
-    func testOnTheChatASwipeRightGoesBack() {
+    /// The motions a recording of the tabs is taken over (`HAPPY_PAGES_RECORD`):
+    /// a slow drag held half way, let go; a fast swipe; a tap two tabs on;
+    /// a swipe back.
+    func testSlidingForARecording() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["HAPPY_PAGES_RECORD"] != nil)
         let app = launch()
-        swipe(app, from: 0.3, to: 0.95)
-        XCTAssertTrue(app.buttons["chat-tab-chat"].waitForNonExistence(timeout: 5), "a swipe to the right on the chat didn't go back")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 1)
+        sleep(1)
+        swipe(app, from: 0.8, to: 0.2)
+        sleep(1)
+        app.buttons["chat-tab-chat"].tap()
+        sleep(1)
+        app.buttons["chat-tab-browser"].tap()
+        sleep(1)
+        swipe(app, from: 0.3, to: 0.9)
+        sleep(1)
+    }
+
+    /// A swipe back as `SwipeBackUITests` makes it: slow, across the window.
+    private func back(_ app: XCUIApplication, from: CGFloat) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.1)
+        sleep(1)
+    }
+
+    /// Back from the edge, as on any chat: the pages never take it.
+    func testOnTheChatTheEdgeGoesBack() {
+        let app = launch()
+        back(app, from: 0.005)
+        XCTAssertTrue(app.buttons["chat-tab-chat"].waitForNonExistence(timeout: 5), "a swipe from the edge on the chat didn't go back")
+    }
+
+    /// And from mid-screen, as iOS 26 goes back from anywhere on a chat.
+    func testOnTheChatASwipeFromMidScreenGoesBack() {
+        let app = launch()
+        back(app, from: 0.3)
+        XCTAssertTrue(app.buttons["chat-tab-chat"].waitForNonExistence(timeout: 5), "a swipe from mid-screen on the chat didn't go back")
+    }
+
+    /// From a page beside the chat, the edge goes back too.
+    func testOnAPageTheEdgeGoesBack() {
+        let app = launch()
+        swipe(app, from: 0.8, to: 0.2)
+        XCTAssertTrue(selected(app, "activity"))
+        back(app, from: 0.005)
+        XCTAssertTrue(app.buttons["chat-tab-chat"].waitForNonExistence(timeout: 5), "a swipe from the edge on Activity didn't go back")
     }
 }

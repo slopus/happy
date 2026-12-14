@@ -40,6 +40,18 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
     var onScroll: (() -> Void)?
     private(set) var page = 0
     var count = 1
+    /// All the pages' size; at rest on the chat it holds only the first.
+    var pagesSize: CGSize = .zero {
+        didSet { if pagesSize != oldValue { applySize() } }
+    }
+    /// At rest on the chat the pager scrolls nothing and holds nothing
+    /// sideways, so the chat is any chat to iOS: its swipe back from
+    /// anywhere works as it does everywhere else. Leaving it is `leave`'s.
+    private(set) var locked = true
+    /// The swipe off the chat, to the left only; the transcript's pans
+    /// wait for it, and it waits for the edge's back.
+    let leave = UIPanGestureRecognizer()
+    private let leaveGate = ChatPagerLeaveGate()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -51,35 +63,96 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
         scrollsToTop = false
         delegate = self
         accessibilityIdentifier = "chat-pages"
+        leave.addTarget(self, action: #selector(leaving(_:)))
+        leaveGate.pager = self
+        leave.delegate = leaveGate
+        addGestureRecognizer(leave)
+        applySize()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// Only a sideways swipe turns the page, so the transcript's own pan
-    /// (which waits for this one) scrolls at once; on the first page a
-    /// swipe to the right is iOS's back, never the pager's.
+    private var leadingSign: CGFloat { effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1 }
+
+    /// Whether a swipe off the chat begins: at rest on it, sideways, to the left.
+    fileprivate func leaves() -> Bool {
+        guard locked else { return false }
+        let velocity = leave.velocity(in: self)
+        return abs(velocity.x) > abs(velocity.y) && -leadingSign * velocity.x > 0
+    }
+
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === panGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
+        // Only a sideways swipe turns the page.
         let velocity = panGestureRecognizer.velocity(in: self)
         guard abs(velocity.x) > abs(velocity.y) else { return false }
-        let leading = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -velocity.x : velocity.x
-        if contentOffset.x <= 0, leading > 0 { return false }
         return super.gestureRecognizerShouldBegin(gesture)
     }
 
-    /// At rest on the first page it moves nothing sideways, as far as
-    /// iOS's back is concerned.
-    var restsOnFirstPage: Bool { contentOffset.x <= 0 && !isDragging && !isDecelerating }
+    /// The chat follows the finger off to the left; let go, it goes on to
+    /// the next page or back, by where it was flung.
+    @objc private func leaving(_ pan: UIPanGestureRecognizer) {
+        let width = bounds.width
+        switch pan.state {
+        case .began:
+            unlock()
+        case .changed:
+            contentOffset.x = min(width, max(0, -leadingSign * pan.translation(in: self).x))
+        case .ended, .cancelled, .failed:
+            let velocity = -leadingSign * pan.velocity(in: self).x
+            let projected = contentOffset.x + velocity * 0.2
+            show(pan.state == .ended && projected > width / 2 ? 1 : 0, animated: true)
+        default:
+            break
+        }
+    }
+
+    private func unlock() {
+        guard locked else { return }
+        locked = false
+        applySize()
+    }
+
+    /// Back at rest on the chat: locked again.
+    private func lockIfHome() {
+        guard !locked, contentOffset.x <= 0.5, !isDragging, !isDecelerating, leave.state != .changed else { return }
+        locked = true
+        applySize()
+    }
+
+    private func applySize() {
+        let size = locked ? CGSize(width: bounds.width, height: pagesSize.height) : pagesSize
+        if contentSize != size { contentSize = size }
+        isScrollEnabled = !locked
+        if locked, contentOffset.x != 0 { contentOffset.x = 0 }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if locked { applySize() }
+    }
 
     func show(_ page: Int, animated: Bool) {
+        if page > 0 { unlock() }
         let x = ChatPagesLayout.offset(page: page, width: bounds.width)
-        setContentOffset(CGPoint(x: x, y: 0), animated: animated)
-        settle(page)
+        if abs(contentOffset.x - x) < 0.5 || !animated {
+            contentOffset = CGPoint(x: x, y: 0)
+            settle(page)
+            lockIfHome()
+            return
+        }
+        setContentOffset(CGPoint(x: x, y: 0), animated: true)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         onScroll?()
         settle(ChatPagesLayout.page(offset: contentOffset.x, width: bounds.width, count: count))
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { lockIfHome() }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { lockIfHome() }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { lockIfHome() }
     }
 
     private func settle(_ next: Int) {
@@ -89,9 +162,22 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
     }
 }
 
+/// `ChatPagerView.leave`'s delegate: UIKit doesn't ask a scroll view
+/// whether a recognizer of its own other than its pan begins.
+private final class ChatPagerLeaveGate: NSObject, UIGestureRecognizerDelegate {
+    weak var pager: ChatPagerView?
+
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        pager?.leaves() ?? false
+    }
+}
+
 /// The tabs under the composer: a small glass capsule of icons, no
-/// titles, the shown page's on a pill, as a tab bar has it; a dot on the
-/// chat's while replies wait. The keyboard covers it.
+/// titles. The pill under the shown page slides with the pages as they
+/// move (`progress`), and each icon's ink with it, so a swipe or a tap
+/// moves it smoothly from one icon to the next; a dot on the chat's while
+/// replies wait. Icons, not buttons, so a tap doesn't flash one. The
+/// keyboard covers it.
 final class ChatPagesTabBar: UIView {
     var onPick: ((ChatPage) -> Void)?
     private(set) var pages: [ChatPage] = []
@@ -99,11 +185,14 @@ final class ChatPagesTabBar: UIView {
     var column: (x: CGFloat, width: CGFloat) = (0, 0) {
         didSet { if column != oldValue { setNeedsLayout() } }
     }
-    private let glass = GlassCapsuleView(interactive: true, tinted: false)
+    /// The pager's place, in pages.
+    var progress: CGFloat = 0 {
+        didSet { if progress != oldValue { place(); ink() } }
+    }
+    private let glass = GlassCapsuleView(interactive: false, tinted: false)
     private let pill = UIView()
-    private var buttons: [UIButton] = []
+    private var icons: [UIImageView] = []
     private let dot = UIView()
-    private var selected = ChatPage.chat
     private var unread = 0
 
     override init(frame: CGRect) {
@@ -117,6 +206,8 @@ final class ChatPagesTabBar: UIView {
         dot.isUserInteractionEnabled = false
         dot.isHidden = true
         glass.contentView.addSubview(dot)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.ink() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -126,56 +217,70 @@ final class ChatPagesTabBar: UIView {
         ChatPagesTabsLayout.height(safeBottom: safeBottom)
     }
 
+    private var layout: ChatPagesTabsLayout {
+        ChatPagesTabsLayout(column: column, count: icons.count, safeBottom: 0)
+    }
+
     func show(_ pages: [ChatPage]) {
         guard pages != self.pages else { return }
         self.pages = pages
-        buttons.forEach { $0.removeFromSuperview() }
-        buttons = pages.map { page in
-            let button = UIButton(type: .system)
-            button.setImage(.icon(page.icon, size: 20), for: .normal)
-            button.accessibilityLabel = page.title
-            button.accessibilityIdentifier = "chat-tab-\(page)"
-            button.addAction(UIAction { [weak self] _ in self?.onPick?(page) }, for: .touchUpInside)
-            glass.contentView.insertSubview(button, belowSubview: dot)
-            return button
+        icons.forEach { $0.removeFromSuperview() }
+        icons = pages.map { page in
+            let icon = UIImageView(image: .icon(page.icon, size: 20))
+            icon.contentMode = .center
+            icon.isAccessibilityElement = true
+            icon.accessibilityTraits = .button
+            icon.accessibilityLabel = page.title
+            icon.accessibilityIdentifier = "chat-tab-\(page)"
+            glass.contentView.insertSubview(icon, belowSubview: dot)
+            return icon
         }
-        apply()
+        ink()
         setNeedsLayout()
-    }
-
-    func select(_ page: ChatPage) {
-        guard page != selected else { return }
-        selected = page
-        apply()
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            self.layoutIfNeeded()
-        }
     }
 
     func setUnread(_ count: Int) {
         unread = count
-        apply()
+        dot.isHidden = unread == 0
+        icons.first?.accessibilityValue = unread > 0 ? Strings.ChatPages.new(unread) : nil
     }
 
-    private func apply() {
-        for (page, button) in zip(pages, buttons) {
-            button.tintColor = UIColor(page == selected ? Palette.text : Palette.textSecondary)
-            button.accessibilityTraits = page == selected ? [.button, .selected] : .button
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        guard let index = layout.button(at: tap.location(in: self).x), pages.indices.contains(index) else { return }
+        onPick?(pages[index])
+    }
+
+    /// Each icon's ink, between the quiet and the full by how near the pill is.
+    private func ink() {
+        let quiet = UIColor(Palette.textSecondary).resolvedColor(with: traitCollection)
+        let full = UIColor(Palette.text).resolvedColor(with: traitCollection)
+        let shown = Int(progress.rounded())
+        for (index, icon) in icons.enumerated() {
+            icon.tintColor = Self.mix(quiet, full, ChatPagesTabsLayout.emphasis(index: index, progress: progress))
+            icon.accessibilityTraits = index == shown ? [.button, .selected] : .button
         }
-        dot.isHidden = unread == 0
-        buttons.first?.accessibilityValue = unread > 0 ? Strings.ChatPages.new(unread) : nil
-        setNeedsLayout()
+    }
+
+    private static func mix(_ from: UIColor, _ to: UIColor, _ amount: CGFloat) -> UIColor {
+        var a = (r: CGFloat(0), g: CGFloat(0), b: CGFloat(0), a: CGFloat(0))
+        var b = a
+        from.getRed(&a.r, green: &a.g, blue: &a.b, alpha: &a.a)
+        to.getRed(&b.r, green: &b.g, blue: &b.b, alpha: &b.a)
+        return UIColor(red: a.r + (b.r - a.r) * amount, green: a.g + (b.g - a.g) * amount, blue: a.b + (b.b - a.b) * amount, alpha: a.a + (b.a - a.a) * amount)
+    }
+
+    private func place() {
+        let layout = layout
+        pill.frame = layout.pill(progress: progress)
+        pill.layer.cornerRadius = pill.frame.height / 2
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let layout = ChatPagesTabsLayout(column: column, count: buttons.count, safeBottom: 0)
+        let layout = layout
         glass.frame = layout.capsule
-        for (button, frame) in zip(buttons, layout.buttons) { button.frame = frame }
-        if let index = pages.firstIndex(of: selected), layout.buttons.indices.contains(index) {
-            pill.frame = layout.buttons[index]
-            pill.layer.cornerRadius = pill.frame.height / 2
-        }
+        for (icon, frame) in zip(icons, layout.buttons) { icon.frame = frame }
+        place()
         if let first = layout.buttons.first {
             dot.frame = ChatPagesTabsLayout.dot(button: first)
             dot.layer.cornerRadius = dot.frame.height / 2
@@ -188,7 +293,7 @@ final class ChatPagesTabBar: UIView {
 /// at is the header's alone. A tap goes back to the chat.
 final class ChatAwayStrip: UIControl {
     /// The composer's glass, untinted, as the card and the tabs have it.
-    private let glass = GlassCapsuleView(interactive: true, tinted: false)
+    private let glass = GlassCapsuleView(interactive: false, tinted: false)
     private let line = UILabel()
     private let count = UILabel()
     private(set) var unread = 0

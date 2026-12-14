@@ -410,6 +410,17 @@ public final class AgentInputCardView: UIView {
     /// the strip's own glass, its corners the card's; under the surface,
     /// not in it, since clipping glass takes its edge away.
     private var glassView: GlassCapsuleView?
+    /// A view the action row holds just before the model chip, in a square
+    /// of `ContextRingLayout.Metrics.slot` taken from the spacer (the
+    /// context ring): it never grows the card.
+    var ringAccessory: UIView? {
+        didSet {
+            guard ringAccessory !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let ringAccessory { middle.addSubview(ringAccessory) }
+            setNeedsLayout()
+        }
+    }
     /// Glass, the card rounds as the chat pages' tabs and strip do.
     private var shellRadius: CGFloat { usesGlass ? ChatPagesTabsLayout.Metrics.radius : metrics.shellRadius }
     var usesGlass = false {
@@ -417,7 +428,7 @@ public final class AgentInputCardView: UIView {
             guard usesGlass != oldValue else { return }
             surface.layer.cornerRadius = shellRadius
             if usesGlass, glassView == nil {
-                let glass = GlassCapsuleView(interactive: true, tinted: false)
+                let glass = GlassCapsuleView(interactive: false, tinted: false)
                 glass.isUserInteractionEnabled = false
                 glass.cornerConfiguration = .corners(radius: .fixed(shellRadius))
                 insertSubview(glass, belowSubview: surface)
@@ -1322,6 +1333,7 @@ public final class AgentInputCardView: UIView {
             modelIsMenu: config.model?.menu != nil,
             effort: config.effort.map { _ in chip(effortChip) },
             separator: config.effort == nil || !measuresChips ? .zero : separator.sizeThatFits(.zero),
+            ring: ringAccessory == nil || !measuresChips ? nil : ContextRingLayout.Metrics.slot,
             zenMode: config.zenMode,
             offersExpand: config.showsExpand,
             compact: compact,
@@ -1406,6 +1418,10 @@ public final class AgentInputCardView: UIView {
         place(effortChip, content.effort)
         if let frame = content.separator {
             separator.setLayoutFrame(frame)
+        }
+        if let ringAccessory {
+            ringAccessory.isHidden = content.ring == nil
+            if let frame = content.ring { ringAccessory.setLayoutFrame(frame) }
         }
         // Bounds and centre, so the flash's scale is about the middle.
         let primary = PixelGrid.snap(layout.primary, scale: max(1, traitCollection.displayScale))

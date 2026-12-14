@@ -241,6 +241,14 @@ final class AgentToolsHarness {
             if let page, let shown = ["chat": ChatPage.chat, "activity": .activity, "changes": .changes, "browser": .browser][page] {
                 chat.show(shown, animated: false)
             }
+            // `-context 0.42`: the context ring at that share, later at `-contextTo`.
+            if let index = arguments.firstIndex(of: "-context"), arguments.indices.contains(index + 1), let share = Double(arguments[index + 1]) {
+                chat.showContext(AgentContextGauge(usedTokens: Int(share * 200_000), totalTokens: 200_000, compactTokens: 160_000))
+                if let next = arguments.firstIndex(of: "-contextTo"), arguments.indices.contains(next + 1), let to = Double(arguments[next + 1]) {
+                    try? await Task.sleep(for: .seconds(2))
+                    chat.showContext(AgentContextGauge(usedTokens: Int(to * 200_000), totalTokens: 200_000, compactTokens: 160_000))
+                }
+            }
             // `-keyboard`: the composer focused, the keyboard over the tab bar.
             if arguments.contains("-keyboard") { chat.card.focus() }
             // `-swipe 0.4`: held part way from the chat to the next page.

@@ -257,6 +257,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let pager = ChatPagerView()
     private let tabs = ChatPagesTabBar()
     private let awayStrip = ChatAwayStrip()
+    private let contextRing = ContextRingView()
     private var awayShown = false
     private let activityPage = ChatActivityViewController()
     private var changesPage: WorkspaceChangesViewController?
@@ -585,10 +586,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
             popWaits = true
             pager.panGestureRecognizer.require(toFail: pop)
+            pager.leave.require(toFail: pop)
             // UltraList's pan begins for sideways motion too: it waits for
-            // the pager's, which only a sideways swipe begins.
-            for pan in Self.pans(in: ultra) where pan !== pager.panGestureRecognizer {
-                pan.require(toFail: pager.panGestureRecognizer)
+            // the swipe off the chat, which only a swipe to the left begins.
+            for pan in Self.pans(in: ultra) {
+                pan.require(toFail: pager.leave)
             }
         }
         if !previewing { Analytics.shared.conversationViewed(shownAgentId, in: session.snapshot) }
@@ -700,6 +702,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         addPage(browserPage)
         activityPage.onOpen = { [weak self] id in self?.act(.openMessage(id)) }
         pager.onPage = { [weak self] index in self?.turned(to: index) }
+        pager.onScroll = { [weak self] in self?.followPager() }
         tabs.onPick = { [weak self] page in self?.show(page, animated: true) }
         tabs.show(pages)
         awayStrip.isHidden = true
@@ -762,7 +765,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     @objc private func backToChat() { show(.chat, animated: true) }
 
+    /// The tabs' pill goes where the pages are, as they move.
+    private func followPager() {
+        guard pager.bounds.width > 0 else { return }
+        tabs.progress = pager.contentOffset.x / pager.bounds.width
+    }
+
     #if DEBUG
+    /// The harness's context, where its computer reports no model.
+    func showContext(_ gauge: AgentContextGauge) {
+        contextRing.show(gauge)
+        if card.ringAccessory !== contextRing { card.ringAccessory = contextRing }
+    }
+
     /// The harness's still of a swipe: the pager `fraction` of a page on.
     func holdPages(at fraction: CGFloat) {
         pager.contentOffset = CGPoint(x: ChatPagesLayout.offset(page: 1, width: pager.bounds.width) * fraction, y: 0)
@@ -773,7 +788,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let pages = pages
         guard pages.indices.contains(index), pages[index] != page else { return }
         page = pages[index]
-        tabs.select(page)
         if page == .chat { seenAway = nil } else if seenAway == nil { seenAway = Set(chat.items.map(\.id)) }
         followAway(animated: true)
     }
@@ -835,7 +849,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             pager.frame = view.bounds
             pager.contentOffset = CGPoint(x: ChatPagesLayout.offset(page: pager.page, width: size.width), y: 0)
         }
-        if pager.contentSize != layout.contentSize { pager.contentSize = layout.contentSize }
+        pager.pagesSize = layout.contentSize
         if ultra.frame != layout.pages[0] { ultra.frame = layout.pages[0] }
         let strip = ChatAwayStripLayout(card: card, count: awayStrip.countWidth)
         if !awayStrip.isHidden { awayStrip.place(strip) }
@@ -849,6 +863,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         if tabs.frame != layout.tabBar { tabs.frame = layout.tabBar }
         tabs.column = (card.minX, card.width)
+        followPager()
     }
 
     // MARK: Detail
@@ -1427,6 +1442,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateMeter() {
         let next = (reading(chat) && picked == nil) || (opensFocused && chat.items.isEmpty) ? nil
             : AgentContextGauge.derive(catalog: session.models.catalog, context: chat.context, selection: mode)
+        // With pages, the ring before the model chip, which never moves the
+        // card; the row under it stays empty.
+        if pagesOn {
+            if let next { contextRing.show(next) }
+            let ring = next == nil ? nil : contextRing
+            if card.ringAccessory !== ring { card.ringAccessory = ring }
+            return
+        }
         if let next { meter.show(next) }
         let rowChanged = (next == nil) != (gauge == nil)
         gauge = next

@@ -114,6 +114,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var effort: Chip?
         /// The "·" between model and effort.
         public var separator: CGSize
+        /// The context ring's square, just before the model chip: it takes
+        /// room from the spacer, so it never grows the card. Nil, none.
+        public var ring: CGFloat?
         /// AgentInput.tsx `zenMode`: no add button and no chips, whatever
         /// the rest says; the middle box stays, empty, and send keeps its
         /// place.
@@ -150,6 +153,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             modelIsMenu: Bool = true,
             effort: Chip? = nil,
             separator: CGSize = .zero,
+            ring: CGFloat? = nil,
             zenMode: Bool = false,
             offersExpand: Bool = false,
             compact: Bool = false,
@@ -170,6 +174,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             self.modelIsMenu = modelIsMenu
             self.effort = effort
             self.separator = separator
+            self.ring = ring
             self.zenMode = zenMode
             self.offersExpand = offersExpand
             self.compact = compact
@@ -190,8 +195,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var model: ChipFrame?
         public var separator: CGRect?
         public var effort: ChipFrame?
+        /// The context ring, centred in the row.
+        public var ring: CGRect?
 
-        public init(permission: ChipFrame? = nil, model: ChipFrame? = nil, separator: CGRect? = nil, effort: ChipFrame? = nil) {
+        public init(permission: ChipFrame? = nil, model: ChipFrame? = nil, separator: CGRect? = nil, effort: ChipFrame? = nil, ring: CGRect? = nil) {
+            self.ring = ring
             self.permission = permission
             self.model = model
             self.separator = separator
@@ -390,7 +398,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     }
 
     /// The middle box as Yoga lays out
-    /// `[permission] [spacer, flex 1] [model] [·] [effort ≥ 64]`, 2 apart:
+    /// `[permission] [spacer, flex 1] [ring] [model] [·] [effort ≥ 64]`, 2 apart:
     /// the spacer takes the slack, and only the model gives way when there
     /// is none. Chips are 40 tall in the 42pt row.
     ///
@@ -430,6 +438,10 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             items += 2
             fixed += input.separator.width + effortWidth
         }
+        if let ring = input.ring {
+            items += 1
+            fixed += ring
+        }
         let free = width - CGFloat(items - 1) * gap - fixed - modelBasis
         let spacer = max(0, free)
         let model = free < 0 ? max(0, modelBasis + free) : modelBasis
@@ -448,6 +460,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             x += permissionWidth + gap
         }
         x += spacer
+        if let ring = input.ring {
+            x += gap
+            content.ring = CGRect(x: x, y: (rowHeight - ring) / 2, width: ring, height: ring)
+            x += ring
+        }
         if let chip = input.model {
             x += gap
             let frame = CGRect(x: x, y: chipY, width: model, height: chipHeight)

@@ -89,4 +89,21 @@ final class ChatPagesLayoutTests: XCTestCase {
         XCTAssertEqual(strip.frame.maxX, tabs.capsule.maxX)
         XCTAssertEqual(ChatPagesTabsLayout.dot(button: tabs.buttons[0]), CGRect(x: 55.25, y: 8.5, width: 7, height: 7))
     }
+
+    /// The pill slides with the pages, and the icons' ink with it.
+    func testThePillFollowsThePagesWithoutJumping() {
+        let tabs = ChatPagesTabsLayout(column: (x: 8, width: 386), count: 4, safeBottom: 34)
+        XCTAssertEqual(tabs.pill(progress: 0), tabs.buttons[0])
+        XCTAssertEqual(tabs.pill(progress: 1), tabs.buttons[1])
+        XCTAssertEqual(tabs.pill(progress: 0.25), CGRect(x: 25.875, y: 2, width: 95.5, height: 36))
+        XCTAssertEqual(tabs.pill(progress: 2.5), CGRect(x: 240.75, y: 2, width: 95.5, height: 36))
+        XCTAssertEqual(tabs.pill(progress: -0.3), tabs.buttons[0])
+        XCTAssertEqual(tabs.pill(progress: 3.4), tabs.buttons[3])
+        XCTAssertEqual(ChatPagesTabsLayout.emphasis(index: 1, progress: 1), 1)
+        XCTAssertEqual(ChatPagesTabsLayout.emphasis(index: 1, progress: 1.25), 0.75)
+        XCTAssertEqual(ChatPagesTabsLayout.emphasis(index: 0, progress: 1.25), 0)
+        XCTAssertEqual(tabs.button(at: 8 + 2 + 10), 0)
+        XCTAssertEqual(tabs.button(at: 8 + 200), 2)
+        XCTAssertNil(tabs.button(at: 4))
+    }
 }
