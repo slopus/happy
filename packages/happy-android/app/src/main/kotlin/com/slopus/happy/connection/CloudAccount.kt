@@ -697,6 +697,10 @@ class CloudAccount(
             OAuthCredential(methodId = method.id, clientId = method.clientId, refreshUrl = tokenUrl, refreshToken = refresh, resource = "${origin.value}/")
     }
 
+    /** A server session [api] issued for [origin] outside [serverToken] (a computer signing this phone in): refreshed as that one is. */
+    internal fun serverCredential(origin: AgentOrigin, refreshToken: String) =
+        OAuthCredential(methodId = method.id, clientId = method.clientId, refreshUrl = tokenUrl, refreshToken = refreshToken, resource = "${origin.value}/")
+
     /**
      * Whether [credential] is a session [api] issued, refreshed at its
      * `/token`. A cloud server's credential from an earlier build (refreshed

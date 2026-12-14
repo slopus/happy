@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -67,7 +69,8 @@ internal object PairingSpec {
  * computer" in its title type, the computer's name right under it, then
  * by [state]: a spinner while the keys are exchanged; "Check that … shows
  * the same four emoji" and the four emoji at 40, with "They match" where
- * Scan QR code was and "They don't match" under it; the emoji with a
+ * Scan QR code was and "They don't match" under it, both the same neutral
+ * pill ([NeutralAction]), neither a default; the emoji with a
  * spinner under them while the agent confirms; "Connected to …" over a
  * spinner while it opens (by itself: there is no Done to press, and Back,
  * the bar's and the system's, does nothing until it has, so the person is
@@ -147,9 +150,10 @@ fun PairingScreen(
             }
             actions = {
                 HeroActionsTop()
-                RoundButton(stringResource(R.string.pairing_match), onConfirm, Modifier.testTag(PairingTags.MATCH))
+                // Neither is the default (Kirill): the same neutral pill, width and weight, so the emoji decide, not the button.
+                NeutralAction(stringResource(R.string.pairing_match), onConfirm, ink, Modifier.testTag(PairingTags.MATCH))
                 Spacer(Modifier.height(PairingSpec.actionGap))
-                RoundButton(stringResource(R.string.pairing_mismatch), onReject, Modifier.testTag(PairingTags.MISMATCH), display = RoundButtonDisplay.Inverted)
+                NeutralAction(stringResource(R.string.pairing_mismatch), onReject, ink, Modifier.testTag(PairingTags.MISMATCH))
             }
         }
         is PairingState.Confirming -> {
@@ -202,4 +206,19 @@ fun PairingScreen(
             CloudBar(ink = ink, onBack = onBack.takeUnless { opening }, end = null)
         }
     }
+}
+
+/** One of two equal answers: the first screen's secondary pill (the surface under the ink), as wide as the column, its label regular. */
+@Composable
+private fun NeutralAction(title: String, onClick: () -> Unit, ink: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    RoundButton(
+        title = title,
+        onClick = onClick,
+        display = RoundButtonDisplay.Inverted,
+        contentColor = ink,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(percent = 50))
+            .background(com.slopus.happy.ui.theme.HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+    )
 }

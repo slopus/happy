@@ -29,12 +29,11 @@
     <string name="start_computer_action">配對我的電腦</string>
     <string name="start_close">關閉</string>
     <string name="start_or">或</string>
-    <string name="desktop_sign_in">要在電腦上登入嗎？</string>
-    <string name="desktop_caution">只核准你自己電腦上顯示的代碼。切勿核准別人傳給你的代碼。</string>
-    <string name="desktop_computer">電腦</string>
-    <string name="desktop_account">帳號</string>
-    <string name="desktop_server">伺服器</string>
-    <string name="desktop_choose_server">選擇要在電腦上登入的伺服器。</string>
-    <string name="desktop_code_gone">此代碼已過期或已使用。請在電腦上取得新代碼。</string>
-    <string name="desktop_denied">只有 Happy Cloud 伺服器的有效成員才能核准此次登入。</string>
+    <string name="phone_sign_in_gone">此代碼已過期或已使用。請在電腦上取得新代碼。</string>
+    <string name="start_get_started">開始使用</string>
+    <string name="start_no_computer">手邊沒有電腦？</string>
+    <string name="scan_retired_sign_in">此代碼來自舊版 Happy。請在電腦上更新 Happy，然後掃描新的代碼。</string>
+    <string name="phone_sign_in_title">請在電腦上確認</string>
+    <string name="phone_sign_in_body">請確認電腦上顯示的是相同的四個表情符號。</string>
+    <string name="phone_sign_in_denied">電腦上的登入已結束。請在電腦上重新登入，然後掃描新的代碼。</string>
 </resources>

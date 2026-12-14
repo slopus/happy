@@ -2,7 +2,7 @@ package com.slopus.happy.ui.connect
 
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
-import com.slopus.happy.connection.DesktopCode
+import com.slopus.happy.connection.PhoneCode
 import com.slopus.happy.connection.ServerInvite
 
 /**
@@ -42,8 +42,12 @@ sealed interface ScanRoute {
      */
     data class Open(val link: DeepLink) : ScanRoute
 
-    /** Happy on a computer asking to be signed in to Happy Cloud; null for one that can't be read, which its screen says. */
-    class DesktopSignIn(val code: DesktopCode?) : ScanRoute
+    /**
+     * Happy on a computer, signed in to Happy Cloud, offering to sign this
+     * phone in to the same account and server (`#1/phone?…`); null for one
+     * that can't be read, which its screen says.
+     */
+    class PhoneSignIn(val code: PhoneCode?) : ScanRoute
 
     /** Nothing to open: said in words. */
     data class Problem(val problem: ScanProblem) : ScanRoute
@@ -51,8 +55,10 @@ sealed interface ScanRoute {
     companion object {
         /** Where [text], read at [kind]'s way in, goes; [pasted]: typed or pasted rather than scanned. */
         fun of(text: String, kind: ConnectKind, pasted: Boolean = false): ScanRoute {
-            // First: a desktop sign-in and an invite are at web addresses any other code would call not Happy.
-            if (text.trim().startsWith(DesktopCode.PREFIX)) return DesktopSignIn(DesktopCode.parse(text.trim()))
+            // First: a phone sign-in and an invite are at web addresses any other code would call not Happy.
+            if (text.trim().startsWith(PhoneCode.PREFIX)) return PhoneSignIn(PhoneCode.parse(text.trim()))
+            // The phone no longer approves a computer's sign-in: that code opens nothing, and says so.
+            if (PhoneCode.isRetired(text.trim())) return Problem(ScanProblem.Retired)
             CloudInviteLink.of(text.trim())?.let { return CloudInvite(it) }
             parseDeepLink(text.trim())?.takeIf { it is DeepLink.OnCloudServer || it is DeepLink.Instance && !HappyUrls.owns(text.trim()) }?.let { return Open(it) }
             return when (val code = HappyCode.classify(text)) {
@@ -97,4 +103,7 @@ enum class ScanProblem {
 
     /** A server code pasted: one is taken only from the camera. */
     ServerScanOnly,
+
+    /** A computer's sign-in code from before: computers now sign this phone in, not the other way round. */
+    Retired,
 }

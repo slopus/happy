@@ -33,12 +33,5 @@ class FeatureFlags {
          * download and in-app code. The phone reads both always; nothing gates reading them.
          */
         const val DESKTOP_LOCAL_ONE_QR = "desktop-local-one-qr"
-
-        /**
-         * Happy Desktop's Happy Cloud onboarding offers its sign-in QR
-         * (`https://link.happy.page/#1/signin?…`), approved on a phone. The
-         * phone approves one whenever it reads it; nothing gates that.
-         */
-        const val DESKTOP_CLOUD_QR_SIGN_IN = "desktop-cloud-qr-signin"
     }
 }
