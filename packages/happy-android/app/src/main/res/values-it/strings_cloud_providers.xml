@@ -39,6 +39,6 @@
     <string name="cloud_loopback_channel">Accesso</string>
     <string name="cloud_loopback_notification">In attesa dell\'accesso a ChatGPT</string>
     <string name="cloud_providers_chatgpt_unavailable">Impossibile avviare l\'accesso. Riprova.</string>
-    <string name="cloud_providers_chatgpt_cancelled">Accesso annullato</string>
-    <string name="cloud_providers_chatgpt_expired">Accesso scaduto</string>
+    <string name="cloud_providers_chatgpt_expired">L\'accesso è scaduto. Riprova.</string>
+    <string name="cloud_providers_chatgpt_failed_title">Impossibile accedere</string>
 </resources>

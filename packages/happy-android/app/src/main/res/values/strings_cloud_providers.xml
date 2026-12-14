@@ -43,6 +43,6 @@
     <string name="cloud_loopback_channel">Sign-in</string>
     <string name="cloud_loopback_notification">Waiting for ChatGPT sign-in</string>
     <string name="cloud_providers_chatgpt_unavailable">Couldn\'t start the sign-in. Try again.</string>
-    <string name="cloud_providers_chatgpt_cancelled">Sign-in cancelled</string>
-    <string name="cloud_providers_chatgpt_expired">Sign-in expired</string>
+    <string name="cloud_providers_chatgpt_expired">The sign-in expired. Try again.</string>
+    <string name="cloud_providers_chatgpt_failed_title">Couldn\'t sign in</string>
 </resources>

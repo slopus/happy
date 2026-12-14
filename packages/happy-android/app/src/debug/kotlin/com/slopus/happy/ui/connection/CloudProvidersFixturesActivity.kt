@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +32,7 @@ import kotlinx.serialization.Serializable
  * and the own-endpoint form over an in-memory server: the ID `acme` is
  * taken, anything else is added. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.CloudProvidersFixturesActivity`.
- * `--ez cloudProviders.chatgpt true` opens ChatGPT's sign-in button, the
+ * `--ez cloudProviders.chatgpt true` opens Add's sheet on ChatGPT's sign-in, the
  * real run, listener, service and Custom Tab over [ChatGptFixtureServer]:
  * its "authorize" page is the loopback's own callback, so the browser
  * calls back at once; with `--es cloudProviders.chatgpt.page '/wait?state=fx1'`
@@ -89,22 +88,26 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                         )
                     }
                     page<FixtureChatGptRoute> {
-                        val scope = rememberCoroutineScope()
                         val context = androidx.compose.ui.platform.LocalContext.current
-                        val run = remember {
-                            val server = ChatGptFixtureServer(intent.getStringExtra("cloudProviders.chatgpt.page"))
-                            com.slopus.happy.agent.CloudSignInRun(
-                                com.slopus.happy.agent.AgentClient(server, "fixture"), scope, CloudProviders.OPENAI, CloudDestination.Private,
-                                pollMillis = 1_000, callbacks = com.slopus.happy.agent.AndroidLoopbackCallbacks(context),
+                        val server = remember { ChatGptFixtureServer(intent.getStringExtra("cloudProviders.chatgpt.page")) }
+                        var choosing by rememberSaveable { mutableStateOf(true) }
+                        CloudProvidersScreen(CloudProvidersSource.State.Loaded(connections), canAdd = true, onAdd = { choosing = true }, onRetry = {}, onBack = ::finish)
+                        if (choosing) {
+                            CloudAddChooser(
+                                CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true),
+                                opened = ProviderFamily.Kind.ChatGpt,
+                                chatGpt = {
+                                    ChatGptSignIn(listOf(CloudDestination.Private, CloudDestination.Team), null, onDone = { choosing = false }) { destination, scope ->
+                                        com.slopus.happy.agent.CloudSignInRun(
+                                            com.slopus.happy.agent.AgentClient(server, "fixture"), scope, CloudProviders.OPENAI, destination,
+                                            pollMillis = 1_000, callbacks = com.slopus.happy.agent.AndroidLoopbackCallbacks(context),
+                                        )
+                                    }
+                                },
+                                onPick = { choosing = false },
+                                onDismiss = { choosing = false },
                             )
                         }
-                        androidx.compose.runtime.DisposableEffect(run) { onDispose { run.close() } }
-                        val state by run.current.collectAsState()
-                        FollowBrowserSignIn(state, run) { openSignInPage(context, it, false) }
-                        CloudChatGptScreen(
-                            state = state, allowed = listOf(CloudDestination.Private), destination = CloudDestination.Private, onDestination = {},
-                            onSignIn = run::start, onBack = { nav.popBackStack() },
-                        )
                     }
                     page<FixtureCustomRoute> {
                         val scope = rememberCoroutineScope()

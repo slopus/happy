@@ -527,10 +527,13 @@ win:
   /v0/account-usage/{connectionId}` for each connection whose credentials
   are listed, as the list loads and every minute. No reordering, moving,
   renaming or members' groups on the phone. Add stays.
-  - **ChatGPT's plan is one button** (Steve), here and in onboarding's AI
-    sheet: no device code, no waiting page, no pasted address on a phone.
-    Its tap binds a loopback on 127.0.0.1 at the first free port of codex's
-    `signIn.loopback` in `GET /v0/provider-clis` (`CloudLoopback`,
+  - **ChatGPT's plan is one button** (Steve), the app's own large
+    `RoundButton`, inline where ChatGPT is chosen: in Settings it is
+    ChatGPT's family page in Add's sheet (`ChatGptSignIn`, no pushed page of
+    its own; `providers/add/openai` opens the sheet there), in onboarding the
+    AI sheet's action. No device code, waiting page or pasted address on a
+    phone. Its tap binds a loopback on 127.0.0.1 at the first free port of
+    codex's `signIn.loopback` in `GET /v0/provider-clis` (`CloudLoopback`,
     `LoopbackServer`), starts `{method: "browser", loopbackPort}` and opens
     the authorize URL in a Custom Tab (`FollowBrowserSignIn`). The listener
     answers only `GET <path>` with the URL's `state` (else 404 or 400),
@@ -538,10 +541,12 @@ win:
     (MainActivity only comes to the front), closes, and forwards the address
     once to `POST /v0/provider-clis/codex/sign-in/callback`. `LoopbackService`,
     a short foreground service, keeps the app from being frozen while the
-    browser has the screen. The button spins meanwhile; no loopback offered,
-    no port free, a refusal, expiry, or the app back in front without a
-    callback (cancelled on the server) stop it with a few words under it.
-    The callback address carries OpenAI's code: never logged or kept.
+    browser has the screen. The button spins meanwhile, and nothing else is
+    said on the page: a cancel (the app back in front without a callback,
+    cancelled on the server) just puts the button back; a real failure (no
+    loopback or free port, a refusal, failure, expiry) is the app's
+    `HappyAlert` with OK (`ChatGptFailureAlert`). The callback address
+    carries OpenAI's code: never logged or kept.
     `CloudProvidersFixturesActivity --ez cloudProviders.chatgpt true` runs
     it for real over an in-memory server.
 - **Settings › Billing** (`ui/connection/AgentBilling.kt`, `agent/Payments.kt`,

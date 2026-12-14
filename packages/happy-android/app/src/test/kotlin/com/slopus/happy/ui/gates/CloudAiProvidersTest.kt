@@ -96,6 +96,7 @@ class CloudAiProvidersTest {
                 override val current = MutableStateFlow(signIn)
                 override fun start() { asked += "signIn $vendor ${to.id}" }
                 override fun sendCode(code: String) { asked += "code $code" }
+                override fun dismissFailure() { asked += "dismiss" }
                 override fun close() {}
             }
         },
@@ -264,13 +265,17 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun aStoppedSignInSaysWhyOverTheButton() {
-        rule.setHappyContent { step(inference, host(signIn = CloudSignInRun.State.Failed(CloudSignInRun.CANCELLED, null)))() }
+    fun aFailedSignInIsTheAppsAlertAndOkPutsTheButtonBack() {
+        rule.setHappyContent { step(inference, host(signIn = CloudSignInRun.State.Failed("expired", null)))() }
         rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Sign-in cancelled").assertIsDisplayed()
-        rule.node(AiProviderTags.SUBMIT).assertIsEnabled().performClick()
-        assertEquals(listOf("signIn openai team"), asked)
+        rule.onNodeWithText("Couldn't sign in").assertIsDisplayed()
+        rule.onNodeWithText("The sign-in expired. Try again.").assertIsDisplayed()
+        // No words of it on the sheet itself.
+        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.ERROR, useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.onNodeWithText("OK").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("dismiss"), asked)
     }
 
     @Test
@@ -396,9 +401,6 @@ class CloudAiProvidersTest {
 
     @Test
     fun shotSheetChatGptBrowser() = sheetShot("5-sheet-chatgpt-browser", AiProvider.ChatGpt, host(accounts, signIn = browser))
-
-    @Test
-    fun shotSheetChatGptFailed() = sheetShot("5-sheet-chatgpt-failed", AiProvider.ChatGpt, host(accounts, signIn = CloudSignInRun.State.Failed("expired", null)))
 
     @Test
     fun shotSheetBedrock() = sheetShot("6-sheet-bedrock", AiProvider.Bedrock, host(accounts))

@@ -37,6 +37,6 @@
     <string name="cloud_loopback_channel">サインイン</string>
     <string name="cloud_loopback_notification">ChatGPT のサインインを待っています</string>
     <string name="cloud_providers_chatgpt_unavailable">サインインを開始できませんでした。もう一度お試しください。</string>
-    <string name="cloud_providers_chatgpt_cancelled">サインインをキャンセルしました</string>
-    <string name="cloud_providers_chatgpt_expired">サインインの期限が切れました</string>
+    <string name="cloud_providers_chatgpt_expired">サインインの期限が切れました。もう一度お試しください。</string>
+    <string name="cloud_providers_chatgpt_failed_title">サインインできませんでした</string>
 </resources>

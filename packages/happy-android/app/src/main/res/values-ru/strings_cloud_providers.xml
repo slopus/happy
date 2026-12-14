@@ -40,6 +40,6 @@
     <string name="cloud_loopback_channel">Вход</string>
     <string name="cloud_loopback_notification">Ждём входа в ChatGPT</string>
     <string name="cloud_providers_chatgpt_unavailable">Не удалось начать вход. Попробуйте ещё раз.</string>
-    <string name="cloud_providers_chatgpt_cancelled">Вход отменён</string>
-    <string name="cloud_providers_chatgpt_expired">Время входа истекло</string>
+    <string name="cloud_providers_chatgpt_expired">Время входа истекло. Попробуйте ещё раз.</string>
+    <string name="cloud_providers_chatgpt_failed_title">Не удалось войти</string>
 </resources>

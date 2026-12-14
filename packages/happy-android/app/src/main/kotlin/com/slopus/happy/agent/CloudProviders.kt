@@ -617,6 +617,8 @@ interface CloudSignInHandle {
     fun sendCode(code: String)
     /** The app back in front while ChatGPT's page was open: closed without a callback, it is cancelled. */
     fun browserClosed() {}
+    /** A failure seen (its dialog closed): ChatGPT's button is back as it was. */
+    fun dismissFailure() {}
     fun close()
 }
 
@@ -812,7 +814,7 @@ class CloudSignInRun(
     /**
      * ChatGPT's page closed: the app came back to the front with no call
      * from it (a moment allowed for one still on its way). Cancelled on
-     * the server, and the button can be tapped again.
+     * the server, and the button is back as before, with nothing said.
      */
     override fun browserClosed() {
         if ((state.value as? State.Waiting)?.browser != true || called) return
@@ -823,8 +825,12 @@ class CloudSignInRun(
             job?.cancel()
             closeListener()
             cancelOnServer()
-            state.value = State.Failed(CANCELLED, null)
+            state.value = State.Idle
         }
+    }
+
+    override fun dismissFailure() {
+        if (state.value is State.Failed) state.value = State.Idle
     }
 
     /** Leaves it: one not yet finished is cancelled on the server. */
@@ -856,7 +862,8 @@ class CloudSignInRun(
         state.value = when (signIn.status) {
             CloudSignIn.Status.Succeeded -> State.Done
             CloudSignIn.Status.Failed -> State.Failed(signIn.errorCode, signIn.errorMessage)
-            CloudSignIn.Status.Cancelled -> State.Failed(CANCELLED, signIn.errorMessage)
+            // Cancelled is the person's own doing: ChatGPT's button is back as before, with nothing said.
+            CloudSignIn.Status.Cancelled -> if (cli == CloudProviders.CODEX) State.Idle else State.Failed(CANCELLED, signIn.errorMessage)
             // Exchanging a pasted code or a callback: the page stays as it is.
             CloudSignIn.Status.Running -> shown ?: State.Starting
             CloudSignIn.Status.Waiting -> State.Waiting(signIn.url, signIn.userCode, signIn.acceptsCode, browser = signIn.browser)

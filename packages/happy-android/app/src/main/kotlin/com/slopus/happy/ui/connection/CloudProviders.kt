@@ -86,10 +86,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** Happy Cloud's AI providers for connection [connectionId]; [choose] opens the add chooser over them, its pick kept in [to] when it says. */
-@Serializable data class CloudProvidersRoute(val connectionId: String, val choose: Boolean = false, val to: String? = null)
-
-/** ChatGPT's device sign-in, kept in [to] (a [CloudDestination] id) when it says. */
-@Serializable data class CloudChatGptRoute(val connectionId: String, val to: String? = null)
+/** [chatGpt] opens Add's sheet on ChatGPT, whose sign-in is there. */
+@Serializable data class CloudProvidersRoute(val connectionId: String, val choose: Boolean = false, val to: String? = null, val chatGpt: Boolean = false)
 
 /** Claude's setup token, kept in [to] when it says. */
 @Serializable data class CloudClaudeRoute(val connectionId: String, val to: String? = null)
@@ -140,11 +138,7 @@ object CloudProvidersTags {
 fun NavGraphBuilder.cloudProviderRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudProvidersRoute> { entry ->
         val route = entry.toRoute<CloudProvidersRoute>()
-        CloudProvidersPage(graph, nav, route.connectionId, route.choose, route.to)
-    }
-    page<CloudChatGptRoute> { entry ->
-        val route = entry.toRoute<CloudChatGptRoute>()
-        CloudSignInPage(graph, nav, route.connectionId, CloudProviders.OPENAI, CloudDestination.of(route.to))
+        CloudProvidersPage(graph, nav, route.connectionId, route.choose || route.chatGpt, route.to, route.chatGpt)
     }
     page<CloudClaudeRoute> { entry ->
         val route = entry.toRoute<CloudClaudeRoute>()
@@ -162,9 +156,10 @@ fun NavGraphBuilder.cloudProviderRoutes(graph: AppGraph, nav: NavHostController)
 /** Opens the providers of [connectionId], with [add]'s flow over them, into [destination] where it says. */
 fun NavHostController.openCloudProviders(connectionId: String, add: CloudProviderFlow? = null, destination: CloudDestination? = null) {
     val to = destination?.id
-    navigate(CloudProvidersRoute(connectionId, choose = add == CloudProviderFlow.Choose, to = to.takeIf { add == CloudProviderFlow.Choose }))
+    val sheet = add == CloudProviderFlow.Choose || add == CloudProviderFlow.ChatGpt
+    navigate(CloudProvidersRoute(connectionId, choose = add == CloudProviderFlow.Choose, to = to.takeIf { sheet }, chatGpt = add == CloudProviderFlow.ChatGpt))
     when (add) {
-        CloudProviderFlow.ChatGpt -> navigate(CloudChatGptRoute(connectionId, to))
+        CloudProviderFlow.ChatGpt -> Unit
         CloudProviderFlow.Claude -> navigate(CloudClaudeRoute(connectionId, to))
         is CloudProviderFlow.ApiKey -> navigate(CloudApiKeyRoute(connectionId, add.vendor, to))
         CloudProviderFlow.Custom -> navigate(CloudCustomRoute(connectionId))
@@ -192,7 +187,7 @@ internal fun destinationFor(allowed: List<CloudDestination>, asked: CloudDestina
     asked?.takeIf { it in allowed } ?: allowed.firstOrNull() ?: CloudDestination.Private
 
 @Composable
-private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connectionId: String, choose: Boolean, to: String?) {
+private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connectionId: String, choose: Boolean, to: String?, chatGpt: Boolean = false) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val scope = rememberCoroutineScope()
     val source = remember(session, scope) {
@@ -217,13 +212,20 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
     }
     CloudProvidersScreen(state, canAdd = canAdd, onAdd = { choosing = true }, onRetry = source::retry, onBack = { nav.popBackStack() }, usage = usage, allowed = allowed, now = now)
     if (choosing) {
+        val context = LocalContext.current
         CloudAddChooser(
             capabilities = capabilities,
             custom = CloudDestination.Team in allowed,
+            opened = ProviderFamily.Kind.ChatGpt.takeIf { chatGpt },
+            chatGpt = {
+                ChatGptSignIn(allowed, CloudDestination.of(to), onDone = { choosing = false }) { destination, runScope ->
+                    CloudSignInRun(session.client, runScope, CloudProviders.OPENAI, destination, callbacks = AndroidLoopbackCallbacks(context))
+                }
+            },
             onPick = { flow ->
                 choosing = false
                 when (flow) {
-                    CloudProviderFlow.ChatGpt -> nav.navigate(CloudChatGptRoute(connectionId, to))
+                    CloudProviderFlow.ChatGpt -> Unit
                     CloudProviderFlow.Claude -> nav.navigate(CloudClaudeRoute(connectionId, to))
                     is CloudProviderFlow.ApiKey -> nav.navigate(CloudApiKeyRoute(connectionId, flow.vendor, to))
                     CloudProviderFlow.Custom -> nav.navigate(CloudCustomRoute(connectionId))
@@ -538,7 +540,16 @@ internal data class ProviderFamily(val kind: Kind, val ways: List<CloudProviderF
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun CloudAddChooser(capabilities: CloudCapabilities?, onPick: (CloudProviderFlow) -> Unit, onDismiss: () -> Unit, custom: Boolean = false) {
+internal fun CloudAddChooser(
+    capabilities: CloudCapabilities?,
+    onPick: (CloudProviderFlow) -> Unit,
+    onDismiss: () -> Unit,
+    custom: Boolean = false,
+    /** The family open as the sheet comes up. */
+    opened: ProviderFamily.Kind? = null,
+    /** ChatGPT's sign-in, drawn in its family's page ([ChatGptSignIn]); without it, its row picks it as any way. */
+    chatGpt: (@Composable () -> Unit)? = null,
+) {
     val colors = HappyTheme.colors
     val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -549,21 +560,28 @@ internal fun CloudAddChooser(capabilities: CloudCapabilities?, onPick: (CloudPro
         }
     }
     val families = ProviderFamily.offered(capabilities, custom)
-    var opened by rememberSaveable { mutableStateOf<ProviderFamily.Kind?>(null) }
-    val family = families.firstOrNull { it.kind == opened }
+    var open by rememberSaveable { mutableStateOf(opened) }
+    val family = families.firstOrNull { it.kind == open }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.surface) {
-        CloudAddChooserPage(families, family, onOpen = { opened = it }, onPick = ::pick)
+        CloudAddChooserPage(families, family, onOpen = { open = it }, onPick = ::pick, chatGpt = chatGpt)
     }
 }
 
 /** The chooser sheet's page: the families, or the ways of the one [family] opened. */
 @Composable
-internal fun CloudAddChooserPage(families: List<ProviderFamily>, family: ProviderFamily?, onOpen: (ProviderFamily.Kind?) -> Unit, onPick: (CloudProviderFlow) -> Unit) {
+internal fun CloudAddChooserPage(
+    families: List<ProviderFamily>,
+    family: ProviderFamily?,
+    onOpen: (ProviderFamily.Kind?) -> Unit,
+    onPick: (CloudProviderFlow) -> Unit,
+    chatGpt: (@Composable () -> Unit)? = null,
+) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
         if (family == null) {
             ChooserTitle(stringResource(R.string.cloud_families_title), onBack = null)
             for (each in families) {
-                val two = each.ways.size > 1
+                // ChatGPT's sign-in is its family's page itself, even as its one way.
+                val two = each.ways.size > 1 || (chatGpt != null && CloudProviderFlow.ChatGpt in each.ways)
                 Item(
                     title = familyName(each.kind),
                     subtitle = familyWays(each),
@@ -577,6 +595,10 @@ internal fun CloudAddChooserPage(families: List<ProviderFamily>, family: Provide
             androidx.activity.compose.BackHandler { onOpen(null) }
             ChooserTitle(familyName(family.kind), onBack = { onOpen(null) })
             for (way in family.ways) {
+                if (way == CloudProviderFlow.ChatGpt && chatGpt != null) {
+                    chatGpt()
+                    continue
+                }
                 val (title, detail) = wayWords(way)
                 Item(
                     title = title,
@@ -700,29 +722,84 @@ private fun LeaveWhenDone(done: Boolean, nav: NavHostController) {
 
 // ---- ChatGPT (its page in the browser) ------------------------------------------------------
 
+/**
+ * ChatGPT's sign-in where it is chosen, in Add's sheet: a run made by
+ * [signIn] into the picked destination, let go (cancelled on the server if
+ * unfinished) as the sheet goes, and [onDone] a moment after it connects.
+ */
 @Composable
-private fun CloudSignInPage(graph: AppGraph, nav: NavHostController, connectionId: String, vendor: String, asked: CloudDestination?) {
-    val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
-    val allowed = remember(session) { destinations(session) }
+internal fun ChatGptSignIn(
+    allowed: List<CloudDestination>,
+    asked: CloudDestination?,
+    onDone: () -> Unit,
+    signIn: (CloudDestination, kotlinx.coroutines.CoroutineScope) -> CloudSignInHandle,
+) {
     var destination by rememberSaveable { mutableStateOf(destinationFor(allowed, asked)) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val run = remember(session, destination) {
-        CloudSignInRun(session.client, scope, vendor, destination, callbacks = AndroidLoopbackCallbacks(context))
-    }
+    val run = remember(destination) { signIn(destination, scope) }
     DisposableEffect(run) { onDispose { run.close() } }
     val state by run.current.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val dark = HappyTheme.colors.dark
-    LeaveWhenDone(state == CloudSignInRun.State.Done, nav)
     FollowBrowserSignIn(state, run) { openSignInPage(context, it, dark) }
-    CloudChatGptScreen(
-        state = state,
-        allowed = allowed,
-        destination = destination,
-        onDestination = { destination = it },
-        onSignIn = run::start,
-        onBack = { nav.popBackStack() },
-    )
+    LaunchedEffect(state) {
+        if (state != CloudSignInRun.State.Done) return@LaunchedEffect
+        delay(1_200)
+        onDone()
+    }
+    ChatGptSignInSection(state, allowed, destination, onDestination = { destination = it }, onSignIn = run::start)
+    ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
+}
+
+/**
+ * ChatGPT's family in Add's sheet: what the plan is, where it is kept
+ * where the person may pick, and Sign in with ChatGPT, the app's own large
+ * round button: its tap opens ChatGPT's page in a Custom Tab, which calls
+ * the app back, and it spins until the server says how it went. Nothing
+ * else is said here: a cancel puts the button back, and a failure is
+ * [ChatGptFailureAlert]'s dialog.
+ */
+@Composable
+internal fun ChatGptSignInSection(
+    state: CloudSignInRun.State,
+    allowed: List<CloudDestination>,
+    destination: CloudDestination,
+    onDestination: (CloudDestination) -> Unit,
+    onSignIn: () -> Unit,
+) {
+    val colors = HappyTheme.colors
+    val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.cloud_families_chatgpt_plan), style = happyTextStyle(fontSize = 15, lineHeight = 20), color = colors.textSecondary)
+        if (allowed.size > 1) {
+            SegmentedTabs(
+                segments = allowed.map { Segment(stringResource(if (it == CloudDestination.Private) R.string.cloud_providers_mine else R.string.cloud_providers_team), "${CloudProvidersTags.SAVE_TO}.${it.id}") },
+                selected = allowed.indexOf(destination).coerceAtLeast(0),
+                onPick = { if (state is CloudSignInRun.State.Idle || state is CloudSignInRun.State.Failed) onDestination(allowed[it]) },
+            )
+        }
+        RoundButton(
+            title = stringResource(R.string.cloud_providers_add_chatgpt),
+            onClick = onSignIn,
+            // Spinning, it takes no tap.
+            loading = running,
+            enabled = state != CloudSignInRun.State.Done,
+            size = com.slopus.happy.ui.components.RoundButtonSize.Large,
+            modifier = Modifier.fillMaxWidth().testTag(CloudProvidersTags.OPEN),
+        )
+        if (state == CloudSignInRun.State.Done) {
+            Text(
+                stringResource(R.string.cloud_providers_chatgpt_done),
+                style = happyTextStyle(fontSize = 14, lineHeight = 20),
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag(CloudProvidersTags.DONE),
+            )
+        }
+    }
 }
 
 /**
@@ -750,60 +827,26 @@ internal fun FollowBrowserSignIn(state: CloudSignInRun.State, run: CloudSignInHa
     }
 }
 
-/** Why ChatGPT's sign-in stopped, in a few words. */
-@Composable
-internal fun chatGptFailure(failed: CloudSignInRun.State.Failed): String = when (failed.code) {
-    CloudSignInRun.UNAVAILABLE -> stringResource(R.string.cloud_providers_chatgpt_unavailable)
-    CloudSignInRun.CANCELLED -> stringResource(R.string.cloud_providers_chatgpt_cancelled)
-    "expired" -> stringResource(R.string.cloud_providers_chatgpt_expired)
-    else -> failed.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cloud_providers_failed)
-}
-
 /**
- * ChatGPT's sign-in, one button: its tap opens ChatGPT's page in a Custom
- * Tab, which calls the app back; the button spins until the server says
- * how it went, and a sign-in that stopped says why under it, tappable
- * again. No token ever reaches the phone.
+ * Why ChatGPT's sign-in stopped, as the app's usual alert: a short title,
+ * a few words and OK, which puts the button back as it was ([onDismiss]).
  */
 @Composable
-internal fun CloudChatGptScreen(
-    state: CloudSignInRun.State,
-    allowed: List<CloudDestination>,
-    destination: CloudDestination,
-    onDestination: (CloudDestination) -> Unit,
-    onSignIn: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
-    Screen(header = { StackHeader(stringResource(R.string.cloud_providers_add_chatgpt), onBack) }) {
-        ItemList {
-            SaveTo(allowed, destination, enabled = state is CloudSignInRun.State.Idle || state is CloudSignInRun.State.Failed, onPick = onDestination)
-            if (state == CloudSignInRun.State.Done) {
-                Outcome(stringResource(R.string.cloud_providers_chatgpt_done), null, null)
-            } else {
-                ItemGroup {
-                    FlowColumn {
-                        RoundButton(
-                            title = stringResource(R.string.cloud_providers_add_chatgpt),
-                            onClick = onSignIn,
-                            // Spinning, it takes no tap.
-                            loading = running,
-                            modifier = Modifier.testTag(CloudProvidersTags.OPEN),
-                        )
-                        (state as? CloudSignInRun.State.Failed)?.let { failed ->
-                            Text(
-                                chatGptFailure(failed),
-                                style = happyTextStyle(fontSize = 14, lineHeight = 20),
-                                color = HappyTheme.colors.textDestructive,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.testTag(CloudProvidersTags.FAILED),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+internal fun ChatGptFailureAlert(state: CloudSignInRun.State, onDismiss: () -> Unit) {
+    val failed = state as? CloudSignInRun.State.Failed ?: return
+    val message = when (failed.code) {
+        CloudSignInRun.UNAVAILABLE -> stringResource(R.string.cloud_providers_chatgpt_unavailable)
+        "expired" -> stringResource(R.string.cloud_providers_chatgpt_expired)
+        else -> failed.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cloud_failed)
     }
+    com.slopus.happy.ui.components.HappyAlert(
+        com.slopus.happy.ui.components.Alert(
+            stringResource(R.string.cloud_providers_chatgpt_failed_title),
+            message,
+            listOf(com.slopus.happy.ui.components.AlertButton(stringResource(R.string.common_ok))),
+        ),
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

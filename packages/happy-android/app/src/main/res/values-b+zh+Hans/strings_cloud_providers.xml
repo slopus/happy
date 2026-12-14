@@ -37,6 +37,6 @@
     <string name="cloud_loopback_channel">登录</string>
     <string name="cloud_loopback_notification">正在等待 ChatGPT 登录</string>
     <string name="cloud_providers_chatgpt_unavailable">无法开始登录，请重试。</string>
-    <string name="cloud_providers_chatgpt_cancelled">登录已取消</string>
-    <string name="cloud_providers_chatgpt_expired">登录已过期</string>
+    <string name="cloud_providers_chatgpt_expired">登录已过期，请重试。</string>
+    <string name="cloud_providers_chatgpt_failed_title">无法登录</string>
 </resources>

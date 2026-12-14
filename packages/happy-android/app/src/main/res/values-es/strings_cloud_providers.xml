@@ -39,6 +39,6 @@
     <string name="cloud_loopback_channel">Inicio de sesión</string>
     <string name="cloud_loopback_notification">Esperando el inicio de sesión de ChatGPT</string>
     <string name="cloud_providers_chatgpt_unavailable">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
-    <string name="cloud_providers_chatgpt_cancelled">Inicio de sesión cancelado</string>
-    <string name="cloud_providers_chatgpt_expired">El inicio de sesión caducó</string>
+    <string name="cloud_providers_chatgpt_expired">El inicio de sesión caducó. Inténtalo de nuevo.</string>
+    <string name="cloud_providers_chatgpt_failed_title">No se pudo iniciar sesión</string>
 </resources>

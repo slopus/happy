@@ -282,6 +282,9 @@ class CloudProvidersTest {
         callbacks.listener!!.called.complete(callback)
         runCurrent()
         assertEquals(CloudSignInRun.State.Failed("invalid_request", "That address isn't from this sign-in."), run.current.value)
+        // Its dialog closed: the button as before.
+        run.dismissFailure()
+        assertEquals(CloudSignInRun.State.Idle, run.current.value)
         assertTrue(server.asked.any { it.first == "POST /v0/provider-clis/codex/cancel" })
         assertTrue(callbacks.listener!!.closed)
         // Tapped again: a new sign-in, its own listener.
@@ -315,12 +318,13 @@ class CloudProvidersTest {
         advanceTimeBy(1_100)
         assertEquals(CloudSignInRun.State.Done, run.current.value)
         assertTrue(server.asked.none { it.first.endsWith("/cancel") })
-        // Back with none: cancelled, and the button is there again.
+        // Back with none: cancelled on the server, and the button is there again.
         run.start()
         runCurrent()
         run.browserClosed()
         advanceTimeBy(1_501)
-        assertEquals(CloudSignInRun.State.Failed(CloudSignInRun.CANCELLED, null), run.current.value)
+        // Nothing said: the button is back as before.
+        assertEquals(CloudSignInRun.State.Idle, run.current.value)
         assertTrue(server.asked.any { it.first == "POST /v0/provider-clis/codex/cancel" })
         assertTrue(callbacks.listener!!.closed)
         scope.cancel()

@@ -25,6 +25,7 @@ import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,57 +135,85 @@ class CloudProvidersScreenTest {
         assertEquals(CloudProviderFlow.Claude, picked)
     }
 
+    /** A sign-in the test drives: [starts] counts the taps, [state] is what it shows. */
+    private class FakeSignIn(initial: CloudSignInRun.State) : com.slopus.happy.agent.CloudSignInHandle {
+        override val current = kotlinx.coroutines.flow.MutableStateFlow(initial)
+        var starts = 0
+        override fun start() { starts++ }
+        var dismissed = 0
+        override fun sendCode(code: String) {}
+        override fun dismissFailure() {
+            dismissed++
+            current.value = CloudSignInRun.State.Idle
+        }
+        override fun close() {}
+    }
+
     @Test
-    fun chatGptIsOneButtonThatSpinsWhileItSignsIn() {
-        var taps = 0
-        val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Idle)
+    fun chatGptSignsInRightInItsFamilyWithNoPageOfItsOwn() {
+        val run = FakeSignIn(CloudSignInRun.State.Idle)
+        val made = mutableListOf<CloudDestination>()
+        var picked: CloudProviderFlow? = null
         rule.setHappyContent {
-            CloudChatGptScreen(
-                state = state.value,
-                allowed = listOf(CloudDestination.Private, CloudDestination.Team),
-                destination = CloudDestination.Private,
-                onDestination = {},
-                onSignIn = { taps++ },
-                onBack = {},
+            CloudAddChooser(
+                CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true),
+                onPick = { picked = it },
+                onDismiss = {},
+                chatGpt = {
+                    ChatGptSignIn(listOf(CloudDestination.Private, CloudDestination.Team), null, onDone = {}) { to, _ -> made += to; run }
+                },
             )
         }
-        rule.onNodeWithText("SAVE TO").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.family(ProviderFamily.Kind.ChatGpt)).performClick()
+        rule.waitForIdle()
+        // Nothing starts until the button is tapped; the button is the way, not a row that opens a page.
+        assertEquals(0, run.starts)
+        rule.onNodeWithText("Uses your ChatGPT plan").assertIsDisplayed()
+        rule.onNodeWithText("Billed to your OpenAI account").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.OPEN).assertTextEquals("Sign in with ChatGPT").performClick()
+        assertEquals(1, run.starts)
+        assertEquals(null, picked)
+        assertEquals(listOf(CloudDestination.Private), made)
+        // Spinning while it waits on ChatGPT's page: a tap starts nothing more, and nothing else shows.
+        rule.runOnIdle { run.current.value = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, acceptsCode = false, browser = true) }
         rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
-        assertEquals(1, taps)
-        // Waiting on ChatGPT's page: the button spins, and nothing else shows.
-        rule.runOnIdle { state.value = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, acceptsCode = false, browser = true) }
-        rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
-        assertEquals(1, taps)
-        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.CODE).fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.FIELD).fetchSemanticsNodes().size)
+        assertEquals(1, run.starts)
         assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.FAILED).fetchSemanticsNodes().size)
-        rule.runOnIdle { state.value = CloudSignInRun.State.Done }
+        // Cancelled: the button is back with nothing said.
+        rule.runOnIdle { run.current.value = CloudSignInRun.State.Idle }
+        assertEquals(0, rule.onAllNodesWithText("Couldn't sign in").fetchSemanticsNodes().size)
+        rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
+        assertEquals(2, run.starts)
+        // A real failure is the app's alert, and OK puts the button back.
+        rule.runOnIdle { run.current.value = CloudSignInRun.State.Failed("expired", null) }
+        rule.onNodeWithText("Couldn't sign in").assertIsDisplayed()
+        rule.onNodeWithText("The sign-in expired. Try again.").assertIsDisplayed()
+        rule.onNodeWithText("OK").performClick()
+        rule.waitForIdle()
+        assertEquals(1, run.dismissed)
+        assertEquals(0, rule.onAllNodesWithText("Couldn't sign in").fetchSemanticsNodes().size)
+        rule.runOnIdle { run.current.value = CloudSignInRun.State.Done }
         rule.onNodeWithText("ChatGPT connected").assertIsDisplayed()
     }
 
     @Test
-    fun aSignInThatStoppedSaysWhyInAFewWordsAndCanBeTappedAgain() {
-        var taps = 0
-        val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Failed("expired", "The sign-in expired. Start again."))
+    fun aFailureIsAnAlertNeverWordsOnThePage() {
+        val state = androidx.compose.runtime.mutableStateOf<CloudSignInRun.State>(CloudSignInRun.State.Failed(CloudSignInRun.UNAVAILABLE, null))
         rule.setHappyContent {
-            CloudChatGptScreen(
-                state = state.value,
-                allowed = listOf(CloudDestination.Private),
-                destination = CloudDestination.Private,
-                onDestination = {},
-                onSignIn = { taps++ },
-                onBack = {},
-            )
+            ChatGptSignInSection(state.value, listOf(CloudDestination.Private), CloudDestination.Private, {}, {})
+            ChatGptFailureAlert(state.value, onDismiss = { state.value = CloudSignInRun.State.Idle })
         }
-        rule.onNodeWithText("Sign-in expired").assertIsDisplayed()
-        rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
-        assertEquals(1, taps)
-        rule.runOnIdle { state.value = CloudSignInRun.State.Failed(CloudSignInRun.UNAVAILABLE, null) }
+        rule.onNodeWithText("Couldn't sign in").assertIsDisplayed()
         rule.onNodeWithText("Couldn't start the sign-in. Try again.").assertIsDisplayed()
-        rule.runOnIdle { state.value = CloudSignInRun.State.Failed(CloudSignInRun.CANCELLED, null) }
-        rule.onNodeWithText("Sign-in cancelled").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.FAILED).fetchSemanticsNodes().size)
+        rule.onNodeWithText("OK").performClick()
+        rule.waitForIdle()
+        assertEquals(CloudSignInRun.State.Idle, state.value)
+        // The server's own words where it gave some.
+        rule.runOnIdle { state.value = CloudSignInRun.State.Failed("sign_in_failed", "OpenAI refused the sign-in.") }
+        rule.onNodeWithText("OpenAI refused the sign-in.").assertIsDisplayed()
         // Only one place it may go: no picker.
-        assertEquals(0, rule.onAllNodesWithText("SAVE TO").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag("${CloudProvidersTags.SAVE_TO}.team").fetchSemanticsNodes().size)
     }
 
     @Test

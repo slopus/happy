@@ -77,7 +77,7 @@ import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInHandle
 import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.ui.connection.FollowBrowserSignIn
-import com.slopus.happy.ui.connection.chatGptFailure
+import com.slopus.happy.ui.connection.ChatGptFailureAlert
 import com.slopus.happy.agent.CustomProvider
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.HappyTextField
@@ -671,8 +671,8 @@ private fun rememberSignIn(host: InferenceHost, vendor: String, to: CloudDestina
 /**
  * ChatGPT's plan, one button: its tap opens ChatGPT's page in a Custom Tab,
  * which calls the app back, and the button spins until the server says how
- * it went; a sign-in that stopped says why over it, and it can be tapped
- * again.
+ * it went. A cancel puts the button back with nothing said; a failure is
+ * the app's usual alert ([ChatGptFailureAlert]).
  */
 @Composable
 private fun ChatGptPlan(host: InferenceHost, to: CloudDestination, onDone: () -> Unit) {
@@ -685,10 +685,7 @@ private fun ChatGptPlan(host: InferenceHost, to: CloudDestination, onDone: () ->
     val dark = HappyTheme.colors.dark
     FollowBrowserSignIn(state, run) { openSignInPage(context, it, dark) }
     val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
-    (state as? CloudSignInRun.State.Failed)?.let { failed ->
-        Spacer(Modifier.height(16.dp))
-        Waiting(chatGptFailure(failed), failed = true)
-    }
+    ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
     // Spinning, it takes no tap.
     SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), run::start, loading = running)
 }

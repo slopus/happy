@@ -40,6 +40,6 @@
     <string name="cloud_loopback_channel">Logowanie</string>
     <string name="cloud_loopback_notification">Czekamy na logowanie do ChatGPT</string>
     <string name="cloud_providers_chatgpt_unavailable">Nie udało się rozpocząć logowania. Spróbuj ponownie.</string>
-    <string name="cloud_providers_chatgpt_cancelled">Logowanie anulowane</string>
-    <string name="cloud_providers_chatgpt_expired">Logowanie wygasło</string>
+    <string name="cloud_providers_chatgpt_expired">Logowanie wygasło. Spróbuj ponownie.</string>
+    <string name="cloud_providers_chatgpt_failed_title">Nie udało się zalogować</string>
 </resources>
