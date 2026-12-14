@@ -6,7 +6,9 @@ import Darwin
 import Glibc
 #endif
 
-/// Web pages always use the remote network, never the phone's network.
+/// Pages in the in-app browser always use the remote network, never the
+/// phone's network. A link opens there only when it names the agent's
+/// computer (`opensLocally`); any other opens in the phone's own browser.
 public enum BrowserPolicy {
     public enum Route: Equatable, Sendable { case web, system }
 
@@ -26,6 +28,14 @@ public enum BrowserPolicy {
         guard route(url) == .web, !connected else { return route(url) }
         guard let authority = Authority(url: url) else { return .system }
         return isPhoneOwn(authority) ? .web : .system
+    }
+
+    /// Whether a link opens in the phone's own browser, as desktop opens it
+    /// in the person's own profile: any web page but one at a loopback
+    /// address, which names the agent's computer and opens through it.
+    public static func opensLocally(_ url: URL) -> Bool {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let authority = Authority(url: url) else { return false }
+        return !isPhoneOwn(authority)
     }
 
     /// The phone's own machine as a link names it: its loopback or `0.0.0.0`.

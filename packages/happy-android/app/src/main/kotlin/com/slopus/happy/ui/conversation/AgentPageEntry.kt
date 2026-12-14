@@ -228,8 +228,9 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val computer = computerName(graph, route.connectionId)
     // A Happy URL, or a share link carrying one, opens in the app.
     val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
-    val links = remember(nav, computer, route.agentId, happyLinks) {
-        LinkOpener.agent(context, computer, app = { url -> happyLinks?.open(url, route.connectionId) == true }) { url ->
+    val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
+    val links = remember(nav, computer, dark, route.agentId, happyLinks) {
+        LinkOpener.agent(context, computer, dark, app = { url -> happyLinks?.open(url, route.connectionId) == true }) { url ->
             nav.openBrowser(route.connectionId, url, route.agentId)
         }
     }
