@@ -12,8 +12,8 @@ public struct ContextRingLayout: Equatable, Sendable {
     public enum Metrics {
         /// The slot in the row: a finger's width, the ring centred in it.
         public static let slot: CGFloat = 28
-        public static let diameter: CGFloat = 16
-        public static let stroke: CGFloat = 1.75
+        public static let diameter: CGFloat = 13
+        public static let stroke: CGFloat = 1.5
         /// The whole ring's opacity: light beside the chip, fuller once it warns.
         public static let quiet: CGFloat = 0.5
         public static let warning: CGFloat = 0.8

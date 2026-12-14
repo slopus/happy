@@ -35,14 +35,14 @@ final class ContextRingLayoutTests: XCTestCase {
 
     func testTheArcAndTheTick() throws {
         let ring = ContextRingLayout(slot: CGSize(width: 28, height: 28), fraction: 0.4, compactFraction: 0.5)
-        XCTAssertEqual(ring.circle, CGRect(x: 6.875, y: 6.875, width: 14.25, height: 14.25))
+        XCTAssertEqual(ring.circle, CGRect(x: 8.25, y: 8.25, width: 11.5, height: 11.5))
         XCTAssertEqual(ring.end, 0.4)
         // Half way round is six o'clock: straight down from the centre.
         let tick = try XCTUnwrap(ring.tick)
         XCTAssertEqual(tick.from.x, 14, accuracy: 0.001)
         XCTAssertEqual(tick.to.x, 14, accuracy: 0.001)
-        XCTAssertEqual(tick.from.y, 14 + 7.125 - 1.375, accuracy: 0.001)
-        XCTAssertEqual(tick.to.y, 14 + 7.125 + 1.375, accuracy: 0.001)
+        XCTAssertEqual(tick.from.y, 14 + 5.75 - 1.25, accuracy: 0.001)
+        XCTAssertEqual(tick.to.y, 14 + 5.75 + 1.25, accuracy: 0.001)
         XCTAssertEqual(ContextRingLayout(slot: CGSize(width: 28, height: 28), fraction: 1.4, compactFraction: nil).end, 1)
         XCTAssertNil(ContextRingLayout(slot: CGSize(width: 28, height: 28), fraction: 0.2, compactFraction: 1).tick)
     }
