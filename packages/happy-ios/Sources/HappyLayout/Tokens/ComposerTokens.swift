@@ -24,6 +24,9 @@ extension Palette {
     /// (Rex's #2A2E31 buttons on #1C1D21).
     public static let composerControl = ColorToken("#FFFFFF", "#36373C")
     public static let composerControlPressed = ColorToken("#E5E5EA", "#45464B")
+    /// The round button on the glass card: a step darker in light, lighter
+    /// in dark, where white would vanish into the glass.
+    public static let composerGlassControl = ColorToken("#EBEBEE", "#46474D")
     /// `mobilePrimaryButtonInactive`: send with nothing to send.
     public static let composerPrimaryInactive = ColorToken("#D1D1D6", "#3A3A3C")
     /// `mobileStopButton`: button.primary.background in light, #F5F5F5 in
@@ -72,7 +75,7 @@ extension Palette {
     public static let sessionStatusOnline = ColorToken("#34C759")
 
     public static let composer: [ColorToken] = [
-        composerFrostedOverlay, composerRim, composerControl, composerControlPressed, composerPrimaryInactive, composerStopFill, composerStopIcon,
+        composerFrostedOverlay, composerRim, composerControl, composerControlPressed, composerGlassControl, composerPrimaryInactive, composerStopFill, composerStopIcon,
         composerNewSessionPrimaryFill, composerNewSessionPrimaryIcon, composerPrimaryFlash, glassOverlay,
         glassShadow, composerSendFill, composerSendDisabled, composerSendIcon, composerHaloDim, radioInactive,
         sessionStatusDisconnected, sessionStatusAttention, sessionStatusThinking, sessionStatusOnline,

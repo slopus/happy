@@ -114,7 +114,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var effort: Chip?
         /// The "·" between model and effort.
         public var separator: CGSize
-        /// The context ring's square, just before the model chip: it takes
+        /// The context ring's square, after the model and effort: it takes
         /// room from the spacer, so it never grows the card. Nil, none.
         public var ring: CGFloat?
         /// AgentInput.tsx `zenMode`: no add button and no chips, whatever
@@ -398,7 +398,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     }
 
     /// The middle box as Yoga lays out
-    /// `[permission] [spacer, flex 1] [ring] [model] [·] [effort ≥ 64]`, 2 apart:
+    /// `[permission] [spacer, flex 1] [model] [·] [effort ≥ 64] [ring]`, 2 apart:
     /// the spacer takes the slack, and only the model gives way when there
     /// is none. Chips are 40 tall in the 42pt row.
     ///
@@ -460,11 +460,6 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             x += permissionWidth + gap
         }
         x += spacer
-        if let ring = input.ring {
-            x += gap
-            content.ring = CGRect(x: x, y: (rowHeight - ring) / 2, width: ring, height: ring)
-            x += ring
-        }
         if let chip = input.model {
             x += gap
             let frame = CGRect(x: x, y: chipY, width: model, height: chipHeight)
@@ -482,6 +477,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             x += input.separator.width + gap
             let frame = CGRect(x: x, y: chipY, width: effortWidth, height: chipHeight)
             content.effort = ChipFrame(frame: frame, label: label(chip.labelSize, in: frame) { _ in 0 })
+            x += effortWidth
+        }
+        if let ring = input.ring {
+            x += gap
+            content.ring = CGRect(x: x, y: (rowHeight - ring) / 2, width: ring, height: ring)
         }
         return content
     }

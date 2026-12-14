@@ -5,13 +5,14 @@ import CoreGraphics
 @testable import HappyLayout
 import XCTest
 
-/// The context ring before the model chip: it takes its slot from the
-/// spacer, so the card is the same size with it or without, and the chip
-/// stays where it was.
+/// The context ring after the model and effort chips: it takes its slot
+/// from the spacer, so the card is the same size with it or without.
 final class ContextRingLayoutTests: XCTestCase {
     private func card(ring: CGFloat?) -> AgentInputCardLayout {
         AgentInputCardLayout(.init(width: 386, textContentHeight: 30, hasText: false, showsAdd: true,
-                                   model: .init(labelSize: CGSize(width: 90, height: 18)), ring: ring))
+                                   model: .init(labelSize: CGSize(width: 90, height: 18)),
+                                   effort: .init(labelSize: CGSize(width: 40, height: 18)),
+                                   separator: CGSize(width: 6, height: 18), ring: ring))
     }
 
     func testTheRingNeverGrowsOrMovesTheCard() {
@@ -19,16 +20,17 @@ final class ContextRingLayoutTests: XCTestCase {
         let with = card(ring: ContextRingLayout.Metrics.slot)
         XCTAssertEqual(with.size, without.size)
         XCTAssertEqual(with.primary, without.primary)
-        XCTAssertEqual(with.middleContent.model, without.middleContent.model)
+        XCTAssertEqual(with.middleContent.model?.frame.width, without.middleContent.model?.frame.width)
         XCTAssertNil(without.middleContent.ring)
     }
 
-    func testTheRingSitsJustBeforeTheModelChipCentredInTheRow() throws {
+    func testTheRingSitsJustAfterTheEffortChipCentredInTheRow() throws {
         let layout = card(ring: ContextRingLayout.Metrics.slot)
         let ring = try XCTUnwrap(layout.middleContent.ring)
-        let model = try XCTUnwrap(layout.middleContent.model)
+        let effort = try XCTUnwrap(layout.middleContent.effort)
         let gap = MobileComposerMetrics.mobile.middleGeometry.gap ?? 0
-        XCTAssertEqual(ring.maxX + gap, model.frame.minX)
+        XCTAssertEqual(effort.frame.maxX + gap, ring.minX)
+        XCTAssertEqual(ring.maxX, layout.middle.width, accuracy: 0.001)
         XCTAssertEqual(ring.size, CGSize(width: 28, height: 28))
         XCTAssertEqual(ring.midY, layout.middle.height / 2)
     }

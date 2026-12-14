@@ -3,8 +3,8 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// The context ring in the composer's action row, just before the model
-/// chip: desktop's ContextMeter as a circle, the share of the window spent
+/// The context ring in the composer's action row, after the model and
+/// effort chips: desktop's ContextMeter as a circle, the share of the window spent
 /// as an arc from twelve o'clock, clockwise, the compaction point a tick on
 /// the track. In a square slot the card's row makes room for, so it never
 /// moves the card.

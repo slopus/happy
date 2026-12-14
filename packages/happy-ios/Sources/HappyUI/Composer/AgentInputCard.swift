@@ -410,7 +410,7 @@ public final class AgentInputCardView: UIView {
     /// the strip's own glass, its corners the card's; under the surface,
     /// not in it, since clipping glass takes its edge away.
     private var glassView: GlassCapsuleView?
-    /// A view the action row holds just before the model chip, in a square
+    /// A view the action row holds after the model and effort chips, in a square
     /// of `ContextRingLayout.Metrics.slot` taken from the spacer (the
     /// context ring): it never grows the card.
     var ringAccessory: UIView? {
@@ -435,6 +435,7 @@ public final class AgentInputCardView: UIView {
                 glassView = glass
             }
             glassView?.isHidden = !usesGlass
+            primaryButton.inked = usesGlass
             applyAppearance()
             setNeedsLayout()
         }
@@ -2057,6 +2058,11 @@ final class ComposerPrimaryButton: ComposerPressableButton {
     private var action: AgentInputPrimaryAction = .idle
     private var style: AgentInputPrimaryStyle = .standard
     private var busy = false
+    /// On glass the white fill washes out: send, record and stop take
+    /// the glass control's fill, a step off the card.
+    var inked = false {
+        didSet { if inked != oldValue { applyColors() } }
+    }
     private var configured = false
 
     /// The refusal wash's alpha, drawn under the glyph on Stop only.
@@ -2197,7 +2203,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         switch action {
         case .stop:
             // Send's fill and tint: the one button, its glyph changed.
-            backgroundColor = UIColor(Palette.composerControl)
+            backgroundColor = UIColor(inked ? Palette.composerGlassControl : Palette.composerControl)
             stopView.tintColor = UIColor(Palette.text)
         case .blocked:
             backgroundColor = UIColor(Palette.surfaceHigh)
@@ -2205,7 +2211,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
             layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
             iconView.tintColor = UIColor(Palette.textSecondary)
         case .send, .record:
-            backgroundColor = UIColor(Palette.composerControl)
+            backgroundColor = UIColor(inked ? Palette.composerGlassControl : Palette.composerControl)
             iconView.tintColor = UIColor(Palette.text)
         case .idle:
             backgroundColor = UIColor(Palette.composerPrimaryInactive)

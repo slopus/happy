@@ -1442,7 +1442,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updateMeter() {
         let next = (reading(chat) && picked == nil) || (opensFocused && chat.items.isEmpty) ? nil
             : AgentContextGauge.derive(catalog: session.models.catalog, context: chat.context, selection: mode)
-        // With pages, the ring before the model chip, which never moves the
+        // With pages, the ring after the model and effort, which never moves the
         // card; the row under it stays empty.
         if pagesOn {
             if let next { contextRing.show(next) }
