@@ -748,6 +748,8 @@ data class Question(
         val options: List<Option>,
         /** Set when the answer is a secret's id rather than words. */
         val secret: SecretRequest?,
+        /** False when the question may go unanswered. */
+        val required: Boolean = true,
     ) {
         val asksForSecret: Boolean get() = secret != null
     }
@@ -788,6 +790,7 @@ data class Question(
                         choice.obj?.get("label").str?.let { Option(it, choice.obj?.get("description").str) }
                     },
                     secret = null,
+                    required = e["required"].bool ?: true,
                 )
             }
             val asked = Question(id, "pending", args["context"].str, prompts, null, false)
@@ -873,6 +876,7 @@ data class Question(
                                 },
                             )
                         },
+                        required = p["required"].bool ?: true,
                     )
                 },
                 permissionFrom = permission?.let { it["serverTitle"].str ?: it["server"].str },

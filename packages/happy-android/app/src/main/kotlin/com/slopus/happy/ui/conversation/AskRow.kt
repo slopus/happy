@@ -3,6 +3,9 @@ package com.slopus.happy.ui.conversation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -32,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
@@ -41,6 +47,8 @@ import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.Question
 import com.slopus.happy.conversation.answers
 import com.slopus.happy.conversation.complete
+import com.slopus.happy.conversation.customAnswer
+import com.slopus.happy.conversation.formAnswers
 import com.slopus.happy.conversation.picking
 import com.slopus.happy.ui.chat.ChatTheme
 import com.slopus.happy.ui.chat.MarkdownView
@@ -61,6 +69,7 @@ object AskTags {
     const val OPTION = "conversation.ask.option"
     const val NOTE = "conversation.ask.note"
     const val SUBMIT = "conversation.ask.submit"
+    const val FIELD = "conversation.ask.field"
 }
 
 /**
@@ -82,6 +91,9 @@ object AskSpec {
     val box = 18.dp
     val boxGap = 9.dp
     val check = 14.dp
+    val field = 32.dp
+    val fieldGap = 4.dp
+    val fieldPaddingH = 10.dp
     val promptGap = 8.dp
     val footerPaddingV = 4.dp
     val footerPaddingH = 8.dp
@@ -105,33 +117,51 @@ object AskSpec {
 }
 
 /**
- * The waiting question's ticks, kept by the screen until they go (iOS
- * keeps them on the chat's controller): by Submit, or with words typed in
- * the composer, which answer each prompt nothing was ticked on.
+ * The waiting question's ticks and custom answers, kept by the screen until
+ * they go (iOS keeps them on the chat's controller): by Submit, or with
+ * words typed in the composer, which answer each prompt the form left
+ * unanswered.
  */
 @Stable
 class AskActions(private val scope: CoroutineScope, private val onAnswer: suspend (questionId: String, answers: Map<String, List<String>>) -> Unit) {
     private val picks = mutableStateMapOf<String, Map<String, List<String>>>()
+    private val customs = mutableStateMapOf<String, Map<String, String>>()
 
     fun picked(questionId: String): Map<String, List<String>> = picks[questionId].orEmpty()
 
+    fun custom(questionId: String): Map<String, String> = customs[questionId].orEmpty()
+
+    /** Each prompt's answer as the form stands. */
+    fun answers(question: Question): Map<String, List<String>> = question.formAnswers(picked(question.id), custom(question.id))
+
+    /** A tick on a one-choice prompt takes the place of its custom answer. */
     fun pick(question: Question, promptId: String, label: String) {
         picks[question.id] = question.picking(picked(question.id), promptId, label)
+        val many = question.prompts.firstOrNull { it.id == promptId }?.multiSelect ?: false
+        if (!many) customs[question.id] = custom(question.id) - promptId
     }
 
-    /** Ticks outlive only the question they were for. */
+    /** Words in a one-choice prompt's field take the place of its tick. */
+    fun type(question: Question, promptId: String, text: String) {
+        customs[question.id] = custom(question.id) + (promptId to text)
+        val many = question.prompts.firstOrNull { it.id == promptId }?.multiSelect ?: false
+        if (!many && text.isNotBlank()) picks[question.id] = picked(question.id) - promptId
+    }
+
+    /** Ticks and words outlive only the question they were for. */
     fun keepOnly(questionId: String?) {
         picks.keys.retainAll { it == questionId }
+        customs.keys.retainAll { it == questionId }
     }
 
     fun submit(question: Question) {
-        val picked = picked(question.id)
-        if (question.complete(picked)) send(question, picked)
+        val answers = answers(question)
+        if (question.complete(answers)) send(question, answers)
     }
 
-    /** [typed] answers [question] where nothing is ticked; true when it did, so the words are no message. */
+    /** [typed] answers [question] where the form has no answer; true when it did, so the words are no message. */
     fun typed(question: Question, typed: String): Boolean {
-        val answer = question.answers(picked(question.id), typed)
+        val answer = question.answers(answers(question), typed)
         send(question, answer.answers)
         return answer.textUsed
     }
@@ -151,20 +181,25 @@ class AskActions(private val scope: CoroutineScope, private val onAnswer: suspen
 
 /**
  * A question the agent asked. Waiting: each prompt's eyebrow (its header in
- * 11/16 mono semibold capitals, 8, then "Choose one", "Choose any" or "Reply
- * in the message box" in 12/16 textSecondary) 6 under the prompt above and
+ * 11/16 mono semibold capitals, 8, then "Choose one", "Choose any" or "Type
+ * a reply", "· optional" after it when it may go unanswered, in 12/16
+ * textSecondary) 6 under the prompt above and
  * 3 over the question (15/22 medium); its options 2 apart, each at least
  * 32 high, 4 above and below and 12 in, an 18 box (radius 6, input fill,
  * radioInactive hairline; ticked: radioActive with a white 14 check) 9
  * before the label (14/19) over its description (12/16 textSecondary); a
- * ticked option is not highlighted, only its box. Prompts 8 apart; then
+ * ticked option is not highlighted, only its box; under them, 4 down, a
+ * one-line field 32 high and 12 in ("Your reply", or "Other answer" beside
+ * options), whose Send submits. Prompts 8 apart; then
  * Submit, a 28 pill 10 in each side (12/16 bold on surfaceHigh with a
  * divider hairline) 8 from the right and 4 above and below, at 0.48 until
- * every prompt has a tick. While the answer goes the checkboxes fade to 0.55
+ * every required prompt has an answer. While the answer goes the checkboxes
+ * and fields fade to 0.55
  * and Submit's word shimmers; a refusal says "Answer not sent: why" in
  * textDestructive, one line left of Submit. Answered: the same form as it
- * was filled in, the same size and words, what was picked ticked, the
- * checkboxes at 0.55 and Submit at 0.48, the words untouched, nothing to
+ * was filled in, the same size and words, what was picked ticked, each
+ * field holding its custom answer, the checkboxes and fields at 0.55 and
+ * Submit at 0.48, the words untouched, nothing to
  * tap. Words typed in the composer instead are a message of their own, not
  * part of the form. The agent's context, in Markdown, leads; a permission
  * request is named first.
@@ -176,6 +211,9 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
     val answered = row.phase == AskPhase.Answered
     val sending = row.phase == AskPhase.Submitting
     val picked = if (answered) emptyMap() else actions?.picked(question.id).orEmpty()
+    val custom = if (answered) emptyMap() else actions?.custom(question.id).orEmpty()
+    val enabled = !sending && !answered && actions != null
+    val ready = enabled && question.complete(actions.answers(question))
     // While the answer goes and once it went, only the controls quieten: the words stay as they were.
     val boxAlpha = if (sending || answered) AskSpec.PENDING_ALPHA else 1f
     val haptics = LocalHapticFeedback.current
@@ -199,11 +237,12 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
             if (index > 0) Spacer(Modifier.height(AskSpec.promptGap))
             val values = if (answered) question.answers?.get(prompt.id).orEmpty() else picked[prompt.id].orEmpty()
             // Answered, the rule stays as it was: the form keeps its words and its size.
-            val rule = when {
-                prompt.options.isEmpty() -> stringResource(R.string.conversation_ask_reply_in_composer)
+            val choice = when {
+                prompt.options.isEmpty() -> stringResource(R.string.conversation_ask_type_reply)
                 prompt.multiSelect -> stringResource(R.string.conversation_ask_choose_any)
                 else -> stringResource(R.string.conversation_ask_choose_one)
             }
+            val rule = if (prompt.required) choice else stringResource(R.string.conversation_ask_optional, choice)
             Spacer(Modifier.height(AskSpec.legendTop))
             Row(inset.height(AskSpec.eyebrowHeight), verticalAlignment = Alignment.CenterVertically) {
                 prompt.header?.takeIf { it.isNotEmpty() }?.let { header ->
@@ -221,7 +260,7 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
                         option = option,
                         ticked = option.label in values,
                         alpha = boxAlpha,
-                        enabled = !sending && !answered && actions != null,
+                        enabled = enabled,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             actions?.pick(question, prompt.id, option.label)
@@ -229,8 +268,15 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
                     )
                 }
             }
+            // Every prompt has a field, its own reply or an answer no option has; answered, it keeps its words and its place.
+            AskField(
+                value = if (answered) prompt.customAnswer(values) else custom[prompt.id].orEmpty(),
+                placeholder = stringResource(if (prompt.options.isEmpty()) R.string.conversation_ask_your_reply else R.string.conversation_ask_other_answer),
+                enabled = enabled,
+                onValueChange = { actions?.type(question, prompt.id, it) },
+                onSubmit = { if (ready) actions.submit(question) },
+            )
         }
-        val ready = !answered && question.complete(picked) && !sending && actions != null
         Row(
             Modifier
                 .fillMaxWidth()
@@ -274,6 +320,38 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
             }
         }
     }
+}
+
+@Composable
+private fun AskField(value: String, placeholder: String, enabled: Boolean, onValueChange: (String) -> Unit, onSubmit: () -> Unit) {
+    val colors = HappyTheme.colors
+    val shape = RoundedCornerShape(AskSpec.radius)
+    val style = AskSpec.option.copy(color = colors.input.text)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .testTag(AskTags.FIELD)
+            .padding(horizontal = AskSpec.outset)
+            .padding(top = AskSpec.fieldGap)
+            .fillMaxWidth()
+            .heightIn(min = AskSpec.field)
+            .alpha(if (enabled) 1f else AskSpec.PENDING_ALPHA)
+            .background(colors.input.background, shape)
+            .border(1.dp, ChatTheme.colors.radioInactive, shape),
+        enabled = enabled,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(colors.text),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxWidth().heightIn(min = AskSpec.field).padding(horizontal = AskSpec.fieldPaddingH), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(placeholder, style = style.copy(color = colors.input.placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                inner()
+            }
+        },
+    )
 }
 
 @Composable

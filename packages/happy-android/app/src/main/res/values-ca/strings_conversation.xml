@@ -40,7 +40,10 @@
     <string name="conversation_answer_placeholder">La teva resposta</string>
     <string name="conversation_ask_choose_one">Tria\'n una</string>
     <string name="conversation_ask_choose_any">Tria\'n les que vulguis</string>
-    <string name="conversation_ask_reply_in_composer">Respon al quadre de missatge</string>
+    <string name="conversation_ask_type_reply">Escriu una resposta</string>
+    <string name="conversation_ask_optional">%1$s · opcional</string>
+    <string name="conversation_ask_your_reply">La teva resposta</string>
+    <string name="conversation_ask_other_answer">Una altra resposta</string>
     <string name="conversation_ask_answered">Respost</string>
     <string name="conversation_ask_no_answer">Sense resposta</string>
     <string name="conversation_ask_submit">Envia</string>

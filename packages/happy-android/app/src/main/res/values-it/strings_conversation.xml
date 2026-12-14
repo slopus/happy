@@ -40,7 +40,10 @@
     <string name="conversation_answer_placeholder">La tua risposta</string>
     <string name="conversation_ask_choose_one">Scegline una</string>
     <string name="conversation_ask_choose_any">Scegli quelle che vuoi</string>
-    <string name="conversation_ask_reply_in_composer">Rispondi nella casella del messaggio</string>
+    <string name="conversation_ask_type_reply">Scrivi una risposta</string>
+    <string name="conversation_ask_optional">%1$s · facoltativa</string>
+    <string name="conversation_ask_your_reply">La tua risposta</string>
+    <string name="conversation_ask_other_answer">Altra risposta</string>
     <string name="conversation_ask_answered">Risposta data</string>
     <string name="conversation_ask_no_answer">Nessuna risposta</string>
     <string name="conversation_ask_submit">Invia</string>

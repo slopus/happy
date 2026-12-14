@@ -40,7 +40,10 @@
     <string name="conversation_answer_placeholder">你的回答</string>
     <string name="conversation_ask_choose_one">選擇一項</string>
     <string name="conversation_ask_choose_any">可多選</string>
-    <string name="conversation_ask_reply_in_composer">在訊息框中回覆</string>
+    <string name="conversation_ask_type_reply">輸入回覆</string>
+    <string name="conversation_ask_optional">%1$s · 選填</string>
+    <string name="conversation_ask_your_reply">你的回覆</string>
+    <string name="conversation_ask_other_answer">其他回答</string>
     <string name="conversation_ask_answered">已回答</string>
     <string name="conversation_ask_no_answer">未回答</string>
     <string name="conversation_ask_submit">提交</string>

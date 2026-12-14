@@ -562,7 +562,7 @@ fun ConversationScreen(
                                         return@ConversationComposer actions.onCommand(invoked.command.name, invoked.arguments)
                                     }
                                     // A question waiting takes what is typed as its answer, as on desktop: each
-                                    // prompt its ticks, else the words. Words no prompt needed still go as a message.
+                                    // prompt its form answer, else the words. Words no prompt needed still go as a message.
                                     val waiting = state.question?.takeIf { it.secret == null && !state.answering }
                                     val answered = waiting != null && attachments.isEmpty() && words.isNotBlank() && asks.typed(waiting, words.trim())
                                     flight.grounded = answered
