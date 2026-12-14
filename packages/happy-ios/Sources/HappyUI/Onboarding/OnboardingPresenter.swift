@@ -191,10 +191,12 @@ final class OnboardingPresenter {
     }
 
     /// The walk is done on the phone, so Setup desktop app may come: a Happy
-    /// Cloud server not held for its computer, finishing or landing, or
-    /// away with nothing left to show of what it read.
+    /// Cloud server not held for its computer, whose own answer has come
+    /// (never the cache's alone: another member's, or one before a new
+    /// step), finishing or landing, or away with nothing left to show of
+    /// what it read.
     private func offersSetupDesktop(_ flow: OnboardingFlow) -> Bool {
-        guard session.isCloud, !driver.holds else { return false }
+        guard session.isCloud, !driver.holds, driver.heard else { return false }
         switch flow.screen {
         case .finishing, .landing: return true
         case .away: return flow.plan.map { $0.current == nil } ?? false

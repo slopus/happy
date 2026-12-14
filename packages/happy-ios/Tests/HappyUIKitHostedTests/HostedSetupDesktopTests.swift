@@ -73,9 +73,14 @@ final class HostedSetupDesktopTests: XCTestCase {
     private static let unfinished = #"{"finished":false,"completed":true,"blocking":[],"gates":[\#(gate("inference"))]}"#
     private static let finished = #"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#
 
+    /// The kept onboarding is per server and outlives a test: each starts with none.
+    private static let cacheKey = "happy.onboarding.cache.v1"
+
     override func setUp() {
         super.setUp()
         LegacyFonts.registerBundledFonts()
+        UserDefaults.standard.removeObject(forKey: Self.cacheKey)
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: Self.cacheKey) }
     }
 
     private struct App {
@@ -202,11 +207,29 @@ final class HostedSetupDesktopTests: XCTestCase {
         let acme = try await signedIn(to: "acme", app)
         offered(acme)
         let step = try await onConnectYourAI(app, acme)
-        // A walk read from an earlier test's cache may still be moving off its last step.
-        try await until("Connect your AI alone") { self.walk(over: app)?.viewControllers.count == 1 }
         XCTAssertNil(step.tertiary, "no Set up AI on your computer")
         XCTAssertEqual(step.secondary?.title, "Skip for now")
         XCTAssertNil(setupDesktop(over: app), "Setup desktop app waits for the walk to be done")
+    }
+
+    /// The phone kept this server finished (another member's walk, or one
+    /// before a new step), but the server says Connect your AI is open:
+    /// Setup desktop app waits for the server's own answer, and is never
+    /// glimpsed before the step.
+    func testAKeptFinishedWalkOffersNothingBeforeTheServerAnswers() async throws {
+        let app = try await launch(Server(Self.unfinished))
+        let acme = try await signedIn(to: "acme", app)
+        OnboardingCache.keep(Data(Self.finished.utf8), for: HappyCloud.server(named: "acme"))
+        offered(acme)
+        try await app.account.switchAccount(to: acme)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while inference(over: app) == nil, ContinuousClock.now < deadline {
+            XCTAssertNil(walk(over: app)?.viewControllers.first { ($0 as? InstallDesktopViewController)?.kind == .cloud }, "Setup desktop app before Connect your AI")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertNotNil(inference(over: app), "Connect your AI")
+        XCTAssertEqual(walk(over: app)?.viewControllers.count, 1)
+        XCTAssertTrue(SetupDesktopOffer.shared.isPending(acme))
     }
 
     func testSetupDesktopComesLastAndSkipOpensTheServerForGood() async throws {

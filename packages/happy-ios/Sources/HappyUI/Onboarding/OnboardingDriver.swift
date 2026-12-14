@@ -32,6 +32,10 @@ final class OnboardingDriver {
     private(set) var holds: Bool
     /// A held server's own onboarding as last read, for when it is let go.
     private var under: Onboarding?
+    /// The server itself has answered since launch: until then the walk
+    /// may be the cache's (`OnboardingCache`, kept per server and not per
+    /// member), so nothing final is offered on it (Setup desktop app).
+    private(set) var heard = false
     /// How often a waiting pairing's computer is asked while it is on screen.
     static var setupInterval: Duration = .seconds(3)
     private var following: Task<Void, Never>?
@@ -182,7 +186,12 @@ final class OnboardingDriver {
             if let server { OnboardingCache.keep(answer.body, for: server) }
             // Held meanwhile (set up on the computer): kept for later, the wait's walk stands.
             guard !holds else { under = answer.onboarding; return }
+            let first = !heard
+            heard = true
+            let before = flow
             send(.read(answer.onboarding))
+            // The same as the cache said: nothing moved, but it may now be offered.
+            if first, flow == before { presenter?.render() }
         }
     }
 }
