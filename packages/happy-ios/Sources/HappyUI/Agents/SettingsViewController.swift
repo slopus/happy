@@ -569,7 +569,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             // agent connection has one.
             let usageRows: [SettingsRow] = session.map { session in
                 [Row(Index.usage, action: { [weak self] in
-                    self?.navigationController?.pushViewController(UsageViewController(session: session), animated: true)
+                    guard let self else { return }
+                    TeamActivityViewController.openUsage(session: session, from: self)
                 })]
             } ?? []
             // The System Monitor, after Usage: the computer's own, else a

@@ -1189,7 +1189,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return presenter
     }()
     /// The model or effort list while it is open.
-    private var picker: PickerPresenter?
+    private(set) var picker: PickerPresenter?
     /// The permission modes for the detail over this screen, a pick going
     /// the way the header's More menu sent it (`choose`); nil until the
     /// catalog is in.
@@ -1208,6 +1208,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             card.configuration.effort = nil
         } else {
             ModelPickers.configure(card, menus: menus, usage: session.models.usage)
+            picker?.pools = session.models.pools
             picker?.update(menus: menus, usage: session.models.usage)
         }
         updateMeter()
@@ -2572,6 +2573,7 @@ extension ChatViewController: AgentInputCardDelegate {
         let picker = PickerPresenter(list: chip == .effort ? .effort : .model, card: card, menus: menus, usage: session.models.usage) { [weak self] key in
             self?.choose(key)
         }
+        picker.pools = session.models.pools
         picker.onClose = { [weak self, weak picker] in
             if let self, self.picker === picker { self.picker = nil }
         }

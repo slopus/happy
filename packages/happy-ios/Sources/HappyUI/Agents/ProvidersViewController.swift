@@ -4,14 +4,19 @@ import HappyCore
 import HappyWire
 import UIKit
 
-/// A Happy Cloud server's AI providers (ONBOARDING-API §1): the connections
-/// a chat can run on, Included (the operator's "Happy (free)"), the team's
-/// and the person's own, and the ways to add one their role allows. The
-/// list is read again on `config.updated` and whenever it shows.
+/// Settings › Inference on a Happy Cloud server (ONBOARDING-API §1): the
+/// accounts its chats run on, as desktop groups them, Team and Personal,
+/// one card per vendor, each account with what its quota windows have left
+/// and when they start over (`GET /v0/account-usage/{connection}`). Read
+/// only: accounts are managed on desktop; the ways to add one the role
+/// allows stay first. Read again on `config.updated`, usage events and
+/// whenever it shows.
 final class ProvidersViewController: SettingsPageViewController {
     private let session: Session
     private var providers: [CloudProvider]?
+    private var usage: [String: CloudAccountUsage] = [:]
     private var failed = false
+    private let now: @MainActor () -> Date
     /// The ways to add one, offering what the server runs.
     private(set) lazy var adding = ProviderChooser(session: session, host: self, added: { [weak self] in self?.load() },
                                               changed: { [weak self] in self?.reload() })
@@ -20,8 +25,9 @@ final class ProvidersViewController: SettingsPageViewController {
     /// The role decides what can be added: shown again when it is read.
     private var accessWatch: Watch?
 
-    init(session: Session) {
+    init(session: Session, now: @escaping @MainActor () -> Date = { Date() }) {
         self.session = session
+        self.now = now
         super.init(title: Strings.Providers.title)
     }
 
@@ -33,7 +39,7 @@ final class ProvidersViewController: SettingsPageViewController {
         accessWatch = session.watchAccess { [weak self] in self?.reload() }
         watch = Task { @MainActor [weak self] in
             guard let store = self?.session.store else { return }
-            for await _ in await store.events(matching: ["config.updated"]) { self?.load() }
+            for await _ in await store.events(matching: ["config.updated", "provider.usage."]) { self?.load() }
         }
     }
 
@@ -47,15 +53,18 @@ final class ProvidersViewController: SettingsPageViewController {
         load()
     }
 
-    /// Reads the connections and what the server lets people add.
+    /// Reads the connections, their accounts' usage and what the server
+    /// lets people add.
     func load() {
         let client = session.client
         Task { @MainActor [weak self] in
             do {
                 let listing = try await client.cloudProviderListing()
-                self?.providers = CloudProvider.sorted(listing.providers)
+                self?.providers = listing.providers
                 self?.failed = false
                 self?.adding.offer = await Self.offer(listing.offer, client)
+                self?.reload()
+                self?.usage = await client.cloudAccountUsage(of: listing.providers)
             } catch {
                 self?.failed = self?.providers == nil
             }
@@ -80,52 +89,49 @@ final class ProvidersViewController: SettingsPageViewController {
     override func makeRows() -> [[SettingsRow]] {
         typealias Text = Strings.Providers
         var cards: [[SettingsRow]] = []
-        if !CloudProvider.destinations(session.gate).isEmpty, Self.offers(offer) || CloudProvider.destinations(session.gate).contains(.team) {
+        let destinations = CloudProvider.destinations(session.gate)
+        if !destinations.isEmpty, Self.offers(offer) || destinations.contains(.team) {
             cards.append([SettingsRow(id: "providers-add", title: Text.add, icon: ("add", .action), action: { [weak self] in self?.choose() }, footer: Text.footer)])
         }
         guard let providers else {
             if failed { cards.append([SettingsRow(id: "providers-failed", title: Text.loadFailed, accessory: .none, dimmed: true)]) }
             return cards
         }
-        for section in CloudProvider.Section.allCases {
-            let shown = providers.filter { $0.section == section }
-            let title = switch section { case .included: Text.included; case .team: Text.team; case .mine: Text.mine }
-            var card = shown.flatMap(Self.rows)
-            if card.isEmpty { card = [SettingsRow(id: "providers-\(section)-empty", title: title, value: Text.empty, accessory: .none, dimmed: true)] }
-            card[card.count - 1].footer = Text.footer(section)
-            cards.append(card)
-        }
+        let groups = CloudAccountGroup.build(providers, usage: usage, team: destinations.contains(.team), personal: destinations.contains(.mine))
+        for group in groups { cards += Self.cards(group, now: now()) }
         return cards
     }
 
-    /// A connection and, where it is listed, each of its credentials.
-    static func rows(_ provider: CloudProvider) -> [SettingsRow] {
-        typealias Text = Strings.Providers
-        let vendors = provider.vendors.map(vendorName).joined(separator: " · ")
-        var head = SettingsRow(id: "provider-\(provider.id)", title: provider.name,
-                               value: provider.enabled ? nil : Text.off, accessory: .none)
-        head.subtitle = [vendors.isEmpty ? nil : vendors, provider.source == .operator ? nil : Text.credentials(provider.credentialCount)]
-            .compactMap { $0 }.joined(separator: " · ")
-        head.dimmed = !provider.enabled
-        let credentials = (provider.credentials ?? []).map { credential in
-            SettingsRow(id: "credential-\(credential.id)", title: credential.title,
-                        value: credential.needsAttention ? Text.needsAttention : credential.enabled ? nil : Text.off,
-                        accessory: .none, destructive: credential.needsAttention, dimmed: !credential.enabled)
+    /// One group: a card per vendor, the group's name over the first and
+    /// whose it is under the last.
+    static func cards(_ group: CloudAccountGroup, now: Date) -> [[SettingsRow]] {
+        typealias Text = Strings.CloudAccounts
+        let name = group.kind == .team ? Text.team : Text.personal
+        var cards: [[SettingsRow]] = group.sections.map { section in
+            var head = SettingsRow(id: "cloud-section-\(section.id)", title: section.name, value: section.pool?.left.map(Text.left), accessory: .none)
+            head.subtitle = section.pool.map(Text.pool)
+            guard !section.hidden else {
+                return [head, SettingsRow(id: "cloud-hidden-\(section.id)", title: Text.hidden, accessory: .none, dimmed: true)]
+            }
+            return [head] + section.rows.map { row($0, now: now) }
         }
-        return [head] + credentials
+        if cards.isEmpty {
+            cards = [[SettingsRow(id: "cloud-\(group.kind.rawValue)-empty", title: group.kind == .team ? Text.emptyTeam : Text.emptyPersonal, accessory: .none, dimmed: true)]]
+        }
+        cards[0][0].header = name
+        cards[cards.count - 1][cards[cards.count - 1].count - 1].footer = Text.meta(group)
+        return cards
     }
 
-    static func vendorName(_ vendor: String) -> String {
-        switch vendor {
-        case "openai": "OpenAI"
-        case "anthropic": "Anthropic"
-        case "codex": "ChatGPT"
-        case "claude-code": "Claude"
-        case "grok": "Grok"
-        case "bedrock": "Bedrock"
-        case "openai_compatible": "Custom"
-        default: vendor
-        }
+    /// An account: its own name, then its plan and how it signs in, then
+    /// each window's share left and when it starts over, or why there are none.
+    private static func row(_ row: CloudAccountGroup.Row, now: Date) -> SettingsRow {
+        typealias Text = Strings.CloudAccounts
+        var line = SettingsRow(id: "cloud-account-\(row.id)", title: row.name ?? Text.unlabeled, value: row.note.map(Text.note), accessory: .none,
+                               destructive: row.note == .signedOut, dimmed: row.note == .paused)
+        line.subtitle = ([Text.detail(row, now: now)] + row.windows.map { Text.window($0, now: now) }).joined(separator: "\n")
+        line.subtitleLines = 0
+        return line
     }
 
     /// The chooser: the sign-ins the server offers, then an API key.

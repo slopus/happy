@@ -52,6 +52,8 @@ public struct Permissions: Decodable, Equatable, Sendable {
         /// The server's inference providers; the person's own take `providers.own`.
         case providersManage = "providers.manage"
         case providersOwn = "providers.own"
+        /// Everyone's usage on the server; without it, Usage is one's own.
+        case usageViewServer = "usage.view_server"
         /// Reading and joining machines, and adding a private one of one's own.
         case computeUse = "compute.use"
         /// Adding a machine in any mode, freeing a held one, and its host facts.

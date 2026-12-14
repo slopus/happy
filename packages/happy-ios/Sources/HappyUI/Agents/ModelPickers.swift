@@ -10,6 +10,9 @@ final class ModelState {
     private let client: AgentClient
     private(set) var catalog: ModelCatalog?
     private(set) var usage: [String: AccountUsage] = [:]
+    /// On Happy Cloud, each connection's accounts by its ID, in its order:
+    /// the pickers list them under it, each with its own usage.
+    private(set) var pools: [String: [CloudProvider.Credential]] = [:]
     private let offline: OfflineFile?
     private let store: Store?
     private var watchers: [UUID: () -> Void] = [:]
@@ -89,10 +92,16 @@ final class ModelState {
     private func readUsage() {
         guard reading == nil else { readAgain = true; return }
         let client = client
+        let cloud = cloud
         reading = Task { [weak self] in
-            let usage = try? await client.accountUsage()
+            var usage = try? await client.accountUsage()
+            var pools: [String: [CloudProvider.Credential]]?
+            if cloud, let read = await Self.cloudUsage(client) {
+                usage = (usage ?? [:]).merging(read.usage) { $1 }
+                pools = read.pools
+            }
             guard let self else { return }
-            if let usage { apply(usage) }
+            if let usage { apply(usage, pools: pools) }
             reading = nil
             if readAgain {
                 readAgain = false
@@ -149,6 +158,8 @@ final class ModelState {
     /// The accounts' readings now, then fresher ones for `accounts` once
     /// the computer has asked their services (desktop asks as its menu opens).
     func refreshUsage(_ accounts: [String]) {
+        // Happy Cloud reads its accounts' own usage as it comes.
+        if cloud { return readUsage() }
         let client = client
         refreshing?.cancel()
         refreshing = Task { [weak self] in
@@ -161,10 +172,28 @@ final class ModelState {
         }
     }
 
-    private func apply(_ usage: [String: AccountUsage]) {
-        guard usage != self.usage else { return }
+    private func apply(_ usage: [String: AccountUsage], pools: [String: [CloudProvider.Credential]]? = nil) {
+        guard usage != self.usage || (pools != nil && pools != self.pools) else { return }
         self.usage = usage
+        if let pools { self.pools = pools }
         changed()
+    }
+
+    /// Happy Cloud's connections as the pickers read them (desktop's
+    /// `happyAgentComposerModelCloudProject`): each connection's pool and
+    /// every account in it, from `GET /v0/account-usage/{connection}`, for
+    /// those whose accounts the person sees. Nil when the list can't be read.
+    nonisolated static func cloudUsage(_ client: AgentClient) async -> (usage: [String: AccountUsage], pools: [String: [CloudProvider.Credential]])? {
+        guard let listed = try? await client.cloudProviders() else { return nil }
+        let reads = await client.cloudAccountUsage(of: listed)
+        var usage: [String: AccountUsage] = [:]
+        var pools: [String: [CloudProvider.Credential]] = [:]
+        for provider in listed {
+            guard let credentials = provider.credentials, !credentials.isEmpty else { continue }
+            pools[provider.id] = credentials
+            if let read = reads[provider.id] { usage.merge(AccountUsage.cloud(read, credentials: credentials, now: Date())) { $1 } }
+        }
+        return (usage, pools)
     }
 }
 
@@ -309,7 +338,7 @@ enum ModelPickers {
     /// A service's accounts, the one it lists checked, each with what is
     /// left of its week (`ComposerModelAccountGauge`), or that it is signed
     /// out; under them, that account's windows.
-    static func accountsContent(_ service: ModelMenus.Service, menus: ModelMenus, usage: [String: AccountUsage], now: Date = Date()) -> PickerContent {
+    static func accountsContent(_ service: ModelMenus.Service, menus: ModelMenus, usage: [String: AccountUsage], pools: [String: [CloudProvider.Credential]] = [:], now: Date = Date()) -> PickerContent {
         var lines: [Line] = service.accounts.map { account in
             let reading = usage[account.id]
             return .option(
@@ -323,11 +352,28 @@ enum ModelPickers {
         }
         if let shown = service.shown {
             lines += [.separator, .windows(details(usage[shown.id], now: now))]
+            // On Happy Cloud, the accounts it routes through, each with
+            // what its week has left: "Steve · Max  39%".
+            if let members = pools[shown.id], !members.isEmpty {
+                lines += [.separator, .windows(members.map { member($0, usage[$0.id]) })]
+            }
         }
         return PickerContent(
             id: "picker-accounts", label: Strings.accountsOf(service.label), lines: lines,
             minWidth: PickerMetrics.accountsMinWidth, maxWidth: PickerMetrics.accountsMaxWidth
         )
+    }
+
+    /// One account of a Happy Cloud pool: its own name, then its plan or
+    /// that it is a key, and its week's share left, or that it is signed out.
+    static func member(_ credential: CloudProvider.Credential, _ reading: AccountUsage?) -> PickerContent.Window {
+        let name = CloudAccountName.name(credential.label ?? "", vendor: credential.vendor ?? "") ?? Strings.CloudAccounts.unlabeled
+        let kind = reading?.planName ?? (credential.kind == "api_key" ? Strings.CloudAccounts.auth(.apiKey) : credential.kind == "aws_keys" ? Strings.CloudAccounts.auth(.awsKeys) : nil)
+        let gauge: PickerContent.Gauge? = reading.flatMap { reading in
+            reading.signedOut ? PickerContent.Gauge(text: Strings.signedOut, left: 0, tone: .critical, ring: false)
+                : reading.shown.map { gauge($0, blocked: reading.limited) }
+        }
+        return PickerContent.Window(label: [name, kind].compactMap { $0 }.joined(separator: " · "), gauge: gauge)
     }
 
     private static func windows(_ usage: AccountUsage) -> [AccountUsage.Window] {
@@ -459,6 +505,10 @@ final class PickerPresenter {
     private let overlay = PickerOverlay()
     private var menus: ModelMenus
     private var usage: [String: AccountUsage]
+    /// Happy Cloud's accounts under each connection, listed with its own.
+    var pools: [String: [CloudProvider.Credential]] = [:] {
+        didSet { if pools != oldValue, isOpen { place(opening: false) } }
+    }
     /// The service whose accounts are stacked over the models.
     private var accounts: String?
     /// An account was switched: the models open again on the one picked.
@@ -554,7 +604,7 @@ final class PickerPresenter {
         reopens = false
         guard overlay.panels.count > 1 else { return }
         guard let id = accounts, let service = menus.services.first(where: { $0.id == id }) else { return closeAccounts() }
-        let stacked = ModelPickers.accountsContent(service, menus: menus, usage: usage)
+        let stacked = ModelPickers.accountsContent(service, menus: menus, usage: usage, pools: pools)
         let stackedLayout = Self.layout(stacked, in: bounds) { items, footer, width in
             PickerPanelLayout(items: items, footer: footer, width: width, stackedOver: layout.frame, in: bounds, selected: stacked.selected)
         }
@@ -588,6 +638,11 @@ final class PickerPresenter {
         default:
             break
         }
+    }
+
+    /// The selected service's accounts, as a tap on its heading opens them.
+    func openSelectedAccounts() {
+        if let id = menus.selectedService?.id { openAccounts(id) }
     }
 
     private func openAccounts(_ service: String) {

@@ -18,11 +18,17 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
         public var label: String?
         public var enabled: Bool
         public var state: String?
+        /// Until when a `cooling` one is set aside, where the server says.
+        public var coolingUntil: Date?
+        /// A sign-in copied from one of the person's computers (`type: imported_oauth`).
+        public var imported: Bool
 
-        enum CodingKeys: String, CodingKey { case id, credentialId, vendor, kind, label, enabled, state }
+        enum CodingKeys: String, CodingKey { case id, credentialId, vendor, kind, label, enabled, state, coolingUntil, type }
 
-        public init(id: String, vendor: String? = nil, kind: String? = nil, label: String? = nil, enabled: Bool = true, state: String? = nil) {
+        public init(id: String, vendor: String? = nil, kind: String? = nil, label: String? = nil, enabled: Bool = true, state: String? = nil,
+                    coolingUntil: Date? = nil, imported: Bool = false) {
             self.id = id; self.vendor = vendor; self.kind = kind; self.label = label; self.enabled = enabled; self.state = state
+            self.coolingUntil = coolingUntil; self.imported = imported
         }
 
         public init(from decoder: Decoder) throws {
@@ -33,6 +39,8 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
             label = try? c.decodeIfPresent(String.self, forKey: .label)
             enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true
             state = try? c.decodeIfPresent(String.self, forKey: .state)
+            coolingUntil = ((try? c.decodeIfPresent(Double.self, forKey: .coolingUntil)) ?? nil).map { Date(timeIntervalSince1970: $0 / 1000) }
+            imported = ((try? c.decodeIfPresent(String.self, forKey: .type)) ?? nil) == "imported_oauth"
         }
 
         /// Refused by its vendor, or turned off: it serves nothing.
