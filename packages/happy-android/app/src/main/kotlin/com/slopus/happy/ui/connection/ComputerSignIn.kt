@@ -42,6 +42,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.ClaimSecret
 import com.slopus.happy.connection.ComputerCode
@@ -49,10 +50,12 @@ import com.slopus.happy.connection.ComputerFailure
 import com.slopus.happy.connection.ComputerIssue
 import com.slopus.happy.connection.ComputerRequest
 import com.slopus.happy.connection.ComputerSignInApi
+import com.slopus.happy.connection.GrantOnboarding
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.SealedGrant
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingGate
+import com.slopus.happy.onboarding.Screen
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.components.PageProgressIndicator
 import com.slopus.happy.ui.components.RoundButton
@@ -101,7 +104,23 @@ internal sealed interface ComputerStep {
 }
 
 /** The Happy Cloud server a computer is signed in to, and how its access token is had. */
-internal class ComputerTarget(val handle: String, val token: suspend (stale: String?) -> String)
+internal class ComputerTarget(
+    val handle: String,
+    val session: AgentSession?,
+    val generation: Long,
+    val current: () -> Boolean,
+    val token: suspend (stale: String?) -> String,
+) {
+    /** A grant is requested only after comparing emoji. The gate may have changed since scanning. */
+    suspend fun mode(): GrantOnboarding? {
+        val driver = session?.onboarding ?: return null
+        driver.check()
+        val flow = driver.flow.value
+        if (!current() || flow.screen != Screen.Walking || flow.pinned != OnboardingGate.CONTINUE_ON_COMPUTER) throw ComputerFailure(ComputerIssue.Cancelled)
+        val gate = flow.plan?.current ?: throw ComputerFailure(ComputerIssue.Cancelled)
+        return if (gate.requirement == OnboardingGate.Requirement.Required) GrantOnboarding.Inference else GrantOnboarding.Pair
+    }
+}
 
 object ComputerSignInTags {
     const val SPINNER = "computerSignIn.spinner"
@@ -173,12 +192,34 @@ internal class ComputerSignInRequest : ViewModel() {
         step = ComputerStep.Granting(claimed)
         val api = api ?: return
         val mine = secret ?: return
-        val given = grant ?: api.grant(claimed, target!!.token).also { grant = it }
-        api.result(claimed, mine, given)
+        val target = target ?: return
+        val given = grant ?: api.grant(claimed, target.token, target.mode()).also { grant = it }
+        if (!target.current()) throw ComputerFailure(ComputerIssue.Unauthorized)
+        try {
+            api.result(claimed, mine, given)
+        } catch (failure: ComputerFailure) {
+            // A timeout or retryable response may already have delivered the grant. Never revoke on dismissal.
+            if (failure.issue in setOf(ComputerIssue.Expired, ComputerIssue.Cancelled, ComputerIssue.NotFound,
+                    ComputerIssue.Claimed, ComputerIssue.Forbidden, ComputerIssue.Unauthorized)) {
+                given.pending?.handoffId?.let { target.session?.cancelDesktop(target.generation, it) }
+            }
+            throw failure
+        }
         delivered = true
+        target.session?.onboarding?.let { driver ->
+            if (given.pending != null) {
+                driver.pending(target.generation, given.pending)
+            } else if (driver.answered.value?.desktopHandoff?.required == true) {
+                // The cluster may have accepted a pair instead. Refresh the blocking gates before leaving.
+                runCatching { driver.check() }
+            }
+        }
         step = ComputerStep.Finished
         forget()
     }
+
+    /** Only the onboarding walk this claim started under may be advanced. */
+    fun onboardingTarget(): AgentSession? = target?.takeIf { it.current() }?.session
 
     private fun work(block: suspend () -> Unit) {
         job?.cancel()
@@ -236,14 +277,19 @@ internal class ComputerSignInRequest : ViewModel() {
  * else the one open, if it is a Happy Cloud server signed in here; null
  * when there is none.
  */
-internal fun computerTarget(graph: AppGraph, connectionId: String?): ComputerTarget? {
+internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false): ComputerTarget? {
     val id = connectionId ?: graph.openAgentId.value ?: return null
     val connections = graph.agentConnections
     val account = connections.accounts.value.firstOrNull { it.id == id } ?: return null
     if (!HappyCloud.isServer(account.server) || account.revoked || account.signInRequired) return null
-    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty()) { stale ->
-        val credentials = connections.credentials(id)?.takeIf { it.oauth != null } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
-        if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
+    val generation = connections.grant(id)
+    fun current() = generation == connections.grant(id) && connections.accounts.value.any { it.id == id && !it.signInRequired && !it.revoked }
+    val session = if (onboarding) graph.agentSessions.session(id) ?: return null else null
+    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current) { stale ->
+        val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
+        val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
+        if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
+        token
     }
 }
 
@@ -251,7 +297,7 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?): ComputerTar
 internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry: NavBackStackEntry) {
     val route = entry.toRoute<ComputerSignInRoute>()
     val request = viewModel<ComputerSignInRequest>(entry)
-    val target = computerTarget(graph, route.connectionId)
+    val target = computerTarget(graph, route.connectionId, route.onboarding)
     val leave = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
     val close = {
         request.cancel()
@@ -261,7 +307,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     val step = request.step
     // From onboarding there is no Finish page: the walk goes on (or home waits while AI is set up on the computer).
     if (route.onboarding && step is ComputerStep.Finished) {
-        LaunchedEffect(Unit) { handedOver(graph, nav, route.connectionId, leave) }
+        LaunchedEffect(Unit) { handedOver(graph, nav, request.onboardingTarget(), leave) }
     }
     BackHandler(onBack = close)
     ComputerSignInScreen(
@@ -274,28 +320,22 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     )
 }
 
-/**
- * Onboarding's Continue on your computer is done: this phone won't ask
- * again for the server. With an AI provider linked the walk goes on; with
- * none, AI is set up on the computer, so home waits for it there
- * ([com.slopus.happy.agent.AgentSession.awaitComputerSetup]), as the AI
- * step's hand-off always has.
- */
-private suspend fun handedOver(graph: AppGraph, nav: NavHostController, connectionId: String?, leave: () -> Unit) {
-    val session = connectionId?.let(graph.agentSessions::session)
-    session?.server?.let(graph.cloudOnboardingMarks::computerSignedIn)
-    val driver = session?.onboarding
-    val gate = driver?.flow?.value?.onboarding?.gate(OnboardingGate.CONTINUE_ON_COMPUTER)
-    val linked = (gate?.kind as? OnboardingGate.Kind.ContinueOnComputer)?.aiLinked ?: true
-    if (session != null && !linked) {
-        session.awaitComputerSetup()
-        if (graph.agentConnections.accounts.value.any { it.id == connectionId && it.awaitsSetup }) {
-            if (!nav.popBackStack<HomeRoute>(inclusive = false)) leave()
-            return
-        }
+/** A required grant waits for the desktop. An optional one leaves the last step on the phone. */
+private suspend fun handedOver(graph: AppGraph, nav: NavHostController, session: AgentSession?, leave: () -> Unit) {
+    val driver = session?.onboarding ?: return leave()
+    val answer = driver.flow.value.onboarding ?: return leave()
+    if (answer.desktopHandoff == null) {
+        // Before session-aware handoffs, the phone remembered signing in a computer itself.
+        session.server?.let(graph.cloudOnboardingMarks::computerSignedIn)
+        val gate = answer.gate(OnboardingGate.CONTINUE_ON_COMPUTER)
+        if (gate?.requirement == OnboardingGate.Requirement.Required) session.awaitComputerSetup()
+    }
+    if (graph.agentConnections.accounts.value.any { it.id == session.connectionId && it.awaitsSetup }) {
+        if (!nav.popBackStack<HomeRoute>(inclusive = false)) leave()
+        return
     }
     leave()
-    driver?.send(Event.Leave(OnboardingGate.CONTINUE_ON_COMPUTER))
+    driver.send(Event.Leave(OnboardingGate.CONTINUE_ON_COMPUTER))
 }
 
 /**

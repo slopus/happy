@@ -26,6 +26,8 @@ data class CloudOnboarding(
     val legacy: Boolean = false,
     /** The server's Chief of Staff (`steps.chiefOfStaff`); null where it has none or doesn't say. */
     val chiefOfStaff: ChiefOfStaff? = null,
+    /** Absent on older deployments. This answer belongs to this sign-in alone. */
+    val desktopHandoff: DesktopHandoff? = null,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
@@ -53,6 +55,7 @@ data class CloudOnboarding(
                 // v5: `finished`; a server before it says only `completed`.
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
+                desktopHandoff = json["desktopHandoff"]?.let { DesktopHandoff.parse(requireNotNull(it.obj)) },
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let { ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false) },
@@ -96,9 +99,8 @@ data class OnboardingGate(
         data object Payment : Kind
         /**
          * The phone's own step, never the server's ([CloudOnboarding.withComputerStep]):
-         * sign Happy on a computer in from this phone. [aiLinked]: an AI
-         * provider is linked on the server; without one the step can't be
-         * skipped, since AI is then set up on the computer.
+         * sign Happy on a computer in from this phone. [aiLinked] means
+         * no required inference is left to set up on the computer.
          */
         data class ContinueOnComputer(val aiLinked: Boolean) : Kind
         data object Unknown : Kind
@@ -169,27 +171,22 @@ data class OnboardingGate(
 enum class ComputerStepMark { SignedIn, Skipped }
 
 /**
- * The answer with the phone's own Continue on your computer step
- * ([OnboardingGate.Kind.ContinueOnComputer]) right after the AI and
- * plugins steps, wherever the server asks for either and isn't finished:
- * first-run onboarding signs Happy on a computer in from this phone. It
- * is required while no AI provider is linked on the server, since AI is
- * then set up on the computer, and optional otherwise; [mark] is how far
- * this phone took it. The server never hears of it, so the flow and its
- * shared vectors are untouched; it is added where the answer is read.
+ * The phone pairs last. A live handoff supersedes old, server-wide phone marks, even a SignedIn
+ * from a prior login. Only servers without the handoff contract infer readiness from providers.
  */
 fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
-    if (legacy || finished || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
-    val anchor = gates.indexOfLast { it.kind is OnboardingGate.Kind.Inference || it.kind is OnboardingGate.Kind.Plugins }
-    if (anchor < 0) return this
+    if (legacy || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
+    val handoff = desktopHandoff
+    if (handoff != null && handoff.state != DesktopHandoff.State.None) return this
+    if (handoff == null && (finished || gates.none { it.kind is OnboardingGate.Kind.Inference || it.kind is OnboardingGate.Kind.Plugins })) return this
     val inference = gates.firstOrNull { it.kind is OnboardingGate.Kind.Inference }
-    val linked = inference == null || inference.status == OnboardingGate.Status.Done ||
-        (inference.kind as? OnboardingGate.Kind.Inference)?.connected?.isNotEmpty() == true
+    val linked = if (handoff != null) !handoff.required else inference == null || !inference.blocking &&
+        (inference.status == OnboardingGate.Status.Done || (inference.kind as? OnboardingGate.Kind.Inference)?.connected?.isNotEmpty() == true)
     val step = OnboardingGate(
         id = OnboardingGate.CONTINUE_ON_COMPUTER,
         scope = OnboardingGate.Scope.Member,
         requirement = if (linked) OnboardingGate.Requirement.Optional else OnboardingGate.Requirement.Required,
-        status = when (mark) {
+        status = when (mark.takeIf { handoff == null }) {
             ComputerStepMark.SignedIn -> OnboardingGate.Status.Done
             // A skip stands only while it may: with no AI linked, the step is the way on.
             ComputerStepMark.Skipped -> if (linked) OnboardingGate.Status.Skipped else OnboardingGate.Status.Open
@@ -200,7 +197,7 @@ fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
         canComplete = true,
         kind = OnboardingGate.Kind.ContinueOnComputer(linked),
     )
-    return copy(gates = gates.toMutableList().apply { add(anchor + 1, step) })
+    return copy(gates = gates + step)
 }
 
 /**

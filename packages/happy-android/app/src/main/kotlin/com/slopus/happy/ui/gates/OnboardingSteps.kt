@@ -146,10 +146,10 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val connections = (state as? CloudProvidersSource.State.Loaded)?.connections.orEmpty()
     val providers = if (host == null) emptyList() else aiProviders(capabilities, host.team)
     val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
-    val connected = providers.any { accounts(it) > 0 }
+    val connected = !gate.blocking && providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val skip = skipAction(actions, runner, gate.id)
-    // Before any account is linked here: the computer can finish setup, AI included.
+    // A listed provider may still leave the server’s required inference gate blocking.
     val computer = actions.onComputer?.takeUnless { connected || actions.done }?.let {
         CloudAction(stringResource(R.string.cloud_onboarding_set_up_ai_on_computer), it, enabled = runner.running == null, tag = OnboardingStepTags.ON_COMPUTER)
     }
@@ -177,8 +177,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
 }
 
 /**
- * Continue on your computer, the phone's own step right after the AI and
- * plugins steps ([OnboardingGate.Kind.ContinueOnComputer]): the install
+ * Continue on your computer, the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): the install
  * screen's numbered steps (download Happy from happy.engineering, follow
  * setup to its QR code) and a third, tap Scan QR code, under the TV. Scan
  * QR code reads the computer's sign-in code and signs it in to this server

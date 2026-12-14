@@ -26,10 +26,18 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     /** [server]'s onboarding as it last answered on this phone; null when none was kept, or it can't be read. */
     fun onboarding(server: String): CloudOnboarding? {
         val kept = prefs.getString(ONBOARDING + server, null) ?: return null
-        return runCatching { CloudOnboarding.parse(AgentClient.json.parseToJsonElement(kept) as JsonObject) }.getOrNull()
+        return runCatching { CloudOnboarding.parse(AgentClient.json.parseToJsonElement(kept) as JsonObject) }.getOrNull()?.takeIf { it.desktopHandoff == null }
     }
 
     fun keepOnboarding(server: String, answer: JsonObject) {
+        // These preferences are shared by the server's members and sign-ins. Never replay a
+        // token family's wait or completion (nor let its previous cached walk take over).
+        if ("desktopHandoff" in answer) {
+            if (prefs.contains(ONBOARDING + server) || prefs.contains(COMPUTER + server)) {
+                prefs.edit().remove(ONBOARDING + server).remove(COMPUTER + server).apply()
+            }
+            return
+        }
         val text = answer.toString()
         if (prefs.getString(ONBOARDING + server, null) != text) prefs.edit().putString(ONBOARDING + server, text).apply()
     }

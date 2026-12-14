@@ -187,7 +187,19 @@ private const val COVER_LIMIT_MILLIS = 3_000L
 /** Reconcile against the live stack and flow together, including a restored walk. */
 @Composable
 fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: AgentSession?) {
-    val driver = session?.onboarding ?: return
+    val driver = session?.onboarding
+    if (driver == null) {
+        // An authoritative pending/waiting answer can arrive while a walk is on top or being restored.
+        // Leave a grant in progress alone. Its entry will pop itself after relay delivery.
+        val entry by nav.currentBackStackEntryAsState()
+        LaunchedEffect(entry) {
+            if (topOf(entry?.destination) == Top.Walk) {
+                val id = entry?.toRoute<CloudOnboardingRoute>()?.connectionId
+                if (graph.agentConnections.accounts.value.any { it.id == id && it.awaitsSetup }) nav.popBackStack()
+            }
+        }
+        return
+    }
     val connectionId = session.connectionId
     val flow by driver.flow.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
@@ -289,8 +301,10 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 skip = { id ->
                     // The phone's own step: the server never hears of it, so its skip is kept here.
                     if (id == OnboardingGate.CONTINUE_ON_COMPUTER) {
-                        session.server?.let(graph.cloudOnboardingMarks::computerSkipped)
-                        driver.send(Event.Leave(id))
+                        if (driver.flow.value.plan?.skippable == true) {
+                            if (onboarding.desktopHandoff == null) session.server?.let(graph.cloudOnboardingMarks::computerSkipped)
+                            driver.send(Event.Leave(id))
+                        }
                     } else {
                         driver.skip(id) { OnboardingApi.skip(client, id) }
                     }
