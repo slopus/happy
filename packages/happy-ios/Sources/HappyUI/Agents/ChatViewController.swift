@@ -585,6 +585,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
             popWaits = true
             pager.panGestureRecognizer.require(toFail: pop)
+            // UltraList's pan begins for sideways motion too: it waits for
+            // the pager's, which only a sideways swipe begins.
+            for pan in Self.pans(in: ultra) where pan !== pager.panGestureRecognizer {
+                pan.require(toFail: pager.panGestureRecognizer)
+            }
         }
         if !previewing { Analytics.shared.conversationViewed(shownAgentId, in: session.snapshot) }
         #if DEBUG
@@ -699,6 +704,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         awayStrip.addTarget(self, action: #selector(backToChat), for: .touchUpInside)
     }
 
+    private static func pans(in view: UIView) -> [UIPanGestureRecognizer] {
+        (view.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer } + view.subviews.flatMap { pans(in: $0) }
+    }
+
     private func addPage(_ controller: UIViewController) {
         addChild(controller)
         pager.addSubview(controller.view)
@@ -795,7 +804,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func followAway(animated: Bool) {
         let unread = unread
         tabs.setUnread(unread)
-        awayStrip.show(chat.activity, unread: unread, last: unread > 0 ? lastReply : nil)
+        awayStrip.show(unread: unread, last: unread > 0 ? lastReply : nil)
         updateJump()
         let shows = page != .chat && awayStrip.says
         guard shows != awayShown else { return view.setNeedsLayout() }

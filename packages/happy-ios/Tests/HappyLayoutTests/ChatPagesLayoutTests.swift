@@ -55,13 +55,20 @@ final class ChatPagesLayoutTests: XCTestCase {
     func testTheStripSitsOverTheCardItsCountAtTheEnd() {
         let card = CGRect(x: 8, y: 681, width: 386, height: 102)
         let strip = ChatAwayStripLayout(card: card, count: 50)
-        XCTAssertEqual(strip.frame, CGRect(x: 8, y: 641, width: 386, height: 32))
-        XCTAssertEqual(strip.count, CGRect(x: 320, y: -2, width: 50, height: 36))
-        XCTAssertEqual(strip.working, CGRect(x: 0, y: -2, width: 320, height: 36))
+        XCTAssertEqual(strip.frame, CGRect(x: 8, y: 633, width: 386, height: 40))
+        XCTAssertEqual(strip.count, CGRect(x: 320, y: 2, width: 50, height: 36))
+        XCTAssertEqual(strip.text, CGRect(x: 16, y: 2, width: 296, height: 36))
         let alone = ChatAwayStripLayout(card: card, count: nil)
         XCTAssertNil(alone.count)
-        XCTAssertEqual(alone.working, CGRect(x: 0, y: -2, width: 386, height: 36))
-        XCTAssertEqual(strip.pagesBottom(height: 874), 241)
+        XCTAssertEqual(alone.text, CGRect(x: 16, y: 2, width: 354, height: 36))
+        XCTAssertEqual(strip.pagesBottom(height: 874), 249)
+    }
+
+    /// The strip, the tabs and the card round alike.
+    func testEveryGlassSurfaceSharesOneRadius() {
+        XCTAssertEqual(ChatPagesTabsLayout.Metrics.radius, 20)
+        XCTAssertEqual(ChatAwayStripLayout.Metrics.height / 2, ChatPagesTabsLayout.Metrics.radius)
+        XCTAssertEqual(ChatPagesTabsLayout.Metrics.capsule / 2, ChatPagesTabsLayout.Metrics.radius)
     }
 
     /// The tabs take the card's column, so the card, the strip and the

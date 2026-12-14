@@ -219,7 +219,12 @@ final class AgentToolsHarness {
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
-            window.rootViewController = navigation
+            // With pages, the app's own shell, so its swipes are the app's (`PopGestureDelegate`).
+            if arguments.contains("-page") || arguments.contains("-pages") {
+                window.rootViewController = ShellViewController(context: context, phone: navigation)
+            } else {
+                window.rootViewController = navigation
+            }
             window.layoutIfNeeded()
             // `-page` or `-pages`: the chat's pages on, as Settings turns them on.
             if arguments.contains("-page") || arguments.contains("-pages") { account.localSettings.chatPages = true }

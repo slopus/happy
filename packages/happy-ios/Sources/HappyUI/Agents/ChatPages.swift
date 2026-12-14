@@ -55,6 +55,22 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    /// Only a sideways swipe turns the page, so the transcript's own pan
+    /// (which waits for this one) scrolls at once; on the first page a
+    /// swipe to the right is iOS's back, never the pager's.
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard gesture === panGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
+        let velocity = panGestureRecognizer.velocity(in: self)
+        guard abs(velocity.x) > abs(velocity.y) else { return false }
+        let leading = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -velocity.x : velocity.x
+        if contentOffset.x <= 0, leading > 0 { return false }
+        return super.gestureRecognizerShouldBegin(gesture)
+    }
+
+    /// At rest on the first page it moves nothing sideways, as far as
+    /// iOS's back is concerned.
+    var restsOnFirstPage: Bool { contentOffset.x <= 0 && !isDragging && !isDecelerating }
+
     func show(_ page: Int, animated: Bool) {
         let x = ChatPagesLayout.offset(page: page, width: bounds.width)
         setContentOffset(CGPoint(x: x, y: 0), animated: animated)
@@ -167,14 +183,13 @@ final class ChatPagesTabBar: UIView {
     }
 }
 
-/// Over the composer while the chat is swiped away: the agent's working
-/// line, as the transcript's header has it, and how many replies came
-/// since. A tap goes back to the chat.
+/// Over the composer while the chat is swiped away and replies came
+/// since: the first line of the latest, and how many. What the agent is
+/// at is the header's alone. A tap goes back to the chat.
 final class ChatAwayStrip: UIControl {
     /// The composer's glass, untinted, as the card and the tabs have it.
     private let glass = GlassCapsuleView(interactive: true, tinted: false)
-    private let working = WorkingView()
-    private let done = UILabel()
+    private let line = UILabel()
     private let count = UILabel()
     private(set) var unread = 0
 
@@ -182,15 +197,14 @@ final class ChatAwayStrip: UIControl {
         super.init(frame: frame)
         glass.isUserInteractionEnabled = false
         addSubview(glass)
-        for label in [done, count] {
+        for label in [line, count] {
             label.font = Fonts.ui(.regular, size: WorkingLayout.Metrics.fontSize)
             label.isUserInteractionEnabled = false
             glass.contentView.addSubview(label)
         }
-        done.textColor = UIColor(Palette.textSecondary)
+        line.textColor = UIColor(Palette.text)
         count.textColor = UIColor(Palette.textLink)
         count.textAlignment = .right
-        glass.contentView.addSubview(working)
         accessibilityIdentifier = "chat-away"
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -198,16 +212,14 @@ final class ChatAwayStrip: UIControl {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// Anything to say: the agent at work, or replies not read.
-    var says: Bool { working.activity != nil || unread > 0 }
+    /// Anything to say: replies not read.
+    var says: Bool { unread > 0 }
 
-    func show(_ activity: Activity?, unread: Int, last: String?) {
+    func show(unread: Int, last: String?) {
         self.unread = unread
-        working.show(activity)
-        done.isHidden = activity != nil
-        done.text = last ?? Strings.ChatPages.backToChat
+        line.text = last ?? Strings.ChatPages.backToChat
         count.text = unread > 0 ? Strings.ChatPages.new(unread) : nil
-        accessibilityLabel = [activity == nil ? done.text : Strings.HeaderStatus.text(.online, activity: activity, loaded: true), count.text].compactMap { $0 }.joined(separator: ", ")
+        accessibilityLabel = [line.text, count.text].compactMap { $0 }.joined(separator: ", ")
         setNeedsLayout()
     }
 
@@ -220,8 +232,7 @@ final class ChatAwayStrip: UIControl {
     func place(_ layout: ChatAwayStripLayout) {
         if frame != layout.frame { frame = layout.frame }
         glass.frame = bounds
-        working.frame = layout.working
-        done.frame = layout.working.inset(by: UIEdgeInsets(top: 0, left: WorkingLayout.Metrics.side, bottom: 0, right: 8))
+        line.frame = layout.text
         count.isHidden = layout.count == nil
         if let frame = layout.count { count.frame = frame }
     }

@@ -769,6 +769,10 @@ final class PopGestureDelegate: NSObject, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if isContent(gesture), Self.hasHorizontalContent(above: touch.view) { return false }
+        // UIKit's own answer refuses a touch in a scroll view that moves
+        // sideways; an agent chat's pages at rest on the chat leave a swipe
+        // to the right to back, as any chat does (`ChatPagerView`).
+        if isContent(gesture), Self.chatPager(above: touch.view)?.restsOnFirstPage == true { return true }
         let result = system(for: gesture)?.gestureRecognizer?(gesture, shouldReceive: touch) ?? true
         return result
     }
@@ -820,10 +824,25 @@ final class PopGestureDelegate: NSObject, UIGestureRecognizerDelegate {
         return (gesture.view?.superview as? UltraScrollView)?.contentView === gesture.view
     }
 
+    static func chatPager(above view: UIView?) -> ChatPagerView? {
+        var ancestor = view
+        while let current = ancestor {
+            if let pager = current as? ChatPagerView { return pager }
+            ancestor = current.superview
+        }
+        return nil
+    }
+
     static func hasHorizontalContent(above view: UIView?) -> Bool {
         var ancestor = view
         while let current = ancestor {
             if current is HorizontalListView { return true }
+            // An agent chat's pages at rest on the chat: a swipe to the
+            // right there is back's, as on any chat.
+            if let pager = current as? ChatPagerView, pager.restsOnFirstPage {
+                ancestor = current.superview
+                continue
+            }
             if let scroll = current as? UIScrollView,
                scroll.isScrollEnabled, scroll.contentSize.width > scroll.bounds.width + 1 {
                 return true

@@ -42,6 +42,9 @@ public struct ChatPagesLayout: Equatable, Sendable {
 public struct ChatPagesTabsLayout: Equatable, Sendable {
     public enum Metrics {
         public static let capsule: CGFloat = 40
+        /// The corner every glass surface of the pages shares: the tabs'
+        /// and the strip's round ends, and the composer card's corners.
+        public static let radius: CGFloat = capsule / 2
         public static let inset: CGFloat = 2
         public static let intoSafeArea: CGFloat = 10
         /// The unread dot, on the icon's top trailing corner.
@@ -77,38 +80,40 @@ public struct ChatPagesTabsLayout: Equatable, Sendable {
     }
 }
 
-/// The strip over the composer while the transcript is swiped away: the
-/// agent's working line at its leading end, and how many replies came
-/// since at its trailing end, the card's width, `Metrics.gap` above it.
+/// The strip over the composer while the transcript is swiped away and
+/// replies came since: the latest's first line at its leading end, how
+/// many at its trailing end, the card's width, `Metrics.gap` above it. As
+/// tall as the tabs, so its round ends match theirs and the card's corners.
 public struct ChatAwayStripLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let height: CGFloat = 32
+        public static let height: CGFloat = ChatPagesTabsLayout.Metrics.capsule
         public static let gap: CGFloat = 8
         /// The count's side inset, as the working line's (`WorkingLayout.Metrics.side`).
         public static let side: CGFloat = 16
-        /// The working line's row inside the strip.
-        public static let working: CGFloat = 36
+        /// The line's row inside the strip.
+        public static let row: CGFloat = 36
     }
 
     /// In the screen.
     public var frame: CGRect
-    /// In the strip.
-    public var working: CGRect
+    /// In the strip: the reply's line, inset from the round end.
+    public var text: CGRect
     public var count: CGRect?
 
     /// `count` is the count's measured width, nil without one.
     public init(card: CGRect, count: CGFloat?) {
         typealias M = Metrics
         frame = CGRect(x: card.minX, y: card.minY - M.gap - M.height, width: card.width, height: M.height)
-        let rowY = (M.height - M.working) / 2
+        let rowY = (M.height - M.row) / 2
+        var end = card.width - M.side
         if let count {
-            let countFrame = CGRect(x: card.width - M.side - count, y: rowY, width: count, height: M.working)
+            let countFrame = CGRect(x: card.width - M.side - count, y: rowY, width: count, height: M.row)
             self.count = countFrame
-            working = CGRect(x: 0, y: rowY, width: max(0, countFrame.minX), height: M.working)
+            end = countFrame.minX - M.gap
         } else {
             self.count = nil
-            working = CGRect(x: 0, y: rowY, width: card.width, height: M.working)
         }
+        text = CGRect(x: M.side, y: rowY, width: max(0, end - M.side), height: M.row)
     }
 
     /// Where the pages beside the chat end, from the screen's foot: over

@@ -408,13 +408,16 @@ public final class AgentInputCardView: UIView {
     /// Liquid glass in place of the frosted material, its shadow and its
     /// rim (`usesGlass`): the agent chat's, over its pages.
     private var glassView: UIVisualEffectView?
+    /// Glass, the card rounds as the chat pages' tabs and strip do.
+    private var shellRadius: CGFloat { usesGlass ? ChatPagesTabsLayout.Metrics.radius : metrics.shellRadius }
     var usesGlass = false {
         didSet {
             guard usesGlass != oldValue else { return }
+            surface.layer.cornerRadius = shellRadius
             if usesGlass, glassView == nil {
                 let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
                 glass.isUserInteractionEnabled = false
-                glass.cornerConfiguration = .corners(radius: .fixed(metrics.shellRadius))
+                glass.cornerConfiguration = .corners(radius: .fixed(shellRadius))
                 surface.insertSubview(glass, at: 0)
                 glassView = glass
             }
@@ -577,7 +580,7 @@ public final class AgentInputCardView: UIView {
 
         layer.shadowColor = UIColor(Palette.shadow).cgColor
         surface.clipsToBounds = true
-        surface.layer.cornerRadius = metrics.shellRadius
+        surface.layer.cornerRadius = shellRadius
         surface.layer.cornerCurve = .continuous
         addSubview(surface)
         material.clipsToBounds = true
@@ -1345,7 +1348,7 @@ public final class AgentInputCardView: UIView {
             return
         }
         let layout = layout(width: bounds.width)
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: metrics.shellRadius).cgPath
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: shellRadius).cgPath
 
         if let strip = layout.attachments {
             attachmentStrip.isHidden = false
@@ -1615,7 +1618,7 @@ public final class AgentInputCardView: UIView {
         middle.isHidden = isDesktop || isCompact
         primaryHost.isHidden = isDesktop
         installedDesktopControls?.isHidden = !isDesktop
-        surface.layer.cornerRadius = isDesktop ? AgentInputDesktopLayout.Metrics.panelRadius : metrics.shellRadius
+        surface.layer.cornerRadius = isDesktop ? AgentInputDesktopLayout.Metrics.panelRadius : shellRadius
         let padding = isDesktop
             ? (top: AgentInputDesktopLayout.Metrics.textPaddingTop, bottom: AgentInputDesktopLayout.Metrics.textPaddingBottom)
             : (top: metrics.inputPaddingTop, bottom: metrics.inputPaddingBottom)
