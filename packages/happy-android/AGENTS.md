@@ -293,8 +293,8 @@ win:
   what Happy is). First run and Add are the same screen, as on iOS (Steve,
   2026-12-14): the Self Hosted / Cloud toggle, Self Hosted first (Cloud's Beta tag, or
   Waitlist while a server keeps the phone waiting), Start (Self Hosted's Pair
-  self hosted agent, which opens the guide at once, or Cloud's Setup Happy Cloud
-  with Happy Cloud's mark, `RoundButton(icon)`) and a faint "or" over
+  self hosted agent, which opens the guide at once, or Cloud's Setup Happy Cloud,
+  words only) and a faint "or" over
   Scan QR code (Add's scanner, which reads a self-hosted pairing code or a
   computer's phone sign-in alike; `StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch

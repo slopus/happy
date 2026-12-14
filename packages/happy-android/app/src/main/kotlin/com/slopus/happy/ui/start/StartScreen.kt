@@ -140,8 +140,8 @@ object StartSpec {
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Cloud with
  *                  its Beta pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
- *                  Pair self hosted agent (Self Hosted), or Happy Cloud's mark and
- *                  Setup Happy Cloud (Cloud), [onStart] with the way chosen
+ *                  Pair self hosted agent (Self Hosted), or Setup Happy
+ *                  Cloud (Cloud), [onStart] with the way chosen
  *   or             a faint "or", 12 under Start and 12 over Scan QR code
  *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'
  *                  secondary: the surface under the ink), 24 above the
@@ -262,8 +262,6 @@ internal fun StartActions(
             title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
             onClick = onStart,
             loading = connecting,
-            // Happy Cloud's mark, the cloud with the H cut out, before Setup Happy Cloud.
-            icon = if (way == StartWay.Cloud) androidx.compose.ui.res.painterResource(R.drawable.cloud_mark) else null,
             modifier = Modifier.tag(StartTags.CONNECT),
         )
         SecondaryWay(tint, onScan, enabled = !connecting, tagged = tagged)
