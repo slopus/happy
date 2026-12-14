@@ -62,7 +62,7 @@ enum HappyScan {
 
     /// Reads a code and opens it. `busy` brackets the network work;
     /// `invite` takes a Happy Cloud invite where the screen opens it itself
-    /// (`open`).
+    /// (`open`); `explanation` replaces the intent's line at the top.
     @discardableResult
     static func scan(
         intent: ScanIntent,
@@ -70,11 +70,12 @@ enum HappyScan {
         on controller: UIViewController,
         otherWays: [ScannerWay] = [],
         invite: (@MainActor (CloudInviteLink) -> Void)? = nil,
+        explanation: String? = nil,
         busy: (Bool) -> Void
     ) async -> Result {
         // Adding, where a computer's code is found: during its setup, or
         // in its settings.
-        let explanation = intent == .connect ? nil : Strings.Scanner.explanation
+        let explanation = explanation ?? (intent == .connect ? nil : Strings.Scanner.explanation)
         guard let text = await read(from: controller, otherWays: otherWays, explanation: explanation) else {
             log.debug("scanner closed without a code")
             return .ended

@@ -49,6 +49,30 @@ final class HostedQRScannerEngineTests: XCTestCase {
         XCTAssertEqual(visibleTexts(scanner), [Strings.Scanner.hint])
     }
 
+    /// Onboarding's line at the top, over the camera: white, whole (never
+    /// cut short at any width it is laid out at) and clear of the close
+    /// button and the viewfinder. Rendered for review where
+    /// `HAPPY_SHOTS_DIR` is set.
+    func testOnboardingsLineIsWholeOverTheCamera() async throws {
+        let camera = FixtureCamera()
+        window?.isHidden = true
+        let scanner = QRScannerViewController(camera: camera)
+        scanner.explanation = Strings.Scanner.onboarding
+        window = hostedKeyWindow(in: try await hostedActiveScene(), root: scanner)
+        scanner.view.layoutIfNeeded()
+        XCTAssertEqual(visibleTexts(scanner), [Strings.Scanner.hint, Strings.Scanner.onboarding])
+        let line = try XCTUnwrap(scanner.view.subviews.compactMap { $0 as? StyledLabel }.first { $0.string == Strings.Scanner.onboarding })
+        XCTAssertGreaterThanOrEqual(line.frame.height, line.measurable.height(fitting: line.frame.width), "cut short")
+        XCTAssertLessThanOrEqual(line.frame.maxY, try viewfinder(scanner).minY)
+        XCTAssertGreaterThanOrEqual(line.frame.minX, 0)
+        XCTAssertLessThanOrEqual(line.frame.maxX, scanner.view.bounds.width)
+        if let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"], let window {
+            try await Task.sleep(for: .milliseconds(300))
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(dir)/ios-scanner-onboarding.png"))
+        }
+    }
+
     /// A turn of the device or the window changes the preview's rotation,
     /// and the area follows; a layout that changes nothing sends nothing.
     func testATurnHandsOverTheAreaAgain() async throws {

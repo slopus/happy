@@ -6,10 +6,12 @@ import CoreGraphics
 /// The screen after the first one's Pair self hosted agent, and Setup desktop app (InstallDesktopViewController,
 /// Android's InstallDesktopScreen), laid out as the first screen is so the
 /// two read as one: the art in the slides' square at the slides' place,
-/// Scan QR code where Start was (centred, as wide as its label, at
-/// least 280, as far above the bottom inset as it), "No computer handy?"
-/// where the "or" was and Continue on this phone where Scan QR code was,
-/// and the words where the slides' words and dots were, in a slide's type:
+/// Scan QR code exactly where the first screen's Scan QR code is (its
+/// bounds, so it stays put between them and only becomes the filled
+/// one; where Start is on a first screen without it), and the words
+/// where the slides' words and dots were, in a slide's type. Setup
+/// desktop app adds Skip for now, a quiet text action, under Scan QR
+/// code, the pair as low as a step's actions:
 ///
 ///     TV scene                       the slides' art square and place
 ///     24 (16 in a short window)
@@ -107,9 +109,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public var link: CGRect
     public var linkLabel: CGRect
     public var button: CGRect
-    /// The line over the second action, its own size, centred where the
-    /// first screen's "or" is; zero without one.
-    public var note: CGRect
+    /// Skip for now under Scan QR code, a text action as wide; zero without one.
     public var secondary: CGRect
     /// The Desktop preview and the line under it; zero without them.
     public var preview: CGRect = .zero
@@ -126,11 +126,10 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     /// `numbers` and `steps` are each step's number and its words; the
     /// first step's words are the site's link. `barBottom` is where this
     /// screen's bar ends, from the window's top: the upper filler's room
-    /// starts there. `note` is the line over the second action, its own
-    /// size; `secondary` says the second action shows, so the content
-    /// reaches past it.
+    /// starts there. `skip` is a quiet text action's own size under Scan QR code
+    /// (Setup desktop app's Skip for now); zero leaves it out.
     public init(size: CGSize, safeArea: LayoutInsets, barBottom: CGFloat, start: StartLayout, title: Measurable, numbers: [Measurable], steps stepWords: [Measurable],
-                button buttonSize: CGSize, note noteSize: CGSize = .zero, secondary hasSecondary: Bool = false, preview previewSize: CGSize = .zero, hint hintText: Measurable? = nil) {
+                button buttonSize: CGSize, skip skipSize: CGSize = .zero, preview previewSize: CGSize = .zero, hint hintText: Measurable? = nil) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         // The slides' column.
@@ -153,19 +152,27 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let words = titleSize.height + M.titleGap + stepsHeight + previewHeight + hintHeight
         let stage = max(start.gallery.height, side + start.artGap + words)
         let artY = start.gallery.minY + start.art.minY
-        let buttonY = max(start.button.minY, artY + stage + M.margin)
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
             CGRect(x: safeArea.left + (width - size.width) / 2, y: y, width: size.width, height: size.height)
         }
-        button = centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY)
-        secondary = start.cloud == .zero ? .zero : start.cloud.offsetBy(dx: 0, dy: button.minY - start.button.minY)
-        if noteSize.height > 0, start.separator != .zero {
-            let noteWidth = min(textWidth, ceil(noteSize.width))
-            note = CGRect(x: safeArea.left + ((width - noteWidth) / 2).rounded(), y: start.separator.minY + button.minY - start.button.minY,
-                          width: noteWidth, height: ceil(noteSize.height))
+        // Scan QR code where the first screen's is (its second action),
+        // the same bounds, so it stays put between the two; under Start's
+        // place without one. With Skip for now, the pair sits as low as a
+        // step's actions (`CloudStageLayout`): Skip `bottomPadding` over
+        // the bottom inset, Scan QR code `textActionGap` over it. Taller
+        // words push them down by as much, and the content scrolls.
+        let skipHeight = ceil(skipSize.height)
+        let resting: CGFloat
+        if skipHeight > 0 {
+            let floor = start.button.maxY + start.bottomPadding - CloudStageLayout.Metrics.bottomPadding
+            resting = floor - skipHeight - CloudStageLayout.Metrics.textActionGap - buttonSize.height
         } else {
-            note = .zero
+            resting = start.cloud == .zero ? start.button.minY : start.cloud.minY
         }
+        let buttonY = max(resting, artY + stage + M.margin)
+        let place = start.cloud == .zero || skipHeight > 0 ? centred(CGSize(width: buttonWidth, height: buttonSize.height), buttonY) : start.cloud
+        button = place.offsetBy(dx: 0, dy: buttonY - place.minY)
+        secondary = skipHeight > 0 ? CGRect(x: button.minX, y: button.maxY + CloudStageLayout.Metrics.textActionGap, width: button.width, height: skipHeight) : .zero
         art = centred(CGSize(width: side, height: side), artY)
         var y = art.maxY + start.artGap
         self.title = centred(titleSize, y)
@@ -196,7 +203,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         let targetHeight = max(M.linkMinHeight, site.height)
         link = CGRect(x: site.minX - M.linkPadding, y: site.midY - targetHeight / 2, width: site.width + M.linkPadding * 2, height: targetHeight)
         linkLabel = CGRect(x: M.linkPadding, y: (targetHeight - site.height) / 2, width: site.width, height: site.height)
-        contentHeight = max(size.height, (hasSecondary && secondary != .zero ? secondary : button).maxY + start.bottomPadding + safeArea.bottom)
+        let lowest = secondary == .zero ? button : secondary
+        let under = secondary == .zero ? (start.cloud == .zero ? start.bottomPadding : start.button.maxY + start.bottomPadding - start.cloud.maxY) : CloudStageLayout.Metrics.bottomPadding
+        contentHeight = max(size.height, lowest.maxY + under + safeArea.bottom)
 
         let wordsBottom = max(blockBottom, rows.map { max($0.number.maxY, $0.text.maxY) }.max() ?? self.title.maxY)
         // Each room, and what a filler keeps clear at its bottom end (at its top, always a control's margin).

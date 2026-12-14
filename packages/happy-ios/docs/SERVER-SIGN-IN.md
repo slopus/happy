@@ -746,7 +746,7 @@ split contract (v1, frozen 2026-11-15).
   Setup desktop app last, once its walk is done on the phone, with no
   step before it: Happy Cloud's instructions (download, install and
   open, a picture of Desktop's Resume mobile onboarding), then Scan QR
-  code or Skip for now, which opens the server. The offer is kept per connection across
+  code, with Skip for now (a quiet text action) under it, which opens the server. The offer is kept per connection across
   launches until Skip or an approved desktop sign-in answers it. A
   server signed in from Happy Desktop's code is never offered it.
   Connect your AI no longer hands setup to the computer: it is Skip for

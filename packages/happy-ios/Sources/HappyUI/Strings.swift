@@ -363,6 +363,10 @@ public enum Strings {
         /// At the top while adding: where the code is. Happy on a computer
         /// shows one whether it runs Local or signs in to Happy Cloud.
         public static let explanation = "Open Happy on your computer and scan the QR code it shows."
+        /// Onboarding's (the first screen's and its guides' Scan QR code):
+        /// the code Happy Desktop shows during its setup. English only, as
+        /// those screens are.
+        public static let onboarding = "Scan the QR code shown in the Happy desktop app during setup."
         public static let openSettings = "Open Settings"
         public static let unavailable = "This device has no camera that can scan QR codes."
         public static let close = "Close"

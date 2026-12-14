@@ -251,7 +251,7 @@ final class StartViewController: UIViewController {
     private func startScan() {
         guard !busy else { return }
         Analytics.shared.onboardingWayChosen(.scanCode)
-        AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
+        AccountAdding.begin(context: context, from: self, explanation: Strings.Scanner.onboarding) { [weak self] in self?.busy = $0 }
     }
 }
 

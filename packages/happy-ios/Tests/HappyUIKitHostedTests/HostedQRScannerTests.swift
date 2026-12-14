@@ -220,6 +220,79 @@ final class HostedQRScannerTests: XCTestCase {
         scanner.camera.onCodes?(["done"])
     }
 
+    /// A control of `view`'s by its identifier.
+    private func button(_ identifier: String, in view: UIView) -> RoundButton? {
+        if let button = view as? RoundButton, button.accessibilityIdentifier == identifier { return button }
+        return view.subviews.lazy.compactMap { self.button(identifier, in: $0) }.first
+    }
+
+    /// Scan QR code stays put from the first screen to Pair self hosted
+    /// agent, measured in the window: the same bounds, now filled. Setup
+    /// desktop app's Skip for now sits under it, inside the safe area.
+    func testScanQRCodeStaysPutIntoTheGuide() async throws {
+        let context = try await signedIn(PairingServer())
+        let navigation = UINavigationController(rootViewController: StartViewController(context: context))
+        window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
+        navigation.view.layoutIfNeeded()
+        let welcome = try XCTUnwrap(button("start-scan", in: navigation.view))
+        let before = welcome.convert(welcome.bounds, to: nil)
+        navigation.pushViewController(InstallDesktopViewController(context: context, kind: .local), animated: false)
+        navigation.view.layoutIfNeeded()
+        let guide = try XCTUnwrap(button("install-desktop-scan", in: try XCTUnwrap(navigation.topViewController).view))
+        let after = guide.convert(guide.bounds, to: nil)
+        print("SCAN welcome \(before) guide \(after) window \(navigation.view.bounds.size)")
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(welcome.glass, .regular)
+        XCTAssertNil(guide.glass, "the filled one")
+        XCTAssertEqual(guide.display, .filled)
+
+        let setup = InstallDesktopViewController(context: context, kind: .cloud)
+        setup.onSkip = {}
+        navigation.setViewControllers([setup], animated: false)
+        navigation.view.layoutIfNeeded()
+        let scan = try XCTUnwrap(button("install-desktop-scan", in: setup.view)).convert(guide.bounds, to: nil)
+        let skip = try XCTUnwrap(button("install-desktop-skip", in: setup.view))
+        let skipFrame = skip.convert(skip.bounds, to: nil)
+        print("SETUP scan \(scan) skip \(skipFrame)")
+        XCTAssertEqual(skip.display, .inverted, "a text action: no fill, no outline")
+        XCTAssertGreaterThanOrEqual(skipFrame.height, 44, "a whole target")
+        XCTAssertGreaterThanOrEqual(skipFrame.minY, scan.maxY)
+        XCTAssertLessThanOrEqual(skipFrame.maxY, setup.view.bounds.height - setup.view.safeAreaInsets.bottom)
+    }
+
+    /// Onboarding's Scan QR code, on the first screen and on both guides,
+    /// says where its code is: Happy Desktop's setup. Every other scan
+    /// keeps its own line.
+    func testOnboardingsScansSayWhereTheCodeIs() async throws {
+        let context = try await signedIn(PairingServer())
+        let routes: [(String, () -> UIViewController)] = [
+            ("start-scan", { StartViewController(context: context) }),
+            ("install-desktop-scan", { InstallDesktopViewController(context: context, kind: .local) }),
+            ("install-desktop-scan", { InstallDesktopViewController(context: context, kind: .cloud) }),
+        ]
+        for (identifier, make) in routes {
+            let navigation = UINavigationController(rootViewController: make())
+            window?.isHidden = true
+            window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
+            navigation.view.layoutIfNeeded()
+            try XCTUnwrap(button(identifier, in: navigation.view), identifier).tapped()
+            try await wait { (navigation.presentedViewController as? QRScannerViewController).map { !$0.isBeingPresented } ?? false }
+            let scanner = try XCTUnwrap(navigation.presentedViewController as? QRScannerViewController)
+            XCTAssertEqual(scanner.explanation, "Scan the QR code shown in the Happy desktop app during setup.", identifier)
+            // Not a Happy code: the scanner closes and says so.
+            scanner.camera.onCodes?(["done"])
+            try await wait { !(navigation.presentedViewController is QRScannerViewController) }
+            navigation.dismiss(animated: false)
+        }
+
+        let (_, adding) = try await openScanner { host in AccountAdding.begin(context: context, from: host) }
+        XCTAssertEqual(adding.explanation, Strings.Scanner.explanation, "adding from the app keeps its line")
+        adding.camera.onCodes?(["done"])
+        let (_, connecting) = try await openScanner { host in Task { await HappyScan.scan(intent: .connect, context: context, on: host) } }
+        XCTAssertNil(connecting.explanation, "connecting says nothing at the top")
+        connecting.camera.onCodes?(["done"])
+    }
+
     // MARK: Every kind of code, from the camera on
 
     private let keyText = CanonicalBase64URL.encode(Data(repeating: 9, count: 32))

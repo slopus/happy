@@ -45,49 +45,25 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.contentHeight, 852)
     }
 
-    /// Where the first screen offers Happy Cloud under Start, Start rises,
-    /// and Scan QR code rises with it.
-    func testScanRisesWithStartOverHappyCloud() {
+    /// The first screen as it is, Scan QR code under Start and "or":
+    /// Scan QR code keeps its bounds exactly, from one screen to the next.
+    func testScanIsTheFirstScreensScanQRCodeExactly() {
         let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
             StartLayout.Slide(
                 title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
                 body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
             )
         }
-        let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 200, height: 44),
-                                slides: slides, dots: CGSize(width: 120, height: 26))
-        let layout = InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
-                                          numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
-                                          button: CGSize(width: 150, height: 56))
-        XCTAssertEqual(start.bottomPadding, 80)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 750, width: 280, height: 44))
-        XCTAssertEqual(layout.button.minY, start.button.minY)
-        XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
-    }
-
-    /// "No computer handy?" sits where the first screen's "or" is, its own
-    /// size and centred, and Continue on this phone where its Scan QR code
-    /// is: the two screens' buttons and lines in the same places.
-    func testNoComputerAndContinueOnThisPhoneAreWhereOrAndScanWere() {
-        let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
-            StartLayout.Slide(
-                title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
-                body: Measurable { CGSize(width: $0, height: CGFloat(lines.1) * 24) }
-            )
-        }
-        let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 150, height: 56),
+        let start = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 220, height: 56), cloud: CGSize(width: 150, height: 56),
                                 separator: CGSize(width: 14, height: 20), slides: slides, dots: CGSize(width: 120, height: 26))
         let layout = InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
                                           numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
-                                          button: CGSize(width: 150, height: 56), note: CGSize(width: 125.6, height: 20))
-        XCTAssertEqual(start.button, CGRect(x: 56.5, y: 638, width: 280, height: 56))
-        XCTAssertEqual(layout.button, start.button)
-        XCTAssertEqual(layout.note, CGRect(x: 134, y: 706, width: 126, height: 20))
-        XCTAssertEqual(layout.note.minY, start.separator.minY)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 738, width: 280, height: 56))
-        XCTAssertEqual(layout.secondary, start.cloud)
-        // Without a line, nothing is placed for it.
-        XCTAssertEqual(self.layout().0.note, .zero)
+                                          button: CGSize(width: 150, height: 56))
+        XCTAssertEqual(start.cloud, CGRect(x: 56.5, y: 738, width: 280, height: 56))
+        XCTAssertEqual(layout.button, start.cloud)
+        XCTAssertEqual(layout.secondary, .zero)
+        XCTAssertEqual(layout.contentHeight, 852)
+        XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
     }
 
     /// The art is the slides' square at the slides' place; the words follow it as a slide's do.
@@ -294,22 +270,27 @@ final class InstallDesktopLayoutTests: XCTestCase {
         }
     }
 
-    /// Setup desktop app: Skip for now where the first screen's Scan QR
-    /// code is, under Scan QR code, and a short window scrolls to it.
-    func testSkipSitsUnderScanAndTheContentReachesIt() {
-        let size = CGSize(width: 393, height: 300)
+    /// Setup desktop app: Scan QR code, then Skip for now 4 under it, the
+    /// pair as low as a step's actions (16 over the bottom inset); in a
+    /// short window the content scrolls to Skip.
+    func testSkipSitsUnderScanAsLowAsAStepsActions() {
         let slides = [StartLayout.Slide(title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24))]
-        let start = StartLayout(size: size, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 120, height: 56),
-                                slides: slides, dots: CGSize(width: 120, height: 26))
-        func layout(secondary: Bool) -> InstallDesktopLayout {
-            InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
-                                 numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
-                                 button: CGSize(width: 150, height: 56), secondary: secondary)
+        func layout(_ size: CGSize) -> (InstallDesktopLayout, StartLayout) {
+            let start = StartLayout(size: size, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 120, height: 56),
+                                    separator: CGSize(width: 14, height: 20), slides: slides, dots: CGSize(width: 120, height: 26))
+            return (InstallDesktopLayout(size: size, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
+                                         numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
+                                         button: CGSize(width: 150, height: 56), skip: CGSize(width: 120, height: 44)), start)
         }
-        let skip = layout(secondary: true)
-        XCTAssertEqual(skip.secondary.minY - skip.button.minY, start.cloud.minY - start.button.minY, accuracy: 0.001)
-        XCTAssertEqual(skip.secondary.midX, skip.button.midX, accuracy: 0.5)
-        XCTAssertEqual(skip.contentHeight, skip.secondary.maxY + start.bottomPadding + 34)
-        XCTAssertEqual(layout(secondary: false).contentHeight, skip.button.maxY + start.bottomPadding + 34, "without it, Scan QR code ends the content")
+        let (tall, _) = layout(phone)
+        XCTAssertEqual(tall.secondary, CGRect(x: 56.5, y: 852 - 34 - 16 - 44, width: 280, height: 44))
+        XCTAssertEqual(tall.button, CGRect(x: 56.5, y: tall.secondary.minY - 4 - 56, width: 280, height: 56))
+        XCTAssertEqual(tall.contentHeight, 852)
+
+        let (short, _) = layout(CGSize(width: 393, height: 300))
+        XCTAssertGreaterThanOrEqual(short.button.minY, short.steps[1].text.maxY + 16, "never over the words")
+        XCTAssertEqual(short.secondary.minY, short.button.maxY + 4)
+        XCTAssertEqual(short.contentHeight, short.secondary.maxY + 16 + 34)
+        XCTAssertGreaterThan(short.contentHeight, 300, "it scrolls")
     }
 }

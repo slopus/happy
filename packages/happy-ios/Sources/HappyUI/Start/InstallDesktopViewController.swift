@@ -67,8 +67,9 @@ final class InstallDesktopViewController: UIViewController {
         return label
     }
     private let scan = RoundButton(title: Strings.Onboarding.scanButton)
-    /// Skip for now, where the first screen's Scan QR code is; only with `onSkip`.
-    let skip = RoundButton(title: Strings.PairMyComputer.skip)
+    /// Skip for now, a quiet text action under Scan QR code, as a step's
+    /// (`CloudStageViewController.quiet`); only with `onSkip`.
+    let skip = RoundButton(title: Strings.PairMyComputer.skip, size: .normal, display: .inverted)
     /// Skip for now: shown when set, and the presenter answers the offer.
     var onSkip: (() -> Void)?
     private lazy var more = UIBarButtonItem(
@@ -122,8 +123,7 @@ final class InstallDesktopViewController: UIViewController {
         hint.string = kind == .local ? Strings.PairMyComputer.hintLocal : Strings.PairMyComputer.hintCloud
         hint.accessibilityIdentifier = "install-desktop-hint"
         skip.accessibilityIdentifier = "install-desktop-skip"
-        skip.glass = .regular
-        skip.label.color = Palette.startText
+        CloudStageViewController.quiet(skip)
         skip.isHidden = onSkip == nil
         skip.onTap = { [weak self] in
             guard let self, !busy else { return }
@@ -158,7 +158,7 @@ final class InstallDesktopViewController: UIViewController {
             numbers: numbers.map(\.measurable),
             steps: [site.label.measurable, follow.measurable],
             button: button,
-            secondary: onSkip != nil,
+            skip: onSkip == nil ? .zero : skip.layout(width: StartLayout.Metrics.buttonMinWidth).size,
             preview: preview.sizeThatFits(CGSize(width: DesktopPreviewLayout.Metrics.maxWidth, height: 0)),
             hint: hint.measurable
         )
@@ -228,7 +228,7 @@ final class InstallDesktopViewController: UIViewController {
     /// The scanner; whatever it reads, `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
-        AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
+        AccountAdding.begin(context: context, from: self, explanation: Strings.Scanner.onboarding) { [weak self] in self?.busy = $0 }
     }
 }
 
