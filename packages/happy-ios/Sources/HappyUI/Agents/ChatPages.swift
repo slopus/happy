@@ -73,12 +73,14 @@ final class ChatPagerView: UIScrollView, UIScrollViewDelegate {
     }
 }
 
-/// The tabs under the composer: a short row of icons, no titles, the
-/// shown page's in full ink; a dot on the chat's while replies wait.
-/// The keyboard covers it.
+/// The tabs under the composer: a small glass capsule of icons, no
+/// titles, the shown page's on a pill, as a tab bar has it; a dot on the
+/// chat's while replies wait. The keyboard covers it.
 final class ChatPagesTabBar: UIView {
     var onPick: ((ChatPage) -> Void)?
     private(set) var pages: [ChatPage] = []
+    private let glass = GlassCapsuleView(interactive: true)
+    private let pill = UIView()
     private var buttons: [UIButton] = []
     private let dot = UIView()
     private var selected = ChatPage.chat
@@ -87,10 +89,14 @@ final class ChatPagesTabBar: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "chat-tabs"
+        addSubview(glass)
+        pill.backgroundColor = UIColor(Palette.text).withAlphaComponent(0.08)
+        pill.isUserInteractionEnabled = false
+        glass.contentView.addSubview(pill)
         dot.backgroundColor = UIColor(Palette.textDestructive)
         dot.isUserInteractionEnabled = false
         dot.isHidden = true
-        addSubview(dot)
+        glass.contentView.addSubview(dot)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -110,7 +116,7 @@ final class ChatPagesTabBar: UIView {
             button.accessibilityLabel = page.title
             button.accessibilityIdentifier = "chat-tab-\(page)"
             button.addAction(UIAction { [weak self] _ in self?.onPick?(page) }, for: .touchUpInside)
-            insertSubview(button, belowSubview: dot)
+            glass.contentView.insertSubview(button, belowSubview: dot)
             return button
         }
         apply()
@@ -118,8 +124,12 @@ final class ChatPagesTabBar: UIView {
     }
 
     func select(_ page: ChatPage) {
+        guard page != selected else { return }
         selected = page
         apply()
+        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.layoutIfNeeded()
+        }
     }
 
     func setUnread(_ count: Int) {
@@ -134,12 +144,18 @@ final class ChatPagesTabBar: UIView {
         }
         dot.isHidden = unread == 0
         buttons.first?.accessibilityValue = unread > 0 ? Strings.ChatPages.new(unread) : nil
+        setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let layout = ChatPagesTabsLayout(width: bounds.width, count: buttons.count, safeBottom: 0)
+        glass.frame = layout.capsule
         for (button, frame) in zip(buttons, layout.buttons) { button.frame = frame }
+        if let index = pages.firstIndex(of: selected), layout.buttons.indices.contains(index) {
+            pill.frame = layout.buttons[index]
+            pill.layer.cornerRadius = pill.frame.height / 2
+        }
         if let first = layout.buttons.first {
             dot.frame = ChatPagesTabsLayout.dot(button: first)
             dot.layer.cornerRadius = dot.frame.height / 2

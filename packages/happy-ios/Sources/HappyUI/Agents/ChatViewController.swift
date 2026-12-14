@@ -685,6 +685,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func setUpPages() {
+        card.usesGlass = true
         view.addSubview(pager)
         pager.addSubview(ultra)
         addPage(activityPage)

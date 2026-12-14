@@ -34,31 +34,33 @@ public struct ChatPagesLayout: Equatable, Sendable {
     }
 }
 
-/// The tabs under the composer: a row of small icons and no titles,
-/// `Metrics.spacing` apart and centred, reaching into the bottom safe
-/// area by `Metrics.intoSafeArea` so the row stays short.
+/// The tabs under the composer: a small glass capsule of icons, no
+/// titles, centred, the shown page's on a pill as a tab bar's; it reaches
+/// into the bottom safe area by `Metrics.intoSafeArea` so it stays short.
 public struct ChatPagesTabsLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let row: CGFloat = 30
-        public static let button: CGFloat = 44
-        public static let spacing: CGFloat = 20
+        public static let capsule: CGFloat = 40
+        public static let inset: CGFloat = 2
+        public static let button: CGFloat = 46
         public static let intoSafeArea: CGFloat = 10
         /// The unread dot, on the icon's top trailing corner.
         public static let dot: CGFloat = 7
         public static let dotOffset = CGPoint(x: 9, y: -8)
     }
 
-    /// The row's height from the screen's foot.
+    /// The bar's height from the screen's foot.
     public var height: CGFloat
-    /// Each button, in the bar.
+    /// In the bar.
+    public var capsule: CGRect
+    /// Each button, in the capsule; the selection pill is the selected one's.
     public var buttons: [CGRect]
 
     public init(width: CGFloat, count: Int, safeBottom: CGFloat) {
         typealias M = Metrics
-        height = M.row + max(0, safeBottom - M.intoSafeArea)
-        let total = CGFloat(count) * M.button + CGFloat(max(0, count - 1)) * M.spacing
-        let x = (width - total) / 2
-        buttons = (0..<count).map { CGRect(x: x + CGFloat($0) * (M.button + M.spacing), y: (M.row - M.button) / 2, width: M.button, height: M.button) }
+        height = M.capsule + max(0, safeBottom - M.intoSafeArea)
+        let capsuleWidth = CGFloat(count) * M.button + 2 * M.inset
+        capsule = CGRect(x: (width - capsuleWidth) / 2, y: 0, width: capsuleWidth, height: M.capsule)
+        buttons = (0..<count).map { CGRect(x: M.inset + CGFloat($0) * M.button, y: M.inset, width: M.button, height: M.capsule - 2 * M.inset) }
     }
 
     /// The dot over a button whose icon is centred in it.

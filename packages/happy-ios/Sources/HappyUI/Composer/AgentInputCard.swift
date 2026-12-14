@@ -405,6 +405,24 @@ public final class AgentInputCardView: UIView {
     private let surface = UIView()
     private let material = PartialBlurView(fraction: ComposerShadow.materialFraction)
     private let frosted = UIView()
+    /// Liquid glass in place of the frosted material, its shadow and its
+    /// rim (`usesGlass`): the agent chat's, over its pages.
+    private var glassView: UIVisualEffectView?
+    var usesGlass = false {
+        didSet {
+            guard usesGlass != oldValue else { return }
+            if usesGlass, glassView == nil {
+                let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+                glass.isUserInteractionEnabled = false
+                glass.cornerConfiguration = .corners(radius: .fixed(metrics.shellRadius))
+                surface.insertSubview(glass, at: 0)
+                glassView = glass
+            }
+            glassView?.isHidden = !usesGlass
+            applyAppearance()
+            setNeedsLayout()
+        }
+    }
     /// The attachment strip and the text, and the action row: each group
     /// fills the card so its children keep card coordinates, and moves as
     /// one for `setReveal`.
@@ -1317,6 +1335,7 @@ public final class AgentInputCardView: UIView {
         surface.frame = bounds
         material.frame = surface.bounds
         frosted.frame = surface.bounds
+        glassView?.frame = surface.bounds
         for group in [inputGroup, actionsGroup] {
             group.bounds = CGRect(origin: .zero, size: surface.bounds.size)
             group.center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
@@ -1611,9 +1630,11 @@ public final class AgentInputCardView: UIView {
         let isDesktop = configuration.desktop != nil
         layer.shadowOffset = CGSize(width: 0, height: dark ? ComposerShadow.darkOffsetY : ComposerShadow.lightOffsetY)
         layer.shadowRadius = dark ? ComposerShadow.darkRadius : ComposerShadow.lightRadius
-        layer.shadowOpacity = isDesktop ? 0 : dark ? ComposerShadow.darkOpacity : ComposerShadow.lightOpacity
+        layer.shadowOpacity = isDesktop || usesGlass ? 0 : dark ? ComposerShadow.darkOpacity : ComposerShadow.lightOpacity
         surface.backgroundColor = isDesktop ? UIColor(Palette.inputBackground) : nil
-        surface.layer.borderWidth = isDesktop ? 0 : hairline
+        surface.layer.borderWidth = isDesktop || usesGlass ? 0 : hairline
+        material.isHidden = isDesktop || usesGlass
+        frosted.isHidden = isDesktop || usesGlass
         surface.layer.borderColor = UIColor(Palette.composerRim).resolvedColor(with: traitCollection).cgColor
         // The typed text keeps the colour it was typed in; re-colour it.
         restyleText()

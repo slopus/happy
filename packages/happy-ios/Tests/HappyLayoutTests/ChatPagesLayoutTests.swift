@@ -64,15 +64,16 @@ final class ChatPagesLayoutTests: XCTestCase {
         XCTAssertEqual(strip.pagesBottom(height: 874), 241)
     }
 
-    func testTheTabsAreAShortRowOfIconsCentred() {
+    func testTheTabsAreASmallCapsuleCentred() {
         let tabs = ChatPagesTabsLayout(width: 402, count: 4, safeBottom: 34)
-        XCTAssertEqual(tabs.height, 54)
+        XCTAssertEqual(tabs.height, 64)
+        XCTAssertEqual(tabs.capsule, CGRect(x: 107, y: 0, width: 188, height: 40))
         XCTAssertEqual(tabs.buttons, [
-            CGRect(x: 83, y: -7, width: 44, height: 44),
-            CGRect(x: 147, y: -7, width: 44, height: 44),
-            CGRect(x: 211, y: -7, width: 44, height: 44),
-            CGRect(x: 275, y: -7, width: 44, height: 44),
+            CGRect(x: 2, y: 2, width: 46, height: 36),
+            CGRect(x: 48, y: 2, width: 46, height: 36),
+            CGRect(x: 94, y: 2, width: 46, height: 36),
+            CGRect(x: 140, y: 2, width: 46, height: 36),
         ])
-        XCTAssertEqual(ChatPagesTabsLayout.dot(button: tabs.buttons[0]), CGRect(x: 110.5, y: 3.5, width: 7, height: 7))
+        XCTAssertEqual(ChatPagesTabsLayout.dot(button: tabs.buttons[0]), CGRect(x: 30.5, y: 8.5, width: 7, height: 7))
     }
 }
