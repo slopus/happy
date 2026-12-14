@@ -575,7 +575,7 @@ class AgentSession internal constructor(
      * same steps on the phone, and opens by itself once the server says
      * they are finished. Nothing is completed or skipped meanwhile. Not at
      * all where it last said nothing is left (onboarding walked here, then
-     * Setup Desktop), and never on a server that is not Happy Cloud's.
+     * Setup desktop app), and never on a server that is not Happy Cloud's.
      */
     suspend fun awaitComputerSetup() {
         val driver = onboarding ?: return

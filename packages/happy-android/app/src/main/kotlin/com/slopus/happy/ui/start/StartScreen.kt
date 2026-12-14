@@ -137,10 +137,10 @@ object StartSpec {
  *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
  *                  Steve) and the toggle:
  *                  what Happy is ([StartSlides]), whichever way is chosen
- *   toggle         [ConnectToggle], Local (chosen first) or Cloud with
+ *   toggle         [ConnectToggle], Self Hosted (chosen first) or Cloud with
  *                  its Beta pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
- *                  Pair my computer (Local), or Happy Cloud's mark and
+ *                  Pair self hosted agent (Self Hosted), or Happy Cloud's mark and
  *                  Setup Happy Cloud (Cloud), [onStart] with the way chosen
  *   or             a faint "or", 12 under Start and 12 over Scan QR code
  *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'
@@ -250,7 +250,7 @@ internal fun StartActions(
     fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
-            labels = listOf(stringResource(R.string.start_toggle_local), stringResource(R.string.start_toggle_cloud)),
+            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.start_toggle_cloud)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,

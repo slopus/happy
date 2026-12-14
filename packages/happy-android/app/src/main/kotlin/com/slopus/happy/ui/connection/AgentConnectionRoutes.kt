@@ -251,7 +251,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     state.server?.let { holder.cloud = HappyCloud.handle(it) }
     val cloud = holder.cloud
     // Any Happy Cloud server that keeps its member waiting: its waitlist page, joined, asked again as Happy Cloud's
-    // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
+    // waitlist is, Pair self hosted agent over it meanwhile; in, its onboarding. Banned is its own.
     val waitlisted = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Waitlisted
     state.server?.takeIf { waitlisted && HappyCloud.isServer(it) }?.let { holder.reserved = it }
     val reserved = holder.reserved

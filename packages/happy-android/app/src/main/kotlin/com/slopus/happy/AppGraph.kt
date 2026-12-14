@@ -704,7 +704,7 @@ class AppGraph(
      * home, waiting for the computer while this member's onboarding there
      * is unfinished ([com.slopus.happy.agent.AgentSession.awaitComputerSetup]),
      * so the same steps aren't asked on both. A server whose onboarding was
-     * walked here (Setup Desktop) opens as it is. The answer is whether it
+     * walked here (Setup desktop app) opens as it is. The answer is whether it
      * is the open account once that settles, as [openPaired]'s.
      */
     fun openApproved(id: String): Deferred<Boolean> = scope.async {

@@ -160,7 +160,7 @@ object CloudWaitlistSpec {
  * ([onEmail], a mail to [CloudWaitlistSpec.EMAIL] asking in, its subject and opening line written for them
  * ([cloudWaitlistMailto])) and X and Discord ([onOpen]), glass, 44
  * tall, kept 24 over the button on a short screen (`CloudFrame`'s `after`). The button, in the
- * same place, is Set up Happy on my machine ([onPair], the start screen's Pair my computer
+ * same place, is Set up Happy on my machine ([onPair], the start screen's Pair self hosted agent
  * screen); with a connection already on the phone there is none, and the row stays where it is.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -179,7 +179,7 @@ internal fun CloudWaitlistScreen(
     onCloseFailure: () -> Unit = {},
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
-    /** Joined: the start screen's Pair my computer screen, while the server keeps them waiting. */
+    /** Joined: the start screen's Pair self hosted agent screen, while the server keeps them waiting. */
     onPair: () -> Unit,
     /** What the service said of a join it refused, shown in [failed]'s place of words. */
     message: String? = null,

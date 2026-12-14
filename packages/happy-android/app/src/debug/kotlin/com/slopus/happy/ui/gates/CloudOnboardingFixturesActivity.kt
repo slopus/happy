@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
  * gate required and blocking. `--es ai chatgpt=2,claude=1` starts the AI
  * step with those accounts. `ai` is the AI step alone, after a profile
  * already made (`--es name` names it; Olga Petrova otherwise), and
- * `--ez desktop true` ends the walk on Setup Desktop. Start it with
+ * `--ez desktop true` ends the walk on Setup desktop app (Happy Cloud's guide). Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -66,7 +66,13 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 }
                 val plan = OnboardingPlan.of(onboarding, passed, pinned)
                 val gate = plan.current ?: run {
-                    if (desktop) com.slopus.happy.ui.connection.SetupDesktopScreen(server = "@acme", onPair = {}, onSkip = ::finish) else finish()
+                    if (desktop) {
+                        com.slopus.happy.ui.start.InstallDesktopScreen(
+                            scanning = false, customServerLabel = null, onBack = ::finish,
+                            onScan = {}, onOpenSite = {}, onEnterLink = {}, onRestore = {}, onServer = {},
+                            guide = com.slopus.happy.ui.start.DesktopGuide.Cloud, onSkip = ::finish,
+                        )
+                    } else finish()
                     return@HappyTheme
                 }
                 if (gate.id != pinned) SideEffect { pinned = gate.id }

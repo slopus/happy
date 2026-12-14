@@ -87,7 +87,7 @@ class ScannerPathsTest {
 
     private fun open() {
         rule.setContent { CompositionLocalProvider(LocalQrScanner provides camera) { HappyApp(graph) } }
-        // Pair my computer: the desktop instructions and their Scan QR code.
+        // Pair self hosted agent: the desktop instructions and their Scan QR code.
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(InstallDesktopTags.SCAN), 5_000)
     }

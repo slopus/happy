@@ -18,11 +18,11 @@ import com.slopus.happy.ui.start.StartWay
 import com.slopus.happy.ui.theme.HappyTheme
 
 /**
- * Debug builds only: the Local and Happy Cloud onboarding screens with
+ * Debug builds only: the Self Hosted and Happy Cloud onboarding screens with
  * made-up data (server @acme, Alex Rivera, the emoji 🦊 🌵 🚲 🍋), each the
  * real composable, for review on a device. `--es screen <name>`:
  * `welcome-local`, `welcome-cloud`, `guide-local`, `guide-cloud`,
- * `create`, `profile`, `setup-desktop`, `match-local` (a computer's Local
+ * `create`, `profile`, `match-local` (a computer's Self Hosted
  * pairing), `match-desktop` (this phone signing a computer in to @acme),
  * `match-phone` (a computer signing this phone in, the phone confirming).
  * Taps do nothing but what the screen does itself (They match spins).
@@ -50,7 +50,8 @@ class OnboardingReviewActivity : ComponentActivity() {
                         customServerLabel = null,
                         onBack = ::finish,
                         onScan = {}, onOpenSite = {}, onEnterLink = {}, onRestore = {}, onServer = {},
-                        guide = if (screen == "guide-cloud") DesktopGuide.Cloud else DesktopGuide.Local,
+                        guide = if (screen == "guide-cloud") DesktopGuide.Cloud else DesktopGuide.SelfHosted,
+                        onSkip = ::finish.takeIf { screen == "guide-cloud" },
                     )
                     "create" -> CloudCreateScreen(
                         name = "acme",
@@ -74,7 +75,6 @@ class OnboardingReviewActivity : ComponentActivity() {
                         onSubmit = {},
                         onBack = ::finish,
                     )
-                    "setup-desktop" -> SetupDesktopScreen(server = "@acme", onPair = {}, onSkip = ::finish)
                     "match-local" -> {
                         var state by remember { mutableStateOf<PairingState>(PairingState.Compare("Alex’s MacBook Pro", emoji)) }
                         PairingScreen(state, onConfirm = { state = PairingState.Confirming("Alex’s MacBook Pro", emoji) }, onReject = ::finish, onBack = ::finish, onDone = ::finish)

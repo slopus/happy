@@ -302,9 +302,8 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }
-                        page<com.slopus.happy.ui.start.CloudDesktopRoute> { InstallDesktop(graph, nav, add, com.slopus.happy.ui.start.DesktopGuide.Cloud) }
                         page<com.slopus.happy.ui.connection.SetupDesktopRoute> { entry ->
-                            com.slopus.happy.ui.connection.SetupDesktopEntry(graph, nav, entry.toRoute<com.slopus.happy.ui.connection.SetupDesktopRoute>())
+                            com.slopus.happy.ui.connection.SetupDesktopEntry(graph, nav, add, entry.toRoute<com.slopus.happy.ui.connection.SetupDesktopRoute>())
                         }
                         page<com.slopus.happy.ui.connection.ConnectRoute> { com.slopus.happy.ui.connection.Connect(graph, nav, add) }
                         // Home itself, or with home in the tablet's sidebar the empty main panel.

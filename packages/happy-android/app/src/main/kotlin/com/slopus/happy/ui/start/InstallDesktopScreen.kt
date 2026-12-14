@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.start
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.slopus.happy.ui.connection.CloudSpec
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -80,6 +82,8 @@ object InstallDesktopTags {
     const val TITLE = "installDesktop.title"
     const val DESCRIPTION = "installDesktop.description"
     const val SCAN = "installDesktop.scan"
+    /** Happy Cloud's Skip for now, under Scan QR code: the server, with no computer. */
+    const val SKIP = "installDesktop.skip"
     const val SITE = "installDesktop.site"
     const val MORE = "installDesktop.more"
     /** The still, small likeness of Happy on the computer, with the button to click there ([DesktopMiniature]). */
@@ -92,12 +96,12 @@ object InstallDesktopTags {
 }
 
 /**
- * Which computer step the guide shows: Local's (the first screen's Pair my
- * computer: Self host on this computer, Local kept) or Happy Cloud's
- * (Setup Desktop's Pair my computer, for a server already set up on the
- * phone: Resume mobile onboarding, with Happy Cloud's mark).
+ * Which computer step the guide shows: Self Hosted's (the first screen's
+ * Pair self hosted agent: Self host on this computer, Self Hosted kept) or
+ * Happy Cloud's (Setup desktop app, right after a server's onboarding on
+ * the phone: Resume mobile onboarding, with Happy Cloud's mark).
  */
-enum class DesktopGuide { Local, Cloud }
+enum class DesktopGuide { SelfHosted, Cloud }
 
 /**
  * After the first screen's Start: get Happy on the computer and follow its
@@ -113,8 +117,8 @@ enum class DesktopGuide { Local, Cloud }
  *                      arrival or on a tap (res/raw/state_tv.json, the
  *                      📺 sticker Kirill supplied: happy-ios
  *                      Resources/Animations/PROVENANCE.md)
- *   title              "Pair my computer", 24 under it, in a slide's
- *                      title type
+ *   title              "Pair self hosted agent", or Happy Cloud's "Setup
+ *                      desktop app", 24 under it, in a slide's title type
  *   the two steps      14 under, in a slide's line type: "1." and "2." in
  *                      one column, each step's words starting on one
  *                      line and wrapping under themselves, the block as
@@ -122,13 +126,13 @@ enum class DesktopGuide { Local, Cloud }
  *                      ([InstallSteps]). "Download Happy on your
  *                      computer from happy.engineering", the domain
  *                      underlined in the title's colour, opens the
- *                      site; "Install and open Happy.", with Local's
- *                      "Keep Local selected." ([guide]), and to click the
+ *                      site; "Install and open Happy.", with Self Hosted's
+ *                      "Keep Self Hosted selected." ([guide]), and to click the
  *                      button shown under the steps
  *   miniature          [DesktopMiniature], 16 under the steps: Happy on
  *                      the computer, small, dark and still, with the one
  *                      button to click there (Self host on this computer
- *                      under its Local / Cloud toggle, or Resume mobile
+ *                      under its Self Hosted / Cloud toggle, or Resume mobile
  *                      onboarding with Happy Cloud's mark). A picture: no
  *                      tap, read out as one
  *   note               12 under it, what comes next on the computer
@@ -142,13 +146,15 @@ enum class DesktopGuide { Local, Cloud }
  *                      play, no tap, nothing read out
  *   Scan QR code       as wide as its label (at least 280), where Start is,
  *                      the toggle's room over it kept, unseen; the app's
- *                      Add flow, the scanner as ever. Nothing under it:
- *                      Happy Cloud on the phone alone is the first
- *                      screen's toggle
+ *                      Add flow, the scanner as ever. Self Hosted has
+ *                      nothing under it: Happy Cloud on the phone alone is
+ *                      the first screen's toggle. Happy Cloud's has Skip
+ *                      for now ([onSkip]), the server with no computer
  *
- * The standard bar, clear over the gradient, with back and the
- * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
- * it outgrows the window it scrolls, as the first screen does.
+ * Self Hosted's has the standard bar, clear over the gradient, with back
+ * and the self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get
+ * help. Happy Cloud's has no bar: Skip for now is its way on. If it
+ * outgrows the window it scrolls, as the first screen does.
  */
 @Composable
 fun InstallDesktopScreen(
@@ -161,7 +167,8 @@ fun InstallDesktopScreen(
     onRestore: () -> Unit,
     onServer: () -> Unit,
     modifier: Modifier = Modifier,
-    guide: DesktopGuide = DesktopGuide.Local,
+    guide: DesktopGuide = DesktopGuide.SelfHosted,
+    onSkip: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -176,7 +183,7 @@ fun InstallDesktopScreen(
                 InstallWords(onOpenSite, guide, titleModifier = Modifier.testTag(InstallDesktopTags.TITLE))
                 DesktopMiniature(guide, Modifier.padding(top = DesktopMiniatureSpec.gap).testTag(InstallDesktopTags.MINIATURE))
                 Text(
-                    stringResource(if (guide == DesktopGuide.Local) R.string.start_guide_note_local else R.string.start_guide_note_cloud),
+                    stringResource(if (guide == DesktopGuide.SelfHosted) R.string.start_guide_note_local else R.string.start_guide_note_cloud),
                     style = StartGallerySpec.body,
                     color = heroText(secondary = true),
                     textAlign = TextAlign.Center,
@@ -195,12 +202,14 @@ fun InstallDesktopScreen(
                     loading = scanning,
                     modifier = Modifier.onPlaced { places.scan = it }.testTag(InstallDesktopTags.SCAN),
                 )
+                if (onSkip != null) SkipForNow(text, onSkip, enabled = !scanning)
             },
             // Takes no room: everything above is where it was.
             after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },
         )
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
-        Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+        // Happy Cloud's has none: Skip for now is its way on, as the system back is.
+        if (guide == DesktopGuide.SelfHosted) Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
                 StackHeader(title = "", onBack = onBack, fullWidth = true) {
                     StartMore(
@@ -230,7 +239,7 @@ private fun InstallWords(
     // As room, each text clears its own semantics: nothing of it is read out or found.
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     Text(
-        text = stringResource(R.string.start_guide_title),
+        text = stringResource(if (guide == DesktopGuide.SelfHosted) R.string.start_guide_title else R.string.setup_desktop_title),
         style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
         color = heroText(),
         textAlign = TextAlign.Center,
@@ -249,13 +258,31 @@ private fun InstallWords(
  * they stood here, whatever a step says.
  */
 @Composable
-internal fun InstallWordsRoom() = HeroRoom { InstallWords(onOpenSite = {}, guide = DesktopGuide.Local, unseenRoom = true) }
+internal fun InstallWordsRoom() = HeroRoom { InstallWords(onOpenSite = {}, guide = DesktopGuide.SelfHosted, unseenRoom = true) }
 
 @Composable
 internal fun InstallActionsRoom() = HeroRoom {
     HeroActionsTop()
     Spacer(Modifier.height(RoundButtonSize.Large.height))
     SecondaryWay(heroText(), {}, enabled = false, tagged = false)
+}
+
+/** Skip for now under Scan QR code, quiet as the first screen's second way, with no "or" over it. */
+@Composable
+private fun SkipForNow(tint: Color, onClick: () -> Unit, enabled: Boolean) {
+    RoundButton(
+        title = stringResource(R.string.cloud_onboarding_skip),
+        onClick = onClick,
+        enabled = enabled,
+        display = com.slopus.happy.ui.components.RoundButtonDisplay.Inverted,
+        contentColor = tint,
+        modifier = Modifier
+            .padding(top = StartSpec.orGap)
+            .fillMaxWidth()
+            .testTag(InstallDesktopTags.SKIP)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+    )
 }
 
 /** Where the screen's parts were placed, for [InstallFillers], which comes after them in the column. */
@@ -424,9 +451,9 @@ private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, 
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
     val first = stringResource(R.string.start_guide_download, domain)
-    val second = stringResource(if (guide == DesktopGuide.Local) R.string.start_guide_open_local else R.string.start_guide_open_cloud)
-    // Local's step names the toggle's half to keep, in the words' own weight on the computer.
-    val local = stringResource(R.string.start_toggle_local)
+    val second = stringResource(if (guide == DesktopGuide.SelfHosted) R.string.start_guide_open_local else R.string.start_guide_open_cloud)
+    // Self Hosted's step names the toggle's half to keep, in the words' own weight on the computer.
+    val kept = stringResource(R.string.start_toggle_self_hosted)
     val steps = listOf(
         buildAnnotatedString {
             append(first)
@@ -435,8 +462,8 @@ private fun InstallSteps(text: Color, secondary: Color, onOpenSite: () -> Unit, 
         },
         buildAnnotatedString {
             append(second)
-            val start = if (guide == DesktopGuide.Local) second.indexOf(local) else -1
-            if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold), start, start + local.length)
+            val start = if (guide == DesktopGuide.SelfHosted) second.indexOf(kept) else -1
+            if (start >= 0) addStyle(SpanStyle(color = text, fontWeight = FontWeight.SemiBold), start, start + kept.length)
         },
     )
     val numbers = listOf("1.", "2.")

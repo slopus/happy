@@ -131,7 +131,7 @@ private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Strin
  * stays for more accounts: Continue, on once an account is connected or the
  * server says the gate is done, leaves it. Skip for now while the server
  * lets it be skipped (a required step has none); no way here hands setup to
- * the computer, whose own Setup Desktop comes after the last step.
+ * the computer, whose own Setup desktop app comes after the last step.
  */
 @Composable
 internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {

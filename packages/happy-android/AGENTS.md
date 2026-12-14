@@ -270,11 +270,11 @@ win:
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
-  itself with a ✕ (`ConnectRoute`, as iOS's): Local or Cloud,
-  and Scan QR code either way. Local's Start goes to Pair my
-  your computer and then the scanner, which says at its top where the code
-  is (`scan_explanation`: Local Happy's setup, or Settings › Mobile
-  access). Scan QR code is **Add**, the scanner straight away (the app's
+  itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Cloud,
+  and Scan QR code either way. Self Hosted's Start goes to Pair self
+  hosted agent and then the scanner, which says at its top where the code
+  is (`scan_explanation`: the code Happy shows on the computer, the same
+  words for Self Hosted and Cloud). Scan QR code is **Add**, the scanner straight away (the app's
   one `LocalAddFlow`; without a scanner it asks for the link): a terminal code adds a Happy
   account that approves it, a pairing code adds an agent connection. The
   open account stays signed in. A Happy account added while one is open
@@ -290,26 +290,28 @@ win:
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
   what Happy is). First run and Add are the same screen, as on iOS (Steve,
-  2026-12-14): the Local / Cloud toggle, Local first (Cloud's Beta tag, or
-  Waitlist while a server keeps the phone waiting), Start (Local's Pair my
-  computer, which opens the guide at once, or Cloud's Setup Happy Cloud
+  2026-12-14): the Self Hosted / Cloud toggle, Self Hosted first (Cloud's Beta tag, or
+  Waitlist while a server keeps the phone waiting), Start (Self Hosted's Pair
+  self hosted agent, which opens the guide at once, or Cloud's Setup Happy Cloud
   with Happy Cloud's mark, `RoundButton(icon)`) and a faint "or" over
-  Scan QR code (Add's scanner, which reads a Local pairing code or a
+  Scan QR code (Add's scanner, which reads a self-hosted pairing code or a
   computer's phone sign-in alike; `StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
   so its Scan falls where Start is. The guide (`InstallDesktopScreen`,
-  `DesktopGuide.Local`; `CloudDesktopRoute` is `DesktopGuide.Cloud`) is
-  "Pair my computer" and two numbered steps (`InstallSteps`): "Download
-  Happy from happy.engineering on your computer." (the row opens the site)
-  and "Install and open Happy.", Local's with "Keep Local selected.", then
-  "Click the button shown below." Under them `DesktopMiniature`, desktop's
-  dark welcome small and still: Local's toggle over a white "Self host on
-  this computer", or Happy Cloud's mark and "Resume mobile onboarding";
-  fixed colours, no tap, read as one ("Desktop preview, …"). Then a note
-  (Local: connect AI or skip to the QR code; Cloud: a QR code will
-  appear), and Scan QR code alone where Start is: nothing under it, Happy
-  Cloud on the phone alone is the toggle's. No Paste link here: entering a
+  `DesktopGuide.SelfHosted`; Setup desktop app's is `DesktopGuide.Cloud`) is
+  "Pair self hosted agent" (Cloud's: "Setup desktop app") and two numbered
+  steps (`InstallSteps`): "Download Happy from happy.engineering on your
+  computer." (the row opens the site) and "Install and open Happy.", Self
+  Hosted's with "Keep Self Hosted selected.", then "Click the button shown
+  below." Under them `DesktopMiniature`, desktop's dark welcome small and
+  still: its Self Hosted / Cloud toggle over a white "Self host on this
+  computer", or Happy Cloud's mark and "Resume mobile onboarding"; fixed
+  colours, no tap, read as one ("Desktop preview, …"). Then a note (Self
+  Hosted: connect AI or skip to the QR code; Cloud: a QR code will appear),
+  and Scan QR code where Start is: Self Hosted's alone, with back and ⋮ in
+  its bar (Happy Cloud on the phone alone is the toggle's); Cloud's with
+  Skip for now under it and no bar. No Paste link here: entering a
   link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
   Happy's scenes stand in the room the words leave, still and smaller than
   the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
@@ -1363,7 +1365,7 @@ rotation or a return, and the same screen again within 5 s is dropped
 for the getting-in steps, once per arrival (`OnboardingStepShown` on each
 step's page, keyed by its entry and step, and the same listener's top
 page: `OnboardingSteps`; the scanner and link prompt from Start, Add and
-Pair my computer are `pair` as they open); model and effort ride on
+Pair self hosted agent are `pair` as they open); model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
@@ -1520,7 +1522,7 @@ own connection (the server checks that grant's family again when the
 computer collects its sign-in); They don't match approves nothing and lets
 an unkept grant go. The approved server opens (`AppGraph.openApproved`),
 waiting for the computer while this member's onboarding there is
-unfinished, and its Setup Desktop is answered (`desktopSettled`). The phone
+unfinished, and its Setup desktop app is answered (`desktopSettled`). The phone
 approving its own sign-in is accepted friction against a bystander's code
 (Kirill).
 
@@ -1553,10 +1555,10 @@ code, a server already here and the AI handoff; `PhoneLinksTest` and
 `ScannerPathsTest` read it through every scanner and paste.
 
 Debug builds have `ui.connection.OnboardingReviewActivity` (`--es screen
-welcome-local|welcome-cloud|guide-local|guide-cloud|create|profile|setup-desktop|match-local|match-desktop|match-phone`):
+welcome-local|welcome-cloud|guide-local|guide-cloud|create|profile|match-local|match-desktop|match-phone`):
 the real composables with made-up data (@acme, Alex Rivera, 🦊 🌵 🚲 🍋)
 for review shots on a device; `CloudOnboardingFixturesActivity --es gates ai
---ez desktop true` walks the AI step into Setup Desktop.
+--ez desktop true` walks the AI step into Setup desktop app.
 
 A pairing or sign-in link the system replays from Recents
 (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is not offered again.
@@ -1796,7 +1798,7 @@ change its wire behaviour on Android alone.
   `CloudWaitlistSpec.EMAIL`, its subject "Let me in: @name" and opening
   line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, kept 24 over the
   button on a short screen. In the button's very place, Set up Happy on my
-  machine (`InstallDesktopRoute`, the start screen's Pair my computer, over
+  machine (`InstallDesktopRoute`, the start screen's Pair self hosted agent, over
   the page; its back returns here, still signed in). It is asked again
   at once and every 5 s while resumed (`PollWhileShown`, the flow's `tick`);
   let in, the server opens into onboarding. Once kept, both the joined page
@@ -3279,14 +3281,15 @@ is `packages/happy-ios`. The wire keeps its own names
   way out reads "Continue on this phone" (iOS's): it ends the wait for good
   and the phone's own onboarding takes over. The wait is kept with the
   connection, so a relaunch waits too.
-- **Setup Desktop** (`ui/connection/SetupDesktop.kt`): the last step of a
+- **Setup desktop app** (`ui/connection/SetupDesktop.kt`): the last step of a
   Happy Cloud server's onboarding walked on this phone, for every
   platform alike. Once the walk finishes (`Screen.Finishing`) the server is
   offered (`CloudOnboardingMarks.offerDesktop`, kept in prefs, once per
-  server) and `SetupDesktopRoute` opens over its home or landing chat:
-  "Setup Desktop", "Your server @name is ready. Use it on your computer
-  too.", Pair my computer (the Cloud guide, whose scan signs the computer
-  in) and Skip for now. Skip, back, a computer signed in from here, or the
+  server) and `SetupDesktopRoute` opens over its home or landing chat: the
+  Cloud guide itself, no screen before it (Kirill, 2026-12-14), "Setup
+  desktop app" with the miniature's Resume mobile onboarding, Scan QR code
+  (Add's scanner, whose code signs the computer in) and Skip for now under
+  it. Skip, system back, a computer signed in from here, or the
   phone itself signed in by a computer (`#1/phone?`) answer it for good
   (`desktopSettled`); it never holds the person and is never offered on a
   QR sign-in.

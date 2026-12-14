@@ -81,7 +81,7 @@ object DesktopMiniatureSpec {
 /**
  * Happy on the computer, small, dark and still, showing the one button the
  * guide says to click there: under "Desktop preview" (three window dots
- * before it), Local's toggle with Local chosen over a white "Self host on
+ * before it), the Self Hosted / Cloud toggle with Self Hosted chosen over a white "Self host on
  * this computer", or Happy Cloud's mark and "Resume mobile onboarding" on
  * desktop's violet. A picture only: nothing in it can be tapped, and a
  * screen reader hears it as one ("Desktop preview, Self host on this
@@ -92,7 +92,7 @@ fun DesktopMiniature(guide: DesktopGuide, modifier: Modifier = Modifier) {
     val spec = DesktopMiniatureSpec
     val shape = RoundedCornerShape(spec.radius)
     val preview = stringResource(R.string.start_desktop_preview)
-    val action = stringResource(if (guide == DesktopGuide.Local) R.string.start_desktop_self_host else R.string.start_desktop_resume)
+    val action = stringResource(if (guide == DesktopGuide.SelfHosted) R.string.start_desktop_self_host else R.string.start_desktop_resume)
     Column(
         modifier
             .width(spec.width)
@@ -112,22 +112,22 @@ fun DesktopMiniature(guide: DesktopGuide, modifier: Modifier = Modifier) {
             }
             Text(preview, style = spec.captionStyle, color = spec.caption, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         }
-        if (guide == DesktopGuide.Local) MiniToggle(Modifier.testTag(DesktopMiniatureTags.TOGGLE))
+        if (guide == DesktopGuide.SelfHosted) MiniToggle(Modifier.testTag(DesktopMiniatureTags.TOGGLE))
         val pill = RoundedCornerShape(percent = 50)
-        val local = guide == DesktopGuide.Local
+        val selfHosted = guide == DesktopGuide.SelfHosted
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = spec.buttonHeight)
                 .clip(pill)
-                .background(if (local) spec.primary else spec.resume)
-                .then(if (local) Modifier else Modifier.border(1.dp, spec.resumeLine, pill))
+                .background(if (selfHosted) spec.primary else spec.resume)
+                .then(if (selfHosted) Modifier else Modifier.border(1.dp, spec.resumeLine, pill))
                 .padding(horizontal = 8.dp)
                 .testTag(DesktopMiniatureTags.BUTTON),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
-            if (!local) {
+            if (!selfHosted) {
                 Image(
                     painterResource(R.drawable.cloud_mark),
                     contentDescription = null,
@@ -135,12 +135,12 @@ fun DesktopMiniature(guide: DesktopGuide, modifier: Modifier = Modifier) {
                     modifier = Modifier.size(spec.mark),
                 )
             }
-            Text(action, style = spec.label, color = if (local) spec.primaryText else spec.resumeText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(action, style = spec.label, color = if (selfHosted) spec.primaryText else spec.resumeText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** Desktop's Local / Cloud toggle, small, with Local chosen. */
+/** Desktop's Self Hosted / Cloud toggle, small, with Self Hosted chosen. */
 @Composable
 private fun MiniToggle(modifier: Modifier = Modifier) {
     val spec = DesktopMiniatureSpec
@@ -156,7 +156,7 @@ private fun MiniToggle(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f).heightIn(min = spec.toggleHeight - 4.dp).clip(pill).background(spec.thumb), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.start_toggle_local), style = spec.label, color = spec.thumbText, maxLines = 1)
+            Text(stringResource(R.string.start_toggle_self_hosted), style = spec.label, color = spec.thumbText, maxLines = 1)
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.start_toggle_cloud), style = spec.label, color = spec.offText, maxLines = 1)

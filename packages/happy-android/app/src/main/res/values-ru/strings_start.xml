@@ -23,18 +23,18 @@
     <string name="start_toggle_beta">Бета</string>
     <string name="start_toggle_beta_waitlist">Бета · Лист ожидания</string>
     <string name="start_cloud_action">Настроить Happy Cloud</string>
-    <string name="start_computer_action">Подключить компьютер</string>
+    <string name="start_computer_action">Подключить свой агент</string>
     <string name="start_close">Закрыть</string>
     <string name="start_or">или</string>
     <string name="phone_sign_in_gone">Срок действия кода истёк или код уже использован. Получите новый код на компьютере.</string>
     <string name="phone_sign_in_title">Подтвердите на компьютере</string>
     <string name="phone_sign_in_body">Убедитесь, что на компьютере те же четыре эмодзи.</string>
     <string name="phone_sign_in_denied">Вход на компьютере завершён. Войдите на компьютере снова и отсканируйте новый код.</string>
-    <string name="start_toggle_local">Локально</string>
+    <string name="start_toggle_self_hosted">Свой сервер</string>
     <string name="start_toggle_cloud">Облако</string>
-    <string name="start_guide_title">Подключить компьютер</string>
+    <string name="start_guide_title">Подключить свой агент</string>
     <string name="start_guide_download">Скачайте Happy с %1$s на компьютер.</string>
-    <string name="start_guide_open_local">Установите и откройте Happy. Оставьте выбранным Локально. Нажмите кнопку, показанную ниже.</string>
+    <string name="start_guide_open_local">Установите и откройте Happy. Оставьте выбранным «Свой сервер». Нажмите кнопку, показанную ниже.</string>
     <string name="start_guide_open_cloud">Установите и откройте Happy. Нажмите кнопку, показанную ниже.</string>
     <string name="start_guide_note_local">Подключите ИИ или сразу перейдите к QR-коду.</string>
     <string name="start_guide_note_cloud">На компьютере появится QR-код.</string>
@@ -49,6 +49,5 @@
     <string name="desktop_choose_server">Выберите сервер для входа на компьютере.</string>
     <string name="desktop_code_gone">Срок действия кода истёк или код уже использован. Получите новый код на компьютере.</string>
     <string name="desktop_denied">Подтвердить вход могут только действующие участники сервера Happy Cloud.</string>
-    <string name="setup_desktop_title">Настройка компьютера</string>
-    <string name="setup_desktop_body">Ваш сервер %1$s готов. Пользуйтесь им и на компьютере.</string>
+    <string name="setup_desktop_title">Настройка приложения для компьютера</string>
 </resources>

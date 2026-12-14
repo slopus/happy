@@ -23,18 +23,18 @@
     <string name="start_toggle_beta">ベータ</string>
     <string name="start_toggle_beta_waitlist">ベータ · ウェイトリスト</string>
     <string name="start_cloud_action">Happy Cloud を設定</string>
-    <string name="start_computer_action">コンピュータとペアリング</string>
+    <string name="start_computer_action">セルフホストとペアリング</string>
     <string name="start_close">閉じる</string>
     <string name="start_or">または</string>
     <string name="phone_sign_in_gone">コードは期限切れか使用済みです。パソコンで新しいコードを取得してください。</string>
     <string name="phone_sign_in_title">コンピュータで確認してください</string>
     <string name="phone_sign_in_body">コンピュータに同じ4つの絵文字が表示されていることを確認してください。</string>
     <string name="phone_sign_in_denied">コンピュータのサインインが終了しました。コンピュータで再度サインインし、新しいコードをスキャンしてください。</string>
-    <string name="start_toggle_local">ローカル</string>
+    <string name="start_toggle_self_hosted">セルフホスト</string>
     <string name="start_toggle_cloud">クラウド</string>
-    <string name="start_guide_title">パソコンとペアリング</string>
+    <string name="start_guide_title">セルフホストとペアリング</string>
     <string name="start_guide_download">パソコンで %1$s から Happy をダウンロードします。</string>
-    <string name="start_guide_open_local">Happy をインストールして開きます。ローカルを選んだまま、下に示すボタンをクリックします。</string>
+    <string name="start_guide_open_local">Happy をインストールして開きます。セルフホストを選んだまま、下に示すボタンをクリックします。</string>
     <string name="start_guide_open_cloud">Happy をインストールして開き、下に示すボタンをクリックします。</string>
     <string name="start_guide_note_local">AI を接続するか、QR コードまでスキップします。</string>
     <string name="start_guide_note_cloud">パソコンに QR コードが表示されます。</string>
@@ -49,6 +49,5 @@
     <string name="desktop_choose_server">パソコンでサインインするサーバーを選んでください。</string>
     <string name="desktop_code_gone">コードは期限切れか使用済みです。パソコンで新しいコードを取得してください。</string>
     <string name="desktop_denied">サインインの承認には、Happy Cloud サーバーの有効なメンバー資格が必要です。</string>
-    <string name="setup_desktop_title">パソコンを設定</string>
-    <string name="setup_desktop_body">サーバー %1$s の準備ができました。パソコンでも使いましょう。</string>
+    <string name="setup_desktop_title">デスクトップアプリを設定</string>
 </resources>

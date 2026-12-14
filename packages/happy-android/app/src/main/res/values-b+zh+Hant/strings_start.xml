@@ -23,18 +23,18 @@
     <string name="start_toggle_beta">測試版</string>
     <string name="start_toggle_beta_waitlist">測試版 · 候補名單</string>
     <string name="start_cloud_action">設定 Happy Cloud</string>
-    <string name="start_computer_action">配對我的電腦</string>
+    <string name="start_computer_action">配對自行託管代理</string>
     <string name="start_close">關閉</string>
     <string name="start_or">或</string>
     <string name="phone_sign_in_gone">此代碼已過期或已使用。請在電腦上取得新代碼。</string>
     <string name="phone_sign_in_title">請在電腦上確認</string>
     <string name="phone_sign_in_body">請確認電腦上顯示的是相同的四個表情符號。</string>
     <string name="phone_sign_in_denied">電腦上的登入已結束。請在電腦上重新登入，然後掃描新的代碼。</string>
-    <string name="start_toggle_local">本機</string>
+    <string name="start_toggle_self_hosted">自行託管</string>
     <string name="start_toggle_cloud">雲端</string>
-    <string name="start_guide_title">配對我的電腦</string>
+    <string name="start_guide_title">配對自行託管代理</string>
     <string name="start_guide_download">在電腦上從 %1$s 下載 Happy。</string>
-    <string name="start_guide_open_local">安裝並開啟 Happy。保持選取本機。點按下方所示的按鈕。</string>
+    <string name="start_guide_open_local">安裝並開啟 Happy。保持選取自行託管。點按下方所示的按鈕。</string>
     <string name="start_guide_open_cloud">安裝並開啟 Happy。點按下方所示的按鈕。</string>
     <string name="start_guide_note_local">連接你的 AI，或直接跳到 QR 碼。</string>
     <string name="start_guide_note_cloud">你的電腦上會出現一個 QR 碼。</string>
@@ -49,6 +49,5 @@
     <string name="desktop_choose_server">選擇要在電腦上登入的伺服器。</string>
     <string name="desktop_code_gone">此代碼已過期或已使用。請在電腦上取得新代碼。</string>
     <string name="desktop_denied">只有 Happy Cloud 伺服器的有效成員才能核准此次登入。</string>
-    <string name="setup_desktop_title">設定電腦端</string>
-    <string name="setup_desktop_body">你的伺服器 %1$s 已就緒。也在電腦上使用它吧。</string>
+    <string name="setup_desktop_title">設定桌面應用程式</string>
 </resources>

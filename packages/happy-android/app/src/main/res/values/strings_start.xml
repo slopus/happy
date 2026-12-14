@@ -26,7 +26,7 @@
     <string name="start_toggle_beta">Beta</string>
     <string name="start_toggle_beta_waitlist">Beta · Waitlist</string>
     <string name="start_cloud_action">Setup Happy Cloud</string>
-    <string name="start_computer_action">Pair my computer</string>
+    <string name="start_computer_action">Pair self hosted agent</string>
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
@@ -36,12 +36,12 @@
     <string name="phone_sign_in_body">Check that your computer shows the same four emoji.</string>
     <string name="phone_sign_in_denied">Your computer\'s sign-in has ended. Sign in on your computer again, then scan its new code.</string>
     <!-- The first screen's toggle (Local is chosen first) and the Cloud action with Happy Cloud's mark. -->
-    <string name="start_toggle_local">Local</string>
+    <string name="start_toggle_self_hosted">Self Hosted</string>
     <string name="start_toggle_cloud">Cloud</string>
     <!-- Pair my computer's guide (ui/start/InstallDesktopScreen.kt), Local's and Happy Cloud's: the steps (%1$s the site, underlined), the small still likeness of Happy Desktop and its button, and what comes on the computer. -->
-    <string name="start_guide_title">Pair my computer</string>
+    <string name="start_guide_title">Pair self hosted agent</string>
     <string name="start_guide_download">Download Happy from %1$s on your computer.</string>
-    <string name="start_guide_open_local">Install and open Happy. Keep Local selected. Click the button shown below.</string>
+    <string name="start_guide_open_local">Install and open Happy. Keep Self Hosted selected. Click the button shown below.</string>
     <string name="start_guide_open_cloud">Install and open Happy. Click the button shown below.</string>
     <string name="start_guide_note_local">Connect your AI or skip ahead to the QR code.</string>
     <string name="start_guide_note_cloud">A QR code will appear on your computer.</string>
@@ -57,7 +57,6 @@
     <string name="desktop_choose_server">Choose the server to sign in to on your computer.</string>
     <string name="desktop_code_gone">This code has expired or was already used. Get a new code on your computer.</string>
     <string name="desktop_denied">You need an active Happy Cloud membership to approve this sign-in.</string>
-    <!-- The last step of Happy Cloud onboarding on the phone (ui/connection/SetupDesktop.kt); %1$s is the server's @name, in bold. -->
-    <string name="setup_desktop_title">Setup Desktop</string>
-    <string name="setup_desktop_body">Your server %1$s is ready. Use it on your computer too.</string>
+    <!-- The Happy Cloud guide's title, the last of Happy Cloud onboarding on the phone (ui/connection/SetupDesktop.kt). -->
+    <string name="setup_desktop_title">Setup desktop app</string>
 </resources>

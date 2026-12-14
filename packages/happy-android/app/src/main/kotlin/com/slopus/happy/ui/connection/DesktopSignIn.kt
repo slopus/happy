@@ -280,7 +280,7 @@ internal fun DesktopEntry(graph: AppGraph, account: CloudAccount, nav: NavHostCo
         if (!request.done) return@LaunchedEffect
         // Nothing of the phone's to open: the screen is over.
         val id = approved ?: return@LaunchedEffect leave()
-        // A computer signed in from here: that server's Setup Desktop is answered.
+        // A computer signed in from here: that server's Setup desktop app is answered.
         graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(graph.cloudOnboardingMarks::desktopSettled)
         if (!graph.openApproved(id).await()) return@LaunchedEffect request.unopened()
         // Already the open server, so its stack wasn't replaced: its home, not this page.

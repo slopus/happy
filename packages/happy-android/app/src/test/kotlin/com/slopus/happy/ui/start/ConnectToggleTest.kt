@@ -56,7 +56,7 @@ class ConnectToggleTest {
         assertDp("toggle height", 48, toggle.height)
         assertDp("as wide as start", start.width, toggle.width)
         assertDp("16 over start", start.top - 16.dp, toggle.bottom)
-        rule.onNodeWithText("Pair my computer").assertExists()
+        rule.onNodeWithText("Pair self hosted agent").assertExists()
         rule.node(StartTags.CLOSE).assertDoesNotExist()
         val selfHosted = rule.node(StartTags.TOGGLE_SELF_HOSTED).bounds
         val cloud = rule.node(StartTags.TOGGLE_CLOUD).bounds
@@ -79,7 +79,7 @@ class ConnectToggleTest {
         rule.waitForIdle()
         chosen(StartTags.TOGGLE_CLOUD)
         assertEquals(listOf(StartWay.SelfHosted), started)
-        rule.onNodeWithText("Local").assertExists()
+        rule.onNodeWithText("Self Hosted").assertExists()
         rule.onNodeWithText("Setup Happy Cloud").assertExists()
         rule.onNodeWithText("Any\u00A0model. Your\u00A0team. One\u00A0app.").assertExists()
         assertEquals(start, rule.node(StartTags.CONNECT).bounds)

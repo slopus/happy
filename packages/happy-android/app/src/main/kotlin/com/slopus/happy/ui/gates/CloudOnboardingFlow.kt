@@ -175,9 +175,9 @@ fun CloudOnboardingCoverView(session: AgentSession?) {
     }
 }
 
-/** Setup Desktop's own pages: while one is open it isn't offered again. */
+/** Setup desktop app's own pages: while one is open it isn't offered again. */
 private fun NavDestination.offersDesktop() =
-    hasRoute<SetupDesktopRoute>() || hasRoute<com.slopus.happy.ui.start.CloudDesktopRoute>() || hasRoute<com.slopus.happy.ui.connection.DesktopSignInRoute>()
+    hasRoute<SetupDesktopRoute>() || hasRoute<com.slopus.happy.ui.connection.DesktopSignInRoute>()
 
 private fun topOf(destination: NavDestination?): Top = when {
     destination?.hasRoute<HomeRoute>() == true -> Top.Home
@@ -220,7 +220,7 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
             !current.walking && now == Top.Walk -> nav.popBackStack()
         }
     }
-    // Setup Desktop, the walk's last step on this phone: offered once the server's steps are walked here to their end,
+    // Setup desktop app, the walk's last step on this phone: offered once the server's steps are walked here to their end,
     // over whatever the walk lands on, until it is answered (Skip for now, or a computer signed in from here).
     val marks = graph.cloudOnboardingMarks
     val server = session.server?.takeIf { HappyCloud.handle(it) != null }

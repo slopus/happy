@@ -50,14 +50,14 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     private val offers = MutableStateFlow(prefs.all.keys.filter { it.startsWith(DESKTOP) && prefs.getString(it, null) == OFFERED }.map { it.removePrefix(DESKTOP) }.toSet())
 
     /**
-     * The servers whose Setup Desktop is waiting to be answered: offered
+     * The servers whose Setup desktop app is waiting to be answered: offered
      * once, as the last step of onboarding walked on this phone, until Skip
      * for now or a computer signed in from here ([desktopSettled]). Kept, so
      * a phone closed on it offers it again, and never twice.
      */
     val desktopOffers: StateFlow<Set<String>> = offers.asStateFlow()
 
-    /** Onboarding on [server] was walked here to its end: Setup Desktop is offered, unless it was answered before. */
+    /** Onboarding on [server] was walked here to its end: Setup desktop app is offered, unless it was answered before. */
     @Synchronized
     fun offerDesktop(server: String) {
         if (prefs.getString(DESKTOP + server, null) != null) return
@@ -66,7 +66,7 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     }
 
     /**
-     * Setup Desktop on [server] answered for good: skipped, a computer signed
+     * Setup desktop app on [server] answered for good: skipped, a computer signed
      * in to it from this phone, or the phone itself signed in by a computer
      * (which needs no offer). Never offered after this.
      */

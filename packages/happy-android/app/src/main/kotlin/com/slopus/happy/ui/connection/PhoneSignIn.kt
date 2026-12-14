@@ -225,7 +225,7 @@ internal fun PhoneSignInEntry(graph: AppGraph, nav: NavHostController, entry: Na
         if (api != null && account != null) {
             request.start(api) { grant ->
                 keepPhoneGrant(grant, account, graph.agentConnections, graph.serverAuth)
-                    // A computer set this phone up: no Setup Desktop to offer on this server.
+                    // A computer set this phone up: no Setup desktop app to offer on this server.
                     .also { graph.cloudOnboardingMarks.desktopSettled(grant.origin.value) }
             }
         }

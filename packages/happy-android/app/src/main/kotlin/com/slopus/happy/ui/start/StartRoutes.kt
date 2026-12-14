@@ -23,11 +23,8 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import kotlinx.serialization.Serializable
 
-/** The first screen's Pair my computer ([InstallDesktopScreen], [DesktopGuide.Local]). */
+/** The first screen's Pair self hosted agent ([InstallDesktopScreen], [DesktopGuide.SelfHosted]). */
 @Serializable data object InstallDesktopRoute
-
-/** Setup Desktop's Pair my computer for the Happy Cloud server of [connectionId] ([DesktopGuide.Cloud]). */
-@Serializable data class CloudDesktopRoute(val connectionId: String)
 
 /**
  * The first screen: its toggle between Happy Cloud and Self Hosted, Start
@@ -59,7 +56,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     StartScreen(
         connecting = add.isLoading,
         onStart = { way ->
-            // Self Hosted's Start is Pair my computer.
+            // Self Hosted's Start is Pair self hosted agent.
             Analytics.record(
                 AnalyticsEvent.OnboardingWayChosen(if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer, surface()),
             )
@@ -80,16 +77,17 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
 
 /**
  * Getting Happy for the computer, then scanning its code: Scan QR code is
- * the app's Add flow ([add]), as Start's was, which reads Local's pairing
+ * the app's Add flow ([add]), as Start's was, which reads Self Hosted's pairing
  * code and Happy Cloud's computer sign-in alike; the ⋮ menu is the first
  * screen's. [guide] says which button to click on the computer.
  */
 @Composable
-fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow, guide: DesktopGuide = DesktopGuide.Local) {
+fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow, guide: DesktopGuide = DesktopGuide.SelfHosted, onSkip: (() -> Unit)? = null) {
     com.slopus.happy.ui.components.PortraitOnPhone()
     val customServerLabel = rememberCustomServerLabel(graph)
     val uriHandler = LocalUriHandler.current
-    OnboardingStepShown(OnboardingStep.InstallDesktop, surface = { graph.signInSurface() })
+    // Happy Cloud's comes after a server is set up: no step of signing in.
+    if (guide == DesktopGuide.SelfHosted) OnboardingStepShown(OnboardingStep.InstallDesktop, surface = { graph.signInSurface() })
     val pair = { open: () -> Unit ->
         OnboardingSteps.pairOpened(graph.signInSurface())
         open()
@@ -105,6 +103,7 @@ fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow, gu
         onRestore = { nav.navigate(RestoreRoute) },
         onServer = { nav.navigate(ServerRoute) },
         guide = guide,
+        onSkip = onSkip,
     )
 }
 

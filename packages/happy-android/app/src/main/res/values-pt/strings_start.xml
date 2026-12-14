@@ -23,18 +23,18 @@
     <string name="start_toggle_beta">Beta</string>
     <string name="start_toggle_beta_waitlist">Beta · Lista de espera</string>
     <string name="start_cloud_action">Configurar o Happy Cloud</string>
-    <string name="start_computer_action">Parear meu computador</string>
+    <string name="start_computer_action">Parear agente auto-hospedado</string>
     <string name="start_close">Fechar</string>
     <string name="start_or">ou</string>
     <string name="phone_sign_in_gone">Este código expirou ou já foi usado. Obtenha um novo código no computador.</string>
     <string name="phone_sign_in_title">Confirme no seu computador</string>
     <string name="phone_sign_in_body">Verifique se o seu computador mostra os mesmos quatro emojis.</string>
     <string name="phone_sign_in_denied">A sessão do seu computador terminou. Entre novamente no computador e escaneie o novo código.</string>
-    <string name="start_toggle_local">Local</string>
+    <string name="start_toggle_self_hosted">Auto-hospedado</string>
     <string name="start_toggle_cloud">Nuvem</string>
-    <string name="start_guide_title">Parear meu computador</string>
+    <string name="start_guide_title">Parear agente auto-hospedado</string>
     <string name="start_guide_download">Baixe o Happy em %1$s no seu computador.</string>
-    <string name="start_guide_open_local">Instale e abra o Happy. Mantenha Local selecionado. Clique no botão mostrado abaixo.</string>
+    <string name="start_guide_open_local">Instale e abra o Happy. Mantenha Auto-hospedado selecionado. Clique no botão mostrado abaixo.</string>
     <string name="start_guide_open_cloud">Instale e abra o Happy. Clique no botão mostrado abaixo.</string>
     <string name="start_guide_note_local">Conecte sua IA ou pule direto para o código QR.</string>
     <string name="start_guide_note_cloud">Um código QR aparecerá no seu computador.</string>
@@ -49,6 +49,5 @@
     <string name="desktop_choose_server">Escolha o servidor para entrar no computador.</string>
     <string name="desktop_code_gone">Este código expirou ou já foi usado. Obtenha um novo código no computador.</string>
     <string name="desktop_denied">Você precisa ser membro ativo de um servidor Happy Cloud para aprovar este acesso.</string>
-    <string name="setup_desktop_title">Configurar o computador</string>
-    <string name="setup_desktop_body">Seu servidor %1$s está pronto. Use-o também no computador.</string>
+    <string name="setup_desktop_title">Configurar o app para computador</string>
 </resources>

@@ -280,7 +280,7 @@ class PhoneFlowTest {
         assertTrue(asked.none { it.contains("phone-pairing") || it.contains("desktop-signin") })
     }
 
-    /** Signed in by a computer: the server needs no Setup Desktop, and none is offered on it later. */
+    /** Signed in by a computer: the server needs no Setup desktop app, and none is offered on it later. */
     @Test fun aPhoneSignedInByAComputerIsNeverOfferedSetupDesktop() {
         offer()
         show()
@@ -290,7 +290,7 @@ class PhoneFlowTest {
         rule.waitUntil(15_000) { marks.desktopOffers.value.isEmpty() }
         marks.offerDesktop(tenantOrigin.value)
         assertTrue(marks.desktopOffers.value.isEmpty())
-        rule.onNodeWithTag(SetupDesktopTags.PAIR).assertDoesNotExist()
+        rule.onNodeWithText("Setup desktop app").assertDoesNotExist()
     }
 
     private val phoneConfirms = { 200 to """{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":${System.currentTimeMillis() + 120_000},"confirmation":"phone"}""" }

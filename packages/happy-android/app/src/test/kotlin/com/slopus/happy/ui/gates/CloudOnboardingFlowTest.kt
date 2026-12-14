@@ -105,7 +105,7 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("ChatGPT").assertIsDisplayed()
     }
 
-    /** An optional AI step: Skip for now, and nothing that hands setup to the computer (Setup Desktop comes last instead). */
+    /** An optional AI step: Skip for now, and nothing that hands setup to the computer (Setup desktop app comes last instead). */
     @Test
     fun anOptionalAiStepIsSkippedOnThePhoneWithNoComputerHandOff() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))

@@ -907,7 +907,7 @@ internal fun CloudProfile(graph: AppGraph, steps: SignInSteps?, state: ServerSig
     )
 }
 
-/** You're on the waitlist for server [handle], joined: Pair my computer over it meanwhile. */
+/** You're on the waitlist for server [handle], joined: Pair self hosted agent over it meanwhile. */
 @Composable
 internal fun CloudWaitlistJoined(graph: AppGraph, nav: NavHostController, handle: String, joining: Boolean = false, closes: Boolean = false, onBack: () -> Unit) {
     val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()

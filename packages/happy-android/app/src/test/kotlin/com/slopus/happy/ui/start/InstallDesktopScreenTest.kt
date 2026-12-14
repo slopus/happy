@@ -61,7 +61,7 @@ private const val PHONE_HEIGHT = 891
 
 /** The two steps as they are laid out. */
 private const val STEP_ONE = "Download Happy from happy.engineering on your computer."
-private const val STEP_TWO = "Install and open Happy. Keep Local selected. Click the button shown below."
+private const val STEP_TWO = "Install and open Happy. Keep Self Hosted selected. Click the button shown below."
 
 /** The screen after Start: the TV and its words, Scan QR code at the bottom, the site, and the first screen's ⋮ under the standard bar. */
 @RunWith(AndroidJUnit4::class)
@@ -73,7 +73,7 @@ class InstallDesktopScreenTest {
 
     private val taps = mutableListOf<String>()
 
-    private fun show(dark: Boolean = false, guide: DesktopGuide = DesktopGuide.Local) {
+    private fun show(dark: Boolean = false, guide: DesktopGuide = DesktopGuide.SelfHosted, skips: Boolean = false) {
         rule.setHappyContent(dark = dark) {
             InstallDesktopScreen(
                 scanning = false,
@@ -85,13 +85,14 @@ class InstallDesktopScreenTest {
                 onRestore = { taps += "restore" },
                 onServer = { taps += "server" },
                 guide = guide,
+                onSkip = { taps += "skip" }.takeIf { skips },
             )
         }
     }
 
     /**
      * Under the steps, Happy on the computer, small and still, with the one
-     * button to click there: Local's toggle and Self host on this computer,
+     * button to click there: Self Hosted's toggle and Self host on this computer,
      * or Resume mobile onboarding for Happy Cloud; a picture, read as one,
      * that takes no tap. Nothing under Scan QR code.
      */
@@ -111,24 +112,34 @@ class InstallDesktopScreenTest {
         rule.onNodeWithText("No computer handy?").assertDoesNotExist()
         rule.onNodeWithText("Continue on this phone").assertDoesNotExist()
         rule.onNodeWithText("Paste link", substring = true).assertDoesNotExist()
+        rule.node(InstallDesktopTags.SKIP).assertDoesNotExist()
     }
 
+    /** Happy Cloud's, right after a server's onboarding: Setup desktop app, Scan QR code over Skip for now, and no bar. */
     @Test
     fun happyCloudsGuideShowsResumeMobileOnboarding() {
-        show(guide = DesktopGuide.Cloud)
+        show(guide = DesktopGuide.Cloud, skips = true)
+        rule.onNodeWithText("Setup desktop app").assertExists()
+        rule.onNodeWithText("Pair self hosted agent").assertDoesNotExist()
+        rule.node(HeaderTags.BAR).assertDoesNotExist()
+        rule.node(InstallDesktopTags.MORE).assertDoesNotExist()
+        val scan = rule.node(InstallDesktopTags.SCAN).bounds
+        val skip = rule.node(InstallDesktopTags.SKIP).bounds
+        assertTrue("Skip for now under Scan QR code", skip.top >= scan.bottom)
+        rule.onNodeWithText("Skip for now").performClick()
         rule.onNodeWithText("Install and open Happy. Click the button shown below.").assertExists()
         rule.onNodeWithContentDescription("Desktop preview, Resume mobile onboarding").assertExists()
         rule.onNodeWithText("A QR code will appear on your computer.").assertExists()
         rule.node(DesktopMiniatureTags.TOGGLE).assertDoesNotExist()
         rule.node(InstallDesktopTags.SCAN).performClick()
-        assertEquals(listOf("scan"), taps)
+        assertEquals(listOf("skip", "scan"), taps)
     }
 
     @Test
     fun phoneLayout() {
         show()
         rule.node(HeaderTags.BAR).assertExists()
-        rule.onNodeWithText("Pair my computer").assertExists()
+        rule.onNodeWithText("Pair self hosted agent").assertExists()
         rule.onNodeWithText(STEP_ONE).assertExists()
         rule.onNodeWithText(STEP_TWO).assertExists()
         // The two steps are all the words under the title: nothing about Link Mobile App or Settings.
