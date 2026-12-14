@@ -14,10 +14,13 @@ enum AccountAdding {
     /// The scanner, with the other ways in under its ⋯. `busy` brackets
     /// the network work after a code is read. The migration screen scans
     /// with `.migrate`.
-    static func begin(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
+    /// `explanation` replaces the scanner's line at the top (onboarding's own).
+    static func begin(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, explanation: String? = nil,
+                      busy: @escaping (Bool) -> Void = { _ in }) {
         if intent == .addAccount { Analytics.shared.onboardingStepViewed(.pair) }
         Task {
-            await HappyScan.scan(intent: intent, context: context, on: controller, otherWays: otherWays(context: context, from: controller, intent: intent, busy: busy), busy: busy)
+            await HappyScan.scan(intent: intent, context: context, on: controller, otherWays: otherWays(context: context, from: controller, intent: intent, busy: busy),
+                                 explanation: explanation, busy: busy)
         }
     }
 

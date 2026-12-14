@@ -924,6 +924,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// A letter's art and title top, where the screen before had its own
     /// (`CloudStageLayout`'s `letter`); nil: under the bar.
     var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
+    /// Where the actions sit instead of the step's own bottom: the gap
+    /// between the primary and the secondary, the secondary's height (as
+    /// wide a target as the primary), whether the secondary goes over the
+    /// primary, and empty room under the last; nil: the step's own.
+    var actionsPlacement: (secondaryGap: CGFloat, secondaryHeight: CGFloat, secondaryAbove: Bool, bottomRoom: CGFloat)? { nil }
     /// The first screen, measured and never shown, for `heroAnchors`.
     private let startReference = StartViewController.Reference()
     /// Whether the step's scene and title sit where the first screen's
@@ -1194,9 +1199,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let primaryPlaced = primaryShown || keepsActionRoom
         var actions: [CloudStageLayout.Action] = []
         if primaryPlaced { actions.append(.init(height: primary.layout(width: column).size.height)) }
+        let placement = actionsPlacement
         if let secondary, !secondary.isHidden || keepsActionRoom {
-            let gap = secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap
-            actions.append(.init(height: secondary.layout(width: column).size.height, gap: gap))
+            let gap = placement?.secondaryGap ?? (secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap)
+            actions.append(.init(height: placement?.secondaryHeight ?? secondary.layout(width: column).size.height, gap: gap))
         }
         if let tertiary, !tertiary.isHidden || keepsActionRoom {
             actions.append(.init(height: tertiary.layout(width: column).size.height, gap: CloudStageLayout.Metrics.textActionGap))
@@ -1205,6 +1211,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if let footnote, footnoteShown {
             actions.append(.init(height: footnote.measurable.height(fitting: column), gap: CloudStageLayout.Metrics.actionGap))
         }
+        // Room under the last action, kept empty.
+        if let room = placement?.bottomRoom, room > 0 { actions.append(.init(height: room, gap: 0)) }
         // Dragged down, the step goes down from where it rests by as much.
         let keyboardLine = keyboardAnchor.map { $0 + (keyboardDrop ?? 0) }
         let accessoryRoom = typingField == nil ? 0 : CloudStageLayout.Metrics.keyboardAccessoryRoom
@@ -1256,7 +1264,20 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
+        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() {
+            if let placement, primaryPlaced {
+                // Placed: as wide as the primary; over it, the two swap places.
+                let primaryFrame = primary.frame
+                let top = placement.secondaryAbove ? primaryFrame.minY : frame.minY
+                secondary.setLayoutFrame(CGRect(x: primaryFrame.minX, y: top, width: primaryFrame.width, height: frame.height))
+                if placement.secondaryAbove {
+                    let drop = frame.maxY - primaryFrame.maxY
+                    for view in [primary, primaryReplacement].compactMap({ $0 }) { view.setLayoutFrame(view.frame.offsetBy(dx: 0, dy: drop)) }
+                }
+            } else {
+                secondary.setLayoutFrame(Self.pill(frame, secondary))
+            }
+        }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         if let footnote, footnoteShown, let frame = frames.popFirst() { footnote.setLayoutFrame(frame) }
         actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil

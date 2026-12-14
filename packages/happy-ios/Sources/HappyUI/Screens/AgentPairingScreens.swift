@@ -27,7 +27,7 @@ enum PairingStage: Equatable {
 /// pills, and one quiet status line under them.
 final class AgentPairingView: UIView {
     static let title = "Link your computer"
-    static let question = "Does your computer show the same four emoji, in this order?"
+    static let question = "Do the emoji match?"
     /// After Emoji match, until the computer's home takes this screen's
     /// place: true of a computer that asks nothing more, and of an older
     /// one that is still to be answered on.
@@ -54,7 +54,7 @@ final class AgentPairingView: UIView {
     let emoji = PairingEmojiLabel()
     /// The answers look alike: neither is the filled primary.
     let decline = RoundButton(title: "Don’t match")
-    let accept = RoundButton(title: "Emoji match")
+    let accept = RoundButton(title: "They match")
     private var statusLabels: [StyledLabel] = []
     private var checks: [IconView] = []
     private var spinners: [UIActivityIndicatorView] = []

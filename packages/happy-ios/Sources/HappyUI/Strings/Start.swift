@@ -25,23 +25,26 @@ extension Strings {
         /// The toggle over Start: where the agents run, and Start's words
         /// for each (the next step it opens).
         public static let toggleSelfHosted = "Self Hosted"
-        public static let toggleCloud = "Happy Cloud"
+        public static let toggleCloud = "Cloud"
         /// The tag on the toggle's Happy Cloud.
         public static let cloudTag = "Beta"
         /// Happy Cloud's tag while a server of this phone's waits on the waitlist.
         public static let cloudTagWaitlist = "Beta · Waitlist"
-        public static let cloudAction = "Sign up"
-        public static let computerAction = "Pair my computer"
+        public static let cloudAction = "Setup Happy Cloud"
+        public static let computerAction = "Pair self hosted agent"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"
-        /// Open Happy on your computer's way on without one: Happy Cloud's sign-in.
-        public static let noComputer = "No computer handy?"
+        /// Pair self hosted agent's way on without one: Happy Cloud's sign-in.
         public static let onThisPhone = "Continue on this phone"
         /// Open Happy on your computer's two steps, for Local and Happy
         /// Cloud alike: both end in a code this phone scans. The first ends
         /// in the site, a link.
-        public static let stepDownloadPrefix = "Download Happy on your computer from "
-        public static let stepFollow = "Follow setup until you see a QR code."
+        public static let stepDownloadPrefix = "On your computer, download Happy from "
+        public static let stepFollow = "Install and open Happy. Keep Self Hosted selected, then click the button shown below."
+        /// Continue on your computer's second step (Happy Cloud): Desktop's Cloud side first.
+        public static let stepFollowCloud = "Install and open Happy. Select Cloud and click Setup Happy Cloud, then click the button shown below."
+        /// Pair self hosted agent's title.
+        public static let installTitle = "Pair self hosted agent"
 
         /// happy-desktop's welcome deck (happy-desktop-app
         /// sources/onboarding/happyAgentWelcomeSlides.ts): its titles as

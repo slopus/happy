@@ -222,7 +222,7 @@ final class HostedComputerSignInTests: XCTestCase {
         let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
         computer.view.layoutIfNeeded()
         XCTAssertEqual(computer.titleLabel.string, "Continue on your computer")
-        XCTAssertTrue(computer.bodyLabel.string.contains("happy.engineering"))
+        XCTAssertNotNil(computer.view.firstDescendant { ($0 as? StyledLabel)?.string.contains("happy.engineering") == true })
         XCTAssertEqual(computer.primary.title, "Scan QR code")
         XCTAssertEqual(computer.secondary?.isHidden, true, "nothing linked: no Skip for now")
         XCTAssertNil(app.connections.accounts.first { $0.id == acme }?.setup, "nothing is handed to the computer to hold the phone")
@@ -241,7 +241,7 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual((approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-emoji" } as? PairingEmojiLabel)?.string,
                        network.requester.emoji.joined(separator: " "))
         XCTAssertEqual(approval.primary.title, "They match")
-        XCTAssertEqual(approval.secondary?.title, "They don’t match")
+        XCTAssertEqual(approval.secondary?.title, "Don’t match")
         try await shot(app, "computer-sign-in-confirm")
 
         approval.primary.tapped()

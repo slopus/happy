@@ -53,7 +53,7 @@ final class UITests: XCTestCase {
         let happy = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "row:")).firstMatch
         if happy.waitForExistence(timeout: 8) { return }
         print("HAPPY_PAIR_READY")
-        let match = app.buttons["Emoji match"]
+        let match = app.buttons["They match"]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, !match.exists {

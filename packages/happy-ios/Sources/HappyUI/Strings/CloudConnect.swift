@@ -54,8 +54,9 @@ extension Strings {
 
         /// Creating a server, desktop's step 0.
         static let createTitle = "Create your server"
-        static let createMessage = "Name your team’s new server. \(CloudOnboarding.changeLater)"
-        static let createFirstMessage = "Name your team’s first server. \(CloudOnboarding.changeLater)"
+        /// Desktop's words, for a first server and any after it.
+        static let createMessage = "Name your team’s server. \(CloudOnboarding.changeLater)"
+        static let createFirstMessage = createMessage
         static let createAction = "Create"
         static let setServerPicture = "Set server avatar"
         static let changeServerPicture = "Change server avatar"

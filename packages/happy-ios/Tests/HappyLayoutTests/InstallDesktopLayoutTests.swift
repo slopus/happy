@@ -45,8 +45,8 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.contentHeight, 852)
     }
 
-    /// Where the first screen offers Happy Cloud under Start, Start rises,
-    /// and Scan QR code rises with it.
+    /// Where the first screen has a second action under Start, Scan QR
+    /// code takes that action's place, the quiet one at least 40 over it.
     func testScanRisesWithStartOverHappyCloud() {
         let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
             StartLayout.Slide(
@@ -60,15 +60,14 @@ final class InstallDesktopLayoutTests: XCTestCase {
                                           numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
                                           button: CGSize(width: 150, height: 56))
         XCTAssertEqual(start.bottomPadding, 80)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 750, width: 280, height: 44))
-        XCTAssertEqual(layout.button.minY, start.button.minY)
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 710, width: 280, height: 40))
+        XCTAssertEqual(layout.button.minY, start.cloud.minY)
         XCTAssertEqual(layout.art.minY, start.gallery.minY + start.art.minY)
     }
 
-    /// "No computer handy?" sits where the first screen's "or" is, its own
-    /// size and centred, and Continue on this phone where its Scan QR code
-    /// is: the two screens' buttons and lines in the same places.
-    func testNoComputerAndContinueOnThisPhoneAreWhereOrAndScanWere() {
+    /// Scan QR code is where the first screen's Scan QR code is, and
+    /// Continue on this phone, quiet, where its "or" is, right over it.
+    func testScanIsWhereScanWasAndContinueOnThisPhoneWhereOrWas() {
         let slides = [(1, 2), (2, 1), (1, 1), (2, 2)].map { lines in
             StartLayout.Slide(
                 title: Measurable { CGSize(width: $0, height: CGFloat(lines.0) * 34) },
@@ -79,15 +78,10 @@ final class InstallDesktopLayoutTests: XCTestCase {
                                 separator: CGSize(width: 14, height: 20), slides: slides, dots: CGSize(width: 120, height: 26))
         let layout = InstallDesktopLayout(size: phone, safeArea: safe, barBottom: 103, start: start, title: .fixed(width: 300, height: 26),
                                           numbers: numbers, steps: [.fixed(width: 250, height: 24), .fixed(width: 220, height: 24)],
-                                          button: CGSize(width: 150, height: 56), note: CGSize(width: 125.6, height: 20))
+                                          button: CGSize(width: 150, height: 56))
         XCTAssertEqual(start.button, CGRect(x: 56.5, y: 638, width: 280, height: 56))
-        XCTAssertEqual(layout.button, start.button)
-        XCTAssertEqual(layout.note, CGRect(x: 134, y: 706, width: 126, height: 20))
-        XCTAssertEqual(layout.note.minY, start.separator.minY)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 738, width: 280, height: 56))
-        XCTAssertEqual(layout.secondary, start.cloud)
-        // Without a line, nothing is placed for it.
-        XCTAssertEqual(self.layout().0.note, .zero)
+        XCTAssertEqual(layout.button, start.cloud)
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 694, width: 280, height: 44))
     }
 
     /// The art is the slides' square at the slides' place; the words follow it as a slide's do.
@@ -101,19 +95,19 @@ final class InstallDesktopLayoutTests: XCTestCase {
         }
     }
 
-    /// The two steps are one centred block, as wide as the wider step: the
-    /// numbers start on its left edge in one column, the words start
-    /// together 8 after it, 8 between the steps.
+    /// The two steps are one block from the column's left edge, as every
+    /// guide's: the numbers in one column, the words together 8 after it,
+    /// 8 between the steps.
     func testTheStepsAreOneCentredBlockWithTheNumbersAndTheWordsInColumns() {
         let (layout, _) = layout()
         let top = layout.title.maxY + 12
-        // 16 (the wider number) + 8 + 250 (the wider step) = 274, centred in 393.
+        // The column: 24 in from either side of 393.
         XCTAssertEqual(layout.steps, [
-            .init(number: CGRect(x: 59.5, y: top, width: 16, height: 24), text: CGRect(x: 83.5, y: top, width: 250, height: 24)),
-            .init(number: CGRect(x: 59.5, y: top + 32, width: 16, height: 24), text: CGRect(x: 83.5, y: top + 32, width: 220, height: 24)),
+            .init(number: CGRect(x: 24, y: top, width: 16, height: 24), text: CGRect(x: 48, y: top, width: 250, height: 24)),
+            .init(number: CGRect(x: 24, y: top + 32, width: 16, height: 24), text: CGRect(x: 48, y: top + 32, width: 220, height: 24)),
         ])
         let block = layout.steps.reduce(CGRect.null) { $0.union($1.number).union($1.text) }
-        XCTAssertEqual(block.midX, 196.5, accuracy: 0.001)
+        XCTAssertEqual(block.minX, 24)
         XCTAssertEqual(block.width, 274)
     }
 

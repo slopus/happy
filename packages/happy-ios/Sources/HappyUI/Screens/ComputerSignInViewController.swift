@@ -66,7 +66,13 @@ final class ComputerSignInViewController: CloudStageViewController {
         self.serverName = serverName
         self.onboarding = onboarding
         typealias Text = Strings.ComputerSignIn
-        super.init(context: context, scene: .tv, title: Text.title, body: Text.body, primary: Text.match, secondary: Text.cancel, play: .still)
+        super.init(context: context, scene: .tv, title: Text.title, body: Text.body, primary: Text.match, secondary: Text.cancel, secondaryDisplay: .filled, play: .still)
+        // The answers look alike, as on every emoji step: neither is the filled one.
+        for button in [primary, secondary].compactMap({ $0 }) {
+            button.glass = .regular
+            button.label.color = Palette.startText
+            button.spinner.color = StartViewController.Colors.text
+        }
     }
 
     deinit { work?.cancel() }
@@ -205,7 +211,7 @@ final class ComputerSignInViewController: CloudStageViewController {
         }
         switch stage {
         case .claiming: (titleLabel.string, bodyLabel.string) = (Text.title, Text.body)
-        case .confirming: (titleLabel.string, bodyLabel.string) = (Text.title, Text.body)
+        case .confirming: (titleLabel.string, bodyLabel.string) = (Text.question, Text.body)
         case .approving: (titleLabel.string, bodyLabel.string) = (Text.title, Text.approving)
         case .done: (titleLabel.string, bodyLabel.string) = (Text.doneTitle, Text.doneBody(serverName))
         case .rejected: (titleLabel.string, bodyLabel.string) = (Text.rejectedTitle, Text.rejected)
