@@ -1,7 +1,9 @@
 package com.slopus.happy.push
 
 import android.content.Context
+import android.util.AtomicFile
 import android.util.Log
+import androidx.core.util.writeText
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -15,6 +17,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.resume
@@ -104,17 +107,41 @@ class ExpoPushTokenClient(
  */
 class InstallationId(private val context: Context) {
     private var cached: String? = null
+    private var tablet: Boolean? = null
+    private val firstWidthIsTablet by lazy { context.resources.configuration.smallestScreenWidthDp >= 600 }
 
-    @Synchronized
-    fun getOrCreate(): String {
+    fun getOrCreate(): String = synchronized(lock) {
         cached?.let { return it }
         val primary = File(context.noBackupFilesDir, UUID_FILE_NAME)
         val found = read(primary)
             ?: legacyPreference()
             ?: read(File(context.noBackupFilesDir, LEGACY_UUID_FILE_NAME))?.also { save(primary, it) }
-        val uuid = found ?: UUID.randomUUID().toString().also { save(primary, it) }
+        val uuid = found ?: UUID.randomUUID().toString().also {
+            // Never bind a token family to a new identifier that will disappear at restart.
+            if (!save(primary, it)) throw IOException("Cannot persist installation id")
+        }
         cached = uuid
-        return uuid
+        uuid
+    }
+
+    /** Cloud binds tokens to the installation's original kind. Folding or changing display
+     * density may change the current width even between two requests on the same login. */
+    internal fun isTablet(): Boolean = synchronized(lock) {
+        tablet?.let { return it }
+        val initial = firstWidthIsTablet
+        val kind = try {
+            val file = AtomicFile(File(context.noBackupFilesDir, "happy_device_kind.txt"))
+            when (if (file.baseFile.exists()) file.readFully().decodeToString() else null) {
+                "tablet" -> true
+                "phone" -> false
+                else -> initial.also { file.writeText(if (it) "tablet" else "phone") }
+            }
+        } catch (_: Exception) {
+            // Keep the first observation while storage is unavailable. Try to persist it next time.
+            return initial
+        }
+        tablet = kind
+        kind
     }
 
     private fun legacyPreference(): String? {
@@ -125,8 +152,10 @@ class InstallationId(private val context: Context) {
     }
 
     private fun read(file: File): String? = try {
-        UUID.fromString(file.bufferedReader().use { it.readLine() }).toString()
-    } catch (_: IOException) {
+        UUID.fromString(AtomicFile(file).openRead().bufferedReader().use { it.readLine() }).toString()
+    } catch (e: FileNotFoundException) {
+        // An existing but temporarily unreadable installation must not acquire a new id.
+        if (file.exists()) throw e
         null
     } catch (_: IllegalArgumentException) {
         null
@@ -135,7 +164,7 @@ class InstallationId(private val context: Context) {
     }
 
     private fun save(file: File, uuid: String): Boolean = try {
-        file.writeText(uuid)
+        AtomicFile(file).writeText(uuid)
         true
     } catch (e: IOException) {
         Log.e("InstallationId", "Error while writing UUID", e)
@@ -143,6 +172,8 @@ class InstallationId(private val context: Context) {
     }
 
     companion object {
+        // Push and sign-in can start concurrently, including from distinct InstallationId instances.
+        private val lock = Any()
         const val UUID_FILE_NAME = "expo_notifications_installation_uuid.txt"
         const val LEGACY_UUID_FILE_NAME = "expo_installation_uuid.txt"
         const val LEGACY_PREFERENCES_FILE_NAME = "host.exp.exponent.SharedPreferences"

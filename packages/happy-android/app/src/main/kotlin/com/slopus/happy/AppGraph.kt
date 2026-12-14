@@ -491,8 +491,8 @@ class AppGraph(
     val account: StateFlow<AccountSync?> = accountState.asStateFlow()
 
     /** One random installation id for environment reports, push and first-party Cloud token metadata. */
-    private val installationId = com.slopus.happy.push.InstallationId(appContext)
-    private val signInHttp = (cloudHttp ?: okHttp).withCloudDevice(appContext, installationId)
+    internal val installationId = com.slopus.happy.push.InstallationId(appContext)
+    private val signInHttp = (cloudHttp ?: okHttp).withCloudDevice(installationId)
 
     /**
      * Agent connections over Happy Protocol V2: accounts of their own beside

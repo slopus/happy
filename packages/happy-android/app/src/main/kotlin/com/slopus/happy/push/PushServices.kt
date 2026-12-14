@@ -26,7 +26,7 @@ class PushServices(context: Context, graph: AppGraph) {
         ),
         api = PushApi(graph.http),
         store = store,
-        installationId = InstallationId(context)::getOrCreate,
+        installationId = graph.installationId::getOrCreate,
         applicationId = context.packageName,
         unregisters = graph.pushUnregisters,
     )
