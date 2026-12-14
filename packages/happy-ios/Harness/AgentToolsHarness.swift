@@ -18,6 +18,9 @@ private struct AgentToolsSockets: WebSocketConnector {
 /// an MCP tool the reviewer let through and a command that failed. Its
 /// workspace, `w`, has three changed files against `origin/main`.
 private struct AgentToolsComputer: AgentTransport {
+    /// The agent is at work (`-working`): its bootstrap says it runs tools.
+    var working = false
+
     private static let run = #"""
     {"id":"r1","status":"completed","startedAt":1000,"endedAt":95000,"reason":"completed","messages":[
      {"id":"u1","role":"user","createdAt":1,"metadata":{},"status":"accepted","delivery":"queue","runId":"r1","mode":{"providerId":"claude","modelId":"opus","effort":"medium","serviceTier":null,"permissionMode":"auto"},"content":[{"type":"text","text":"The cache test is flaky. Find out why, fix it and file an issue for the follow-up."}]},
@@ -163,7 +166,8 @@ private struct AgentToolsComputer: AgentTransport {
         if path.contains("/agents/tools/messages?") {
             data = Data(#"{"hasMore":false,"runs":["#.utf8) + Data(Self.run.utf8) + Data("]}".utf8)
         } else if path.hasSuffix("/agents/tools/bootstrap") {
-            data = Data(#"{"agent":{"id":"tools","workspaceId":"w","status":"idle"},"pending":[],"slashCommands":[]}"#.utf8)
+            let status = working ? "running_tools" : "idle"
+            data = Data(#"{"agent":{"id":"tools","workspaceId":"w","status":"\#(status)"},"pending":[],"slashCommands":[]}"#.utf8)
         } else if path.hasSuffix("/workspaces/w/git") {
             data = Data(Self.git.utf8)
         } else if path.contains("/workspaces/w/file?"), let file = Self.query(path, "path"), let text = Self.after[file] {
@@ -203,7 +207,7 @@ final class AgentToolsHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-tools",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentToolsComputer() },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentToolsComputer(working: arguments.contains("-working")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentToolsHTTP(), connector: AgentToolsSockets()
         )
         self.account = account
@@ -219,8 +223,17 @@ final class AgentToolsHarness {
             window.layoutIfNeeded()
             let chat = ChatViewController(session: session, agentId: "tools", title: "Flaky cache test", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
+            // `-page activity|changes|browser`: swiped to that page. Swiped
+            // there before the history arrives, its replies count as new.
+            let page = arguments.firstIndex(of: "-page").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+            chat.loadViewIfNeeded()
+            chat.showChanges(workspaceId: "w")
+            if page != nil, arguments.contains("-unread") { chat.show(.activity, animated: false) }
             try? await Task.sleep(for: .seconds(1.5))
             chat.act(.toggleTurn("r1"))
+            if let page, let shown = ["chat": ChatPage.chat, "activity": .activity, "changes": .changes, "browser": .browser][page] {
+                chat.show(shown, animated: false)
+            }
             guard let index = arguments.firstIndex(of: "-open"), arguments.indices.contains(index + 1) else { return }
             try? await Task.sleep(for: .seconds(1))
             switch arguments[index + 1] {

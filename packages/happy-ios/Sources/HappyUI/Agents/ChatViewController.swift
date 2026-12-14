@@ -249,6 +249,22 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The title in the navigation bar: the name, and the agent's status,
     /// on a glass capsule between the bar's own glass buttons.
     private let header = ChatHeaderView()
+
+    /// Desktop's side panel as pages beside the chat (`ChatPage`), swiped
+    /// between, the tab bar under the composer; none for a preview or new
+    /// work.
+    private lazy var pagesOn = !previewing && newTask == nil
+    private let pager = ChatPagerView()
+    private let tabs = ChatPagesTabBar()
+    private let awayStrip = ChatAwayStrip()
+    private var awayShown = false
+    private let activityPage = ChatActivityViewController()
+    private var changesPage: WorkspaceChangesViewController?
+    private var browserPage: UIViewController = ChatBrowserPlaceholderViewController()
+    private var page = ChatPage.chat
+    /// The items the chat had when it was swiped away: replies since are unread.
+    private var seenAway: Set<String>?
+    private var popWaits = false
     private var titleView: ChatTitleView { header.titleView }
     /// Who else has this conversation open, floating under the title so
     /// the title keeps the bar's middle; a new task gets it once the
@@ -333,7 +349,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ultra.host = self
         ultra.onReachedOldest = { [weak self] in self?.loadOlder() }
         ultra.onRowShown = { [weak self] id in self?.reportFailure(id) }
-        view.addSubview(ultra)
+        if pagesOn { setUpPages() } else { view.addSubview(ultra) }
         if !previewing {
             // The header's own edge: the ground at the top, easing out
             // through the bar's foot (`HeaderScrim`).
@@ -405,7 +421,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         jump.alpha = 0
         jump.addTarget(self, action: #selector(jumpToLatest), for: .touchUpInside)
         view.addSubview(jump)
+        if pagesOn { view.addSubview(awayStrip) }
         view.addSubview(card)
+        if pagesOn { view.addSubview(tabs) }
         questionDock.isHidden = true
         questionDock.onPick = { [weak self] option in self?.answerDocked(option) }
         view.addSubview(questionDock)
@@ -563,6 +581,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // The edge's swipe is always back's, on every page.
+        if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
+            popWaits = true
+            pager.panGestureRecognizer.require(toFail: pop)
+        }
         if !previewing { Analytics.shared.conversationViewed(shownAgentId, in: session.snapshot) }
         #if DEBUG
         composeTrace?.appeared()
@@ -649,6 +672,162 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 Task { await conversation.stop() }
             }
         }
+    }
+
+    // MARK: Pages
+
+    private var pages: [ChatPage] { [.chat, .activity] + (changesPage == nil ? [] : [.changes]) + [.browser] }
+
+    /// The tab bar's height from the screen's foot; none without pages.
+    private var tabBarHeight: CGFloat {
+        guard pagesOn else { return 0 }
+        return tabs.sizeThatFits(view.bounds.size).height
+    }
+
+    private func setUpPages() {
+        view.addSubview(pager)
+        pager.addSubview(ultra)
+        addPage(activityPage)
+        addPage(browserPage)
+        activityPage.onOpen = { [weak self] id in self?.act(.openMessage(id)) }
+        pager.onPage = { [weak self] index in self?.turned(to: index) }
+        tabs.onPick = { [weak self] page in self?.show(page, animated: true) }
+        tabs.show(pages)
+        awayStrip.isHidden = true
+        awayStrip.alpha = 0
+        awayStrip.addTarget(self, action: #selector(backToChat), for: .touchUpInside)
+    }
+
+    private func addPage(_ controller: UIViewController) {
+        addChild(controller)
+        pager.addSubview(controller.view)
+        controller.didMove(toParent: self)
+    }
+
+    private func removePage(_ controller: UIViewController) {
+        controller.willMove(toParent: nil)
+        controller.view.removeFromSuperview()
+        controller.removeFromParent()
+    }
+
+    private func controller(for page: ChatPage) -> UIViewController? {
+        switch page {
+        case .chat: nil
+        case .activity: activityPage
+        case .changes: changesPage
+        case .browser: browserPage
+        }
+    }
+
+    /// The workspace's changes get their page once the workspace is known.
+    func showChanges(workspaceId: String) {
+        guard pagesOn, isViewLoaded, changesPage == nil else { return }
+        let changes = WorkspaceChangesViewController(session: session, workspaceId: workspaceId)
+        changesPage = changes
+        addPage(changes)
+        tabs.show(pages)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        if let index = pages.firstIndex(of: page) { pager.show(index, animated: false) }
+    }
+
+    /// A page on the agent's computer, on the browser's page in place of
+    /// the one it had.
+    func openOnPage(_ url: URL) {
+        removePage(browserPage)
+        browserPage = BrowserViewController(url: url, session: session, agentID: media.agentId)
+        addPage(browserPage)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        show(.browser, animated: true)
+    }
+
+    func show(_ page: ChatPage, animated: Bool) {
+        guard let index = pages.firstIndex(of: page) else { return }
+        pager.show(index, animated: animated)
+    }
+
+    @objc private func backToChat() { show(.chat, animated: true) }
+
+    private func turned(to index: Int) {
+        let pages = pages
+        guard pages.indices.contains(index), pages[index] != page else { return }
+        page = pages[index]
+        tabs.select(page)
+        if page == .chat { seenAway = nil } else if seenAway == nil { seenAway = Set(chat.items.map(\.id)) }
+        followAway(animated: true)
+    }
+
+    private func followPages() {
+        guard pagesOn else { return }
+        activityPage.show(chat)
+        followAway(animated: true)
+    }
+
+    /// The agent's replies since the chat was swiped away.
+    private var unread: Int {
+        guard let seenAway else { return 0 }
+        return chat.items.filter { $0.role == .agent && !seenAway.contains($0.id) }.count
+    }
+
+    /// The first line of the agent's latest reply.
+    private var lastReply: String? {
+        for item in chat.items.reversed() where item.role == .agent {
+            for piece in item.pieces {
+                guard case .text(let text) = piece else { continue }
+                let line = text.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces)
+                if let line, !line.isEmpty { return line }
+            }
+        }
+        return nil
+    }
+
+    /// The strip over the composer while the chat is away, and the chat
+    /// tab's count.
+    private func followAway(animated: Bool) {
+        let unread = unread
+        tabs.setUnread(unread)
+        awayStrip.show(chat.activity, unread: unread, last: unread > 0 ? lastReply : nil)
+        updateJump()
+        let shows = page != .chat && awayStrip.says
+        guard shows != awayShown else { return view.setNeedsLayout() }
+        awayShown = shows
+        if shows {
+            awayStrip.isHidden = false
+            awayStrip.transform = CGAffineTransform(translationX: 0, y: 12)
+        }
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        UIView.animate(withDuration: animated ? 0.25 : 0, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.awayStrip.alpha = shows ? 1 : 0
+            self.awayStrip.transform = shows ? .identity : CGAffineTransform(translationX: 0, y: 12)
+        } completion: { _ in
+            if !self.awayShown { self.awayStrip.isHidden = true }
+        }
+    }
+
+    private func layoutPages(card: CGRect, listBottom: CGFloat) {
+        let pages = pages
+        let size = view.bounds.size
+        let layout = ChatPagesLayout(size: size, count: pages.count, tabBarHeight: tabBarHeight)
+        pager.count = pages.count
+        if pager.frame != view.bounds {
+            pager.frame = view.bounds
+            pager.contentOffset = CGPoint(x: ChatPagesLayout.offset(page: pager.page, width: size.width), y: 0)
+        }
+        if pager.contentSize != layout.contentSize { pager.contentSize = layout.contentSize }
+        if ultra.frame != layout.pages[0] { ultra.frame = layout.pages[0] }
+        let strip = ChatAwayStripLayout(card: card, count: awayStrip.countWidth)
+        if !awayStrip.isHidden { awayStrip.place(strip) }
+        // The other pages end over the strip, or the card.
+        let foot = awayShown ? strip.pagesBottom(height: size.height) : listBottom
+        let bottom = max(0, foot - view.safeAreaInsets.bottom)
+        for (index, page) in pages.enumerated() {
+            guard let controller = controller(for: page) else { continue }
+            if controller.view.frame != layout.pages[index] { controller.view.frame = layout.pages[index] }
+            if controller.additionalSafeAreaInsets.bottom != bottom { controller.additionalSafeAreaInsets.bottom = bottom }
+        }
+        if tabs.frame != layout.tabBar { tabs.frame = layout.tabBar }
     }
 
     // MARK: Detail
@@ -766,7 +945,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
-    private var keyboardRiders: [UIView] { [card, questionDock, meter, jump, composerScrim, slash.list, mentions.list] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, questionDock, meter, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -802,7 +981,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var compacts: Bool {
         var safeArea = LayoutInsets(view.safeAreaInsets)
         if let barSafeTop { safeArea.top = barSafeTop }
-        return ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safeArea, keyboardTop: keyboardTop, meter: gauge != nil, maxContentWidth: ContentWidth.maxWidth) { [card] width in
+        return ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safeArea, keyboardTop: keyboardTop, meter: gauge != nil, maxContentWidth: ContentWidth.maxWidth, tabBar: tabBarHeight) { [card] width in
             card.restingHeight(fitting: width)
         }
     }
@@ -987,6 +1166,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             sidebarRows = snapshot.allRows
             proposals.spacesChanged()
         }
+        if let workspaceId = SidebarRows.row(agentId: media.agentId, spaceId: spaceId, in: snapshot.allRows)?.workspaceId {
+            showChanges(workspaceId: workspaceId)
+        }
         guard let spaceId, let row = snapshot.allRows.first(where: { $0.spaceId == spaceId }) else { return }
         rowName = (row.label, row.titled)
         applyTitle()
@@ -1161,6 +1343,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         updatePrimary()
         updateChips()
         updateSlash()
+        followPages()
         replan()
         view.setNeedsLayout()
     }
@@ -1717,7 +1900,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             keyboardTop: ultraKeyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guideTop) : nil }
                 ?? (fingerOnKeyboard ? guideTop : keyboardTop),
             meter: ChatScreenLayout.showsMeter(hasGauge: gauge != nil, compact: compact),
-            maxContentWidth: ContentWidth.maxWidth
+            maxContentWidth: ContentWidth.maxWidth,
+            tabBar: tabBarHeight
         ) { [card] width in card.height(fitting: width) }
         transcriptHeaderScrim.setLayoutFrame(screen.headerScrim)
         if let viewers {
@@ -1750,7 +1934,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         jump.setLayoutFrame(foot.jump)
         // The transcript starts under the navigation bar and scrolls under
         // it; its foot is the composer's edge.
-        if ultra.frame != view.bounds { ultra.frame = view.bounds }
+        if pagesOn { layoutPages(card: screen.card.union(dock), listBottom: listBottom) }
+        else if ultra.frame != view.bounds { ultra.frame = view.bounds }
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
         ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: listBottom, right: 0),
                           keyboard: insetMotion)
@@ -1919,7 +2104,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// shimmers while the working line spins: not on a question to the
     /// person or a scheduled wait, which show still.
     private func updateJump() {
-        let away = !previewing && ChatFootLayout.showsJump(distanceFromEnd: ultra.distanceFromNewest, viewport: ultra.viewportHeight)
+        let away = !previewing && page == .chat && ChatFootLayout.showsJump(distanceFromEnd: ultra.distanceFromNewest, viewport: ultra.viewportHeight)
         // Hidden, it doesn't sweep.
         jump.working = away && ChatJumpButton.spins(chat.activity)
         guard away != jumpShown else { return }
@@ -2321,7 +2506,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// A link in a row: a Happy link in the app, else the web.
     private func open(link: String) {
         if openHappyLink(link, references: subagentReferences, rows: sidebarRows, session: session, file: { [weak self] in self?.open($0) }) { return }
-        if let url = URL(string: link) { openBrowser(url, session: session, agentID: media.agentId) }
+        guard let url = URL(string: link) else { return }
+        // A page on the agent's computer opens on the browser's page.
+        if pagesOn, !BrowserPolicy.opensLocally(url), BrowserPolicy.route(url, connected: true) != .system { return openOnPage(url) }
+        openBrowser(url, session: session, agentID: media.agentId)
     }
 
     /// A file link, read before anything shows: the file read-only over

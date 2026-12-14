@@ -1,0 +1,66 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+@testable import HappyLayout
+import XCTest
+
+/// An agent chat's pages: side by side, the tab bar at the foot under the
+/// card, and the strip over the card while the transcript is away.
+final class ChatPagesLayoutTests: XCTestCase {
+    private let size = CGSize(width: 402, height: 874)
+    private let safeArea = LayoutInsets(top: 62, bottom: 34)
+    /// The full card with one line of text.
+    private let cardHeight: CGFloat = 102
+
+    func testPagesSitSideBySideOneScreenApart() {
+        let layout = ChatPagesLayout(size: size, count: 3, tabBarHeight: 83)
+        XCTAssertEqual(layout.pages, [
+            CGRect(x: 0, y: 0, width: 402, height: 874),
+            CGRect(x: 402, y: 0, width: 402, height: 874),
+            CGRect(x: 804, y: 0, width: 402, height: 874),
+        ])
+        XCTAssertEqual(layout.contentSize, CGSize(width: 1206, height: 874))
+        XCTAssertEqual(layout.tabBar, CGRect(x: 0, y: 791, width: 402, height: 83))
+    }
+
+    func testThePageIsTheNearestWithinThoseThereAre() {
+        XCTAssertEqual(ChatPagesLayout.page(offset: 0, width: 402, count: 3), 0)
+        XCTAssertEqual(ChatPagesLayout.page(offset: 200, width: 402, count: 3), 0)
+        XCTAssertEqual(ChatPagesLayout.page(offset: 202, width: 402, count: 3), 1)
+        XCTAssertEqual(ChatPagesLayout.page(offset: 2000, width: 402, count: 3), 2)
+        XCTAssertEqual(ChatPagesLayout.page(offset: -50, width: 402, count: 3), 0)
+        XCTAssertEqual(ChatPagesLayout.offset(page: 2, width: 402), 804)
+    }
+
+    /// Keyboard down, the card stands 8 above the tab bar, not the safe area.
+    func testTheCardStandsOnTheTabBar() {
+        let screen = ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: 874, tabBar: 83) { _ in self.cardHeight }
+        XCTAssertEqual(screen.card, CGRect(x: 8, y: 681, width: 386, height: 102))
+        XCTAssertEqual(screen.listBottom, 201)
+    }
+
+    /// Keyboard up, it covers the tab bar and the card rides the keyboard.
+    func testTheKeyboardCoversTheTabBar() {
+        let screen = ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: 538, tabBar: 83) { _ in self.cardHeight }
+        XCTAssertEqual(screen.card, CGRect(x: 8, y: 428, width: 386, height: 102))
+    }
+
+    /// A tab bar shorter than the safe area changes nothing.
+    func testWithoutATabBarTheCardIsWhereItWas() {
+        let screen = ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: 874) { _ in self.cardHeight }
+        XCTAssertEqual(screen.card, CGRect(x: 8, y: 730, width: 386, height: 102))
+    }
+
+    func testTheStripSitsOverTheCardItsCountAtTheEnd() {
+        let card = CGRect(x: 8, y: 681, width: 386, height: 102)
+        let strip = ChatAwayStripLayout(card: card, count: 50)
+        XCTAssertEqual(strip.frame, CGRect(x: 8, y: 633, width: 386, height: 40))
+        XCTAssertEqual(strip.count, CGRect(x: 320, y: 2, width: 50, height: 36))
+        XCTAssertEqual(strip.working, CGRect(x: 0, y: 2, width: 320, height: 36))
+        let alone = ChatAwayStripLayout(card: card, count: nil)
+        XCTAssertNil(alone.count)
+        XCTAssertEqual(alone.working, CGRect(x: 0, y: 2, width: 386, height: 36))
+        XCTAssertEqual(strip.pagesBottom(height: 874), 249)
+    }
+}

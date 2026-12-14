@@ -67,13 +67,17 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// The card keeps to the transcript's column, `maxContentWidth` wide
     /// and centred (`ChatColumn`), so on a wide iPad window the two line up.
     /// Both keep inside the safe area's sides; the scrims run edge to edge.
-    public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, cardHeight: (CGFloat) -> CGFloat) {
+    ///
+    /// With a `tabBar` (the pages' tab bar, its height from the screen's
+    /// foot), the card stands on it while the keyboard is down; the
+    /// keyboard, up, covers it and the card rides the keyboard as before.
+    public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, cardHeight: (CGFloat) -> CGFloat) {
         typealias M = Metrics
         list = safeArea.sides(of: size)
         let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: safeArea)
         let width = max(0, column.width - 2 * M.paddingH)
         let height = cardHeight(width)
-        let foot = min(keyboardTop, size.height - safeArea.bottom)
+        let foot = min(keyboardTop, size.height - max(safeArea.bottom, tabBar))
         let below = meter ? ContextMeterLayout.Metrics.height : M.paddingBottom
         card = CGRect(x: column.x + M.paddingH, y: foot - below - height, width: width, height: height)
         self.meter = meter ? CGRect(
@@ -97,8 +101,8 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// Whether the card goes compact, decided from `restingCardHeight`: the
     /// full card's height with one line of text at a width. Never from the
     /// card as it is, so going compact (or typing) can't undo itself.
-    public static func compacts(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, restingCardHeight: (CGFloat) -> CGFloat) -> Bool {
-        ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: keyboardTop, meter: meter, maxContentWidth: maxContentWidth, cardHeight: restingCardHeight).viewport < compactBelow
+    public static func compacts(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, restingCardHeight: (CGFloat) -> CGFloat) -> Bool {
+        ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: keyboardTop, meter: meter, maxContentWidth: maxContentWidth, tabBar: tabBar, cardHeight: restingCardHeight).viewport < compactBelow
     }
 
     /// Whether the meter's row shows: whenever there is a meter, except
