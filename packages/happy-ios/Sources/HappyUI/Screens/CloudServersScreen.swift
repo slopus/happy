@@ -305,14 +305,12 @@ enum CloudScreens {
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
         OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
         let accounts = context.account
-        let connections = accounts.agentConnections
-        let previous = accounts.showsAgentConnections ? connections.activeID : nil
         // Hand off only a successful join, keyed by member connection (two may share a server).
         func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
             await flow.readOnboarding(for: member)
             let (id, added) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
             if added || signedIn.needsProfile {
-                OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, previous: previous)
+                OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile)
             }
             return (id, added)
         }

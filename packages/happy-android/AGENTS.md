@@ -2027,18 +2027,20 @@ change its wire behaviour on Android alone.
   (flow, effects)`, with nothing of Android in it, run by the session's
   `OnboardingDriver`, which feeds it every read, tap and answer (each
   complete answered once, within 10 s). The cover over home, opening and
-  taking down the walk, where the server lands the person and leaving the
-  server are all its screen; `CloudOnboardingEffect` only makes the stack
+  taking down the walk and where the server lands the person are all its
+  screen; `CloudOnboardingEffect` only makes the stack
   match it. Never add a flag beside it or navigate from a callback. A
   step on screen is the server's word that the person can do it
   (`canComplete`): no step checks permissions of its own before it
   offers what it asks. The walk is desktop's step for step, its order, words and
-  progress bar, Back to the step before and Save and exit (a round ✕ in
-  the back's style, `CloudOnboardingTags.SAVE_EXIT`; Exit, `EXIT`, while a
-  step blocks), but for what a phone doesn't do: no server creation, profile and photo one step (the
+  progress bar and Save and exit (a round ✕ in the back's style,
+  `CloudOnboardingTags.SAVE_EXIT`), but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
-  notifications. Every step is raised (`CloudFrame(raised = true)`): a
+  notifications. There is no Back between steps, and the system back
+  closes the walk as ✕ does. ✕ always closes the walk onto the server's
+  home, even while a step blocks; a step that blocks comes back when the
+  server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
   128 scene 8 under the bar, the title and body at their gaps, the list
   right under the body scrolling alone between it and the pinned actions,
   faded at both; the bar and progress never hide. The AI step is desktop's

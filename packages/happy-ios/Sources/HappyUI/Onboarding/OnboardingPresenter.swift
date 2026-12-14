@@ -20,6 +20,7 @@ final class OnboardingPresenter {
     private weak var home: UIViewController?
     private weak var navigation: OnboardingNavigationController?
     private var cover: UIView?
+    private var foreground: NSObjectProtocol?
     private var shown: Shown?
     private struct Shown {
         let gate: String
@@ -30,7 +31,6 @@ final class OnboardingPresenter {
 
     struct Join {
         let joined, profiled: Bool
-        let previous: String?
     }
     static var joins: [String: Join] = [:]
     static var serverPictures: [String: Data] = [:]
@@ -41,9 +41,17 @@ final class OnboardingPresenter {
         self.context = context
         self.id = id
         self.home = home
+        // Closed over a step that blocks: back in front, so are its steps.
+        foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.driver.presenter === self, self.driver.flow.closed else { return }
+                self.driver.send(.opened())
+            }
+        }
     }
 
     isolated deinit {
+        foreground.map(NotificationCenter.default.removeObserver)
         cover?.removeFromSuperview()
         if driver.presenter == nil { driver.send(.shown(.other)) }
     }
@@ -53,7 +61,6 @@ final class OnboardingPresenter {
         driver.presenter = nil
         driver.send(.shown(.other))
         let join = Self.joins.removeValue(forKey: id)
-        if let join { driver.previous = join.previous }
         driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true))
         driver.presenter = self
         coverHome()
@@ -99,7 +106,6 @@ final class OnboardingPresenter {
             Analytics.shared.onboardingRead(onboarding, connection: id)
             givePicture(onboarding)
         }
-        if flow.screen == .leaving { return leaveServer() }
         guard home.presentedViewController === navigation, let stack = home.navigationController, stack.topViewController === home else { return }
         if case .landing(let agent) = flow.screen {
             let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
@@ -123,18 +129,10 @@ final class OnboardingPresenter {
             shown = next
         } else {
             let screen = dressed(screen(for: gate, plan: plan, onboarding: onboarding), plan: plan)
-            let order = plan.gates.map(\.id)
-            let back = shown.flatMap { order.firstIndex(of: $0.gate) }.map { (order.firstIndex(of: gate.id) ?? .max) < $0 } ?? false
             shown = next
             if let navigation {
                 navigation.view.endEditing(true)
-                // Back to an earlier step pops, so it slides in from the left; anything else pushes.
-                if back, let top = navigation.viewControllers.last {
-                    navigation.setViewControllers([screen, top], animated: false)
-                    navigation.popViewController(animated: true)
-                } else {
-                    navigation.setViewControllers([screen], animated: true)
-                }
+                navigation.setViewControllers([screen], animated: true)
             } else {
                 let navigation = OnboardingNavigationController(rootViewController: screen)
                 navigation.modalPresentationStyle = .fullScreen
@@ -153,41 +151,20 @@ final class OnboardingPresenter {
 
     @discardableResult
     private func dressed(_ screen: UIViewController, plan: OnboardingPlan) -> UIViewController {
+        // No way back to an earlier step: only ✕, which closes the walk.
         let bar = screen.navigationItem
         bar.hidesBackButton = true
-        if plan.previous == nil { bar.leftBarButtonItem = nil }
-        else if bar.leftBarButtonItem == nil {
-            let back = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.driver.send(.back) })
-            back.accessibilityLabel = Strings.CloudOnboarding.back
-            back.accessibilityIdentifier = "onboarding-back"
-            bar.leftBarButtonItem = back
-        }
         // The wait has its way past it in its own words, under them (Open
         // anyway; Continue on this phone): the bar keeps ⋯ and Get help,
         // as a step with nothing to save does.
         if plan.current?.kind == .setup { return screen }
-        if bar.rightBarButtonItem?.accessibilityIdentifier == (plan.blocked ? "onboarding-leave" : "onboarding-exit") { return screen }
+        // Closes the walk onto this server's home, whether or not a step blocks.
+        if bar.rightBarButtonItem?.accessibilityIdentifier == "onboarding-exit" { return screen }
         let exit = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.driver.send(.exit) })
-        exit.accessibilityLabel = plan.blocked ? Strings.CloudOnboarding.leave : Strings.CloudOnboarding.exit
-        exit.accessibilityIdentifier = plan.blocked ? "onboarding-leave" : "onboarding-exit"
+        exit.accessibilityLabel = Strings.CloudOnboarding.exit
+        exit.accessibilityIdentifier = "onboarding-exit"
         bar.rightBarButtonItem = exit
         return screen
-    }
-
-    private func leaveServer() {
-        let accounts = context.account
-        let connections = accounts.agentConnections
-        let others = connections.usable.filter { $0.id != id && !$0.revoked && !connections.signedOut($0.id) && connections.refusals[$0.id] == nil }
-        let next = others.first { $0.id == driver.previous } ?? others.first
-        driver.send(.shown(.other))
-        Task { [navigation] in
-            if let next { try? await accounts.switchAccount(to: next.id) }
-            else {
-                await accounts.setShowsAgentConnections(false)
-                try? await connections.select(nil, leaving: true)
-            }
-            if let navigation, navigation.presentingViewController != nil, !navigation.isBeingDismissed { navigation.dismiss(animated: true) }
-        }
     }
 
     private func close() {

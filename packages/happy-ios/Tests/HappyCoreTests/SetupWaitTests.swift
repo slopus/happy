@@ -87,7 +87,6 @@ final class SetupWaitTests: XCTestCase {
         XCTAssertEqual(plan.current?.kind, .setup)
         XCTAssertEqual(plan.stance, .act)
         XCTAssertFalse(plan.blocked, "leaving it opens home; it never leaves the computer")
-        XCTAssertNil(plan.previous)
         XCTAssertEqual(plan.sequence, [Onboarding.setupGate])
 
         // Opened from a restart with the mark kept: covered from the first frame, then the step.

@@ -53,6 +53,35 @@ class OnboardingDriverTest {
         assertFalse(source.flow.value.onboarding!!.finished)
     }
 
+    /** ✕ over a step that blocks puts the walk away; the app back in front brings that step back. */
+    @Test
+    fun aWalkClosedOverABlockerComesBackWithTheApp() {
+        val scope = TestScope(StandardTestDispatcher())
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
+        val active = MutableStateFlow(true)
+        val blocked = CloudOnboarding(false, gates = listOf(
+            OnboardingGate("inference", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, blocking = true, kind = OnboardingGate.Kind.Inference(emptyList(), freeModel = false)),
+        ))
+        val source = OnboardingDriver({ blocked }, { null }, events, active, scope, initial = blocked)
+        scope.runCurrent()
+        source.send(Event.Opened())
+        source.send(Event.Shown(Top.Home))
+        source.send(Event.Shown(Top.Walk))
+        assertEquals(Screen.Walking, source.flow.value.screen)
+        source.send(Event.Exit)
+        source.send(Event.Shown(Top.Home))
+        scope.runCurrent()
+        assertEquals(Screen.Away, source.flow.value.screen)
+        assertTrue(source.flow.value.closed)
+        active.value = false
+        scope.runCurrent()
+        active.value = true
+        scope.runCurrent()
+        assertFalse(source.flow.value.closed)
+        assertEquals(Screen.Walking, source.flow.value.screen)
+        assertEquals("inference", source.flow.value.pinned)
+    }
+
     @Test
     fun aFailedReadKeepsWhatWasShown() {
         val scope = TestScope(StandardTestDispatcher())

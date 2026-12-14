@@ -7,10 +7,8 @@ extension Strings {
     /// and AppCloudOnboarding.tsx), but for the phone's own step, Turn on
     /// notifications, whose app is already here.
     enum CloudOnboarding {
+        /// The bar's ✕: closes the walk onto the server's home.
         static let exit = "Save and exit"
-        /// Out of a server whose steps block the person, to what was open before.
-        static let leave = "Exit"
-        static let back = "Back"
         static let skip = "Skip for now"
         static let continueAction = "Continue"
         static let checkAgain = "Check Again"
