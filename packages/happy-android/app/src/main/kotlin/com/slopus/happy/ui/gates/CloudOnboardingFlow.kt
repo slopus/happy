@@ -629,8 +629,6 @@ internal fun OnboardingAccountBar(
     onConnect: () -> Unit = com.slopus.happy.ui.home.rememberConnectAction(),
     drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
     barAction: CloudAction? = null,
-    /** At the end, in the bar's ink: a sign-in step's ⋮ ([ProvideOnboardingHeader]). */
-    end: (@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     val ink = colors.text
@@ -666,8 +664,8 @@ internal fun OnboardingAccountBar(
                 if (barAction != null) Box(Modifier.glass(RoundedCornerShape(percent = 50))) {
                     BarTextControl(barAction, ink)
                 }
-                // Every step's ⋮, with Get help where the step has nothing of its own (Kirill, 2026-12-15).
-                if (end != null) end(ink) else com.slopus.happy.ui.connection.GetHelpMenu(ink)
+                // Every step's ⋮, with Get help (Kirill, 2026-12-15).
+                com.slopus.happy.ui.connection.GetHelpMenu(ink)
             },
             inset = com.slopus.happy.ui.components.HomeCardSpec.inset,
         )
@@ -675,43 +673,16 @@ internal fun OnboardingAccountBar(
 }
 
 /**
- * Whether onboarding shows its header ([OnboardingAccountBar]) on a phone
- * with [menu]'s accounts while [onboarding] is onboarded (Kirill,
- * 2026-12-15): only with more than one account, those signed in and the
- * one under way counted alike. [onboarding] is the walked connection,
- * or null before it exists (Connect, the pairing, Happy Cloud's sign-in),
- * when the account being added is one more. A phone's only account,
- * first launch or not, is onboarded with no header on any screen; the
- * one rule for every screen, the cover too.
+ * Whether a server's walk shows onboarding's header ([OnboardingAccountBar])
+ * on a phone with [menu]'s accounts while [onboarding] is walked (Kirill,
+ * 2026-12-15): only with more than one account, the walked one counted
+ * whether or not the menu lists it yet. A phone's only account is
+ * onboarded with no header; the one rule for the walk and its cover. The
+ * steps before a server exists (Connect, the pairing, Happy Cloud's
+ * sign-in) never show it.
  */
-internal fun showsOnboardingHeader(menu: com.slopus.happy.ui.home.AccountMenu, onboarding: String?): Boolean {
-    val ids = menu.entries.mapTo(mutableSetOf()) { it.id }
-    return ids.size + (if (onboarding != null && onboarding in ids) 0 else 1) > 1
-}
-
-/**
- * Onboarding's header ([com.slopus.happy.ui.connection.LocalOnboardingHeader])
- * over [content], the steps before a server's walk (Connect, the self-hosted
- * pairing, Happy Cloud's sign-in), where [showsOnboardingHeader] says so:
- * with an account already on the phone the person is adding another, so
- * the header is there from the first step, as it is over the walk once the
- * new server opens. Otherwise the steps keep their own bars.
- */
-@Composable
-fun ProvideOnboardingHeader(graph: AppGraph, content: @Composable () -> Unit) {
-    val menu = rememberAccountMenu(graph)
-    val onSwitch = rememberHomeAccountSwitch(graph)
-    val shown = showsOnboardingHeader(menu, null)
-    val header: (@Composable ((@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)?) -> Unit)? =
-        if (!shown) null else remember(menu, onSwitch) {
-            { end -> OnboardingAccountBar(menu, "", onSwitch, end = end) }
-        }
-    CompositionLocalProvider(
-        com.slopus.happy.ui.connection.LocalOnboardingHeader provides header,
-        com.slopus.happy.ui.connection.LocalHeaderOver provides shown,
-        content = content,
-    )
-}
+internal fun showsOnboardingHeader(menu: com.slopus.happy.ui.home.AccountMenu, onboarding: String): Boolean =
+    (menu.entries.mapTo(mutableSetOf()) { it.id } + onboarding).size > 1
 
 /**
  * One screen with nothing typed: its scene, its words, its action and an
