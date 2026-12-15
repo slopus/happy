@@ -14,7 +14,7 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
         self.session = session
         typealias Text = Strings.ComputerSignIn
         super.init(context: context, scene: .tv, title: required ? Text.stepTitle : Text.stepTitleOptional, body: required ? Text.stepBodyRequired : Text.stepBody,
-                   primary: Text.scan, secondary: Strings.CloudOnboarding.skip)
+                   primary: Text.scan, secondary: Strings.CloudOnboarding.skip, secondaryDisplay: .filled)
         raisesHeader = true
     }
 
@@ -23,6 +23,8 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
         view.accessibilityIdentifier = "onboarding-computer"
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
+        // Skip for now a ghost pill under Scan, as Invite your team's.
+        secondary?.glass = .regular
         primary.action = { [weak self] in await self?.scan() }
     }
 
