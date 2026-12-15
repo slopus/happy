@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import Foundation
+import HappyAnalytics
 import HappyCore
 import HappyUI
 import UIKit
@@ -215,7 +216,7 @@ final class PushNotifications: NSObject {
 
     /// `requestPermissionsAsync()` with expo's default options.
     nonisolated private static func requestPermission() async -> PushPermission {
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+        await NotificationPrompt.request()
         return await permission()
     }
 

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -56,7 +57,11 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         defer { secondary?.isEnabled = true }
         guard let push = SettingsHooks.cloudPush else { return show(.appStore, note: Text.notificationsUnsupported) }
         do {
-            switch try await push.register(connection: session.accountID, client: session.client, ask: true, cloud: session.isCloud) {
+            // iOS's prompt, if it shows, is onboarding's.
+            let outcome = try await NotificationPrompt.$surface.withValue(.onboarding) {
+                try await push.register(connection: session.accountID, client: session.client, ask: true, cloud: session.isCloud)
+            }
+            switch outcome {
             case .registered, .current, .unserved, .leaving: try? await session.onboarding.read()
             case .denied: show(.settings, note: Text.notificationsOff)
             case .unsupported: show(.appStore, note: Text.notificationsUnsupported)
