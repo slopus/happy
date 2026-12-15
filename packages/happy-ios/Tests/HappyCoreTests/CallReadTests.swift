@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -182,7 +183,7 @@ final class CallReadTests: XCTestCase {
             run("r6", user: "Now the docs", ended: nil, ["Writing"]),
         ])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         var updates = conversation.updates.makeAsyncIterator()
         await conversation.start()

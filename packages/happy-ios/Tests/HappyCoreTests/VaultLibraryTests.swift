@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -413,7 +414,7 @@ final class VaultLibraryTests: XCTestCase {
         let root = await watch(library)
         try await eventually { root.state.status == .ready && !root.state.kept }
         let bytes = Data((0..<(VaultLibrary.chunk + 1000)).map { UInt8($0 % 251) })
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
+        let file = TestScratch.directory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
         try bytes.write(to: file)
         await library.upload(surfaceId, parentId: nil, file: file, name: "big.bin")
         try await eventually { root.state.uploads.first?.name == "big.bin" || root.names == ["big.bin"] }
@@ -443,7 +444,7 @@ final class VaultLibraryTests: XCTestCase {
         let library = library(server)
         let root = await watch(library)
         try await eventually { root.names == ["notes.txt"] && !root.state.kept }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
+        let file = TestScratch.directory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
         try Data("new words".utf8).write(to: file)
         await library.upload(surfaceId, parentId: nil, file: file, name: "notes.txt", replacing: "e1")
         try await eventually { root.state.uploads.isEmpty && root.state.entries.first?.latestVersion == 2 }
@@ -459,7 +460,7 @@ final class VaultLibraryTests: XCTestCase {
         let library = library(server)
         let root = await watch(library)
         try await eventually { root.names == ["notes.txt"] && !root.state.kept }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
+        let file = TestScratch.directory.appendingPathComponent("vault-upload-\(UUID().uuidString)")
         try Data("new words".utf8).write(to: file)
         let id = await library.upload(surfaceId, parentId: nil, file: file, name: "notes.txt", replacing: "e1")
         try await eventually { if case .failed = root.state.uploads.first?.phase { true } else { false } }

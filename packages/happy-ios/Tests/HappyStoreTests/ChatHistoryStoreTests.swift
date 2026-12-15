@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -92,7 +93,7 @@ final class ChatHistoryStoreTests: XCTestCase {
     }
 
     func testEmptyNewestCompletionSurvivesReopenAndCascadesOnDelete() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("chat-history-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("chat-history-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("history.sqlite")

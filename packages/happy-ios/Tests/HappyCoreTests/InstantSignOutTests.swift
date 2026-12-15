@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -66,7 +67,7 @@ final class InstantSignOutTests: XCTestCase {
     }
 
     private func phone() throws -> Phone {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = TestScratch.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let phone = Phone(directory: url)
         addTeardownBlock {

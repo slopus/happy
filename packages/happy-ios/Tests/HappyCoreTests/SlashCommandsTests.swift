@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -172,7 +173,7 @@ final class SlashCommandsTests: XCTestCase {
     func testASkillGoesAsAMessageCarryingItsReadSkillRequest() async throws {
         let server = SlashServer(catalog: Self.catalog, invoke: .status(500))
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a", persistence: engine)
         let updates = Updates(conversation.updates)
         await conversation.start()
@@ -286,7 +287,7 @@ final class SlashCommandsTests: XCTestCase {
 
     private func openNewWork(_ server: SlashServer) async -> (Conversation, Updates) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let task = NewTask(client: client)
         let conversation = Conversation(client: client, store: engine.spaces, agentId: task.agentId, newTask: task, mode: Self.mode)
         let updates = Updates(conversation.updates)
@@ -309,7 +310,7 @@ final class SlashCommandsTests: XCTestCase {
     func testTheCatalogIsReplacedWholeByItsEventAndOnlyThisAgents() async throws {
         let server = SlashServer(catalog: Self.catalog, invoke: .status(500))
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = Updates(conversation.updates)
         await conversation.start()
@@ -328,7 +329,7 @@ final class SlashCommandsTests: XCTestCase {
     }
 
     func testTheCatalogIsKeptForWhenTheComputerIsAway() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         let server = SlashServer(catalog: Self.catalog, invoke: .status(500))
         let client = AgentClient(transport: server, token: "t")
         let engine = SyncEngine(client: client, directory: directory)
@@ -377,7 +378,7 @@ final class SlashCommandsTests: XCTestCase {
 
     private func openSnapshot(_ server: SlashServer) async throws -> (Conversation, ChatSnapshot?) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = Updates(conversation.updates)
         await conversation.start()
@@ -386,7 +387,7 @@ final class SlashCommandsTests: XCTestCase {
 
     private func open(_ server: SlashServer) async throws -> (Conversation, Updates) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = Updates(conversation.updates)
         await conversation.start()

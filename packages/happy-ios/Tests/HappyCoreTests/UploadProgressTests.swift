@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyCrypto
@@ -172,7 +173,7 @@ final class UploadProgressTests: XCTestCase {
         let key = UploadProgressBoard.fileKey("m", 0)
         await computer.configure(chunk: 1000, watched: [key])
         let client = AgentClient(transport: computer, token: "t")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let bytes = Data((0..<6000).map { UInt8($0 % 251) })
@@ -231,7 +232,7 @@ final class UploadProgressTests: XCTestCase {
 
     private func conversation(_ computer: UploadComputer) -> (Conversation, SyncEngine) {
         let client = AgentClient(transport: computer, token: "t")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         let engine = SyncEngine(client: client, directory: root)
         return (Conversation(client: client, store: engine.spaces, agentId: "a", mode: mode), engine)
@@ -322,7 +323,7 @@ final class UploadProgressTests: XCTestCase {
         let computer = UploadComputer(board: .shared)
         await computer.configure(chunk: 500, held: true)
         let client = AgentClient(transport: computer, token: "t")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let engine = SyncEngine(client: client, directory: root)
         let id = "outbox-\(UUID().uuidString)"

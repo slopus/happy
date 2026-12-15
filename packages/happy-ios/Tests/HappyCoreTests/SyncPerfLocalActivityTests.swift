@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -13,7 +14,7 @@ final class SyncPerfLocalActivityTests: XCTestCase {
     }
 
     func testV3MigrationAndOfflineAcceptedSendPersistAcrossReopenAndWireMerge() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("store.sqlite")
@@ -70,7 +71,7 @@ final class SyncPerfLocalActivityTests: XCTestCase {
         let http = FakeHTTP()
         let engine = LegacySyncEngine(api: testAPI(http), store: store, keys: fixture.keys, now: { clock.now })
         await engine.setBackgrounded(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         _ = try store.applySessionUpdate(id: "s", metadata: .init(version: 2, cipher: "old-cli", value: .object(["version": .string("1.2.0")])), agentState: nil, projectId: nil)
         try store.saveComposerState(.init(sessionId: "s", values: .object(["permissionMode": .string("auto")])))

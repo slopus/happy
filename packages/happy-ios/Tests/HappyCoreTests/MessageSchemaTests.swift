@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import Testing
 import HappyWire
@@ -226,7 +227,7 @@ struct MessageSchemaTests {
         let valid = Self.fixtures.valid
         let server = SchemaServer(history: [valid[0].message, Self.cancelledCard, Self.agentWords("a9", "Done")])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = SchemaLatest()
         let updates = conversation.updates
@@ -287,7 +288,7 @@ struct MessageSchemaTests {
                                           "content": .array([.object(["type": .string("tool_call"), "id": .string("c40"), "name": .string("send_agent_message"), "status": .string("running")])])])
         let server = SchemaServer(history: [Self.fixtures.valid[0].message, Self.fixtures.valid[9].message, running])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = SchemaLatest()
         let updates = conversation.updates

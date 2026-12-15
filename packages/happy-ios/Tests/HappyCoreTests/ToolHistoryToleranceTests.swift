@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -61,7 +62,7 @@ final class ToolHistoryToleranceTests: XCTestCase {
     func testHistoryRendersEveryToolBetweenItsSurroundingWords() async throws {
         let server = ToolHistoryServer(message: Self.message)
         let client = AgentClient(transport: server, token: "t")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let engine = SyncEngine(client: client, directory: root)
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")

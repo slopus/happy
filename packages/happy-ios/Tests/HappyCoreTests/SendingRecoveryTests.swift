@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -6,7 +7,7 @@ import HappyWire
 
 final class SendingRecoveryTests: XCTestCase, @unchecked Sendable {
     func testRelaunchRecoversSendingAndRetainsDraftAndComposerNull() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("store.sqlite")
+        let url = TestScratch.directory.appendingPathComponent(UUID().uuidString).appendingPathComponent("store.sqlite")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         do {
             let store = try LocalStore.open(at: url)

@@ -801,6 +801,16 @@ Products:
 
 ## Build and test
 
+- Use loopback TCP for local test services and their clients and helpers.
+  Bind 127.0.0.1 on port 0 and pass the actual port to the client. Avoid
+  Unix-domain sockets and stop only the services this run created.
+- Never put test files in `/tmp`, which is often memory-backed. Run tools
+  with `scripts/with-test-scratch.sh` for a fresh disk-backed directory in
+  ignored `.context/`. It passes `TMPDIR`, `TEMP` and `TMP` to children and
+  cleans up on exit. Use `TestScratch.directory` from Swift tests because
+  Foundation can ignore `TMPDIR`. A UI test's driver uses `HAPPY_TEST_SCRATCH`
+  and passes it as `TEST_RUNNER_HAPPY_TEST_SCRATCH` to Xcode.
+
 ### Linux
 
 The toolchain is Swift 6.x. The GRDB build needs the `libsqlite3-dev`
@@ -808,7 +818,7 @@ headers.
 
 ```sh
 swift build --build-system native
-swift test --build-system native         # everything except HappyUIKitTests
+scripts/with-test-scratch.sh swift test --build-system native  # except UIKit
 ```
 
 `--build-system native` is used because the newer swiftbuild backend has

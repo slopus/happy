@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -279,7 +280,7 @@ final class LegacySyncEngineTests: XCTestCase {
             return (200, Data(#"{"messages":[{"id":"srv1","seq":1,"localId":"\#(sent.localId)","createdAt":5,"updatedAt":5}]}"#.utf8))
         }
 
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let localId = try await engine.accept(
             OutgoingMessage(text: "hi"), sessionId: "s", filesDirectory: directory

@@ -1,4 +1,5 @@
 @testable import HappyCore
+import HappyTestSupport
 import HappyWire
 import XCTest
 
@@ -7,7 +8,7 @@ final class OfflineTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("offline-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("offline-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() {

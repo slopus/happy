@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -206,7 +207,7 @@ final class LocalStoreTests: XCTestCase {
     }
 
     func testOnDiskStoreReopensWithData() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("happy-store-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("happy-store-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("store.sqlite")
         do {

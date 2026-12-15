@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -119,7 +120,7 @@ final class ConfigurationChangesTests: XCTestCase {
         ])
         let server = SlashServer(catalog: [], invoke: .status(500), runs: [run])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = Updates(conversation.updates)
         await conversation.start()

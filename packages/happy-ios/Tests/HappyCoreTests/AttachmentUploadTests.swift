@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -221,7 +222,7 @@ final class AttachmentUploadTests: XCTestCase {
     }
 
     func testDeliverSendsFileBlocksAndKeepsTheBytes() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let picture = bytes(300)
@@ -255,7 +256,7 @@ final class AttachmentUploadTests: XCTestCase {
     /// computer without attachments, and attachments found missing
     /// before are tried anyway.
     func testAWorkspacelessServerSendsFilesOnlyAsAttachments() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let document = bytes(40)

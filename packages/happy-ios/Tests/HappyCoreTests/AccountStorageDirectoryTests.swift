@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -6,7 +7,7 @@ import HappyStore
 @MainActor
 final class AccountStorageDirectoryTests: XCTestCase {
     private func missingRoot() -> URL {
-        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let parent = TestScratch.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: parent) }
         return parent.appendingPathComponent("Support/Happy", isDirectory: true)
     }

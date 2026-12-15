@@ -1,4 +1,7 @@
 #if canImport(UIKit)
+#if SWIFT_PACKAGE
+import HappyTestSupport
+#endif
 import HappyCore
 import HappyLayout
 @testable import HappyUI
@@ -8,7 +11,7 @@ import XCTest
 @MainActor
 final class AttachmentPickerTests: XCTestCase {
     func testDocumentAndVideoRemainAvailableAfterPickerCopiesAreDiscarded() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let picker = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: root), maxFileBytes: AttachmentRules.maxFileBytes)
@@ -37,7 +40,7 @@ final class AttachmentPickerTests: XCTestCase {
     }
 
     func testPickerAdmitsFiveHundredMiBAndRejectsTheNextByte() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let picker = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: root), maxFileBytes: AttachmentRules.maxFileBytes)

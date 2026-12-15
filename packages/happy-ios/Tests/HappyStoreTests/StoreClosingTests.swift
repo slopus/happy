@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -9,7 +10,7 @@ import HappyWire
 /// `SQLITE_IOERR_VNODE` for a file unlinked under an open connection.
 final class StoreClosingTests: XCTestCase {
     private func onDisk() throws -> (LocalStore, URL) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("happy-close-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("happy-close-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         return (try LocalStore.open(at: directory.appendingPathComponent("store.sqlite")), directory)
     }

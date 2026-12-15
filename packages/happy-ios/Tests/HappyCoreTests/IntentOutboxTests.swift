@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -30,7 +31,7 @@ private actor FakeIntentServer {
 }
 
 final class IntentOutboxTests: XCTestCase {
-    private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("intents-\(UUID().uuidString)") }
+    private func folder() -> URL { TestScratch.directory.appendingPathComponent("intents-\(UUID().uuidString)") }
 
     private func eventually(_ seconds: Double = 3, _ condition: @escaping () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = ContinuousClock.now + .seconds(seconds)

@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -132,7 +133,7 @@ final class AgentTurnsTests: XCTestCase {
 
     private func open(_ server: TurnServer) async -> (Conversation, SyncEngine, AsyncStream<ChatSnapshot>.AsyncIterator) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = conversation.updates.makeAsyncIterator()
         await conversation.start()

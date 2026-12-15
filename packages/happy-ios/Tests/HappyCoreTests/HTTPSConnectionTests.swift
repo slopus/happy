@@ -1,4 +1,5 @@
 #if canImport(Network)
+import HappyTestSupport
 import Foundation
 import Network
 import Security
@@ -7,10 +8,16 @@ import HappyWire
 @testable import HappyCore
 
 final class HTTPSConnectionTests: XCTestCase {
+    private func loopbackListener() throws -> NWListener {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        return try NWListener(using: parameters)
+    }
+
     /// A local fake peer observes TLS, never an HTTP bearer. An intentionally
     /// invalid Tailcat address proves that selecting HTTPS never opens Tailcat.
     func testPublicEndpointStartsTLSAndDoesNotFallBackAfterFailure() async throws {
-        let listener = try NWListener(using: .tcp, on: .any)
+        let listener = try loopbackListener()
         let ready = expectation(description: "fake peer listening")
         let hello = expectation(description: "TLS ClientHello received")
         listener.stateUpdateHandler = { state in
@@ -40,7 +47,7 @@ final class HTTPSConnectionTests: XCTestCase {
     }
 
     func testRefusedConnectionFailsRawBrowserWritePromptly() async throws {
-        let listener = try NWListener(using: .tcp, on: .any)
+        let listener = try loopbackListener()
         let ready = expectation(description: "port allocated")
         listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
         listener.newConnectionHandler = { $0.cancel() }
@@ -57,7 +64,7 @@ final class HTTPSConnectionTests: XCTestCase {
     }
 
     func testCancellationResolvesConcurrentReadAndWriteDuringHandshake() async throws {
-        let listener = try NWListener(using: .tcp, on: .any)
+        let listener = try loopbackListener()
         let ready = expectation(description: "listening")
         listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
         listener.newConnectionHandler = { connection in
@@ -81,7 +88,7 @@ final class HTTPSConnectionTests: XCTestCase {
     }
 
     func testStalledTLSHandshakeHasItsOwnDeadlineWithoutCallerCancellation() async throws {
-        let listener = try NWListener(using: .tcp, on: .any)
+        let listener = try loopbackListener()
         let ready = expectation(description: "stalled peer listening")
         let hello = expectation(description: "stalled peer got TLS handshake")
         listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
@@ -112,7 +119,7 @@ final class HTTPSConnectionTests: XCTestCase {
     #if os(macOS)
     func testUntrustedAndWrongHostnameCertificatesFailBeforeWritingBearer() async throws {
         // An ephemeral TLS fixture, with no keychain or system trust changes.
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let configuration = directory.appendingPathComponent("openssl.cnf")
@@ -143,19 +150,6 @@ final class HTTPSConnectionTests: XCTestCase {
         let der = directory.appendingPathComponent("cert.der")
         try openssl(["x509", "-in", certificate.path, "-outform", "der", "-out", der.path])
         let anchor = try XCTUnwrap(SecCertificateCreateWithData(nil, Data(contentsOf: der) as CFData))
-        let listener = try NWListener(using: .tcp, on: .any)
-        let allocated = expectation(description: "allocated TLS port")
-        let released = expectation(description: "released TLS port")
-        listener.newConnectionHandler = { $0.cancel() }
-        listener.stateUpdateHandler = { state in
-            if case .ready = state { allocated.fulfill() }
-            if case .cancelled = state { released.fulfill() }
-        }
-        listener.start(queue: DispatchQueue(label: "happy.test.tls.port"))
-        await fulfillment(of: [allocated], timeout: 3)
-        let port = try XCTUnwrap(listener.port).rawValue
-        listener.cancel()
-        await fulfillment(of: [released], timeout: 3)
         // Not `openssl s_server`: it looks up each client's address by name
         // before its handshake, seconds on a busy resolver, inside the
         // timed legs. This peer answers one request per connection.
@@ -165,9 +159,9 @@ final class HTTPSConnectionTests: XCTestCase {
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(sys.argv[1], sys.argv[2])
         listener = socket.socket()
-        listener.bind(("127.0.0.1", int(sys.argv[3])))
+        listener.bind(("127.0.0.1", 0))
         listener.listen(8)
-        print("ACCEPT", flush=True)
+        print(listener.getsockname()[1], flush=True)
         while True:
             client, _ = listener.accept()
             client.settimeout(10)
@@ -183,18 +177,20 @@ final class HTTPSConnectionTests: XCTestCase {
         let exited = expectation(description: "TLS fixture exited")
         peer.terminationHandler = { _ in exited.fulfill() }
         peer.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        peer.arguments = ["-I", server.path, certificate.path, key.path, String(port)]
+        peer.arguments = ["-I", server.path, certificate.path, key.path]
         peer.standardOutput = output; peer.standardError = output
         try peer.run()
         // Async tests can resume on a different thread/run loop; a blocking
         // waitUntilExit after an await can miss Process's exit notification.
         defer { if peer.isRunning { peer.terminate() } }
         var text = ""
-        while !text.contains("ACCEPT") {
+        while !text.contains("\n") {
             let bytes = output.fileHandleForReading.availableData
             guard !bytes.isEmpty else { return XCTFail("TLS fixture failed to start: \(text)") }
             text += String(decoding: bytes, as: UTF8.self)
         }
+
+        let port = try XCTUnwrap(UInt16(text.trimmingCharacters(in: .whitespacesAndNewlines)), text)
 
         // Every leg dials the numeric loopback address: the timed legs never
         // wait on a name lookup. The certificate names 127.0.0.1 too, so

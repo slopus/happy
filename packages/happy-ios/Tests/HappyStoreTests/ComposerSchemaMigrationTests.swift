@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import HappyWire
@@ -6,7 +7,7 @@ import XCTest
 
 final class ComposerSchemaMigrationTests: XCTestCase {
     func testHistoricalV3CacheRepairsDetailsWithoutLosingStoredData() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-composer-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("legacy-composer-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("store.sqlite")
@@ -69,7 +70,7 @@ final class ComposerSchemaMigrationTests: XCTestCase {
     }
 
     func testExistingV5ComposerPicksSurviveMigrationAndReopen() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("current-composer-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("current-composer-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("store.sqlite")
@@ -91,7 +92,7 @@ final class ComposerSchemaMigrationTests: XCTestCase {
     }
 
     func testAvatarBackfillPreservesOfflineDataAndOnlyInvalidatesFullListingMarker() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-backfill-\(UUID())")
+        let directory = TestScratch.directory.appendingPathComponent("avatar-backfill-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("store.sqlite")

@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 @testable import HappyCore
 import HappyWire
@@ -210,7 +211,7 @@ final class NewTaskTests: XCTestCase {
         var updates = chat.updates.makeAsyncIterator()
         await chat.start()
 
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let thumb = folder.appendingPathComponent("thumb.jpg")

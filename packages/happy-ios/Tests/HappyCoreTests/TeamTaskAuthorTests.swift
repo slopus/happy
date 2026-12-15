@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -182,7 +183,7 @@ final class TeamTaskAuthorTests: XCTestCase {
     /// their own, and the rows wear their faces; kept, they show on a
     /// relaunch with the computer out of reach.
     func testTheAuthorsComeWithTheBootstrapAndAreKept() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("team-authors-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("team-authors-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let transport = TeamFixture()
         let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: directory)

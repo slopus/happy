@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -149,7 +150,7 @@ private actor PathServer: AgentTransport {
 /// the foreground: the stream opens at once, home and the chat on screen
 /// are read beside it, and none of them waits on another.
 final class SyncPathTests: XCTestCase {
-    private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("sync-path-\(UUID().uuidString)") }
+    private func folder() -> URL { TestScratch.directory.appendingPathComponent("sync-path-\(UUID().uuidString)") }
 
     private func eventually(_ what: String = "", file: StaticString = #filePath, line: UInt = #line, _ condition: @escaping @Sendable () async -> Bool) async throws {
         for _ in 0..<200 {

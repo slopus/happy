@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -95,7 +96,7 @@ final class ConversationIncrementalTests: XCTestCase {
 
     private func open(_ server: TruthServer) async throws -> (SyncEngine, Conversation, Latest) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = Latest()
         let updates = conversation.updates

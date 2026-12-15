@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -432,7 +433,7 @@ final class SyncEngineTests: XCTestCase {
             return try await group.next()!
         }
     }
-    private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("direct-sync-\(UUID().uuidString)") }
+    private func folder() -> URL { TestScratch.directory.appendingPathComponent("direct-sync-\(UUID().uuidString)") }
 
     func testTransientReconcileFailureRetriesWithoutAnotherEvent() async throws {
         let transport = SyncFixture()

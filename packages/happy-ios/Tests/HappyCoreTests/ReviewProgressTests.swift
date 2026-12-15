@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 @testable import HappyCore
 import HappyStore
@@ -38,7 +39,7 @@ final class ReviewProgressTests: XCTestCase, @unchecked Sendable {
     func testFiveNewMessagesInOneAgentChatExcludingDuplicateRetryAndHistory() async throws {
         let defaults = try store()
         let progress = ReviewProgress(defaults: defaults)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let skill = AgentWire.SlashCommand(name: "review", hasArguments: true, description: "Review", kind: "skill")
         let server = SlashServer(catalog: [skill], invoke: .status(500))
@@ -72,7 +73,7 @@ final class ReviewProgressTests: XCTestCase, @unchecked Sendable {
         try store.upsertSessions(["a", "b"].map { decoder.session(fixture.session($0, updatedAt: 1)) })
         let engine = LegacySyncEngine(api: testAPI(FakeHTTP()), store: store, keys: fixture.keys)
         await engine.setBackgrounded(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let sender = OutboxSender(store: store, sync: engine, filesDirectory: directory, reviewProgress: progress)
         do {

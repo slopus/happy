@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -50,7 +51,7 @@ final class ServerPreviewTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(AgentWire.MessagesResponse.self, from: data), page)
         let full = try await client.toolCall("a", id: "call", before: nil)
         XCTAssertNil(full?["result"]?["launchUrl"])
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let chat = Conversation(client: client, store: engine.spaces, agentId: "a")
         var updates = chat.updates.makeAsyncIterator()
         await chat.start()

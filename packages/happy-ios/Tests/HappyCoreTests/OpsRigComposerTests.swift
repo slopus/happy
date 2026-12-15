@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -222,7 +223,7 @@ final class OpsRigComposerTests: XCTestCase {
         var session = RecordDecoder(keyRing: KeyRing(keys: fixture.keys)).session(fixture.session("s", updatedAt: 1))
         session.metadata = metadata()
         try store.upsertSessions([session], reconcileComposer: sync.modePushes.reconciliation)
-        let files = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let files = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: files) }
         let sender = OutboxSender(store: store, sync: sync, filesDirectory: files)
         try sender.saveDraft(sessionId: "s", text: "unsent")

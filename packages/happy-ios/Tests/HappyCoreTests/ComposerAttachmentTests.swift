@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 @testable import HappyCore
 import XCTest
@@ -54,7 +55,7 @@ final class ComposerAttachmentStagingTests: XCTestCase {
     private var files: URL!
 
     override func setUpWithError() throws {
-        files = FileManager.default.temporaryDirectory.appendingPathComponent("staging-\(UUID().uuidString)")
+        files = TestScratch.directory.appendingPathComponent("staging-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
     }
 

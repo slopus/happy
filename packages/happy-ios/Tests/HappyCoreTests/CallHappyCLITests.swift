@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 @testable import HappyCore
 import HappyStore
@@ -247,7 +248,7 @@ final class CallHappyCLITests: XCTestCase {
     // MARK: History
 
     func testAHappyAccountsHistoryIsAFile() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("call-history-\(UUID().uuidString).json")
+        let url = TestScratch.directory.appendingPathComponent("call-history-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = FileCallHistoryStore(url: url)
         XCTAssertNil(store.read())

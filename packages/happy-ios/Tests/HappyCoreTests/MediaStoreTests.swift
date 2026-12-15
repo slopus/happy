@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyCrypto
 import XCTest
@@ -44,7 +45,7 @@ final class MediaStoreTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("MediaStoreTests-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("MediaStoreTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() {
@@ -238,7 +239,7 @@ final class MediaDownloadsTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("MediaDownloadsTests-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("MediaDownloadsTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() {

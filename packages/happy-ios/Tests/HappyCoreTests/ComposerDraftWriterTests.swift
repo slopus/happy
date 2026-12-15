@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -709,7 +710,7 @@ final class ComposerDraftStoreTests: XCTestCase {
         var session = RecordDecoder(keyRing: KeyRing(keys: fixture.keys)).session(fixture.session("s", updatedAt: 1))
         if rig { session.metadata = rigMetadata() }
         try store.upsertSessions([session], reconcileComposer: sync.modePushes.reconciliation)
-        let files = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let files = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         return (store, sync, OutboxSender(store: store, sync: sync, filesDirectory: files), files)
     }
 

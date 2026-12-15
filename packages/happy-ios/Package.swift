@@ -62,6 +62,7 @@ let package = Package(
         .package(url: "https://github.com/erweixin/RaTeX.git", exact: "0.1.16"),
     ],
     targets: [
+        .target(name: "HappyTestSupport", path: "Tests/HappyTestSupport"),
         .target(name: "HappyGuest", dependencies: [cryptoBackend]),
         .target(name: "HappyGuestUI", dependencies: ["HappyGuest", "HappyLayout"]),
         .testTarget(name: "HappyGuestTests", dependencies: ["HappyGuest"]),
@@ -137,16 +138,16 @@ let package = Package(
         ),
         .testTarget(
             name: "HappyStoreTests",
-            dependencies: ["HappyStore"]
+            dependencies: ["HappyTestSupport", "HappyStore"]
         ),
         .testTarget(
             name: "HappyCoreTests",
-            dependencies: ["HappyCore", "HappyCrypto"],
+            dependencies: ["HappyTestSupport", "HappyCore", "HappyCrypto"],
             resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "HappyAnalyticsTests",
-            dependencies: ["HappyAnalytics", "HappyCore", "HappyStore"]
+            dependencies: ["HappyTestSupport", "HappyAnalytics", "HappyCore", "HappyStore"]
         ),
         .testTarget(
             name: "HappyLayoutTests",
@@ -161,7 +162,7 @@ let package = Package(
             // Needs UIKit to measure real views. Compiles to nothing on Linux;
             // runs in the iOS simulator through the XcodeGen project.
             name: "HappyUIKitTests",
-            dependencies: ["HappyUI", "HappyLayout", "HappyIcons", "HappyCore"],
+            dependencies: ["HappyTestSupport", "HappyUI", "HappyLayout", "HappyIcons", "HappyCore"],
             // Read from the XcodeGen bundle, which copies them.
             exclude: ["Fixtures"]
         ),
