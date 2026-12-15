@@ -165,7 +165,7 @@ final class HostedOnboardingExitTests: XCTestCase {
         XCTAssertNil(bar.leftBarButtonItem, "no Back between steps")
         XCTAssertTrue(bar.hidesBackButton)
         XCTAssertEqual(bar.rightBarButtonItem?.accessibilityIdentifier, "cloud-step-more", "only ⋯ with Get help, no ✕")
-        XCTAssertNil(step.secondary, "no Skip for now")
+        XCTAssertNil(step.secondary, "no Skip")
         XCTAssertNil(step.tertiary, "no Set up AI on your computer")
         XCTAssertEqual(step.primary.title, "Continue", "a required step can't be skipped")
         XCTAssertFalse(step.primary.isEnabled, "until a provider is connected")
@@ -179,17 +179,20 @@ final class HostedOnboardingExitTests: XCTestCase {
         XCTAssertFalse(writes.contains { $0.contains("/v0/onboarding/complete") }, "\(writes)")
     }
 
-    func testAnOptionalStepOffersAGhostSkip() async throws {
+    func testAnOptionalStepOffersSkipInTheBar() async throws {
         let acme = Server(Self.optional)
         let app = try await launch(acme: acme, globex: Server(Self.finished))
         let acmeID = try await signedIn(to: "acme", app)
         try await app.account.switchAccount(to: acmeID)
-        try await until("Connect your AI, optional") { self.inference(over: app)?.primary.title == "Skip" }
+        try await until("Connect your AI, optional") { self.inference(over: app)?.navigationItem.rightBarButtonItem?.title == "Skip" }
         let step = try XCTUnwrap(inference(over: app))
         step.view.layoutIfNeeded()
-        XCTAssertEqual(step.primary.glass, .regular, "a ghost pill")
-        XCTAssertTrue(step.primary.isEnabled)
-        XCTAssertNil(step.secondary)
+        let skip = try XCTUnwrap(step.navigationItem.rightBarButtonItem)
+        XCTAssertEqual(skip.accessibilityIdentifier, "onboarding-secondary", "Skip in ⋯'s place")
+        XCTAssertTrue(skip.isEnabled)
+        XCTAssertNil(step.secondary?.superview, "not under Continue")
+        XCTAssertEqual(step.primary.title, "Continue")
+        XCTAssertFalse(step.primary.isEnabled, "until a provider is connected")
         XCTAssertNil(step.tertiary)
     }
 }

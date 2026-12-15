@@ -181,10 +181,7 @@ final class OnboardingPresenter {
         switch plan.stance == .act ? gate.kind : .unknown {
         case .profile: return profileScreen()
         case .inference:
-            // Its one action is Skip until something is connected: no Skip for now under it.
-            step = OnboardingInferenceViewController(context: context, session: session, handle: serverName, skip: plan.skippable ? { [driver] in
-                try await driver.read(skipping: gate)
-            } : nil)
+            step = OnboardingInferenceViewController(context: context, session: session, handle: serverName, optional: plan.skippable)
         case .plugins(let plugins):
             step = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: optional)
         case .mobileApp:

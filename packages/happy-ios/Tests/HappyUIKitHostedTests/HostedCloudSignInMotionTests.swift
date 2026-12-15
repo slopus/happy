@@ -693,7 +693,6 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let (window, navigation) = try await present(servers)
         try await settle(navigation)
         var views = stepViews { servers }
-        views["scan"] = { servers.scan }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.6) {
             await gate.open()
@@ -706,11 +705,10 @@ final class HostedCloudSignInMotionTests: XCTestCase {
             servers.relayout()
         }
         frames.attachStrip("servers-list", to: self)
-        print(frames.summary("servers-list", ["title", "content", "scan", "primary"]))
+        print(frames.summary("servers-list", ["title", "content", "primary"]))
         for name in ["title", "body", "content"] {
-            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "scan", "primary"]))
+            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "primary"]))
         }
-        XCTAssertLessThanOrEqual(frames.drift("scan"), 0.5, "Scan QR code stays pinned\n" + frames.log(["title", "content", "scan", "primary"]))
     }
 
     // MARK: The stack

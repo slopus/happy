@@ -48,7 +48,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         self.optional = optional
         let github = plugins.plugins.contains { $0.id == "github" }
         super.init(context: context, scene: .wand, title: Strings.CloudOnboarding.pluginsTitle, body: Strings.CloudOnboarding.pluginsBody(github: github),
-                   primary: Strings.CloudOnboarding.tryAgain, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+                   primary: Strings.CloudOnboarding.tryAgain, secondary: optional ? Strings.CloudOnboarding.skipAction : nil)
+        secondaryInBar = true
         pinsActions = true
         raisesHeader = true
         scrollsHeader = true
@@ -77,9 +78,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             guard let self else { return }
             switch action(for: session.plugins.state) {
             case .more: session.onboarding.send(.leave("plugins"))
-            // Skip for now, as the flow set it on the quieter action.
-            case .skip: await secondary?.action?()
-            case .retry, .none: session.plugins.load()
+            case .retry, .none, .skip: session.plugins.load()
             }
         }
         spinner.color = StartViewController.Colors.text
@@ -120,7 +119,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private enum Action { case none, retry, more, skip }
 
     /// Try Again after a failed read; Continue once what is needed is
-    /// connected (or the gate is done), else Continue past it while it is
+    /// connected (or the gate is done), else Skip in the bar while it is
     /// optional; nothing while a required gate waits on a row.
     private func action(for state: PluginsModel.State) -> Action {
         if state == .failed { return .retry }
@@ -131,9 +130,9 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private func update() {
         let offered = action(for: session.plugins.state)
-        primary.isHidden = offered == .none
+        primary.isHidden = offered == .none || offered == .skip
         primary.title = offered == .retry ? Strings.CloudOnboarding.tryAgain : Strings.CloudConnect.continueAction
-        secondary?.isHidden = true
+        secondary?.isHidden = offered != .skip
         say(offered == .retry ? Strings.CloudOnboarding.pluginsFailed : nil)
     }
 

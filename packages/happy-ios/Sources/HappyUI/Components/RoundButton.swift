@@ -7,8 +7,12 @@ import UIKit
 /// `onTap` is the plain variant.
 public final class RoundButton: UIControl {
     public var title: String {
-        didSet { updateLabel() }
+        didSet { updateLabel(); onStateChange?() }
     }
+
+    /// Its title, shown, enabled or loading changed: for whoever shows it
+    /// elsewhere (a step's Skip in the bar).
+    var onStateChange: (() -> Void)?
 
     /// Shown beside the spinner while loading; without it the spinner
     /// replaces the title.
@@ -23,7 +27,7 @@ public final class RoundButton: UIControl {
 
     /// Set from outside (a screen-level busy state) or by `action`.
     public var isLoading = false {
-        didSet { updateLabel(); updateSpinner() }
+        didSet { updateLabel(); updateSpinner(); onStateChange?() }
     }
 
     /// The label's size, measured off the main thread for the width the
@@ -130,7 +134,11 @@ public final class RoundButton: UIControl {
     }
 
     public override var isEnabled: Bool {
-        didSet { alpha = isEnabled ? 1 : 0.5 }
+        didSet { alpha = isEnabled ? 1 : 0.5; onStateChange?() }
+    }
+
+    public override var isHidden: Bool {
+        didSet { if isHidden != oldValue { onStateChange?() } }
     }
 
     /// Small buttons answer a little outside their frame, like hitSlop.
