@@ -119,7 +119,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var targetKind: String?
     /// New work nobody named yet, which "Close new work" may close.
     public var isUntouchedSeedling: Bool
-    /// The task or bot the row stands for, and whether the person may archive it.
+    /// The task or bot the row stands for, and whether the person may archive
+    /// it: a bot, or a task they own.
     public var targetId: String?
     public var canArchive = false
     /// The row's conversation's subtasks as they nest, which "Show subtasks"
