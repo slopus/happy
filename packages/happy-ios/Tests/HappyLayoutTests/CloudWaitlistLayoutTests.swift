@@ -100,7 +100,7 @@ final class CloudWaitlistLayoutTests: XCTestCase {
         let layout = CloudStageLayout(
             size: CGSize(width: 393, height: 852), safeArea: LayoutInsets(top: 103, left: 0, bottom: 34, right: 0),
             art: 96, title: .fixed(width: 345, height: 34), body: .fixed(width: 345, height: 120), content: .fixed(width: 345, height: 208),
-            titleLine: 34, bodyLine: 24, header: .letter, keepsArt: true, actions: [.init(height: 50)]
+            titleLine: 34, bodyLine: 24, header: .letter, actions: [.init(height: 50)]
         )
         XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 111, width: 96, height: 96))
         XCTAssertEqual(layout.title, CGRect(x: 24, y: 219, width: 345, height: 34))

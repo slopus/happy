@@ -866,9 +866,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// Where a finger has the keyboard (`keyboard`) while it drags it; nil
     /// otherwise.
     private var draggedTop: CGFloat?
-    /// Whether the art showed where the keyboard last rested: held while a
-    /// finger drags it, so it never comes or goes under the finger.
-    private var restingArtShown: Bool?
     /// The keyboard's resting geometry the screen last scrolled for.
     private var scrolledForKeyboard: CGFloat?
     /// Pushed while the keyboard comes (`KeyboardPush`): laid out with it
@@ -916,9 +913,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     private var listTop: CGFloat = 0
     /// The header scrolls with a raised list (very large text).
     private var headerScrolls = false
-    /// The art stays with the keyboard up, scrolling up with the words,
-    /// where it would otherwise go (the waitlist's ticket).
-    var keepsArt = false
     /// A centred line under the actions, the last thing on the step. Set
     /// before the view loads.
     var footnote: StyledLabel?
@@ -1221,8 +1215,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             titleLine: titleLabel.lineHeight, bodyLine: bodyLabel.lineHeight,
             pinsActions: pinsActions,
             header: header,
-            keepsArt: keepsArt,
-            artHeld: keyboardDrop == nil ? nil : restingArtShown,
             letterArt: letterAnchors?.art,
             letterTitle: letterAnchors?.title,
             heroArt: hero?.art,
@@ -1230,7 +1222,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             scrollsHeader: scrollsHeader,
             actions: actions
         )
-        if keyboardDrop == nil { restingArtShown = layout.artShown }
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         scroll.contentInset.bottom = layout.keyboardInset

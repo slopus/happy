@@ -71,7 +71,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -186,6 +185,8 @@ import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 
 object CloudTags {
+    /** [CloudFrame]'s scene over the title. */
+    const val ART = "cloud.art"
     const val PRIMARY = "cloud.primary"
     const val SECONDARY = "cloud.secondary"
     const val TERTIARY = "cloud.tertiary"
@@ -288,7 +289,7 @@ object CloudSpec {
 
     /** A [CloudFrame] `spread` step's [top] under the bar's room. */
     val spreadLead = 8.dp
-    /** Under an [CloudFrame] `endWithKeyboard` step's end, over the keyboard. */
+    /** Under a [CloudFrame] step's end, over the keyboard. */
     val overKeyboard = 16.dp
     /** [CloudFrame]'s `after`: under the content where there is room. */
     val afterGap = 28.dp
@@ -309,9 +310,10 @@ object CloudSpec {
  * scene) over a large [title] (onboarding's 28/34) and its [body], then
  * [content], and at the bottom one [primary] action, as wide as its label
  * (at least 280), with an optional quiet [secondary] under it and a
- * quieter [tertiary] under that. It keeps clear of the keyboard (the scene
- * leaves while it is up, and the picture in [top] when the rest leaves it
- * no room, never cut off at an edge) and scrolls when it outgrows the window.
+ * quieter [tertiary] under that. It keeps clear of the keyboard and scrolls
+ * when it outgrows the window. The scene and the picture in [top] never
+ * leave with the keyboard: they go up with the title and the words, so
+ * nothing jumps as it comes or goes (Kirill, 2026-12-15).
  *
  * What didn't work is never in the column: [notice] is a [Toast] over the
  * top of the screen, which takes no room, so the column is where it is
@@ -349,10 +351,8 @@ internal fun CloudFrame(
     closeAction: CloudAction? = null,
     /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
     leadingClose: CloudAction? = null,
-    /** Over the title in [art]'s place, and staying while the keyboard is up: a picture to choose. */
+    /** Over the title in [art]'s place: a picture to choose. */
     top: (@Composable () -> Unit)? = null,
-    /** [top] kept with the keyboard up even where it doesn't fit: it scrolls up with the words instead. */
-    keepsTop: Boolean = false,
     /**
      * [top] and the title where the Happy Cloud welcome has its art and
      * title ([WelcomeSlidesLead]), whatever the step says under them, and
@@ -360,14 +360,6 @@ internal fun CloudFrame(
      * always are. With the keyboard up, just under the bar. Not with [pinActions].
      */
     spread: Boolean = false,
-    /**
-     * The step scrolled to its end as the keyboard comes up, as iOS's
-     * steps: the last action, and what is under it, rest over the
-     * keyboard, the field above them, all in the one scroll. It follows
-     * the keyboard up and the step as it changes, until a finger scrolls;
-     * the next keyboard starts over. Not with [pinActions].
-     */
-    endWithKeyboard: Boolean = false,
     columnMaxWidth: Dp = CloudSpec.columnMaxWidth,
     /** The lines [body] keeps room for, so a shorter one moves nothing: two, as desktop's. */
     bodyMinLines: Int = 2,
@@ -469,23 +461,13 @@ internal fun CloudFrame(
             }
         }
         val ime = WindowInsets.isImeVisible
-        // What [top] needs, the words' column and the room it has over the
-        // actions, as last measured: with the keyboard up the picture shows
-        // only where it fits whole over the rest.
-        var topHeight by remember { mutableIntStateOf(0) }
-        var wordsHeight by remember { mutableIntStateOf(0) }
-        var wordsRoom by remember { mutableIntStateOf(Int.MAX_VALUE) }
-        var topShown by remember { mutableStateOf(true) }
-        val withoutTop = wordsHeight - if (topShown) topHeight else 0
-        val showsTop = top != null && (keepsTop || !ime || withoutTop + topHeight <= wordsRoom)
-        SideEffect { topShown = showsTop }
         val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
         // [deck]: placed as the welcome's slides are ([WelcomeSlidesLead]), [top] in its art's square.
         val header: @Composable ColumnScope.(WelcomeDeck?) -> Unit = { deck ->
-            // The keyboard up: the scene gives its room to the field and the action, which must stay in view.
-            if (art != null && !ime) {
+            // The keyboard up, the scene stays: it goes up with the title, the step scrolling where it must.
+            if (art != null) {
                 var plays by rememberSaveable { mutableIntStateOf(1) }
-                Box(Modifier.height(if (raised) CloudSpec.raisedArt else CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.height(if (raised) CloudSpec.raisedArt else CloudSpec.artSlot).testTag(CloudTags.ART), contentAlignment = Alignment.TopCenter) {
                     SceneAnimation(
                         art,
                         plays,
@@ -499,14 +481,13 @@ internal fun CloudFrame(
                 }
                 Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
             }
-            // The keyboard up with no room for the picture whole: it gives its room to the field, as the scene does.
-            if (top != null && showsTop) {
-                val gaps = with(LocalDensity.current) { CloudSpec.artGap.roundToPx() }
+            // The keyboard up, the picture stays too, as the scene does.
+            if (top != null) {
                 if (deck != null) {
                     // The welcome's art square, the gap under it the welcome's: its title where the welcome's is.
-                    Box(Modifier.padding(bottom = deck.artGap - CloudSpec.gap).size(deck.art).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.Center) { top() }
+                    Box(Modifier.padding(bottom = deck.artGap - CloudSpec.gap).size(deck.art), contentAlignment = Alignment.Center) { top() }
                 } else {
-                    Box(Modifier.heightIn(min = if (spread) 0.dp else CloudSpec.artSlot).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.TopCenter) { top() }
+                    Box(Modifier.heightIn(min = if (spread) 0.dp else CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) { top() }
                     if (!spread) Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
                 }
             }
@@ -538,7 +519,7 @@ internal fun CloudFrame(
             }
             if (!spread) Spacer(Modifier.weight(1f))
             Column(
-                column.onSizeChanged { wordsHeight = it.height },
+                column,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
             ) {
@@ -594,9 +575,6 @@ internal fun CloudFrame(
                     val scroll = rememberScrollState()
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
                         val room = maxHeight
-                        // The words' room: the scroll's, less its top margin.
-                        val wordsRoomPx = constraints.maxHeight - with(LocalDensity.current) { StartGallerySpec.margin.roundToPx() }
-                        SideEffect { wordsRoom = wordsRoomPx }
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -607,16 +585,18 @@ internal fun CloudFrame(
                 }
             } else {
                 val scroll = rememberScrollState()
-                if (endWithKeyboard) {
-                    LaunchedEffect(ime) {
-                        if (!ime) return@LaunchedEffect
-                        coroutineScope {
-                            // The room shrinks as the keyboard comes up: the end goes up with it.
-                            val follow = launch { snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
-                            // A finger's scroll is left alone.
-                            scroll.interactionSource.interactions.first { it is DragInteraction.Start }
-                            follow.cancel()
-                        }
+                // The step scrolled to its end as the keyboard comes up, as iOS's steps: the last action, and
+                // what is under it, rest over the keyboard, the field above them and the art and title going
+                // up with them, all in the one scroll. It follows the keyboard up and the step as it changes,
+                // until a finger scrolls; the next keyboard starts over.
+                LaunchedEffect(ime) {
+                    if (!ime) return@LaunchedEffect
+                    coroutineScope {
+                        // The room shrinks as the keyboard comes up: the end goes up with it.
+                        val follow = launch { snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
+                        // A finger's scroll is left alone.
+                        scroll.interactionSource.interactions.first { it is DragInteraction.Start }
+                        follow.cancel()
                     }
                 }
                 Column(
@@ -625,23 +605,16 @@ internal fun CloudFrame(
                         .verticalScroll(scroll)
                         .heightIn(min = viewport)
                         // Ending over the keyboard, a step needs only a little air there: its title stays clear of the bar.
-                        .padding(bottom = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding),
+                        .padding(bottom = if (ime) CloudSpec.overKeyboard else StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Spread, the words' room under the bar's and over the actions, for a [top] that shows only where it fits whole.
-                    var actionsHeight by remember { mutableIntStateOf(0) }
-                    val end = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding
-                    val roomPx = with(LocalDensity.current) {
-                        (viewport - StartSpec.controlsPadding - StartSpec.control - CloudSpec.spreadLead - StartGallerySpec.margin - end).roundToPx() - actionsHeight
-                    }
-                    if (spread) SideEffect { wordsRoom = roomPx }
                     // Spread with the keyboard down: the art and title where the welcome has its own, whatever the state.
                     val deck = if (spread && !ime) {
                         WelcomeDeck(StartGallerySpec.artFor(window, viewport), viewport < StartGallerySpec.compactHeight, viewportPx)
                     } else null
                     words(deck)
                     Spacer(Modifier.height(StartGallerySpec.margin))
-                    Column(Modifier.onSizeChanged { actionsHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally, content = actions)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, content = actions)
                 }
             }
         }

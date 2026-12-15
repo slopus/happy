@@ -55,7 +55,7 @@ One table, read by every template on every platform. Change it here first, then 
 1. The primary button sits directly under the field, or under its status line. It isn't pinned to the keyboard or to the bottom of the screen, so the gap never depends on the keyboard or on how many actions the step has.
 2. Focus a field on arrival only when it's the step's one task (email, code). Don't focus it where people should read first (waitlist).
 3. When the keyboard comes up, the form block moves **once**, on the keyboard's own duration and curve, until the field, its status line and the primary sit above the keyboard. Nothing else moves. Reserve room for the QuickType/AutoFill bar up front, so it appearing doesn't cause a second move.
-4. When the block doesn't fit above the keyboard, the art gives way first: it fades out and gives up its room. Art that must stay (the waitlist's ticket) scrolls up with the words and tucks under the bar.
+4. The art never goes with the keyboard: it is part of the block and moves up with the title and words. When the block doesn't fit above the keyboard, the step scrolls so the field, its status line and the primary sit above it, and the art and title tuck under the bar. Hiding or fading the art made the title jump when the keyboard came or went (Kirill, 2026-12-15).
 5. Anything that scrolls tucks under the top bar's glass, as chat detail's messages do: the bar's own material covers it. Never fade or mask the text itself (Kirill, 2026-12-06).
 6. The return key runs the primary action when it's enabled.
 7. Dragging the keyboard down follows the finger, and on release the block settles back where it rests.
@@ -101,7 +101,7 @@ One table, read by every template on every platform. Change it here first, then 
 3. **Adjacent steps with different numbers of actions in a bottom-anchored stack.** The primary moves.
 4. **Status lines without kept room.** The first "Checking…" pushes the button down.
 5. **Scrolling into a bare status bar.** Text shows through the status bar or the Dynamic Island with no bar material over it (chat detail's is the reference). Fading the text is not the fix.
-6. **Art that never gives way** with the keyboard up on a small phone (iPhone SE, 667 pt).
+6. **Art that fades out with the keyboard** and gives up its room, so the title jumps as the keyboard comes and goes. Keep it in the block and scroll instead.
 7. **Per-screen layout flags** whose combinations nobody has seen together. Prefer a template.
 8. **Rebuilding a shared control inside one screen** (⋯, pill, field) instead of using the shared one.
 9. **Checking one phone.** Most of these break on the smallest phone or with large text.

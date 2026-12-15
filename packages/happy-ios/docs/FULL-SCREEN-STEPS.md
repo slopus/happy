@@ -12,7 +12,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
 | Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |
 | Sign in (test account) | `CloudTestSignInViewController` | `CloudStageLayout` (centered, `keepsActionRoom = false`) | Form |
-| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`, `keepsArt`) + `CloudWaitlistLayout` | Form, Letter variant |
+| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`) + `CloudWaitlistLayout` | Form, Letter variant |
 | Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
 | Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
 | Confirm on your computer (Happy Desktop's Cloud code for this phone) | `PhonePairingViewController` | `CloudStageLayout` (centered, hero-anchored) | Status |
@@ -30,7 +30,7 @@ What changes placement in `CloudStageLayout`:
 - `pinsActions`: the actions stay put and only the content scrolls.
 - `keepsActionRoom`: hidden actions keep their place.
 - `steadyBody` / `steadyContentHeight`: what the block is centred by.
-- `keepsArt`: the art stays with the keyboard up instead of giving way.
+- The art never gives way to the keyboard: it stays over the title and scrolls up with it.
 - `typingField` non-nil: `Metrics.keyboardAccessoryRoom` (48) is kept over the keyboard.
 
 Shared pieces: `GrainGradientView` with `StartViewController.Colors.grain`, `TextStyles.startSlideTitle` / `startSlideBody` (`cloudStageBody`), `RoundButton`, `CloudField`, `StateSceneView`, `StartMenu.helpButton`, `WarningToastView`.
@@ -44,7 +44,7 @@ Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd
 | 1 | A Form's primary floats far below its field (~135 pt on email) | `.centered` places the title by a reference step and bottom-anchors the actions above keyboard − 48 − 16 | §4.1 |
 | 2 | The field→primary gap differs between adjacent steps (email ~135 pt, code ~37 pt) | Code has three actions in a bottom-anchored stack | §4.1, mistake 3 |
 | 3 | The title jumps ~30 pt between email and code on an SE | A block that doesn't fit rises only as far as it must, per step | §2 |
-| 4 | Scrolled text and art run under the status bar, back and ⋯ (waitlist with the keyboard up) | `placeFade` masks only `pinsActions` and raised steps; `keepsArt` scrolls the ticket up too | §4.5 |
+| 4 | Scrolled text and art run under the status bar, back and ⋯ (waitlist with the keyboard up) | `placeFade` masks only `pinsActions` and raised steps; the art scrolls up with the words | §4.5 |
 | 5 | Titles sit between ~140 and ~420 pt from the top across the flow | Five layouts, three header modes | §2 |
 | 6 | The last action's bottom ranges ~751–802 pt | `StartLayout` keeps 48 over the safe area, `CloudStageLayout` 16 over max(safe area, 16) | §2 bottom line |
 | 7 | Fixed 2026-12-12: desktop setup keeps the first screen's art and button lines, and both screens have two buttons in the same places | `InstallDesktopLayout` takes the art's and Start's places from `StartLayout`; taller words extend the scrolled content | §2 hero line |
@@ -59,7 +59,7 @@ Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd
 ## Fix order
 
 1. Scrolled content tucks under the bar on every step, as chat detail's messages do under its glass bar; never fade or mask the text (Kirill, 2026-12-06; fixes 4). Small.
-2. A Form header mode in `CloudStageLayout`: a fixed form top line and the actions directly under the content. The keyboard lifts the block only as far as needed (fixes 1–3, and 9 together with art giving way). Medium.
+2. A Form header mode in `CloudStageLayout`: a fixed form top line and the actions directly under the content. The keyboard lifts the block only as far as needed (fixes 1–3, and 9 with the art scrolling up with the words). Medium.
 3. One bottom-line constant shared by `StartLayout`, `InstallDesktopLayout`, `MigrationScreenLayout` and `CloudStageLayout` (fixes 6). Small.
 4. Done: install desktop keeps the first screen's hero line, and extra words scroll (fixed 7).
 5. Done: the first screen's ⋯ is the bar's glass control (fixed 8).

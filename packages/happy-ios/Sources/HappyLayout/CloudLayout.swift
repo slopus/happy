@@ -96,9 +96,10 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 /// above its top margin; past that the screen scrolls. What then comes and
 /// goes grows down from where the block already is, so an error, a hint or
 /// a list arriving never moves the title. The actions ride the keyboard,
-/// and the place rises with them; art that no longer fits over the rest
-/// then goes (`artShown`), so nothing scrolls up under the bar. A step
-/// without a line keeps no room for one.
+/// and the place rises with them. The art never goes: where the keyboard
+/// leaves no room for it, it scrolls up with the title and words, under
+/// the bar (Kirill, 2026-12-15). A step without a line keeps no room for
+/// one.
 ///
 /// A step whose content is a list (Your servers, `pinsActions`) starts at
 /// the same place whatever the list's length, and its actions stay where
@@ -110,10 +111,9 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 /// Onboarding's steps raise their header (`raised`): the art sits 8 under
 /// the bar rather than where the reference step is centred, the title and
 /// line follow at their gaps, and what the step holds starts 24 under the
-/// line, so a list shows more of itself. With the keyboard up, art the
-/// rest doesn't leave room for goes, a list's too. A raised list with less
-/// than `raisedListRoom` left for it under the header (very large text)
-/// takes the header with it as it scrolls (`headerScrolls`).
+/// line, so a list shows more of itself. A raised list with less than
+/// `raisedListRoom` left for it under the header (very large text, or the
+/// keyboard up) takes the header with it as it scrolls (`headerScrolls`).
 public struct CloudStageLayout: Equatable, Sendable {
     public enum Header: Equatable, Sendable {
         case centered, raised, compact
@@ -190,10 +190,10 @@ public struct CloudStageLayout: Equatable, Sendable {
         }
     }
 
-    /// Where the art is, faded out where it isn't shown.
+    /// Where the art is.
     public var art: CGRect
-    /// Whether the art is shown: false without any, or while the keyboard
-    /// leaves no room for it.
+    /// Whether the step has art: it stays whatever room the keyboard
+    /// leaves, scrolling up with the words instead.
     public var artShown: Bool
     /// Under the art, centred; zero without one.
     public var caption: CGRect
@@ -211,7 +211,8 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// How far the keyboard covers the scroll view, for its bottom inset.
     public var keyboardInset: CGFloat
     /// Where the screen scrolls to while the keyboard is up so the last
-    /// action rests 16 over it: zero when everything already fits.
+    /// action rests 16 over it and the room kept for its accessory bar:
+    /// zero when everything already fits.
     public var keyboardOffset: CGFloat
     /// With `pinsActions`, where the scrolled list starts to fade out under
     /// the line over it; zero without.
@@ -253,12 +254,9 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// for the line. An empty `body` or `content` measures zero tall and
     /// takes no gap. `pinsActions` keeps the actions in place while the
     /// rest scrolls; `raised` puts the header right under the bar.
-    /// `artHeld` keeps the art shown or gone whatever room the keyboard
-    /// leaves: as it is where the keyboard rests, while a finger drags it,
-    /// so the art never comes or goes under the finger.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil,
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered,
                 letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, heroArt: CGRect? = nil, heroTitle: CGFloat? = nil,
                 scrollsHeader: Bool = false, actions: [Action]) {
         typealias M = Metrics
@@ -296,11 +294,11 @@ public struct CloudStageLayout: Equatable, Sendable {
         let bottom = min(resting, (keyboardTop ?? size.height) - M.bottomPadding)
         let minTop = safeArea.top + M.top
         let room = bottom - actionsHeight - M.actionsGap - minTop
-        // With the keyboard up, art the rest doesn't leave room for goes;
-        // art that is kept (`keepsArt`) scrolls up with the words instead.
-        artShown = artSlot > 0 && (artHeld ?? (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - artGap >= 0))
-        let slot = artShown ? artSlot : 0
-        if slot > 0 { block += slot + artGap }
+        // The art stays with the keyboard up: where the rest leaves it no
+        // room, it scrolls up with the words rather than going, so nothing
+        // jumps as the keyboard comes or goes.
+        artShown = artSlot > 0
+        if artShown { block += artSlot + artGap }
         // The reference centred over one action, wherever the keyboard has
         // put it; a taller block rises only as far as it must to fit.
         let referenceAction = actions.first?.height ?? RoundButtonMetrics.of(.large).height
@@ -313,14 +311,13 @@ public struct CloudStageLayout: Equatable, Sendable {
         // its art shows, so the mark stays put from the first screen on.
         let pinnedTitle = letter ? letterTitle : artShown ? heroTitle : nil
         let pinnedArt = letter ? letterArt : artShown ? heroArt : nil
-        if let pinnedTitle { y = pinnedTitle - (slot > 0 ? slot + artGap : 0) }
-        // Art that goes leaves over the title, fading.
-        var artY = artShown ? y : y - artSlot - artGap
+        if let pinnedTitle { y = pinnedTitle - (artShown ? artSlot + artGap : 0) }
+        var artY = y
         if let pinnedArt { artY = pinnedArt.midY - side / 2 }
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
         caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
-        if slot > 0 { y += slot + artGap }
+        if artShown { y += artSlot + artGap }
         if let pinnedTitle { y = pinnedTitle }
         self.title = CGRect(x: x, y: y, width: column, height: titleHeight)
         y += titleHeight
@@ -353,10 +350,14 @@ public struct CloudStageLayout: Equatable, Sendable {
         self.contentHeight = pinsActions ? max(size.height, y + pinnedInset) : max(size.height, top + edge + M.bottomPadding)
         let viewport = keyboardViewportTop ?? keyboardTop
         keyboardInset = viewport.map { max(0, size.height - $0 - edge) } ?? 0
-        // Only scroll for real occlusion, not for the extra accessory room
-        // reserved in the form's geometry. Keep the final action reachable.
+        // The last action rests over the room the form keeps for the
+        // keyboard's accessory bar too (`keyboardTop`), as it does when
+        // everything fits, so the bar coming or going scrolls nothing; the
+        // content runs on far enough to scroll there.
         if let viewport, !pinsActions {
-            keyboardOffset = max(0, (frames.last?.maxY ?? y) - min(resting, viewport - M.bottomPadding))
+            let over = min(resting, min(viewport, keyboardTop ?? viewport) - M.bottomPadding)
+            keyboardOffset = max(0, (frames.last?.maxY ?? y) - over)
+            self.contentHeight = max(self.contentHeight, size.height - keyboardInset + keyboardOffset)
         } else {
             keyboardOffset = 0
         }

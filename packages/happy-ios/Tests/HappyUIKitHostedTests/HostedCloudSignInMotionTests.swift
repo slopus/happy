@@ -47,6 +47,8 @@ private final class CloudFrames: NSObject {
         /// The keyboard host's top, or the window's bottom without one.
         var keyboard: CGFloat
         var rects: [String: CGRect]
+        /// Each named view's opacity as drawn.
+        var opacities: [String: Float] = [:]
         var top: UIViewController?
         var picture: UIImage?
     }
@@ -110,8 +112,12 @@ private final class CloudFrames: NSObject {
 
     @objc private func tick() {
         var rects: [String: CGRect] = [:]
+        var opacities: [String: Float] = [:]
         for (name, view) in views {
-            if let view = view(), view.window === window, !view.isHidden, let rect = presented(view) { rects[name] = rect }
+            if let view = view(), view.window === window, !view.isHidden, let rect = presented(view) {
+                rects[name] = rect
+                opacities[name] = view.layer.presentation()?.opacity
+            }
         }
         var picture: UIImage?
         if keepsPictures {
@@ -121,7 +127,7 @@ private final class CloudFrames: NSObject {
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
             }
         }
-        frames.append(Frame(time: CACurrentMediaTime(), keyboard: keyboardTop(), rects: rects, top: navigation?.topViewController, picture: picture))
+        frames.append(Frame(time: CACurrentMediaTime(), keyboard: keyboardTop(), rects: rects, opacities: opacities, top: navigation?.topViewController, picture: picture))
     }
 
     /// Nil until it has been drawn: a view just added has no presentation yet.
@@ -432,6 +438,65 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let step = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
         XCTAssertTrue(step.field.text.isFirstResponder)
         XCTAssertLessThanOrEqual(step.primary.convert(step.primary.bounds, to: window).maxY, (frames.frames.last?.keyboard ?? 0) - 15, "Send code stays above the keyboard and its accessory row")
+    }
+
+    /// `step`'s keyboard put away by `field` and brought back: what sits
+    /// over its title (`art`) never goes or comes. It is drawn, opaque, on
+    /// every frame, and keeps its place over the title, the two moving as
+    /// one, so nothing jumps (Kirill, 2026-12-15).
+    private func assertArtStays(_ step: CloudStageViewController, art: UIView, field: UITextField, window: UIWindow,
+                                navigation: UINavigationController, name: String) async throws {
+        var views = stepViews { step }
+        views["art"] = { art }
+        let moves: [(String, () -> Void)] = [
+            ("\(name)-keyboard-down", { window.endEditing(true) }),
+            ("\(name)-keyboard-up", { field.becomeFirstResponder() }),
+        ]
+        for (name, move) in moves {
+            let frames = CloudFrames(window: window, navigation: navigation, views: views)
+            await frames.sample(seconds: 1.2) { move() }
+            try requireKeyboard(frames)
+            frames.attachStrip(name, to: self)
+            let names = ["art", "title", "primary"]
+            XCTAssertNotNil(frames.keyboardMotion, "\(name): the keyboard moved\n" + frames.log(names))
+            XCTAssertEqual(frames.track("art").count, frames.frames.count, "\(name): the art is drawn on every frame\n" + frames.log(names))
+            XCTAssertEqual(frames.frames.compactMap { $0.opacities["art"] }.min() ?? 0, 1, "\(name): the art never fades")
+            let gaps = zip(frames.track("art"), frames.track("title")).map { $1.rect.minY - $0.rect.minY }
+            XCTAssertLessThanOrEqual((gaps.max() ?? 0) - (gaps.min() ?? 0), 0.5, "\(name): the art and the title move as one\n" + frames.log(names))
+            for part in ["art", "title", "primary"] {
+                XCTAssertEqual(frames.reversals(part), 0, "\(name): \(part) never turns back\n" + frames.log(names))
+            }
+            try await settle(navigation)
+        }
+    }
+
+    /// The address step's scene stays as its keyboard goes and comes.
+    func testTheSceneStaysOverTheTitleAsTheKeyboardGoesAndComes() async throws {
+        let welcome = CloudWelcomeViewController(context: context())
+        welcome.http = SignInHTTP()
+        let (window, navigation) = try await present(welcome)
+        try await settle(navigation)
+        welcome.email.tapped()
+        try await settle(navigation)
+        let address = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
+        try await assertArtStays(address, art: try XCTUnwrap(address.art), field: address.field.text, window: window, navigation: navigation, name: "email")
+    }
+
+    /// Create your profile's picture, its placeholder until one is
+    /// chosen, stays as its keyboard goes and comes.
+    func testTheProfilesPictureStaysOverTheTitleAsTheKeyboardGoesAndComes() async throws {
+        let origin = HappyCloud.server(named: "acme")
+        let http = SignInHTTP()
+        await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        let (driver, server, window, navigation) = try await listing(origin, http: http)
+        driver.send(.serverTapped(server))
+        _ = try await until { navigation.topViewController is CloudProfileViewController }
+        try await settle(navigation)
+        let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
+        let field = try XCTUnwrap(profile.typingField)
+        XCTAssertTrue(field.isFirstResponder)
+        try await assertArtStays(profile, art: profile.picture.avatar, field: field, window: window, navigation: navigation, name: "profile")
     }
 
     /// Send code: the code step comes in over the keyboard already up; the

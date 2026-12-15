@@ -183,7 +183,10 @@ final class CloudLayoutTests: XCTestCase {
             XCTAssertEqual(quickType.content, plain.content)
             XCTAssertEqual(quickType.actions, plain.actions)
             XCTAssertLessThanOrEqual(quickType.actions[0].maxY, quickType.contentHeight + quickType.keyboardInset - 16)
-            if height == 852 { XCTAssertEqual(quickType.keyboardOffset, plain.keyboardOffset) }
+            XCTAssertEqual(quickType.keyboardOffset, plain.keyboardOffset)
+            XCTAssertTrue(quickType.artShown)
+            XCTAssertLessThanOrEqual(quickType.actions[0].maxY - quickType.keyboardOffset, baseTop - 42 - (852 - height) - 16, "clear of the bar")
+            XCTAssertLessThanOrEqual(quickType.keyboardOffset, quickType.contentHeight + quickType.keyboardInset - height, "it can scroll there")
         }
         XCTAssertNil(CloudStageLayout.keyboardAnchor(current: baseTop, reported: nil))
         XCTAssertEqual(CloudStageLayout.keyboardAnchor(current: baseTop, reported: 380), 380)
@@ -410,37 +413,38 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// The keyboard up, as it is when the screen shows, with no room for
-    /// the picture: it fades out over the title, which rises to the top
-    /// margin, and Continue rests 16 over the keyboard; nothing scrolls up
-    /// under the bar.
+    /// the picture over the rest: it stays, over the title as ever, and the
+    /// screen scrolls so Continue rests 16 over the keyboard, the picture
+    /// and the title going up together.
     func testAProfileOverTheKeyboard() {
         let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 516, art: CloudProfileLayout.Metrics.avatar, caption: caption,
                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent, actions: [.init(height: 50)])
-        XCTAssertFalse(layout.artShown)
-        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 127 - 136 - 24, width: 96, height: 96))
-        XCTAssertEqual(layout.title, CGRect(x: 24, y: 127, width: 345, height: 34))
-        XCTAssertEqual(layout.content, CGRect(x: 24, y: 253, width: 345, height: 58))
-        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 450, width: 345, height: 50)])
+        XCTAssertTrue(layout.artShown)
+        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 127, width: 96, height: 96))
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 127 + 136 + 24, width: 345, height: 34))
+        XCTAssertEqual(layout.content, CGRect(x: 24, y: 413, width: 345, height: 58))
+        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 495, width: 345, height: 50)])
         XCTAssertEqual(layout.contentHeight, 852)
         XCTAssertEqual(layout.keyboardInset, 302)
-        XCTAssertEqual(layout.keyboardOffset, 0)
-        XCTAssertEqual(layout.actions[0].maxY, 516 - 16)
-        // A taller keyboard's room keeps the picture.
-        XCTAssertTrue(CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 700, art: CloudProfileLayout.Metrics.avatar, caption: caption,
-                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
-                                       actions: [.init(height: 50)]).artShown)
+        XCTAssertEqual(layout.keyboardOffset, 45)
+        XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, 516 - 16)
     }
 
-    /// A finger dragging the keyboard down from over the profile: the
-    /// picture stays gone as it was where the keyboard rested, though the
-    /// room it leaves would keep it, and Continue rides the keyboard.
-    func testTheArtIsHeldWhileAFingerDragsTheKeyboard() {
-        let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 700, art: CloudProfileLayout.Metrics.avatar, caption: caption,
-                                      title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
-                                      artHeld: false, actions: [.init(height: 50)])
-        XCTAssertFalse(layout.artShown)
-        XCTAssertEqual(layout.actions[0].maxY, 700 - 16)
-        XCTAssertEqual(layout.art.maxY, layout.title.minY - 24 - 136 + 96)
+    /// The art never comes or goes with the keyboard: wherever it rests,
+    /// or a finger drags it, the art keeps its place over the title, so
+    /// putting the keyboard away moves the whole block down in one piece.
+    func testTheArtStaysOverTheTitleWhereverTheKeyboardIs() {
+        let down = CloudStageLayout(size: phone, safeArea: barred, art: CloudProfileLayout.Metrics.avatar, caption: caption,
+                                    title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent, actions: [.init(height: 50)])
+        for keyboardTop: CGFloat in [400, 516, 600, 700, 780] {
+            let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: keyboardTop, art: CloudProfileLayout.Metrics.avatar, caption: caption,
+                                          title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
+                                          actions: [.init(height: 50)])
+            XCTAssertTrue(layout.artShown, "keyboard at \(keyboardTop)")
+            XCTAssertEqual(layout.title.minY - layout.art.minY, down.title.minY - down.art.minY, "keyboard at \(keyboardTop)")
+            XCTAssertEqual(layout.caption.minY - layout.art.minY, down.caption.minY - down.art.minY, "keyboard at \(keyboardTop)")
+            XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, min(keyboardTop, 852 - 34) - 16, "keyboard at \(keyboardTop)")
+        }
     }
 
     /// A tablet: the same column, 440 wide, in the middle.

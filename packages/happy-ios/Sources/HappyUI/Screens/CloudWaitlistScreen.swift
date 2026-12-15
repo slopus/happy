@@ -102,7 +102,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         self.reserved = reserved
         ticket = StateSceneView(scene: .tickets, size: Self.ticketSide, replayLabel: Strings.CloudWaitlist.title)
         super.init(context: context, scene: nil, title: Strings.CloudWaitlist.title, body: Strings.CloudWaitlist.body, primary: Strings.CloudWaitlist.join)
-        keepsArt = true
         header = .letter
     }
 

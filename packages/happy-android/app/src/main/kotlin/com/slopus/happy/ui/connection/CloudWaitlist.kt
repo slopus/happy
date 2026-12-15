@@ -217,15 +217,10 @@ internal fun CloudWaitlistScreen(
         // One ✕ in the Back slot, as on iOS: it signs out on the way in, or closes.
         onBack = null,
         leadingClose = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE),
-        // The ticket stub over the words, staying with the keyboard up where it fits.
+        // The ticket stub over the words, never hidden: with the keyboard up it scrolls up with the words.
         top = { Ticket() },
-        // While asking, never hidden: with the keyboard up it scrolls up with the words. Joined with the keyboard
-        // still up, only where it fits whole, so it is never cut off under the bar.
-        keepsTop = !joined,
         // The ticket under the bar, the title under it, the room left between the rest.
         spread = true,
-        // One scroll, the field and the button in it: its end over the keyboard as it comes up.
-        endWithKeyboard = true,
         // Joined, the same button in the same place: set up Happy on the computer.
         // Joined with a connection already on the phone: nothing to set up meanwhile, so no button.
         primary = if (joined) {
