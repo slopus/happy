@@ -2201,7 +2201,8 @@ change its wire behaviour on Android alone.
   `scrollsHeader`), to the screen's edges: under the bar and under its
   action, which floats over it, with no fade at either (Kirill); at its
   end the last card rests the margin over the action. It is the title alone, no body line, over
-  GitHub's card (`ui/gates/GitHubCard.kt`: desktop's three points on a
+  GitHub's card (`ui/gates/GitHubCard.kt`: why one would connect it in a
+  line under its name, then desktop's three points, on a
   dark ground of its own with the code doodles behind, on either theme),
   then any other plugin the server needs as a row, then the other tools by
   group one gap under, a card each (`ToolCard`, `ToolJob`): a flat
@@ -2233,7 +2234,8 @@ change its wire behaviour on Android alone.
   a row's Set up does; connected, the pill stays where it is, disabled, and says
   "Connected" after a check; nothing moves. Its one action: Set up later,
   a ghost pill (`RoundButtonDisplay.Ghost`, as Skip for now is under Send
-  invite) in the filled one's box (`CloudAction.ghost`), until a tool on the step is
+  invite) in the filled one's box (`CloudAction.ghost`) and opaque as it
+  is (a ghost primary stands on the whole surface: the step scrolls under it), until a tool on the step is
   connected (`toolConnected`), then Continue in the same place; a required
   gate offers neither until it is done. The fixture shows it with
   `--es gates tools --es connected github`, and with `--es catalog

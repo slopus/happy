@@ -107,6 +107,7 @@ object OnboardingStepTags {
     const val GITHUB_CARD = "cloudOnboarding.github"
     const val GITHUB_LOGO = "cloudOnboarding.github.logo"
     const val GITHUB_NAME = "cloudOnboarding.github.name"
+    const val GITHUB_PITCH = "cloudOnboarding.github.pitch"
     /** The check and "Connected" in the card's button's place. */
     const val GITHUB_CONNECTED = "cloudOnboarding.github.connected"
     /** The AI step's Set up AI on your computer. */

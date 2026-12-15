@@ -461,7 +461,9 @@ internal fun CloudFrame(
                     enabled = primary.enabled,
                     loading = primary.loading,
                     display = if (primary.ghost) RoundButtonDisplay.Ghost else RoundButtonDisplay.Default,
-                    modifier = buttonWidth.testTag(CloudTags.PRIMARY),
+                    // Opaque always (Kirill): a ghost one stands on the whole surface, so a step scrolling under it never shows through.
+                    modifier = buttonWidth.testTag(CloudTags.PRIMARY)
+                        .then(if (primary.ghost) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface) else Modifier),
                 )
             } else if (keepsPrimaryRoom) {
                 Spacer(Modifier.height(RoundButtonSize.Large.height))
@@ -816,7 +818,8 @@ internal class CloudAction(
     /**
      * As [CloudFrame]'s primary, a ghost pill in its place and width
      * ([RoundButtonDisplay.Ghost], iOS's glass), for an action that only
-     * passes the step by (Skip).
+     * passes the step by (Skip). As the primary it is opaque, on the whole
+     * surface, as the filled one is: a step may scroll under it.
      */
     val ghost: Boolean = false,
 )

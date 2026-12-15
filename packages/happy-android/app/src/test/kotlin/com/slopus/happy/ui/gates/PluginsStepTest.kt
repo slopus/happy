@@ -367,6 +367,27 @@ class PluginsStepTest {
         rule.onNodeWithText("Connect your tools").assertIsNotDisplayed()
     }
 
+    /** The action is opaque always (Kirill): whatever scrolls under it, a dark card or the gradient, its ground is the same. */
+    @Test
+    fun theActionIsOpaqueOverWhateverScrollsUnderIt() {
+        show()
+        fun ground(): Int {
+            val pill = rule.onNodeWithTag(CloudTags.PRIMARY).fetchSemanticsNode().boundsInRoot
+            val frame = rule.onRoot().captureToImage().asAndroidBitmap()
+            // Inside the pill, clear of its words and its round ends.
+            return frame.getPixel((pill.left + pill.height).toInt(), ((pill.top + pill.bottom) / 2).toInt())
+        }
+        rule.onNodeWithText("Set up later").assertIsDisplayed()
+        // At rest a dark card runs under it; at the end, the gradient.
+        assertTrue(box(OnboardingStepTags.tools(ToolJob.Ship)).bottom > box(CloudTags.PRIMARY).top)
+        val overCard = ground()
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        rule.waitForIdle()
+        assertTrue(box(OnboardingStepTags.tools(ToolJob.More)).bottom < box(CloudTags.PRIMARY).top)
+        assertEquals(overCard, ground())
+        assertEquals(255, AndroidColor.alpha(overCard))
+    }
+
     // ---- The action at the bottom -----------------------------------------------------------------
 
     @Test
@@ -440,7 +461,13 @@ class PluginsStepTest {
         val name = box(OnboardingStepTags.GITHUB_NAME)
         assertDp("name left", card.left + spec.padding + spec.picture + spec.pictureGap, name.left)
         assertDp("name height", 24, name.height)
-        assertDp("name centre", card.top + spec.padding + spec.picture / 2, (name.top + name.bottom) / 2)
+        // Why connect it, one line under the name; the two centred on the logo.
+        val pitch = box(OnboardingStepTags.GITHUB_PITCH)
+        rule.onNodeWithText("Let agents ship your code").assertIsDisplayed()
+        assertDp("pitch top", name.bottom, pitch.top)
+        assertDp("pitch left", name.left, pitch.left)
+        assertDp("pitch height", 19, pitch.height)
+        assertDp("words' centre", card.top + spec.padding + spec.picture / 2, (name.top + pitch.bottom) / 2)
         val points = listOf("Read and push code", "Open and merge pull requests", "Follow CI and re-run checks").map { rule.onNodeWithText(it).assertIsDisplayed().bounds }
         assertDp("first point top", card.top + spec.padding + spec.picture + spec.pointsLead, points[0].top)
         assertDp("second point top", points[0].bottom + spec.pointGap, points[1].top)
