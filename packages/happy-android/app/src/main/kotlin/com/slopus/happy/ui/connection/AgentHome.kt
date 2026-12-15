@@ -85,15 +85,18 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.AppGraph
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.navigation.NavDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.backStackEntries
 import com.slopus.happy.R
 import com.slopus.happy.artifacts.ArtifactRef
 import com.slopus.happy.artifacts.CollaborativeType
@@ -924,7 +927,8 @@ fun AgentSignedOutHome(
 /**
  * Back to home when the open connection [connectionId]'s team server
  * session ends with a page of it over home: none stays up, as nothing of
- * it is kept. Only on the change, so a sign-in under way stays. So too
+ * it is kept. Connecting another account belongs to the app. Wait until
+ * that flow leaves before clearing the old server's pages. So too
  * when its Happy Cloud server refuses its member ([AgentConnection.access]):
  * home says why.
  */
@@ -936,11 +940,20 @@ internal fun SessionEndedEffect(graph: AppGraph, nav: NavHostController, connect
             .map { list -> list.firstOrNull { it.id == connectionId }?.let { it.sessionEnded || it.access != com.slopus.happy.connection.ServerAccess.Active } == true }
             .distinctUntilChanged()
             .drop(1)
-            .collect { ended ->
-                if (ended && nav.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == false) nav.popBackStack<HomeRoute>(inclusive = false)
+            .collectLatest { ended ->
+                if (!ended) return@collectLatest
+                // A successful switch disposes this stack. Renewing this session cancels the wait.
+                nav.backStackEntries.first { stack -> stack.none { it.destination.connectingAccount } }
+                if (nav.currentDestination?.hasRoute<HomeRoute>() == false) nav.popBackStack<HomeRoute>(inclusive = false)
             }
     }
 }
+
+/** Roots of sign-in flows. A server's own onboarding still requires that server's session. */
+private val NavDestination.connectingAccount: Boolean
+    get() = hasRoute<ConnectRoute>() || hasRoute<CloudRoute>() || hasRoute<CloudInviteRoute>() ||
+        hasRoute<ServerSignInRoute>() || hasRoute<PhoneSignInRoute>() || hasRoute<PairingRoute>() ||
+        hasRoute<CloudWaitlistRoute>()
 
 @Composable
 private fun SignedInAgentHome(
