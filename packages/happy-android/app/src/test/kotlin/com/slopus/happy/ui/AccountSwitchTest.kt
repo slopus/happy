@@ -9,6 +9,11 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
@@ -18,6 +23,7 @@ import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.config.ServerConfig
 import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.AgentConnections
+import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.crypto.Base64Variant
 import com.slopus.happy.crypto.SecretKeyBackup
 import com.slopus.happy.crypto.encodeBase64
@@ -25,6 +31,9 @@ import com.slopus.happy.sync.eventually
 import com.slopus.happy.testing.FakeHappyServer
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.connection.AgentHomeTags
+import com.slopus.happy.ui.connection.CloudEmailCodeRoute
+import com.slopus.happy.ui.connection.CloudRoute
+import com.slopus.happy.ui.connection.SessionEndedEffect
 import com.slopus.happy.ui.home.HomeTags
 import com.slopus.happy.ui.settings.SettingsPageTags
 import com.slopus.happy.ui.start.StartTags
@@ -102,6 +111,67 @@ class AccountSwitchTest {
         val seen = java.util.Collections.synchronizedList(mutableListOf<OpenAccount>())
         watching.launch { graph.openAccount.collect { seen += it } }
         return seen
+    }
+
+    @Test
+    fun queuedWaitlistChangeCannotOverrideANewerSignIn() {
+        val fallback = happyId()
+        runBlocking { graph.open(agent).join() }
+        graph.serverConfig.set(second.url)
+        runBlocking { graph.auth.restore(backup(second)) }
+        val selected = happyId()
+        assertEquals(fallback, graph.usableAccount(excluding = agent))
+        runBlocking {
+            graph.agentConnections.update(agent) { it.copy(access = ServerAccess.Waitlisted) }
+            graph.leaveWaitlistedServer(agent)
+        }
+        assertEquals(selected, graph.accountStore.registry.value.activeId)
+        assertEquals(OpenAccount.Happy(selected), graph.openAccount.value)
+    }
+
+    @Test
+    fun waitlistFallbackRequiresTheSelectedServerToStillBeWaiting() {
+        val fallback = happyId()
+        runBlocking {
+            graph.open(agent).join()
+            graph.leaveWaitlistedServer(agent)
+            assertEquals(OpenAccount.Agent(agent), graph.openAccount.value)
+            graph.agentConnections.update(agent) { it.copy(access = ServerAccess.Waitlisted) }
+        }
+        eventually(message = "fallback for a waitlisted server") { graph.openAccount.value == OpenAccount.Happy(fallback) }
+    }
+
+    @Test
+    fun previousServerExpiringLeavesCloudSignInAloneUntilBack() {
+        runBlocking { graph.open(agent).join() }
+        lateinit var nav: NavHostController
+        rule.setContent {
+            nav = rememberNavController()
+            SessionEndedEffect(graph, nav, agent)
+            NavHost(nav, startDestination = HomeRoute) {
+                composable<HomeRoute> {}
+                composable<SettingsRoute> {}
+                composable<CloudRoute> {}
+                composable<CloudEmailCodeRoute> {}
+            }
+        }
+        rule.runOnIdle {
+            nav.navigate(SettingsRoute())
+            nav.navigate(CloudRoute)
+            nav.navigate(CloudEmailCodeRoute("member@example.com"))
+        }
+        val code = rule.runOnIdle { nav.currentBackStackEntry }
+        runBlocking { graph.agentConnections.update(agent) { it.copy(server = "https://old.example", signInRequired = true) } }
+        rule.runOnIdle {
+            assertEquals(code, nav.currentBackStackEntry)
+            nav.popBackStack()
+        }
+        rule.runOnIdle {
+            assertTrue(nav.currentDestination!!.hasRoute<CloudRoute>())
+            nav.popBackStack()
+        }
+        // Leaving sign-in must not expose the expired account's Settings.
+        rule.runOnIdle { assertTrue(nav.currentDestination!!.hasRoute<HomeRoute>()) }
     }
 
     @Test

@@ -606,18 +606,19 @@ class AppGraph(
         scope.launch {
             combine(accountStore.registry, agentConnections.accounts) { registry, agents -> registry.activeId?.takeIf { id -> agents.any { it.id == id && it.waitlisted } } }
                 .distinctUntilChanged()
-                .collect { waiting ->
-                    if (waiting == null) return@collect
-                    val other = usableAccount(excluding = waiting)
-                    if (other != null) open(other).join() else whileSwitching {
-                        accountSelectionLock.withLock {
-                            if (accountStore.registry.value.activeId == waiting) {
-                                withContext(Dispatchers.IO) { accountStore.select(null) }
-                                auth.reload()
-                            }
-                        }
-                    }
-                }
+                .collect { waiting -> if (waiting != null) leaveWaitlistedServer(waiting) }
+        }
+    }
+
+    /** A sign-in or a new access check can finish while the waitlist update is queued. */
+    internal suspend fun leaveWaitlistedServer(waiting: String) = whileSwitching {
+        accountSelectionLock.withLock {
+            if (accountStore.registry.value.activeId != waiting ||
+                agentConnections.accounts.value.none { it.id == waiting && it.waitlisted }
+            ) return@withLock
+            val other = usableAccount(excluding = waiting)
+            withContext(Dispatchers.IO) { accountStore.select(other) }
+            auth.reload()
         }
     }
 
