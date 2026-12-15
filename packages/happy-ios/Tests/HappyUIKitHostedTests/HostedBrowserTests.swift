@@ -222,22 +222,72 @@ final class HostedBrowserTests: XCTestCase {
         try await chatLink(network: "c-chat1", proxy: "/v0/networks/c-chat1/proxy")
     }
 
-    private func chatLink(network: String?, proxy: String) async throws {
-        let daemon = BrowserDaemon()
-        if let network { await daemon.useAgentNetwork(network) }
+    private func makeSession(with daemon: BrowserDaemon) async throws -> Session {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "browser-test", credentialStore: InMemoryCredentialStore(), storeDirectory: nil, agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in daemon })
         await account.agentConnections.setForeground(false)
         let connection = try await account.agentConnections.add(JSONDecoder().decode(AgentConnectionCredentials.self,
             from: Data(#"{"address":"browser-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"native-secret"}"#.utf8)), name: "Studio Mac")
         let context = AppContext(account: account, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
+        addTeardownBlock { @MainActor [context] in
+            await session.engine.stop()
+            Session.forget(connection.id)
+            try? await context.account.agentConnections.remove(connection.id)
+        }
+        return session
+    }
+
+    /// Exercise UIKit's command routing in the loaded game even on hosts that
+    /// can't deliver physical keystrokes to AppModeUITests.
+    func testAnAppWithoutACloseButtonAcceptsEscape() async throws {
+        try await checkAppDismissal(UIKeyCommand.inputEscape)
+    }
+
+    func testAnAppWithoutACloseButtonAcceptsCommandW() async throws {
+        try await checkAppDismissal("w")
+    }
+
+    func testAnAppWithoutACloseButtonAcceptsVoiceOverEscape() async throws {
+        try await checkAppDismissal(nil)
+    }
+
+    private func checkAppDismissal(_ input: String?) async throws {
+        let daemon = BrowserDaemon(artifactHTML: #"<!doctype html><p id="result">ready</p>"#)
+        let session = try await makeSession(with: daemon)
+        let host = UIViewController()
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: host)
+        defer { window.isHidden = true }
+        let app = AppPageViewController(session: session, artifactID: "art1", version: 1, entry: "index.html", close: .none, title: "Game")
+        host.present(app, animated: false)
+        for _ in 0..<150 where app.children.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        let browser = try XCTUnwrap(app.children.first as? BrowserViewController)
+        let web = try await waitForWeb(browser)
+        try await waitForText("ready", web: web)
+        let close = try XCTUnwrap(app.view.subviews.first { $0.accessibilityIdentifier == "artifact-app-close" })
+        XCTAssertTrue(close.isHidden)
+        XCTAssertTrue(host.presentedViewController === app && web.window === window)
+        if let input {
+            let command = try XCTUnwrap(app.keyCommands?.first { $0.input == input })
+            XCTAssertEqual(command.modifierFlags, input == "w" ? .command : [])
+            XCTAssertTrue(command.wantsPriorityOverSystemBehavior)
+            let action = try XCTUnwrap(command.action)
+            XCTAssertTrue(UIApplication.shared.sendAction(action, to: nil, from: command, for: nil))
+        } else {
+            XCTAssertTrue(app.accessibilityPerformEscape())
+        }
+        for _ in 0..<100 where host.presentedViewController != nil { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(host.presentedViewController, "\(input ?? "VoiceOver") left the app open")
+        XCTAssertTrue(host.view.window === window)
+    }
+
+    private func chatLink(network: String?, proxy: String) async throws {
+        let daemon = BrowserDaemon()
+        if let network { await daemon.useAgentNetwork(network) }
+        let session = try await makeSession(with: daemon)
         let chat = ChatViewController(session: session, agentId: "agent1", title: "Preview", spaceId: nil, intro: nil, previewing: true)
         let navigation = UINavigationController(rootViewController: chat)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
-        defer {
-            window.isHidden = true; Session.forget(connection.id)
-            Task { try? await account.agentConnections.remove(connection.id) }
-        }
+        defer { window.isHidden = true }
         chat.transcriptOpened("http://localhost:5173")
         let browser = try XCTUnwrap(navigation.topViewController as? BrowserViewController)
         let web = try await waitForWeb(browser)
