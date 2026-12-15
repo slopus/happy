@@ -35,8 +35,8 @@ enum OnboardingToolsInk {
 /// #0D1117, and behind the words the code doodles, cropped to fill, white
 /// at 22%, turned −8° and scaled 1.1, whole in the top trailing corner and
 /// fading out toward the bottom leading one, so the words read
-/// (`artFade`). The plugin's picture with "Connect GitHub" beside it over
-/// a line saying why (Kirill, 2026-12-15), the three
+/// (`artFade`). The plugin's picture with its name beside it over a line
+/// saying why (Kirill, 2026-12-15), the three
 /// points, each a glyph and a line, and Connect, the step's pill in white,
 /// as wide as the card's inside (`OnboardingGitHubCardLayout`). Connected,
 /// the pill stays as it is, disabled, a check and "Connected" in its
@@ -61,7 +61,7 @@ final class OnboardingGitHubCard: UIView {
     /// The size the doodles were last drawn for.
     private var drawn: CGSize = .zero
     let picture = UIImageView()
-    /// "Connect GitHub", the card's heading.
+    /// The plugin's name, the card's heading.
     let name = StyledLabel(style: TextStyle(.semiBold, size: 20, lineHeight: 24, maxScale: CloudStageLayout.Metrics.bodyMaxScale), color: OnboardingToolsInk.white, lines: 1)
     /// Why, under it (Android's pitch: 14/19, the card's secondary ink, two lines at most).
     let pitch = StyledLabel(style: TextStyle(.regular, size: 14, lineHeight: 19, maxScale: CloudStageLayout.Metrics.bodyMaxScale), color: OnboardingToolsInk.secondary, lines: 2)
@@ -121,12 +121,11 @@ final class OnboardingGitHubCard: UIView {
         connect.accessibilityLabel = connected ? "\(title), \(Strings.CloudOnboarding.connected)" : Strings.CloudOnboarding.connectPlugin(title)
     }
 
-    /// The plugin's name: "Connect GitHub" beside its picture, and in the
-    /// button's spoken name.
+    /// The plugin's name, beside its picture and in the button's spoken name.
     var title = "" {
         didSet {
             guard title != oldValue else { return }
-            name.string = Strings.CloudOnboarding.connectPlugin(title)
+            name.string = title
             apply()
             setNeedsLayout()
         }

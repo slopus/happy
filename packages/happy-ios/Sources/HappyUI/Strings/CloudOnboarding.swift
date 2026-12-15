@@ -153,8 +153,8 @@ extension Strings {
         /// CloudOnboardingTools.tsx).
         static let connect = "Connect"
         static func connectPlugin(_ name: String) -> String { "Connect \(name)" }
-        /// Under "Connect GitHub" on its card: why.
-        static let githubPitch = "And let your agents ship"
+        /// Under GitHub's name on its card: why.
+        static let githubPitch = "Let your agents ship"
         static let githubPoints = ["Read and push code", "Open and merge pull requests", "Follow CI and re-run checks"]
         /// A card of the other tools: why one would want them, on two
         /// lines (the words say where the line turns), and a line under it.
