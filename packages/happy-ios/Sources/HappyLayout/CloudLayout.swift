@@ -138,6 +138,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let compactContentGap: CGFloat = 12
         public static let compactTitleGap: CGFloat = 6
         public static let keyboardAccessoryRoom: CGFloat = 48
+        /// Over pinned actions, what scrolls fades out from this far above them.
+        public static let pinnedFade: CGFloat = 44
         /// The least room a raised list keeps under a fixed header.
         public static let raisedListRoom: CGFloat = 160
         /// A step's list of short lines (the admin bot's points), in from the column's sides.
@@ -206,13 +208,16 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// pinned actions (and the gap over them) cover the scrolled content
     /// while the keyboard is down; zero without.
     public var pinnedInset: CGFloat
-    /// The scrolled content's height.
+    /// The scrolled content's height. With `pinsActions` the keyboard's
+    /// inset is taken off, so the two together are the room the list
+    /// needs: the screen's height while it fits.
     public var contentHeight: CGFloat
     /// How far the keyboard covers the scroll view, for its bottom inset.
     public var keyboardInset: CGFloat
     /// Where the screen scrolls to while the keyboard is up so the last
     /// action rests 16 over it and the room kept for its accessory bar:
-    /// zero when everything already fits.
+    /// zero when everything already fits. With `pinsActions` and a header
+    /// that scrolls, so the steady content rests over the actions.
     public var keyboardOffset: CGFloat
     /// With `pinsActions`, where the scrolled list starts to fade out under
     /// the line over it; zero without.
@@ -347,7 +352,6 @@ public struct CloudStageLayout: Equatable, Sendable {
             listTop = safeArea.top
         }
         pinnedInset = pinsActions ? edge + M.bottomPadding + actionsHeight + (actions.isEmpty ? 0 : M.actionsGap) : 0
-        self.contentHeight = pinsActions ? max(size.height, y + pinnedInset) : max(size.height, top + edge + M.bottomPadding)
         let viewport = keyboardViewportTop ?? keyboardTop
         keyboardInset = viewport.map { max(0, size.height - $0 - edge) } ?? 0
         // The last action rests over the room the form keeps for the
@@ -357,9 +361,25 @@ public struct CloudStageLayout: Equatable, Sendable {
         if let viewport, !pinsActions {
             let over = min(resting, min(viewport, keyboardTop ?? viewport) - M.bottomPadding)
             keyboardOffset = max(0, (frames.last?.maxY ?? y) - over)
-            self.contentHeight = max(self.contentHeight, size.height - keyboardInset + keyboardOffset)
+        } else if viewport != nil, headerScrolls, let first = frames.first {
+            // A list's steady part (Invite your team's field) clear of the
+            // pinned actions' fade, its header tucking under the bar: once,
+            // as the keyboard settles.
+            keyboardOffset = max(0, self.content.minY + steadyContentHeight + M.pinnedFade - first.minY)
         } else {
             keyboardOffset = 0
+        }
+        if pinsActions {
+            // What the pinned actions and the gap over them cover, wherever
+            // the keyboard has put them: with the keyboard's inset the list
+            // scrolls just far enough to show its end over them (or to
+            // `keyboardOffset`), and not at all while it fits.
+            let covered = size.height - (frames.first?.minY ?? bottom) + (actions.isEmpty ? 0 : M.actionsGap)
+            self.contentHeight = max(size.height + keyboardOffset, y + covered) - keyboardInset
+        } else {
+            self.contentHeight = max(size.height, top + edge + M.bottomPadding)
+            // The content runs on far enough to scroll to `keyboardOffset`.
+            if viewport != nil { self.contentHeight = max(self.contentHeight, size.height - keyboardInset + keyboardOffset) }
         }
     }
 }

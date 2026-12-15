@@ -1323,7 +1323,8 @@ final class ClusterHarness {
     /// `photo` picks a profile picture, `plugin:<id>` opens a plugin from the
     /// plugins step, `install` and `setup:<method>` act on its page and
     /// `submit` sends a form, `email:<address>` invites (typed only with a
-    /// trailing `+`), `back` goes back, `skip` and `primary` tap the
+    /// trailing `+`), `focus` gives the invite field the keyboard and
+    /// `keys:<text>` types into it a key at a time, `back` goes back, `skip` and `primary` tap the
     /// screen's actions.
     private func walk(_ steps: String, home: UIViewController, window: UIWindow, arguments: [String]) async {
         for step in steps.split(separator: ",") {
@@ -1361,6 +1362,14 @@ final class ClusterHarness {
                 teammates.emailField.text.text = String(address.hasSuffix("+") ? address.dropLast() : address)
                 teammates.edited()
                 if !address.hasSuffix("+") { teammates.primary.tapped() }
+            } else if step == "focus", let teammates = top as? OnboardingTeammatesViewController {
+                teammates.emailField.text.becomeFirstResponder()
+            } else if step.hasPrefix("keys:"), let field = (top as? OnboardingTeammatesViewController)?.emailField.text {
+                // As typed: a key at a time through the field's input.
+                for key in step.dropFirst("keys:".count) {
+                    field.insertText(String(key))
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
             } else if step.hasPrefix("shot:") {
                 Self.keep(window, as: String(step.dropFirst("shot:".count)))
             } else if step == "back" {

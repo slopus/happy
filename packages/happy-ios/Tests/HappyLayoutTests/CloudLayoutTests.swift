@@ -278,6 +278,46 @@ final class CloudLayoutTests: XCTestCase {
         }
     }
 
+    /// Invite your team with the keyboard up (QuickType's room kept over
+    /// it): a field that fits doesn't scroll at all, and a long list of
+    /// invites scrolls just far enough for its end to show over the actions.
+    func testARaisedListOverTheKeyboardScrollsOnlyWhatItCovers() {
+        func step(_ content: CGFloat) -> CloudStageLayout {
+            CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 516 - 48, keyboardViewportTop: 516, title: .fixed(width: 300, height: 34),
+                             body: .fixed(width: 300, height: 48), content: .fixed(width: 345, height: content), steadyContent: .fixed(width: 345, height: 58),
+                             bodyLine: 24, pinsActions: true, header: .raised,
+                             actions: [.init(height: 50), .init(height: 50)])
+        }
+        let field = step(58)
+        XCTAssertEqual(field.content, CGRect(x: 24, y: 229, width: 345, height: 58))
+        XCTAssertEqual(field.actions, [CGRect(x: 24, y: 340, width: 345, height: 50), CGRect(x: 24, y: 402, width: 345, height: 50)])
+        XCTAssertEqual(field.keyboardInset, 852 - 516 - 34)
+        XCTAssertEqual(field.contentHeight + field.keyboardInset, 852, "nothing to scroll")
+        let long = step(600)
+        XCTAssertEqual(long.contentHeight + long.keyboardInset - 852, 829 + 24 - 340, "the list's end 24 over the actions")
+        XCTAssertEqual(field.keyboardOffset, 0, "the field already shows over the actions")
+    }
+
+    /// On an iPhone SE the field would sit behind the actions over the
+    /// keyboard: the step scrolls once, its header under the bar, so the
+    /// field rests clear of their fade; a list of invites under it doesn't
+    /// change where.
+    func testOnASmallPhoneTheInviteFieldScrollsOverThePinnedActions() {
+        let se = CGSize(width: 375, height: 667), safe = LayoutInsets(top: 64, left: 0, bottom: 0, right: 0)
+        func step(_ content: CGFloat) -> CloudStageLayout {
+            CloudStageLayout(size: se, safeArea: safe, keyboardTop: 667 - 260 - 48, keyboardViewportTop: 667 - 260, title: .fixed(width: 300, height: 34),
+                             body: .fixed(width: 300, height: 48), content: .fixed(width: 327, height: content), steadyContent: .fixed(width: 327, height: 58),
+                             bodyLine: 24, pinsActions: true, header: .raised, actions: [.init(height: 50), .init(height: 50)])
+        }
+        let field = step(58)
+        XCTAssertTrue(field.headerScrolls)
+        XCTAssertEqual(field.content.minY, 64 + 8 + 34 + 12 + 48 + 24)
+        XCTAssertEqual(field.actions[0].minY, 667 - 260 - 48 - 16 - 112)
+        XCTAssertEqual(field.keyboardOffset, field.content.maxY + 44 - field.actions[0].minY)
+        XCTAssertLessThanOrEqual(field.keyboardOffset, field.contentHeight + field.keyboardInset - 667, "within its scroll")
+        XCTAssertEqual(step(400).keyboardOffset, field.keyboardOffset)
+    }
+
     /// At a very large text size a raised list keeps too little room under
     /// its header: the header scrolls with it, fading out under the bar.
     func testAtVeryLargeTextARaisedHeaderScrollsWithItsList() {

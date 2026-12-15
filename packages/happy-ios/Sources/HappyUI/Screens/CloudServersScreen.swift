@@ -984,7 +984,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
         }
         scroll.contentInsetAdjustmentBehavior = .never
-        scroll.alwaysBounceVertical = true
         // Its keyboard mode is the step's keyboard's (`CloudStageKeyboard`).
         scroll.keyboardDismissMode = .interactive
         scroll.delegate = self
@@ -1226,11 +1225,18 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         scroll.contentInset.bottom = layout.keyboardInset
         scroll.verticalScrollIndicatorInsets.bottom = layout.keyboardInset + layout.pinnedInset
+        // A step that fits stays still; with the keyboard up a finger can
+        // still pull it down (interactive dismissal).
+        scroll.alwaysBounceVertical = keyboardTop != nil || layout.contentHeight + layout.keyboardInset > size.height + 0.5
         // Once each time the keyboard settles somewhere new: the action
         // stays in sight, and a finger's scroll after that is left alone.
-        if !pinsActions, !followsGuide, draggedTop == nil, scrolledForKeyboard != keyboardAnchor {
+        if !followsGuide, draggedTop == nil, scrolledForKeyboard != keyboardAnchor {
             scrolledForKeyboard = keyboardAnchor
-            if !scroll.isDragging { scroll.contentOffset.y = layout.keyboardOffset }
+            // A pinned list is left where a finger put it, only brought
+            // back within its end.
+            let end = max(0, layout.contentHeight + layout.keyboardInset - size.height)
+            let offset = !pinsActions ? layout.keyboardOffset : layout.keyboardOffset > 0 ? layout.keyboardOffset : min(scroll.contentOffset.y, end)
+            if !scroll.isDragging { scroll.contentOffset.y = offset }
         }
         // Very large text: a raised list's header scrolls with it.
         let headerHost: UIView = pinsActions && !layout.headerScrolls ? view : scroll
@@ -1294,7 +1300,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let soft: CGFloat = pinsActions && !headerScrolls
             ? (header == .compact ? CloudStageLayout.Metrics.compactContentGap : CloudStageLayout.Metrics.raisedContentGap)
             : CloudStageLayout.Metrics.raisedTop
-        let stops = [0, listTop, listTop + soft, max(0, actionsTop - 44), max(0, actionsTop - 12), height]
+        let stops = [0, listTop, listTop + soft, max(0, actionsTop - CloudStageLayout.Metrics.pinnedFade), max(0, actionsTop - 12), height]
         var floor: CGFloat = 0
         fade.locations = stops.map { stop in
             floor = max(floor, min(height, max(0, stop)))
