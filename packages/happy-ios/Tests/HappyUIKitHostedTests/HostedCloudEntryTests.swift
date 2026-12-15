@@ -212,8 +212,10 @@ final class HostedCloudEntryTests: XCTestCase {
         XCTAssertFalse(screen.navigationController?.viewControllers.contains { $0 is BrowserViewController } ?? true, "no browser was pushed for it")
         XCTAssertNil(CloudScreens.pendingJoin)
 
-        // Another page of the web host, and its servers' web apps, aren't invites.
-        for other in ["https://\(HappyCloud.web)/", "https://acme.\(HappyCloud.web)/join#\(token)"] {
+        // A server's join page is also an invite. Its other pages aren't.
+        let serverJoin = try XCUnwrapURL("https://acme.\(HappyCloud.web)/join#\(token)")
+        XCTAssertTrue(coordinator.open(serverJoin))
+        for other in ["https://\(HappyCloud.web)/", "https://acme.\(HappyCloud.web)/#\(token)"] {
             XCTAssertFalse(coordinator.open(try XCUnwrapURL(other)), other)
         }
         withExtendedLifetime(coordinator) {}

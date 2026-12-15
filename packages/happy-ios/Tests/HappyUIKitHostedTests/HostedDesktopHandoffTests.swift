@@ -102,6 +102,15 @@ private actor GrantServer: AgentTransport, HTTPTransport {
 
 @MainActor
 final class HostedDesktopHandoffTests: XCTestCase {
+    override func setUp() async throws {
+        try await super.setUp()
+        // The walk reads this on every refresh. The host has no notification
+        // registration, so asking the OS can stall the whole handoff.
+        let readPermission = OnboardingDriver.notificationPermission
+        OnboardingDriver.notificationPermission = { .denied }
+        addTeardownBlock { @MainActor in OnboardingDriver.notificationPermission = readPermission }
+    }
+
     private func open(_ server: GrantServer) async throws -> OnboardingDriver {
         let driver = OnboardingDriver(client: AgentClient(transport: server, token: "member"), id: UUID().uuidString, server: HappyCloud.server(named: "acme"))
         driver.send(.opened())

@@ -163,8 +163,11 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             XCTAssertEqual(cards[first + 1], [SettingsIndex.supportBoba.id])
             XCTAssertEqual(cards[first + 2].first, SettingsIndex.agents.id)
             XCTAssertEqual(cards[first + 2].contains(SettingsIndex.providers.id), agentsGroup, "\(cards)")
-            XCTAssertEqual(settings.shownHeaders, ["AGENTS"])
-            XCTAssertEqual(cards[first + 3], [SettingsIndex.privacySettings.id])
+            XCTAssertEqual(settings.shownHeaders, agentsGroup ? ["AGENTS", "SERVER"] : ["AGENTS"])
+            if agentsGroup {
+                XCTAssertEqual(cards[first + 3], [SettingsIndex.members.id, SettingsIndex.teams.id])
+            }
+            XCTAssertEqual(cards[first + (agentsGroup ? 4 : 3)], [SettingsIndex.privacySettings.id])
             XCTAssertEqual(cards.last, ["disconnect"])
         }
     }

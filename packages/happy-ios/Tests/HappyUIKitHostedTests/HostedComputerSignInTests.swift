@@ -173,6 +173,15 @@ final class HostedComputerSignInTests: XCTestCase {
         return nil
     }
 
+    override func setUp() async throws {
+        try await super.setUp()
+        // The walk reads this on every refresh. The host has no notification
+        // registration, so asking the OS can stall the whole handoff.
+        let readPermission = OnboardingDriver.notificationPermission
+        OnboardingDriver.notificationPermission = { .denied }
+        addTeardownBlock { @MainActor in OnboardingDriver.notificationPermission = readPermission }
+    }
+
     private func launch(_ server: Server, _ network: CloudNetwork, other: Server? = nil) async throws -> App {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
