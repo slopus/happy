@@ -61,9 +61,20 @@ extension Strings {
         static let stepTitle = "Continue on your computer"
         /// With AI already linked the step is optional (Steve, 2026-12-14).
         static let stepTitleOptional = "Set up your computer"
-        static let stepBody = "Download Happy from happy.engineering on your computer and open it. Follow its setup until it shows a QR code, then scan it here."
+        /// The server's name is drawn bold. The same words as Android's.
+        static func stepBody(_ server: String) -> String { "Sign in to \(server) on your computer with this phone." }
         /// With nothing linked for AI: the computer sets it up.
-        static let stepBodyRequired = "Download Happy from happy.engineering on your computer and open it. Follow its setup until it shows a QR code, then scan it here. You’ll set up AI on your computer."
+        static func stepBodyRequired(_ server: String) -> String { "\(stepBody(server)) You’ll set up AI on your computer." }
+        /// The three steps under the line, naming desktop's controls as it
+        /// labels them (its welcome's Happy Cloud toggle and rainbow
+        /// Continue mobile onboarding) and this step's own rainbow Scan QR
+        /// code; each of `stepControls` is drawn bold where it appears.
+        static let steps = [
+            "Download Happy from happy.engineering on your computer and open it.",
+            "Switch to Happy Cloud at the top, then click the rainbow Continue mobile onboarding button.",
+            "Tap the rainbow Scan QR code button below and scan the code your computer shows.",
+        ]
+        static let stepControls = ["Happy Cloud", "Continue mobile onboarding", "Scan QR code"]
         static let scan = "Scan QR code"
         static let notASignInCode = "That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer."
     }

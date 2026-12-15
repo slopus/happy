@@ -139,6 +139,29 @@ final class InstallDesktopLayoutTests: XCTestCase {
         XCTAssertEqual(layout.linkLabel, CGRect(x: 6, y: 0, width: words, height: 48))
     }
 
+    /// Onboarding's Set up your computer draws its three steps as the same
+    /// block, centred in its column from the content's top: numbers in one
+    /// column as wide as the widest, words after it, wrapping under their
+    /// own words, 8 between the steps.
+    func testOnboardingsThreeStepsAreTheSameBlockCentredInTheColumn() {
+        let column: CGFloat = 327
+        let numbers = self.numbers + [.fixed(width: 15, height: 24)]
+        let long = Measurable { offered in offered < 320 ? CGSize(width: offered, height: 72) : CGSize(width: 320, height: 24) }
+        let block = NumberedStepsLayout(width: column, numbers: numbers, words: [.fixed(width: 280, height: 48), long, .fixed(width: 260, height: 48)])
+        // 327 less the widest number's 16 and 8: 303 for the words, all of it taken by the wrapped step;
+        // every number's frame is the numbers' column, 16 wide.
+        XCTAssertEqual(block.size, CGSize(width: 327, height: 48 + 8 + 72 + 8 + 48))
+        XCTAssertEqual(block.centred(in: column), [
+            .init(number: CGRect(x: 0, y: 0, width: 16, height: 24), text: CGRect(x: 24, y: 0, width: 280, height: 48)),
+            .init(number: CGRect(x: 0, y: 56, width: 16, height: 24), text: CGRect(x: 24, y: 56, width: 303, height: 72)),
+            .init(number: CGRect(x: 0, y: 136, width: 16, height: 24), text: CGRect(x: 24, y: 136, width: 260, height: 48)),
+        ])
+        // Narrower words: the block is as wide as the widest step, centred: (327 - 264) / 2.
+        let narrow = NumberedStepsLayout(width: column, numbers: numbers, words: [.fixed(width: 200, height: 24), .fixed(width: 240, height: 24), .fixed(width: 180, height: 24)])
+        XCTAssertEqual(narrow.size.width, 16 + 8 + 240)
+        XCTAssertEqual(narrow.centred(in: column, y: 10).first?.number.origin, CGPoint(x: 31.5, y: 10))
+    }
+
     func testTallerWordsPreserveTheHeroAndScrollWithBothActions() {
         let (layout, start) = layout(second: 450)
         XCTAssertEqual(layout.art.minY, start.gallery.minY)

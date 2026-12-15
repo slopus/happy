@@ -19,7 +19,7 @@ import CoreGraphics
 ///     8
 ///     2.  Follow setup until you see a QR code.
 ///
-/// The two steps are one block, centred: their numbers start on its left
+/// The two steps are one block (`NumberedStepsLayout`), centred: their numbers start on its left
 /// edge in one column, as wide as the wider, and their words start
 /// together after it, so a step that wraps wraps under its own words. The
 /// block is as wide as its widest step, and never wider than the column.
@@ -41,10 +41,9 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     public enum Metrics {
         /// The title to the first step.
         public static let titleGap: CGFloat = 12
-        /// One step to the next.
-        public static let stepGap: CGFloat = 8
-        /// A step's number to its words.
-        public static let numberGap: CGFloat = 8
+        /// One step to the next, a step's number to its words: the steps' own.
+        public static let stepGap: CGFloat = NumberedStepsLayout.Metrics.stepGap
+        public static let numberGap: CGFloat = NumberedStepsLayout.Metrics.numberGap
         public static let margin: CGFloat = StartLayout.Metrics.galleryMargin
         public static let bottomPadding: CGFloat = StartLayout.Metrics.bottomPadding
         /// The site's target, as a text action's (`TextActionLayout`).
@@ -82,10 +81,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
     }
 
     /// One numbered step: its number, and its words after the numbers' column.
-    public struct Step: Equatable, Sendable {
-        public var number: CGRect
-        public var text: CGRect
-    }
+    public typealias Step = NumberedStepsLayout.Step
 
     public var art: CGRect
     public var title: CGRect
@@ -118,12 +114,8 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         // The slides' column.
         let textWidth = min(StartLayout.Metrics.columnMaxWidth, max(0, width - StartLayout.Metrics.sidePadding * 2))
         let titleSize = title.size(fitting: textWidth)
-        let numberSizes = numbers.map { $0.size(fitting: textWidth) }
-        let numberWidth = numberSizes.map(\.width).max() ?? 0
-        let wordSizes = stepWords.map { $0.size(fitting: max(0, textWidth - numberWidth - M.numberGap)) }
-        let blockWidth = numberWidth + M.numberGap + (wordSizes.map(\.width).max() ?? 0)
-        let rowHeights = zip(numberSizes, wordSizes).map { max($0.height, $1.height) }
-        let stepsHeight = rowHeights.reduce(0, +) + M.stepGap * CGFloat(max(0, rowHeights.count - 1))
+        let block = NumberedStepsLayout(width: textWidth, numbers: numbers, words: stepWords)
+        let stepsHeight = block.size.height
         let buttonWidth = min(textWidth, max(StartLayout.Metrics.buttonMinWidth, buttonSize.width))
 
         // The first screen's slides and dots, or these words if they need more.
@@ -148,15 +140,7 @@ public struct InstallDesktopLayout: Equatable, Sendable {
         var y = art.maxY + start.artGap
         self.title = centred(titleSize, y)
         y = self.title.maxY + M.titleGap
-        let blockX = safeArea.left + (width - blockWidth) / 2
-        var rows: [Step] = []
-        for (index, height) in rowHeights.enumerated() {
-            rows.append(Step(
-                number: CGRect(x: blockX, y: y, width: numberWidth, height: numberSizes[index].height),
-                text: CGRect(x: blockX + numberWidth + M.numberGap, y: y, width: wordSizes[index].width, height: wordSizes[index].height)
-            ))
-            y += height + M.stepGap
-        }
+        let rows = block.placed(at: CGPoint(x: safeArea.left + (width - block.size.width) / 2, y: y))
         steps = rows
         // The site's target is its step's words, at least a text action's height around their middle.
         let site = rows.first?.text ?? .zero

@@ -247,14 +247,25 @@ final class HostedComputerSignInTests: XCTestCase {
         return nil
     }
 
-    /// For review, only where `HAPPY_SHOTS_DIR` is set.
+    /// For review, only where `HAPPY_SHOTS_DIR` is set. With
+    /// `HAPPY_SHOTS_SCREEN` set, the simulator's own picture instead, which
+    /// draws glass truly: the test leaves `<path>.ready` and waits for
+    /// whoever watches for it to take the picture
+    /// (`xcrun simctl io <udid> screenshot <path>`) and remove it.
     private func shot(_ app: App, _ name: String) async throws {
         guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { return }
         try await Task.sleep(for: .milliseconds(700))
         let window = app.window
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         let device = UIScreen.main.bounds.height < 700 ? "se" : "pro"
-        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: "\(dir)/ios-\(name)-\(device).png"))
+        let path = "\(dir)/ios-\(name)-\(device).png"
+        if ProcessInfo.processInfo.environment["HAPPY_SHOTS_SCREEN"] != nil {
+            let ready = path + ".ready"
+            XCTAssertTrue(FileManager.default.createFile(atPath: ready, contents: nil))
+            try await until("the screenshot of \(name)", 30) { !FileManager.default.fileExists(atPath: ready) }
+            return
+        }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
     }
 
     private func confirming(_ step: ComputerSignInViewController) -> Bool { if case .confirming = step.stage { true } else { false } }
@@ -497,8 +508,15 @@ final class HostedComputerSignInTests: XCTestCase {
         let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
         computer.view.layoutIfNeeded()
         XCTAssertEqual(computer.titleLabel.string, "Continue on your computer")
-        XCTAssertTrue(computer.bodyLabel.string.contains("happy.engineering"))
+        XCTAssertTrue(computer.bodyLabel.string.hasPrefix("Sign in to "), computer.bodyLabel.string)
+        XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone. You’ll set up AI on your computer."), computer.bodyLabel.string)
+        let steps = Strings.ComputerSignIn.steps
+        XCTAssertEqual(steps.count, 3)
+        for step in steps {
+            XCTAssertNotNil(computer.content.firstDescendant { ($0 as? StyledLabel)?.string == step }, "the numbered step: \(step)")
+        }
         XCTAssertEqual(computer.primary.title, "Scan QR code")
+        XCTAssertTrue(computer.primary.rainbow, "desktop's rainbow pill")
         XCTAssertEqual(computer.secondary?.isHidden, true, "nothing linked: no Skip for now")
         XCTAssertNil(app.connections.accounts.first { $0.id == acme }?.setup, "nothing is handed to the computer to hold the phone")
         try await shot(app, "continue-on-computer-required")
@@ -545,7 +563,10 @@ final class HostedComputerSignInTests: XCTestCase {
         let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
         computer.view.layoutIfNeeded()
         XCTAssertEqual(computer.titleLabel.string, "Set up your computer", "optional: Steve, 2026-12-15")
-        XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band")
+        XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone."), computer.bodyLabel.string)
+        // Three numbered steps fit a current phone; on an iPhone SE the step
+        // scrolls, its anchors staying (full-screen-steps.md §2).
+        if UIScreen.main.bounds.height >= 700 { XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band") }
         XCTAssertEqual(computer.secondary?.isHidden, false)
         XCTAssertEqual(computer.secondary?.title, "Skip")
         XCTAssertEqual(computer.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary", "Skip in ⋯'s place")

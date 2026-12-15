@@ -198,7 +198,7 @@ final class OnboardingPresenter {
         case .setup where onboarding.desktopHandoff?.required == false:
             // Happy Cloud's desktop sign-in the person may leave: Set up your
             // computer, Scan QR code, and Skip in the bar (Steve, 2026-12-15).
-            let step = OnboardingComputerViewController(context: context, session: session, required: false)
+            let step = OnboardingComputerViewController(context: context, session: session, server: serverName, required: false)
             step.secondary?.action = { [driver] in driver.send(.exit) }
             return step
         case .setup:
@@ -206,7 +206,7 @@ final class OnboardingPresenter {
             // its words alone, centred, no Skip.
             return OnboardingNoticeViewController.setupHeld(context: context)
         case .computerSignIn(let linked):
-            let step = OnboardingComputerViewController(context: context, session: session, required: !linked)
+            let step = OnboardingComputerViewController(context: context, session: session, server: serverName, required: !linked)
             // Only a required inference handoff prevents Skip for now.
             step.secondary?.isHidden = !plan.skippable
             step.secondary?.action = { [driver] in driver.skipComputer() }

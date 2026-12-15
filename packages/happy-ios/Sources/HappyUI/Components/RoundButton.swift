@@ -95,6 +95,33 @@ public final class RoundButton: UIControl {
         }
     }
 
+    /// A filled pill in Happy Desktop's drifting rainbow (`RainbowFill`)
+    /// with its white, shadowed label, on either theme: the steps that send
+    /// a person to desktop's own rainbow button.
+    var rainbow = false {
+        didSet {
+            guard rainbow != oldValue, display == .filled else { return }
+            rainbowFill?.removeFromSuperview()
+            rainbowFill = nil
+            if rainbow {
+                let fill = RainbowFill()
+                insertSubview(fill, aboveSubview: background)
+                rainbowFill = fill
+            }
+            label.color = rainbow ? Self.rainbowText : colors?.text ?? Palette.roundButtonText
+            spinner.color = UIColor(label.color)
+            // CSS's `text-shadow: 0 1px 2px rgb(0 0 0 / 0.45)`.
+            label.layer.shadowColor = UIColor.black.cgColor
+            label.layer.shadowOpacity = rainbow ? 0.45 : 0
+            label.layer.shadowOffset = CGSize(width: 0, height: 1)
+            label.layer.shadowRadius = 1
+            updateBackground()
+            setNeedsLayout()
+        }
+    }
+    private static let rainbowText = ColorToken(light: .white, dark: .white)
+    private var rainbowFill: RainbowFill?
+
     let background = UIView()
     private var glassView: UIVisualEffectView?
     let label: StyledLabel
@@ -157,6 +184,10 @@ public final class RoundButton: UIControl {
         let layout = layout(width: bounds.width)
         background.setLayoutFrame(CGRect(origin: .zero, size: layout.size))
         background.layer.cornerRadius = layout.cornerRadius
+        if let rainbowFill {
+            rainbowFill.frame = background.frame
+            rainbowFill.layer.cornerRadius = layout.cornerRadius
+        }
         if let glassView {
             glassView.frame = background.frame
             glassView.cornerConfiguration = .corners(radius: .fixed(Double(layout.cornerRadius)))
@@ -223,6 +254,11 @@ public final class RoundButton: UIControl {
         if let glassView {
             background.backgroundColor = .clear
             glassView.alpha = isHighlighted ? 0.7 : 1
+            return
+        }
+        if let rainbowFill {
+            background.backgroundColor = .clear
+            rainbowFill.alpha = isHighlighted ? 0.85 : 1
             return
         }
         switch display {
