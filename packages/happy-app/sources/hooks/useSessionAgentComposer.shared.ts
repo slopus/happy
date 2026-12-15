@@ -350,6 +350,14 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         submit: submitNewSession,
         submitInChat,
         submitNewSession,
+        canSelectHandoffAgent: (agentKey: string) => (
+            effectiveOnline
+            && !busy
+            && !activeJob
+            && destinations.some(d => d.key === agentKey)
+            && available.some(a => a.key === agentKey)
+            && (agentKey !== 'codex' || accountProfile !== undefined)
+        ),
         replyRelay: args.replyMessage && acceptedRelay.current !== args.replyMessage.id && !pending && !activeJob && !spawn.hydrationError ? {
             messageId: args.replyMessage.id,
             agents: agents.filter(agent => ['codex', 'claude', 'antigravity'].includes(agent.key) && agent.key !== current)

@@ -1,0 +1,419 @@
+import * as z from 'zod';
+import {
+    StewardSuggestionKindSchema,
+    StewardTargetAgentSchema,
+    type StewardAdviseRequest,
+    type StewardMemoryRule,
+    type StewardOptionGroup,
+    type StewardOptionRecommendation,
+    type StewardSuggestion,
+    type StewardTargetAgent,
+} from '@slopus/happy-wire';
+
+export interface StewardJudgePrompt {
+    systemPrompt: string;
+    userPrompt: string;
+}
+
+const RawJudgeDecisionSchema = z.discriminatedUnion('decision', [
+    z.object({
+        decision: z.literal('silent'),
+        summary: z.string().max(240).optional(),
+    }),
+    z.object({
+        decision: z.literal('suggest'),
+        kind: StewardSuggestionKindSchema,
+        targetAgent: StewardTargetAgentSchema.optional(),
+        reason: z.string().trim().min(1).max(280),
+        ctaLabel: z.string().trim().min(1).max(64),
+        prefillText: z.string().max(4000).optional(),
+        memoryKey: z.string().max(128).optional(),
+        matchedPreferenceId: z.string().max(128).optional(),
+        summary: z.string().max(240).optional(),
+    }),
+    z.object({
+        decision: z.literal('recommend_option'),
+        optionGroupKey: z.string().min(1).max(256).optional(),
+        optionIndex: z.number().int().min(0).max(50),
+        basis: z.string().trim().min(1).max(240),
+        memoryKey: z.string().max(128).optional(),
+        matchedPreferenceId: z.string().max(128).optional(),
+        summary: z.string().max(240).optional(),
+    }),
+]);
+
+export type ParsedStewardDecision =
+    | { outcome: 'silent'; summary: string; memoryKey?: string | null }
+    | { outcome: 'suppressed'; summary: string; memoryKey: string }
+    | { outcome: 'suggested'; summary: string; suggestion: StewardSuggestion; memoryKey?: string | null }
+    | { outcome: 'option_recommended'; summary: string; optionRecommendation: StewardOptionRecommendation; memoryKey?: string | null };
+
+export type StewardLocale = 'zh-Hans' | 'zh-Hant' | 'en';
+
+export function resolveStewardLocale(language?: string | null): StewardLocale {
+    if (!language) return 'zh-Hans';
+    const lower = language.toLowerCase();
+    if (lower.startsWith('zh-hant') || lower.startsWith('zh-tw') || lower.startsWith('zh-hk') || lower.startsWith('zh-mo')) {
+        return 'zh-Hant';
+    }
+    if (lower.startsWith('zh')) return 'zh-Hans';
+    return 'en';
+}
+
+function promptLanguageName(locale: StewardLocale): string {
+    switch (locale) {
+        case 'zh-Hans': return 'Simplified Chinese';
+        case 'zh-Hant': return 'Traditional Chinese';
+        case 'en': return 'English';
+    }
+}
+
+function normalizePath(path?: string | null): string {
+    // Normalize Windows backslashes identically to App isMemoryInScope (R6 P2-2).
+    return (path ?? '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
+export function sanitizeSummary(text: string, fallback: string): string {
+    const cleaned = text.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return fallback;
+    return cleaned.length > 240 ? `${cleaned.slice(0, 239)}…` : cleaned;
+}
+
+/**
+ * Selects ALL active negative preferences in scope (never truncated, P2-5) plus
+ * up to `positiveLimit` active positive preferences sorted by scope specificity.
+ */
+export function selectRelevantPreferences(
+    memories: StewardMemoryRule[],
+    sessionId: string,
+    projectPath?: string | null,
+    positiveLimit = 12,
+): { positives: StewardMemoryRule[]; negatives: StewardMemoryRule[]; all: StewardMemoryRule[] } {
+    const normalizedProject = normalizePath(projectPath);
+    const active = memories.filter(rule => rule.kind === 'preference' && rule.state === 'active');
+    const matched = active.filter(rule => {
+        if (rule.scope === 'global') return true;
+        if (rule.scope === 'session') return rule.scopeTarget === sessionId;
+        if (rule.scope === 'project') {
+            const target = normalizePath(rule.scopeTarget);
+            if (!target) return true;
+            return Boolean(normalizedProject && (normalizedProject === target || normalizedProject.startsWith(`${target}/`)));
+        }
+        return false;
+    });
+    const scopeRank = (rule: StewardMemoryRule) => (rule.scope === 'session' ? 0 : rule.scope === 'project' ? 1 : 2);
+    const sorted = matched.sort((a, b) => scopeRank(a) - scopeRank(b) || b.updatedAt - a.updatedAt);
+    const negatives = sorted.filter(rule => rule.polarity === 'negative');
+    const positives = sorted.filter(rule => rule.polarity === 'positive').slice(0, positiveLimit);
+    return { positives, negatives, all: [...negatives, ...positives] };
+}
+
+function normalizedOptionGroups(request: StewardAdviseRequest): StewardOptionGroup[] {
+    if (request.optionGroups && request.optionGroups.length > 0) {
+        return request.optionGroups;
+    }
+    if (request.options && request.options.length > 0) {
+        return [{ key: 'default', items: request.options }];
+    }
+    return [];
+}
+
+export function buildStewardJudgePrompt(
+    request: StewardAdviseRequest,
+    relevantPreferences: { positives: StewardMemoryRule[]; negatives: StewardMemoryRule[]; all: StewardMemoryRule[] },
+    opts?: { optionsOnly?: boolean },
+): StewardJudgePrompt {
+    const locale = resolveStewardLocale(request.language);
+    const otherAgents = request.availableAgents.filter(agent => agent !== request.currentAgent);
+    const optionsOnly = Boolean(opts?.optionsOnly);
+    const optionGroups = normalizedOptionGroups(request);
+
+    const allowedKinds: string[] = [];
+    if (!optionsOnly) {
+        if (otherAgents.length > 0) allowedKinds.push('handoff');
+        allowedKinds.push('delegate');
+        if (request.availableAgents.length >= 2) allowedKinds.push('parallel');
+        if (request.canOpenSideChat) allowedKinds.push('sidechat');
+        allowedKinds.push('compact');
+    }
+
+    const personaName = locale === 'zh-Hans'
+        ? 'Paws Steward (大总管)'
+        : locale === 'zh-Hant'
+            ? 'Paws Steward (大總管)'
+            : 'Paws Steward';
+    const systemPrompt = [
+        `You are ${personaName}, a silent, lightweight post-turn collaboration advisor.`,
+        'You have NO tools, NO file access, and NO authority to execute actions. Return ONLY a single valid JSON object (no markdown fences, no commentary).',
+        'Default to {"decision":"silent","summary":"..."} for ~80% of normal Q&A, casual follow-ups, clarifications, or whenever you are not confident.',
+        'Use plain, concise human language in ' + promptLanguageName(locale) + '; NEVER use backend jargon.',
+        '',
+        'Allowed JSON outputs:',
+        '1. {"decision":"silent","summary":"short reason"}',
+        ...(optionsOnly ? [] : [
+            `2. {"decision":"suggest","kind":"${allowedKinds.join('|')}","targetAgent":"codex|claude|antigravity (required ONLY for handoff)","reason":"one crisp sentence","ctaLabel":"short button label","prefillText":"concise editable user prompt (required for handoff/delegate/parallel/compact; omit for sidechat)","memoryKey":"stable-kebab-key","matchedPreferenceId":"optional matching pref id","summary":"short log line"}`,
+        ]),
+        '3. {"decision":"recommend_option","optionGroupKey":"exact group key from optionGroups","optionIndex":0,"basis":"concise evidence from user preference","memoryKey":"stable-kebab-key","matchedPreferenceId":"matching pref id","summary":"short log line"}',
+        '',
+        ...(optionsOnly ? [
+            'IMPORTANT: This turn ONLY qualifies for option preference recommendation. Do NOT return decision="suggest". Return ONLY "recommend_option" (if an active positive preference clearly matches one option) or "silent".',
+        ] : [
+            'When to choose each kind:',
+            '- handoff: a concrete plan/proposal/design draft was just completed and handing off to a DIFFERENT available agent (' + (otherAgents.join(', ') || 'none') + ') for independent review adds clear value. Never pick handoff if otherAgents is empty.',
+            '- delegate: the user and assistant just confirmed/finalized a plan and are about to begin heavy coding, multi-file edits, or iterative testing.',
+            '- parallel: high-stakes architectural or design fork with genuine tradeoffs where asking 2-3 independent models helps. Only when availableAgents >= 2.',
+            ...(request.canOpenSideChat ? ['- sidechat: dense technical breakdown where opening Side Chat avoids cluttering the main thread.'] : ['- sidechat is UNAVAILABLE in this session; NEVER suggest sidechat.']),
+            '- compact: contextUsagePercent >= 75 (or a long debugging phase just concluded) and running /compact keeps the current session clean.',
+            '- recommend_option: ONLY when optionGroups is non-empty AND one of the user\'s active positive preference memories clearly matches one specific option.',
+        ]),
+        '- STRICTLY respect ALL negative ("avoid/suppress") user preferences: if a candidate suggestion conflicts with any negative preference, return silent.',
+    ].join('\n');
+
+    const prefLines = relevantPreferences.all.map(rule => ({
+        id: rule.id,
+        key: rule.key,
+        polarity: rule.polarity,
+        scope: rule.scope,
+        trigger: rule.trigger,
+        choice: rule.choice,
+        evidenceCount: rule.evidenceCount,
+        ...(rule.note ? { note: rule.note } : {}),
+    }));
+
+    const digest = request.recentMessages.slice(-6).map(msg => ({
+        role: msg.role,
+        text: msg.text.length > 1200 ? `${msg.text.slice(0, 1200)}…` : msg.text,
+    }));
+
+    const payload = {
+        currentAgent: request.currentAgent,
+        availableAgents: request.availableAgents,
+        otherAvailableAgents: otherAgents,
+        canOpenSideChat: request.canOpenSideChat,
+        turnCount: request.turnCount,
+        lastAssistantChars: request.lastAssistantChars,
+        contextUsagePercent: request.contextUsagePercent ?? null,
+        hasDraft: Boolean(request.hasDraft),
+        optionGroups,
+        userPreferences: prefLines,
+        recentMessages: digest,
+    };
+
+    return {
+        systemPrompt,
+        userPrompt: JSON.stringify(payload),
+    };
+}
+
+function extractJsonObject(raw: string): unknown {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+        return JSON.parse(trimmed);
+    } catch {
+        const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (fenced?.[1]) {
+            try {
+                return JSON.parse(fenced[1].trim());
+            } catch {
+                // fall through
+            }
+        }
+        const start = trimmed.indexOf('{');
+        const end = trimmed.lastIndexOf('}');
+        if (start >= 0 && end > start) {
+            try {
+                return JSON.parse(trimmed.slice(start, end + 1));
+            } catch {
+                return null;
+            }
+        }
+        return null;
+    }
+}
+
+export function canonicalSuggestionMemoryKey(kind: StewardSuggestion['kind'], targetAgent?: StewardTargetAgent): string {
+    if (kind === 'handoff' && targetAgent) return `handoff-${targetAgent}`;
+    return `suggest-${kind}`;
+}
+
+function matchesNegativeSuppression(
+    negatives: StewardMemoryRule[],
+    candidateKeys: string[],
+    kind?: StewardSuggestion['kind'],
+    targetAgent?: StewardTargetAgent,
+): StewardMemoryRule | undefined {
+    const keySet = new Set(candidateKeys.map(k => k.toLowerCase()));
+    return negatives.find(rule => {
+        const rKey = rule.key.toLowerCase();
+        if (keySet.has(rKey)) return true;
+        if (kind) {
+            if (rKey === `suggest-${kind}` || rKey.startsWith(`${kind}-`)) {
+                if (kind !== 'handoff') return true;
+                if (!targetAgent || rKey === 'suggest-handoff' || rKey.includes(targetAgent)) return true;
+            }
+        }
+        return false;
+    });
+}
+
+export function parseStewardJudgeOutput(
+    rawText: string,
+    request: StewardAdviseRequest,
+    relevantPreferences: { positives: StewardMemoryRule[]; negatives: StewardMemoryRule[]; all: StewardMemoryRule[] },
+    opts?: { optionsOnly?: boolean },
+): ParsedStewardDecision {
+    const locale = resolveStewardLocale(request.language);
+    const defaultSilent = locale === 'zh-Hans'
+        ? '继续当前对话，无需打扰'
+        : locale === 'zh-Hant'
+            ? '繼續目前對話，無需打擾'
+            : 'Continue current conversation';
+    const json = extractJsonObject(rawText);
+    const parsed = RawJudgeDecisionSchema.safeParse(json);
+    if (!parsed.success) {
+        return { outcome: 'silent', summary: defaultSilent };
+    }
+
+    const decision = parsed.data;
+    if (decision.decision === 'silent') {
+        return {
+            outcome: 'silent',
+            summary: sanitizeSummary(decision.summary ?? '', defaultSilent),
+        };
+    }
+
+    const activeNegatives = relevantPreferences.negatives;
+    const activePositives = relevantPreferences.positives;
+
+    if (decision.decision === 'recommend_option') {
+        const groups = normalizedOptionGroups(request);
+        if (!groups.length) {
+            return { outcome: 'silent', summary: defaultSilent };
+        }
+        const matchedGroup = decision.optionGroupKey
+            ? groups.find(g => g.key === decision.optionGroupKey)
+            : groups.length === 1
+                ? groups[0]
+                : undefined;
+        if (!matchedGroup || decision.optionIndex < 0 || decision.optionIndex >= matchedGroup.items.length) {
+            return { outcome: 'silent', summary: defaultSilent };
+        }
+        // If the judge explicitly cited matchedPreferenceId, require that exact active rule ID
+        // (never fall back to a different rule sharing the same memoryKey after revocation, R5 P2-1).
+        const matchedPref = decision.matchedPreferenceId
+            ? activePositives.find(rule => rule.id === decision.matchedPreferenceId)
+            : (decision.memoryKey ? activePositives.find(rule => rule.key === decision.memoryKey) : undefined);
+        if (!matchedPref) {
+            return { outcome: 'silent', summary: defaultSilent };
+        }
+        const optionText = matchedGroup.items[decision.optionIndex];
+        const memoryKey = matchedPref.key;
+        if (matchesNegativeSuppression(activeNegatives, [memoryKey, decision.memoryKey ?? ''].filter(Boolean))) {
+            return {
+                outcome: 'suppressed',
+                memoryKey,
+                summary: locale === 'zh-Hans'
+                    ? '命中你的减少提醒偏好，本轮保持隐身'
+                    : locale === 'zh-Hant'
+                        ? '命中你的減少提醒偏好，本輪保持隱身'
+                        : 'Suppressed by your negative preference',
+            };
+        }
+        const optionRecommendation: StewardOptionRecommendation = {
+            ...(matchedGroup.key !== 'default' ? { optionGroupKey: matchedGroup.key } : {}),
+            optionIndex: decision.optionIndex,
+            optionText,
+            basis: sanitizeSummary(decision.basis, matchedPref.trigger),
+            memoryKey,
+            matchedPreferenceId: matchedPref.id,
+        };
+        return {
+            outcome: 'option_recommended',
+            summary: sanitizeSummary(
+                decision.summary ?? '',
+                locale === 'zh-Hans'
+                    ? `命中偏好 → 推荐「${optionText.slice(0, 32)}」`
+                    : locale === 'zh-Hant'
+                        ? `命中偏好 → 推薦「${optionText.slice(0, 32)}」`
+                        : `Preference match → ${optionText.slice(0, 32)}`,
+            ),
+            optionRecommendation,
+            memoryKey,
+        };
+    }
+
+    // P2-16: When this turn only bypassed normal thresholds/cooldown because of options, NEVER emit a normal suggestion.
+    if (opts?.optionsOnly) {
+        return { outcome: 'silent', summary: defaultSilent };
+    }
+
+    // decision.decision === 'suggest'
+    const otherAgents = request.availableAgents.filter(agent => agent !== request.currentAgent);
+    if (decision.kind === 'handoff') {
+        if (!decision.targetAgent || !otherAgents.includes(decision.targetAgent)) {
+            return { outcome: 'silent', summary: defaultSilent };
+        }
+    }
+    if (decision.kind === 'sidechat' && !request.canOpenSideChat) {
+        return { outcome: 'silent', summary: defaultSilent };
+    }
+    if (decision.kind === 'parallel' && request.availableAgents.length < 2) {
+        return { outcome: 'silent', summary: defaultSilent };
+    }
+    if (decision.kind !== 'sidechat' && !decision.prefillText?.trim()) {
+        return { outcome: 'silent', summary: defaultSilent };
+    }
+
+    const canonicalKey = canonicalSuggestionMemoryKey(decision.kind, decision.targetAgent);
+    const candidateKeys = [
+        canonicalKey,
+        `suggest-${decision.kind}`,
+        ...(decision.memoryKey?.trim() ? [decision.memoryKey.trim()] : []),
+    ];
+    const suppressedBy = matchesNegativeSuppression(activeNegatives, candidateKeys, decision.kind, decision.targetAgent);
+    if (suppressedBy) {
+        return {
+            outcome: 'suppressed',
+            memoryKey: suppressedBy.key,
+            summary: sanitizeSummary(
+                locale === 'zh-Hans'
+                    ? `按你的偏好已跳过：${decision.summary?.trim() || decision.ctaLabel}`
+                    : locale === 'zh-Hant'
+                        ? `按你的偏好已略過：${decision.summary?.trim() || decision.ctaLabel}`
+                        : `Suppressed by preference: ${decision.ctaLabel}`,
+                defaultSilent,
+            ),
+        };
+    }
+
+    const memoryKey = canonicalKey;
+    // If the judge explicitly cited matchedPreferenceId, require that exact active rule ID
+    // (never fall back to a different rule or emit a suggestion whose cited preference was revoked, R6 P2-1).
+    let matchedPref: StewardMemoryRule | undefined;
+    if (decision.matchedPreferenceId) {
+        matchedPref = activePositives.find(rule => rule.id === decision.matchedPreferenceId);
+        if (!matchedPref) {
+            return { outcome: 'silent', summary: defaultSilent };
+        }
+    } else {
+        matchedPref = activePositives.find(rule => candidateKeys.includes(rule.key));
+    }
+
+    const suggestion: StewardSuggestion = {
+        kind: decision.kind,
+        ...(decision.kind === 'handoff' && decision.targetAgent ? { targetAgent: decision.targetAgent } : {}),
+        reason: sanitizeSummary(decision.reason, decision.ctaLabel),
+        ctaLabel: decision.ctaLabel.trim().slice(0, 64),
+        ...(decision.prefillText?.trim() ? { prefillText: decision.prefillText.trim() } : {}),
+        memoryKey,
+        ...(matchedPref ? { matchedPreferenceId: matchedPref.id } : {}),
+    };
+
+    return {
+        outcome: 'suggested',
+        summary: sanitizeSummary(decision.summary ?? '', `${suggestion.ctaLabel} · ${suggestion.reason.slice(0, 60)}`),
+        suggestion,
+        memoryKey,
+    };
+}

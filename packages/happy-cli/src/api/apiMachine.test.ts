@@ -482,6 +482,29 @@ describe('ApiMachineClient socket reconnection', () => {
         } finally { client.shutdown(); }
     });
 
+    it('advertises steward capability and validates steward machine RPC payloads', async () => {
+        const machine = makeMachine(), client = new ApiMachineClient('fake-token', machine);
+        vi.spyOn(client, 'updateMachineMetadata').mockImplementation(async handler => { machine.metadata = handler(machine.metadata); });
+        vi.spyOn(client, 'updateDaemonState').mockResolvedValue(undefined);
+        client.connect();
+        try {
+            mockSocket.connected = true;
+            const steward = vi.fn(async () => ({ success: true as const, cancelled: true }));
+            client.setRPCHandlers({ spawnSession: vi.fn(), stopSession: vi.fn(), requestShutdown: vi.fn(), steward });
+            expect(machine.metadata?.steward).toBe(1);
+            expect(await rpcHandlers.get('steward')!({ action: 'cancel', sessionId: 'sess-1' })).toEqual({ success: true, cancelled: true });
+            expect(steward).toHaveBeenCalledExactlyOnceWith({ action: 'cancel', sessionId: 'sess-1' });
+            expect(await rpcHandlers.get('steward')!({ action: 'unknown-action' })).toEqual({
+                success: false,
+                error: 'Invalid steward request',
+                errorCode: 'invalid-request',
+            });
+            // Withdrawing steward handler clears capability advertisement symmetrically (P2-13)
+            client.setRPCHandlers({ spawnSession: vi.fn(), stopSession: vi.fn(), requestShutdown: vi.fn() });
+            expect(machine.metadata?.steward).toBeUndefined();
+        } finally { client.shutdown(); }
+    });
+
     it.each(['legacy', 'dataKey'] as const)('uses the existing relay with %s encryption and rejects unconfirmed worker replies', async variant => {
         const machine = makeMachine();
         const client = new ApiMachineClient('fake-token', machine);

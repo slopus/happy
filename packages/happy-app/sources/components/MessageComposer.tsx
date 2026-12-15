@@ -80,6 +80,10 @@ interface MessageComposerProps {
     onManageDelegationRoles?: () => void;
     /** Explicit association management belongs to the existing + menu only. */
     associationMenuSection?: React.ReactElement<AssociationMenuSectionProps> | null;
+    /** Steward quick controls & recent judgments housed inside the existing + menu only. */
+    stewardMenuSection?: React.ReactElement<AssociationMenuSectionProps> | null;
+    /** Ephemeral non-permanent slot directly above the composer (e.g. Steward light suggestion capsule). */
+    aboveComposer?: React.ReactNode;
     onSend: () => void;
     /** Keyboard-only queue shortcut; the primary button also stages submissions. */
     onQueue?: () => void;
@@ -1321,9 +1325,9 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                             connectionStatus={props.connectionStatus}
                             contextWarning={contextWarning}
                         />
-
                     </>
                 )}
+                {props.aboveComposer}
 
                 {/* Box 2: Action Area (Input + Send) */}
                 <Shaker ref={sendBlockShakerRef}>
@@ -1550,6 +1554,12 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                             sessionId={props.sessionId}
                             canManageRoles={!!props.onManageDelegationRoles}
                             canAssociateMotionProject={contextFromButton && !props.associationMenuSection && canAssociateMotionProject}
+                            stewardSection={contextFromButton && props.stewardMenuSection
+                                ? React.cloneElement(props.stewardMenuSection, { onBeforeAction: (dismiss = true) => {
+                                    if (Platform.OS === 'web') (contextTriggerRef.current as unknown as HTMLElement | null)?.focus?.();
+                                    if (dismiss) closeContext(false);
+                                } })
+                                : undefined}
                             associationSection={contextFromButton && props.associationMenuSection
                                 ? React.cloneElement(props.associationMenuSection, { onBeforeAction: (dismiss = true) => {
                                     // Keep a stable focus owner while the selected menu row is

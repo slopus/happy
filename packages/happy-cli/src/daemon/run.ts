@@ -43,6 +43,7 @@ import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stop
 import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
+import { createStewardService, type StewardService } from './steward/service';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
 import { startDaemonControlServer } from './controlServer';
@@ -1393,6 +1394,7 @@ export async function startDaemon(): Promise<void> {
     let sessionMailboxRuntime: SessionMailboxService | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let delegationBatchRuntime: DelegationBatchService | undefined;
+    let stewardService: StewardService | undefined;
     let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
     let scheduledTasksMcpHandler: ReturnType<typeof createScheduledTaskMcpControlHandler> | undefined;
 
@@ -1676,6 +1678,9 @@ export async function startDaemon(): Promise<void> {
       },
     });
     delegationRuntime.setBatchReadGuard((batchId, taskId) => Boolean(delegationBatchRuntime?.canReadBatchTaskResult(batchId, taskId)));
+    stewardService = createStewardService({
+      baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
+    });
     const nativeHooks = createOwnerNativeSessionHooks({
       serverUrl: configuration.serverUrl, credentials, machine,
       resolveSessionEncryption: id => findTrackedSessionById(id)?.encryption ?? null,
@@ -2463,6 +2468,7 @@ export async function startDaemon(): Promise<void> {
       delegation: request => delegationRuntime!.handle(request, undefined, { authority: 'human-app' }),
       delegationBatch: request => delegationBatchRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
+      steward: request => stewardService!.handle(request),
       delegationConnected: () => {
         delegationRuntime?.republish();
         delegationBatchRuntime?.onRelayConnected();
@@ -2651,6 +2657,7 @@ export async function startDaemon(): Promise<void> {
         await nativeHooks.dispose();
         await conversationSubmissions?.dispose();
         delegationBatchRuntime?.dispose();
+        stewardService?.dispose();
         delegationRuntime?.dispose();
         sessionMailboxRuntime?.dispose();
         childIdleSleep.dispose();
@@ -2764,6 +2771,7 @@ export async function startDaemon(): Promise<void> {
       await nativeHooks.dispose();
       await conversationSubmissions?.dispose();
       delegationBatchRuntime?.dispose();
+      stewardService?.dispose();
       delegationRuntime?.dispose();
       sessionMailboxRuntime?.dispose();
       childIdleSleep.dispose();

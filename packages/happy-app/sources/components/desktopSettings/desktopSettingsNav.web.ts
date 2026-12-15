@@ -13,6 +13,7 @@ export type DesktopSettingsSectionId =
     | 'coding-agents'
     | 'agents'
     | 'delegation-roles'
+    | 'steward'
     | 'custom-instructions'
     | 'skills'
     | 'device-environment'
@@ -151,6 +152,14 @@ export const ALL_DESKTOP_SETTINGS_ITEMS: readonly DesktopSettingsNavItem[] = [
         icon: 'git-branch-outline',
         getLabel: () => t('delegation.settingsTitle'),
         keywords: ['delegation', 'roles', 'subagent', 'delegate', 'role', '委派', '角色', '子代理'],
+    },
+    {
+        id: 'steward',
+        groupId: 'agents',
+        routeName: 'settings/steward',
+        icon: 'sparkles-outline',
+        getLabel: () => `${t('steward.settingsTitle')} (${t('steward.betaBadge')})`,
+        keywords: ['steward', 'copilot', 'advisor', 'memory', 'preference', '大总管', '轻建议', '决策记忆', '偏好', '统计'],
     },
     {
         id: 'custom-instructions',
@@ -323,6 +332,7 @@ export function resolveActiveSettingsSection(
     if (routeName === 'settings/coding-agents') return 'coding-agents';
     if (routeName === 'settings/agents') return 'agents';
     if (routeName === 'settings/delegation-roles') return 'delegation-roles';
+    if (routeName === 'settings/steward') return 'steward';
     if (routeName === 'settings/custom-instructions') return 'custom-instructions';
     if (routeName === 'settings/skills' || routeName === 'settings/skill') return 'skills';
     if (routeName === 'settings/device-environment') return 'device-environment';

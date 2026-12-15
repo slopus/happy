@@ -39,11 +39,13 @@ import {
 } from './markdownTypography';
 import { calculateTableColumnWidths } from './markdownTableLayout';
 import type { MessageOptionResponse } from '@/sync/messageOptionResponses';
+import type { StewardOptionRecommendation } from '@slopus/happy-wire';
 
 // Option type for callback
 export type Option = {
     title: string;
     responseKey?: string;
+    optionIndex?: number;
 };
 
 export type MarkdownViewVariant = 'default' | 'foldedPrompt';
@@ -75,6 +77,7 @@ export const MarkdownView = React.memo((props: {
     optionKey?: string;
     optionResponses?: Record<string, MessageOptionResponse>;
     optionResponse?: MessageOptionResponse;
+    optionRecommendation?: StewardOptionRecommendation | null;
     optionsInactive?: boolean;
     onOptionDismiss?: (key: string) => Promise<void>;
 }) => {
@@ -162,6 +165,7 @@ export const MarkdownView = React.memo((props: {
                     const responseKey = props.optionKey ? `${props.optionKey}:${keyPrefix}${index}` : undefined;
                     return <RenderOptionsBlock items={block.items} key={index} first={first} last={last} selectable={selectable} onOptionPress={props.onOptionPress} variant={variant} question={isQuestion(previousBlock) && previousBlock.type === 'text' ? previousBlock.content : undefined} onLinkPress={handleLinkPress}
                         responseKey={responseKey} response={(responseKey && props.optionResponses?.[responseKey]) || props.optionResponse}
+                        optionRecommendation={props.optionRecommendation}
                         inactive={props.optionsInactive} onDismiss={props.onOptionDismiss} />;
                 } else if (block.type === 'table') {
                     return <RenderTableBlock headers={block.headers} rows={block.rows} onLinkPress={handleLinkPress} selectable={selectable} key={index} first={first} last={last} nested={nested} variant={variant} />;
@@ -456,6 +460,7 @@ function RenderOptionsBlock(props: {
     onLinkPress: (url: string) => void,
     responseKey?: string;
     response?: MessageOptionResponse;
+    optionRecommendation?: StewardOptionRecommendation | null;
     inactive?: boolean;
     onDismiss?: (key: string) => Promise<void>;
 }) {
@@ -469,6 +474,7 @@ function RenderOptionsBlock(props: {
                 last={props.last}
                 onOptionPress={props.onOptionPress}
                 variant={props.variant}
+                responseKey={props.responseKey}
             />
         );
     }
@@ -487,6 +493,7 @@ function RenderQuestionOptions(props: {
     onLinkPress: (url: string) => void;
     responseKey?: string;
     response?: MessageOptionResponse;
+    optionRecommendation?: StewardOptionRecommendation | null;
     inactive?: boolean;
     onDismiss?: (key: string) => Promise<void>;
 }) {
@@ -508,7 +515,14 @@ function RenderQuestionOptions(props: {
         sendingRef.current = true;
         setSending(true);
         try {
-            await props.onOptionPress({ title: answer, ...(props.responseKey ? { responseKey: props.responseKey } : {}) });
+            const selectedIndex = customText.trim() ? undefined : (selected ?? undefined);
+            await props.onOptionPress({
+                title: answer,
+                ...(props.responseKey ? {
+                    responseKey: props.responseKey,
+                    ...(selectedIndex !== undefined ? { optionIndex: selectedIndex } : {}),
+                } : {}),
+            });
             setSubmitted({ status: 'answered', answer, updatedAt: Date.now() });
         } catch {
             // Keep the draft and selection available for retry.
@@ -555,6 +569,17 @@ function RenderQuestionOptions(props: {
                 {props.question && <Text selectable={props.selectable} style={style.questionText}><RenderSpans spans={props.question} baseStyle={style.questionText} selectable={props.selectable} onLinkPress={props.onLinkPress} /></Text>}
             </>}
             {props.items.map((item, index) => {
+                const groupMatches = Boolean(
+                    props.optionRecommendation
+                    && (!props.optionRecommendation.optionGroupKey
+                        || (props.responseKey && props.optionRecommendation.optionGroupKey === props.responseKey)),
+                );
+                const isRecommended = Boolean(
+                    groupMatches
+                    && props.optionRecommendation
+                    && props.optionRecommendation.optionIndex === index
+                    && props.optionRecommendation.optionText.trim() === item.trim(),
+                );
                 if (props.onOptionPress) {
                     return (
                         <Pressable
@@ -570,13 +595,29 @@ function RenderQuestionOptions(props: {
                             style={({ pressed }) => [
                                 style.optionItem,
                                 props.variant === 'foldedPrompt' && style.foldedOptionItem,
+                                isRecommended && style.optionItemRecommended,
                                 selected === index && style.optionItemSelected,
                                 (pressed || hovered === index) && style.optionItemPressed,
                             ]}
                             onPress={() => { setSelected(index); setCustomText(''); setInputHeight(32); }}
                         >
                             <View style={[style.optionNumber, selected === index && style.optionNumberSelected]}><Text style={style.optionNumberText}>{index + 1}</Text></View>
-                            <Text style={[style.optionText, { flex: 1 }, props.variant === 'foldedPrompt' && style.foldedOptionText]}>{item}</Text>
+                            <View style={style.optionContentColumn}>
+                                <View style={style.optionTitleRow}>
+                                    <Text style={[style.optionText, { flex: 1 }, props.variant === 'foldedPrompt' && style.foldedOptionText]}>{item}</Text>
+                                    {isRecommended && (
+                                        <View testID={`question-option-steward-badge-${index}`} style={style.stewardOptionBadge}>
+                                            <Ionicons name="sparkles" size={11} color={theme.colors.accent} />
+                                            <Text style={style.stewardOptionBadgeText}>{t('steward.optionPreferenceBadge')}</Text>
+                                        </View>
+                                    )}
+                                </View>
+                                {isRecommended && props.optionRecommendation?.basis ? (
+                                    <Text testID={`question-option-steward-basis-${index}`} style={style.stewardOptionBasis} numberOfLines={2}>
+                                        {t('steward.optionPreferenceBasis', { basis: props.optionRecommendation.basis })}
+                                    </Text>
+                                ) : null}
+                            </View>
                             {selected === index && <Ionicons name="arrow-forward" size={18} color={theme.colors.textSecondary} />}
                         </Pressable>
                     );
@@ -628,6 +669,7 @@ function RenderImageStyleOptionsBlock(props: {
     last: boolean;
     onOptionPress: (option: Option) => void | Promise<void>;
     variant: MarkdownViewVariant;
+    responseKey?: string;
 }) {
     const typography = useMarkdownTypography();
     const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
@@ -654,7 +696,10 @@ function RenderImageStyleOptionsBlock(props: {
 
     const submit = React.useCallback(() => {
         if (selectedStyles.length === 0) return;
-        void Promise.resolve(props.onOptionPress({ title: buildImageStyleContinuationPrompt(selectedStyles, { variantsPerStyle: drawCount }) }))
+        void Promise.resolve(props.onOptionPress({
+            title: buildImageStyleContinuationPrompt(selectedStyles, { variantsPerStyle: drawCount }),
+            ...(props.responseKey ? { responseKey: props.responseKey } : {}),
+        }))
             .catch(() => Modal.alert(t('common.error'), t('common.retry')));
     }, [drawCount, props, selectedStyles]);
 
@@ -1253,6 +1298,42 @@ const style = StyleSheet.create((theme) => ({
     imageStyleOptionChipSelected: {
         borderColor: theme.colors.accent,
         backgroundColor: theme.colors.surface,
+    },
+    optionItemRecommended: {
+        borderColor: theme.colors.accent,
+    },
+    optionContentColumn: {
+        flex: 1,
+        minWidth: 0,
+        gap: 3,
+    },
+    optionTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 6,
+    },
+    stewardOptionBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 999,
+        backgroundColor: theme.colors.surfaceHigh,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+    },
+    stewardOptionBadgeText: {
+        ...Typography.default('semiBold'),
+        fontSize: 11,
+        color: theme.colors.accent,
+    },
+    stewardOptionBasis: {
+        ...Typography.default(),
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
     },
     imageStyleOptionText: {
         ...Typography.default('semiBold'),

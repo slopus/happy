@@ -10,6 +10,7 @@ import {
     DelegationBatchRequestSchema,
     DelegationRequestSchema,
     MachineDelegationRolesRequestSchema,
+    StewardRpcRequestSchema,
     TAILSCALE_DIRECT_RPC_METHODS,
     TailscaleConfigureRequestSchema,
     TailscaleIssueFileGrantRequestSchema,
@@ -21,6 +22,8 @@ import {
     type DelegationRequest,
     type DelegationResponse,
     type MachineDelegationRolesRequest,
+    type StewardRpcRequest,
+    type StewardRpcResponse,
 } from '@slopus/happy-wire';
 import type { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createCodingAgentService } from '@/environment/codingAgentService';
@@ -154,6 +157,7 @@ type MachineRpcHandlers = {
     delegation?: (request: DelegationRequest) => Promise<DelegationResponse>;
     delegationBatch?: (request: DelegationBatchRequest) => Promise<DelegationBatchResponse>;
     delegationRoles?: (request: MachineDelegationRolesRequest) => Promise<DelegationResponse>;
+    steward?: (request: StewardRpcRequest) => Promise<StewardRpcResponse>;
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
     conversationInputConnected?: () => void;
@@ -186,6 +190,7 @@ export class ApiMachineClient {
     private crossAgentContinuationAvailable = false;
     private delegationAvailable = false;
     private delegationRolesAvailable = false;
+    private stewardAvailable = false;
     private delegationConnected?: () => void;
     private conversationInputConnected?: () => void;
     private conversationInputAvailable = false;
@@ -298,6 +303,7 @@ export class ApiMachineClient {
         delegation,
         delegationBatch,
         delegationRoles,
+        steward,
         delegationConnected,
         queueConversationInput,
         conversationInputConnected,
@@ -341,6 +347,7 @@ export class ApiMachineClient {
         if (this.socket?.connected) void this.advertiseMotionWorkbench().catch(error => logger.debug('[API MACHINE] Failed to advertise motion workspace:', error));
         this.delegationAvailable = !!delegation;
         this.delegationRolesAvailable = !!delegationRoles;
+        this.stewardAvailable = !!steward;
         this.delegationConnected = delegationConnected;
         this.conversationInputAvailable = !!queueConversationInput;
         this.conversationInputConnected = conversationInputConnected;
@@ -352,6 +359,13 @@ export class ApiMachineClient {
         if (delegation) this.rpcHandlerManager.registerHandler('delegation', (input: unknown) => delegation(DelegationRequestSchema.parse(input)));
         if (delegationBatch) this.rpcHandlerManager.registerHandler('delegation-batch', (input: unknown) => delegationBatch(DelegationBatchRequestSchema.parse(input)));
         if (delegationRoles) this.rpcHandlerManager.registerHandler('delegation-roles', (input: unknown) => delegationRoles(MachineDelegationRolesRequestSchema.parse(input)));
+        if (this.rpcHandlerManager.hasHandler('steward')) this.rpcHandlerManager.unregisterHandler('steward');
+        if (steward) this.rpcHandlerManager.registerHandler('steward', (input: unknown) => {
+            const parsed = StewardRpcRequestSchema.safeParse(input);
+            return parsed.success
+                ? steward(parsed.data)
+                : Promise.resolve({ success: false as const, error: 'Invalid steward request', errorCode: 'invalid-request' });
+        });
         if (this.socket?.connected) {
             this.advertiseDelegation();
             this.delegationConnected?.();
@@ -1083,10 +1097,12 @@ export class ApiMachineClient {
     private advertiseDelegation(): void {
         if ((this.delegationAvailable && (this.machine.metadata?.delegation !== 1 || this.machine.metadata?.delegationGovernance !== 1))
             || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)
+            || (this.stewardAvailable !== (this.machine.metadata?.steward === 1))
             || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
             void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
                 ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
                 ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
+                steward: this.stewardAvailable ? 1 as const : undefined,
                 conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
             }))
                 .catch(error => logger.debug('[API MACHINE] Failed to advertise delegation:', error));

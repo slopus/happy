@@ -269,6 +269,7 @@ export const MachineMetadataSchema = z.object({
     motionWorkbench: MotionMachineCapabilitySchema.optional(),
     delegation: z.literal(1).optional(),
     delegationRoles: z.literal(1).optional(),
+    steward: z.literal(1).optional(),
     delegationGovernance: z.literal(1).optional(),
     scheduledTasks: z.literal(1).optional(),
     scheduledTasksGenericWebhook: z.literal(1).optional(),

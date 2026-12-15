@@ -42,6 +42,7 @@ describe('desktopSettingsNav', () => {
         expect(isDesktopSettingsRoute('settings/index')).toBe(true);
         expect(isDesktopSettingsRoute('settings/appearance')).toBe(true);
         expect(isDesktopSettingsRoute('settings/delegation-roles')).toBe(true);
+        expect(isDesktopSettingsRoute('settings/steward')).toBe(true);
         expect(isDesktopSettingsRoute('dev/index')).toBe(true);
         expect(isDesktopSettingsRoute('dev/logs')).toBe(true);
         expect(isDesktopSettingsRoute('changelog')).toBe(true);

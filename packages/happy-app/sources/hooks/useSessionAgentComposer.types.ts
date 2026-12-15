@@ -25,6 +25,7 @@ export type SessionAgentComposer = {
     submit: () => Promise<boolean>;
     submitInChat: () => Promise<boolean>;
     submitNewSession: () => Promise<boolean>;
+    canSelectHandoffAgent?: (agentKey: string) => boolean;
     replyRelay?: import('@/utils/replyAgentRelay').ReplyAgentRelay;
 };
 

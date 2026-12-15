@@ -258,6 +258,7 @@ export const en: TranslationStructure = {
 
     messageAnnotations: baseEn.messageAnnotations,
     sideChat: baseEn.sideChat,
+    steward: baseEn.steward,
 
     directoryPicker: {
         locations: 'Locations',

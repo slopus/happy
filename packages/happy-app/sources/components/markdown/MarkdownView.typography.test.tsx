@@ -273,6 +273,81 @@ describe('MarkdownView typography scope', () => {
         expect(renderer.root.findAllByType('Pressable')).toHaveLength(0);
     });
 
+    it('highlights only the Steward preference-matched option without auto-selecting or submitting it', () => {
+        const onOptionPress = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView
+                    markdown={QUESTION_MARKDOWN}
+                    optionKey="wire"
+                    onOptionPress={onOptionPress}
+                    optionRecommendation={{
+                        optionGroupKey: 'wire:1',
+                        optionIndex: 1,
+                        optionText: '我选择',
+                        basis: 'happy 项目 · 4 次选择',
+                    }}
+                />,
+            );
+        });
+        expect(renderer.root.findAllByProps({ testID: 'question-option-steward-badge-0' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'question-option-steward-badge-1' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ testID: 'question-option-steward-basis-1' })).toHaveLength(1);
+        expect(onOptionPress).not.toHaveBeenCalled();
+    });
+
+    it('restricts Steward option recommendation badge strictly to the matching optionGroupKey when multiple <options> groups exist (P2-12)', () => {
+        const multiGroupMarkdown = [
+            '第一组问题？',
+            '',
+            '<options>',
+            '<option>选项 A</option>',
+            '<option>相同文案</option>',
+            '</options>',
+            '',
+            '第二组问题？',
+            '',
+            '<options>',
+            '<option>选项 B</option>',
+            '<option>相同文案</option>',
+            '</options>',
+        ].join('\n');
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView
+                    markdown={multiGroupMarkdown}
+                    optionKey="wire"
+                    onOptionPress={vi.fn()}
+                    optionRecommendation={{
+                        optionGroupKey: 'wire:3',
+                        optionIndex: 1,
+                        optionText: '相同文案',
+                        basis: '仅匹配第二组',
+                    }}
+                />,
+            );
+        });
+        // Two question cards exist, both have index-1 "相同文案", but ONLY the card matching wire:3 gets the badge!
+        expect(renderer.root.findAllByProps({ testID: 'markdown-question-card' })).toHaveLength(2);
+        expect(renderer.root.findAllByProps({ testID: 'question-option-steward-badge-1' })).toHaveLength(1);
+    });
+
+    it('includes optionIndex alongside responseKey when submitting a selected option (P2-12)', async () => {
+        const onOptionPress = vi.fn();
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView markdown={QUESTION_MARKDOWN} optionKey="wire" onOptionPress={onOptionPress} />,
+            );
+        });
+        act(() => { renderer.root.findByProps({ testID: 'question-option-1' }).props.onPress(); });
+        await act(async () => { await renderer.root.findByProps({ testID: 'question-send' }).props.onPress(); });
+        expect(onOptionPress).toHaveBeenCalledWith({
+            title: '我选择',
+            responseKey: 'wire:1',
+            optionIndex: 1,
+        });
+    });
+
     it('opens an opted-in read-only document link in the existing workspace and reuses its tab', async () => {
         const controller = new FileWorkspaceController({
             root: '/work',

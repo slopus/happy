@@ -33,6 +33,28 @@ vi.mock('@/components/ReadingWidthHandles', () => ({ ReadingWidthHandles: 'Readi
 // Workspace identity/RPC fencing is exercised by SessionWorkspaceLink's own tests.
 vi.mock('@/components/goalBoard/SessionWorkspaceLink', () => ({ SessionWorkspaceLink: 'SessionWorkspaceLink' }));
 vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantBar: 'DelegationAssistantBar', DelegationInspectorPanel: 'DelegationInspectorPanel' }));
+vi.mock('@/components/steward/StewardContextMenuSection', () => ({ StewardContextMenuSection: 'StewardContextMenuSection' }));
+vi.mock('@/components/steward/StewardSuggestionCapsule', () => ({ StewardSuggestionCapsule: () => null }));
+vi.mock('@/hooks/useSessionSteward', () => ({
+    useSessionSteward: () => ({
+        supported: false,
+        machineId: null,
+        config: { enabled: true, mode: 'hint', engine: 'codex', model: 'gpt-6.3-astra', effort: 'low', thresholds: { minTurns: 2, minChars: 80, cooldownTurns: 2, allowWithDraft: true } },
+        sessionMuted: false,
+        checking: false,
+        recentLogs: [],
+        activeSuggestion: null,
+        activeSuggestionLogId: null,
+        optionRecommendationForMessage: null,
+        acceptSuggestion: vi.fn(),
+        dismissSuggestion: vi.fn(),
+        toggleSessionMute: vi.fn(async () => undefined),
+        rateLog: vi.fn(async () => undefined),
+        refreshState: vi.fn(async () => undefined),
+        notifyUserSent: vi.fn(),
+        notifyOptionAnswered: vi.fn(),
+    }),
+}));
 vi.mock('@/components/motionWorkbench/MotionArtifactPanel', () => ({ MotionArtifactPanel: 'MotionArtifactPanel' }));
 vi.mock('@/components/motionWorkbench/MotionWorkbench', async () => {
     const ReactModule = await import('react');

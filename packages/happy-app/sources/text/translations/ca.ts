@@ -576,6 +576,7 @@ export const ca: TranslationStructure = {
     },
 
     sideChat: { ...en.sideChat, closePane: 'Tanca el tauler' },
+    steward: en.steward,
 
     directoryPicker: {
         locations: 'Ubicacions',

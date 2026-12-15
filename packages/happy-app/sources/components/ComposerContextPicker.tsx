@@ -24,6 +24,7 @@ type Props = {
     canManageRoles?: boolean;
     canAssociateMotionProject?: boolean;
     associationSection?: React.ReactNode;
+    stewardSection?: React.ReactNode;
     onSelect: (item: ContextItem) => void;
     onPickFiles?: () => void;
     onClose: (restoreFocus?: boolean) => void;
@@ -77,6 +78,7 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
     const rootRef = React.useRef<View>(null);
     const rowOffsets = React.useRef(new Map<string, number>());
     const [associationHeight, setAssociationHeight] = React.useState(0);
+    const [stewardHeight, setStewardHeight] = React.useState(0);
     const keyboardSelection = React.useRef(false);
     React.useEffect(() => {
         if (pluginsStatus === 'idle') void refresh().catch(() => undefined);
@@ -149,7 +151,7 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
         if (event.key === 'Escape') { props.onClose(); return true; }
         // The + menu includes independent edit/remove controls. Tab enters its
         // native focus order rather than selecting an unrelated autocomplete row.
-        if (event.key === 'Tab' && props.associationSection && Platform.OS === 'web') {
+        if (event.key === 'Tab' && (props.associationSection || props.stewardSection) && Platform.OS === 'web') {
             const root = rootRef.current as unknown as HTMLElement | null;
             const controls = root?.querySelectorAll<HTMLElement>('button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [tabindex="0"]');
             const target = event.shiftKey ? controls?.[controls.length - 1] : controls?.[0];
@@ -162,7 +164,7 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
         }
         if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) { if (items.length) select(safeSelected); return true; }
         return false;
-    }, [items.length, safeSelected, select, props.onClose, props.associationSection]);
+    }, [items.length, safeSelected, select, props.onClose, props.associationSection, props.stewardSection]);
     React.useImperativeHandle(ref, () => ({ handleKey }), [handleKey]);
     useWebPopoverDismiss({
         enabled: true,
@@ -185,7 +187,7 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
             // Keyboard users can open + while its trigger retains focus.
             // Enter the portalled menu directly, rather than tabbing through
             // the remaining composer controls before reaching its actions.
-            if (event.key === 'Tab' && props.associationSection && !root?.contains(event.target)) {
+            if (event.key === 'Tab' && (props.associationSection || props.stewardSection) && !root?.contains(event.target)) {
                 if (handleKey({ key: 'Tab', shiftKey: event.shiftKey } as KeyPressEvent)) {
                     event.preventDefault(); event.stopPropagation();
                 }
@@ -196,11 +198,12 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
         };
         document.addEventListener('keydown', escape, true);
         return () => document.removeEventListener('keydown', escape, true);
-    }, [props.ownerRef, props.onClose, props.associationSection, handleKey]);
-    let offset = props.associationSection ? associationHeight : 0;
+    }, [props.ownerRef, props.onClose, props.associationSection, props.stewardSection, handleKey]);
+    let offset = (props.stewardSection ? stewardHeight : 0) + (props.associationSection ? associationHeight : 0);
     rowOffsets.current.clear();
     return <View ref={rootRef} style={styles.container} testID="composer-context-picker">
         <ScrollView ref={scrollRef} style={[styles.results, { maxHeight: resultsMaxHeight }]} keyboardShouldPersistTaps="handled" nestedScrollEnabled testID="composer-context-results" showsVerticalScrollIndicator>
+            {props.stewardSection && <View onLayout={event => setStewardHeight(event.nativeEvent.layout.height)}>{props.stewardSection}</View>}
             {props.associationSection && <View onLayout={event => setAssociationHeight(event.nativeEvent.layout.height)}>{props.associationSection}</View>}
             {groups.map(group => {
                 const rows = items.filter(item => item.category === group);
