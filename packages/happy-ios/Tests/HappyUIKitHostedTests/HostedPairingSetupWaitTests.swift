@@ -245,9 +245,9 @@ final class HostedPairingSetupWaitTests: XCTestCase {
         XCTAssertEqual(step.titleLabel.string, "Continue setup on your computer")
         XCTAssertEqual(step.bodyLabel.string, "Happy will open here when setup is complete.")
         XCTAssertTrue(step.primary.isHidden, "nothing to press but the way past")
-        XCTAssertEqual(step.secondary?.title, "Open anyway")
+        XCTAssertEqual(step.secondary?.title, "Skip")
         XCTAssertEqual(step.secondary?.isHidden, false)
-        XCTAssertEqual(step.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "cloud-step-more")
+        XCTAssertEqual(step.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary", "Skip in ⋯'s place")
         XCTAssertNil(step.navigationItem.leftBarButtonItem)
         XCTAssertTrue(step.navigationItem.hidesBackButton)
 
