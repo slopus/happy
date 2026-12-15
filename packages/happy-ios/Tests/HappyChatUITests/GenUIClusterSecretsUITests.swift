@@ -1,10 +1,8 @@
 import XCTest
 
-/// A Gen UI's Happy Cloud secret buttons in a conversation on a cloud
-/// server (`-screen genuiChat -genuiCloud`, the harness's
-/// `cluster-secrets` document): each opens the cluster's form of its type,
-/// prefilled; saved, the element is marked and opens on what it made; one
-/// naming a stored secret changes it, keeping a value left empty.
+/// The cluster-secrets artifact opens from a conversation on a cloud
+/// server. Its page serves each type of cluster secret, prefilled, and
+/// reopens saved secrets without requiring the reader to retype a value.
 @MainActor
 final class GenUIClusterSecretsUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -14,8 +12,11 @@ final class GenUIClusterSecretsUITests: XCTestCase {
         continueAfterFailure = false
         _ = skipsQuiescence
         app = XCUIApplication()
-        app.launchArguments = ["-screen", "genuiChat", "-genuiCloud", "-genuiCount", "1", "-genuiExamples", "cluster-secrets"]
-        app.launch()
+    }
+
+    private func openSecrets(_ arguments: [String] = []) {
+        app.launchGenUIChat("cluster-secrets", arguments: ["-genuiCloud"] + arguments)
+        app.openGenUIArtifact("cluster-secrets")
     }
 
     /// The screen, kept in the result as `name`, and with `GENUI_SHOTS`
@@ -45,6 +46,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
     private func secure(_ id: String) -> XCUIElement { app.secureTextFields["genui-secret-\(id)"] }
 
     func testAnEndpointSecretIsAddedThenOpensOnWhatItMade() {
+        openSecrets()
         let add = button("Add Stripe key")
         reach(add)
         shoot("cluster-buttons")
@@ -74,6 +76,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
     }
 
     func testAStoredSecretIsChangedKeepingAnEmptyValue() {
+        openSecrets()
         let rotate = button("Rotate Stripe key")
         reach(rotate)
         rotate.tap()
@@ -90,6 +93,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
     }
 
     func testAGitTokenIsAdded() {
+        openSecrets()
         let add = button("Add GitHub token")
         reach(add)
         add.tap()
@@ -110,9 +114,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
     /// The endpoint form, for the eye: dark, and in Russian and Japanese.
     func testTheEndpointFormInDarkAndOtherLanguages() {
         for (name, arguments) in [("dark", ["-chatDark"]), ("ru", ["-genuiLanguage", "ru"]), ("ja", ["-genuiLanguage", "ja"])] {
-            app.terminate()
-            app.launchArguments = ["-screen", "genuiChat", "-genuiCloud", "-genuiCount", "1", "-genuiExamples", "cluster-secrets"] + arguments
-            app.launch()
+            openSecrets(arguments)
             let add = button("Add Stripe key")
             reach(add)
             add.tap()
@@ -124,6 +126,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
     }
 
     func testTheOtherTypesOpenPrefilled() {
+        openSecrets()
         let environment = button("Add OpenAI keys")
         reach(environment)
         environment.tap()
