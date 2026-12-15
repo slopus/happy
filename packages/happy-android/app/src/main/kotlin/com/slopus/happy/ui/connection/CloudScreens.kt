@@ -323,7 +323,9 @@ object CloudSpec {
  * quieter [tertiary] under that. It keeps clear of the keyboard and scrolls
  * when it outgrows the window. The scene and the picture in [top] never
  * leave with the keyboard: they go up with the title and the words, so
- * nothing jumps as it comes or goes (Kirill, 2026-12-15).
+ * nothing jumps as it comes or goes (Kirill, 2026-12-15). With pinned
+ * actions on a form, the field and its status stay at the bottom of the
+ * scroll as the keyboard rises, in the same layout pass as the actions.
  *
  * What didn't work is never in the column: [notice] is a [Toast] over the
  * top of the screen, which takes no room, so the column is where it is
@@ -604,10 +606,18 @@ internal fun CloudFrame(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val scroll = rememberScrollState()
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
+                    // A short screen can still have a scroll range with the IME down. Clear any
+                    // previous drag at the first keyboard inset, then leave new drags alone.
+                    val opening = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                    LaunchedEffect(opening) { if (opening && scroll.value != 0) scroll.scrollTo(0) }
+                    // Create server and Profile end with the name and its status. Keep that end at
+                    // scroll position zero: each IME inset lays out the whole block in place, centred
+                    // while it fits and moving up with the actions when it overflows. A drag still
+                    // scrolls back to the picture, and the range shrinks again as the IME closes.
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll, reverse = true)) {
                         val room = maxHeight
                         Column(
-                            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room),
+                            Modifier.fillMaxWidth().verticalScroll(scroll, reverseScrolling = true).heightIn(min = room),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) { words(null) }
                     }
@@ -707,14 +717,16 @@ private fun After(after: @Composable () -> Unit, modifier: Modifier) {
 internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
 
 /** Where the words go on past an edge of their scroll, they fade out there rather than being cut. */
-private fun Modifier.fadedEdges(scroll: ScrollState): Modifier =
+private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
-        if (scroll.canScrollBackward) {
+        val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
+        val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
+        if (fadeTop) {
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
         }
-        if (scroll.canScrollForward) {
+        if (fadeBottom) {
             drawRect(
                 Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - fade, endY = size.height),
                 topLeft = Offset(0f, size.height - fade),
@@ -731,7 +743,8 @@ private fun Modifier.fadedEdges(scroll: ScrollState): Modifier =
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Modifier.clearOfFades(below: Dp = 0.dp): Modifier {
+private fun Modifier.clearOfFades(below: Dp?): Modifier {
+    if (below == null) return this
     val requester = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
     var height by remember { mutableIntStateOf(0) }
@@ -1700,7 +1713,7 @@ fun CloudCreateScreen(
             )
         },
     ) {
-        CloudField(name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, statusBelow = CloudSpec.statusRoom, prefix = "@")
+        CloudField(name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, statusBelow = null, prefix = "@")
         val handle = "@$name"
         // Plain words under the field, as desktop's hint: no pill, and the
         // gradient's own violet and rose, never a bright green or red (Kirill).
@@ -2301,8 +2314,8 @@ internal fun CloudField(
     autofill: ContentType? = null,
     /** The keyboard's action key. */
     onIme: (() -> Unit)? = null,
-    /** The status line's room under it, kept in view with it while typing. */
-    statusBelow: Dp = 0.dp,
+    /** Extra room to reveal with the field. Null when the frame already anchors the field and status. */
+    statusBelow: Dp? = 0.dp,
     /** On the field itself: a focus to ask for. */
     modifier: Modifier = Modifier,
     /** Fixed before what is typed ([HappyTextField]'s prefix): a server name's `@`. */
@@ -2337,7 +2350,7 @@ internal fun CloudField(
 /** [CloudField] for a name: its own cursor (a prefilled one at the end, as iOS), words capitalized, Done sending it. */
 @Composable
 private fun CloudNameField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, enabled: Boolean, onDone: () -> Unit, modifier: Modifier) {
-    Box(Modifier.fillMaxWidth().clearOfFades(CloudSpec.statusRoom).clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))) {
         HappyTextField(
             value = value,
             onValueChange = onChange,
