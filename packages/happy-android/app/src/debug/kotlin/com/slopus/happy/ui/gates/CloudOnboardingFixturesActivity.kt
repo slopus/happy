@@ -43,7 +43,8 @@ import kotlinx.coroutines.launch
  * holds the catalog back, as the step's first frame has it. The step's own
  * logos are the app's; any other plugin's is the PNG in the app's
  * `files/logos` (`image.png`, `models.png`…; without one, the plugin's
- * fallback tile). Start it with
+ * fallback tile). `--ez kept true` keeps another account on the phone, so
+ * the header ([showsOnboardingHeader]) is over every step. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -81,6 +82,8 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                     val plan = OnboardingPlan.of(onboarding, passed, pinned)
                     val gate = plan.current ?: run { finish(); return@CompositionLocalProvider }
                     if (gate.id != pinned) SideEffect { pinned = gate.id }
+                    val others = if (intent.getBooleanExtra("kept", false)) listOf(com.slopus.happy.ui.home.AccountMenuEntry("olga", "Olga's team", agent = true, active = false)) else emptyList()
+                    val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)) + others)
                     CloudOnboardingFlow(
                         onboarding = onboarding,
                         plan = plan,
@@ -134,13 +137,11 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                                 sync = { delay(400) },
                             ),
                         ),
-                        // The bar's account over one server, as a phone with only it shows it.
-                        switcher = {
-                            // `--ez kept true`: another account is already on the phone, so the bar is home's opaque one.
-                            val others = if (intent.getBooleanExtra("kept", false)) listOf(com.slopus.happy.ui.home.AccountMenuEntry("olga", "Olga's team", agent = true, active = false)) else emptyList()
-                            val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)) + others)
-                            OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it)
-                        },
+                        // The header by the app's rule: none over the phone's only server; `--ez kept true` keeps
+                        // another account on the phone, so it is there.
+                        switcher = if (showsOnboardingHeader(menu, "acme")) {
+                            { OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it) }
+                        } else null,
                     )
                 }
             }

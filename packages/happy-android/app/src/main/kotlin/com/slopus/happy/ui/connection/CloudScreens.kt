@@ -415,10 +415,12 @@ internal fun CloudFrame(
     raised: Boolean = false,
     /**
      * With [raised], the scene, title and body scroll with [content] from the
-     * start, so the whole step scrolls, and to the screen's edges: under the
-     * bar and under the actions, which stay and float over it, with no fade
-     * at either (Kirill, 2026-12-15). At its end the content rests
-     * [StartGallerySpec.margin] over the actions.
+     * start, so the whole step scrolls, under the actions, which stay and
+     * float over it, with no fade there (Kirill, 2026-12-15). Under
+     * onboarding's header ([LocalHeaderOver]) it scrolls to the screen's top
+     * edge, under the header; under a clear bar it stops at the bar, fading
+     * there as it goes. At its end the content rests [StartGallerySpec.margin]
+     * over the actions.
      */
     scrollsHeader: Boolean = false,
     /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
@@ -584,17 +586,26 @@ internal fun CloudFrame(
         val ime = overlap > 0.dp
         val end = maxOf(CloudSpec.overKeyboard, StartSpec.bottomPadding - overlap)
         if (pinActions && raised && scrollsHeader) {
-            // The whole step scrolls, to the screen's edges (Kirill): under the bar and the system's own, and under
-            // the actions, which float over it. Nothing fades and nothing is cut short of an edge. At rest the header
-            // is where every raised step's is; at its end the content stops the usual margin over the actions.
+            // The whole step scrolls (Kirill): under the actions, which float over it, and, under onboarding's header,
+            // under the header and the system's bar to the screen's edge. A clear bar is not a header: the step stops
+            // at it, fading there, and nothing shows through it. At rest the header is where every raised step's is;
+            // at its end the content stops the usual margin over the actions.
             var actionsHeight by remember { mutableIntStateOf(0) }
+            val underHeader = LocalHeaderOver.current
             Column(
                 Modifier
                     .fillMaxSize()
+                    .then(
+                        if (underHeader) Modifier else Modifier
+                            .windowInsetsPadding(insets.only(WindowInsetsSides.Top))
+                            .padding(top = CloudSpec.barHeight)
+                            .clipToBounds()
+                            .fadedEdges(scroll, bottom = false),
+                    )
                     .verticalScroll(scroll)
                     .windowInsetsPadding(insets)
                     .padding(
-                        top = CloudSpec.barHeight + CloudSpec.raisedLead,
+                        top = (if (underHeader) CloudSpec.barHeight else 0.dp) + CloudSpec.raisedLead,
                         bottom = StartGallerySpec.margin + with(LocalDensity.current) { actionsHeight.toDp() } + end,
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -762,12 +773,12 @@ private fun After(after: @Composable () -> Unit, modifier: Modifier) {
 internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
 
 /** Where the words go on past an edge of their scroll, they fade out there rather than being cut. */
-private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false): Modifier =
+private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottom: Boolean = true): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
         val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
-        val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
+        val fadeBottom = bottom && if (reverse) scroll.canScrollBackward else scroll.canScrollForward
         if (fadeTop) {
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
         }
@@ -1145,14 +1156,19 @@ private fun ServersBarEnd(ink: Color, opening: Boolean, email: String?, onCreate
 }
 
 /**
- * Onboarding's header while an account is added beside the one open
- * (Kirill, 2026-12-15): home's bar, opaque
+ * Onboarding's header while the phone has more than one account, the one
+ * being added counted ([com.slopus.happy.ui.gates.showsOnboardingHeader],
+ * Kirill, 2026-12-15): home's bar, opaque
  * ([com.slopus.happy.ui.gates.OnboardingAccountBar]), from the first step
  * (Connect) through Happy Cloud's sign-in to the server's walk, in place of
  * each step's own bar. No back or ✕: system back still does what they did.
  * [end] is the step's ⋮, in the header's ink. Null: the step's own bar.
+ * The walk gives its steps an empty one: its own bar is over them all.
  */
 val LocalOnboardingHeader = compositionLocalOf<(@Composable (end: (@Composable RowScope.(Color) -> Unit)?) -> Unit)?> { null }
+
+/** Onboarding's opaque header ([LocalOnboardingHeader]) is over the step: a step scrolling whole goes under it, not under a clear bar. */
+val LocalHeaderOver = compositionLocalOf { false }
 
 /**
  * A Happy Cloud step's bar: [LocalOnboardingHeader] where it is given, else

@@ -2162,17 +2162,22 @@ change its wire behaviour on Android alone.
   `OnboardingAccountBar`): home's account button and the server's name,
   where and as home has them (no glass; on a phone after the drawer's ☰,
   so they are on home's pixels and a switch moves nothing), steady across
-  steps, opening home's menu (switch, Add). It is opaque on every walk (Kirill, 2026-12-15:
-  first server too), home's surface and ink up under the status bar,
-  and stays over the cover too (the cover leaves the bar's room), so the
-  header never leaves while a new server is signed in and onboarded
-  (Kirill, 2026-12-15). The same
-  opaque header is there from the very first step: with an account open,
-  Connect, Pair my computer and Happy Cloud's sign-in (`CloudRoute`, its
-  email and code pages) draw it in place of their own bar
-  (`ProvideOnboardingHeader`, `LocalOnboardingHeader`, `CloudStepBar`),
-  the step's ⋮ (and Your servers' +) at its end, and no back or ✕: system
-  back does what they did. Every step has a ⋮ at the top right, Get help
+  steps, opening home's menu (switch, Add). This header is shown only
+  while the phone has more than one account, those signed in and the one
+  being onboarded counted alike; with a single account being onboarded no
+  screen has it (Kirill, 2026-12-15). One rule decides it for every screen,
+  `showsOnboardingHeader` (before the walk the account being added counts
+  as one more); nothing else may decide it. Where shown it is opaque,
+  home's surface and ink up under the status bar, and stays over the cover
+  too (the cover leaves the bar's room), so it never leaves while a new
+  server is signed in and onboarded. It is there from the very first step:
+  with an account on the phone, Connect, Pair my computer and Happy
+  Cloud's sign-in (`CloudRoute`, its email and code pages) draw it in place
+  of their own bar (`ProvideOnboardingHeader`, `LocalOnboardingHeader`,
+  `CloudStepBar`), the step's ⋮ (and Your servers' +) at its end, and no
+  back or ✕: system back does what they did. Without it the steps keep
+  their own clear bar (`CloudBar`, the walk's one over every step): Get
+  help's ⋮ and Add a card's Skip, no account button and no ☰. Every step has a ⋮ at the top right, Get help
   where it has nothing else there (`CloudStepBar`, `GetHelpMenu`), the
   walk's steps in its one bar, after Add a card's Skip (Kirill, 2026-12-15). The drawer over the walk is its
   header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
@@ -2198,8 +2203,10 @@ change its wire behaviour on Android alone.
   until something is connected.
   `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
   The tools step (`PluginsStep`) scrolls whole (`CloudFrame`'s
-  `scrollsHeader`), to the screen's edges: under the bar and under its
-  action, which floats over it, with no fade at either (Kirill); at its
+  `scrollsHeader`), under its action, which floats over it with no fade
+  (Kirill), and under the header to the screen's top edge where the
+  header is shown (`LocalHeaderOver`); under the clear bar it stops at the
+  bar's foot, fading there, so nothing shows through that bar; at its
   end the last card rests the margin over the action. It is the title alone, no body line, over
   GitHub's card (`ui/gates/GitHubCard.kt`: its name beside its logo and why one would connect it under
   ("Let your agents ship"; the card says Connect once, on its button), then desktop's three points, on a

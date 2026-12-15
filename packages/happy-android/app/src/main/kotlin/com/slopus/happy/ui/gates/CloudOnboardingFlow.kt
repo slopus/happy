@@ -133,7 +133,7 @@ object CloudOnboardingTags {
     const val PROBLEM = "cloudOnboarding.problem"
     /** The bar's account and server name, as home's ([OnboardingAccountBar]). */
     const val ACCOUNT_BAR = "cloudOnboarding.accountBar"
-    /** The bar's ground, under the status bar too: the surface while another account is kept, else clear. */
+    /** The bar's ground, home's surface up under the status bar. */
     const val ACCOUNT_BAR_GROUND = "cloudOnboarding.accountBarGround"
     const val SERVER_NAME = "cloudOnboarding.serverName"
     /** The gradient over home while a step is on its way ([CloudOnboardingCoverView]). */
@@ -167,9 +167,9 @@ fun CloudOnboardingCoverView(graph: AppGraph, session: AgentSession?, dissolving
     AnimatedVisibility(covered, enter = EnterTransition.None, exit = fadeOut(tween(COVER_FADE_MILLIS))) {
         // Nothing under it is touched meanwhile.
         Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.COVER).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
-            // With another account kept, the header stays: the cover is under the bar's room, so home's bar and then
-            // the walk's opaque one ([OnboardingAccountBar]), on the same pixels, show over it. Still nothing is touched.
-            val keepsBar = session != null && rememberAccountMenu(graph).entries.size > 1
+            // With the header ([showsOnboardingHeader]) the cover is under the bar's room, so home's bar and then the
+            // walk's ([OnboardingAccountBar]), on the same pixels, show over it. Still nothing is touched.
+            val keepsBar = session != null && showsOnboardingHeader(rememberAccountMenu(graph), session.connectionId)
             GrainGradient(
                 palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
                 modifier = if (!keepsBar) Modifier.fillMaxSize() else Modifier
@@ -330,6 +330,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     }
     val serverName = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty()
     val accounts = rememberAccountMenu(graph).shownAs(connectionId)
+    val header = showsOnboardingHeader(accounts, connectionId)
     // The tools step wears each plugin's logo, as Plugins does.
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         CloudOnboardingFlow(
@@ -492,7 +493,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     )
                 },
             ),
-            switcher = { WalkAccountBar(graph, session, accounts, barAction = it) },
+            switcher = if (header) { { WalkAccountBar(graph, session, accounts, barAction = it) } } else null,
         )
     }
 }
@@ -561,7 +562,10 @@ internal fun CloudOnboardingFlow(
     seed: String,
     name: String?,
     actions: OnboardingActions,
-    /** The bar's start: home's account button and the server's name ([OnboardingAccountBar]); null shows none. */
+    /**
+     * The header ([OnboardingAccountBar]) where [showsOnboardingHeader] says so; null: the steps' own clear bar
+     * ([com.slopus.happy.ui.connection.CloudBar]), Get help's ⋮ and the step's bar action alone.
+     */
     switcher: (@Composable (CloudAction?) -> Unit)? = null,
 ) {
     val gate = plan.current ?: return
@@ -577,8 +581,12 @@ internal fun CloudOnboardingFlow(
             label = "onboarding",
         ) { (id, stance) ->
             val shown = plan.gates.firstOrNull { it.id == id } ?: gate
-            // The walk's one bar ([switcher]) is over every step, its ⋮ with it: the steps' frames draw none of their own.
-            Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) { CompositionLocalProvider(com.slopus.happy.ui.connection.LocalOnboardingHeader provides { _ -> }) {
+            // The walk's one bar ([switcher], else the clear one) is over every step, its ⋮ with it: the steps' frames draw
+            // none of their own, and scroll under it only where it is the header.
+            Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) { CompositionLocalProvider(
+                com.slopus.happy.ui.connection.LocalOnboardingHeader provides { _ -> },
+                com.slopus.happy.ui.connection.LocalHeaderOver provides (switcher != null),
+            ) {
                 if (stance == OnboardingPlan.Stance.Act) GateScreen(shown, onboarding, server, seed, name, actions, cardRunner)
                 else HeldScreen(shown, stance, plan.owners, onboarding, actions)
             } }
@@ -587,9 +595,11 @@ internal fun CloudOnboardingFlow(
             switcher(barAction)
         } else {
             val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-            com.slopus.happy.ui.connection.CloudBar(ink, onBack = null) {
-                if (barAction != null) BarTextControl(barAction, ink)
-                com.slopus.happy.ui.connection.GetHelpMenu(ink)
+            Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                com.slopus.happy.ui.connection.CloudBar(ink, onBack = null) {
+                    if (barAction != null) BarTextControl(barAction, ink)
+                    com.slopus.happy.ui.connection.GetHelpMenu(ink)
+                }
             }
         }
     }
@@ -607,10 +617,9 @@ internal fun CloudOnboardingFlow(
  * dissolves home in; its drawer over the walk holds only Logout. The title leaves room for [barAction]. [name] is said where the open account has
  * none of its own yet.
  *
- * [opaque] (Kirill, 2026-12-15): home's bar as home has it, on the
- * theme's surface up under the status bar and in its ink, over the cover
- * and every step, first server or not, so the steps scroll under a header
- * that is always there.
+ * Home's bar as home has it, on the theme's surface up under the status
+ * bar and in its ink, over the cover and every step, so the steps scroll
+ * under it. Shown only where [showsOnboardingHeader] says so.
  */
 @Composable
 internal fun OnboardingAccountBar(
@@ -620,18 +629,17 @@ internal fun OnboardingAccountBar(
     onConnect: () -> Unit = com.slopus.happy.ui.home.rememberConnectAction(),
     drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
     barAction: CloudAction? = null,
-    opaque: Boolean = true,
     /** At the end, in the bar's ink: a sign-in step's ⋮ ([ProvideOnboardingHeader]). */
     end: (@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
-    val ink = if (opaque) colors.text else if (colors.dark) StartSpec.darkText else StartSpec.lightText
+    val ink = colors.text
     val shown = menu.active?.name?.takeIf { it.isNotBlank() } ?: name
     Box(
         Modifier
             .fillMaxWidth()
             .testTag(CloudOnboardingTags.ACCOUNT_BAR_GROUND)
-            .then(if (opaque) Modifier.background(colors.surface) else Modifier)
+            .background(colors.surface)
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         com.slopus.happy.ui.connection.AgentTopBar(
@@ -667,23 +675,42 @@ internal fun OnboardingAccountBar(
 }
 
 /**
+ * Whether onboarding shows its header ([OnboardingAccountBar]) on a phone
+ * with [menu]'s accounts while [onboarding] is onboarded (Kirill,
+ * 2026-12-15): only with more than one account, those signed in and the
+ * one under way counted alike. [onboarding] is the walked connection,
+ * or null before it exists (Connect, the pairing, Happy Cloud's sign-in),
+ * when the account being added is one more. A phone's only account,
+ * first launch or not, is onboarded with no header on any screen; the
+ * one rule for every screen, the cover too.
+ */
+internal fun showsOnboardingHeader(menu: com.slopus.happy.ui.home.AccountMenu, onboarding: String?): Boolean {
+    val ids = menu.entries.mapTo(mutableSetOf()) { it.id }
+    return ids.size + (if (onboarding != null && onboarding in ids) 0 else 1) > 1
+}
+
+/**
  * Onboarding's header ([com.slopus.happy.ui.connection.LocalOnboardingHeader])
  * over [content], the steps before a server's walk (Connect, the self-hosted
- * pairing, Happy Cloud's sign-in), while an account is open: the
- * person is adding one beside it, so home's opaque bar
- * ([OnboardingAccountBar]) is there from the first step, as it is over the
- * walk once the new server opens (Kirill, 2026-12-15). With none open (the
- * first launch) the steps keep their own bars.
+ * pairing, Happy Cloud's sign-in), where [showsOnboardingHeader] says so:
+ * with an account already on the phone the person is adding another, so
+ * the header is there from the first step, as it is over the walk once the
+ * new server opens. Otherwise the steps keep their own bars.
  */
 @Composable
 fun ProvideOnboardingHeader(graph: AppGraph, content: @Composable () -> Unit) {
     val menu = rememberAccountMenu(graph)
     val onSwitch = rememberHomeAccountSwitch(graph)
+    val shown = showsOnboardingHeader(menu, null)
     val header: (@Composable ((@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)?) -> Unit)? =
-        if (menu.active == null) null else remember(menu, onSwitch) {
-            { end -> OnboardingAccountBar(menu, "", onSwitch, opaque = true, end = end) }
+        if (!shown) null else remember(menu, onSwitch) {
+            { end -> OnboardingAccountBar(menu, "", onSwitch, end = end) }
         }
-    CompositionLocalProvider(com.slopus.happy.ui.connection.LocalOnboardingHeader provides header, content = content)
+    CompositionLocalProvider(
+        com.slopus.happy.ui.connection.LocalOnboardingHeader provides header,
+        com.slopus.happy.ui.connection.LocalHeaderOver provides shown,
+        content = content,
+    )
 }
 
 /**

@@ -34,6 +34,7 @@ import com.slopus.happy.ui.home.AccountMenuTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -61,10 +62,10 @@ class OnboardingAccountBarTest {
 
     private val asked = mutableListOf<String>()
 
-    private fun menu(name: String = "Acme") = AccountMenu(
-        listOf(
+    private fun menu(name: String = "Acme", kept: Boolean = true) = AccountMenu(
+        listOfNotNull(
             AccountMenuEntry("acme", name, detail = "acme.happy-clusters.com", agent = true, active = true),
-            AccountMenuEntry("orchard", "Orchard", detail = "orchard.happy-clusters.com", agent = true),
+            AccountMenuEntry("orchard", "Orchard", detail = "orchard.happy-clusters.com", agent = true).takeIf { kept },
         ),
     )
 
@@ -88,12 +89,52 @@ class OnboardingAccountBarTest {
     )
 
     @Composable
-    private fun Flow(gates: List<OnboardingGate>, passed: Set<String> = emptySet(), name: String = "Acme", drawer: Boolean = false) {
+    private fun Flow(gates: List<OnboardingGate>, passed: Set<String> = emptySet(), name: String = "Acme", drawer: Boolean = false, kept: Boolean = true) {
         val onboarding = CloudOnboarding(false, gates = gates)
         val plan = OnboardingPlan.of(onboarding, passed, null)
-        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan)) {
-            OnboardingAccountBar(menu(name), "@acme", onSwitch = { asked += "switch $it" }, onConnect = { asked += "add" }, drawer = drawer, barAction = it)
-        }
+        // The app's rule ([CloudOnboardingPage]): the header only with another account on the phone.
+        val menu = menu(name, kept)
+        CloudOnboardingFlow(
+            onboarding, plan, "@acme", "acme", "Olga", actions(plan),
+            switcher = if (showsOnboardingHeader(menu, "acme")) {
+                { OnboardingAccountBar(menu, "@acme", onSwitch = { asked += "switch $it" }, onConnect = { asked += "add" }, drawer = drawer, barAction = it) }
+            } else null,
+        )
+    }
+
+    /**
+     * One rule for every screen (Kirill, 2026-12-15): the header only with
+     * more than one account, signed in or under way. Before the walk the
+     * account being added is one more.
+     */
+    @Test
+    fun theHeaderIsThereOnlyWithMoreThanOneAccount() {
+        assertFalse("the phone's only server's walk", showsOnboardingHeader(menu(kept = false), "acme"))
+        assertTrue("a walk beside another account", showsOnboardingHeader(menu(), "acme"))
+        assertFalse("the first launch's Connect and sign-in", showsOnboardingHeader(AccountMenu(), null))
+        assertTrue("Connect while an account is open", showsOnboardingHeader(menu(kept = false), null))
+        assertTrue("a walk the menu has no row for yet, beside one", showsOnboardingHeader(menu(kept = false), "orchard"))
+    }
+
+    /**
+     * The phone's only server: no header on any step, the steps' own clear
+     * bar with Get help's ⋮ instead, and a step that scrolls whole (the AI
+     * step) stops under that bar, its title where a raised step's is.
+     */
+    @Test
+    fun aSingleAccountsWalkHasNoHeaderAndScrollsUnderNoBar() {
+        var passed by mutableStateOf(emptySet<String>())
+        rule.setHappyContent { Flow(listOf(profile, inference, teammates), passed, kept = false, drawer = true) }
+        rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag(com.slopus.happy.ui.tablet.MainPanelTags.DRAWER, useUnmergedTree = true).assertDoesNotExist()
+        rule.node(com.slopus.happy.ui.components.HeaderTags.BAR).assertExists()
+        passed = setOf("profile")
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
+        val bar = rule.node(com.slopus.happy.ui.components.HeaderTags.BAR).bounds
+        val art = rule.node(com.slopus.happy.ui.connection.CloudTags.ART).bounds
+        assertDp("the llama a raised step's lead under the bar", bar.bottom + com.slopus.happy.ui.connection.CloudSpec.raisedLead, art.top)
     }
 
     @Test
@@ -225,6 +266,9 @@ class OnboardingAccountBarTest {
             )
         }
     }
+
+    @Test fun shotSingleInference() = shot("bar-6-single-inference") {
+        Flow(listOf(profile.copy(status = Status.Done), inference, teammates, notifications), passed = setOf("profile"), drawer = true, kept = false) }
 
     @Test fun shotMenuOpen() {
         assumeTrue(dir != null)
