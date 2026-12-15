@@ -67,6 +67,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Blurred rows over the gradient: it moves slowly, so 30 frames do.
+        gradient.maximumRate = 30
         view.accessibilityIdentifier = "onboarding-plugins"
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"

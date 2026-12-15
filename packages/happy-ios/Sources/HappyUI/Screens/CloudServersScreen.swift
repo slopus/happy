@@ -439,7 +439,7 @@ enum CloudScreens {
 /// The gradient, under a bar that shows it through, for every Cloud screen.
 @MainActor
 class CloudFullscreenViewController: UIViewController {
-    private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
+    let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let toast = WarningToastView()
     /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
@@ -1157,9 +1157,15 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// the keyboard says where it went.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if keyboardTop != nil, scroll.keyboardDismissMode == .interactive { followsGuide = true }
+        // The gradient holds still under a scroll: the rows' blur, the
+        // fade's mask and the glass over it are drawn again only as they move.
+        gradient.paused = true
     }
 
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { gradient.paused = false }
+
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { gradient.paused = false }
         // A drag that never moved the keyboard hears no notification.
         guard followsGuide, let top = guideTop, let keyboardTop, abs(top - keyboardTop) < 1 else { return }
         followsGuide = false
@@ -2028,12 +2034,18 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         relayout()
     }
 
+    /// Busy from Create until the server is open: the field and picture
+    /// off, the keyboard down and Create spinning; let go of (a name not
+    /// taken, no network), the field takes the keyboard again.
     func show(first: Bool, busy: Bool) {
         bodyLabel.string = first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage
+        let was = self.busy
         self.busy = busy
         primary.isLoading = busy
         field.text.isEnabled = !busy
         picture.isEnabled = !busy
+        if busy, !was { view.endEditing(true) }
+        if !busy, was, viewIfLoaded?.window != nil { field.text.becomeFirstResponder() }
     }
 
     func say(_ problem: CloudFlowProblem, why: (any Error)?) {
@@ -2041,13 +2053,16 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         say(why.map(CloudScreens.problem) ?? taken ?? Strings.HappyCloud.unreachable, problem: true)
     }
 
+    /// Create waits for no check: a valid name can be sent at once, and
+    /// the server's answer to Create is the last word. Only a check that
+    /// says the name is taken turns it off.
     @objc func edited() {
         checking?.cancel()
-        primary.isEnabled = false
         say("")
         let name = name
+        let valid = !name.isEmpty && HappyCloud.isValidName(name)
+        primary.isEnabled = valid
         guard !name.isEmpty else { return }
-        let valid = HappyCloud.isValidName(name)
         if valid { say(Strings.CloudConnect.checking) }
         checking = Task { [weak self] in
             guard valid else {
@@ -2059,8 +2074,10 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             switch answer {
             case .success(.available):
                 say(Strings.CloudConnect.available(name))
-                primary.isEnabled = true
-            case .success(let answer): say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
+            case .success(let answer):
+                say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
+                primary.isEnabled = false
+            // Not known: Create can still try.
             case .failure(let error): say(Strings.HappyCloud.failure(error), problem: true)
             }
         }
