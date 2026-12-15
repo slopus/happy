@@ -54,6 +54,13 @@ test('checks the Happy version, not the bundled Claude version or a substring', 
   assert.throws(() => checkVersionOutput('happy version: 1.2.4-beta.01\n', '1.2.4-beta.0'));
 });
 
+test('rejects interactive sign-in errors even when --version printed the right value', () => {
+  const output = 'happy version: 1.2.4\n';
+  const error = 'ERROR Raw mode is not supported on the current process.stdin';
+  assert.throws(() => checkVersionOutput(output + error, '1.2.4'), /interactive mode/);
+  assert.throws(() => checkVersionOutput(output, '1.2.4', error), /interactive mode/);
+});
+
 function packageFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'happy-release-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
