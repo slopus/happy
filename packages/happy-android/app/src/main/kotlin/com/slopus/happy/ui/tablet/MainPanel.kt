@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -128,6 +129,16 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
     /** Whether the sidebar opened [entry] as the root (or it took such a root's place). */
     internal fun opened(entry: NavBackStackEntry): Boolean = entry.id in marked || entry.opened
 
+    /** The entries whose page takes every sideways drag ([HoldsSidewaysDrags]). */
+    private var holding by mutableStateOf(emptySet<String>())
+
+    /** Whether [entry]'s page takes every sideways drag, so the shell's swipe back leaves it alone. */
+    internal fun holdsDrags(entry: NavBackStackEntry): Boolean = entry.id in holding
+
+    internal fun holdDrags(id: String, holds: Boolean) {
+        holding = if (holds) holding + id else holding - id
+    }
+
     init {
         nav.addOnDestinationChangedListener { _, _, _ ->
             val stack = nav.screens()
@@ -217,6 +228,22 @@ private val NavBackStackEntry.opened: Boolean get() = savedStateHandle.get<Boole
 
 /** The shell's main panel; provided around the navigation stack by [TabletShell], also on a phone. */
 val LocalMainPanel = compositionLocalOf<MainPanel?> { null }
+
+/**
+ * The page this is composed in takes every sideways drag itself: a web
+ * page, whose map, carousel or sheet pans under the finger. The shell's
+ * swipe back from inside ([swipeBack]) leaves it alone, as Safari's page
+ * does; toolbar back and the system's edge back still go back.
+ */
+@Composable
+fun HoldsSidewaysDrags() {
+    val panel = LocalMainPanel.current ?: return
+    val entry = LocalViewModelStoreOwner.current as? NavBackStackEntry ?: return
+    DisposableEffect(panel, entry.id) {
+        panel.holdDrags(entry.id, true)
+        onDispose { panel.holdDrags(entry.id, false) }
+    }
+}
 
 /**
  * What a main panel's root is, so the sidebar can say "this is open"

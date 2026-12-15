@@ -60,6 +60,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.StartedEffect
+import com.slopus.happy.ui.tablet.HoldsSidewaysDrags
 import com.slopus.happy.spaces.visibleRetryDelay
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.browser.Browser
@@ -220,8 +221,9 @@ internal object WebViewProxyOverride {
  * network. It fills its place, the loading bar ([BrowserProgressBar]) on
  * its top edge. Nothing of the app's sits between the page and its
  * touches or its frames: no pull to reload (a page that never scrolls, a
- * map, a sheet, would lose every downward drag to it) and no glass over it
- * ([com.slopus.happy.ui.artifacts.PlaceScaffold]'s `solid`). A page that doesn't open is
+ * map, a sheet, would lose every downward drag to it), no glass over it
+ * ([com.slopus.happy.ui.artifacts.PlaceScaffold]'s `solid`) and no swipe
+ * back from inside ([HoldsSidewaysDrags]): a map's pan stays the map's. A page that doesn't open is
  * covered by the error page ([BrowserFailurePage]), whose Try Again loads
  * the address that failed; with no way to route it (no connection, a
  * WebView without proxy support) no page is made at all. Its buttons are
@@ -261,6 +263,8 @@ fun BrowserView(
     spaceInsets: SpaceInsets? = null,
 ) {
     val embedded = app == null && spaceInsets == null
+    // A page's sideways drags are its own: the shell's swipe back never takes them.
+    HoldsSidewaysDrags()
     val recoveringSpace = spaceInsets != null && SpaceLoadRecovery(state, spaceInsets)
     state.artifactLink = artifactLink
     val colors = HappyTheme.colors
