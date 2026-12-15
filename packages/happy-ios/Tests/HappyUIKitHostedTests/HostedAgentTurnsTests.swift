@@ -438,12 +438,12 @@ final class HostedAgentTurnsTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let asking = TurnsComputer.run("q-run", asked: "Now add a cache in front of it", took: nil, [
             TurnsComputer.text("Before I start:"),
-            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: .object(["context": .string("c"), "questions": .array([
-                .object(["header": .string("Database"), "question": .string("Which database should the cache use?"), "options": TurnsComputer.options]),
-            ])])),
+            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: TurnsComputer.questionArguments(multiSelect: true)),
         ])
         for style: UIUserInterfaceStyle in [.light, .dark] {
-            let computer = TurnsComputer(runs: [TurnsComputer.work("r1", took: 64_000, answer: "The cache test passes now: the key included the build number."), asking], pendingQuestion: "q")
+            // A single-choice prompt lives above the composer. Capture the
+            // in-transcript question and its unsubmitted selection here.
+            let computer = TurnsComputer(runs: [TurnsComputer.work("r1", took: 64_000, answer: "The cache test passes now: the key included the build number."), asking], pendingQuestion: "q", multiSelect: true)
             let session = try await session(computer)
             let (chat, window) = try await open(session, style: style)
             let name = style == .dark ? "dark" : "light"
@@ -453,6 +453,7 @@ final class HostedAgentTurnsTests: XCTestCase {
             chat.act(.toggleTurn("r1"))
             try await until("opened") { plan(chat, "r1-1") != nil }
             chat.act(.questionOption(toolId: "q", questionId: "question_1", option: 0))
+            try await until("the tick") { plan(chat, "q")?.hits.contains { if case .questionSubmit = $0.action { true } else { false } } == true }
             try await Task.sleep(for: .milliseconds(700))
             if let row = onScreen("r1-1", in: chat), let transcript = find(AgentChatUltraList.self, in: chat.view),
                let index = transcript.list.items.firstIndex(where: { $0.identity == "chat:row:u-r1" }) {
