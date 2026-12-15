@@ -2146,8 +2146,12 @@ change its wire behaviour on Android alone.
   credentials (a custom endpoint from `/v0/config`'s providers with a
   `protocol`), opening that provider's own bottom sheet: save line,
   Connect with, its steps, then "<Provider> connected" with Add another
-  and Done. The sheet keeps one height, its tallest state's (each way,
-  Bedrock's two kinds of key, each place to keep it, connected), measured
+  and Done. During onboarding the sheet has no save line (Kirill): a
+  credential goes to the team where the person may add for it, else their
+  own, and the connected view says which. "Connect with" is tight, its
+  segments one width at the sheet's start (`SegmentedTabs(equal = true)`).
+  The sheet keeps one height, its tallest state's (each way,
+  Bedrock's two kinds of key, connected), measured
   once over a host with nothing behind it (`StableHeight`), its actions at
   its foot, 16 over the keyboard. The step's one action (iOS's, Steve
   2026-12-14) is a ghost Skip while the gate is optional and nothing is

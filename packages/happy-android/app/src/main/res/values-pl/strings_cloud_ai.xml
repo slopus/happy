@@ -14,11 +14,6 @@
     </plurals>
     <string name="cloud_ai_add_another">Dodaj kolejne</string>
     <string name="cloud_ai_close">Zamknij</string>
-    <string name="cloud_ai_saved_team">Zapisane w %1$s, dla wszystkich.</string>
-    <string name="cloud_ai_saved_private">Prywatne. Tylko Ty możesz z niego korzystać.</string>
-    <string name="cloud_ai_saved_bedrock">Zapisane dla zespołu. Bedrock jest tylko dla zespołu.</string>
-    <string name="cloud_ai_keep_private">Zachowaj jako prywatne</string>
-    <string name="cloud_ai_share_team">Udostępnij zespołowi</string>
     <string name="cloud_ai_connect_with">Połącz przez</string>
     <string name="cloud_ai_plan_chatgpt">Plan ChatGPT</string>
     <string name="cloud_ai_note_token">Korzysta z planu Claude przez token utworzony w Claude Code.</string>

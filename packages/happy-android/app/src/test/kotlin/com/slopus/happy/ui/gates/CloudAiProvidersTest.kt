@@ -127,13 +127,34 @@ class CloudAiProvidersTest {
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, host))
     }
 
+    /** No save line: a key goes to the team where the person may add for it, else to their own, as permissions arrive. */
     @Test
-    fun anOpenSheetFollowsTheSaveDestinationWhenPermissionsArrive() {
+    fun aKeyGoesWhereItWouldByDefaultAsPermissionsArrive() {
         val provider = androidx.compose.runtime.mutableStateOf(host(allowed = emptyList()))
         rule.setHappyContent { AiProviderPanel(AiProvider.Xai, provider.value, "@acme", onBusy = {}, onClose = {}) }
-        rule.onNodeWithText("Private. Only you can use it.").assertIsDisplayed()
+        for (text in listOf("Private. Only you can use it.", "Saved in @acme for everyone to use.", "Keep private", "Share with team")) {
+            assertEquals(text, 0, rule.onAllNodesWithText(text).fetchSemanticsNodes().size)
+        }
         rule.runOnIdle { provider.value = host(allowed = listOf(CloudDestination.Team)) }
-        rule.onNodeWithText("Saved in @acme for everyone to use.").assertIsDisplayed()
+        rule.waitForIdle()
+        rule.node(AiProviderTags.FIELD).performTextInput("xai-1")
+        rule.node(AiProviderTags.SUBMIT).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("add team grok api_key xai-1", "changed"), asked)
+        rule.onNodeWithText("Everyone on @acme can use it now.", substring = true).assertIsDisplayed()
+    }
+
+    /** "Connect with" is as wide as its ways need, each segment one width, at the sheet's start. */
+    @Test
+    fun theWaySwitchIsTightEvenAndAtTheStart() {
+        rule.setHappyContent { AiProviderPanel(AiProvider.ChatGpt, host(), "@acme", onBusy = {}, onClose = {}) }
+        val plan = rule.node(AiProviderTags.way(AiWay.Plan)).bounds
+        val key = rule.node(AiProviderTags.way(AiWay.Key)).bounds
+        assertDp("one width", plan.right - plan.left, key.right - key.left)
+        assertDp("at the start, in the track's 2", AiProviderSpec.sheetPadding + 2.dp, plan.left)
+        assertTrue("not to the end", key.right < (PHONE_WIDTH.dp - AiProviderSpec.sheetPadding - 40.dp))
+        val label = rule.onNodeWithText("Connect with").bounds
+        assertDp("under its label, at its start", label.left, plan.left - 2.dp)
     }
 
     @Test
@@ -255,19 +276,16 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun aKeySavedPrivatelyWithTheSwitchThenAddAnotherGivesTheFormAgain() {
+    fun aKeyGoesToTheTeamThenAddAnotherGivesTheFormAgain() {
         rule.setHappyContent { step(inference)() }
         rule.node(AiProviderTags.row(AiProvider.Xai)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Saved in @acme for everyone to use.").assertIsDisplayed()
-        rule.node(AiProviderTags.SAVE_SWITCH).performClick()
-        rule.onNodeWithText("Private. Only you can use it.").assertIsDisplayed()
         // One way: no "Connect with".
         assertEquals(0, rule.onAllNodesWithText("Connect with").fetchSemanticsNodes().size)
         rule.node(AiProviderTags.FIELD).performTextInput("xai-123")
         rule.node(AiProviderTags.SUBMIT).performClick()
         rule.waitForIdle()
-        assertEquals(listOf("add private grok api_key xai-123", "changed"), asked)
+        assertEquals(listOf("add team grok api_key xai-123", "changed"), asked)
         rule.onNodeWithText("xAI connected").assertIsDisplayed()
         rule.node(AiProviderTags.ANOTHER).performClick()
         rule.waitForIdle()
@@ -346,7 +364,7 @@ class CloudAiProvidersTest {
         rule.setHappyContent { step(inference, host)() }
         rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
         rule.waitForIdle()
-        fun bounds() = listOf(AiProviderTags.SAVE_LINE, AiProviderTags.way(AiWay.Plan), AiProviderTags.SUBMIT).map { rule.node(it).bounds }
+        fun bounds() = listOf(AiProviderTags.way(AiWay.Key), AiProviderTags.way(AiWay.Plan), AiProviderTags.SUBMIT).map { rule.node(it).bounds }
         val idle = bounds()
         for (next in listOf(
             CloudSignInRun.State.Starting,
@@ -360,12 +378,15 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun bedrockIsTeamOnlyWithNoSwitch() {
+    fun bedrocksKeysGoToTheTeamAndItsSwitchIsTight() {
         rule.setHappyContent { step(inference)() }
         rule.node(AiProviderTags.row(AiProvider.Bedrock)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Saved for the team. Bedrock is team only.").assertIsDisplayed()
-        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.SAVE_SWITCH, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Saved for the team. Bedrock is team only.").fetchSemanticsNodes().size)
+        val key = rule.node(AiProviderTags.field("bedrockKey")).bounds
+        val aws = rule.node(AiProviderTags.field("awsKeys")).bounds
+        assertDp("one width", key.right - key.left, aws.right - aws.left)
+        assertDp("side by side", key.right, aws.left)
     }
 
     @Test

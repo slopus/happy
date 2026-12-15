@@ -11,11 +11,6 @@
     </plurals>
     <string name="cloud_ai_add_another">再新增一個</string>
     <string name="cloud_ai_close">關閉</string>
-    <string name="cloud_ai_saved_team">已儲存到 %1$s，所有人都可以使用。</string>
-    <string name="cloud_ai_saved_private">私人。只有你可以使用。</string>
-    <string name="cloud_ai_saved_bedrock">為團隊儲存。Bedrock 僅限團隊使用。</string>
-    <string name="cloud_ai_keep_private">設為私人</string>
-    <string name="cloud_ai_share_team">與團隊共享</string>
     <string name="cloud_ai_connect_with">連接方式</string>
     <string name="cloud_ai_plan_chatgpt">ChatGPT 方案</string>
     <string name="cloud_ai_note_token">透過 Claude Code 產生的權杖使用你的 Claude 方案。</string>

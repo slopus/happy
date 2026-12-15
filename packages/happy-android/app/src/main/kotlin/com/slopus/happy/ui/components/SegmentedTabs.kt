@@ -14,12 +14,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.ui.home.BotKindSpec
 import com.slopus.happy.ui.theme.HappyColors
@@ -44,18 +47,22 @@ data class Segment(val label: String, val tag: String, val enabled: Boolean = tr
  * ticks and goes to [onPick]. Like iOS's UISegmentedControl, an opaque grey
  * track and a raised light thumb distinguish the selection even on a white
  * file toolbar. Dark mode uses the system grey thumb, not a second near-black.
+ *
+ * With [equal], every segment is as wide as the widest one needs and the
+ * track as wide as they are, no wider (onboarding's provider sheet,
+ * Kirill): where that is more than the room, they share it evenly and a
+ * label too long for its share takes a second line.
  */
 @Composable
-fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, equal: Boolean = false) {
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
-    Row(
-        modifier
-            .heightIn(min = BotKindSpec.segmentHeight)
-            .clip(RoundedCornerShape(BotKindSpec.segmentRadius))
-            .background(if (colors.dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
-            .padding(BotKindSpec.segmentPadding),
-    ) {
+    val track = modifier
+        .heightIn(min = BotKindSpec.segmentHeight)
+        .clip(RoundedCornerShape(BotKindSpec.segmentRadius))
+        .background(if (colors.dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+        .padding(BotKindSpec.segmentPadding)
+    val items: @Composable () -> Unit = {
         segments.forEachIndexed { index, segment ->
             val picked = index == selected
             Box(
@@ -79,9 +86,20 @@ fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit,
                     segment.label,
                     style = BotKindSpec.segmentLabel,
                     color = (if (picked) colors.text else colors.textSecondary).let { if (segment.enabled) it else it.copy(alpha = 0.4f) },
-                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (equal) 2 else 1,
                 )
             }
         }
+    }
+    if (!equal) return Row(track) { items() }
+    Layout(items, track) { measurables, constraints ->
+        // The widest label's segment, unless that leaves the room: then the room's share.
+        val widest = measurables.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        val width = if (constraints.hasBoundedWidth && measurables.isNotEmpty()) minOf(widest, constraints.maxWidth / measurables.size) else widest
+        // Every segment as tall as the tallest, so a thumb never changes size between them.
+        val height = maxOf(constraints.minHeight, measurables.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0)
+        val even = measurables.map { it.measure(Constraints.fixed(width, height)) }
+        layout(width * even.size, height) { even.forEachIndexed { i, it -> it.place(i * width, 0) } }
     }
 }

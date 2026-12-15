@@ -129,8 +129,6 @@ enum class AiWay { Plan, Token, Key }
 object AiProviderTags {
     const val SHEET = "cloudAi.sheet"
     const val CLOSE = "cloudAi.close"
-    const val SAVE_LINE = "cloudAi.saveLine"
-    const val SAVE_SWITCH = "cloudAi.saveSwitch"
     const val CODE = "cloudAi.code"
     const val COPY = "cloudAi.copy"
     const val FIELD = "cloudAi.field"
@@ -163,6 +161,8 @@ object AiProviderSpec {
     val sheetMarkGlyph = 20.dp
     val sheetClose = 32.dp
     val sheetPadding = 20.dp
+    /** Under the mark and name, over "Connect with" or the form. */
+    val headerGap = 20.dp
     /** Under the sheet's actions, over the keyboard or the navigation bar (iOS's 16). */
     val sheetFoot = 16.dp
     /** Between what scrolls and the sheet's actions under it (iOS's 12 and 12). */
@@ -404,14 +404,17 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
 
 /**
  * What the sheet shows, top to bottom (desktop's dialog): the mark (36) and
- * name (20 semibold) with a 32 ✕; the save line; "Connect with" and its
- * switch where there is more than one way, with what that way uses; that
- * way's steps; the action. Once connected, "<Provider> connected" with Add
- * another (the same form again) and Done.
+ * name (20 semibold) with a 32 ✕; "Connect with" and its switch where there
+ * is more than one way (tight, its segments one width, at the start), with
+ * what that way uses; that way's steps; the action. Once connected,
+ * "<Provider> connected" with Add another (the same form again) and Done.
+ * No save line during onboarding (Kirill): what is added goes where it
+ * would by default, the team's where the person may add for it, else
+ * their own, and the connected view says which.
  *
  * Its height never follows what it shows (iOS's, Steve 2026-12-14): it is
  * the tallest of every state it can show (each way, Bedrock's two kinds of
- * key, either place to keep it, connected), laid out once at its width
+ * key, connected), laid out once at its width
  * ([StableHeight]), so picking a way, typing, waiting or connecting moves
  * nothing. The actions sit at its foot, [AiProviderSpec.actionsGap] under
  * what scrolls over them and [AiProviderSpec.sheetFoot] over the keyboard
@@ -425,15 +428,13 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
     var attempt by remember { mutableIntStateOf(0) }
     var way by remember(attempt) { mutableStateOf(ways.firstOrNull() ?: AiWay.Key) }
     val teamOnly = provider == AiProvider.Bedrock || provider == AiProvider.Custom
-    var to by remember(host.allowed) { mutableStateOf(if (teamOnly || host.team) CloudDestination.Team else CloudDestination.Private) }
+    val to = if (teamOnly || host.team) CloudDestination.Team else CloudDestination.Private
     var done by remember(attempt) { mutableStateOf(false) }
     var busy by remember(attempt) { mutableStateOf(false) }
     LaunchedEffect(busy) { onBusy(busy) }
     BackHandler(enabled = !busy) { onClose() }
-    val switchable = !teamOnly && host.allowed.size > 1
     val calls = SheetCalls(
         onWay = { way = it },
-        onFlip = { to = if (to == CloudDestination.Team) CloudDestination.Private else CloudDestination.Team },
         onBusy = { busy = it },
         onConnected = {
             done = true
@@ -445,10 +446,9 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
     // Every state it can show, drawn over a host with nothing behind it: the tallest is the sheet's height.
     val idle = remember(host) { host.idle() }
     val shownWays = ways.ifEmpty { listOf(way) }
-    val places = if (switchable) listOf(CloudDestination.Team, CloudDestination.Private) else listOf(to)
     val keys = if (provider == AiProvider.Bedrock) listOf(false, true) else listOf(false)
-    val looks = shownWays.flatMap { w -> keys.flatMap { aws -> places.map { SheetLook(w, it, done = false, awsKeys = aws) } } } +
-        shownWays.flatMap { w -> places.map { SheetLook(w, it, done = true) } }
+    val looks = shownWays.flatMap { w -> keys.map { aws -> SheetLook(w, to, done = false, awsKeys = aws) } } +
+        shownWays.map { w -> SheetLook(w, to, done = true) }
     Box(
         Modifier
             .fillMaxWidth()
@@ -456,9 +456,9 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
             .navigationBarsPadding()
             .padding(start = AiProviderSpec.sheetPadding, end = AiProviderSpec.sheetPadding, bottom = AiProviderSpec.sheetFoot),
     ) {
-        StableHeight(looks, measure = { SheetContent(provider, idle, server, ways, it, switchable, busy = false, SheetCalls.None) }) {
+        StableHeight(looks, measure = { SheetContent(provider, idle, server, ways, it, busy = false, SheetCalls.None) }) {
             androidx.compose.runtime.key(attempt) {
-                SheetContent(provider, host, server, ways, SheetLook(way, to, done), switchable, busy, calls)
+                SheetContent(provider, host, server, ways, SheetLook(way, to, done), busy, calls)
             }
         }
     }
@@ -470,20 +470,19 @@ private data class SheetLook(val way: AiWay, val to: CloudDestination, val done:
 /** What the sheet's controls do; [None] for a state only measured. */
 private class SheetCalls(
     val onWay: (AiWay) -> Unit,
-    val onFlip: () -> Unit,
     val onBusy: (Boolean) -> Unit,
     val onConnected: () -> Unit,
     val onAnother: () -> Unit,
     val onClose: () -> Unit,
 ) {
     companion object {
-        val None = SheetCalls({}, {}, {}, {}, {}, {})
+        val None = SheetCalls({}, {}, {}, {}, {})
     }
 }
 
-/** The sheet in [look]: the header, save line and way switch over that way's form, or the connected view. */
+/** The sheet in [look]: the header and way switch over that way's form, or the connected view. */
 @Composable
-private fun SheetContent(provider: AiProvider, host: InferenceHost, server: String, ways: List<AiWay>, look: SheetLook, switchable: Boolean, busy: Boolean, calls: SheetCalls) {
+private fun SheetContent(provider: AiProvider, host: InferenceHost, server: String, ways: List<AiWay>, look: SheetLook, busy: Boolean, calls: SheetCalls) {
     val colors = HappyTheme.colors
     val top: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -501,14 +500,14 @@ private fun SheetContent(provider: AiProvider, host: InferenceHost, server: Stri
                 Icon(Ionicon.Close, 16.dp, colors.textSecondary, contentDescription = stringResource(R.string.cloud_ai_close))
             }
         }
-        SaveLine(provider = provider, server = server, to = look.to, switchable = switchable && !look.done, enabled = !busy, onFlip = calls.onFlip)
+        Spacer(Modifier.height(AiProviderSpec.headerGap))
         if (!look.done && ways.size > 1) {
             Label(stringResource(R.string.cloud_ai_connect_with))
             SegmentedTabs(
                 segments = ways.map { Segment(wayLabel(provider, it), AiProviderTags.way(it)) },
                 selected = ways.indexOf(look.way).coerceAtLeast(0),
                 onPick = { if (!busy) calls.onWay(ways[it]) },
-                modifier = Modifier.fillMaxWidth(),
+                equal = true,
             )
             Text(wayNote(provider, look.way), style = happyTextStyle(fontSize = 14, lineHeight = 19), color = colors.textSecondary, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp, start = 2.dp, end = 2.dp))
         }
@@ -621,49 +620,6 @@ private object IdleSignIn : CloudSignInHandle {
     override val current = MutableStateFlow<CloudSignInRun.State>(CloudSignInRun.State.Idle)
     override fun start() {}
     override fun close() {}
-}
-
-/** "Saved in @acme for everyone to use." with Keep private, or "Private. Only you can use it." with Share with team; Bedrock's is the team's alone. */
-@Composable
-private fun SaveLine(provider: AiProvider, server: String, to: CloudDestination, switchable: Boolean, enabled: Boolean, onFlip: () -> Unit) {
-    val colors = HappyTheme.colors
-    val team = to == CloudDestination.Team
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 18.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceHigh)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .testTag(AiProviderTags.SAVE_LINE),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(if (team) Ionicon.PeopleOutline else Ionicon.PersonOutline, 16.dp, colors.textSecondary)
-        Text(
-            when {
-                provider == AiProvider.Bedrock -> stringResource(R.string.cloud_ai_saved_bedrock)
-                team -> stringResource(R.string.cloud_ai_saved_team, server)
-                else -> stringResource(R.string.cloud_ai_saved_private)
-            },
-            style = happyTextStyle(fontSize = 14, lineHeight = 19),
-            color = colors.text,
-            modifier = Modifier.weight(1f),
-        )
-        if (switchable) {
-            Text(
-                stringResource(if (team) R.string.cloud_ai_keep_private else R.string.cloud_ai_share_team),
-                style = happyTextStyle(fontSize = 14, lineHeight = 19, weight = FontWeight.SemiBold),
-                color = colors.textLink,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onFlip)
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                    .testTag(AiProviderTags.SAVE_SWITCH),
-            )
-        }
-    }
 }
 
 @Composable
@@ -963,7 +919,7 @@ private fun BedrockKeys(top: @Composable ColumnScope.() -> Unit, host: Inference
                     error = null
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            equal = true,
         )
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -198,11 +198,6 @@ class ConnectAiShots {
 
     @Test fun claudeKeyTyping() = sheetShot("sheet-05k-claude-key-keyboard", AiProvider.Claude, typing = true, setup = way(AiWay.Key))
 
-    @Test fun claudeKeyPrivate() = sheetShot("sheet-06-claude-key-private", AiProvider.Claude) {
-        way(AiWay.Key)()
-        rule.node(AiProviderTags.SAVE_SWITCH).performClick()
-    }
-
     @Test fun xai() = sheetShot("sheet-07-xai", AiProvider.Xai)
 
     @Test fun xaiTyping() = sheetShot("sheet-07k-xai-keyboard", AiProvider.Xai, typing = true)

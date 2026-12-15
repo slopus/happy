@@ -11,11 +11,6 @@
     </plurals>
     <string name="cloud_ai_add_another">別のアカウントを追加</string>
     <string name="cloud_ai_close">閉じる</string>
-    <string name="cloud_ai_saved_team">%1$s に保存され、全員が使えます。</string>
-    <string name="cloud_ai_saved_private">非公開。あなただけが使えます。</string>
-    <string name="cloud_ai_saved_bedrock">チーム用に保存されます。Bedrock はチーム専用です。</string>
-    <string name="cloud_ai_keep_private">非公開にする</string>
-    <string name="cloud_ai_share_team">チームと共有</string>
     <string name="cloud_ai_connect_with">接続方法</string>
     <string name="cloud_ai_plan_chatgpt">ChatGPT プラン</string>
     <string name="cloud_ai_note_token">Claude Code が作成したトークンで Claude プランを使います。</string>
