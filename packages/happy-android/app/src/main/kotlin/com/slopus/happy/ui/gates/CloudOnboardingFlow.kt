@@ -627,11 +627,10 @@ internal fun CloudOnboardingFlow(
  * dissolves home in; its drawer over the walk holds only Logout. The title leaves room for [barAction]. [name] is said where the open account has
  * none of its own yet.
  *
- * [opaque] while the person has another account besides this server
- * (Kirill, 2026-12-15): home's bar as home has it, on the theme's surface
- * up under the status bar and in its ink, over the cover and every step,
- * so signing in to a new server keeps the header the person came from.
- * The walk of a first server stays clear over the gradient.
+ * [opaque] (Kirill, 2026-12-15): home's bar as home has it, on the
+ * theme's surface up under the status bar and in its ink, over the cover
+ * and every step, first server or not, so the steps scroll under a header
+ * that is always there.
  */
 @Composable
 internal fun OnboardingAccountBar(
@@ -641,7 +640,7 @@ internal fun OnboardingAccountBar(
     onConnect: () -> Unit = com.slopus.happy.ui.home.rememberConnectAction(),
     drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
     barAction: CloudAction? = null,
-    opaque: Boolean = menu.entries.size > 1,
+    opaque: Boolean = true,
     /** At the end, in the bar's ink: a sign-in step's ⋮ ([ProvideOnboardingHeader]). */
     end: (@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {

@@ -59,7 +59,10 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         val pictures = com.slopus.happy.agent.AgentPictures("fixture") { path -> java.io.File(logos, path.substringAfterLast('/')).readBytes() }
         setContent {
             HappyTheme {
-                CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                // A phone's drawer, as the app has over the walk, so the bar has home's ☰.
+                val nav = androidx.navigation.compose.rememberNavController()
+                val panel = remember(nav) { com.slopus.happy.ui.tablet.MainPanel(nav).apply { drawer = true } }
+                CompositionLocalProvider(LocalAgentPictures provides pictures, com.slopus.happy.ui.tablet.LocalMainPanel provides panel) {
                     var onboarding by remember {
                         mutableStateOf(start(set).let { o ->
                             o.copy(owners = owners, gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = true) else it })

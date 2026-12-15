@@ -460,10 +460,11 @@ internal fun CloudFrame(
                     onClick = primary.onClick,
                     enabled = primary.enabled,
                     loading = primary.loading,
-                    display = if (primary.ghost) RoundButtonDisplay.Ghost else RoundButtonDisplay.Default,
-                    // Opaque always (Kirill): a ghost one stands on the whole surface, so a step scrolling under it never shows through.
+                    // A ghost primary in the dark is the filled one's light pill (Kirill): the dark surface vanished on the
+                    // dark cards. In the light it stands opaque on the whole surface, so a step scrolling under it never shows through.
+                    display = if (primary.ghost && !HappyTheme.colors.dark) RoundButtonDisplay.Ghost else RoundButtonDisplay.Default,
                     modifier = buttonWidth.testTag(CloudTags.PRIMARY)
-                        .then(if (primary.ghost) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface) else Modifier),
+                        .then(if (primary.ghost && !HappyTheme.colors.dark) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface) else Modifier),
                 )
             } else if (keepsPrimaryRoom) {
                 Spacer(Modifier.height(RoundButtonSize.Large.height))
