@@ -314,18 +314,21 @@ pnpm --filter @slopus/happy-agent build
 HAPPY_AGENT_REPO=/absolute/path/to/happy-agent bun packages/happy-ios/scripts/browser-api-gym.ts
 ```
 
-Run `HappyUIKitHostedTests/HostedBrowserAPITests` with the `HappyUIKitHosted`
-scheme. The fixture writes its ephemeral connection details to the ignored
-`.context/browser-api-gym.json`; without it, the test explicitly skips. Stop the
-fixture afterwards to close its daemon and delete its test installation. It
-never reads or writes the installed daemon's artifact data.
+Use a checkout whose gym exposes `httpUrl` on `127.0.0.1`. Give `xcodebuild`
+the printed `TEST_RUNNER_HAPPY_BROWSER_API_FIXTURE` environment variable and run
+`HappyUIKitHostedTests/HostedBrowserAPITests` with the `HappyUIKitHosted` scheme.
+In Xcode's scheme editor, use `HAPPY_BROWSER_API_FIXTURE` without the runner
+prefix. The value is the path to a private file in a fresh directory under
+`.context/`. Without that variable the test skips. Stop the fixture with Ctrl-C
+to close the daemon and remove its installation and token. Concurrent runs use
+separate directories and ports. The installed daemon's artifact data is untouched.
 
 The 13 scenario groups cover 1,005 batched writes while SSE stays live, raw and
 SDK pagination, write-ID replay, quoted/bare/stale conditional writes, conflict
 bodies, deletes/tombstones, distinct-key changes and future cursors, UTF-8 large
 body round trips, 413/404, and ETag/304. The test also asserts fewer than 30
 upstream connections for the whole run. This uses real WebKit and the production
-proxy, replacing only the remote encrypted link with a byte-transparent local
-TCP-to-Unix adapter. Tailcat's own paired-IPStack regression separately covers
+proxy, connecting directly to the gym’s loopback TCP port in place of the
+remote encrypted link. Tailcat's own paired-IPStack regression separately covers
 1,300 short HTTP requests alongside SSE, bounded closing-state eviction and
 late FIN handling; closed flows must not consume its live 256/1,024 budgets.

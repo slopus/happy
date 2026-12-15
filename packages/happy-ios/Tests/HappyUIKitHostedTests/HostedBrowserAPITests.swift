@@ -14,14 +14,13 @@ final class HostedBrowserAPITests: XCTestCase {
     private struct Fixture: Decodable { let port: UInt16; let token: String; let artifactID: String }
 
     func testRealDaemonArtifactAPIUnderBulkLoad() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let fixtureURL = root.appendingPathComponent(".context/browser-api-gym.json")
-        guard FileManager.default.fileExists(atPath: fixtureURL.path) else {
-            throw XCTSkip("Start scripts/browser-api-gym.ts to run the real daemon browser test")
+        guard let path = ProcessInfo.processInfo.environment["HAPPY_BROWSER_API_FIXTURE"] else {
+            throw XCTSkip("Run scripts/browser-api-gym.ts and pass its TEST_RUNNER_HAPPY_BROWSER_API_FIXTURE to xcodebuild")
         }
-        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtureURL))
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        guard fixture.port > 0, !fixture.token.isEmpty, !fixture.token.contains(where: \.isWhitespace), !fixture.artifactID.isEmpty else {
+            return XCTFail("Invalid browser API fixture. Restart scripts/browser-api-gym.ts for a fresh one.")
+        }
         let transport = FixtureTransport(port: fixture.port)
         let client = AgentClient(transport: transport, token: fixture.token)
         let page = try await BrowserPage.artifact(client: client, id: fixture.artifactID, version: 1, entry: "index.html")
