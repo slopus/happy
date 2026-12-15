@@ -16,8 +16,11 @@ extension AgentWire {
         /// Its own lifetime input and output tokens; only children carry it.
         public var totalTokens: Int?
         public var subagents: AgentSubagents?
+        /// The member who started it, a subtask's or subagent's included;
+        /// nil for one the server seeded.
+        public var creatorUserId: String?
 
-        public init(id: String, title: String? = nil, status: String = "idle", parentAgentId: String? = nil, subtask: Bool? = nil, createdAt: Double? = nil, archivedAt: Double? = nil, totalTokens: Int? = nil, subagents: AgentSubagents? = nil, archivingAt: Double? = nil) {
+        public init(id: String, title: String? = nil, status: String = "idle", parentAgentId: String? = nil, subtask: Bool? = nil, createdAt: Double? = nil, archivedAt: Double? = nil, totalTokens: Int? = nil, subagents: AgentSubagents? = nil, archivingAt: Double? = nil, creatorUserId: String? = nil) {
             self.id = id
             self.title = title
             self.status = status
@@ -28,6 +31,7 @@ extension AgentWire {
             self.archivingAt = archivingAt
             self.totalTokens = totalTokens
             self.subagents = subagents
+            self.creatorUserId = creatorUserId
         }
     }
 
@@ -104,6 +108,7 @@ public struct SessionDetail: Equatable, Sendable {
     public var subtask: Bool
     public var working: Bool
     public var createdAt: Double?
+    public var creatorUserId: String?
     /// Input and output tokens over every model the subtree used, as
     /// desktop counts a child's; nil before any was recorded.
     public var tokens: Int?
@@ -119,6 +124,7 @@ public struct SessionDetail: Equatable, Sendable {
         subtask = detail.agent.subtask == true
         working = detail.agent.status != "idle"
         createdAt = detail.agent.createdAt
+        creatorUserId = detail.agent.creatorUserId
         let models = (detail.usage ?? [:]).values.flatMap(\.values)
         tokens = models.isEmpty ? nil : Int(models.reduce(0) { $0 + ($1.input ?? 0) + ($1.output ?? 0) })
         subagentsRunning = detail.agent.subagents?.running ?? 0

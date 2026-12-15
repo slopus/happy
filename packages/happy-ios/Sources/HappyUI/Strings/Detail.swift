@@ -20,6 +20,8 @@ extension Strings {
     public static let task = "Task"
     public static let subtask = "Subtask"
     public static let conversation = "Conversation"
+    /// Who started it, under its name: "Created by Ann".
+    public static func createdBy(_ name: String) -> String { "Created by \(name)" }
     /// Nothing recorded yet.
     public static let none = "—"
 

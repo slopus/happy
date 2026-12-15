@@ -635,6 +635,8 @@ data class AgentInfo(
     val subtask: Boolean? = null,
     /** Set while its cleanup runs before it is archived (API.md, "Archiving"). */
     val archivingAt: Long? = null,
+    /** The member who started it, a subtask's or subagent's included; null for one the server seeded. */
+    val creatorUserId: String? = null,
 ) {
     val isWorking: Boolean get() = status != "idle"
     /** Archived, or being archived: either way it reads as archived ([com.slopus.happy.agent.isArchived]). */
@@ -685,6 +687,7 @@ data class AgentInfo(
                 canSendMessages = o["canSendMessages"].bool,
                 subtask = o["subtask"].bool,
                 archivingAt = o["archivingAt"].long,
+                creatorUserId = o["creatorUserId"].str,
             )
         }
     }

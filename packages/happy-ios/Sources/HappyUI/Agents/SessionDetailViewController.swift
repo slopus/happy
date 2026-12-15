@@ -171,6 +171,8 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             self?.homeRows = home.allRows
             self?.follow()
         }
+        // Who started it is named once the team's people say.
+        session.viewerPeople.watch(self) { [weak self] in self?.applyName() }
         session.warm.watch(warm.chat, token: warm.token) { [weak self] snapshot in
             guard let self else { return }
             let items = chat.items
@@ -263,7 +265,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
     private func applyName() {
         name.text = heldName ?? row?.label ?? detail?.title ?? fallbackTitle ?? Strings.untitledSession
         header.avatar = .mark(SidebarRows.profileMark(row, agentId: agentId))
-        header.subtitle.text = row.map { Self.subtitle($0) } ?? Self.subtitle(subtask: detail?.subtask == true, working: detail?.working == true)
+        header.subtitle.text = row.map { Self.subtitle($0, creator: creator) } ?? Self.subtitle(subtask: detail?.subtask == true, creator: creator, working: detail?.working == true)
         // The name is as wide as its text, its pencil just after it.
         view.setNeedsLayout()
         applyLink()
@@ -290,11 +292,20 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         return (!row.isHappy || session.isCloud) && (row.targetKind == "task" || row.targetKind == "bot")
     }
 
-    private static func subtitle(subtask: Bool, working: Bool) -> String {
-        [subtask ? Strings.subtask : Strings.subagent, working ? Strings.phaseWorking : nil].compactMap { $0 }.joined(separator: " · ")
+    /// The name of the member who started it, once the team's people say it.
+    private var creator: String? {
+        guard let id = detail?.creatorUserId else { return nil }
+        let people = session.viewerPeople
+        people.want([id])
+        guard let name = people.user(id)?.name, !name.isEmpty else { return nil }
+        return name
     }
 
-    private static func subtitle(_ row: Row) -> String {
+    private static func subtitle(subtask: Bool, creator: String?, working: Bool) -> String {
+        [subtask ? Strings.subtask : Strings.subagent, creator.map(Strings.createdBy), working ? Strings.phaseWorking : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private static func subtitle(_ row: Row, creator: String?) -> String {
         let kind = row.kind == .session ? Strings.subtask
             : row.targetKind == "bot" ? Strings.bot
             : row.targetKind == "task" ? Strings.task
@@ -304,7 +315,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         case .awaitingInput: Strings.phaseAwaitingAnswer
         case .none: nil
         }
-        return [kind, status].compactMap { $0 }.joined(separator: " · ")
+        return [kind, creator.map(Strings.createdBy), status].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The tiles: model, effort, and when it started.

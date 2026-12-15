@@ -257,6 +257,8 @@ data class AgentPageState(
     val project: String? = null,
     val workspace: String? = null,
     val parent: AgentPageParent? = null,
+    /** The name of the member who started it, once the team's people are read. */
+    val creator: String? = null,
     /** The workspace it works in, whose Git changes it opens; null where it has none known. */
     val workspaceId: String? = null,
     /** That workspace's changed lines, as home's row counts them. */
@@ -390,7 +392,7 @@ private fun Page(state: AgentPageState, name: String?, actions: AgentPageActions
     Spacer(Modifier.height(AgentPageSpec.bottom - AgentPageSpec.cardGap))
 }
 
-/** The mark, the name and the kind line, centred. */
+/** The mark, the name and the kind line (its kind, who started it, what it does), centred. */
 @Composable
 private fun Hero(state: AgentPageState, name: String?) {
     val kind = state.kind?.let { kindName(it) }
@@ -399,7 +401,8 @@ private fun Hero(state: AgentPageState, name: String?) {
         state.working -> stringResource(R.string.conversation_status_working)
         else -> null
     }
-    ProfileHeader(name, listOfNotNull(kind, doing).joinToString(" · ")) {
+    val creator = state.creator?.let { stringResource(R.string.surface_created_by, it) }
+    ProfileHeader(name, listOfNotNull(kind, creator, doing).joinToString(" · ")) {
         val row = state.row
         if (row != null) ConversationMark(row, ProfileHeaderSpec.mark, AgentPageSpec.markRadius)
         else PlaceholderAvatar(state.agentId, ProfileHeaderSpec.mark, shape = RoundedCornerShape(AgentPageSpec.markRadius))
