@@ -37,7 +37,6 @@ final class AccountSwitcher: NSObject {
     /// on too: the rows' subtitles, which tell them apart.
     private var members: [String: String] = [:]
     private var memberJobs: [String: Task<Void, Never>] = [:]
-    private var switching = false
 
     /// The account's link as its headers show it (`LinkIndicator`, so
     /// already debounced). While it isn't live its status takes the name's
@@ -315,17 +314,18 @@ final class AccountSwitcher: NSObject {
 
     /// `current` is the ticked one, not every account that calls itself
     /// active: in the mixed case the other one is a real switch.
+    /// A choice made while another is still opening wins over it.
     private func choose(_ account: AccountSummary, current: String?) {
-        guard account.id != current, !switching else { return }
-        switching = true
+        guard account.id != current else { return }
         Task { [weak self] in
             guard let self else { return }
-            defer { switching = false }
             do {
                 // The coordinator puts the other account's home in place.
                 let switched = Analytics.shared.accountSwitch()
                 try await context.account.switchAccount(to: account.id)
                 switched()
+            } catch is CancellationError {
+                // A later choice took its place.
             } catch {
                 guard let controller else { return }
                 Alerts.show(Strings.Common.error, Strings.AccountSwitcher.switchFailed, on: controller)

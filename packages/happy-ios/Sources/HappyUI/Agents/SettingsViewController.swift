@@ -352,6 +352,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 let switched = Analytics.shared.accountSwitch()
                 try await account.switchAccount(to: profile.id)
                 switched()
+            } catch is CancellationError {
+                // A later choice took its place.
             } catch {
                 guard let self, view.window != nil, shownID == profile.id else { return }
                 shownID = account.accounts.first(where: \.isActive)?.id
