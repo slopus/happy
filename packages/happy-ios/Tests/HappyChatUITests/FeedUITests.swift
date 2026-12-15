@@ -1,10 +1,8 @@
 import XCTest
 
-/// The Feed on a team computer that keeps one (`-screen agentFeed`): the
-/// drawer's row and its count, the entries by date, a new one arriving over
-/// the stream, opening one, Mark All Read, Team, Following with its
-/// switches, and a peek; and Artifacts' New. With `HAPPY_PREVIEW_DIR` set, it writes the screens, named by
-/// `HAPPY_STYLE`.
+/// Activity on a team computer with highlights, automatic read-all, a live
+/// entry, and a todo list opened from All. Artifacts' New makes a list too.
+/// With `HAPPY_PREVIEW_DIR` set, screens are named by `HAPPY_STYLE`.
 @MainActor
 final class FeedUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
@@ -32,93 +30,77 @@ final class FeedUITests: XCTestCase {
 
     func testTheFeed() {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "agentFeed", "-live", "-open", "drawer"]
+        app.launchArguments = ["-screen", "agentFeed", "-liveOnAll", "-open", "drawer"]
         app.launch()
 
-        // The drawer: the Feed's row over Artifacts, with what is unread beside it.
+        // Only one open entry is a highlight. Unread non-highlights don't
+        // inflate the drawer's badge.
         let row = app.descendants(matching: .any)["row:space:Activity"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the drawer has no Activity row")
-        until("the Activity row counts 4 unread") { value(row).contains("4") }
-        sleep(1)
+        until("the Activity row should count its one unread highlight") { value(row) == "1 unread" }
         keep("feed-home")
-
         row.tap()
+
         let list = app.descendants(matching: .any)["feed-list"]
         XCTAssertTrue(list.waitForExistence(timeout: 10))
+        let filters = app.segmentedControls["feed-filter"]
+        let highlights = filters.buttons["Highlights"], all = filters.buttons["All"]
+        XCTAssertTrue(highlights.waitForExistence(timeout: 10))
+        XCTAssertTrue(highlights.isSelected)
+        let revenue = app.descendants(matching: .any)["item-8"]
+        let seen = app.descendants(matching: .any)["item-10"]
         let todo = app.descendants(matching: .any)["item-2"]
-        XCTAssertTrue(todo.waitForExistence(timeout: 10), "the entries didn't load")
-        XCTAssertTrue(todo.label.contains("Groceries"))
-        XCTAssertTrue(value(todo).hasPrefix("Unread"), "an open entry isn't unread: \(value(todo))")
-        XCTAssertTrue(value(todo).contains("Oat milk"))
-        // Covers can push the seen entry below the fold: it is scrolled to, then the list goes back up.
-        let seen = app.descendants(matching: .any)["item-3"]
-        var scrolled = 0
-        while !seen.exists, scrolled < 4 { list.swipeUp(); scrolled += 1; sleep(1) }
-        XCTAssertTrue(seen.exists, "the seen entry isn't listed")
-        XCTAssertFalse(value(seen).hasPrefix("Unread"), "a seen entry is unread")
-        for _ in 0..<scrolled { list.swipeDown(); sleep(1) }
-        sleep(1)
-        keep("feed-activity")
+        XCTAssertTrue(revenue.waitForExistence(timeout: 10))
+        until("the new highlight should stay marked during this visit") { value(revenue).hasPrefix("Unread") }
+        XCTAssertTrue(seen.waitForExistence(timeout: 10))
+        XCTAssertFalse(value(seen).hasPrefix("Unread"))
+        XCTAssertFalse(todo.exists, "an ordinary todo appeared in Highlights")
+        keep("feed-highlights")
 
-        // Bo adds a todo elsewhere: it comes in at the top, unread.
+        all.tap()
         let arrived = app.descendants(matching: .any)["item-50"]
         XCTAssertTrue(arrived.waitForExistence(timeout: 15), "the new entry didn't arrive")
-        until("the new entry is unread") { value(arrived).hasPrefix("Unread") }
-        sleep(1)
+        XCTAssertTrue(all.isSelected)
+        XCTAssertTrue(arrived.label.contains("Errands"))
+        until("the live entry should be marked new") { value(arrived).hasPrefix("Unread") }
         keep("feed-live")
 
-        // Opening an entry opens its subject and counts it seen.
-        // Covers arriving move the rows: it is tapped once it stays put.
-        for _ in 0..<4 where !todo.isHittable { list.swipeUp(); sleep(1) }
-        var frame = CGRect.null
-        for _ in 0..<10 where todo.frame != frame { frame = todo.frame; sleep(1) }
+        // Covers can push entries below the fold. All includes both team
+        // tasks and personal entries, without a separate team tab.
+        for _ in 0..<5 {
+            if todo.exists && todo.isHittable { break }
+            list.swipeUp()
+            sleep(1)
+        }
+        XCTAssertTrue(todo.isHittable)
+        XCTAssertTrue(todo.label.contains("Groceries"))
+        XCTAssertTrue(value(todo).contains("Oat milk"))
+        let team = app.descendants(matching: .any)["item-11"]
+        XCTAssertTrue(team.waitForExistence(timeout: 10))
+        keep("feed-activity")
         todo.tap()
-        sleep(2)
+        XCTAssertTrue(app.staticTexts["Groceries"].waitForExistence(timeout: 10))
         keep("feed-opened")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(list.waitForExistence(timeout: 5))
-        until("the opened entry is still unread") { !value(todo).hasPrefix("Unread") }
-
-        for _ in 0..<4 where !arrived.exists { list.swipeDown(); sleep(1) }
-
-        // Mark All Read: no dot is left, and the button rests.
-        let readAll = app.buttons["feed-read-all"]
-        XCTAssertTrue(readAll.isEnabled)
-        readAll.tap()
-        until("an entry is still unread") { !value(arrived).hasPrefix("Unread") && !value(app.descendants(matching: .any)["item-1"]).hasPrefix("Unread") }
-        until("Mark All Read is still on") { !readAll.isEnabled }
-        sleep(1)
+        XCTAssertTrue(list.waitForExistence(timeout: 10))
+        XCTAssertTrue(all.isSelected)
+        for _ in 0..<5 {
+            if arrived.exists { break }
+            list.swipeDown()
+            sleep(1)
+        }
+        XCTAssertTrue(arrived.exists)
+        until("the live entry stayed new across visits") { !value(arrived).hasPrefix("Unread") }
+        XCTAssertTrue(revenue.exists)
+        XCTAssertFalse(value(revenue).hasPrefix("Unread"))
         keep("feed-read")
 
-        // Team: other people's tasks, apart from Main, with their own count.
-        let tabs = app.segmentedControls["feed-tabs"]
-        XCTAssertEqual(tabs.buttons.element(boundBy: 1).label, "Team · 1")
-        tabs.buttons.element(boundBy: 1).tap()
-        let billing = app.descendants(matching: .any)["item-11"]
-        XCTAssertTrue(billing.waitForExistence(timeout: 10), "Team didn't load")
-        XCTAssertFalse(app.descendants(matching: .any)["item-1"].exists, "Main's entry is in Team")
-        sleep(1)
-        keep("feed-team")
-
-        // Following: a switch on each place; a muted one is off. The row is
-        // one element, its value the switch's.
-        tabs.buttons.element(boundBy: 2).tap()
-        let muted = app.descendants(matching: .any)["task:adas"]
-        XCTAssertTrue(muted.waitForExistence(timeout: 10), "Following didn't load")
-        XCTAssertEqual(value(muted), "Muted")
-        XCTAssertEqual(value(app.descendants(matching: .any)["bot:research"]), "Following", "a place followed through everything is off")
-        sleep(1)
-        keep("feed-following")
-        muted.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: muted.frame.width - 58, dy: 0)).tap()
-        until("following didn't take") { value(app.descendants(matching: .any)["task:adas"]) == "Following" }
-
-        // A peek at a place's newest entries.
-        app.descendants(matching: .any)["bot:research"].tap()
-        let peek = app.descendants(matching: .any)["feed-peek-list"]
-        XCTAssertTrue(peek.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["artifact:roadmap"].waitForExistence(timeout: 10), "the peek is empty")
-        sleep(1)
-        keep("feed-peek")
+        highlights.tap()
+        until("All's ordinary todo stayed in Highlights") { !arrived.exists && revenue.exists }
+        XCTAssertTrue(highlights.isSelected)
+        app.buttons["drawer-menu"].firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        until("the drawer's badge didn't clear after reading Activity") { value(row).isEmpty }
     }
 
     /// Artifacts' New menu makes a todo list, named in an alert, and opens it.
