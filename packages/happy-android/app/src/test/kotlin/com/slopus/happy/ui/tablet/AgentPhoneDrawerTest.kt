@@ -49,6 +49,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import com.slopus.happy.ui.artifacts.BrowserRoute
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -209,6 +210,28 @@ class AgentPhoneDrawerTest {
         rule.waitUntil(5_000) { stack() == listOf("home", "settings") }
         rule.waitForIdle()
         assertFalse(drawerShown())
+    }
+
+    @Test
+    fun aSwipeOverAWebPageIsThePagesAndNeverGoesBack() {
+        rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
+        rule.waitUntilAtLeastOneExists(hasTestTag(AgentHomeTags.BAR), 10_000)
+        rule.runOnUiThread { nav.navigate(SettingsRoute()) }
+        rule.waitUntil(5_000) { stack() == listOf("home", "settings") }
+        // The in-app browser pushed over a screen: a sideways drag across its page, a map's pan, stays the page's.
+        rule.runOnUiThread { nav.navigate(BrowserRoute(agent, "http://localhost:5287")) }
+        rule.waitUntil(5_000) { stack().size == 3 }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { swipe(Offset(100.dp.toPx(), 400.dp.toPx()), Offset(300.dp.toPx(), 400.dp.toPx())) }
+        rule.waitForIdle()
+        assertEquals(3, stack().size)
+        assertFalse(drawerShown())
+        // Back still leaves it, and over the screen under it the swipe goes back again.
+        back()
+        rule.waitUntil(5_000) { stack() == listOf("home", "settings") }
+        rule.waitForIdle()
+        swipeAcrossTheBar()
+        rule.waitUntil(5_000) { stack() == listOf("home") }
     }
 
     /** Across the bar's title, where nothing of the page's own takes the finger. */

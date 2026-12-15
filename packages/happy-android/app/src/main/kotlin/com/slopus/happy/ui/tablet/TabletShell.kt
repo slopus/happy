@@ -208,8 +208,9 @@ fun TabletShell(
                     // back gesture inset at the window's edge stays the system's (predictive) back. Shut, only over a root.
                     gesturesEnabled = drawing && (drawerState.isOpen || (!gated && atRoot)),
                 ) {
-                    // Over a pushed screen (a chat, a page nested in Settings) a swipe toward the closed side goes back, as on iOS.
-                    val swipesBack = drawing && !atRoot && !gated
+                    // Over a pushed screen (a chat, a page nested in Settings) a swipe toward the closed side goes back, as on iOS;
+                    // never over a web page, whose sideways drags are its own (a map's pan).
+                    val swipesBack = drawing && !atRoot && !gated && screens.lastOrNull()?.let(panel::holdsDrags) != true
                     Box(if (swipesBack) Modifier.fillMaxSize().swipeBack(direction) { back?.onBackPressed() } else Modifier.fillMaxSize()) {
                         CompositionLocalProvider(
                             LocalWindowLayout provides detail,
