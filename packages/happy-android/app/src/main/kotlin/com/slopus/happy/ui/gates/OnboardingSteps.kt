@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -40,6 +42,7 @@ import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,6 +70,7 @@ import com.slopus.happy.ui.chat.error
 import com.slopus.happy.ui.chat.rememberShake
 import com.slopus.happy.ui.chat.shake
 import com.slopus.happy.ui.components.Avatar
+import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.CloudAction
@@ -89,6 +93,9 @@ object OnboardingStepTags {
     const val ON_COMPUTER = "cloudOnboarding.onComputer"
     /** The card step's note while Stripe's page is open. */
     const val CARD_WAITING = "cloudOnboarding.cardWaiting"
+    /** The card bonus's perk list, and each of its rows. */
+    const val PERKS = "cloudOnboarding.perks"
+    fun perk(index: Int) = "cloudOnboarding.perk.$index"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
@@ -792,9 +799,14 @@ class CardHost(
  * The paymentMethod gate, desktop's card step, for an owner: Add card opens
  * Stripe's setup page in a Custom Tab, and the step waits meanwhile. Coming
  * back has the server read Stripe ([CardHost.sync]), as `payments.updated`
- * does, and once the server has the card the walk moves on by itself. With
- * the card bonus available it says what it gives, from the promotion's
- * reward. A server that takes no card now says so and leaves Skip for now.
+ * does, and once the server has the card the walk moves on by itself.
+ *
+ * With the card bonus available it is a page that sells it (Steve,
+ * 2026-12-15): the 🪩 mirror ball, the promotion's headline as the title,
+ * what the credit gives as the body (from its reward), and its perks as a
+ * list ([PerkList]) between them and Add card. Without one it is the calm
+ * step: Add a card and why. Either way Skip for now is the bar's, as iOS's.
+ * A server that takes no card now says so and leaves Skip for now.
  */
 @Composable
 internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMethod") {
@@ -836,26 +848,71 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
         unavailable -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), add, enabled = runner.running == null, loading = runner.running == 0)
         else -> CloudAction(stringResource(R.string.cloud_onboarding_add_card), add, enabled = runner.running == null, loading = runner.running == 0)
     }
-    val bonus = host?.promotion?.takeIf { it.status == Promotion.Status.Available }?.reward
+    val offer = host?.promotion?.takeIf { it.status == Promotion.Status.Available }
+    val title = stringResource(R.string.cloud_onboarding_card_title)
     CloudFrame(
         pinActions = true,
         raised = true,
-        title = stringResource(R.string.cloud_onboarding_card_title),
+        title = offer?.headline?.ifBlank { null } ?: title,
         onBack = null,
         closeAction = exitAction(actions),
-        body = if (bonus != null) {
-            pluralResource(R.plurals.cloud_onboarding_card_body_bonus, bonus.expiresInDays, bonus.credit.short(), bonus.expiresInDays)
+        barAction = skipAction(actions, runner, gateId),
+        body = if (offer != null) {
+            val reward = offer.reward
+            pluralResource(R.plurals.cloud_onboarding_card_body_bonus, reward.expiresInDays, reward.credit.short(), reward.expiresInDays)
         } else {
             stringResource(R.string.cloud_onboarding_card_body)
         },
-        art = R.raw.state_tickets,
+        art = StateArt.MirrorBall.raw,
         primary = primary,
-        secondary = skipAction(actions, runner, gateId),
     ) {
         when {
             unavailable -> NotePill(stringResource(R.string.cloud_onboarding_card_unavailable), null)
             away && !actions.done -> Box(Modifier.testTag(OnboardingStepTags.CARD_WAITING)) { NotePill(stringResource(R.string.cloud_onboarding_card_waiting), null) }
         }
         Problem(runner.problem)
+        if (offer != null && offer.perks.isNotEmpty()) PerkList(offer.perks)
     }
+}
+
+/** The card bonus's perks, one card of rows on the gradient: each its emoji, then its title over its detail, in the server's words. */
+@Composable
+private fun PerkList(perks: List<Promotion.Perk>) {
+    val dark = HappyTheme.colors.dark
+    val ink = if (dark) StartSpec.darkText else StartSpec.lightText
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CardBonusSpec.radius))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+            .padding(vertical = CardBonusSpec.listPadding)
+            .testTag(OnboardingStepTags.PERKS),
+    ) {
+        perks.forEachIndexed { index, perk ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = CardBonusSpec.rowPadding).testTag(OnboardingStepTags.perk(index)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(CardBonusSpec.emoji), contentAlignment = Alignment.Center) {
+                    // Spoken as part of the row's words, never on its own.
+                    Text(perk.emoji, style = happyTextStyle(fontSize = 26, lineHeight = 32), modifier = Modifier.clearAndSetSemantics {})
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(perk.title, style = happyTextStyle(fontSize = 16, lineHeight = 21, weight = FontWeight.SemiBold), color = ink)
+                    if (perk.detail.isNotEmpty()) {
+                        Text(perk.detail, style = happyTextStyle(fontSize = 14, lineHeight = 19), color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The card bonus's perk list: a card as wide as the column, rows of a 40 emoji and two lines. */
+private object CardBonusSpec {
+    val radius = 20.dp
+    val listPadding = 6.dp
+    val rowPadding = 10.dp
+    val emoji = 40.dp
 }

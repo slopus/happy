@@ -315,6 +315,8 @@ class CloudOnboardingFlowTest {
 
     private fun bonus(status: Promotion.Status) = Promotion(
         Promotion.CARD_BONUS, "Card bonus", "", "", Promotion.Reward(Money(1000, "usd"), 30), status,
+        headline = "$10 to try everything",
+        perks = listOf(Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"), Promotion.Perk("📦", "Sandboxes", "Run code safely in the cloud")),
     )
 
     private fun cardHost(promotion: Promotion?, start: suspend () -> String = { asked += "setup"; "https://checkout.stripe.com/x" }) =
@@ -340,8 +342,13 @@ class CloudOnboardingFlowTest {
     fun theCardStepOpensStripeWaitsAndSyncsOnReturn() {
         val owner = Owner()
         showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Available)), owner)
-        rule.onNodeWithText("Add a card").assertIsDisplayed()
+        // The selling page: the headline as the title, the reward line, the perks, Skip for now in the bar.
+        rule.onNodeWithText("$10 to try everything").assertIsDisplayed()
         rule.onNodeWithText("Get $10 of credit, valid for 30 days. You won't be charged now.").assertIsDisplayed()
+        rule.onNodeWithText("Image generation").assertIsDisplayed()
+        rule.onNodeWithText("Nano Banana Pro, Seedream and more").assertIsDisplayed()
+        rule.onNodeWithText("Sandboxes").assertExists()
+        rule.onNodeWithTag(com.slopus.happy.ui.connection.CloudTags.BAR_ACTION, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Skip for now").assertIsDisplayed()
         rule.onNodeWithText("Add card").performClick()
         rule.waitForIdle()
@@ -361,6 +368,8 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("Add a card").assertIsDisplayed()
         rule.onNodeWithText("Keep a card on file so adding credit later takes one step. You won't be charged now.").assertIsDisplayed()
         rule.onAllNodesWithText("Get $10", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("Image generation").assertDoesNotExist()
+        rule.onNodeWithTag(OnboardingStepTags.PERKS).assertDoesNotExist()
     }
 
     /** `503 payments_unavailable`: the server takes no card now, so it says so and Skip for now stays. */

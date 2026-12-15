@@ -153,15 +153,27 @@ class CloudOnboardingTest {
     fun theCardBonusIsReadAndAnythingElseIsNone() = runBlocking {
         val path = "GET /v0/promotions/card-bonus"
         val available = Server(mapOf(path to (200 to """{"id":"card-bonus","title":"Card bonus","description":"d","howTo":"h",
-            "reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"available","claimedAt":null,"reason":null,"endsAt":null}""")))
+            "reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"available","claimedAt":null,"reason":null,"endsAt":null,
+            "headline":"$10 to try everything","perks":[{"emoji":"🎨","title":"Image generation","detail":"Nano Banana Pro, Seedream and more"},{"emoji":"🎬"},
+            {"emoji":"🌐","title":"External browsers"}]}""")))
         val promotion = Promotion.read(AgentClient(available, "t"), Promotion.CARD_BONUS)!!
         assertEquals(listOf(path), available.asked)
         assertEquals(Promotion.Status.Available, promotion.status)
         assertEquals(Promotion.Reward(Money(1000, "usd"), 30), promotion.reward)
+        assertEquals("$10 to try everything", promotion.headline)
+        // A perk without a title is left out; one without a detail keeps its title.
+        assertEquals(
+            listOf(Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"), Promotion.Perk("🌐", "External browsers", "")),
+            promotion.perks,
+        )
         assertEquals("$10", promotion.reward.credit.short(java.util.Locale.US))
         assertEquals("$12.50", Money(1250, "usd").short(java.util.Locale.US))
         val claimed = Server(mapOf(path to (200 to """{"id":"card-bonus","reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"claimed","claimedAt":1765800000000}""")))
-        assertEquals(1765800000000, Promotion.read(AgentClient(claimed, "t"), Promotion.CARD_BONUS)!!.claimedAt)
+        val read = Promotion.read(AgentClient(claimed, "t"), Promotion.CARD_BONUS)!!
+        assertEquals(1765800000000, read.claimedAt)
+        // An older server without the page's words: no headline, no perks.
+        assertEquals("", read.headline)
+        assertEquals(emptyList<Promotion.Perk>(), read.perks)
         // Switched off, refused, or a status this build doesn't know: no promotion.
         assertNull(Promotion.read(AgentClient(Server(mapOf(path to (404 to """{"code":"promotion_not_found"}"""))), "t"), Promotion.CARD_BONUS))
         assertNull(Promotion.read(AgentClient(Server(mapOf(path to (500 to """{"code":"internal"}"""))), "t"), Promotion.CARD_BONUS))

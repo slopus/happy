@@ -86,6 +86,12 @@ enum class StateArt(@RawRes val raw: Int, val restsOnFirstFrame: Boolean = false
      * It rests on its first frame, so a tap plays its whole spell (happy-ios `StateScene.restsOnFirstFrame`).
      */
     Action(R.raw.state_magic_wand, restsOnFirstFrame = true),
+
+    /**
+     * An offer worth taking: onboarding's Add a card (mirror ball, `58f32f20…`). Desktop's
+     * `mirror-ball.json` byte for byte, as happy-ios ships it (its `Resources/Animations/PROVENANCE.md`); Steve, 2026-12-15.
+     */
+    MirrorBall(R.raw.state_mirror_ball),
 }
 
 object StateAnimationTags {

@@ -575,7 +575,12 @@ win:
   and reads onboarding again, and the done gate moves on by itself. The
   bonus words come from `GET /v0/promotions/card-bonus` only while it is
   `available` (any error is no promotion); `503 payments_unavailable`
-  leaves Skip. Buying credit (`payment`) is still passed over.
+  leaves Skip. With the bonus available the step sells it (Steve): the 🪩
+  (`StateArt.MirrorBall`, desktop's `mirror-ball.json` byte for byte), the
+  promotion's `headline` as the title, the reward line, its `perks` (emoji,
+  title, detail; up to 8) as a list, and a strong Add card; without one it
+  is the calm Add a card. Skip for now is in the bar (`CloudFrame`'s
+  `barAction`), as iOS's. Buying credit (`payment`) is still passed over.
 - **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;
   desktop ce24ec454) is the machine the agent runs on, live, in Server after
   Members (`SystemMonitorTags.ROW`), listed where health says

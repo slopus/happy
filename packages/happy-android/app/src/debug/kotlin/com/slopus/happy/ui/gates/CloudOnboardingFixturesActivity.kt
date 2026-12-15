@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingGate.Kind
@@ -25,8 +26,10 @@ import kotlinx.coroutines.launch
  * Debug builds only: a Happy Cloud server's onboarding flow over an
  * in-memory server, walked by the real plan. `--es gates <set>`:
  * `walk` (desktop's steps: profile, AI, tools, team, phone, a card, with
- * a computer a phone passes over; the default; the card step here has no
- * server, so it says the server takes no card now),
+ * a computer a phone passes over; the default), `card` (Add a card alone;
+ * `--es card offer|plain|off`: the card bonus with its perks, no
+ * promotion, or a server that takes no card now; Add card waits a moment,
+ * then the card is on file),
  * `waiting` (tools only an owner connects; `--es owners Olga,Sam`),
  * `unavailable`, `update` (a gate this app doesn't know), `team`
  * (teammates, notifications; with `--es invites ok|nomail|none` and
@@ -43,6 +46,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         val invites = intent.getStringExtra("invites") ?: "ok"
         val push = intent.getStringExtra("push") ?: "ok"
         val require = intent.getStringExtra("require")
+        val card = intent.getStringExtra("card") ?: "offer"
         val owners = intent.getStringExtra("owners")?.split(",")?.filter { it.isNotBlank() }.orEmpty()
         setContent {
             HappyTheme {
@@ -105,6 +109,17 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                             },
                             openSettings = {},
                             store = {},
+                        ),
+                        card = CardHost(
+                            promotion = CARD_BONUS.takeIf { card == "offer" },
+                            start = {
+                                delay(600)
+                                if (card == "off") throw com.slopus.happy.agent.PaymentsUnavailable()
+                                "https://checkout.stripe.com/c/pay/fixture"
+                            },
+                            // No Stripe here: the card is on file a moment after the tap.
+                            open = { lifecycleScope.launch { delay(2_000); change("paymentMethod", Status.Done) } },
+                            sync = { delay(400) },
                         ),
                     ),
                     // The bar's account over one server, as a phone with only it shows it.
@@ -207,6 +222,10 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("sso", Scope.Member, Requirement.Required, Status.Open, canComplete = true, kind = Kind.Unknown),
             ))
+            "card" -> CloudOnboarding(false, gates = listOf(
+                OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
+                OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod),
+            ))
             "team" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
@@ -222,5 +241,22 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod),
             ))
         }
+    }
+
+    private companion object {
+        /** The card bonus as happy-cluster's default promotion has it. */
+        val CARD_BONUS = com.slopus.happy.agent.Promotion(
+            com.slopus.happy.agent.Promotion.CARD_BONUS, "Card bonus", "", "",
+            com.slopus.happy.agent.Promotion.Reward(com.slopus.happy.agent.Money(1000, "usd"), 30),
+            com.slopus.happy.agent.Promotion.Status.Available,
+            headline = "$10 to try everything",
+            perks = listOf(
+                com.slopus.happy.agent.Promotion.Perk("🎨", "Image generation", "Nano Banana Pro, Seedream and more"),
+                com.slopus.happy.agent.Promotion.Perk("🎬", "Video models", "Veo, Kling, Seedance and Hailuo"),
+                com.slopus.happy.agent.Promotion.Perk("🌐", "External browsers", "Agents that browse and click for you"),
+                com.slopus.happy.agent.Promotion.Perk("📦", "Sandboxes", "Run code safely in the cloud"),
+                com.slopus.happy.agent.Promotion.Perk("🎙️", "Voice and audio", "Speech, music and transcription"),
+            ),
+        )
     }
 }

@@ -2,6 +2,7 @@ package com.slopus.happy.agent
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -26,7 +27,15 @@ data class Promotion(
     /** Why the reader isn't eligible, as the server says it; never shown translated. */
     val reason: String? = null,
     val endsAt: Long? = null,
+    /** What the offer is called on its page ("$10 to try everything"); empty where the server gives none. */
+    val headline: String = "",
+    /** What the credit can be spent on, in the server's order and words: at most [MAX_PERKS]. */
+    val perks: List<Perk> = emptyList(),
 ) {
+    /** One thing the credit buys: an [emoji], a [title] ("Image generation") and a [detail] ("Nano Banana Pro, Seedream and more"). */
+    @Immutable
+    data class Perk(val emoji: String, val title: String, val detail: String)
+
     /** What claiming it gives: [credit] that expires [expiresInDays] after it is granted. */
     @Immutable
     data class Reward(val credit: Money, val expiresInDays: Int)
@@ -36,6 +45,9 @@ data class Promotion(
     companion object {
         /** $10 of credit for the first card a server adds, once per account. */
         const val CARD_BONUS = "card-bonus"
+
+        /** The most perks the server sends, and the page shows. */
+        const val MAX_PERKS = 8
 
         /** Null for an answer missing what the offer needs, or a status this build doesn't know. */
         fun parse(body: JsonObject): Promotion? {
@@ -58,6 +70,12 @@ data class Promotion(
                 claimedAt = body.long("claimedAt"),
                 reason = body.text("reason"),
                 endsAt = body.long("endsAt"),
+                headline = body.text("headline").orEmpty(),
+                // A perk without a title says nothing: left out.
+                perks = (body["perks"] as? JsonArray).orEmpty().mapNotNull { element ->
+                    val perk = element as? JsonObject ?: return@mapNotNull null
+                    Perk(perk.text("emoji").orEmpty(), perk.text("title") ?: return@mapNotNull null, perk.text("detail").orEmpty())
+                }.take(MAX_PERKS),
             )
         }
 

@@ -190,6 +190,8 @@ object CloudTags {
     const val PRIMARY = "cloud.primary"
     const val SECONDARY = "cloud.secondary"
     const val TERTIARY = "cloud.tertiary"
+    /** [CloudFrame]'s words in the bar: Skip for now where a step has it there. */
+    const val BAR_ACTION = "cloud.barAction"
     const val NAME = "cloud.name"
     const val MENU = "cloud.menu"
     /** The round ✕ at the bar's end ([CloudFrame]'s closeAction), where it names no tag of its own. */
@@ -357,6 +359,8 @@ internal fun CloudFrame(
      * shows for it without [onBack].
      */
     closeAction: CloudAction? = null,
+    /** Words at the start of the bar's end capsule, before [closeAction]: a step's Skip for now where it is the bar's (iOS's `secondaryInBar`). */
+    barAction: CloudAction? = null,
     /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
     leadingClose: CloudAction? = null,
     /** Over the title in [art]'s place: a picture to choose. */
@@ -647,13 +651,14 @@ internal fun CloudFrame(
         }
         // One bar for every Happy Cloud step, Your servers' (iOS's): back in a round glass control, and at the end
         // one glass capsule of the step's ✕ and ⋮, over the gradient.
-        if (onBack != null || leadingClose != null || closeAction != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        if (onBack != null || leadingClose != null || closeAction != null || barAction != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             CloudBar(
                 ink = text,
                 onBack = onBack,
                 leadingClose = leadingClose,
-                end = if (closeAction == null && menu.isEmpty()) null else {
+                end = if (closeAction == null && barAction == null && menu.isEmpty()) null else {
                     {
+                        if (barAction != null) BarTextControl(barAction, text)
                         if (closeAction != null) {
                             BarControl(Ionicon.Close, closeAction.title, text, enabled = closeAction.enabled, onClick = closeAction.onClick, modifier = Modifier.testTag(closeAction.tag ?: CloudTags.CLOSE))
                         }
@@ -1119,6 +1124,26 @@ internal fun Modifier.glass(shape: Shape): Modifier {
     return clip(shape)
         .background(colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
         .border(hairline(), Color.White.copy(alpha = if (colors.dark) 0.12f else 0.6f), shape)
+}
+
+/** Words in the bar's capsule, 44 tall like its glyphs, greyed when not enabled. */
+@Composable
+private fun BarTextControl(action: CloudAction, tint: Color) {
+    Box(
+        Modifier
+            .heightIn(min = CloudServersSpec.barControl)
+            .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+            .padding(horizontal = 14.dp)
+            .testTag(action.tag ?: CloudTags.BAR_ACTION),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            action.title,
+            style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold),
+            color = if (action.enabled) tint else tint.copy(alpha = CloudServersSpec.DISABLED_ICON_ALPHA),
+            maxLines = 1,
+        )
+    }
 }
 
 /** A 44 round target in the bar with a 22 glyph, greyed as Material's are when not [enabled]. */
