@@ -489,19 +489,23 @@ function AgentTextBlock(props: {
   const handleOptionPress = React.useCallback(async (option: Option) => {
     if (readOnly || props.optionsInactive || props.optionResponse || !props.sessionId) return;
     await sync.sendMessage(props.sessionId, option.title, { source: 'option', optionResponseKey: option.responseKey });
-    if (stewardOptionRec?.stableTurnId === messageStableTurnId) {
-      stewardOptionRec.onOptionAnswered?.({
-        answer: option.title,
-        responseKey: option.responseKey,
-        optionIndex: option.optionIndex,
-      });
-    }
-    // The server has acknowledged the reply. A receipt failure must not
-    // expose a retry that would send the same answer twice.
+    // Once the server accepts the answer, auxiliary writes must never
+    // delay the card or turn delivery into a retryable error.
     if (option.responseKey) {
-      await sync.recordMessageOptionResponse(props.sessionId, option.responseKey, {
+      void sync.recordMessageOptionResponse(props.sessionId, option.responseKey, {
         status: 'answered', answer: option.title, updatedAt: Date.now(),
       }).catch(() => {});
+    }
+    if (stewardOptionRec?.stableTurnId === messageStableTurnId) {
+      try {
+        stewardOptionRec.onOptionAnswered?.({
+          answer: option.title,
+          responseKey: option.responseKey,
+          optionIndex: option.optionIndex,
+        });
+      } catch {
+        // Recommendation feedback is independent of message delivery.
+      }
     }
   }, [props.sessionId, props.optionsInactive, props.optionResponse, readOnly, stewardOptionRec, messageStableTurnId]);
   const handleOptionDismiss = React.useCallback(async (key: string) => {

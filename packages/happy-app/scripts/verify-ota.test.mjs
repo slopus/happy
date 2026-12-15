@@ -18,7 +18,7 @@ async function createMockOssServer(objects = {}) {
     const requests = [];
     const server = createServer((req, res) => {
         const parsed = new URL(req.url, 'http://127.0.0.1');
-        requests.push({ method: req.method, pathname: parsed.pathname, query: parsed.search });
+        requests.push({ method: req.method, pathname: parsed.pathname, query: parsed.search, encoding: req.headers['accept-encoding'] });
 
         if (parsed.pathname === '/' && parsed.searchParams.get('list-type') === '2') {
             const prefix = parsed.searchParams.get('prefix') || '';
@@ -240,6 +240,7 @@ test('verifies PR preview via CI authority + zero-body HEAD with zero bundle GET
 
         const bundleRequests = server.requests.filter((r) => r.pathname === `/${fx.bundleKey}`);
         assert.deepEqual(bundleRequests.map((r) => r.method), ['HEAD']);
+        assert.equal(bundleRequests[0].encoding, 'identity');
     } finally {
         await server.close();
     }
@@ -361,6 +362,7 @@ test('production commit verification distinguishes fixed target match from an ad
         assert.equal(result.latestStatus.id, '99999999-2222-3333-4444-555555555555');
         const bundleRequests = server.requests.filter((r) => r.pathname === `/${fx.bundleKey}`);
         assert.deepEqual(bundleRequests.map((r) => r.method), ['HEAD']);
+        assert.equal(bundleRequests[0].encoding, 'identity');
     } finally {
         await server.close();
     }
@@ -425,6 +427,7 @@ test('CLI outputs structured JSON and enforces zero-body HEAD by default', async
         assert.equal(parsed.stamp, fx.stamp);
         const bundleRequests = server.requests.filter((r) => r.pathname === `/${fx.bundleKey}`);
         assert.deepEqual(bundleRequests.map((r) => r.method), ['HEAD']);
+        assert.equal(bundleRequests[0].encoding, 'identity');
     } finally {
         await server.close();
     }

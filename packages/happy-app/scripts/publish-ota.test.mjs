@@ -41,7 +41,7 @@ async function fixture(serverOverrides = {}) {
     const requests = [];
     const server = createServer(async (req, res) => {
         const key = decodeURIComponent((req.url || '/').replace(/^\/+/, ''));
-        requests.push({ method: req.method, key });
+        requests.push({ method: req.method, key, encoding: req.headers['accept-encoding'] });
         const state = JSON.parse(await readFile(statePath, 'utf8'));
         const entry = state[key];
         if (!entry) {
@@ -139,7 +139,7 @@ test('preview and production manifests reuse one uploaded bundle and record veri
         assert.match(outputs, /ota_public_head_status=200/);
 
         assert.equal(f.requests.length, 2);
-        assert.ok(f.requests.every((req) => req.method === 'HEAD'));
+        assert.ok(f.requests.every((req) => req.method === 'HEAD' && req.encoding === 'identity'));
 
         const log = await readFile(f.logPath, 'utf8');
         assert.equal((log.match(/ossutil cp -r /g) || []).length, 2, log);

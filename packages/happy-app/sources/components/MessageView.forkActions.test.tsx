@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error The test only uses create and unmount.
 import TestRenderer from 'react-test-renderer';
 
+import { StewardOptionRecommendationContext } from './steward/StewardOptionContext';
 import { MessageView } from './MessageView';
 import { SideChatMessageContext } from './sideChat/SideChatMessageContext';
 import { TranscriptReadOnlyContext, TranscriptRestrictedContentContext, TranscriptMessageOptionsContext } from './TranscriptReadOnlyContext';
@@ -588,6 +589,41 @@ describe('MessageView persistent option receipts', () => {
         expect(syncMocks.recordMessageOptionResponse).not.toHaveBeenCalled();
         accept();
         await pending;
+        expect(syncMocks.recordMessageOptionResponse).toHaveBeenCalledOnce();
+        act(() => renderer.unmount());
+    });
+
+    it('finishes on server acknowledgement even while optional card metadata is delayed', async () => {
+        let finish!: () => void;
+        syncMocks.recordMessageOptionResponse.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+        const renderer = mount();
+        const received = vi.fn();
+        const sending = renderer.root.findByType('MarkdownView').props.onOptionPress({ title: 'A', responseKey: 'key:0' }).then(received);
+        try {
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(syncMocks.recordMessageOptionResponse).toHaveBeenCalledOnce();
+            expect(received).toHaveBeenCalledOnce();
+        } finally {
+            finish();
+            await sending;
+            act(() => renderer.unmount());
+        }
+    });
+
+    it('does not show a send failure when recommendation feedback throws after acknowledgement', async () => {
+        const feedback = vi.fn(() => { throw new Error('recommendation unavailable'); });
+        let renderer: any;
+        act(() => {
+            renderer = TestRenderer.create(<StewardOptionRecommendationContext.Provider value={{
+                stableTurnId: 'wire-question:text:2',
+                recommendation: { optionIndex: 0, optionText: 'A', basis: 'test' },
+                onOptionAnswered: feedback,
+            }}>
+                <MessageView message={agentMessage} metadata={null} sessionId="session" />
+            </StewardOptionRecommendationContext.Provider>);
+        });
+        await expect(renderer.root.findByType('MarkdownView').props.onOptionPress({ title: 'A', responseKey: 'key:0' })).resolves.toBeUndefined();
+        expect(feedback).toHaveBeenCalledOnce();
         expect(syncMocks.recordMessageOptionResponse).toHaveBeenCalledOnce();
         act(() => renderer.unmount());
     });

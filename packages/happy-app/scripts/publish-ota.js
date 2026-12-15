@@ -129,6 +129,8 @@ async function verifyPublicBundleHead(url, expectedSize, expectedEtag) {
   }
   const response = await fetch(url, {
     method: 'HEAD',
+    // OSS may omit the stored length and ETag on gzip responses.
+    headers: { 'Accept-Encoding': 'identity' },
     redirect: 'follow',
     signal: AbortSignal.timeout(15000),
   });

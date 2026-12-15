@@ -427,6 +427,8 @@ export async function verifyOta(rawOptions, deps = {}) {
     // Zero-body HEAD verification of public bundle URL
     const headResponse = await fetchImpl(manifest.launchAsset.url, {
         method: 'HEAD',
+        // OSS may omit the stored length and ETag on gzip responses.
+        headers: { 'Accept-Encoding': 'identity' },
         redirect: 'follow',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
