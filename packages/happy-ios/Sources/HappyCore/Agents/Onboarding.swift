@@ -213,14 +213,11 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         /// At most this many logos a card: one line of them. Plugins lists every one.
         public static let perGroup = 5
 
-        /// One tool on a card: its id and name, and the catalog's plugin
-        /// where the server offers it. Without one (before the catalog
-        /// answers, or a server that doesn't offer it) it is drawn all the
-        /// same and opens nothing.
+        /// One tool on a card, as the app ships it: happy-cluster's id,
+        /// which a tap opens its plugin's page by, and its name.
         public struct Tool: Equatable, Sendable {
             public var id: String
             public var name: String
-            public var plugin: HappyCore.Plugin?
         }
 
         /// Every plugin the step names (GitHub, the groups' and
@@ -237,18 +234,24 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
             ("telegram", "Telegram Bot"), ("browserbase", "Browserbase"), ("mcp", "Remote MCP"),
         ]
 
+        /// GitHub's web sign-in, as happy-cluster's GitHub plugin names it
+        /// (`hc-plugins-github`: the method that installs Happy's App).
+        /// The app's own word for it, so Connect goes there with nothing
+        /// asked of the catalog (Kirill, 2026-12-15); it changes here if
+        /// the plugin ever renames it.
+        public static let githubSignIn = "install"
+
         /// The other tools, by group: the app's own lists (`groups`,
         /// `moreFirst`, each by its `shipped` name), never the server's, so
-        /// the cards are whole on the step's first frame and nothing the
-        /// server says later adds, removes or moves one (Kirill,
-        /// 2026-12-15). A tool with a row of its own (`rows`) is not also
-        /// on a card. The catalog only says which of them can be opened.
+        /// the cards are whole on the step's first frame, each logo opens
+        /// its plugin from then on, and nothing the server says later
+        /// adds, removes or moves one (Kirill, 2026-12-15). A tool with a
+        /// row of its own (`rows`) is not also on a card.
         public func sections(_ catalog: PluginCatalog?) -> [(group: Group, tools: [Tool])] {
             let shown = Set(rows(catalog).map(\.id))
-            let offered = catalog?.integrations ?? []
             return (Self.groups + [(Group.more, Self.moreFirst)]).map { group, ids in
                 (group: group, tools: ids.filter { !shown.contains($0) }.prefix(Self.perGroup).compactMap { id in
-                    Self.shipped.first { $0.id == id }.map { Tool(id: $0.id, name: $0.name, plugin: offered.first { $0.id == id }) }
+                    Self.shipped.first { $0.id == id }.map { Tool(id: $0.id, name: $0.name) }
                 })
             }.filter { !$0.tools.isEmpty }
         }

@@ -20,10 +20,18 @@ private actor ToolsServer: AgentTransport {
     let githubActive: Bool
     /// The catalog never answers while the test looks: the step before it does.
     let stalls: Bool
+    /// How long a read of the catalog takes: a slow server, not a silent one.
+    let slow: Duration?
+    /// GitHub has an installation still waiting for its sign-in.
+    let waiting: Bool
+    /// What the app wrote: "<path> <body>", in order.
+    private(set) var wrote: [String] = []
 
-    init(githubActive: Bool, stalls: Bool = false) {
+    init(githubActive: Bool, stalls: Bool = false, slow: Duration? = nil, waiting: Bool = false) {
         self.githubActive = githubActive
         self.stalls = stalls
+        self.slow = slow
+        self.waiting = waiting
     }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
@@ -33,6 +41,13 @@ private actor ToolsServer: AgentTransport {
             try await Task.sleep(for: .seconds(20))
             throw URLError(.timedOut)
         }
+        if method == "POST", path.hasPrefix("/v0/plugins/installations") {
+            wrote.append("\(path) \(body.flatMap { String(data: $0, encoding: .utf8) } ?? "")")
+            // A new installation, then a sign-in page the app refuses (not https), so no browser opens in the test.
+            return path.hasSuffix("/connect") ? ok(#"{"authorizeUrl":"http://not.https"}"#)
+                : ok(#"{"installation":{"id":"made","plugin":"github","pluginName":"GitHub","ordinal":2,"label":null,"status":"not_configured","reason":null,"authMethod":null,"toolPrefix":"plugin_github_2_","image":null,"available":true}}"#)
+        }
+        if let slow, method == "GET", path.hasPrefix("/v0/plugins") { try await Task.sleep(for: slow) }
         switch (method, path) {
         case ("GET", "/v0/health"): return ok(health)
         case ("GET", "/v0/bootstrap/desktop"):
@@ -46,7 +61,8 @@ private actor ToolsServer: AgentTransport {
             return ok(#"{"plugins":[\#(plugins.joined(separator: ","))]}"#)
         case ("GET", "/v0/plugins/installations"):
             let github = #"{"id":"i1","plugin":"github","pluginName":"GitHub","ordinal":1,"label":null,"status":"active","reason":null,"authMethod":"install","toolPrefix":"plugin_github_","image":null,"available":true}"#
-            return ok(#"{"installations":[\#(githubActive ? github : "")]}"#)
+            let unfinished = #"{"id":"unfinished","plugin":"github","pluginName":"GitHub","ordinal":1,"label":null,"status":"not_configured","reason":null,"authMethod":null,"toolPrefix":"plugin_github_","image":null,"available":true}"#
+            return ok(#"{"installations":[\#(githubActive ? github : waiting ? unfinished : "")]}"#)
         default: break
         }
         return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
@@ -167,7 +183,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
 
     /// The step's list is the app's own: before the catalog answers, and
     /// on a gate that names no plugin, GitHub's card and the three tool
-    /// cards are there, every logo the app's own, none a target yet. The
+    /// cards are there, every logo the app's own and a target already. The
     /// catalog arriving moves nothing and fetches no logo the app ships.
     func testTheToolsAndTheirLogosAreThereBeforeTheCatalogAnswers() async throws {
         for (id, _) in OnboardingGate.Plugins.shipped {
@@ -192,11 +208,15 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
         for (tool, ids) in zip(cards, ids) {
             XCTAssertEqual(tool.logos.map { $0.image.map(ObjectIdentifier.init) }, ids.map { OnboardingToolLogos.image($0).map(ObjectIdentifier.init) }, "\(tool.group)")
-            XCTAssertEqual(targets(tool).map(\.isEnabled), [false, false, false, false, false], "nothing to open until the catalog knows it")
+            XCTAssertEqual(targets(tool).map(\.isEnabled), [true, true, true, true, true], "each opens from the first frame")
         }
         XCTAssertEqual(targets(cards[1]).map(\.accessibilityLabel), ["App Store Connect", "Google Play", "RevenueCat", "Stripe", "Google Search Console"])
         XCTAssertEqual(cards[2].pitch.string, "And more with our\nlibrary of plugins", "no count before the catalog")
         let before = [card.frame, card.connect.frame] + cards.map(\.frame) + cards.flatMap { $0.logos.map(\.frame) }
+        // A logo opens its plugin's page by the app's own id, the catalog still silent.
+        targets(cards[1])[3].sendActions(for: .touchUpInside)
+        let page = try await until { first.navigationController?.topViewController as? PluginViewController }
+        XCTAssertEqual(page.pluginId, "stripe")
         firstWindow.isHidden = true
 
         let (read, window) = try await host(ToolsServer(githubActive: false), gate: OnboardingGate.Plugins())
@@ -209,6 +229,35 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
             XCTAssertEqual(tool.logos.map { $0.image.map(ObjectIdentifier.init) }, ids.map { OnboardingToolLogos.image($0).map(ObjectIdentifier.init) }, "\(tool.group): still the app's own")
             XCTAssertEqual(targets(tool).map(\.isEnabled), [true, true, true, true, true])
         }
+    }
+
+    /// Connect goes to GitHub's sign-in by the app's own word for it,
+    /// before the catalog has answered: it installs GitHub and asks for
+    /// the "install" sign-in, and never opens the plugin's page.
+    func testConnectStartsGitHubsSignInWithoutTheCatalog() async throws {
+        let server = ToolsServer(githubActive: false, slow: .seconds(2))
+        let (step, window) = try await host(server, loaded: false, gate: OnboardingGate.Plugins())
+        window.layoutIfNeeded()
+        let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: step.view))
+        // The catalog takes two seconds to answer: the tap is before it.
+        card.connect.tapped()
+        XCTAssertFalse(card.connect.isEnabled, "off while its sign-in is being started")
+        let wrote = try await until { await server.wrote.count == 2 ? await server.wrote : nil }
+        XCTAssertEqual(wrote, [#"/v0/plugins/installations {"plugin":"github"}"#, #"/v0/plugins/installations/made/connect {"method":"install"}"#])
+        XCTAssertTrue(step.navigationController?.topViewController === step, "no plugin page between")
+        _ = try await until { card.connect.isEnabled ? true : nil }
+    }
+
+    /// An installation still waiting for its sign-in is used again, never
+    /// a second one made, though the catalog had not answered at the tap.
+    func testConnectUsesAnInstallationStillWaitingForItsSignIn() async throws {
+        let server = ToolsServer(githubActive: false, slow: .seconds(2), waiting: true)
+        let (step, window) = try await host(server, loaded: false, gate: OnboardingGate.Plugins())
+        window.layoutIfNeeded()
+        let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: step.view))
+        card.connect.tapped()
+        let wrote = try await until { await server.wrote.isEmpty ? nil : await server.wrote }
+        XCTAssertEqual(wrote, [#"/v0/plugins/installations/unfinished/connect {"method":"install"}"#])
     }
 
     /// The window as the app draws it. With `HAPPY_SHOTS_SCREEN` set, the

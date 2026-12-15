@@ -246,7 +246,7 @@ final class OnboardingTests: XCTestCase {
     /// `ToolJob`), and the list is the app's own: the same tools in the
     /// same places before the catalog answers, with a full catalog and
     /// with one that offers few of them, so nothing arrives or moves
-    /// under the person's eyes. The catalog only says which open.
+    /// under the person's eyes, and each opens by the app's own id.
     func testThePluginsStepShowsTheAppsOwnToolsByGroupFiveACard() {
         let expected = [
             ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"],
@@ -263,16 +263,14 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(first.map(\.group), [.ship, .apps, .more])
         XCTAssertEqual(first.map { $0.tools.map(\.id) }, expected)
         XCTAssertEqual(first[1].tools.map(\.name), ["App Store Connect", "Google Play", "RevenueCat", "Stripe", "Google Search Console"])
-        XCTAssertTrue(first.allSatisfy { $0.tools.allSatisfy { $0.plugin == nil } }, "nothing to open until the catalog knows it")
 
         let full = gate.sections(PluginCatalog(plugins: plugins, installations: [], canManage: true))
         XCTAssertEqual(full.map { $0.tools.map(\.id) }, expected, "GitHub has its card; Linear, Notion and Slack are in Plugins")
-        XCTAssertEqual(full.flatMap { $0.tools.map { $0.plugin?.id } }, expected.flatMap { $0 }, "from the catalog, each opens its plugin")
         XCTAssertEqual(full.flatMap { $0.tools.map(\.name) }, first.flatMap { $0.tools.map(\.name) }, "a brand's name is the app's")
 
         let few = gate.sections(PluginCatalog(plugins: Array(plugins.prefix(4)), installations: [], canManage: true))
         XCTAssertEqual(few.map { $0.tools.map(\.id) }, expected, "a server that offers few shows the same cards")
-        XCTAssertEqual(few.flatMap { $0.tools.compactMap { $0.plugin?.id } }, ["gitlab", "stripe", "mcp"], "only what it offers opens")
+        XCTAssertEqual(OnboardingGate.Plugins.githubSignIn, "install", "happy-cluster's name for the GitHub App's sign-in")
 
         let shipped = Set(OnboardingGate.Plugins.shipped.map(\.id))
         XCTAssertEqual(shipped, Set(["github"] + expected.flatMap { $0 }), "every plugin the step names ships, and no other")

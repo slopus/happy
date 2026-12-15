@@ -19,9 +19,10 @@ import UIKit
 /// app (`OnboardingToolLogos`), and the step's list is the app's own:
 /// GitHub's card and the three tool cards are there on the first frame,
 /// whatever the server has said yet, and nothing it says later adds,
-/// removes or moves one (Kirill, 2026-12-15). Until the catalog answers a
-/// logo opens nothing, and a Connect tapped then waits for it. The whole step scrolls (`scrollsHeader`); only the
-/// bar and the action stay. A change to what is connected reads onboarding
+/// removes or moves one (Kirill, 2026-12-15). Nothing waits for the
+/// catalog either: a logo opens its plugin's page by the app's own id,
+/// and Connect goes to GitHub's sign-in by the app's own word for it. The
+/// whole step scrolls (`scrollsHeader`); only the bar and the action stay. A change to what is connected reads onboarding
 /// again. While the gate is optional Skip is in the bar and stays there,
 /// connected or not, so ⋯ never takes its place (Kirill, 2026-12-15); the
 /// action at the bottom is Set up later, a pill in the surface's colour,
@@ -52,8 +53,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var browser: (page: SFSafariViewController, installationId: String)?
     /// A plugin whose sign-in is being started.
     private var starting: String?
-    /// A plugin tapped before the catalog answered, opened once it has.
-    private var waiting: String?
 
     init(context: AppContext, session: Session, plugins: OnboardingGate.Plugins, optional: Bool) {
         self.session = session
@@ -114,12 +113,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private func changed() {
         let state = session.plugins.state
         rebuild(state.catalog)
-        // A Connect tapped before the catalog answered goes now that it has.
-        if let asked = waiting, state != .loading {
-            waiting = nil
-            setStarting(asked, false)
-            if state.catalog != nil { open(asked) }
-        }
         if let browser, state.catalog?.installations?.first(where: { $0.id == browser.installationId })?.status == .active {
             self.browser = nil
             browser.page.dismiss(animated: true)
@@ -223,8 +216,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             cards = sections.enumerated().map { place, section in
                 let card = OnboardingToolCard(group: section.group, names: section.tools.map(\.name))
                 card.onTap = { [weak self] index in
-                    guard let self, let plugin = tools[place][index].plugin else { return }
-                    open(plugin.id)
+                    guard let self else { return }
+                    open(tools[place][index].id)
                 }
                 content.addSubview(card)
                 return card
@@ -234,40 +227,38 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         for (card, section) in zip(cards, sections) {
             card.pitch.string = Strings.CloudOnboarding.toolPitch(section.group, library: library)
             for (index, tool) in section.tools.enumerated() {
-                card.logos[index].image = picture(tool.id, tool.plugin?.image ?? catalog?.installations(of: tool.id).first?.image)
-                // A target once the catalog knows it; until then drawn where it will be.
-                card.name(index, tool.name, opens: tool.plugin != nil)
+                card.logos[index].image = picture(tool.id, nil)
             }
         }
         relayout()
     }
 
-    /// Straight to the web sign-in where the plugin has one (GitHub's
-    /// App), reusing an installation still waiting for it; else its page.
+    /// GitHub goes straight to its web sign-in, by the app's own word for
+    /// it (`OnboardingGate.Plugins.githubSignIn`): no plugin page between
+    /// and nothing asked of the catalog, so Connect works from the first
+    /// frame (Kirill, 2026-12-15). An installation still waiting for its
+    /// sign-in is used again, never a second one made: the catalog's if
+    /// it has answered, else read for the tap. Any other plugin the
+    /// server needs that signs in on the web does the same once the
+    /// catalog names its method; everything else opens its own page.
     private func open(_ pluginId: String) {
         let catalog = session.plugins.state.catalog
-        guard catalog != nil else {
-            // The step is whole before the catalog answers: a tap then waits for it.
-            guard waiting == nil else { return }
-            waiting = pluginId
-            setStarting(pluginId, true)
-            if session.plugins.state == .failed { session.plugins.load() }
-            return
-        }
-        guard let plugin = catalog?.plugin(pluginId), catalog?.canManage == true,
-              let method = plugin.authMethods.first(where: { if case .oauth = $0 { true } else { false } }) else {
+        let method = pluginId == Self.github ? OnboardingGate.Plugins.githubSignIn
+            : catalog?.plugin(pluginId)?.authMethods.first(where: { if case .oauth = $0 { true } else { false } })?.id
+        guard let methodId = method else {
             PluginScreens.open(pluginId: pluginId, session: session, from: self)
             return
         }
         guard starting == nil, browser == nil else { return }
         starting = pluginId
         setStarting(pluginId, true)
+        let known = catalog != nil
         let waiting = catalog?.installations(of: pluginId).first { $0.status != .active }?.id
-        let methodId = method.id
         Task { @MainActor [weak self, session] in
             do {
                 let (id, url) = try await session.plugins.write { client in
                     var id = waiting
+                    if id == nil, !known { id = try? await client.pluginCatalog().installations(of: pluginId).first { $0.status != .active }?.id }
                     if id == nil { id = try await client.installPlugin(pluginId).id }
                     guard let id else { throw CancellationError() }
                     return (id, try await client.connectPluginInstallation(id, method: methodId))

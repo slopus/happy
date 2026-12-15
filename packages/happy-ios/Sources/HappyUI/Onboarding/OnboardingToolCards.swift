@@ -294,14 +294,6 @@ final class OnboardingToolCard: UIView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// The tool at `index` by its name, and whether a tap opens it yet
-    /// (not before the catalog knows it).
-    func name(_ index: Int, _ name: String, opens: Bool) {
-        guard targets.indices.contains(index) else { return }
-        targets[index].accessibilityLabel = name
-        targets[index].isEnabled = opens
-    }
-
     /// The pitch at the largest size, of whole points, at which each of
     /// its two lines fits `width`; fitted again only when its words, the
     /// width or the person's text size change.
