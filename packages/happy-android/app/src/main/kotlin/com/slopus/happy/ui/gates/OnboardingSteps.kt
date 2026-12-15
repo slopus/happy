@@ -734,6 +734,8 @@ class NotificationsHost(
     val openSettings: () -> Unit,
     /** Happy on Google Play, for a build that can't get notifications. */
     val store: () -> Unit,
+    /** Turned off for Happy where no prompt can ask again: the step opens with Open settings. */
+    val off: Boolean = false,
 )
 
 /**
@@ -743,16 +745,18 @@ class NotificationsHost(
  * gate is done. Turned off for Happy, it opens the settings, and coming
  * back registers quietly; a build without push offers Google Play's.
  * Once the server says the gate is done, Continue. Skip for now while
- * optional.
+ * optional. A phone whose permission is already decided never shows it
+ * unless it holds the person ([com.slopus.happy.onboarding.withNotificationsDecided]).
  */
 @Composable
 internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mobileApp") {
     val host = actions.notifications
-    var next by rememberSaveable { mutableStateOf(PushOutcome.Registered) }
-    var note by remember { mutableStateOf<String?>(null) }
+    val off = stringResource(R.string.cloud_onboarding_notifications_off)
+    // Decided before the first frame, so the action never changes under the person without a tap.
+    var next by rememberSaveable { mutableStateOf(if (host?.off == true) PushOutcome.Denied else PushOutcome.Registered) }
+    var note by remember { mutableStateOf(if (host?.off == true) off else null) }
     val runner = rememberRunner()
     val failed = stringResource(R.string.cloud_onboarding_notifications_failed)
-    val off = stringResource(R.string.cloud_onboarding_notifications_off)
     val unsupported = stringResource(R.string.cloud_onboarding_notifications_unsupported)
     val primary = if (actions.done) continueAction(actions) else when (next) {
         PushOutcome.Registered -> CloudAction(

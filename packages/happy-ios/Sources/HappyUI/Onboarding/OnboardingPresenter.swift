@@ -184,7 +184,8 @@ final class OnboardingPresenter {
         case .plugins(let plugins):
             step = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: optional)
         case .mobileApp:
-            step = OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: optional)
+            step = OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: optional,
+                                                         off: driver.notifications == .denied)
         case .teammates:
             step = OnboardingTeammatesViewController(context: context, session: session, handle: serverName, optional: optional, web: web)
         case .paymentMethod:

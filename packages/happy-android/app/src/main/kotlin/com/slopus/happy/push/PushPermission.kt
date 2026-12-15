@@ -122,6 +122,15 @@ fun rememberNotificationPermission(): NotificationPermission {
 
 private const val KEY_ASKED = "notification-permission-asked"
 
+/**
+ * Whether the notification permission is decided, allowed or turned off, by
+ * [rememberNotificationPermission]'s rules: there is no prompt left to show.
+ * Before Android 13 there never is one; from 13 on, until it was asked once.
+ */
+fun notificationsDecided(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        context.applicationContext.getSharedPreferences(RegisteredPushTokenStore.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ASKED, false)
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()

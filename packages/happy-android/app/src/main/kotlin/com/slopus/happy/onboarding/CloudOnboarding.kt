@@ -31,6 +31,13 @@ data class CloudOnboarding(
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
+    /**
+     * The person already has a computer: Happy Desktop signed in to this server, as the server says,
+     * else (a server that doesn't say) one of their own computers running work. Nothing to set up.
+     */
+    val hasDesktop: Boolean get() = desktopHandoff?.desktop
+        ?: (gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.Computer }?.own == true)
+
     /** Only this sign-in's redeemed pair may finish silently after an interrupted approval. */
     val canFinishPair: Boolean get() = desktopHandoff?.let { it.state == DesktopHandoff.State.None && it.pairRedeemed && !it.required } == true &&
         blocking.isEmpty() && gates.none { it.blocking }
@@ -103,8 +110,11 @@ data class OnboardingGate(
         data class Plugins(val required: List<String>, val plugins: List<Plugin>) : Kind {
             data class Plugin(val id: String, val name: String, val required: Boolean, val active: Boolean)
         }
-        /** One of the person's computers runs their agents' work: added on a computer, so a phone passes it over ([OnboardingPlan.passesOver]). */
-        data object Computer : Kind
+        /**
+         * One of the person's computers runs their agents' work: added on a computer, so a phone passes it over
+         * ([OnboardingPlan.passesOver]). [own]: one of the person's own computers runs work now.
+         */
+        data class Computer(val own: Boolean = false) : Kind
         data class Teammates(val invited: Boolean, val members: Int) : Kind
         /** [registered]: a live push registration from a phone. */
         data class MobileApp(val registered: Boolean, val appStoreUrl: String?, val playStoreUrl: String?) : Kind
@@ -168,7 +178,7 @@ data class OnboardingGate(
 
         private fun kind(id: String, data: JsonObject): Kind = when (id) {
             "profile" -> Kind.Profile
-            "computer" -> Kind.Computer
+            "computer" -> Kind.Computer(data["own"].bool ?: false)
             "inference" -> Kind.Inference(data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false)
             "plugins" -> Kind.Plugins(
                 data["required"].strings.orEmpty(),
@@ -186,6 +196,14 @@ data class OnboardingGate(
     }
 }
 
+/**
+ * The phone's notification permission is decided, allowed or turned off: Turn on notifications
+ * has nothing to ask, so the mobileApp gate is passed over unless it holds the person back. Allowed,
+ * the phone registers on its own and the server marks the gate done; finishing skips it otherwise.
+ */
+fun CloudOnboarding.withNotificationsDecided(decided: Boolean): CloudOnboarding =
+    if (!decided) this else copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.MobileApp && !it.blocking })
+
 /** How far this phone has taken Continue on your computer for a server ([CloudOnboardingMarks.computerStep]). */
 enum class ComputerStepMark { SignedIn, Skipped }
 
@@ -194,7 +212,8 @@ enum class ComputerStepMark { SignedIn, Skipped }
  * from a prior login. Only servers without the handoff contract infer readiness from providers.
  */
 fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
-    if (legacy || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
+    // One already signed in is set up there, as the server's gates say.
+    if (legacy || hasDesktop || gates.any { it.id == OnboardingGate.CONTINUE_ON_COMPUTER }) return this
     val handoff = desktopHandoff
     if (handoff != null && (handoff.state != DesktopHandoff.State.None || handoff.pairRedeemed && !handoff.required)) return this
     if (handoff == null && (finished || gates.none { it.kind is OnboardingGate.Kind.Inference || it.kind is OnboardingGate.Kind.Plugins })) return this
@@ -304,7 +323,7 @@ data class OnboardingPlan(
          * every country, accepting Google Play's billing-policy risk.
          */
         fun passesOver(gate: OnboardingGate): Boolean = when (gate.kind) {
-            OnboardingGate.Kind.Computer, OnboardingGate.Kind.Payment -> true
+            is OnboardingGate.Kind.Computer, OnboardingGate.Kind.Payment -> true
             else -> false
         }
 

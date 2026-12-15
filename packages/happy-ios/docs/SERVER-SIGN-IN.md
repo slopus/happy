@@ -754,6 +754,11 @@ split contract (v1, frozen 2026-11-15).
   (Continue setup on your computer with Continue on this phone): a
   server is never held for its computer now, and a mark an older build
   left is cleared when it opens (`SetupWait` is a pairing's alone).
+  Someone who already has a desktop never sees it (`Onboarding.hasDesktop`):
+  the server says Happy Desktop is signed in to it for them
+  (`desktopHandoff.desktop`), or, from a server that doesn't say, the
+  computer gate says one of their own computers runs work (`data.own`).
+  Their AI and the rest are set up there, as the server's gates say.
 
 ## Sign-in
 

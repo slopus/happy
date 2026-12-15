@@ -234,7 +234,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
             else -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Profile),
                 OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true)),
-                OnboardingGate("computer", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Computer),
+                OnboardingGate("computer", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Computer()),
                 OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = github),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
                 OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)),

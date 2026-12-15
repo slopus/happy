@@ -59,7 +59,7 @@ class CloudOnboardingTest {
         assertEquals("https://play.google.com/x", (onboarding.gate("mobileApp")!!.kind as Kind.MobileApp).playStoreUrl)
         assertEquals(Kind.PaymentMethod, onboarding.gate("paymentMethod")!!.kind)
         assertEquals(Status.Skipped, onboarding.gate("teammates")!!.status)
-        assertEquals(Kind.Computer, parse("""{"finished":false,"gates":[{"id":"computer","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}""").gates.single().kind)
+        assertEquals(Kind.Computer(), parse("""{"finished":false,"gates":[{"id":"computer","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}""").gates.single().kind)
     }
 
     @Test
@@ -218,4 +218,59 @@ class CloudOnboardingTest {
         val other = Server(mapOf("POST /v0/onboarding/complete" to (200 to """{"completed":true,"landOn":"joy","landingAgentId":"a-joy"}""")))
         assertNull(OnboardingApi.complete(AgentClient(other, "t")))
     }
+
+    /**
+     * Signed in on the phone alone, with Happy Desktop already signed in to the server (its word,
+     * `desktop`), or, from a server that doesn't say, one of the person's own computers running work:
+     * no step asks them to set up a desktop. Nothing known of one, it still asks. As iOS's.
+     */
+    @Test
+    fun aPersonWithADesktopIsNeverAskedToSetOneUp() {
+        fun read(handoff: String, computer: String = "") = parse(
+            """{"finished":false,"desktopHandoff":$handoff,"gates":[
+              {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}$computer]}""",
+        )
+        val own = """,{"id":"computer","scope":"member","requirement":"optional","status":"done","canComplete":true,"data":{"own":true}}"""
+        val none = """,{"id":"computer","scope":"member","requirement":"optional","status":"open","canComplete":true,"data":{"own":false}}"""
+        listOf(
+            read("""{"state":"none","required":false,"desktop":true}""") to false,
+            read("""{"state":"none","required":true,"desktop":true}""") to false,
+            read("""{"state":"none","required":false,"desktop":true}""", none) to false,
+            read("""{"state":"none","required":false}""", own) to false,
+            read("""{"state":"none","required":false,"desktop":false}""", own) to true,
+            read("""{"state":"none","required":false,"desktop":null}""", none) to true,
+            read("""{"state":"none","required":false}""") to true,
+        ).forEach { (onboarding, asks) ->
+            assertEquals(onboarding.desktopHandoff.toString(), asks, onboarding.withComputerStep(null).gate(OnboardingGate.CONTINUE_ON_COMPUTER) != null)
+        }
+        assertEquals(Kind.Computer(own = true), read("""{"state":"none","required":false}""", own).gate("computer")?.kind)
+        // Older servers, without the handoff, read the computer gate the same way.
+        val older = parse(
+            """{"finished":false,"gates":[
+              {"id":"inference","scope":"member","requirement":"required","status":"done","canComplete":true},
+              {"id":"computer","scope":"member","requirement":"optional","status":"done","canComplete":true,"data":{"own":true}}]}""",
+        )
+        assertNull(older.withComputerStep(null).gate(OnboardingGate.CONTINUE_ON_COMPUTER))
+        assertTrue("a desktop that isn't a boolean is a broken answer", runCatching { read("""{"state":"none","required":false,"desktop":"yes"}""") }.isFailure)
+    }
+
+    /**
+     * The notification permission already decided on this phone: Turn on notifications is passed
+     * over, never shown, unless the gate holds the person; undecided, it stays where the server put it.
+     */
+    @Test
+    fun aDecidedNotificationPermissionPassesTheMobileAppGateOver() {
+        fun read(requirement: String, blocking: Boolean) = parse(
+            """{"finished":false,"blocking":${if (blocking) "[\"mobileApp\"]" else "[]"},"gates":[
+              {"id":"mobileApp","scope":"member","requirement":"$requirement","status":"open","blocking":$blocking,"canComplete":true,"data":{"registered":false}},
+              {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}]}""",
+        )
+        val optional = read("optional", blocking = false)
+        assertEquals(listOf("mobileApp", "teammates"), optional.withNotificationsDecided(false).gates.map { it.id })
+        assertEquals(listOf("teammates"), optional.withNotificationsDecided(true).gates.map { it.id })
+        assertEquals("teammates", OnboardingPlan.of(optional.withNotificationsDecided(true)).current?.id)
+        val required = read("required", blocking = true)
+        assertEquals(listOf("mobileApp", "teammates"), required.withNotificationsDecided(true).gates.map { it.id })
+    }
+
 }

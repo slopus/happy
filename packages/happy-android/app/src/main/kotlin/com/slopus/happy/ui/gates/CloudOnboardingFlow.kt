@@ -474,6 +474,8 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         },
                         openSettings = permission::openSettings,
                         store = { openUrl(context, app.playStoreUrl ?: PLAY_STORE) },
+                        // Shown while turned off only when it holds the person: the settings from the first frame.
+                        off = permission.info().let { !it.granted && !it.canAskAgain },
                     )
                 },
             ),
@@ -758,7 +760,7 @@ internal fun stepName(gate: OnboardingGate): String = stringResource(
         OnboardingGate.Kind.Profile -> R.string.cloud_onboarding_step_profile
         is OnboardingGate.Kind.Inference -> R.string.cloud_onboarding_step_inference
         is OnboardingGate.Kind.Plugins -> R.string.cloud_onboarding_step_plugins
-        OnboardingGate.Kind.Computer, is OnboardingGate.Kind.ContinueOnComputer -> R.string.cloud_onboarding_step_computer
+        is OnboardingGate.Kind.Computer, is OnboardingGate.Kind.ContinueOnComputer -> R.string.cloud_onboarding_step_computer
         is OnboardingGate.Kind.Teammates -> R.string.cloud_onboarding_step_teammates
         is OnboardingGate.Kind.MobileApp -> R.string.cloud_onboarding_step_mobile_app
         OnboardingGate.Kind.PaymentMethod -> R.string.cloud_onboarding_step_payment_method

@@ -2115,7 +2115,12 @@ change its wire behaviour on Android alone.
   `CloudOnboardingTags.SAVE_EXIT`), but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
-  notifications. There is no Back between steps, and the system back
+  notifications, passed over too while it doesn't block once the
+  notification permission is decided (`withNotificationsDecided`,
+  `notificationsDecided`; shown off, it opens on Open settings). The
+  computer step is never added for someone who already has a desktop
+  (`CloudOnboarding.hasDesktop`: `desktopHandoff.desktop`, else the
+  computer gate's `own`). There is no Back between steps, and the system back
   closes the walk as ✕ does. ✕ always closes the walk onto the server's
   home, even while a step blocks; a step that blocks comes back when the
   server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a

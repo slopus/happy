@@ -4,6 +4,7 @@ import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingDriver
 import com.slopus.happy.onboarding.withComputerStep
+import com.slopus.happy.onboarding.withNotificationsDecided
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.AgentConnections
@@ -124,6 +125,8 @@ class AgentSession internal constructor(
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** Onboarding completed here: the agent the server landed the person in, null for home. */
     private val onboardingCompleted: (landing: String?) -> Unit = {},
+    /** Whether the phone's notification permission is decided: onboarding's Turn on notifications has nothing to ask. */
+    private val notificationsDecided: () -> Boolean = { false },
     /** A new message queued by the person on this device, once per send. */
     internal val onUserMessage: () -> Unit = {},
     /**
@@ -644,10 +647,11 @@ class AgentSession internal constructor(
                 },
                 events = events, active = active, scope = scope,
                 mark = { onboardingCache?.computerStep(onboardingKey) },
+                notificationsDecided = notificationsDecided,
                 generation = { connections.grant(connectionId) },
                 received = ::cloudSetupSaid,
                 waiting = ::awaitsSetup,
-                initial = onboardingKey?.let { onboardingCache?.onboarding(it)?.withComputerStep(onboardingCache.computerStep(it)) },
+                initial = onboardingKey?.let { onboardingCache?.onboarding(it)?.withNotificationsDecided(notificationsDecided())?.withComputerStep(onboardingCache.computerStep(it)) },
                 // A walk is kept across launches, so the next one covers home before the gates are read.
                 keepWalking = { walks -> onboardingKey?.let { onboardingCache?.keepWalking(it, walks) } },
             )

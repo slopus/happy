@@ -16,6 +16,9 @@ extension Onboarding {
         /// Opaque proof that a skip or completion belongs to this login.
         /// Stays stable through a token refresh. Never stored on the phone.
         public var sessionBinding: String?
+        /// The server's word that this person has Happy Desktop signed in
+        /// to it; nil from a server that doesn't say.
+        public var desktop: Bool?
 
         static func validBinding(_ binding: String) -> Bool {
             binding.utf8.count == 43 && binding.allSatisfy {
@@ -40,6 +43,15 @@ extension Onboarding {
 
     var recoverPair: Bool { desktopHandoff?.pairRedeemed == true && canFinishOnPhone }
 
+    /// The person already has a computer: Happy Desktop signed in to this
+    /// server, as the server says, else (a server that doesn't say) one of
+    /// their own computers running work. Nothing to ask them to set up.
+    public var hasDesktop: Bool {
+        if let desktop = desktopHandoff?.desktop { return desktop }
+        if case .computer(let computer)? = gate("computer")?.kind { return computer.own }
+        return false
+    }
+
     /// A handoff replaces the walk, even when the last blocking gate
     /// turned done. The desktop still has to finish onboarding. An idle
     /// walk keeps its final pairing step when the last server gate closes.
@@ -54,7 +66,9 @@ extension Onboarding {
             // whose only outstanding work is a silent phone completion.
             shaped.finished = true
             shaped.gates = []
-        } else if handoff.required || !finished || walking {
+        } else if !hasDesktop, handoff.required || !finished || walking {
+            // No desktop yet: the phone's last step signs one in. One
+            // already signed in is set up there, as the server's gates say.
             shaped.finished = false
             shaped.gates.append(OnboardingGate(id: Self.computerGate, requirement: handoff.required ? .required : .optional,
                                                 kind: .computerSignIn(linked: !handoff.required)))
@@ -65,7 +79,7 @@ extension Onboarding {
     /// Servers without desktop handoffs still put the step after AI and
     /// Tools and rely on the old local mark when the computer signs in.
     private func oldComputerStep(signedIn: Bool) -> Onboarding {
-        guard !legacy, gate(Self.computerGate) == nil, let ai = gates.firstIndex(where: { if case .inference = $0.kind { true } else { false } }) else { return self }
+        guard !legacy, gate(Self.computerGate) == nil, !hasDesktop, let ai = gates.firstIndex(where: { if case .inference = $0.kind { true } else { false } }) else { return self }
         var shaped = self
         let linked = Self.linked(gates[ai])
         let at = (gates.lastIndex { if case .plugins = $0.kind { true } else { false } }).map { max($0, ai) } ?? ai

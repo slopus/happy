@@ -50,7 +50,27 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(payment.blocking)
         XCTAssertFalse(payment.canComplete)
         let computer = try Self.read(#"{"finished":false,"gates":[{"id":"computer","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{"own":false}}]}"#)
-        XCTAssertEqual(computer.gate("computer")?.kind, .computer, "known, so it is passed over rather than asking for an update")
+        XCTAssertEqual(computer.gate("computer")?.kind, .computer(.init(own: false)), "known, so it is passed over rather than asking for an update")
+    }
+
+    /// The notification permission already decided on this phone: Turn on
+    /// notifications is passed over, never shown, unless the gate holds the
+    /// person; undecided, it stays where the server put it.
+    func testADecidedNotificationPermissionPassesTheMobileAppGateOver() throws {
+        func read(_ requirement: String, blocking: Bool) throws -> Onboarding {
+            try Self.read(#"""
+            {"finished":false,"blocking":\#(blocking ? #"["mobileApp"]"# : "[]"),"gates":[
+              {"id":"mobileApp","scope":"member","requirement":"\#(requirement)","status":"open","blocking":\#(blocking),"canComplete":true,"data":{"registered":false}},
+              {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}
+            ]}
+            """#)
+        }
+        let optional = try read("optional", blocking: false)
+        XCTAssertEqual(optional.notificationsDecided(false).gates.map(\.id), ["mobileApp", "teammates"])
+        XCTAssertEqual(optional.notificationsDecided(true).gates.map(\.id), ["teammates"])
+        XCTAssertEqual(OnboardingPlan(optional.notificationsDecided(true)).current?.id, "teammates")
+        let required = try read("required", blocking: true)
+        XCTAssertEqual(required.notificationsDecided(true).gates.map(\.id), ["mobileApp", "teammates"], "a gate that holds the person shows")
     }
 
     /// `GET /v0/onboarding` as production happy-cluster (f592164a) sent it
