@@ -2025,12 +2025,18 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         relayout()
     }
 
+    /// Busy from Create until the server is open: the field and picture
+    /// off, the keyboard down and Create spinning; let go of (a name not
+    /// taken, no network), the field takes the keyboard again.
     func show(first: Bool, busy: Bool) {
         bodyLabel.string = first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage
+        let was = self.busy
         self.busy = busy
         primary.isLoading = busy
         field.text.isEnabled = !busy
         picture.isEnabled = !busy
+        if busy, !was { view.endEditing(true) }
+        if !busy, was, viewIfLoaded?.window != nil { field.text.becomeFirstResponder() }
     }
 
     func say(_ problem: CloudFlowProblem, why: (any Error)?) {
@@ -2038,13 +2044,16 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         say(why.map(CloudScreens.problem) ?? taken ?? Strings.HappyCloud.unreachable, problem: true)
     }
 
+    /// Create waits for no check: a valid name can be sent at once, and
+    /// the server's answer to Create is the last word. Only a check that
+    /// says the name is taken turns it off.
     @objc func edited() {
         checking?.cancel()
-        primary.isEnabled = false
         say("")
         let name = name
+        let valid = !name.isEmpty && HappyCloud.isValidName(name)
+        primary.isEnabled = valid
         guard !name.isEmpty else { return }
-        let valid = HappyCloud.isValidName(name)
         if valid { say(Strings.CloudConnect.checking) }
         checking = Task { [weak self] in
             guard valid else {
@@ -2056,8 +2065,10 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             switch answer {
             case .success(.available):
                 say(Strings.CloudConnect.available(name))
-                primary.isEnabled = true
-            case .success(let answer): say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
+            case .success(let answer):
+                say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
+                primary.isEnabled = false
+            // Not known: Create can still try.
             case .failure(let error): say(Strings.HappyCloud.failure(error), problem: true)
             }
         }

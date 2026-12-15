@@ -160,6 +160,8 @@ final class CloudScreensTests: XCTestCase {
         await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
         let screen = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
         screen.field.text.text = "happy"
+        screen.edited()
+        XCTAssertTrue(screen.primary.isEnabled, "Create waits for no availability check")
         screen.primary.tapped()
         await settle { screen.toast.message == "That name is taken." }
         XCTAssertEqual(screen.toast.message, "That name is taken.")
@@ -176,8 +178,14 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController === screen, "a name not taken on stays on its form")
 
         await http.answer("POST /v1/servers", 201, #"{"server":{"id":"s1","name":"happy","url":"https://happy.happy-clusters.com/","role":"owner","createdAt":"2026-11-06T10:00:00Z"}}"#)
+        await http.hold("POST /v1/servers/s1/token")
         screen.primary.tapped()
         await settle { await http.requests.contains { $0.url.path == "/v1/servers/s1/token" } }
+        // Made and being opened: the form stays, spinning, never a Connecting screen.
+        XCTAssertTrue(navigation.topViewController === screen, "\(navigation.viewControllers)")
+        XCTAssertTrue(screen.primary.isLoading)
+        XCTAssertFalse(screen.field.text.isEnabled)
+        await http.release("POST /v1/servers/s1/token")
         let created = await http.requests.last { $0.method == "POST" && $0.url.path == "/v1/servers" }
         XCTAssertEqual(created?.url.absoluteString, HappyCloud.api + "/v1/servers")
         XCTAssertEqual(created?.headers["Authorization"], "Bearer account")
