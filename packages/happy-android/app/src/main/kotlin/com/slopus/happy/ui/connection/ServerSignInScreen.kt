@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -114,7 +115,7 @@ fun ServerSignInScreen(
             )
 
             @Composable
-            fun Field(value: String, onChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, keyboard: KeyboardOptions) = HappyTextField(
+            fun Field(value: String, onChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, keyboard: KeyboardOptions, actions: KeyboardActions = KeyboardActions.Default) = HappyTextField(
                 value = value,
                 onValueChange = onChange,
                 placeholder = placeholder,
@@ -125,6 +126,7 @@ fun ServerSignInScreen(
                 singleLine = true,
                 enabled = enabled,
                 keyboardOptions = keyboard,
+                keyboardActions = actions,
                 modifier = Modifier.testTag(tag),
             )
 
@@ -166,6 +168,7 @@ fun ServerSignInScreen(
                         ServerSignInTags.NAME,
                         enabled = !state.saving,
                         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                        actions = KeyboardActions(onDone = { if (name.isNotBlank() && !state.saving) onSubmitName(name) }),
                     )
                     if (state.failed) Line(stringResource(R.string.team_server_name_failed), note, secondary = true)
                     Spacer(Modifier.height(8.dp))

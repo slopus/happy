@@ -1272,31 +1272,33 @@ private fun CloudWelcome(
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<PasswordSignIn?>(null) }
     val scope = rememberCoroutineScope()
+    val canSignIn = login.isNotBlank() && password.isNotEmpty() && !busy
+    fun signIn() {
+        busy = true
+        outcome = null
+        scope.launch {
+            try {
+                outcome = signInWithPassword(login.trim(), password)
+            } finally {
+                busy = false
+            }
+        }
+    }
     CloudFrame(
         title = stringResource(R.string.cloud_title),
         body = stringResource(R.string.cloud_test_title),
         art = R.raw.state_closed_lock,
         primary = CloudAction(
             stringResource(R.string.cloud_test_sign_in),
-            {
-                busy = true
-                outcome = null
-                scope.launch {
-                    try {
-                        outcome = signInWithPassword(login.trim(), password)
-                    } finally {
-                        busy = false
-                    }
-                }
-            },
-            enabled = login.isNotBlank() && password.isNotEmpty() && !busy,
+            ::signIn,
+            enabled = canSignIn,
             loading = busy,
         ),
         secondary = github,
         onBack = onBack,
     ) {
         CloudField(login, { login = it; outcome = null }, stringResource(R.string.cloud_test_login), CloudTags.LOGIN, !busy, KeyboardType.Ascii, ImeAction.Next)
-        CloudField(password, { password = it; outcome = null }, stringResource(R.string.cloud_test_password), CloudTags.PASSWORD, !busy, KeyboardType.Password, ImeAction.Done, PasswordVisualTransformation())
+        CloudField(password, { password = it; outcome = null }, stringResource(R.string.cloud_test_password), CloudTags.PASSWORD, !busy, KeyboardType.Password, ImeAction.Done, PasswordVisualTransformation(), onIme = { if (canSignIn) signIn() })
         // Its room is kept, so a wrong password moves nothing.
         Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
             when (val failed = outcome) {
@@ -1724,10 +1726,11 @@ fun CloudCreateScreen(
         wasBusy[0] = busy
     }
     val taken = availability == CloudName.Taken || availability == CloudName.Reserved
+    val canCreate = CloudNames.valid(name) && !taken && !busy
     CloudFrame(
         title = stringResource(R.string.cloud_create),
         body = stringResource(if (first) R.string.cloud_create_first_detail else R.string.cloud_create_detail),
-        primary = CloudAction(stringResource(R.string.cloud_create_button), onCreate, enabled = CloudNames.valid(name) && !taken && !busy, loading = busy),
+        primary = CloudAction(stringResource(R.string.cloud_create_button), onCreate, enabled = canCreate, loading = busy),
         onBack = onBack,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
         // Create held above the keyboard, as Create your profile's Continue.
@@ -1742,6 +1745,7 @@ fun CloudCreateScreen(
     ) {
         CloudField(
             name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done,
+            onIme = { if (canCreate) onCreate() },
             statusBelow = null, modifier = Modifier.focusRequester(field), prefix = "@",
         )
         val handle = "@$name"
@@ -1975,6 +1979,7 @@ fun CloudEmailScreen(
     onBack: () -> Unit,
     onDismiss: () -> Unit = {},
 ) {
+    val canSend = CloudEmail.plausible(email) && wait <= 0 && !busy
     CloudFrame(
         title = stringResource(R.string.cloud_email_title),
         body = stringResource(R.string.cloud_email_detail),
@@ -1982,13 +1987,13 @@ fun CloudEmailScreen(
         primary = CloudAction(
             if (wait > 0) stringResource(R.string.cloud_email_wait, CloudEmail.countdown(wait)) else stringResource(R.string.cloud_email_send),
             onSend,
-            enabled = CloudEmail.plausible(email) && wait <= 0 && !busy,
+            enabled = canSend,
             loading = busy,
         ),
         notice = emailNotice(outcome, onDismiss),
         onBack = onBack,
     ) {
-        CloudField(email, onEmail, stringResource(R.string.cloud_email_placeholder), CloudTags.EMAIL, !busy, KeyboardType.Email, ImeAction.Done, autofill = ContentType.EmailAddress)
+        CloudField(email, onEmail, stringResource(R.string.cloud_email_placeholder), CloudTags.EMAIL, !busy, KeyboardType.Email, ImeAction.Done, autofill = ContentType.EmailAddress, onIme = { if (canSend) onSend() })
     }
 }
 
@@ -2032,6 +2037,7 @@ fun CloudEmailCodeScreen(
     onDismiss: () -> Unit = {},
 ) {
     val resendIn = maxOf(wait, resendWait)
+    val canVerify = code.length == CloudEmail.CODE_LENGTH && wait <= 0 && !busy
     CloudFrame(
         title = stringResource(R.string.cloud_email_code_title),
         body = stringResource(R.string.cloud_email_code_detail, CloudEmail.unbroken(email)),
@@ -2039,7 +2045,7 @@ fun CloudEmailCodeScreen(
         primary = CloudAction(
             if (wait > 0) stringResource(R.string.cloud_email_wait, CloudEmail.countdown(wait)) else stringResource(R.string.cloud_email_verify),
             onVerify,
-            enabled = code.length == CloudEmail.CODE_LENGTH && wait <= 0 && !busy,
+            enabled = canVerify,
             loading = busy,
         ),
         secondary = CloudAction(
@@ -2061,6 +2067,7 @@ fun CloudEmailCodeScreen(
             KeyboardType.NumberPassword,
             ImeAction.Done,
             autofill = ContentType.SmsOtpCode,
+            onIme = { if (canVerify) onVerify() },
         )
     }
 }
@@ -2368,7 +2375,7 @@ internal fun CloudField(
             prefix = prefix,
             trailing = trailing,
             textColor = textColor,
-            keyboardActions = KeyboardActions(onAny = { onIme?.invoke() }),
+            keyboardActions = if (onIme == null) KeyboardActions.Default else KeyboardActions(onAny = { onIme() }),
             modifier = modifier.testTag(tag).then(if (autofill == null) Modifier else Modifier.semantics { contentType = autofill }),
         )
     }
