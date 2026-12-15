@@ -79,6 +79,12 @@ final class AccountSwitcher: NSObject {
     /// screen places it once and it keeps itself up to date.
     var barItem: UIBarButtonItem { item }
 
+    /// The bar's buttons stand up a vertical bar (an iPhone Duo's), not
+    /// beside the title: it has the bar's width.
+    var buttonsAside = false {
+        didSet { if buttonsAside != oldValue { controller?.view.setNeedsLayout() } }
+    }
+
     /// The face is the bar's title (`view` as `navigationItem.titleView`),
     /// which the bar centres, rather than `barItem`. A title has none of
     /// the bar's glass round it, so the face draws its own, as a chat's
@@ -181,16 +187,16 @@ final class AccountSwitcher: NSObject {
             button.maximumWidth = AccountSwitcherLayout.centredWidth(
                 barWidth: navigation.navigationBar.bounds.width,
                 safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
-                leadingItems: controller.navigationItem.leftBarButtonItems?.count ?? 0,
-                trailingItems: controller.navigationItem.rightBarButtonItems?.count ?? 0
+                leadingItems: buttonsAside ? 0 : controller.navigationItem.leftBarButtonItems?.count ?? 0,
+                trailingItems: buttonsAside ? 0 : controller.navigationItem.rightBarButtonItems?.count ?? 0
             )
             return
         }
         button.maximumWidth = AccountSwitcherLayout.availableWidth(
             barWidth: navigation.navigationBar.bounds.width,
             safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
-            leadingItems: (controller.navigationItem.leftBarButtonItems ?? []).filter { $0 !== item }.count,
-            trailingItems: controller.navigationItem.rightBarButtonItems?.count ?? 0
+            leadingItems: buttonsAside ? 0 : (controller.navigationItem.leftBarButtonItems ?? []).filter { $0 !== item }.count,
+            trailingItems: buttonsAside ? 0 : controller.navigationItem.rightBarButtonItems?.count ?? 0
         )
     }
 

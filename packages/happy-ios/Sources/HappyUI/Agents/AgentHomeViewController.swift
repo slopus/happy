@@ -10,8 +10,10 @@ import UIKit
 /// account's picture and name, the name giving way to the link's status
 /// while the computer isn't live; a tap opens the accounts' menu, which
 /// switches. Settings (but on an iPhone) and the call are at the right.
-/// Search, compose and the microphone are in UIKit's bottom toolbar; what
-/// search finds shows over home, which stays where it was.
+/// Search, compose and the microphone are in UIKit's bottom toolbar, or
+/// search and compose with the header at the top of the vertical bar
+/// where there is one (an iPhone Duo); what search finds shows over home,
+/// which stays where it was.
 ///
 /// On an iPhone the face is the bar's title, centred, ☰ is at the left and
 /// opens the drawer (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
@@ -35,8 +37,20 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         onSettings: { [weak self] in self?.openSettings() },
         onCompose: { [weak self] in self?.compose() }
     )
+    /// Prominent in the round button's fill, black in light and white in
+    /// dark, as the iPad sidebar's New thread is; at the end of the
+    /// toolbar, or last up a vertical bar.
     private lazy var composeItem: UIBarButtonItem = {
         let item = HeaderBar.composeItem { [weak self] in self?.compose() }
+        item.sharesBackground = false
+        item.style = .prominent
+        item.tintColor = UIColor(Palette.roundButtonFill)
+        return item
+    }()
+    /// Search up a vertical bar, between the call and compose.
+    /// Its own glass, not the call's.
+    private lazy var railSearchItem: UIBarButtonItem = {
+        let item = HeaderBar.searchItem { [weak self] in self?.beginRailSearch() }
         item.sharesBackground = false
         return item
     }()
@@ -144,6 +158,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             self.applyGround()
             self.applyChrome()
         }
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, previous: UITraitCollection) in
+                guard self.traitCollection.verticalBarEdge != previous.verticalBarEdge else { return }
+                self.applyChrome()
+            }
+        }
+        #endif
         addChild(v2)
         v2.view.frame = view.bounds
         v2.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -234,6 +256,22 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private func searchEnded() {
         v2.endSearch()
         updateEdge()
+        // Beside a vertical bar the field goes with the search, and the
+        // rail's button stays.
+        if hasVerticalBar, !traitCollection.isSidebarColumn {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !search.isActive, hasVerticalBar else { return }
+                navigationItem.searchController = nil
+            }
+        }
+    }
+
+    /// The rail's search: the field opens in the bar at the top, while
+    /// search is open.
+    private func beginRailSearch() {
+        search.install()
+        navigationController?.navigationBar.layoutIfNeeded()
+        search.begin()
     }
 
     /// Where search, settings and compose are: the phone's toolbar and
@@ -261,6 +299,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             navigationItem.searchController = nil
             toolbarItems = nil
             bottomBar.follow(v2.list)
+        } else if hasVerticalBar {
+            // Search is a button until it's tapped (`beginRailSearch`).
+            navigationItem.searchController = nil
+            toolbarItems = nil
+            bottomBar.follow(nil)
         } else {
             search.install()
             toolbarItems = recordingToolbar == nil ? restingToolbarItems : recordingToolbarItems
@@ -282,13 +325,21 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// The bar's room, the microphone, and compose's room.
     private var recordingToolbarItems: [UIBarButtonItem] { Self.atTheFoot([recordBarItem, .flexibleSpace(), recordItem, composeRoom]) }
 
-    /// iOS 27.1 runs a toolbar down the side, under the status bar, on a
-    /// device that has one (an iPhone Duo, folded or open).
-    /// Home's stays at the foot, as on every other phone: the microphone's
-    /// recording bar grows along it from search's field, and the
-    /// microphone, a view of its own, can't go into a vertical bar, so
-    /// UIKit split the toolbar, search and compose up the side and the
-    /// microphone alone at the foot over the list.
+    /// iOS 27.1 stands the status bar up the window's side on a device
+    /// that has one (an iPhone Duo, folded or open), and runs a toolbar
+    /// down that side under it.
+    private var hasVerticalBar: Bool {
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
+        #endif
+        return false
+    }
+
+    /// Home's toolbar keeps to the foot: the microphone's recording bar
+    /// grows along it from search's field, and the microphone, a view of
+    /// its own, can't go into a vertical bar. Beside one, home has no
+    /// toolbar: search and compose are the header's, up the side
+    /// (`updateBar`), and the microphone is off.
     private static func atTheFoot(_ items: [UIBarButtonItem]) -> [UIBarButtonItem] {
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
@@ -344,10 +395,17 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         guard let switcher else { return }
         let sidebar = traitCollection.isSidebarColumn
         navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
-        navigationItem.rightBarButtonItems = HeaderBar.trailing([
-            .call: mayWrite ? callItem : nil,
-            .settings: usesDrawer || sidebar ? nil : settingsItem,
-        ].compactMapValues { $0 })
+        let upTheSide = hasVerticalBar && !sidebar && !showsSignedOut
+        switcher.buttonsAside = upTheSide
+        if upTheSide {
+            // Down the vertical bar under ☰: the call, search, compose.
+            navigationItem.rightBarButtonItems = mayWrite ? [composeItem, railSearchItem, callItem] : [railSearchItem]
+        } else {
+            navigationItem.rightBarButtonItems = HeaderBar.trailing([
+                .call: mayWrite ? callItem : nil,
+                .settings: usesDrawer || sidebar ? nil : settingsItem,
+            ].compactMapValues { $0 })
+        }
         switcher.isTitle = usesDrawer
         navigationItem.titleView = usesDrawer ? switcher.view : nil
     }
