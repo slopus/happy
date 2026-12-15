@@ -233,7 +233,7 @@ Preserve credential and push compatibility on upgrades.
    crashed a retained page shown again (b/549552303), so don't use it. Steve made two exceptions: the
    first screen (`ui/start`): no bar, only a floating ⋮ over the
    full-window gradient; and the QR scanner: no bar, the camera full
-   window with a floating close (✕) top right.
+   window with a floating close (✕) top left.
 6. **System back works on every screen, predictive back included**
    (`enableOnBackInvokedCallback`). A `BackHandler` may close something open
    on the screen (a sheet, the focused dock) and then let back through; it

@@ -95,7 +95,7 @@ class QrScannerTest {
                 ways = ScannerWay.entries, serverLabel = "happy.example.com", onWay = { picked += it },
             ) {}
         }
-        assertBox("more", rule.node(QrScannerTags.MORE).bounds, 16.dp, 10.dp, 44.dp, 44.dp)
+        assertBox("more", rule.node(QrScannerTags.MORE).bounds, 351.dp, 10.dp, 44.dp, 44.dp)
         rule.node(QrScannerTags.MORE).performClick()
         rule.onNodeWithText("Enter link manually").assertExists()
         rule.onNodeWithText("Restore Happy CLI account").assertExists()
@@ -163,10 +163,10 @@ class QrScannerTest {
         rule.setHappyContent(dark = true) {
             QrScannerScreen(CameraAccess.Granted, torchOn = false, onTorch = { torches++ }, onBack = {}, onOpenSettings = {}) {}
         }
-        // No header: the camera fills the window, the close button floats top right.
+        // No header: the camera fills the window, the close button floats top left.
         rule.node(HeaderTags.BAR).assertDoesNotExist()
         assertBox("camera", rule.node(QrScannerTags.CAMERA).bounds, 0.dp, 0.dp, 411.dp, 891.dp)
-        assertBox("close", rule.node(QrScannerTags.CLOSE).bounds, 351.dp, 10.dp, 44.dp, 44.dp)
+        assertBox("close", rule.node(QrScannerTags.CLOSE).bounds, 16.dp, 10.dp, 44.dp, 44.dp)
         // 260 square, centred in the window.
         assertBox("viewfinder", rule.node(QrScannerTags.VIEWFINDER).bounds, 75.5.dp, 315.5.dp, 260.dp, 260.dp)
         val hint = rule.node(QrScannerTags.HINT).bounds
