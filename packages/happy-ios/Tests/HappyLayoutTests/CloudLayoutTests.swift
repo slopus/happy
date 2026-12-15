@@ -575,4 +575,29 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(OnboardingToolPillLayout(count: 2, width: 344).tiles.map(\.logo.minX), [64, 228])
         XCTAssertEqual(OnboardingToolPillLayout(count: 0, width: 344).tiles, [])
     }
+
+    /// Add a card's perks: one card, each row's emoji level with its title,
+    /// a row as tall as its words or the emoji, whichever is taller.
+    func testThePerksStackInOneCard() {
+        let layout = OnboardingPerksLayout(width: 345, rows: [(22, 20), (22, 40), (22, 0)])
+        XCTAssertEqual(OnboardingPerksLayout.textWidth(345), 269)
+        XCTAssertEqual(layout.rows.map(\.emoji), [
+            CGRect(x: 16, y: 16, width: 32, height: 32),
+            CGRect(x: 16, y: 76, width: 32, height: 32),
+            CGRect(x: 16, y: 156, width: 32, height: 32),
+        ])
+        XCTAssertEqual(layout.rows.map(\.title), [
+            CGRect(x: 60, y: 16, width: 269, height: 22),
+            CGRect(x: 60, y: 76, width: 269, height: 22),
+            CGRect(x: 60, y: 156, width: 269, height: 22),
+        ])
+        XCTAssertEqual(layout.rows.map(\.detail), [
+            CGRect(x: 60, y: 40, width: 269, height: 20),
+            CGRect(x: 60, y: 100, width: 269, height: 40),
+            CGRect(x: 60, y: 178, width: 269, height: 0),
+        ])
+        XCTAssertEqual(layout.height, 204, "the last row is the emoji's 32 tall; 16 under it")
+        XCTAssertEqual(OnboardingPerksLayout(width: 345, rows: []).height, 0)
+    }
 }
+

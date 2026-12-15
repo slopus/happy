@@ -21,7 +21,12 @@ final class OnboardingCardUITests: XCTestCase {
 
     func testTheOfferIsSaidAndComingBackFromStripeMovesOn() {
         let app = launch()
-        XCTAssertTrue(app.staticTexts["Get $10 of credit, valid for 30 days. You won’t be charged now."].waitForExistence(timeout: 5))
+        // The selling page: the headline, the reward, and what the credit buys.
+        XCTAssertTrue(app.staticTexts["$10 to try everything"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Get $10 of credit, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertTrue(app.staticTexts["Image generation"].exists)
+        XCTAssertTrue(app.staticTexts["Sandboxes"].exists)
+        XCTAssertTrue(app.buttons["onboarding-primary"].isHittable, "Add card stays in reach over the list")
         shoot("card-offer")
         app.buttons["onboarding-primary"].tap()
         // SFSafariViewController's own Close.
@@ -40,7 +45,29 @@ final class OnboardingCardUITests: XCTestCase {
         let app = launch(["-claimedpromotion"])
         XCTAssertTrue(app.staticTexts["With a card on file, adding credit later takes one step. You won’t be charged now."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Get $10 of credit, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertTrue(app.staticTexts["Add a card"].exists)
+        XCTAssertFalse(app.staticTexts["Image generation"].exists, "no perks without an offer")
         shoot("card-plain")
+    }
+
+    /// On the smallest phone the perks scroll alone; the last one comes into view.
+    func testThePerksScrollOnASmallPhone() {
+        let app = launch()
+        let last = app.staticTexts["Voice and audio"]
+        let add = app.buttons["onboarding-primary"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        // A finger's drag from a row in sight (the card's middle can sit
+        // under Add card); XCUI's quick swipe doesn't move this scroll.
+        let row = app.staticTexts["Video models"]
+        // Above Add card, not under it: the label is there either way.
+        for _ in 0..<4 where last.frame.maxY > add.frame.minY {
+            let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -250)))
+            sleep(1)
+        }
+        XCTAssertLessThanOrEqual(last.frame.maxY, add.frame.minY)
+        XCTAssertTrue(add.isHittable)
+        shoot("card-offer-scrolled")
     }
 
     func testAServerWithoutPaymentsLeavesSkip() {

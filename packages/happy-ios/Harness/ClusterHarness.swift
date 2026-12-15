@@ -503,6 +503,16 @@ actor ClusterServer: AgentTransport {
         String(data: try! JSONEncoder().encode([key: text]), encoding: .utf8)!
     }
 
+    /// What the `card-bonus` promotion says the credit buys.
+    static let perks = [
+        ("🎨", "Image generation", "Nano Banana Pro, Seedream and more"),
+        ("🎬", "Video models", "Veo, Kling and Seedance, from a prompt or a picture"),
+        ("🧠", "Frontier models", "Claude, GPT and Gemini, without your own keys"),
+        ("🌐", "External browsers", "Agents browse, sign in and fill in forms for you"),
+        ("📦", "Sandboxes", "Run code safely in a computer of its own"),
+        ("🎙️", "Voice and audio", "Speech, music and transcripts with speakers"),
+    ].map { #"{"emoji":"\#($0.0)","title":"\#($0.1)","detail":"\#($0.2)"}"# }.joined(separator: ",")
+
     /// Onboarding's gates (`-gates`), in order; nil: the route answers
     /// completed with none.
     private var gates: [Gate]?
@@ -655,7 +665,7 @@ actor ClusterServer: AgentTransport {
             let arguments = ProcessInfo.processInfo.arguments
             if arguments.contains("-nopromotion") { return refuse(404, "promotion_not_found", "No such promotion.") }
             let status = arguments.contains("-claimedpromotion") ? "claimed" : "available"
-            return ok(#"{"id":"card-bonus","title":"Card bonus","description":"Credit for adding a card.","howTo":"Add a card.","reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"\#(status)","claimedAt":null,"reason":null,"endsAt":null}"#)
+            return ok(#"{"id":"card-bonus","title":"Card bonus","description":"Credit for adding a card.","howTo":"Add a card.","headline":"$10 to try everything","perks":[\#(Self.perks)],"reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"\#(status)","claimedAt":null,"reason":null,"endsAt":null}"#)
         case ("POST", "/v0/payments/setup"):
             if ProcessInfo.processInfo.arguments.contains("-paymentsdown") { return refuse(503, "payments_unavailable", "Payments are unavailable.") }
             return ok(#"{"url":"https://checkout.stripe.com/c/pay/cs_test_harness"}"#)

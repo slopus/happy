@@ -9,9 +9,13 @@ import UIKit
 /// (`hasPaymentMethod`). Desktop's step (AppCloudOnboarding.tsx), on the
 /// phone; why iOS shows it at all is in `OnboardingPlan.passesOver`.
 ///
-/// While the `card-bonus` promotion is available to this account, the step
-/// says what it gives (`GET /v0/promotions/card-bonus`); a 404 or any other
-/// failure is no promotion. Add card opens Stripe's page in the app's own
+/// While the `card-bonus` promotion is available to this account
+/// (`GET /v0/promotions/card-bonus`), the step sells it (Steve,
+/// 2026-12-15): its headline as the title, the reward under it, and what
+/// the credit buys (`perks`) as a list that scrolls alone over a pinned Add
+/// card. Without it (a 404, any failure, claimed or not eligible) the step
+/// is calm: Add a card and a plain line. Its words wait for that answer, a
+/// moment at most, so the calm words never flash before the offer. Add card opens Stripe's page in the app's own
 /// browser and waits; the browser closing, the app coming back or
 /// `payments.updated` syncs payments and reads onboarding again, and the
 /// step moves on by itself once its gate is done. A server that can't take
@@ -32,6 +36,9 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     private var unavailable = false
     private var events: Task<Void, Never>?
     private var reading: Task<Void, Never>?
+    private let perks = OnboardingPerksView()
+    /// How long the words wait for the promotion before the calm ones show.
+    static var promotionWait: Duration = .seconds(2)
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
 
     init(context: AppContext, session: Session, optional: Bool, skippable: Bool) {
@@ -43,6 +50,9 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         raisesHeader = true
         // Skip for now in the bar, as the other steps have it (Steve, 2026-12-15).
         secondaryInBar = true
+        // The perks scroll alone; Add card stays in reach (the List template).
+        pinsActions = true
+        scrollsHeader = true
     }
 
     isolated deinit {
@@ -58,6 +68,9 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.addCard() }
+        perks.accessibilityIdentifier = "onboarding-card-perks"
+        content.addSubview(perks)
+        for words in [titleLabel, bodyLabel] as [UIView] { words.alpha = 0 }
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.waiting else { return }
@@ -77,13 +90,33 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
             guard !Task.isCancelled, let self else { return }
             show(promotion)
         }
+        Task { [weak self] in
+            try await Task.sleep(for: Self.promotionWait)
+            self?.reveal()
+        }
     }
 
-    /// What the promotion offers, if it is available to this account.
+    /// The promotion's offer, if it is available to this account; else the
+    /// calm step.
     func show(_ promotion: Promotion?) {
         self.promotion = promotion
-        body = promotion?.offer.map { Strings.CloudOnboarding.cardBonus($0) } ?? Strings.CloudOnboarding.cardBody
+        typealias Text = Strings.CloudOnboarding
+        let offer = promotion?.offer
+        let headline = offer == nil ? nil : promotion?.headline
+        titleLabel.string = headline.flatMap { $0.isEmpty ? nil : $0 } ?? Text.cardTitle
+        body = offer.map { Text.cardBonus($0) } ?? Text.cardBody
+        perks.show(offer == nil ? [] : promotion?.perks ?? [])
         if !waiting, !unavailable { say(body: body) }
+        relayout()
+        reveal()
+    }
+
+    /// The words, once the promotion answered or the wait for it ended.
+    private func reveal() {
+        guard titleLabel.alpha == 0 else { return }
+        let words: [UIView] = [titleLabel, bodyLabel]
+        guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return words.forEach { $0.alpha = 1 } }
+        UIView.animate(withDuration: 0.2) { words.forEach { $0.alpha = 1 } }
     }
 
     private func say(body: String) {
@@ -171,6 +204,72 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     }
 
     func say(_ problem: String?) { warn(problem) }
+
+    // MARK: Layout
+
+    override func contentHeight(width: CGFloat) -> CGFloat { perks.height(width: width) }
+
+    override func layoutContent() {
+        perks.setLayoutFrame(CGRect(x: 0, y: 0, width: content.bounds.width, height: perks.height(width: content.bounds.width)))
+    }
+}
+
+/// What the card's credit buys, on glass over the gradient: each perk's
+/// emoji, its title, and its line under it (`OnboardingPerksLayout`).
+final class OnboardingPerksView: UIView {
+    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private var rows: [(emoji: UILabel, title: StyledLabel, detail: StyledLabel)] = []
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        glass.clipsToBounds = true
+        glass.layer.cornerRadius = 22
+        glass.layer.cornerCurve = .continuous
+        glass.isUserInteractionEnabled = false
+        addSubview(glass)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ perks: [Promotion.Perk]) {
+        rows.forEach { $0.emoji.removeFromSuperview(); $0.title.removeFromSuperview(); $0.detail.removeFromSuperview() }
+        rows = perks.map { perk in
+            let emoji = UILabel()
+            emoji.text = perk.emoji
+            emoji.font = .systemFont(ofSize: 26)
+            emoji.textAlignment = .center
+            emoji.isAccessibilityElement = false
+            let title = StyledLabel(style: TextStyle(.semiBold, size: 17, lineHeight: 22, maxScale: CloudStageLayout.Metrics.pillTextMaxScale),
+                                    color: Palette.startText, lines: 0)
+            title.string = perk.title
+            let detail = StyledLabel(style: TextStyle(.regular, size: 15, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale),
+                                     color: Palette.startTextSecondary, lines: 0)
+            detail.string = perk.detail
+            for view in [emoji, title, detail] as [UIView] { addSubview(view) }
+            return (emoji, title, detail)
+        }
+        isHidden = rows.isEmpty
+        setNeedsLayout()
+    }
+
+    private func layout(width: CGFloat) -> OnboardingPerksLayout {
+        let text = OnboardingPerksLayout.textWidth(width)
+        return OnboardingPerksLayout(width: width, rows: rows.map { row in
+            (row.title.measurable.height(fitting: text), row.detail.string.isEmpty ? 0 : row.detail.measurable.height(fitting: text))
+        })
+    }
+
+    func height(width: CGFloat) -> CGFloat { rows.isEmpty ? 0 : layout(width: width).height }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        glass.setLayoutFrame(bounds)
+        for (row, frames) in zip(rows, layout(width: bounds.width).rows) {
+            row.emoji.setLayoutFrame(frames.emoji)
+            row.title.setLayoutFrame(frames.title)
+            row.detail.setLayoutFrame(frames.detail)
+        }
+    }
 }
 
 extension OnboardingCardViewController: @MainActor SFSafariViewControllerDelegate {

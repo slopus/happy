@@ -23,6 +23,24 @@ public struct Promotion: Equatable, Sendable {
         }
     }
 
+    /// One thing the credit buys, for the step to sell it: an emoji, a
+    /// title and a line under it ("🎨", "Image generation", "Nano Banana
+    /// Pro, Seedream and more").
+    public struct Perk: Equatable, Sendable {
+        public var emoji: String
+        public var title: String
+        public var detail: String
+
+        public init(emoji: String, title: String, detail: String = "") {
+            self.emoji = emoji
+            self.title = title
+            self.detail = detail
+        }
+    }
+
+    /// The most perks a step shows; the server sends at most this many.
+    public static let maxPerks = 8
+
     /// Credit for adding a card, once per account.
     public static let cardBonus = "card-bonus"
 
@@ -30,6 +48,12 @@ public struct Promotion: Equatable, Sendable {
     public var title: String
     public var description: String
     public var howTo: String
+    /// The step's title while it is available ("$10 to try everything");
+    /// empty: the step's own.
+    public var headline: String
+    /// What the credit buys, in the server's order; a perk without a
+    /// title is left out.
+    public var perks: [Perk]
     /// Nil: the server gave none this app can read, so nothing is offered.
     public var reward: Reward?
     public var status: Status
@@ -38,12 +62,14 @@ public struct Promotion: Equatable, Sendable {
     public var reason: String?
     public var endsAt: Date?
 
-    public init(id: String, title: String = "", description: String = "", howTo: String = "", reward: Reward?, status: Status,
-                claimedAt: Date? = nil, reason: String? = nil, endsAt: Date? = nil) {
+    public init(id: String, title: String = "", description: String = "", howTo: String = "", headline: String = "", perks: [Perk] = [],
+                reward: Reward?, status: Status, claimedAt: Date? = nil, reason: String? = nil, endsAt: Date? = nil) {
         self.id = id
         self.title = title
         self.description = description
         self.howTo = howTo
+        self.headline = headline
+        self.perks = perks
         self.reward = reward
         self.status = status
         self.claimedAt = claimedAt
@@ -67,6 +93,11 @@ public struct Promotion: Equatable, Sendable {
             title: value["title"]?.stringValue ?? "",
             description: value["description"]?.stringValue ?? "",
             howTo: value["howTo"]?.stringValue ?? "",
+            headline: value["headline"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+            perks: Array((value["perks"]?.arrayValue ?? []).compactMap { perk -> Perk? in
+                guard let title = Payments.text(perk["title"]) else { return nil }
+                return Perk(emoji: perk["emoji"]?.stringValue ?? "", title: title, detail: perk["detail"]?.stringValue ?? "")
+            }.prefix(maxPerks)),
             reward: reward.flatMap { $0.credit.minor > 0 ? $0 : nil },
             status: value["status"]?.stringValue.flatMap(Status.init(rawValue:)) ?? .unknown,
             claimedAt: Payments.date(value["claimedAt"]),

@@ -588,3 +588,61 @@ public struct CloudInviteLayout: Equatable, Sendable {
         return size
     }
 }
+
+/// Onboarding's Add a card, while the `card-bonus` promotion is available:
+/// what the credit buys, as one glass card of rows, each its emoji in a
+/// column of its own and its title over its detail beside it:
+///
+///     padding 16
+///     emoji 32 | 12 | title
+///                     2
+///                     detail
+///     16 between rows
+///     padding 16
+///
+/// A row is as tall as its words, at least the emoji's square; the emoji
+/// sits at the row's top, level with the title.
+public struct OnboardingPerksLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let padding: CGFloat = 16
+        public static let emoji: CGFloat = 32
+        public static let emojiGap: CGFloat = 12
+        public static let titleToDetail: CGFloat = 2
+        public static let rowGap: CGFloat = 16
+    }
+
+    public struct Row: Equatable, Sendable {
+        public var emoji: CGRect
+        public var title: CGRect
+        public var detail: CGRect
+    }
+
+    public var rows: [Row]
+    /// The card's height; zero without rows.
+    public var height: CGFloat
+
+    /// `rows`: each row's title and detail heights at `textWidth(width)`;
+    /// a zero detail leaves its gap out.
+    public init(width: CGFloat, rows sizes: [(title: CGFloat, detail: CGFloat)]) {
+        typealias M = Metrics
+        let textX = M.padding + M.emoji + M.emojiGap
+        let textWidth = Self.textWidth(width)
+        var y = M.padding
+        var rows: [Row] = []
+        for (index, size) in sizes.enumerated() {
+            if index > 0 { y += M.rowGap }
+            let title = CGRect(x: textX, y: y, width: textWidth, height: size.title)
+            let detail = CGRect(x: textX, y: title.maxY + (size.detail > 0 ? M.titleToDetail : 0), width: textWidth, height: size.detail)
+            let emoji = CGRect(x: M.padding, y: y, width: M.emoji, height: M.emoji)
+            rows.append(Row(emoji: emoji, title: title, detail: detail))
+            y = max(detail.maxY, emoji.maxY)
+        }
+        self.rows = rows
+        height = rows.isEmpty ? 0 : y + M.padding
+    }
+
+    /// The words' width in a card `width` wide.
+    public static func textWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - 2 * Metrics.padding - Metrics.emoji - Metrics.emojiGap)
+    }
+}

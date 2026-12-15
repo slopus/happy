@@ -105,6 +105,9 @@ final class PaymentsTests: XCTestCase {
 
     static let promotion = #"""
     {"id":"card-bonus","title":"Card bonus","description":"Credit for a card on file.","howTo":"Add a card.",
+     "headline":" $10 to try everything ",
+     "perks":[{"emoji":"🎨","title":"Image generation","detail":"Nano Banana Pro, Seedream and more"},
+              {"emoji":"📦","title":"Sandboxes"},{"emoji":"❓","detail":"no title"}],
      "reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"available",
      "claimedAt":null,"reason":null,"endsAt":1767225600000}
     """#
@@ -152,6 +155,13 @@ final class PaymentsTests: XCTestCase {
         XCTAssertEqual(promotion.id, "card-bonus")
         XCTAssertEqual(promotion.title, "Card bonus")
         XCTAssertEqual(promotion.howTo, "Add a card.")
+        XCTAssertEqual(promotion.headline, "$10 to try everything")
+        XCTAssertEqual(promotion.perks, [.init(emoji: "🎨", title: "Image generation", detail: "Nano Banana Pro, Seedream and more"),
+                                         .init(emoji: "📦", title: "Sandboxes")], "a perk without a title is left out")
+        let many = JSONValue.object(["id": .string("x"), "perks": .array((0..<12).map { .object(["title": .string("p\($0)")]) })])
+        XCTAssertEqual(Promotion.read(many)?.perks.count, Promotion.maxPerks)
+        XCTAssertEqual(Promotion.read(.object(["id": .string("x")]))?.perks, [])
+        XCTAssertEqual(Promotion.read(.object(["id": .string("x")]))?.headline, "")
         XCTAssertEqual(promotion.status, .available)
         XCTAssertEqual(promotion.reward, .init(credit: Money(minor: 1000, currency: "usd"), expiresInDays: 30))
         XCTAssertEqual(promotion.offer, promotion.reward)
