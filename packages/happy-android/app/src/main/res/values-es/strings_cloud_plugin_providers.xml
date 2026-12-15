@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">Elige modelos para todos en este servidor. El plugin %1$s gestiona el acceso. El uso se cobra de los créditos de Happy del servidor.</string>
+    <string name="cloud_plugin_add">Añadir proveedor</string>
+    <string name="cloud_plugin_remove">Quitar proveedor</string>
+    <string name="cloud_plugin_remove_title">¿Quitar %1$s?</string>
+    <string name="cloud_plugin_remove_body">Sus modelos dejarán el selector de modelos para todos. El plugin %1$s seguirá instalado.</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="one">%1$d modelo</item>
+        <item quantity="many">%1$d modelos</item>
+        <item quantity="other">%1$d modelos</item>
+    </plurals>
+</resources>

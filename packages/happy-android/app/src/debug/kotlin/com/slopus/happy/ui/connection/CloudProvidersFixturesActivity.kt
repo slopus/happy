@@ -30,7 +30,9 @@ import kotlinx.serialization.Serializable
  * Debug builds only: the AI providers list, its add chooser (every choice
  * offered, the team's own endpoint among them), the API key page with Grok,
  * and the own-endpoint form over an in-memory server: the ID `acme` is
- * taken, anything else is added. Start it with
+ * taken, anything else is added. Happy's and Acme's plugin providers
+ * ([PluginProviderFixtures]) are there too: Happy added and listed, Acme in
+ * Add's sheet, each with its picture; choosing models keeps them in memory. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.CloudProvidersFixturesActivity`.
  * `--ez cloudProviders.chatgpt true` opens Add's sheet on ChatGPT's sign-in, the
  * real run, listener, service and Custom Tab over [ChatGptFixtureServer]:
@@ -53,6 +55,7 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
             CloudConnection("grok", "Grok", "team", "tenant", listOf("grok"), listOf("m"), 1, emptyList(), true),
             CloudConnection("acme", "Acme vLLM", "team", "tenant", listOf("openai_compatible"), listOf("m"), 1, emptyList(), true),
         )
+        val pictures = com.slopus.happy.agent.AgentPictures("fixture") { path -> PluginProviderFixtures.picture(path) }
         setContent {
             HappyTheme {
                 val nav = rememberNavController()
@@ -60,21 +63,37 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                 RetainedNavHost(nav, first, rememberNavMotion(), modifier = Modifier.backdrop(nav)) {
                     page<FixtureListRoute> {
                         var choosing by rememberSaveable { mutableStateOf(false) }
-                        CloudProvidersScreen(CloudProvidersSource.State.Loaded(connections), canAdd = true, onAdd = { choosing = true }, onRetry = {}, onBack = ::finish)
-                        if (choosing) {
-                            CloudAddChooser(
-                                CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true),
-                                custom = true,
-                                onPick = { flow ->
-                                    choosing = false
-                                    when (flow) {
-                                        is CloudProviderFlow.ApiKey -> nav.navigate(FixtureKeyRoute)
-                                        CloudProviderFlow.Custom -> nav.navigate(FixtureCustomRoute)
-                                        else -> Unit
-                                    }
-                                },
-                                onDismiss = { choosing = false },
+                        var plugins by remember { mutableStateOf(PluginProviderFixtures.pluginProviders()) }
+                        var managing by remember { mutableStateOf<String?>(null) }
+                        suspend fun offer(id: String, modelIds: List<String>) {
+                            delay(600)
+                            plugins = plugins.map { if (it.id == id) it.copy(modelIds = modelIds) else it }
+                        }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                            CloudProvidersScreen(
+                                CloudProvidersSource.State.Loaded(connections, plugins), canAdd = true, onAdd = { choosing = true }, onRetry = {}, onBack = ::finish,
+                                onPluginProvider = { managing = it.id },
                             )
+                            plugins.firstOrNull { it.id == managing && it.added }?.let { provider ->
+                                PluginModelsSheet(provider, onSave = { offer(provider.id, it) }, onDismiss = { managing = null })
+                            }
+                            if (choosing) {
+                                CloudAddChooser(
+                                    CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true),
+                                    custom = true,
+                                    plugins = plugins.filter { !it.added },
+                                    savePlugin = { id, modelIds -> offer(id, modelIds) },
+                                    onPick = { flow ->
+                                        choosing = false
+                                        when (flow) {
+                                            is CloudProviderFlow.ApiKey -> nav.navigate(FixtureKeyRoute)
+                                            CloudProviderFlow.Custom -> nav.navigate(FixtureCustomRoute)
+                                            else -> Unit
+                                        }
+                                    },
+                                    onDismiss = { choosing = false },
+                                )
+                            }
                         }
                     }
                     page<FixtureKeyRoute> {

@@ -133,6 +133,12 @@ object CloudProvidersTags {
     const val LOAD_MODELS = "cloudProviders.custom.loadModels"
     const val MODELS_REFUSED = "cloudProviders.custom.modelsRefused"
     fun model(id: String) = "cloudProviders.custom.model:$id"
+    /** A plugin provider in Add's sheet, one on Settings › Inference, and a model on its checklist. */
+    fun plugin(id: String) = "cloudProviders.plugin.$id"
+    fun pluginProvider(id: String) = "cloudProviders.pluginProvider.$id"
+    fun pluginModel(id: String) = "cloudProviders.plugin.model:$id"
+    const val PLUGIN_SAVE = "cloudProviders.plugin.save"
+    const val PLUGIN_REMOVE = "cloudProviders.plugin.remove"
 }
 
 fun NavGraphBuilder.cloudProviderRoutes(graph: AppGraph, nav: NavHostController) {
@@ -196,8 +202,15 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
     val state by source.connections.collectAsStateWithLifecycle()
     val capabilities by source.capabilities.collectAsStateWithLifecycle()
     val allowed = rememberDestinations(session)
-    val canAdd = allowed.isNotEmpty()
+    // The plugins' providers its managers may offer: those not added yet in Add's sheet, the rest on the list.
+    val plugins = (state as? CloudProvidersSource.State.Loaded)?.pluginProviders.orEmpty().filter { it.canManage }
+    val canAdd = allowed.isNotEmpty() || plugins.any { !it.added }
     var choosing by rememberSaveable { mutableStateOf(choose) }
+    var managing by rememberSaveable { mutableStateOf<String?>(null) }
+    suspend fun offer(id: String, modelIds: List<String>) {
+        CloudProviders.setPluginModels(session.client, id, modelIds)
+        source.retry()
+    }
     // What each connection's accounts have left: read as the list is, then every minute while it shows (desktop's usage store).
     var usage by remember { mutableStateOf<Map<String, CloudAccountUsage>>(emptyMap()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -210,13 +223,22 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
             delay(USAGE_REFRESH_MILLIS)
         }
     }
-    CloudProvidersScreen(state, canAdd = canAdd, onAdd = { choosing = true }, onRetry = source::retry, onBack = { nav.popBackStack() }, usage = usage, allowed = allowed, now = now)
+    CloudProvidersScreen(
+        state, canAdd = canAdd, onAdd = { choosing = true }, onRetry = source::retry, onBack = { nav.popBackStack() }, usage = usage, allowed = allowed, now = now,
+        onPluginProvider = { managing = it.id },
+    )
+    plugins.firstOrNull { it.id == managing && it.added }?.let { provider ->
+        PluginModelsSheet(provider, onSave = { offer(provider.id, it) }, onDismiss = { managing = null })
+    }
     if (choosing) {
         val context = LocalContext.current
         CloudAddChooser(
-            capabilities = capabilities,
+            // One who may add only a plugin's provider is offered nothing else.
+            capabilities = capabilities.takeIf { allowed.isNotEmpty() },
             custom = CloudDestination.Team in allowed,
             opened = ProviderFamily.Kind.ChatGpt.takeIf { chatGpt },
+            plugins = plugins.filter { !it.added },
+            savePlugin = { id, modelIds -> offer(id, modelIds) },
             chatGpt = {
                 ChatGptSignIn(allowed, CloudDestination.of(to), onDone = { choosing = false }) { destination, runScope ->
                     CloudSignInRun(session.client, runScope, destination, callbacks = AndroidLoopbackCallbacks(context))
@@ -261,6 +283,8 @@ internal fun CloudProvidersScreen(
     /** Where the person may keep accounts: a group they may add to shows while it is empty. */
     allowed: List<CloudDestination> = CloudDestination.entries,
     now: Long = System.currentTimeMillis(),
+    /** An added plugin provider tapped: its models to manage. */
+    onPluginProvider: (com.slopus.happy.agent.PluginProvider) -> Unit = {},
 ) {
     Screen(header = { StackHeader(stringResource(R.string.cloud_providers_title), onBack) }) {
         ItemList(modifier = Modifier.testTag(CloudProvidersTags.LIST)) {
@@ -288,6 +312,7 @@ internal fun CloudProvidersScreen(
                             stringResource(R.string.cloud_accounts_personal_empty), personal, usage, now,
                         )
                     }
+                    PluginProviderGroup(state.pluginProviders.filter { it.canManage && it.added }, onPluginProvider)
                 }
             }
             if (canAdd) {
@@ -549,6 +574,9 @@ internal fun CloudAddChooser(
     opened: ProviderFamily.Kind? = null,
     /** ChatGPT's sign-in, drawn in its family's page ([ChatGptSignIn]); without it, its row picks it as any way. */
     chatGpt: (@Composable () -> Unit)? = null,
+    /** The plugin providers a manager may add, after the families; each opens its models in the sheet. */
+    plugins: List<com.slopus.happy.agent.PluginProvider> = emptyList(),
+    savePlugin: suspend (id: String, modelIds: List<String>) -> Unit = { _, _ -> },
 ) {
     val colors = HappyTheme.colors
     val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -562,8 +590,19 @@ internal fun CloudAddChooser(
     val families = ProviderFamily.offered(capabilities, custom)
     var open by rememberSaveable { mutableStateOf(opened) }
     val family = families.firstOrNull { it.kind == open }
+    var openPlugin by rememberSaveable { mutableStateOf<String?>(null) }
+    val plugin = plugins.firstOrNull { it.id == openPlugin }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.surface) {
-        CloudAddChooserPage(families, family, onOpen = { open = it }, onPick = ::pick, chatGpt = chatGpt)
+        if (plugin != null) {
+            PluginModelsPage(
+                plugin,
+                onSave = { savePlugin(plugin.id, it) },
+                onDone = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } },
+                onBack = { openPlugin = null },
+            )
+        } else {
+            CloudAddChooserPage(families, family, onOpen = { open = it }, onPick = ::pick, chatGpt = chatGpt, plugins = plugins, onPlugin = { openPlugin = it.id })
+        }
     }
 }
 
@@ -575,6 +614,8 @@ internal fun CloudAddChooserPage(
     onOpen: (ProviderFamily.Kind?) -> Unit,
     onPick: (CloudProviderFlow) -> Unit,
     chatGpt: (@Composable () -> Unit)? = null,
+    plugins: List<com.slopus.happy.agent.PluginProvider> = emptyList(),
+    onPlugin: (com.slopus.happy.agent.PluginProvider) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
         if (family == null) {
@@ -591,6 +632,7 @@ internal fun CloudAddChooserPage(
                     modifier = Modifier.testTag(CloudProvidersTags.family(each.kind)),
                 )
             }
+            PluginProviderRows(plugins, onPlugin)
         } else {
             androidx.activity.compose.BackHandler { onOpen(null) }
             ChooserTitle(familyName(family.kind), onBack = { onOpen(null) })

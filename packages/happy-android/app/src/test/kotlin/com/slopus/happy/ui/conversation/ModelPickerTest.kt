@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -184,6 +185,36 @@ class ModelPickerTest {
         rule.onNodeWithText("Codex").assertExists()
         rule.onNodeWithText("OpenAI").assertDoesNotExist()
         rule.onNodeWithText("Team").assertDoesNotExist()
+    }
+
+    @Test fun `the server's groups are the sections, a plugin's with its picture, the account named where there is a choice`() {
+        val cloud = com.slopus.happy.ui.connection.PluginProviderFixtures.catalog
+        val pictures = com.slopus.happy.agent.AgentPictures("shots") { path -> com.slopus.happy.ui.connection.PluginProviderFixtures.picture(path) }
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides pictures) {
+                ConversationScreen(
+                    ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = Mode("codex", "openai/gpt-6.3-astra", "high", null, "auto"), catalog = cloud),
+                    ConversationScreenActions(onModeChange = {}),
+                )
+            }
+        }
+        rule.node(ConversationComposerTags.INPUT).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        for (group in listOf("subscription:chatgpt", "api:openai", "api:xai", "custom:river-ai", "plugin:happy", "plugin:acme")) rule.node(ModelPickerTags.heading(group)).assertExists()
+        // ChatGPT has two accounts, so its heading names the one it lists; a sole account goes unnamed.
+        rule.onNodeWithText("ChatGPT").assertExists()
+        rule.onNodeWithText("Team").assertExists()
+        assertTrue(rule.onAllNodesWithText("Grok").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("DeepSeek V5").assertExists()
+        rule.onNodeWithText("Acme Anvil Mini").assertExists()
+        repeat(4) {
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+            Thread.sleep(150)
+        }
+        shot("model-picker-groups")
     }
 
     @Test fun `a heading opens its accounts over the list, and an account switched keeps the models up on its model`() {

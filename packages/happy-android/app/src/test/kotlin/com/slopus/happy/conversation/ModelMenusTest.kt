@@ -80,6 +80,43 @@ class ModelMenusTest {
         assertEquals("codex", ModelMenus.of(catalog, mode("codex", "sol")).selectedService?.id)
     }
 
+    @Test fun `sections are the server's groups, subscriptions then API keys then plugins, each provider of a group an account`() {
+        val cloud = com.slopus.happy.ui.connection.PluginProviderFixtures.catalog
+        val menus = ModelMenus.of(cloud, mode("codex", "openai/gpt-6.3-astra"))
+        assertEquals(listOf("subscription:chatgpt", "api:openai", "api:xai", "custom:river-ai", "plugin:happy", "plugin:acme"), menus.services.map { it.id })
+        assertEquals(listOf("ChatGPT", "OpenAI", "xAI", "River AI", "Happy", "Acme"), menus.services.map { it.label })
+        val chatGpt = menus.services[0]
+        assertEquals(listOf("Team", "Personal"), chatGpt.accounts.map { it.label })
+        assertEquals("codex", chatGpt.shown?.id)
+        // The selected account is the one shown.
+        assertEquals("private", ModelMenus.of(cloud, mode("private", "openai/gpt-6.3-astra")).services[0].shown?.id)
+        val happy = menus.services[4]
+        assertEquals("/v0/plugins/images/fixture-happy-logo", happy.image?.path)
+        assertEquals(
+            listOf("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "Gemini 4 Neon", "Grok 4.7", "Kimi K3.1 Pro", "DeepSeek V5"),
+            happy.shown!!.models.map { it.model.name },
+        )
+        assertEquals(listOf("Acme Rocket 2", "Acme Anvil Mini"), menus.services[5].shown!!.models.map { it.model.name })
+        assertNull(menus.services[1].image)
+    }
+
+    @Test fun `a provider in no group is a section of its own after the groups, and a group opens on an account that works`() {
+        val mixed = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{"models":{"opus":{"name":"Opus"},"sol":{"name":"Sol"}},
+                "providers":{
+                    "loose":{"name":"Loose","type":"claude","models":[{"id":"opus"}]},
+                    "off":{"name":"Off","type":"codex","enabled":false,"models":[{"id":"sol"}],"group":{"id":"g","name":"Group","kind":"api"}},
+                    "on":{"name":"On","type":"codex","models":[{"id":"sol"}],"group":{"id":"g","name":"Group","kind":"api"}}
+                }}}""",
+            ).jsonObject,
+        )
+        val menus = ModelMenus.of(mixed, mode("loose", "opus"))
+        assertEquals(listOf("g", "loose"), menus.services.map { it.id })
+        assertEquals(listOf("Group", "Loose"), menus.services.map { it.label })
+        assertEquals("on", menus.services[0].shown?.id)
+    }
+
     @Test fun `another model runs at its own effort, an account keeps the model and the effort it can`() {
         val current = mode("claude", "opus", "low")
         // Same model: the effort stays.

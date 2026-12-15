@@ -530,6 +530,19 @@ win:
   /v0/account-usage/{connectionId}` for each connection whose credentials
   are listed, as the list loads and every minute. No reordering, moving,
   renaming or members' groups on the phone. Add stays.
+  - **A plugin's providers** (`pluginProviders[]`, `PluginProvider`,
+    `ui/connection/CloudPluginProviders.kt`), only for those with its
+    `canManage`: one not added yet (no `modelIds`) is a row in Add's sheet
+    after the families, by its name with the plugin's picture, opening its
+    model checklist in the sheet (the plugin's note, Add provider once one
+    is checked: `PUT /v0/cloud/providers/plugins/{id}` `{modelIds}`). Added
+    ones are listed under Plugins with "N models"; a tap is Manage models
+    in a sheet (Save, and Remove provider, which asks, then PUTs `[]`).
+    `config.updated` and `plugins.changed` read the list again.
+    `PluginProviderFixtures` (debug) is the shared fixture: the picker's
+    groups and both plugins with their drawn pictures
+    (`ModelPickerTest`'s `model-picker-groups`, `ProviderMarksShots`'
+    `android-plugin-*`, `CloudProvidersFixturesActivity`).
   - **ChatGPT's plan is one button** (Steve), the app's own large
     `RoundButton`, inline where ChatGPT is chosen: in Settings it is
     ChatGPT's family page in Add's sheet (`ChatGptSignIn`, no pushed page of
@@ -3099,10 +3112,21 @@ Each opens its own list (`ui/conversation/ModelPicker`), in Android's
 menu card instead of iOS glass. The list's trailing edge sits on the
 chip's, 10 dp above it, and it opens scrolled to the checked line.
 `conversation/ModelMenus` builds the model list from `ModeCatalog`'s
-providers: one service per provider type under a heading with the
-selected account, its readings and a chevron. A hidden account or
+providers: one section per `group` the server sends (`/v0/config`'s
+providers, `/v0/cloud/providers`' connections), titled with the group's
+name, subscriptions first, then API keys, then plugins, in the catalog's
+order within each; a provider without a group is its own section after
+them, under its own name. Nothing is titled from a provider's type or
+id. A section's accounts are its providers by their names; its heading
+names the account it lists only when it has two or more, then its
+readings and a chevron, and a plugin's group draws the plugin's picture
+(`group.image`, `AgentPicture` over its ThumbHash) before its name. On
+Happy Cloud the picker keeps the team's own endpoints and the config
+providers of a `plugin` group beside the connections
+(`ModeCatalog.withConnections`), and reads again on `plugins.changed`
+too. A hidden account or
 model is left out unless it is the selection. A switched-off account is
-listed dimmed, and its service opens on an account that works. A
+listed dimmed, and its section opens on an account that works. A
 selection that is gone, off or hidden gets a notice. The chevron
 stacks that service's accounts over the list in place (same trailing edge
 and bottom), each with its week reading and the selected one's windows.

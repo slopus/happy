@@ -1,13 +1,17 @@
 package com.slopus.happy.conversation
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.plugins.PluginImage
 
 /**
  * Desktop's `happyAgentComposerModelControlProps` as iOS flattens it for a
- * phone (`ModelMenus`, e2238fdc4 and 083c30df4): one heading per provider in
- * the catalog's order, titled with the name the server gives it, the models
- * each lists, and what is selected. The model chip lists the providers'
- * models, a heading opens its account's usage, and the effort chip lists
+ * phone (`ModelMenus`, e2238fdc4 and 083c30df4): one section per group the
+ * server puts its providers in ([ProviderGroup]), titled with the group's
+ * name, its accounts the providers in it, the models its shown account
+ * lists, and what is selected. Subscriptions come first, then API keys, then
+ * plugins, each in the catalog's order; a provider the server groups under
+ * nothing is a section of its own after them. The model chip lists the
+ * sections' models, a heading opens its accounts, and the effort chip lists
  * the selected model's efforts, then its speeds when its menu has two or more.
  */
 @Immutable
@@ -34,8 +38,10 @@ data class ModelMenus(
         val id: String,
         val label: String,
         val accounts: List<Account>,
-        /** The account whose models the service lists. */
+        /** The account whose models the service lists: the selected one when it is this service's, else the first that is on. */
         val account: String,
+        /** A plugin's picture, drawn before the heading's name. */
+        val image: PluginImage? = null,
     ) {
         val shown: Account? get() = accounts.firstOrNull { it.id == account } ?: accounts.firstOrNull()
     }
@@ -86,6 +92,7 @@ data class ModelMenus(
     companion object {
         fun of(catalog: ModeCatalog, selection: Mode): ModelMenus {
             val services = ArrayList<Service>()
+            val groups = ArrayList<ProviderGroup?>()
             var current: ModelChoice? = null
             for (provider in catalog.providers) {
                 val choices = provider.models.map { Choice(it, disabled = provider.isDisabled) }
@@ -97,9 +104,29 @@ data class ModelMenus(
                 val offered = choices.filter { (provider.id == selection.providerId && it.id == selection.modelId) || it.id !in provider.hiddenModels }
                 if (offered.isEmpty()) continue
                 val account = Account(provider.id, provider.name ?: provider.id, offered)
-                // Each provider is its own heading, called what the server calls it.
-                services += Service(provider.id, account.label, listOf(account), provider.id)
+                // The server's group is the section; a provider in none is its own, called what the server calls it.
+                val group = provider.group
+                val index = if (group == null) -1 else groups.indexOfFirst { it?.id == group.id }
+                if (index < 0) {
+                    groups += group
+                    services += Service(group?.id ?: provider.id, group?.name ?: account.label, listOf(account), provider.id, group?.image)
+                    continue
+                }
+                val service = services[index]
+                services[index] = service.copy(
+                    accounts = service.accounts + account,
+                    account = when {
+                        provider.id == selection.providerId -> provider.id
+                        // A switched-off account is listed, but a section opens on one that works.
+                        !provider.isDisabled && catalog.provider(service.account)?.isDisabled == true && service.accounts.none { it.id == selection.providerId } -> provider.id
+                        else -> service.account
+                    },
+                )
             }
+            // Subscriptions, then API keys, then plugins, then the rest; the catalog's order within each.
+            val sorted = services.indices.sortedBy { rank(groups[it]) }.map { services[it] }
+            services.clear()
+            services += sorted
             // An account removed from the configuration still names its model.
             val selected = catalog.provider(selection.providerId)
             if (current == null) {
@@ -117,6 +144,13 @@ data class ModelMenus(
             }
             val speeds = if (selected?.isDisabled == false) current?.serviceTierOptions.orEmpty() else emptyList()
             return ModelMenus(services, selection, current, notice, speeds)
+        }
+
+        private fun rank(group: ProviderGroup?): Int = when (group?.kind) {
+            ProviderGroup.SUBSCRIPTION -> 0
+            ProviderGroup.API -> 1
+            ProviderGroup.PLUGIN -> 2
+            else -> 3
         }
     }
 }
