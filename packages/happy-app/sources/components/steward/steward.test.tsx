@@ -1841,6 +1841,28 @@ describe('Steward across navigation and engine changes', () => {
         expect(mockApi.observers.size).toBe(0);
     });
 
+    it.each(['codex', 'antigravity'])('judges raw CLI session envelopes before the first projection (%s)', async agent => {
+        const id = 'wire-' + agent;
+        const raw = (seq: number, ev: object) => {
+            const msg = row(seq, 'turn-b', ev);
+            return { ...msg, content: { role: 'session', content: {
+                ...msg.content.content.data,
+                ...(agent === 'codex' && seq === 2 ? { codexItemId: 'item-b' } : {}),
+            }, meta: { sentFrom: 'cli' } } };
+        };
+        mockApi.readStewardTail.mockResolvedValueOnce([
+            rows[0], raw(2, { t: 'text', text: '文'.repeat(350) }), raw(3, { t: 'turn-end', status: 'completed' }),
+        ]);
+        publish(id, running, 1);
+        await mount(props(id));
+        await leave();
+        await act(async () => publish(id, completed));
+        expect(mockApi.adviseSteward).toHaveBeenCalledWith('m-a', expect.objectContaining({
+            sessionId: id, turnId: 'wire-b:text:0', lastAssistantChars: 350,
+        }));
+        expect(mockApi.observers.size).toBe(0);
+    });
+
     it('recovers a missed completion on verified return and never replays on a second visit', async () => {
         const id = 'return';
         publish(id, running, 1);

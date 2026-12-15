@@ -13,12 +13,14 @@ export function backgroundSummary(rows: DecryptedMessage[], turnId: string, useW
     let terminal = false;
     for (const row of rows) {
         const raw = row.content;
-        const envelope = raw?.role === 'session' ? raw.content?.data
-            : raw?.content?.type === 'session' ? raw.content.data : undefined;
-        if (!envelope?.subagent && envelope?.ev?.t === 'turn-end') {
-            terminal = envelope.turn === turnId && envelope.ev.status === 'completed';
-        }
+        // Detached decryption returns the CLI envelope directly. The normal
+        // projection can already have wrapped it in { type: 'session', data }.
+        const envelope = raw?.content?.type === 'session' ? raw.content.data
+            : raw?.role === 'session' ? raw.content : undefined;
         const msg = normalizeRawMessage(row.id, row.localId, row.createdAt, raw);
+        if (!envelope?.subagent && envelope?.ev?.t === 'turn-end') {
+            terminal = msg?.role === 'event' && envelope.turn === turnId && envelope.ev.status === 'completed';
+        }
         if (!msg) continue;
         normalized.push(msg);
         sources.set(msg.id, { wire: row.id, turn: envelope?.turn });
