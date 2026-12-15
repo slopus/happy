@@ -243,7 +243,17 @@ final class HostedSendFlightTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         screen.view.layoutIfNeeded()
         let composer = ChatSendFlight.source(from: screen.card, in: window)
-        window.layer.speed = 1 / slow
+        // Keep the test window at the beginning of the animation until its
+        // first committed presentation can be read. A display link may first
+        // fire several frames into the flight when the software keyboard is up.
+        let layer = window.layer
+        let startTime = layer.convertTime(CACurrentMediaTime(), from: nil)
+        layer.speed = 0
+        layer.timeOffset = startTime
+        defer {
+            layer.speed = 1
+            layer.timeOffset = 0
+        }
 
         let sampler = Sampler { [self] in
             let flight = screen.flight()
@@ -256,20 +266,24 @@ final class HostedSendFlightTests: XCTestCase {
                (bubble.layer.animation(forKey: "flight.y")?.beginTime ?? 0) > 0 {
                 sample.bubble = presented(bubble.layer.presentation()?.bounds ?? bubble.bounds, in: bubble.layer, window: window)
                 sample.text = presented(CGRect(origin: text.origin, size: .zero), in: body.layer, window: window).origin
+                if layer.speed == 0 {
+                    // Resume from this same local time at the requested speed.
+                    layer.speed = 1 / slow
+                    layer.timeOffset = 0
+                    layer.timeOffset = startTime - layer.convertTime(sample.time, from: nil)
+                }
             }
             return sample
         }
         sampler.start()
+        defer { sampler.stop() }
         screen.card.delegate?.agentInputCardDidPressSend(screen.card)
         let flight = try XCTUnwrap(screen.flight(), "\(label): the send didn't arm a flight")
         let landed = try await until(seconds: 3 * Double(slow)) { flight.container != nil }
         XCTAssertTrue(landed, "\(label): the row never came for the flight")
-        let began = CACurrentMediaTime()
         let done = try await until(seconds: 3 * Double(slow)) { flight.finished }
         XCTAssertTrue(done, "\(label): the flight never ended")
         try await Task.sleep(for: .milliseconds(Int(150 * slow)))
-        sampler.stop()
-        window.layer.speed = 1
 
         let rowView = try XCTUnwrap(flight.row, "\(label): no row")
         let plan = try XCTUnwrap((rowView as? AgentChatRowView)?.row.plan ?? (rowView as? ChatUltraRowView)?.row.plan)
@@ -342,7 +356,6 @@ final class HostedSendFlightTests: XCTestCase {
         let share = plan.size.height * steepest * CGFloat(frame * 2 / duration) + 1
         let step = zip(moved, moved.dropFirst()).map { abs($1.minY - $0.minY) }.max() ?? 0
         XCTAssertLessThanOrEqual(step, share, "\(label): a row jumped \(step)pt in a frame\n\(log(sampler.samples))")
-        _ = began
     }
 
     private func log(_ samples: [Sample]) -> String {

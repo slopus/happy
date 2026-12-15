@@ -208,9 +208,19 @@ private final class CloudFrames: NSObject {
     /// Frames `name` still moved on after the keyboard stopped: a late snap.
     func lateMoves(_ name: String) -> Int {
         guard let motion = keyboardMotion else { return 0 }
-        let track = track(name)
-        return track.indices.dropFirst().filter { index in
-            track[index].index > motion.upperBound + 1 && moved(track[index - 1].rect.minY, track[index].rect.minY)
+        let positions = track(name).map { (index: $0.index, keyboard: frames[$0.index].keyboard, y: $0.rect.minY) }
+        return Self.lateMoves(positions, after: motion.upperBound)
+    }
+
+    /// The keyboard's last 0.49 pt can carry a button 0.51 pt on the same
+    /// curve. Measure the movement left over once the keyboard's share is
+    /// taken out. Once it stops, the whole step counts as before.
+    static func lateMoves(_ positions: [(index: Int, keyboard: CGFloat, y: CGFloat)], after end: Int) -> Int {
+        guard let first = positions.first, let last = positions.last else { return 0 }
+        let travel = last.keyboard - first.keyboard
+        let scale = abs(travel) > 10 ? (last.y - first.y) / travel : 0
+        return zip(positions, positions.dropFirst()).filter { a, b in
+            b.index > end + 1 && abs((b.y - a.y) - (b.keyboard - a.keyboard) * scale) > 0.5
         }.count
     }
 
@@ -414,6 +424,17 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     }
 
     // MARK: The keyboard
+
+    func testTheLastFractionOfKeyboardTravelIsNotALateSnap() {
+        // The last step on an iPhone 17 Pro. The primary travels slightly
+        // farther than the keyboard, then both stop in the same frame.
+        let positions: [(index: Int, keyboard: CGFloat, y: CGFloat)] = [
+            (0, 874, 774), (1, 574.4, 460.47), (2, 573.9, 459.94),
+            (3, 573.49, 459.51), (4, 573, 459), (5, 573, 459),
+        ]
+        XCTAssertEqual(CloudFrames.lateMoves(positions, after: 1), 0)
+        XCTAssertEqual(CloudFrames.lateMoves(positions + [(6, 573, 458.49)], after: 1), 1)
+    }
 
     /// Continue with email: the address step comes in with its keyboard.
     /// The keyboard starts with the push, not after it, and the step rides
