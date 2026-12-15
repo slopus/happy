@@ -75,7 +75,12 @@ final class OnboardingDriver {
         holds = setup != nil && server == nil
         flow = OnboardingFlow(onboarding: holds ? Onboarding.setup(setup?.wait()) : nil)
         // Known before the first answer is drawn, where it can be.
-        if server != nil { Task { [weak self] in self?.notifications = await Self.notificationPermission() } }
+        if server != nil {
+            Task { [weak self] in
+                let status = await Self.notificationPermission()
+                self?.notifications = status
+            }
+        }
     }
 
     func stop() {
