@@ -280,11 +280,23 @@ final class HostedOnboardingLaunchTests: XCTestCase {
             XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
             XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
             XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
-            let step = CloudScreens.first(context: context)
-            flow.pushViewController(step, animated: false)
-            flow.view.layoutIfNeeded()
-            XCTAssertNil(step.navigationItem.titleView, "Happy Cloud's sign-in, \(others)")
-            XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"))
+            let steps: [UIViewController] = [
+                InstallDesktopViewController(context: context),
+                CloudScreens.first(context: context),
+                CloudEmailViewController(context: context, http: Tokens()),
+                CloudEmailCodeViewController(context: context, email: "test@example.com", http: Tokens(), sentAt: Date()),
+                CloudServersViewController(context: context),
+                CloudCreateViewController(context: context),
+            ]
+            for step in steps {
+                flow.setViewControllers([start, step], animated: false)
+                flow.view.layoutIfNeeded()
+                let screen = "\(type(of: step)), \(others)"
+                XCTAssertNil(step.navigationItem.titleView, screen)
+                XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), screen)
+                XCTAssertFalse(step.navigationItem.hidesBackButton, screen)
+                XCTAssertNotNil(step.navigationItem.rightBarButtonItem?.menu, screen)
+            }
             flow.dismiss(animated: false)
             app.window.isHidden = true
         }
