@@ -141,20 +141,11 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
     }
 }
 
-extension CloudProvider {
-    /// What a picker calls it: the operator's is "Happy (free)", the
-    /// person's own "My account", the rest their own names.
-    public var displayName: String {
-        if source == .operator { return name.isEmpty ? "Happy (free)" : name }
-        if id == CloudProvider.personal { return "My account" }
-        return name
-    }
-}
-
 extension ModelCatalog {
     /// On Happy Cloud a chat runs on a named connection (ONBOARDING-API §1):
-    /// the pickers offer the connections, each with the models it serves,
-    /// and send its exact ID as `Mode.providerId`. A model the
+    /// the pickers offer the connections, each under the name the server
+    /// gives it with the models it serves, and send its exact ID as
+    /// `Mode.providerId`. A model the
     /// configuration doesn't define is left out. Each model's speeds are
     /// the connection's own (`serviceTiers`), as eligibility is per account;
     /// a server that doesn't send them leaves the model's own menu. A list
@@ -176,7 +167,7 @@ extension ModelCatalog {
                 }
             }
             let vendor = connection.vendors.first ?? connection.id.replacingOccurrences(of: "operator:", with: "")
-            return Provider(id: connection.id, name: connection.displayName, type: vendor, enabled: connection.enabled, hidden: false, models: offered, cloud: true)
+            return Provider(id: connection.id, name: connection.name, type: vendor, enabled: connection.enabled, hidden: false, models: offered)
         }
         let ids = Set(catalog.providers.map(\.id))
         catalog.providers += providers.filter {

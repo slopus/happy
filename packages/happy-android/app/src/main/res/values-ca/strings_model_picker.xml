@@ -10,7 +10,6 @@
     <string name="conversation_select_model">Tria el model</string>
     <string name="conversation_select_effort">Tria l’esforç</string>
     <string name="conversation_accounts_of">Compte de %1$s</string>
-    <string name="conversation_heading_label">Compte de %1$s: %2$s</string>
     <string name="conversation_usage_unknown">Ús desconegut</string>
     <string name="conversation_limit_reached">Límit assolit</string>
     <string name="conversation_limit_resets">El límit es restableix %1$s</string>

@@ -58,7 +58,7 @@ final class CloudProvidersTests: XCTestCase {
             CloudProvider(id: "operator:openai", name: "Happy (free)", scope: .team, source: .operator, vendors: ["openai"], models: [terra.id]),
         ])
         XCTAssertEqual(catalog.providers.map(\.id), ["operator:openai", "private"])
-        XCTAssertEqual(catalog.providers.map(\.name), ["Happy (free)", "My account"])
+        XCTAssertEqual(catalog.providers.map(\.name), ["Happy (free)", "Personal"])
         XCTAssertEqual(catalog.providers[1].models.map(\.id), [terra.id], "a model the configuration doesn't define was offered")
         // The declared default isn't a connection: the first that serves.
         XCTAssertEqual(catalog.defaultMode().providerId, "operator:openai")

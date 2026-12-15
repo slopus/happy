@@ -10,7 +10,6 @@
     <string name="conversation_select_model">Escolher modelo</string>
     <string name="conversation_select_effort">Escolher esforço</string>
     <string name="conversation_accounts_of">Conta %1$s</string>
-    <string name="conversation_heading_label">Conta %1$s: %2$s</string>
     <string name="conversation_usage_unknown">Uso desconhecido</string>
     <string name="conversation_limit_reached">Limite atingido</string>
     <string name="conversation_limit_resets">O limite renova %1$s</string>

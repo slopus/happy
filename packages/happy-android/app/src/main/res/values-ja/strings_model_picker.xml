@@ -10,7 +10,6 @@
     <string name="conversation_select_model">モデルを選択</string>
     <string name="conversation_select_effort">思考量を選択</string>
     <string name="conversation_accounts_of">%1$s のアカウント</string>
-    <string name="conversation_heading_label">%1$s のアカウント: %2$s</string>
     <string name="conversation_usage_unknown">使用状況不明</string>
     <string name="conversation_limit_reached">上限に達しました</string>
     <string name="conversation_limit_resets">上限は %1$s にリセット</string>

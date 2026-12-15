@@ -79,7 +79,8 @@ public struct ModelCatalog: Equatable, Sendable {
 
     public struct Provider: Equatable, Sendable {
         public var id: String
-        /// The account's friendly name ("Current CLI"), when it has one.
+        /// What the server calls it ("Current CLI", "Happy"): the pickers'
+        /// heading for it, shown as it is. Its ID when it has none.
         public var name: String?
         /// The service it is an account of ("claude", "codex").
         public var type: String
@@ -90,11 +91,8 @@ public struct ModelCatalog: Equatable, Sendable {
         /// Its switched-on models the daemon keeps out of the pickers (a
         /// reference's `hidden`); a selection on one still works.
         public var hiddenModels: [String]
-        /// A Happy Cloud connection (desktop's `cloudPoolLabel`): grouped by
-        /// its vendor's family, and named on its heading only beside another.
-        public var cloud: Bool
 
-        public init(id: String, name: String?, type: String, enabled: Bool, hidden: Bool, models: [Model], hiddenModels: [String] = [], cloud: Bool = false) {
+        public init(id: String, name: String?, type: String, enabled: Bool, hidden: Bool, models: [Model], hiddenModels: [String] = []) {
             self.id = id
             self.name = name
             self.type = type
@@ -102,7 +100,6 @@ public struct ModelCatalog: Equatable, Sendable {
             self.hidden = hidden
             self.models = models
             self.hiddenModels = hiddenModels
-            self.cloud = cloud
         }
 
         /// Switched off, or on with nothing to offer: its models can't be picked.
@@ -248,10 +245,10 @@ public struct ModelCatalog: Equatable, Sendable {
 }
 
 /// Desktop's `happyAgentComposerModelControlProps`, flattened for a phone:
-/// the services (one per provider type) with their accounts in catalog
-/// order, the models each lists, and what is selected. Desktop nests the
-/// accounts in the model menu and the efforts as its second row; the phone
-/// shows Model, Provider and Effort as three pickers of their own.
+/// one heading per provider in catalog order, titled with the name the
+/// server gives it, the models each lists, and what is selected. Desktop
+/// nests the efforts as its model menu's second row; the phone shows Model
+/// and Effort as pickers of their own.
 public struct ModelMenus: Equatable, Sendable {
     public struct Choice: Equatable, Sendable {
         public var id: String
@@ -279,12 +276,8 @@ public struct ModelMenus: Equatable, Sendable {
         public var id: String
         public var label: String
         public var accounts: [Account]
-        /// The account whose models the service lists: the selected one when
-        /// it is this service's, else the first that is switched on.
+        /// The account whose models the service lists.
         public var account: String
-        /// Happy Cloud's connections (desktop's `omitSoleAccountName`): the
-        /// heading names an account only when there is a choice of them.
-        public var cloud = false
 
         public var shown: Account? { accounts.first { $0.id == account } ?? accounts.first }
     }
@@ -322,21 +315,8 @@ public struct ModelMenus: Equatable, Sendable {
             }
             guard !offered.isEmpty else { continue }
             let account = Account(id: provider.id, label: provider.name ?? provider.id, models: offered)
-            // Happy Cloud's connections group by their vendor's family (desktop's `serviceOf`).
-            let id = provider.cloud ? Self.family(provider.type) : provider.type
-            if let index = services.firstIndex(where: { $0.id == id }) {
-                services[index].accounts.append(account)
-                if provider.id == selection.providerId { services[index].account = provider.id }
-            } else {
-                let label = provider.cloud ? Self.familyName(id) : Self.serviceName(provider.type)
-                services.append(Service(id: id, label: label, accounts: [account], account: provider.id, cloud: provider.cloud))
-            }
-            // A switched-off account is listed, but a service opens on one that works.
-            if let index = services.firstIndex(where: { $0.id == id }), !provider.isDisabled,
-               catalog.provider(services[index].account)?.isDisabled == true,
-               !services[index].accounts.contains(where: { $0.id == selection.providerId }) {
-                services[index].account = provider.id
-            }
+            // Each provider is its own heading, called what the server calls it.
+            services.append(Service(id: provider.id, label: account.label, accounts: [account], account: provider.id))
         }
         let selected = catalog.provider(selection.providerId)
         // An account removed from the configuration still names its model.
@@ -399,29 +379,6 @@ public struct ModelMenus: Equatable, Sendable {
         case "grok": "Grok"
         default:
             type.split(whereSeparator: { $0 == "_" || $0 == "-" }).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
-        }
-    }
-
-    /// The family a Happy Cloud vendor belongs to (desktop's `familyOf`):
-    /// Claude's subscription and API are one, ChatGPT's is OpenAI's.
-    public static func family(_ type: String) -> String {
-        switch type {
-        case "claude-code", "claude_code", "anthropic": "claude"
-        case "codex": "openai"
-        default: type
-        }
-    }
-
-    /// A family's name (desktop's `happyAgentServiceName`).
-    public static func familyName(_ family: String) -> String {
-        switch family {
-        case "claude": "Claude"
-        case "openai": "OpenAI"
-        case "anthropic": "Anthropic"
-        case "bedrock": "Amazon Bedrock"
-        case "grok": "Grok"
-        case "xai": "xAI"
-        default: serviceName(family)
         }
     }
 

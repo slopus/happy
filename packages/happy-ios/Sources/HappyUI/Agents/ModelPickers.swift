@@ -227,10 +227,7 @@ enum ModelPickers {
         guard let menus, !menus.services.isEmpty || menus.current != nil else {
             return ("", Strings.modelsNotConfigured, nil)
         }
-        let service = menus.selectedService
-        let provider = service.map { service in
-            service.accounts.count > 1 ? Strings.serviceAccount(service.label, menus.selectedAccount?.label ?? service.label) : service.label
-        } ?? menus.selection.providerId
+        let provider = menus.selectedService?.label ?? menus.selection.providerId
         let effort = menus.current.flatMap { $0.efforts.isEmpty ? nil : menus.effort.map(ModelMenus.effortName) }
         let speed = menus.speed.flatMap { $0.id != nil || effort == nil ? $0.label : nil }
         let chip = effort.map { effort in speed.map { Strings.effortAndSpeed(effort, $0) } ?? effort } ?? speed
@@ -279,9 +276,9 @@ enum ModelPickers {
 
     // MARK: Lists
 
-    /// The model list: a notice about the account first, then each service
-    /// under its heading (its name, the account it lists, the window it is
-    /// running low on, and a chevron to its accounts), a hairline between
+    /// The model list: a notice about the account first, then each provider
+    /// under its heading (the name the server gives it, the window it is
+    /// running low on, and a chevron to its usage), a hairline between
     /// them, the selected model checked.
     static func modelContent(_ menus: ModelMenus, usage: [String: AccountUsage], pools: [String: [CloudProvider.Credential]] = [:], pinned: String? = nil, now: Date = Date()) -> PickerContent {
         var lines: [Line] = []
@@ -306,7 +303,7 @@ enum ModelPickers {
             let warning = account.flatMap { usage[$0.id]?.warning }
             let gauges = warning.map { [gauge($0.window, blocked: $0.window.blocking)] } ?? []
             let named = headingAccount(service, menus: menus, pools: pools, pinned: pinned)
-            let label = Strings.headingLabel(service.label, named ?? service.label, warning.map { [Strings.usageWarning($0, now: now)] } ?? [])
+            let label = Strings.headingLabel(service.label, named, warning.map { [Strings.usageWarning($0, now: now)] } ?? [])
             lines.append(.heading(service: service.label, account: named, gauges: gauges, opens: service.accounts.isEmpty ? nil : service.id, label: label))
             for model in account?.models ?? [] {
                 lines.append(.option(
@@ -322,23 +319,18 @@ enum ModelPickers {
         )
     }
 
-    /// What a service's heading says after its name (desktop's header): a
-    /// Happy Cloud connection that is its family's only one names the
-    /// account a chat starts on, the pinned one or "Any account"; other
-    /// connections are named only when there is a choice of them; anything
-    /// else names the account it lists.
+    /// What a heading says after the provider's name: for a Happy Cloud
+    /// connection whose accounts are known, the account a chat starts on,
+    /// the pinned one or "Any account"; nothing for any other.
     static func headingAccount(_ service: ModelMenus.Service, menus: ModelMenus, pools: [String: [CloudProvider.Credential]], pinned: String?) -> String? {
-        if let pool = routed(service, pools: pools) {
-            let pin = service.accounts[0].id == menus.selection.providerId ? pinned.flatMap { id in pools[pool]?.first { $0.id == id } } : nil
-            return pin.map(memberName) ?? Strings.anyAccount
-        }
-        if service.cloud, service.accounts.count < 2 { return nil }
-        return service.shown?.label
+        guard let pool = routed(service, pools: pools) else { return nil }
+        let pin = service.accounts[0].id == menus.selection.providerId ? pinned.flatMap { id in pools[pool]?.first { $0.id == id } } : nil
+        return pin.map(memberName) ?? Strings.anyAccount
     }
 
     /// The connection a service is, when it is a Happy Cloud connection
-    /// alone in its family whose accounts are known (desktop's `routedOf`):
-    /// which of its accounts a chat starts on is then the choice.
+    /// whose accounts are known (desktop's `routedOf`): which of its
+    /// accounts a chat starts on is then the choice.
     static func routed(_ service: ModelMenus.Service, pools: [String: [CloudProvider.Credential]]) -> String? {
         guard service.accounts.count == 1, let only = service.accounts.first, pools[only.id]?.isEmpty == false else { return nil }
         return only.id

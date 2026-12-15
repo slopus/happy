@@ -340,7 +340,6 @@ extension Strings {
         resets.map { "\(label) · \(left)% left · resets \($0)" } ?? "\(label) · \(left)% left"
     }
     public static func limitResets(_ when: String) -> String { "Limit resets \(when)" }
-    public static func serviceAccount(_ service: String, _ account: String) -> String { "\(service) · \(account)" }
     /// Desktop's service header: "Claude (Current CLI)".
     public static func serviceHeader(_ service: String, _ account: String) -> String { "\(service) (\(account))" }
     public static func chipLabel(_ kind: String, _ value: String) -> String { "\(kind): \(value)" }
@@ -356,9 +355,9 @@ extension Strings {
     public static let anyAccount = "Any account"
     /// Under a connection's accounts: a pick is where a chat starts, not a promise.
     public static let fallsBack = "Falls back to another account if refused"
-    /// A service's heading, read aloud: its account and each window it shows.
-    public static func headingLabel(_ service: String, _ account: String, _ windows: [String]) -> String {
-        (["\(service) account: \(account)"] + windows).joined(separator: ", ")
+    /// A provider's heading, read aloud: its name, the account it names, and each window it shows.
+    public static func headingLabel(_ service: String, _ account: String?, _ windows: [String]) -> String {
+        ([account.map { "\(service) account: \($0)" } ?? service] + windows).joined(separator: ", ")
     }
     /// A gauge: the share left, alone at a row's end or with "left" in the windows.
     public static func usageLeft(_ percent: Int) -> String { "\(percent)%" }

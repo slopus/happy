@@ -43,16 +43,16 @@ class ModelMenusTest {
         assertEquals(listOf("claude/opus", "claude/haiku", "work/opus", "codex/sol"), catalog.models.map { "${it.providerId}/${it.modelId}" })
     }
 
-    @Test fun `services group accounts by type, hidden accounts and models stay out unless selected`() {
+    @Test fun `each provider is a heading named as the server names it, hidden accounts and models stay out unless selected`() {
         val menus = ModelMenus.of(catalog, mode("claude", "opus"))
-        assertEquals(listOf("claude", "codex", "grok"), menus.services.map { it.id })
-        assertEquals(listOf("Claude", "Codex", "Grok"), menus.services.map { it.label })
-        assertEquals(listOf("claude", "work"), menus.services[0].accounts.map { it.id })
+        assertEquals(listOf("claude", "work", "codex", "grok"), menus.services.map { it.id })
+        // One the server names nothing goes by its id.
+        assertEquals(listOf("Current CLI", "Work", "codex", "grok"), menus.services.map { it.label })
+        assertEquals(listOf(listOf("claude"), listOf("work"), listOf("codex"), listOf("grok")), menus.services.map { s -> s.accounts.map { it.id } })
         // The hidden model and the hidden account aren't offered.
         assertEquals(listOf("opus"), menus.services[0].shown!!.models.map { it.id })
-        assertEquals(listOf("codex"), menus.services[1].accounts.map { it.id })
         // A switched-off account is listed, its models not to be picked.
-        assertTrue(menus.services[2].shown!!.models.single().disabled)
+        assertTrue(menus.services[3].shown!!.models.single().disabled)
         assertNull(menus.notice)
         assertTrue(menus.listsSelection)
         assertEquals(listOf("claude", "work", "codex", "grok"), menus.listedAccounts)
@@ -75,9 +75,9 @@ class ModelMenusTest {
         assertEquals(listOf("claude", "work", "codex", "grok", "old"), removed.listedAccounts)
     }
 
-    @Test fun `a service lists the selected account, else the first that is on`() {
-        assertEquals("work", ModelMenus.of(catalog, mode("work", "opus")).services[0].account)
-        assertEquals("claude", ModelMenus.of(catalog, mode("codex", "sol")).services[0].account)
+    @Test fun `the selected service is the selected provider's own`() {
+        assertEquals("work", ModelMenus.of(catalog, mode("work", "opus")).selectedService?.id)
+        assertEquals("codex", ModelMenus.of(catalog, mode("codex", "sol")).selectedService?.id)
     }
 
     @Test fun `another model runs at its own effort, an account keeps the model and the effort it can`() {
@@ -90,7 +90,7 @@ class ModelMenusTest {
         assertEquals(current, catalog.pick(current, "grok", "grok"))
         // An account switched keeps the model and the effort when it runs them.
         val menus = ModelMenus.of(catalog, current)
-        val work = menus.services[0].accounts[1]
+        val work = menus.services[1].accounts.single()
         assertEquals("opus", menus.model(work)!!.id)
         assertEquals(mode("work", "opus", "low"), catalog.pick(current, work.id, "opus", effort = current.effort))
         // The effort shown is the model's default when the selection's isn't one it runs.
