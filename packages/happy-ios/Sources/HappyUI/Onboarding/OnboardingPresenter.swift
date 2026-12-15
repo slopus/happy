@@ -187,6 +187,8 @@ final class OnboardingPresenter {
             step = OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: optional)
         case .teammates:
             step = OnboardingTeammatesViewController(context: context, session: session, handle: serverName, optional: optional, web: web)
+        case .paymentMethod:
+            step = OnboardingCardViewController(context: context, session: session, optional: optional, skippable: plan.skippable)
         case .setup where !session.isCloud:
             // A pairing's wait, with Open anyway under it.
             let screen = OnboardingNoticeViewController.setupWait(context: context)
@@ -209,7 +211,7 @@ final class OnboardingPresenter {
             step.secondary?.action = { [driver] in driver.skipComputer() }
             if plan.currentDone { step.showDone { [driver] in driver.send(.leave(gate.id)) } }
             return step
-        case .computer, .paymentMethod, .payment, .unknown:
+        case .computer, .payment, .unknown:
             let screen = OnboardingNoticeViewController(context: context, notice: notice(for: gate, plan: plan))
             screen.onPrimary = { [weak screen, driver] in
                 if plan.stance == .update { await UIApplication.shared.open(Self.appStore(onboarding)); return }

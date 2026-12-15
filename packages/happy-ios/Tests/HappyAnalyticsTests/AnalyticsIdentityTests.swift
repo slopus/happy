@@ -365,6 +365,32 @@ final class AnalyticsIdentityTests: XCTestCase {
         XCTAssertEqual(events[0]["properties"]?["account_kind"], .string("happy_cloud"), "the server being onboarded")
     }
 
+    /// Add a card is walked like every other step: viewed, then completed
+    /// once the card is on file, or skipped.
+    func testAddACardIsViewedThenCompletedOrSkipped() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        var card = HappyCore.OnboardingGate(id: "paymentMethod", scope: .server, requirement: .optional, status: .open, kind: .paymentMethod)
+        analytics.gateShown(card, stance: .act, connection: "cloud")
+        clock += 20
+        card.status = .done
+        analytics.onboardingRead(Onboarding(finished: false, gates: [card]), connection: "cloud")
+        analytics.onboardingCompleted(connection: "cloud", landing: nil)
+        // A new walk, skipped this time.
+        let skipped = HappyCore.OnboardingGate(id: "paymentMethod", scope: .server, requirement: .optional, status: .open, kind: .paymentMethod)
+        analytics.gateShown(skipped, stance: .act, connection: "cloud")
+        analytics.gateSkipped(skipped, connection: "cloud")
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, [
+            "onboarding_gate_viewed", "onboarding_gate_completed", "onboarding_completed", "onboarding_gate_viewed", "onboarding_gate_completed",
+        ])
+        XCTAssertEqual([0, 1, 3, 4].map { events[$0]["properties"]?["gate"]?.stringValue }, Array(repeating: "payment_method", count: 4))
+        XCTAssertEqual(events[0]["properties"]?["part"]?.stringValue, "organization")
+        XCTAssertEqual(events[1]["properties"]?["outcome"]?.stringValue, "done")
+        XCTAssertEqual(events[4]["properties"]?["outcome"]?.stringValue, "skipped")
+    }
+
     /// Nothing of a walk is kept while the accounts' settings are unread:
     /// what was shown then never completes, times or names a provider.
     func testAWalkBeforeConsentIsSettledLeavesNothing() async throws {

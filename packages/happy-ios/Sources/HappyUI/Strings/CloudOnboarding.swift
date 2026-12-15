@@ -198,6 +198,26 @@ extension Strings {
         static let notificationsUnsupported = "This build of Happy can’t get this server’s notifications. Get Happy from the App Store."
         static let notificationsFailed = "Couldn’t turn on notifications. Try again."
 
+        /// Add a card (`paymentMethod`): Stripe's page in the browser.
+        static let cardTitle = "Add a card"
+        static let cardBody = "With a card on file, adding credit later takes one step. You won’t be charged now."
+        /// The `card-bonus` promotion while it is available: "Get $10 of
+        /// credit, valid for 30 days. You won’t be charged now."
+        static func cardBonus(_ reward: Promotion.Reward, locale: Locale = .current) -> String {
+            let exponent = Payments.exponent(reward.credit.currency)
+            var unit: Int64 = 1
+            for _ in 0..<exponent { unit *= 10 }
+            let amount = Payments.text(reward.credit, whole: reward.credit.minor % unit == 0, locale: locale)
+            let valid = reward.expiresInDays.map { ", valid for \($0) \($0 == 1 ? "day" : "days")" } ?? ""
+            return "Get \(amount) of credit\(valid). You won’t be charged now."
+        }
+        static let addCard = "Add card"
+        static let cardWaiting = "Finish in your browser. This page moves on by itself."
+        static let cardFailed = "Couldn’t open the card page. Try again."
+        static func cardUnavailable(skippable: Bool) -> String {
+            "This server can’t take a card right now." + (skippable ? " Skip for now and add one later." : " Try again later.")
+        }
+
         static let updateTitle = "Update Happy to continue"
         static let updateBody = "This server asks for a step this version of Happy can’t show. Install the latest Happy, then sign in again. You’ll pick up right here."
         static let updateAction = "Open the App Store"
