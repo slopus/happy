@@ -201,14 +201,14 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// A tablet: the column keeps to 440, and a step with no action is
-    /// placed as one with an action is.
+    /// centred in the whole room, none kept for one (Steve, 2026-12-15).
     func testATabletCentresTheColumn() {
         let layout = CloudStageLayout(size: CGSize(width: 1024, height: 1366), safeArea: LayoutInsets(top: 74, left: 0, bottom: 20, right: 0), art: 96,
                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24), content: .fixed(width: 440, height: 164), actions: [])
         XCTAssertEqual(CloudStageLayout.column(size: CGSize(width: 1024, height: 1366), safeArea: .zero), 440)
-        XCTAssertEqual(layout.art, CGRect(x: 464, y: 516, width: 96, height: 96))
-        XCTAssertEqual(layout.title, CGRect(x: 292, y: 676, width: 440, height: 34))
-        XCTAssertEqual(layout.content, CGRect(x: 292, y: 778, width: 440, height: 164))
+        XCTAssertEqual(layout.art, CGRect(x: 464, y: 553, width: 96, height: 96))
+        XCTAssertEqual(layout.title, CGRect(x: 292, y: 713, width: 440, height: 34))
+        XCTAssertEqual(layout.content, CGRect(x: 292, y: 815, width: 440, height: 164))
         XCTAssertEqual(layout.actions, [])
         XCTAssertEqual(layout.contentHeight, 1366)
     }

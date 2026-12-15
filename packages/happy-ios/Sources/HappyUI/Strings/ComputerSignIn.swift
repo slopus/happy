@@ -60,7 +60,7 @@ extension Strings {
 
         static let stepTitle = "Continue on your computer"
         /// With AI already linked the step is optional (Steve, 2026-12-14).
-        static let stepTitleOptional = "Set up your desktop"
+        static let stepTitleOptional = "Set up your computer"
         static let stepBody = "Download Happy from happy.engineering on your computer and open it. Follow its setup until it shows a QR code, then scan it here."
         /// With nothing linked for AI: the computer sets it up.
         static let stepBodyRequired = "Download Happy from happy.engineering on your computer and open it. Follow its setup until it shows a QR code, then scan it here. You’ll set up AI on your computer."
