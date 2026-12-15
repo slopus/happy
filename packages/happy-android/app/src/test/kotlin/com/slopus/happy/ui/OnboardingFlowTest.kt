@@ -123,7 +123,7 @@ class OnboardingFlowTest {
         assertEquals(setOf(publicKey), synchronized(server) { server.accountRequests.keys.toSet() })
     }
 
-    /** The first screen: a terminal link creates an account and approves the terminal with it, in one step. */
+    /** The first screen: a terminal link, once the switch from Self Hosted is confirmed, creates an account and approves the terminal with it. */
     @Test
     fun aTerminalLinkOnTheFirstScreenCreatesAnAccountThatApprovesIt() {
         val terminal = Sodium.boxKeypair()
@@ -134,6 +134,11 @@ class OnboardingFlowTest {
         rule.onNodeWithText("Enter link manually").performClick()
         rule.onNodeWithTag(PromptTags.INPUT).performTextInput(TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url))
         rule.onNodeWithTag(PromptTags.CONFIRM).performClick()
+        // Pair my computer is Self Hosted's setup: a terminal's link asks before it switches, and nothing is made until Continue.
+        rule.waitUntilAtLeastOneExists(hasText("link a terminal to Happy CLI", substring = true), 5_000)
+        assertTrue(server.requestsTo("/v1/auth").isEmpty())
+        assertEquals(AuthState.SignedOut, graph.auth.state.value)
+        rule.onNodeWithText("Continue").performClick()
 
         val key = encodeBase64(terminal.publicKey)
         rule.waitUntil(5_000) { synchronized(server) { server.terminalRequests.getValue(key).response != null } }
