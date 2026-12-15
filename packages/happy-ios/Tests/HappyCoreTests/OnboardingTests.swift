@@ -239,6 +239,65 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(unread.map(\.active), [false, true], "without installations, the gate's word stands")
     }
 
+    /// The other tools are a card a group, five logos each (Android's
+    /// `ToolJob`): the group's own in its order, the rest in the last
+    /// card, its favourites first.
+    func testThePluginsStepShowsTheOtherToolsByGroupFiveACard() {
+        let ids = ["mcp", "linear", "gitlab", "stripe", "github", "search_console", "telegram", "vercel", "app_store", "browserbase", "grafana",
+                   "notion", "firecrawl", "kubernetes", "google_play", "browser_use", "cloudflare", "revenuecat", "slack", "voice"]
+        let plugins = ids.map { Plugin(id: $0, name: $0, kind: $0 == "voice" ? .feature : .integration) }
+        let catalog = PluginCatalog(plugins: plugins, installations: [], canManage: true)
+        let gate = OnboardingGate.Plugins()
+        let sections = gate.sections(catalog)
+        XCTAssertEqual(sections.map(\.group), [.ship, .apps, .more])
+        XCTAssertEqual(sections.map { $0.plugins.map(\.id) }, [
+            ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"],
+            ["app_store", "google_play", "revenuecat", "stripe", "search_console"],
+            ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"],
+        ], "GitHub has its card; a feature plugin is never a tool; Linear, Notion and Slack are in Plugins")
+        XCTAssertEqual(OnboardingGate.Plugins.perGroup, 5)
+
+        let few = PluginCatalog(plugins: Array(plugins.prefix(4)), installations: [], canManage: true)
+        XCTAssertEqual(gate.sections(few).map(\.group), [.ship, .apps, .more], "a card with one tool is still a card")
+        XCTAssertEqual(gate.sections(few).map { $0.plugins.map(\.id) }, [["gitlab"], ["stripe"], ["mcp", "linear"]])
+        XCTAssertEqual(gate.sections(nil).count, 0)
+    }
+
+    /// The last card counts the library in tens, and names no number
+    /// under ten.
+    func testTheLibraryIsCountedInTens() {
+        func catalog(_ count: Int, features: Int = 0) -> PluginCatalog {
+            PluginCatalog(plugins: (0..<count).map { Plugin(id: "p\($0)", name: "P") } + (0..<features).map { Plugin(id: "f\($0)", name: "F", kind: .feature) },
+                          installations: nil, canManage: false)
+        }
+        XCTAssertNil(OnboardingGate.Plugins.libraryCount(nil))
+        XCTAssertNil(OnboardingGate.Plugins.libraryCount(catalog(9, features: 5)), "a feature plugin isn't in the library")
+        XCTAssertEqual(OnboardingGate.Plugins.libraryCount(catalog(10)), 10)
+        XCTAssertEqual(OnboardingGate.Plugins.libraryCount(catalog(29)), 20)
+        XCTAssertEqual(OnboardingGate.Plugins.libraryCount(catalog(40)), 40)
+    }
+
+    /// Continue is offered once anything the step shows is connected:
+    /// GitHub, a needed plugin, or any other tool of the catalog.
+    func testAToolIsConnectedOnceAnythingOnTheStepIs() {
+        let plugins = ["github", "vercel", "voice"].map { Plugin(id: $0, name: $0, kind: $0 == "voice" ? .feature : .integration) }
+        func catalog(_ active: [String], read: Bool = true) -> PluginCatalog {
+            PluginCatalog(plugins: plugins, installations: read ? active.map { PluginInstallation(id: "i-\($0)", pluginId: $0) }
+                + [PluginInstallation(id: "waiting", pluginId: "github", status: .notConfigured)] : nil, canManage: true)
+        }
+        let open = OnboardingGate.Plugins(plugins: [.init(id: "github", name: "GitHub", required: false, active: false)])
+        XCTAssertFalse(open.toolConnected(nil))
+        XCTAssertFalse(open.toolConnected(catalog([])), "an installation still waiting for its sign-in is not connected")
+        XCTAssertTrue(open.toolConnected(catalog(["github"])))
+        XCTAssertTrue(open.toolConnected(catalog(["vercel"])), "one of the other tools counts")
+        XCTAssertFalse(open.toolConnected(catalog(["voice"])), "a feature plugin is not a tool")
+
+        let said = OnboardingGate.Plugins(plugins: [.init(id: "vercel", name: "Vercel", required: false, active: true)])
+        XCTAssertTrue(said.toolConnected(nil), "before the catalog answers, as the gate said")
+        XCTAssertTrue(said.toolConnected(catalog([], read: false)), "and where the installations can't be read")
+        XCTAssertFalse(said.toolConnected(catalog([])), "the installations, once read, say what is connected")
+    }
+
     func testOnboardingIsReadAgainOnTheEventsThatMoveItsGates() {
         XCTAssertEqual(Set(Onboarding.refreshEvents), [
             "onboarding.updated", "profile.updated", "bot.updated", "config.updated", "plugins.changed",

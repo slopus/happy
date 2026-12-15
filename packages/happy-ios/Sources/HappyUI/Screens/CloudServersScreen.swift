@@ -896,7 +896,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     var pinsActions = false
     /// With `pinsActions` and a raised header, the art, title and line
     /// scroll with the content from the start: the whole step scrolls,
-    /// only the bar and the actions stay. Set before the view loads.
+    /// only the bar and the actions stay, over it. Nothing fades: what
+    /// scrolls runs to the screen's edges, under the bar and the actions
+    /// (Kirill, 2026-12-15). Set before the view loads.
     var scrollsHeader = false
     /// The art right under the bar, the title and line after it, and what
     /// the step holds right under them (`CloudStageLayout`'s `raised`):
@@ -1001,6 +1003,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // Its keyboard mode is the step's keyboard's (`CloudStageKeyboard`).
         scroll.keyboardDismissMode = .interactive
         scroll.delegate = self
+        // A step that scrolls whole tucks under the bar as chat detail's
+        // messages do: the bar's own soft material over it, no line.
+        if pinsActions, scrollsHeader { scroll.topEdgeEffect.style = .soft }
         view.addSubview(scroll)
         // A list scrolls alone, under its art, title and line (`pinsActions`).
         for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
@@ -1317,11 +1322,12 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// scroll's bounds, so it stays put on screen. A raised step without
     /// pinned actions is clear down to the bar and opaque from 8 under it.
     /// The stops never cross, so a short room is clear rather than drawn
-    /// under the line.
+    /// under the line. A step that scrolls whole (`scrollsHeader`) has no
+    /// fade at all: it runs to the screen's edges.
     private func placeFade() {
         // A letter tucks under the bar unfaded.
         let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)
-        guard let actionsTop, scroll.bounds.height > 0 else {
+        guard let actionsTop, scroll.bounds.height > 0, !(pinsActions && scrollsHeader) else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
             return
         }

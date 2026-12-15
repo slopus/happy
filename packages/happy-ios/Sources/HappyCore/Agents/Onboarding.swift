@@ -199,20 +199,21 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         }
 
         /// The groups the other tools are shown in on a phone (Android's
-        /// `TOOL_JOBS`), each with the plugins it lists in order.
+        /// `ToolJob`), a card each, with the plugins each lists in order;
+        /// `more` takes those no other group claims.
         public enum Group: Equatable, Sendable { case ship, apps, more }
         static let groups: [(Group, [String])] = [
-            (.ship, ["vercel", "cloudflare", "kubernetes", "grafana"]),
-            (.apps, ["app_store", "google_play", "revenuecat", "stripe"]),
+            (.ship, ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"]),
+            (.apps, ["app_store", "google_play", "revenuecat", "stripe", "search_console"]),
         ]
-        /// What "And many more" shows first; any other follows in the catalog's order.
-        static let moreFirst = ["browser_use", "browserbase", "firecrawl", "google_search_console", "mcp"]
-        /// At most this many logos a group: one line of them. Plugins lists every one.
-        public static let perGroup = 4
+        /// What the last card shows first; any other follows in the catalog's order.
+        static let moreFirst = ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"]
+        /// At most this many logos a card: one line of them. Plugins lists every one.
+        public static let perGroup = 5
 
         /// The other tools the team can connect, by group, then those no
-        /// group claims as "And many more": the catalog's integrations not
-        /// in `rows`, at most `perGroup` a group, never an empty one.
+        /// group claims (`more`): the catalog's integrations not in `rows`,
+        /// at most `perGroup` a group, never an empty one.
         public func sections(_ catalog: PluginCatalog?) -> [(group: Group, plugins: [HappyCore.Plugin])] {
             let shown = Set(rows(catalog).map(\.id))
             let offered = (catalog?.integrations ?? []).filter { !shown.contains($0.id) }
@@ -223,6 +224,24 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
             let all = Self.groups.map { group, ids in (group: group, plugins: ids.compactMap { id in offered.first { $0.id == id } }) }
                 + [(group: Group.more, plugins: rest)]
             return all.filter { !$0.plugins.isEmpty }.map { (group: $0.group, plugins: Array($0.plugins.prefix(Self.perGroup))) }
+        }
+
+        /// How many plugins the server's library holds, as the last card
+        /// says it: the catalog's integrations rounded down to tens
+        /// ("40+"); nil under ten, where the card names no number.
+        public static func libraryCount(_ catalog: PluginCatalog?) -> Int? {
+            let tens = (catalog?.integrations.count ?? 0) / 10 * 10
+            return tens >= 10 ? tens : nil
+        }
+
+        /// Whether anything the step offers is connected: one of `rows`,
+        /// or any other integration of the catalog; before the catalog
+        /// answers, as the gate said.
+        public func toolConnected(_ catalog: PluginCatalog?) -> Bool {
+            if rows(catalog).contains(where: \.active) { return true }
+            guard let catalog, let installations = catalog.installations else { return plugins.contains(where: \.active) }
+            let integrations = Set(catalog.integrations.map(\.id))
+            return installations.contains { $0.status == .active && integrations.contains($0.pluginId) }
         }
 
         static let github = "github"

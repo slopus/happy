@@ -563,17 +563,119 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(short.status, long.status)
     }
 
-    func testAToolPillSpreadsItsToolsAcrossTheColumn() {
-        let four = OnboardingToolPillLayout(count: 4, width: 344)
-        XCTAssertEqual(four.tiles.map(\.frame), [
-            CGRect(x: 8, y: 8, width: 82, height: 90), CGRect(x: 90, y: 8, width: 82, height: 90),
-            CGRect(x: 172, y: 8, width: 82, height: 90), CGRect(x: 254, y: 8, width: 82, height: 90),
+    // MARK: The plugins step
+
+    /// GitHub's card: its picture with the name centred beside it, the
+    /// three points each with its glyph, and Connect across the card's
+    /// inside, 20 in from every side.
+    func testTheGitHubCardStacksItsPictureItsPointsAndConnect() {
+        let layout = OnboardingGitHubCardLayout(width: 345, name: 24, points: [20, 20, 20], button: 50)
+        XCTAssertEqual(OnboardingGitHubCardLayout.nameWidth(345), 235)
+        XCTAssertEqual(OnboardingGitHubCardLayout.pointWidth(345), 277)
+        XCTAssertEqual(layout.picture, CGRect(x: 20, y: 20, width: 56, height: 56))
+        XCTAssertEqual(layout.name, CGRect(x: 90, y: 36, width: 235, height: 24))
+        XCTAssertEqual(layout.points.map(\.icon), [
+            CGRect(x: 20, y: 93, width: 18, height: 18), CGRect(x: 20, y: 123, width: 18, height: 18), CGRect(x: 20, y: 153, width: 18, height: 18),
         ])
-        XCTAssertEqual(four.tiles[0].logo, CGRect(x: 23, y: 16, width: 52, height: 52))
-        XCTAssertEqual(four.tiles[0].name, CGRect(x: 12, y: 74, width: 74, height: 16))
-        XCTAssertEqual(OnboardingToolPillLayout.Metrics.height, 106)
-        XCTAssertEqual(OnboardingToolPillLayout(count: 2, width: 344).tiles.map(\.logo.minX), [64, 228])
-        XCTAssertEqual(OnboardingToolPillLayout(count: 0, width: 344).tiles, [])
+        XCTAssertEqual(layout.points.map(\.text), [
+            CGRect(x: 48, y: 92, width: 277, height: 20), CGRect(x: 48, y: 122, width: 277, height: 20), CGRect(x: 48, y: 152, width: 277, height: 20),
+        ])
+        XCTAssertEqual(layout.button, CGRect(x: 20, y: 192, width: 305, height: 50))
+        XCTAssertEqual(layout.height, 262)
+    }
+
+    /// Bigger text grows the card by what it grows: a name taller than
+    /// the picture centres the picture on it, a point of two lines keeps
+    /// its glyph in its middle, and one shorter than its glyph is centred
+    /// on the glyph.
+    func testTheGitHubCardGrowsWithItsWords() {
+        let layout = OnboardingGitHubCardLayout(width: 272, name: 70, points: [40, 20, 12], button: 62)
+        XCTAssertEqual(layout.picture, CGRect(x: 20, y: 27, width: 56, height: 56))
+        XCTAssertEqual(layout.name, CGRect(x: 90, y: 20, width: 162, height: 70))
+        XCTAssertEqual(layout.points.map(\.icon.minY), [117, 157, 186])
+        XCTAssertEqual(layout.points.map(\.text), [
+            CGRect(x: 48, y: 106, width: 204, height: 40), CGRect(x: 48, y: 156, width: 204, height: 20), CGRect(x: 48, y: 189, width: 204, height: 12),
+        ])
+        XCTAssertEqual(layout.button, CGRect(x: 20, y: 224, width: 232, height: 62))
+        XCTAssertEqual(layout.height, 306)
+        // Connected or not, the card is the same: nothing in it depends on its state.
+        XCTAssertEqual(layout, OnboardingGitHubCardLayout(width: 272, name: 70, points: [40, 20, 12], button: 62))
+    }
+
+    /// A tools card: the backdrop across the top at its picture's shape,
+    /// the words under the drawing's corner, five logos across its inside.
+    func testAToolCardPutsItsWordsUnderTheDrawingsCornerAndFiveLogosAcross() {
+        let layout = OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 5)
+        XCTAssertEqual(layout.art, CGRect(x: 0, y: 0, width: 345, height: 190))
+        XCTAssertEqual(layout.scrim, CGRect(x: 0, y: 114, width: 345, height: 76), "the backdrop's last two fifths fade into the card")
+        XCTAssertEqual(layout.pitch, CGRect(x: 20, y: 83, width: 305, height: 58))
+        XCTAssertEqual(layout.note, CGRect(x: 20, y: 145, width: 305, height: 19))
+        XCTAssertEqual(layout.tiles, [
+            CGRect(x: 20, y: 180, width: 51, height: 51), CGRect(x: 83.5, y: 180, width: 51, height: 51), CGRect(x: 147, y: 180, width: 51, height: 51),
+            CGRect(x: 210.5, y: 180, width: 51, height: 51), CGRect(x: 274, y: 180, width: 51, height: 51),
+        ])
+        XCTAssertEqual(layout.tileRadius, 12.75)
+        XCTAssertEqual(layout.height, 251)
+        XCTAssertGreaterThanOrEqual(layout.pitch.minY, OnboardingToolCardLayout.artSafe(345).maxY, "the words start under the drawing")
+        XCTAssertEqual(OnboardingToolCardLayout.textWidth(345), 305)
+    }
+
+    /// The logos shrink before they crowd and spread before they grow:
+    /// five across on the smallest phone and on a tablet's column, 56 at
+    /// most, the last ending where the words do.
+    func testAToolCardsLogosFitFiveAcrossOnEveryWidth() {
+        let small = OnboardingToolCardLayout(width: 272, pitch: 58, note: 19, tiles: 5)
+        XCTAssertEqual(small.tiles.map(\.minX), [20, 69, 118, 167, 216])
+        XCTAssertEqual(small.tiles[0].size, CGSize(width: 36, height: 36))
+        XCTAssertEqual(small.art.height, 150)
+        XCTAssertEqual(small.pitch.minY, 65)
+        XCTAssertEqual(small.height, 65 + 58 + 4 + 19 + 16 + 36 + 20)
+
+        let wide = OnboardingToolCardLayout(width: 440, pitch: 58, note: 19, tiles: 5)
+        XCTAssertEqual(wide.tiles.map(\.minX), [20, 106, 192, 278, 364])
+        XCTAssertEqual(wide.tiles[0].size, CGSize(width: 56, height: 56))
+        XCTAssertEqual(wide.art, CGRect(x: 0, y: 0, width: 440, height: 242))
+        XCTAssertEqual(wide.scrim, CGRect(x: 0, y: 145, width: 440, height: 97))
+        XCTAssertEqual(wide.pitch.minY, 106)
+        XCTAssertEqual(wide.height, 279)
+        for width: CGFloat in [272, 327, 345, 354, 382, 440] {
+            let layout = OnboardingToolCardLayout(width: width, pitch: 58, note: 19, tiles: 5)
+            XCTAssertEqual(layout.tiles.last?.maxX ?? 0, width - 20, accuracy: 0.001, "width \(width)")
+            XCTAssertGreaterThanOrEqual(layout.tiles[1].minX - layout.tiles[0].maxX, 12, "width \(width)")
+            XCTAssertGreaterThanOrEqual(layout.pitch.minY, OnboardingToolCardLayout.artSafe(width).maxY, "width \(width)")
+        }
+    }
+
+    /// A card with fewer tools keeps the five's places, from the leading
+    /// side, and its height; a taller note pushes only the logos down.
+    func testAToolCardWithFewerToolsKeepsTheirPlaces() {
+        let five = OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 5)
+        let two = OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 2)
+        XCTAssertEqual(two.tiles, Array(five.tiles.prefix(2)))
+        XCTAssertEqual(two.height, five.height)
+        XCTAssertEqual(OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 9).tiles, five.tiles, "never more than five")
+        XCTAssertEqual(OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 0).tiles, [])
+        let wrapped = OnboardingToolCardLayout(width: 345, pitch: 58, note: 38, tiles: 5)
+        XCTAssertEqual(wrapped.pitch, five.pitch)
+        XCTAssertEqual(wrapped.tiles[0].minY, five.tiles[0].minY + 19)
+        XCTAssertEqual(wrapped.height, five.height + 19)
+    }
+
+    /// The step's column: GitHub's card and the needed rows 12 apart, the
+    /// tool cards 16 under them and apart, the spinner last and only
+    /// while it turns.
+    func testThePluginsStepsColumn() {
+        let items = OnboardingToolsLayout.items(rows: [262, 96], cards: [251, 251, 251], spinner: false)
+        let stack = CloudColumnLayout.stack(items, width: 345)
+        XCTAssertEqual(stack.frames.prefix(5).map(\.minY), [0, 274, 386, 653, 920])
+        XCTAssertEqual(stack.frames.prefix(5).map(\.width), [345, 345, 345, 345, 345])
+        XCTAssertEqual(stack.height, 1171, "a spinner at rest takes no room")
+        XCTAssertEqual(stack.frames[5].height, 0)
+
+        let loading = CloudColumnLayout.stack(OnboardingToolsLayout.items(rows: [], cards: [], spinner: true), width: 345)
+        XCTAssertEqual(loading.frames, [CGRect(x: 150.5, y: 0, width: 44, height: 44)])
+        let alone = CloudColumnLayout.stack(OnboardingToolsLayout.items(rows: [262], cards: [251], spinner: false), width: 345)
+        XCTAssertEqual(alone.frames[1].minY, 278, "the first card 16 under GitHub's")
     }
 
     /// Add a card's perks: one card, each row's emoji level with its title,

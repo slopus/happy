@@ -147,18 +147,28 @@ extension Strings {
         }
 
         static let pluginsTitle = "Connect your tools"
-        /// GitHub leads where the server offers it.
-        static func pluginsBody(github: Bool) -> String {
-            github ? "Start with GitHub, so agents can work in your team’s code." : "Plugins let agents work in the tools your team already uses."
-        }
-        /// Over the other tools: who sets them up best.
-        static let pluginsMore = "Your Chief of Staff is best at setting these up: just ask it once you’re in. Or tap one to do it now."
-        /// A group of the other tools, over its pill.
-        static func toolGroup(_ group: OnboardingGate.Plugins.Group) -> String {
+        /// GitHub's card: its button, the button's spoken name, and what
+        /// agents can do once it is connected (desktop's three points,
+        /// CloudOnboardingTools.tsx).
+        static let connect = "Connect"
+        static func connectPlugin(_ name: String) -> String { "Connect \(name)" }
+        static let githubPoints = ["Read and push code", "Open and merge pull requests", "Follow CI and re-run checks"]
+        /// A card of the other tools: why one would want them, on two
+        /// lines (the words say where the line turns), and a line under it.
+        /// `library`: how many plugins the last card counts, nil where it
+        /// names no number.
+        static func toolPitch(_ group: OnboardingGate.Plugins.Group, library: Int?) -> String {
             switch group {
-            case .ship: "Ship"
-            case .apps: "Apps and growth"
-            case .more: "And many more"
+            case .ship: "Manage your\ndeployments"
+            case .apps: "Send apps for review\nand view analytics"
+            case .more: library.map { "And more with our\nlibrary of \($0)+ plugins" } ?? "And more with our\nlibrary of plugins"
+            }
+        }
+        static func toolNote(_ group: OnboardingGate.Plugins.Group) -> String {
+            switch group {
+            case .ship: "Deploy, roll back and monitor from anywhere"
+            case .apps: "Ship builds, answer reviews and track revenue"
+            case .more: "You can also create your own with just a prompt"
             }
         }
         static let setUp = "Set Up"

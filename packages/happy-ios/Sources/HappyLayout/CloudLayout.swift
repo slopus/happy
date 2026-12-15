@@ -428,38 +428,182 @@ public enum CloudColumnLayout {
     }
 }
 
-/// One group of the plugins step's other tools: a pill as wide as the
-/// column, its tools spread evenly across it, each a logo over its name.
-public struct OnboardingToolPillLayout: Equatable, Sendable {
+/// GitHub's card on the plugins step (Android's `GitHubCard`), as wide as
+/// the column, on a dark ground of its own:
+///
+///     padding 20
+///     picture 56 | 14 | name            the name centred on the picture
+///     16
+///     glyph 18 | 10 | point             each point as tall as its words,
+///     10 between points                 at least the glyph, which is
+///     20                                centred on it
+///     button                            as wide as the card's inside
+///     padding 20
+public struct OnboardingGitHubCardLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let padding: CGFloat = 8
-        public static let tilePadding: CGFloat = 8
-        public static let logo: CGFloat = 52
-        public static let logoRadius: CGFloat = 13
-        public static let nameGap: CGFloat = 6
-        public static let nameHeight: CGFloat = 16
-        public static let height = (padding + tilePadding) * 2 + logo + nameGap + nameHeight
+        public static let radius: CGFloat = 28
+        public static let padding: CGFloat = 20
+        public static let picture: CGFloat = 56
+        public static let pictureRadius: CGFloat = 14
+        public static let pictureGap: CGFloat = 14
+        public static let pointsLead: CGFloat = 16
+        public static let pointGap: CGFloat = 10
+        public static let pointIcon: CGFloat = 18
+        public static let pointIconGap: CGFloat = 10
+        public static let buttonLead: CGFloat = 20
     }
 
-    public struct Tile: Equatable, Sendable {
-        /// The whole tile, what a tap lands on.
-        public var frame: CGRect
-        public var logo: CGRect
-        public var name: CGRect
+    public struct Point: Equatable, Sendable {
+        public var icon: CGRect
+        public var text: CGRect
     }
 
-    public var tiles: [Tile]
+    public var picture: CGRect
+    public var name: CGRect
+    public var points: [Point]
+    public var button: CGRect
+    public var height: CGFloat
 
-    public init(count: Int, width: CGFloat) {
+    /// The name's width beside the picture, and a point's beside its
+    /// glyph, in a card `width` wide: what each is measured at.
+    public static func nameWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - 2 * Metrics.padding - Metrics.picture - Metrics.pictureGap)
+    }
+
+    public static func pointWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - 2 * Metrics.padding - Metrics.pointIcon - Metrics.pointIconGap)
+    }
+
+    /// `name` is the name's height, `points` each point's at
+    /// `pointWidth(width)`, `button` the button's.
+    public init(width: CGFloat, name nameHeight: CGFloat, points heights: [CGFloat], button buttonHeight: CGFloat) {
         typealias M = Metrics
-        guard count > 0 else { tiles = []; return }
-        let tileWidth = ((width - M.padding * 2) / CGFloat(count)).rounded(.down)
-        tiles = (0..<count).map { index in
-            let frame = CGRect(x: M.padding + CGFloat(index) * tileWidth, y: M.padding, width: tileWidth, height: M.height - M.padding * 2)
-            let logo = CGRect(x: frame.minX + ((tileWidth - M.logo) / 2).rounded(.down), y: frame.minY + M.tilePadding, width: M.logo, height: M.logo)
-            let name = CGRect(x: frame.minX + 4, y: logo.maxY + M.nameGap, width: tileWidth - 8, height: M.nameHeight)
-            return Tile(frame: frame, logo: logo, name: name)
+        let head = max(M.picture, nameHeight)
+        picture = CGRect(x: M.padding, y: M.padding + (head - M.picture) / 2, width: M.picture, height: M.picture)
+        name = CGRect(x: picture.maxX + M.pictureGap, y: M.padding + (head - nameHeight) / 2, width: Self.nameWidth(width), height: nameHeight)
+        var y = M.padding + head + M.pointsLead
+        let textX = M.padding + M.pointIcon + M.pointIconGap
+        var points: [Point] = []
+        for (index, height) in heights.enumerated() {
+            if index > 0 { y += M.pointGap }
+            let row = max(M.pointIcon, height)
+            points.append(Point(icon: CGRect(x: M.padding, y: y + (row - M.pointIcon) / 2, width: M.pointIcon, height: M.pointIcon),
+                                text: CGRect(x: textX, y: y + (row - height) / 2, width: Self.pointWidth(width), height: height)))
+            y += row
         }
+        self.points = points
+        button = CGRect(x: M.padding, y: y + M.buttonLead, width: max(0, width - 2 * M.padding), height: buttonHeight)
+        height = button.maxY + M.padding
+    }
+}
+
+/// One group of the plugins step's other tools (Android's `ToolCard`): a
+/// store's feature card as wide as the column, dark on its own colour.
+/// Its backdrop lies across the top, as wide as the card and as tall as
+/// its picture (1280 by 704), fading into the card's ground over its last
+/// two fifths; the picture's one drawing is in the top trailing corner,
+/// inside a box that is the same share of the card on every phone
+/// (`artSafe…`). Under that corner:
+///
+///     art room                   0.24 of the card's width
+///     pitch                      two lines, always
+///     4
+///     note
+///     16
+///     logos                      five across the card's inside, 56 at
+///                                most, 12 apart at least; fewer keep
+///                                their places from the leading side
+///     padding 20
+public struct OnboardingToolCardLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let radius: CGFloat = 28
+        /// Between two cards, and over the first.
+        public static let gap: CGFloat = 16
+        public static let padding: CGFloat = 20
+        /// The backdrops' height over their width.
+        public static let artAspect: CGFloat = 704.0 / 1280.0
+        /// The drawing's safe corner, in shares of the card's width: from
+        /// `artSafeStart` to `artSafeEnd` across, `artSafeTop` to
+        /// `artSafeBottom` down. A new backdrop is cropped to keep its
+        /// drawing there.
+        public static let artSafeStart: CGFloat = 0.80
+        public static let artSafeEnd: CGFloat = 0.96
+        public static let artSafeTop: CGFloat = 0.03
+        public static let artSafeBottom: CGFloat = 0.20
+        /// Where the words begin, as a share of the card's width down it.
+        public static let artRoom: CGFloat = 0.24
+        /// The backdrop gives way to the card's ground from here down its own height.
+        public static let scrimFrom: CGFloat = 0.6
+        /// The pitch: this size, smaller where a line would not fit, never a third line.
+        public static let pitchSize: CGFloat = 24
+        public static let pitchLine: CGFloat = 29
+        public static let pitchMinSize: CGFloat = 16
+        public static let noteGap: CGFloat = 4
+        public static let tilesLead: CGFloat = 16
+        public static let tile: CGFloat = 56
+        public static let tileGap: CGFloat = 12
+        /// A logo's corner, as a share of its side.
+        public static let tileRadius: CGFloat = 0.25
+        /// The logos a card has room for, whatever it holds.
+        public static let slots = 5
+    }
+
+    public var art: CGRect
+    /// Where the backdrop fades into the card's ground: clear at its top,
+    /// the ground at its foot, which is the backdrop's.
+    public var scrim: CGRect
+    public var pitch: CGRect
+    public var note: CGRect
+    public var tiles: [CGRect]
+    public var tileRadius: CGFloat
+    public var height: CGFloat
+
+    /// The words' width in a card `width` wide.
+    public static func textWidth(_ width: CGFloat) -> CGFloat { max(0, width - 2 * Metrics.padding) }
+
+    /// The corner the backdrop's drawing keeps to, in a card `width` wide.
+    public static func artSafe(_ width: CGFloat) -> CGRect {
+        typealias M = Metrics
+        return CGRect(x: width * M.artSafeStart, y: width * M.artSafeTop, width: width * (M.artSafeEnd - M.artSafeStart), height: width * (M.artSafeBottom - M.artSafeTop))
+    }
+
+    /// `pitch` and `note` are their heights at `textWidth(width)`;
+    /// `tiles` how many logos the card shows, `slots` at most.
+    public init(width: CGFloat, pitch pitchHeight: CGFloat, note noteHeight: CGFloat, tiles count: Int) {
+        typealias M = Metrics
+        let inner = Self.textWidth(width)
+        art = CGRect(x: 0, y: 0, width: width, height: (width * M.artAspect).rounded())
+        scrim = CGRect(x: 0, y: (art.height * M.scrimFrom).rounded(), width: width, height: art.height - (art.height * M.scrimFrom).rounded())
+        pitch = CGRect(x: M.padding, y: (width * M.artRoom).rounded(), width: inner, height: pitchHeight)
+        note = CGRect(x: M.padding, y: pitch.maxY + M.noteGap, width: inner, height: noteHeight)
+        // Five across whatever the width: the logos shrink before they
+        // crowd, and spread before they grow.
+        let slots = CGFloat(M.slots)
+        let side = max(0, min(M.tile, ((inner - M.tileGap * (slots - 1)) / slots).rounded(.down)))
+        let gap = (inner - side * slots) / (slots - 1)
+        let top = note.maxY + M.tilesLead
+        tiles = (0..<max(0, min(count, M.slots))).map { CGRect(x: M.padding + CGFloat($0) * (side + gap), y: top, width: side, height: side) }
+        tileRadius = side * M.tileRadius
+        height = top + side + M.padding
+    }
+}
+
+/// The plugins step's own part, top to bottom (`CloudColumnLayout`):
+/// GitHub's card and any other plugin the server needs, a row each, 12
+/// apart; the other tools' cards 16 under them and 16 apart; then the
+/// first read's spinner, centred.
+public enum OnboardingToolsLayout {
+    public enum Metrics {
+        public static let rowGap: CGFloat = 12
+        public static let spinner: CGFloat = 44
+    }
+
+    /// `rows`: the heights of GitHub's card and the needed plugins' rows,
+    /// in order; `cards`: the tool cards' heights.
+    public static func items(rows: [CGFloat], cards: [CGFloat], spinner: Bool) -> [CloudColumnLayout.Item] {
+        rows.map { CloudColumnLayout.Item(height: $0, gap: Metrics.rowGap) }
+            + cards.map { CloudColumnLayout.Item(height: $0, gap: OnboardingToolCardLayout.Metrics.gap) }
+            + [CloudColumnLayout.Item(size: CGSize(width: Metrics.spinner, height: spinner ? Metrics.spinner : 0), gap: Metrics.rowGap, centred: true)]
     }
 }
 

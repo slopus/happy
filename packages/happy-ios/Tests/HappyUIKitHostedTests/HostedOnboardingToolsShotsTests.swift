@@ -7,14 +7,16 @@ import XCTest
 @testable import HappyUI
 
 /// A Happy Cloud server offering the plugins its onboarding's tools step
-/// shows, their logos read from `HAPPY_LOGOS_DIR` (happy-cluster's
-/// `crates/hc-plugins-*/assets/*.png`), GitHub connected or not.
+/// shows, under happy-cluster's own ids, their logos read from
+/// `HAPPY_LOGOS_DIR` (happy-cluster's `crates/hc-plugins-*/assets/*.png`,
+/// all in one folder), GitHub connected or not.
 private actor ToolsServer: AgentTransport {
     static let catalog = [
         ("github", "GitHub"), ("vercel", "Vercel"), ("cloudflare", "Cloudflare"), ("kubernetes", "Kubernetes"),
         ("app_store", "App Store Connect"), ("google_play", "Google Play"), ("browser_use", "Browser Use"), ("browserbase", "Browserbase"),
-        ("revenuecat", "RevenueCat"), ("firecrawl", "Firecrawl"), ("grafana", "Grafana"), ("stripe", "Stripe"), ("mcp", "MCP"),
-        ("google_search_console", "Google Search Console"),
+        ("revenuecat", "RevenueCat"), ("firecrawl", "Firecrawl"), ("grafana", "Grafana"), ("stripe", "Stripe"), ("mcp", "Remote MCP"),
+        ("search_console", "Google Search Console"), ("gitlab", "GitLab"), ("telegram", "Telegram"),
+        ("linear", "Linear"), ("sentry", "Sentry"), ("notion", "Notion"), ("slack", "Slack"), ("figma", "Figma"), ("posthog", "PostHog"),
     ]
     let githubActive: Bool
 
@@ -63,28 +65,99 @@ private struct ToolsNoSocket: WebSocketConnector {
 
 private struct ToolsTimedOut: Error {}
 
-/// Renders the tools step for review, only where `HAPPY_SHOTS_DIR` is set:
-/// as it opens, scrolled to its end, and with GitHub connected.
+/// The tools step over a stand-in server, and its pictures for review.
 @MainActor
 final class HostedOnboardingToolsShotsTests: XCTestCase {
+    /// Renders the step only where `HAPPY_SHOTS_DIR` is set, light and
+    /// dark: as it opens, with GitHub connected, scrolled to the tool
+    /// cards, and scrolled to its end. `HAPPY_SHOTS_NAME` names the device
+    /// in each file.
     func testShots() async throws {
-        guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
-        for connected in [false, true] {
-            let (screen, window) = try await host(ToolsServer(githubActive: connected))
-            try await Task.sleep(for: .seconds(2))
-            window.layoutIfNeeded()
-            try shot(window, "\(dir)/ios-plugins\(connected ? "-connected" : "").png")
-            if !connected {
-                let scroll = screen.scroll
-                scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)), animated: false)
-                try await Task.sleep(for: .milliseconds(500))
-                try shot(window, "\(dir)/ios-plugins-scrolled.png")
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
+        let device = environment["HAPPY_SHOTS_NAME"] ?? "ios"
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let theme = style == .dark ? "dark" : "light"
+            for connected in [false, true] {
+                let (screen, window) = try await host(ToolsServer(githubActive: connected))
+                window.overrideUserInterfaceStyle = style
+                try await Task.sleep(for: .seconds(2))
+                window.layoutIfNeeded()
+                try await shot(window, "\(dir)/\(device)-\(theme)-\(connected ? "2-github-connected" : "1-nothing-connected").png")
+                if !connected {
+                    let scroll = screen.scroll
+                    let end = max(0, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+                    // The first tool card's top, a little under the bar.
+                    let card = try XCTUnwrap(Self.first(OnboardingToolCard.self, in: screen.view))
+                    let top = card.convert(card.bounds, to: scroll).minY - window.safeAreaInsets.top - 72
+                    scroll.setContentOffset(CGPoint(x: 0, y: min(end, max(0, top))), animated: false)
+                    try await Task.sleep(for: .milliseconds(500))
+                    try await shot(window, "\(dir)/\(device)-\(theme)-3-scrolled-to-tools.png")
+                    scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+                    try await Task.sleep(for: .milliseconds(500))
+                    try await shot(window, "\(dir)/\(device)-\(theme)-4-scrolled-to-end.png")
+                }
+                window.isHidden = true
             }
-            window.isHidden = true
         }
     }
 
-    private func shot(_ window: UIWindow, _ path: String) throws {
+    /// The step is the title alone over GitHub's card and the tool cards;
+    /// only Connect is the card's button, and connected it stays where it
+    /// is, off, saying so, while Continue takes the bottom and nothing in
+    /// the card moves.
+    func testTheStepIsGitHubsCardOverTheToolCards() async throws {
+        let (open, openWindow) = try await host(ToolsServer(githubActive: false))
+        openWindow.layoutIfNeeded()
+        XCTAssertEqual(open.bodyLabel.string, "", "the title alone")
+        let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: open.view))
+        XCTAssertEqual(card.name.string, "GitHub")
+        XCTAssertEqual(card.connect.title, "Connect")
+        XCTAssertEqual(card.connect.accessibilityLabel, "Connect GitHub")
+        XCTAssertEqual(card.connect.accessibilityIdentifier, "onboarding-plugin-github")
+        XCTAssertTrue(card.connect.isEnabled)
+        XCTAssertTrue(open.primary.isHidden, "no Continue until a tool is connected")
+        XCTAssertEqual(open.secondary?.isHidden, false, "Skip, in the bar")
+        XCTAssertNil(open.scroll.layer.mask, "the whole step scrolls to the screen's edges, unfaded")
+        let cards = Self.all(OnboardingToolCard.self, in: open.view)
+        XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
+        XCTAssertEqual(cards.map(\.logos.count), [5, 5, 5])
+        XCTAssertEqual(cards.map(\.pitch.string), ["Manage your\ndeployments", "Send apps for review\nand view analytics", "And more with our\nlibrary of 20+ plugins"])
+        for tool in cards {
+            XCTAssertLessThanOrEqual(tool.pitch.sizeThatFits(CGSize(width: tool.pitch.bounds.width, height: .greatestFiniteMagnitude)).height, 2 * tool.pitch.lineHeight + 0.5,
+                                     "\(tool.group): two lines, never a third")
+            XCTAssertEqual(tool.frame.width, card.frame.width)
+        }
+        XCTAssertEqual(cards[0].frame.minY - card.frame.maxY, 16)
+        XCTAssertEqual(cards[1].frame.minY - cards[0].frame.maxY, 16)
+        let before = [card.frame, card.connect.frame, card.picture.frame, card.name.frame] + cards.map(\.frame)
+        openWindow.isHidden = true
+
+        let (connected, window) = try await host(ToolsServer(githubActive: true))
+        _ = try await until { connected.primary.isHidden ? nil : true }
+        window.layoutIfNeeded()
+        let done = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: connected.view))
+        XCTAssertEqual(done.connect.title, "Connected")
+        XCTAssertEqual(done.connect.accessibilityLabel, "GitHub, Connected")
+        XCTAssertFalse(done.connect.isEnabled, "connected, the pill is no longer a target")
+        XCTAssertNotNil(done.connect.icon)
+        XCTAssertEqual(connected.primary.title, "Continue")
+        XCTAssertEqual(connected.secondary?.isHidden, true)
+        XCTAssertEqual([done.frame, done.connect.frame, done.picture.frame, done.name.frame] + Self.all(OnboardingToolCard.self, in: connected.view).map(\.frame), before,
+                       "connected, nothing moves")
+    }
+
+    /// The window as the app draws it. With `HAPPY_SHOTS_SCREEN` set, the
+    /// simulator's own picture instead, which draws glass truly: the test
+    /// leaves `<path>.ready` and waits for whoever watches for it to take
+    /// the picture (`xcrun simctl io <udid> screenshot <path>`) and remove it.
+    private func shot(_ window: UIWindow, _ path: String) async throws {
+        if ProcessInfo.processInfo.environment["HAPPY_SHOTS_SCREEN"] != nil {
+            let ready = path + ".ready"
+            XCTAssertTrue(FileManager.default.createFile(atPath: ready, contents: nil))
+            _ = try await until(seconds: 30) { FileManager.default.fileExists(atPath: ready) ? nil : true }
+            return
+        }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
     }
@@ -115,7 +188,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
             hostWindow?.makeKey()
         }
         window.layoutIfNeeded()
-        _ = try await until { Self.count(OnboardingToolPill.self, in: screen.view) == 3 ? true : nil }
+        _ = try await until { Self.count(OnboardingToolCard.self, in: screen.view) == 3 ? true : nil }
         return (screen, window)
     }
 
@@ -130,6 +203,16 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
 
     private static func count<T: UIView>(_ type: T.Type, in view: UIView) -> Int {
         (view is T ? 1 : 0) + view.subviews.reduce(0) { $0 + count(type, in: $1) }
+    }
+
+    private static func all<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+        (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
+    }
+
+    private static func first<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
+        if let found = view as? T { return found }
+        for child in view.subviews { if let found = first(type, in: child) { return found } }
+        return nil
     }
 }
 #endif

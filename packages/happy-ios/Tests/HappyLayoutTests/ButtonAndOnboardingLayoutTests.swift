@@ -75,6 +75,25 @@ final class RoundButtonLayoutTests: XCTestCase {
         assertFrame(layout.spinner, rect(153.5, 15, 20, 20))
         assertFrame(layout.label, rect(24, 14, 279, 22))
     }
+
+    /// A glyph before the title (a check before "Connected"): the pair
+    /// centred together, the pill the size it is without one; while
+    /// loading the glyph is left out.
+    func testAGlyphCentresWithItsTitle() {
+        let glyph = CGSize(width: 20, height: 20)
+        let layout = RoundButtonLayout(.init(width: 305, label: text("Connected", lineHeight: 22, maxLines: 1), icon: glyph))
+        // Glyph 20 + 6 + title 72 = 98, centred in 305.
+        assertSize(layout.size, CGSize(width: 305, height: 50))
+        assertFrame(layout.icon, rect(103.5, 15, 20, 20))
+        assertFrame(layout.label, rect(129.5, 14, 72, 22))
+        XCTAssertNil(layout.spinner)
+        XCTAssertNil(RoundButtonLayout(.init(width: 305, label: text("Connect", lineHeight: 22, maxLines: 1))).icon)
+
+        let busy = RoundButtonLayout(.init(width: 305, label: text("Connected", lineHeight: 22, maxLines: 1),
+                                           loading: .overlay(spinner: CGSize(width: 20, height: 20)), icon: glyph))
+        XCTAssertNil(busy.icon)
+        assertFrame(busy.label, rect(24, 14, 257, 22))
+    }
 }
 
 final class OnboardingLayoutTests: XCTestCase {

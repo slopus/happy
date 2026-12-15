@@ -62,9 +62,43 @@ public final class RoundButton: UIControl {
         didSet { if isOutlined != oldValue { applyGlass() } }
     }
 
+    /// A glyph before the title, in the title's colour, the pair centred
+    /// together (a check before "Connected"); hidden while loading.
+    public var icon: UIImage? {
+        didSet {
+            iconView.image = icon?.withRenderingMode(.alwaysTemplate)
+            setNeedsLayout()
+        }
+    }
+
+    /// A filled pill's own colours, on either theme, for one on a ground
+    /// of its own (the plugins step's GitHub card); nil: the theme's.
+    public struct Colors: Equatable, Sendable {
+        public var fill: ColorToken
+        public var pressed: ColorToken
+        public var text: ColorToken
+
+        public init(fill: ColorToken, pressed: ColorToken, text: ColorToken) {
+            self.fill = fill
+            self.pressed = pressed
+            self.text = text
+        }
+    }
+
+    public var colors: Colors? {
+        didSet {
+            guard colors != oldValue, display == .filled else { return }
+            label.color = colors?.text ?? Palette.roundButtonText
+            spinner.color = UIColor(label.color)
+            updateBackground()
+            setNeedsLayout()
+        }
+    }
+
     let background = UIView()
     private var glassView: UIVisualEffectView?
     let label: StyledLabel
+    private let iconView = UIImageView()
     let spinner = UIActivityIndicatorView(style: .medium)
 
     public init(title: String, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled) {
@@ -83,8 +117,10 @@ public final class RoundButton: UIControl {
         label.isUserInteractionEnabled = false
         spinner.color = UIColor(display == .filled ? Palette.roundButtonText : Palette.textSecondary)
         spinner.hidesWhenStopped = true
+        iconView.isUserInteractionEnabled = false
         addSubview(background)
         addSubview(label)
+        addSubview(iconView)
         addSubview(spinner)
         updateBackground()
         updateLabel()
@@ -109,7 +145,7 @@ public final class RoundButton: UIControl {
             : inline ? .inline(spinner: spinnerSize)
             : .overlay(spinner: spinnerSize)
         let label = measuredLabelSize.map(Measurable.fixed) ?? label.measurable
-        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading))
+        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size))
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -126,6 +162,11 @@ public final class RoundButton: UIControl {
             glassView.cornerConfiguration = .corners(radius: .fixed(Double(layout.cornerRadius)))
         }
         label.setLayoutFrame(layout.label)
+        iconView.isHidden = layout.icon == nil
+        if let frame = layout.icon {
+            iconView.tintColor = UIColor(label.color)
+            iconView.setLayoutFrame(frame)
+        }
         if let frame = layout.spinner { spinner.setLayoutFrame(frame) }
     }
 
@@ -179,7 +220,7 @@ public final class RoundButton: UIControl {
         }
         switch display {
         case .filled:
-            background.backgroundColor = UIColor(isHighlighted ? Palette.roundButtonFillPressed : Palette.roundButtonFill)
+            background.backgroundColor = UIColor(isHighlighted ? colors?.pressed ?? Palette.roundButtonFillPressed : colors?.fill ?? Palette.roundButtonFill)
         case .inverted:
             background.backgroundColor = isHighlighted ? UIColor(Palette.surfacePressedOverlay) : .clear
         }

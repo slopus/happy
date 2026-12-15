@@ -47,6 +47,8 @@ public struct RoundButtonMetrics: Equatable, Sendable {
     public static let invertedPaddingVertical: CGFloat = 8
     /// Between the spinner and the loading title.
     public static let inlineSpinnerSpacing: CGFloat = 10
+    /// Between a glyph and the title after it.
+    public static let iconSpacing: CGFloat = 6
 }
 
 /// A RoundButton stretched to the width it is offered.
@@ -66,19 +68,26 @@ public struct RoundButtonLayout: Equatable, Sendable {
         /// The visible label: the title, or the loading title when inline.
         public var label: Measurable
         public var loading: Loading
+        /// A glyph before the title, the pair centred together (a check
+        /// before "Connected"); left out while loading.
+        public var icon: CGSize?
 
-        public init(width: CGFloat, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled, label: Measurable, loading: Loading = .none) {
+        public init(width: CGFloat, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled, label: Measurable, loading: Loading = .none,
+                    icon: CGSize? = nil) {
             self.width = width
             self.size = size
             self.display = display
             self.label = label
             self.loading = loading
+            self.icon = icon
         }
     }
 
     public var size: CGSize
     public var label: CGRect
     public var spinner: CGRect?
+    /// The glyph before the title; nil without one, or while loading.
+    public var icon: CGRect?
     public var cornerRadius: CGFloat
 
     public init(_ input: Input) {
@@ -88,10 +97,12 @@ public struct RoundButtonLayout: Equatable, Sendable {
 
         let spinnerSize: CGSize?
         let labelWidthLimit: CGFloat
+        var iconSize: CGSize?
         switch input.loading {
         case .none:
             spinnerSize = nil
-            labelWidthLimit = innerWidth
+            iconSize = input.icon
+            labelWidthLimit = max(0, innerWidth - (iconSize.map { $0.width + RoundButtonMetrics.iconSpacing } ?? 0))
         case .overlay(let spinner):
             spinnerSize = spinner
             labelWidthLimit = innerWidth
@@ -102,7 +113,7 @@ public struct RoundButtonLayout: Equatable, Sendable {
 
         let labelSize = input.label.size(fitting: labelWidthLimit)
         let paddingVertical = input.display == .inverted ? RoundButtonMetrics.invertedPaddingVertical : 0
-        let height = max(metrics.height, labelSize.height + paddingVertical * 2, spinnerSize?.height ?? 0)
+        let height = max(metrics.height, labelSize.height + paddingVertical * 2, spinnerSize?.height ?? 0, iconSize?.height ?? 0)
         let midY = height / 2
         size = CGSize(width: width, height: height)
         cornerRadius = height / 2
@@ -123,8 +134,15 @@ public struct RoundButtonLayout: Equatable, Sendable {
             label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
         case .none:
             self.spinner = nil
-            // The label spans the inner width so centred text stays centred.
-            label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
+            if let iconSize {
+                let groupWidth = iconSize.width + RoundButtonMetrics.iconSpacing + labelSize.width
+                let x = (width - groupWidth) / 2
+                icon = CGRect(x: x, y: midY - iconSize.height / 2, width: iconSize.width, height: iconSize.height)
+                label = CGRect(x: x + iconSize.width + RoundButtonMetrics.iconSpacing, y: midY - labelSize.height / 2, width: labelSize.width, height: labelSize.height)
+            } else {
+                // The label spans the inner width so centred text stays centred.
+                label = CGRect(x: metrics.paddingHorizontal, y: midY - labelSize.height / 2, width: innerWidth, height: labelSize.height)
+            }
         }
     }
 }
