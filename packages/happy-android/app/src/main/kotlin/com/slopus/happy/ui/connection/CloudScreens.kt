@@ -1677,20 +1677,32 @@ fun CloudCreateScreen(
     ) {
         CloudField(name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, statusBelow = CloudSpec.statusRoom, prefix = "@")
         val handle = "@$name"
+        // Plain words under the field, as desktop's hint: no pill, and the
+        // gradient's own violet and rose, never a bright green or red (Kirill).
+        val good = if (colors.dark) CloudWaitlistSpec.darkGood else CloudWaitlistSpec.lightGood
+        val bad = if (colors.dark) CloudWaitlistSpec.darkBad else CloudWaitlistSpec.lightBad
         val (note, color) = when {
-            failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: stringResource(cloudFailureText(failure))) to colors.textDestructive
+            failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: stringResource(cloudFailureText(failure))) to bad
             name.isEmpty() -> null to null
             typing && !CloudNames.valid(name) -> null to null
-            !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
+            !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to bad
             availability == null -> stringResource(R.string.cloud_name_checking) to null
-            availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to colors.success
-            availability == CloudName.Taken -> stringResource(R.string.cloud_name_taken, handle) to colors.textDestructive
-            availability == CloudName.Reserved -> stringResource(R.string.cloud_name_reserved, handle) to colors.textDestructive
-            else -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
+            availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to good
+            availability == CloudName.Taken -> stringResource(R.string.cloud_name_taken, handle) to bad
+            availability == CloudName.Reserved -> stringResource(R.string.cloud_name_reserved, handle) to bad
+            else -> stringResource(R.string.cloud_name_rules) to bad
         }
+        val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
         // Its room is kept whatever it says, nothing included.
         Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
-            if (note != null) NotePill(note, color)
+            if (note != null) {
+                Text(
+                    note,
+                    style = CloudWaitlistSpec.status.copy(fontWeight = if (color != null) FontWeight.SemiBold else FontWeight.Normal),
+                    color = color ?: ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
