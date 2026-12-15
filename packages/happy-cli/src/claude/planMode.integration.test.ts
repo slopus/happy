@@ -6,7 +6,7 @@
  *   - Plan approval → Claude continues execution
  *   - Plan denial → Claude stops, file untouched
  *
- * Uses an isolated /tmp fixture with hello-world.js in a git repo.
+ * Uses an isolated workspace fixture with hello-world.js in a git repo.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -62,8 +62,8 @@ async function isClaudeAvailable(cwd: string): Promise<boolean> {
 
 let fixture: ReturnType<typeof createPlanModeFixture>;
 const claudeAvailable = (() => {
-    fixture = createPlanModeFixture();
-    return isClaudeAvailable(fixture.dir);
+    const probe = createPlanModeFixture();
+    return isClaudeAvailable(probe.dir).finally(probe.cleanup);
 })();
 
 describe.skipIf(!(await claudeAvailable))('Plan Mode Integration', { timeout: 180_000 }, () => {
