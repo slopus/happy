@@ -26,6 +26,8 @@ private actor InferenceServer: AgentTransport {
             ],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":true,"claudeSignIn":false}}
             """#)
         case ("GET", "/v0/config"): return ok(#"{"providers":{}}"#)
+        case ("GET", "/v0/provider-clis/codex"):
+            return ok(#"{"providerCli":{"signIn":{"methods":["device","browser"],"loopback":{"host":"127.0.0.1","ports":[1455],"path":"/auth/callback"}},"operation":null}}"#)
         default: return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
         }
     }
@@ -65,6 +67,80 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
             screen.dismiss(animated: false)
             window.isHidden = true
         }
+    }
+
+    /// Each provider's sheet in each of its ways (Bedrock's two kinds of
+    /// key too), for review where `HAPPY_SHOTS_DIR` is set.
+    func testProviderSheetShots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
+        let (screen, window) = try await host(.light)
+        for (provider, way, aws, name) in Self.sheetStates {
+            let sheet = try await sheet(provider, over: screen)
+            try await pick(sheet, way: way, aws: aws)
+            try shot(window, "\(dir)/ios-sheet-\(name).png")
+            await withCheckedContinuation { done in screen.dismiss(animated: false) { done.resume() } }
+        }
+    }
+
+    /// No save line, and Connect with (and Bedrock's Sign in with) only as
+    /// wide as its options: every segment the widest one's, at its label's
+    /// leading edge.
+    func testProviderSheetsWaysAreTight() async throws {
+        let (screen, _) = try await host(.light)
+        for (provider, way, aws, name) in Self.sheetStates {
+            let sheet = try await sheet(provider, over: screen)
+            try await pick(sheet, way: way, aws: aws)
+            XCTAssertNil(Self.find(in: sheet.view, "provider-sheet-save"), name)
+            XCTAssertNil(Self.find(in: sheet.view, "provider-sheet-save-switch"), name)
+            for id in ["provider-sheet-ways", "provider-sheet-sign-with"] {
+                guard let control = Self.find(in: sheet.view, id) as? UISegmentedControl, !(control.superview?.isHidden ?? true) else { continue }
+                let frame = control.convert(control.bounds, to: sheet.view)
+                XCTAssertLessThan(frame.width, sheet.view.bounds.width - 40, "\(name) \(id)")
+                XCTAssertEqual(frame.minX, 20, "\(name) \(id)")
+                let widths = (0..<control.numberOfSegments).map { control.widthForSegment(at: $0) }
+                XCTAssertTrue(widths.allSatisfy { $0 == 0 }, "\(name) \(id): equal widths, \(widths)")
+                XCTAssertFalse(control.apportionsSegmentWidthsByContent, "\(name) \(id)")
+                let widest = (0..<control.numberOfSegments).compactMap { control.titleForSegment(at: $0) }
+                    .map { ($0 as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13, weight: .medium)]).width }.max() ?? 0
+                XCTAssertGreaterThanOrEqual(frame.width / CGFloat(control.numberOfSegments), widest, "\(name) \(id)")
+            }
+            await withCheckedContinuation { done in screen.dismiss(animated: false) { done.resume() } }
+        }
+    }
+
+    private static let sheetStates: [(ProviderRow.Provider, ProviderRow.Way, Bool, String)] = [
+        (.chatGPT, .plan, false, "chatgpt-plan"), (.chatGPT, .key, false, "chatgpt-key"),
+        (.claude, .token, false, "claude-token"), (.claude, .key, false, "claude-key"),
+        (.xai, .key, false, "xai"),
+        (.bedrock, .key, false, "bedrock-key"), (.bedrock, .key, true, "bedrock-aws"),
+        (.custom, .endpoint, false, "custom"),
+    ]
+
+    private func sheet(_ provider: ProviderRow.Provider, over screen: OnboardingInferenceViewController) async throws -> OnboardingProviderSheetViewController {
+        screen.open(provider)
+        let sheet = try await until { screen.presentedViewController as? OnboardingProviderSheetViewController }
+        _ = try await until { sheet.transitionCoordinator == nil && sheet.view.window != nil ? true : nil }
+        return sheet
+    }
+
+    /// The way picked as a tap picks it, then the sheet left to settle.
+    private func pick(_ sheet: OnboardingProviderSheetViewController, way: ProviderRow.Way, aws: Bool) async throws {
+        if let ways = Self.find(in: sheet.view, "provider-sheet-ways") as? UISegmentedControl, ways.numberOfSegments > 1 {
+            let index = way == .plan || way == .token ? 0 : 1
+            if ways.selectedSegmentIndex != index { ways.selectedSegmentIndex = index; ways.sendActions(for: .valueChanged) }
+        }
+        if aws, let sign = Self.find(in: sheet.view, "provider-sheet-sign-with") as? UISegmentedControl {
+            sign.selectedSegmentIndex = 1
+            sign.sendActions(for: .valueChanged)
+        }
+        try await Task.sleep(for: .milliseconds(600))
+        sheet.view.window?.layoutIfNeeded()
+    }
+
+    private static func find(in view: UIView, _ identifier: String) -> UIView? {
+        if view.accessibilityIdentifier == identifier { return view }
+        for child in view.subviews { if let found = find(in: child, identifier) { return found } }
+        return nil
     }
 
     private func shot(_ window: UIWindow, _ path: String) throws {

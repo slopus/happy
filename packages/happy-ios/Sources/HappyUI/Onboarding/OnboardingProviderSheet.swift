@@ -7,12 +7,13 @@ import UIKit
 
 /// One provider's sheet in onboarding's AI step (happy-desktop
 /// CloudOnboardingProviderDialog.tsx), and nothing about any other: its
-/// mark and name with a close button, the save line (where the account is
-/// kept, with the switch where the role allows both), Connect with where
-/// the provider has more than one way, then that way's steps: ChatGPT's
-/// one button, which opens OpenAI's page over the app; Claude's setup
-/// token; an API key; Bedrock's key or AWS keys; a custom endpoint. Once
-/// connected it says so, with Add another (the same form again) and Done.
+/// mark and name with a close button, Connect with where the provider has
+/// more than one way, then that way's steps: ChatGPT's one button, which
+/// opens OpenAI's page over the app; Claude's setup token; an API key;
+/// Bedrock's key or AWS keys; a custom endpoint. Once connected it says
+/// so, with Add another (the same form again) and Done.
+/// The account goes where `saveTo` says, the team's where the role allows
+/// it; only the connected view says where.
 /// Secrets are sent once and kept nowhere here. Like the provider sign-in
 /// pages it is a column of stacked parts, read top to bottom.
 final class OnboardingProviderSheetViewController: UIViewController, UITextFieldDelegate {
@@ -41,10 +42,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
     private let scroll = UIScrollView()
     private let column = UIStackView()
-    private let saveIcon = UIImageView()
-    private let saveText = UILabel()
-    private let saveSwitch = UIButton(type: .system)
-    private let saveLine = UIStackView()
     private let wayPart = UIStackView()
     private let segments = UISegmentedControl()
     private let wayNote = UILabel()
@@ -103,26 +100,23 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     }
 
     /// The column's height in each state it can show (each way, Bedrock's
-    /// two kinds of key, either place to keep it, connected), the tallest;
+    /// two kinds of key, connected), the tallest;
     /// the sheet is put back as it was, its fields and what is typed in them.
     private func tallestColumn(width: CGFloat) -> CGFloat {
-        let kept = (way: way, awsKeys: awsKeys, saveTo: saveTo, phase: phase, problem: problem.text, fields: fields, parts: body.arrangedSubviews)
+        let kept = (way: way, awsKeys: awsKeys, phase: phase, problem: problem.text, fields: fields, parts: body.arrangedSubviews)
         problem.text = nil
         var tallest: CGFloat = 0
-        let places: [CloudProvider.Destination] = switchable ? [.team, .mine] : [saveTo]
         for option in ways {
             for keys in provider == .bedrock ? [false, true] : [false] {
-                for place in places {
-                    (way, awsKeys, saveTo, phase) = (option, keys, place, .idle)
-                    render(rebuild: true)
-                    tallest = max(tallest, columnHeight(width))
-                }
+                (way, awsKeys, phase) = (option, keys, .idle)
+                render(rebuild: true)
+                tallest = max(tallest, columnHeight(width))
             }
         }
         phase = .done
         render(rebuild: true)
         tallest = max(tallest, columnHeight(width))
-        (way, awsKeys, saveTo, phase) = (kept.way, kept.awsKeys, kept.saveTo, kept.phase)
+        (way, awsKeys, phase) = (kept.way, kept.awsKeys, kept.phase)
         problem.text = kept.problem
         body.arrangedSubviews.forEach { $0.removeFromSuperview() }
         kept.parts.forEach(body.addArrangedSubview)
@@ -163,10 +157,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         ])
 
         column.addArrangedSubview(header())
-        column.setCustomSpacing(12, after: column.arrangedSubviews[0])
-        buildSaveLine()
-        column.addArrangedSubview(saveLine)
-        column.setCustomSpacing(18, after: saveLine)
+        column.setCustomSpacing(18, after: column.arrangedSubviews[0])
         buildWayPart()
         column.addArrangedSubview(wayPart)
         column.setCustomSpacing(20, after: wayPart)
@@ -217,35 +208,11 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         return row
     }
 
-    private func buildSaveLine() {
-        saveIcon.tintColor = UIColor(Palette.startText).withAlphaComponent(0.6)
-        saveIcon.contentMode = .center
-        saveIcon.setContentHuggingPriority(.required, for: .horizontal)
-        saveText.font = Self.font(.regular, 14)
-        saveText.textColor = UIColor(Palette.startText).withAlphaComponent(0.8)
-        saveText.numberOfLines = 0
-        saveText.accessibilityIdentifier = "provider-sheet-save"
-        var look = UIButton.Configuration.plain()
-        look.contentInsets = .zero
-        saveSwitch.configuration = look
-        saveSwitch.tintColor = UIColor(red: 0.263, green: 0.22, blue: 0.792, alpha: 1)
-        saveSwitch.setContentHuggingPriority(.required, for: .horizontal)
-        saveSwitch.setContentCompressionResistancePriority(.required, for: .horizontal)
-        saveSwitch.accessibilityIdentifier = "provider-sheet-save-switch"
-        saveSwitch.addAction(UIAction { [weak self] _ in self?.flipSaveTo() }, for: .touchUpInside)
-        for part in [saveIcon, saveText, saveSwitch] { saveLine.addArrangedSubview(part) }
-        saveLine.spacing = 8
-        saveLine.alignment = .center
-        saveLine.isLayoutMarginsRelativeArrangement = true
-        saveLine.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        saveLine.backgroundColor = UIColor(Palette.startText).withAlphaComponent(0.04)
-        saveLine.layer.cornerRadius = 14
-        saveLine.layer.cornerCurve = .continuous
-    }
-
     private func buildWayPart() {
         wayPart.axis = .vertical
         wayPart.spacing = 8
+        // The ways at their own width, under their label; the note across.
+        wayPart.alignment = .leading
         wayPart.addArrangedSubview(Self.label(Text.connectWith))
         for (index, option) in ways.enumerated() {
             segments.insertSegment(withTitle: Text.wayLabel(provider, option), at: index, animated: false)
@@ -254,13 +221,16 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         segments.accessibilityIdentifier = "provider-sheet-ways"
         segments.addAction(UIAction { [weak self] _ in self?.wayPicked() }, for: .valueChanged)
         segments.heightAnchor.constraint(equalToConstant: 40).isActive = true
-        wayPart.addArrangedSubview(segments)
+        wayPart.addArrangedSubview(Self.tight(segments))
         wayNote.font = Self.font(.regular, 14)
         wayNote.textColor = UIColor(Palette.startText).withAlphaComponent(0.6)
         wayNote.numberOfLines = 0
         wayPart.addArrangedSubview(wayNote)
+        wayNote.widthAnchor.constraint(equalTo: wayPart.widthAnchor).isActive = true
     }
 
+    /// The role changed: the account goes where it still may, and a sheet
+    /// for the team's alone closes once the team's is gone.
     func updateDestinations(_ allowed: [CloudProvider.Destination]) {
         guard allowed != destinations else { return }
         destinations = allowed
@@ -269,12 +239,11 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             if !allowed.contains(.team) { dismiss(animated: true) }
         } else if !allowed.contains(saveTo) {
             saveTo = allowed.first ?? .mine
-        }
-        render(rebuild: false)
-        // What it can show changed (the switch came or went): measured again.
-        stable = nil
-        if let sheet = sheetPresentationController, view.window != nil {
-            sheet.animateChanges { sheet.invalidateDetents() }
+            // The connected view says who can use it, now otherwise: measured again.
+            stable = nil
+            if let sheet = sheetPresentationController, view.window != nil {
+                sheet.animateChanges { sheet.invalidateDetents() }
+            }
         }
     }
 
@@ -285,13 +254,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private func render(rebuild: Bool) {
         let done = phase == .done
         let busy = phase == .busy
-        let team = saveTo == .team || provider == .bedrock || provider == .custom
-        saveIcon.image = UIImage.icon(.ionicons(team ? "people-outline" : "person-outline"), size: 16)
-        saveText.text = provider == .bedrock ? Text.savedBedrock : team ? Text.savedTeam(server) : Text.savedPrivate
-        saveSwitch.configuration?.attributedTitle = AttributedString(team ? Text.keepPrivate : Text.shareWithTeam,
-                                                                     attributes: AttributeContainer([.font: Self.font(.semiBold, 14)]))
-        saveSwitch.isHidden = done || !switchable
-        saveSwitch.isEnabled = !busy
         wayPart.isHidden = done || ways.count < 2
         segments.isEnabled = !busy
         wayNote.text = Text.wayNote(provider, way)
@@ -303,12 +265,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         }
         for field in fields.values { field.isEnabled = !busy }
         renderActions()
-    }
-
-    /// Where the account is kept can change: the role allows both, and the
-    /// provider isn't the team's alone.
-    private var switchable: Bool {
-        destinations.contains(.team) && destinations.contains(.mine) && provider != .bedrock && provider != .custom
     }
 
     private func renderActions() {
@@ -407,7 +363,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
                 self?.problem.text = nil
                 self?.render(rebuild: true)
             }, for: .valueChanged)
-            let top = Self.labelled(Text.signWith, sign)
+            let top = Self.labelled(Text.signWith, Self.leading(Self.tight(sign)))
             if awsKeys {
                 return [
                     top,
@@ -484,13 +440,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         phase = .idle
         problem.text = nil
         render(rebuild: true)
-    }
-
-    /// Where the account is kept, switched while nothing is running.
-    private func flipSaveTo() {
-        guard phase != .busy, switchable else { return }
-        saveTo = saveTo == .team ? .mine : .team
-        render(rebuild: false)
     }
 
     private func addAnother() {
@@ -669,7 +618,14 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         return row
     }
 
-    /// A button at its own width, at the column's leading edge.
+    /// Segments only as wide as their options, each the widest one's.
+    private static func tight(_ control: UISegmentedControl) -> UISegmentedControl {
+        control.apportionsSegmentWidthsByContent = false
+        control.setContentHuggingPriority(.required, for: .horizontal)
+        return control
+    }
+
+    /// A button (or segments) at its own width, at the column's leading edge.
     private static func leading(_ view: UIView) -> UIView {
         let row = UIStackView(arrangedSubviews: [view, UIView()])
         row.alignment = .center
