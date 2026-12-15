@@ -1234,6 +1234,15 @@ Lean in `proofs/` (see its README for the theorems). Change the model with the c
 
 ## Build and test
 
+- Use loopback TCP with OS-assigned ports for local test servers and clients,
+  including helpers. Bind port 0 and pass the bound port to the client. Never
+  use Unix-domain sockets or probe a free port and close it before binding.
+- Keep scratch out of `/tmp`, which is often memory-backed. Use a fresh
+  directory on workspace disk under ignored `.context/` or `build/` for each
+  run. Pass `TMPDIR`, `TEMP` and `TMP` to children and clean up on exit.
+  Gradle routes each test JVM's `java.io.tmpdir` and environment there. On a
+  device use the isolated test app's own storage and clean it up.
+
 Run agent Android builds, unit tests and device checks on Kirill's Mac Mini
 over SSH, syncing the sources first. The commands below run there; CI keeps
 its configured Linux runner.

@@ -112,6 +112,7 @@ class LoopbackServer private constructor(
     private val onClose: () -> Unit,
 ) : LoopbackListener {
     override val port: Int = socket.localPort
+    internal val boundAddress: InetAddress get() = socket.inetAddress
     private val answered = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     /** Closed with the listener, so a read waiting on a silent connection ends with it. */

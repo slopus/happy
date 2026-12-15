@@ -266,18 +266,17 @@ class AgentSessionTest {
         val releaseChat = java.util.concurrent.CountDownLatch(1)
         val used = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         val opened = java.util.concurrent.atomic.AtomicInteger()
-        var streamAsked = false
-        var warms = 0
+        val streamAsked = java.util.concurrent.atomic.AtomicBoolean()
+        val warms = java.util.concurrent.atomic.AtomicInteger()
         val manager = sessions { object : Transport by agent {
             override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
-                streamAsked = true
+                streamAsked.set(true)
                 releaseStreamHead.await()
                 return agent.stream(path, credential, headers, silenceMillis)
             }
             override suspend fun warm(count: Int) {
-                if (warms == 0) assertFalse(streamAsked) else assertTrue(streamAsked)
+                if (warms.get() == 0) assertFalse(streamAsked.get()) else assertTrue(streamAsked.get())
                 assertEquals(2, count)
-                warms++
                 pool.warm(count) {
                     val number = opened.incrementAndGet()
                     object : com.slopus.happy.connection.HttpFlow {
@@ -297,6 +296,7 @@ class AgentSessionTest {
                         override fun abort() = close()
                     }
                 }
+                warms.incrementAndGet()
                 warmed.complete(Unit)
             }
             override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
@@ -329,11 +329,14 @@ class AgentSessionTest {
             session.takeChatRead("at1")!!
             assertEquals(2, pool.count)
             assertEquals(2, opened.get())
-            // Each reconnect warms again, even when the prior keepalive pool already has two.
+            // Reconnect with both flows idle. A chat left open immediately takes
+            // them for its restored reads, racing the reconnect's warm request.
+            manager.setOpenChat(null, null)
             val old = agent.frames
             agent.frames = Channel(Channel.UNLIMITED)
             old.close()
-            eventually({ warms }) { it == 2 }
+            eventually({ warms.get() }) { it == 2 }
+            assertEquals(2, pool.count)
             assertEquals(2, opened.get())
         } finally { releaseChat.countDown(); pool.shut() }
     }
