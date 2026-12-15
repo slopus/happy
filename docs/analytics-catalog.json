@@ -680,7 +680,8 @@
             "apple",
             "google",
             "github",
-            "email"
+            "email",
+            "qr_code"
           ],
           "optional": true,
           "note": "Happy Cloud only: the way the person signed in (apple, google, github, or email for a code sent by email); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say)."
@@ -1104,7 +1105,10 @@
             "create_server",
             "waitlist",
             "install_desktop",
-            "server_sign_in"
+            "server_sign_in",
+            "qr_sign_in",
+            "invite",
+            "profile"
           ]
         },
         "surface": {
@@ -1239,7 +1243,8 @@
             "apple",
             "google",
             "github",
-            "email"
+            "email",
+            "qr_code"
           ],
           "optional": true,
           "note": "Happy Cloud only: the way the person signed in (apple, google, github, or email for a code sent by email); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say)."
@@ -1284,6 +1289,126 @@
             "invite_link",
             "invite_code",
             "sign_in"
+          ]
+        }
+      }
+    },
+    "sign_in_started": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person began a sign-in: a Happy Cloud provider pressed (apple, google, github), an email's code asked for (email), or a team server's sign-in page opened. Once per attempt; a resend or a page opened again sends nothing more. surface as sign_in_completed reads it. sign_in_provider: Happy Cloud only.",
+      "properties": {
+        "method": {
+          "enum": [
+            "happy_cloud",
+            "team_server"
+          ]
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email",
+            "qr_code"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only."
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        }
+      }
+    },
+    "sign_in_cancelled": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A sign-in in progress was left before it ended: the browser's sign-in closed or given up with no answer, a provider's own sheet dismissed, a team server's sign-in left while its page was out, or a computer's QR code sign-in (qr_code) cancelled before the computer confirmed. A failure sends sign_in_failed instead, never this. sign_in_provider: Happy Cloud only.",
+      "properties": {
+        "method": {
+          "enum": [
+            "happy_cloud",
+            "team_server"
+          ]
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email",
+            "qr_code"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only."
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        }
+      }
+    },
+    "cloud_server_join_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Adding a Happy Cloud server failed. invite_link: the invite was refused as it was previewed or accepted (expired, revoked, used_up, already_accepted, invalid, email_mismatch), or its accept or the server's sign-in after it failed (unreachable, unknown). sign_in: signing in to a server the account belongs to, to add it, failed. A preview that couldn't be loaded sends nothing.",
+      "properties": {
+        "via": {
+          "enum": [
+            "invite_link",
+            "sign_in"
+          ]
+        },
+        "error_code": {
+          "enum": [
+            "expired",
+            "revoked",
+            "used_up",
+            "already_accepted",
+            "invalid",
+            "email_mismatch",
+            "unreachable",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "permission_result": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "The system's permission prompt was answered: once per prompt shown, never for a permission read without a prompt or changed in the system settings. qr_scan: the camera, as the QR scanner opens; onboarding: notifications, from a Happy Cloud server's mobile_app gate; home: notifications, asked unprompted where no onboarding asks.",
+      "properties": {
+        "permission": {
+          "enum": [
+            "camera",
+            "notifications"
+          ]
+        },
+        "result": {
+          "enum": [
+            "granted",
+            "denied"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "qr_scan",
+            "onboarding",
+            "home"
           ]
         }
       }
