@@ -195,6 +195,8 @@ final class OnboardingDriver {
         } else if let effect {
             complete(effect.ticket)
         }
+        // A Cloud walk is kept across launches; a pairing's wait is its computer's.
+        if server != nil, let walks = flow.walks { OnboardingCache.keepWalking(walks, for: id) }
         if flow != before { presenter?.render() }
     }
 

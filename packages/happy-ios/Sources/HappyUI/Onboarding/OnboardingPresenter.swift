@@ -63,13 +63,16 @@ final class OnboardingPresenter {
         driver.send(.shown(.other))
         let join = Self.joins.removeValue(forKey: id).flatMap { $0.revision == driver.revision ? $0 : nil }
         if let onboarding = join?.onboarding { driver.seed(onboarding) }
-        driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true))
+        // A walk left under way: the cover from home's first frame, not home.
+        let resumed = session.isCloud && OnboardingCache.walking(id)
+        driver.send(.opened(joined: join?.joined == true, profiled: join?.profiled == true, resumed: resumed))
         driver.presenter = self
         coverHome()
     }
 
     /// Covers home while a step is about to come up over it, so home is
-    /// never glimpsed first; for no longer than 3 seconds.
+    /// never glimpsed first; for no longer than 3 seconds, or 6 while the
+    /// gates are still to be read (a launch into a walk under way).
     func coverHome() {
         guard cover == nil, driver.presenter === self, driver.flow.covered, let home,
               let host = home.view.window ?? home.navigationController?.view ?? home.view else { return }
@@ -80,8 +83,9 @@ final class OnboardingPresenter {
         cover.accessibilityIdentifier = "onboarding-cover"
         host.addSubview(cover)
         self.cover = cover
+        let wait: Duration = driver.flow.onboarding == nil ? .seconds(6) : .seconds(3)
         Task { [weak self, weak cover] in
-            try await Task.sleep(for: .seconds(3))
+            try await Task.sleep(for: wait)
             if let self, let cover, self.cover === cover, driver.presenter === self { driver.send(.settled) }
         }
     }
@@ -135,7 +139,7 @@ final class OnboardingPresenter {
                 navigation.view.endEditing(true)
                 navigation.setViewControllers([screen], animated: true)
             } else {
-                let navigation = OnboardingNavigationController(rootViewController: screen)
+                let navigation = OnboardingNavigationController(rootViewController: screen, context: context)
                 navigation.modalPresentationStyle = .fullScreen
                 AppCoordinator.applyAppearance(to: navigation.navigationBar)
                 self.navigation = navigation
@@ -148,7 +152,6 @@ final class OnboardingPresenter {
             // The phone's own step is no gate of the server's.
             if session.isCloud, gate.id != Onboarding.computerGate { Analytics.shared.gateShown(gate, stance: stance, connection: id) }
         }
-        navigation?.progress.set(plan.sequence.count > 1 ? plan.progress : nil, animated: true)
     }
 
     @discardableResult
@@ -292,92 +295,58 @@ final class OnboardingPresenter {
     }
 }
 
-/// The flow's navigation: a progress bar centred in the bar's place, kept
-/// across screens so it fills rather than jumps. It stays while a step
-/// scrolls (what scrolls fades before the bar, `raisesHeader`), and steps
-/// aside only for a page pushed on a step, which has its own title there.
+/// The flow's navigation: home's switcher as each step's title, centred
+/// as on an iPhone's home, so the person sees which server they are
+/// onboarding and can switch to another or add one. A page pushed on a
+/// step (a plugin's page) has its own title there instead. As the bar's
+/// title it draws its own glass, so its menu grows from and goes back
+/// into that glass's capsule (`AccountSwitcherButton.capsulePreview`).
+/// Laid over the bar outside it instead, the face went missing for a
+/// second after its menu closed.
 final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate, AccountAddingFlow {
-    let progress = OnboardingProgressView()
+    private let context: AppContext
+    private(set) var switcher: AccountSwitcher?
+
+    init(rootViewController: UIViewController, context: AppContext) {
+        self.context = context
+        super.init(rootViewController: rootViewController)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
-        view.addSubview(progress)
+        let switcher = AccountSwitcher(context: context, controller: self)
+        switcher.isTitle = true
+        self.switcher = switcher
+        viewControllers.forEach(entitle)
+    }
+
+    override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
+        viewControllers.forEach(entitle)
+        super.setViewControllers(viewControllers, animated: animated)
     }
 
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
-        // A page pushed on a step (a plugin's page) has its own title there.
-        progress.setAside(!(viewController is CloudStageViewController))
+        entitle(viewController)
+    }
+
+    /// A step's title is the switcher; one face, so it moves to the step shown.
+    private func entitle(_ screen: UIViewController) {
+        guard let switcher, screen is CloudStageViewController else { return }
+        screen.navigationItem.titleView = switcher.view
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        view.bringSubviewToFront(progress)
-        let bar = navigationBar.frame
-        let size = OnboardingProgressView.size
-        progress.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: bar.midY - size.height / 2, width: size.width, height: size.height)
-    }
-}
-
-/// How far along onboarding is: a short capsule that fills; hidden for a
-/// flow of one step.
-final class OnboardingProgressView: UIView {
-    static let size = CGSize(width: 96, height: 6)
-    private let fill = UIView()
-    private var fraction: Double?
-    /// A page with its own title is under it.
-    private var aside = false
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        clipsToBounds = true
-        layer.cornerRadius = Self.size.height / 2
-        backgroundColor = UIColor(Palette.startDot)
-        fill.backgroundColor = UIColor(Palette.startText)
-        addSubview(fill)
-        alpha = 0
-        isAccessibilityElement = true
-        accessibilityIdentifier = "onboarding-progress"
-        accessibilityTraits = .updatesFrequently
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    /// Nil hides it.
-    func set(_ fraction: Double?, animated: Bool) {
-        guard fraction != self.fraction else { return }
-        let first = self.fraction == nil
-        self.fraction = fraction
-        accessibilityValue = fraction.map { "\(Int(($0 * 100).rounded()))%" }
-        let apply = {
-            self.alpha = self.shownAlpha
-            self.layoutFill()
-        }
-        guard animated, !first, !UIAccessibility.isReduceMotionEnabled else { return apply() }
-        UIView.animate(withDuration: 0.45, delay: 0.1, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: apply)
-    }
-
-    private var shownAlpha: CGFloat { fraction == nil || aside ? 0 : 1 }
-
-    /// Fades out while a page with its own title is under it; only a change moves it.
-    func setAside(_ aside: Bool) {
-        guard aside != self.aside else { return }
-        self.aside = aside
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) { self.alpha = self.shownAlpha }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layoutFill()
-    }
-
-    private func layoutFill() {
-        let width = bounds.width * CGFloat(min(max(fraction ?? 0, 0), 1))
-        fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-        fill.layer.cornerRadius = bounds.height / 2
+        let item = topViewController?.navigationItem
+        switcher?.maximumWidth = AccountSwitcherLayout.centredWidth(
+            barWidth: navigationBar.bounds.width, safeArea: LayoutInsets(navigationBar.safeAreaInsets),
+            leadingItems: item?.leftBarButtonItems?.count ?? 0, trailingItems: item?.rightBarButtonItems?.count ?? 0
+        )
     }
 }
 

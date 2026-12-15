@@ -89,7 +89,7 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
         let context = AppContext(account: controller, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: added.id, context: context))
         let screen = OnboardingInferenceViewController(context: context, session: session, handle: "acme", skip: {})
-        let navigation = OnboardingNavigationController(rootViewController: screen)
+        let navigation = OnboardingNavigationController(rootViewController: screen, context: context)
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: navigation)
@@ -98,7 +98,6 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        navigation.progress.set(0.5, animated: false)
         window.layoutIfNeeded()
         _ = try await until { screen.providerRows.count == ProviderRow.Provider.allCases.count ? true : nil }
         try await Task.sleep(for: .seconds(1))
