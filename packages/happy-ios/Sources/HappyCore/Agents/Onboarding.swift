@@ -181,15 +181,17 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
             plugins = ((try? c.decodeIfPresent([Lossy<Plugin>].self, forKey: .plugins)) ?? []).compactMap(\.value)
         }
 
-        /// The gate's screen on a phone: GitHub first wherever it is
-        /// offered, then the plugins the server needs, in its order; each
-        /// active as the catalog's installations say, else as the gate did.
-        /// Every other tool is only shown (`more`), never set up here.
+        /// The gate's screen on a phone: GitHub first, always (the step's
+        /// list is the app's own, so it is there on the first frame
+        /// whatever the server has said yet; Kirill, 2026-12-15), then the
+        /// plugins the server needs, in its order; each active as the
+        /// catalog's installations say, else as the gate did. Every other
+        /// tool is only shown (`sections`), never set up here.
         public func rows(_ catalog: PluginCatalog?) -> [Plugin] {
             let needed = plugins.filter { $0.required || required.contains($0.id) }
             let github = needed.first { $0.id == Self.github } ?? plugins.first { $0.id == Self.github }
-                ?? catalog?.plugin(Self.github).map { Plugin(id: $0.id, name: $0.name, required: false, active: false) }
-            return ([github].compactMap { $0 } + needed.filter { $0.id != Self.github }).map { plugin in
+                ?? Plugin(id: Self.github, name: Self.shipped.first { $0.id == Self.github }?.name ?? "GitHub", required: false, active: false)
+            return ([github] + needed.filter { $0.id != Self.github }).map { plugin in
                 var plugin = plugin
                 if let installations = catalog?.installations {
                     plugin.active = installations.contains { $0.pluginId == plugin.id && $0.status == .active }
@@ -200,20 +202,21 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
 
         /// The groups the other tools are shown in on a phone (Android's
         /// `ToolJob`), a card each, with the plugins each lists in order;
-        /// `more` takes those no other group claims.
+        /// `more` is the library's card (`moreFirst`).
         public enum Group: Equatable, Sendable { case ship, apps, more }
         static let groups: [(Group, [String])] = [
             (.ship, ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"]),
             (.apps, ["app_store", "google_play", "revenuecat", "stripe", "search_console"]),
         ]
-        /// What the last card shows first; any other follows in the catalog's order.
+        /// What the last card shows.
         static let moreFirst = ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"]
         /// At most this many logos a card: one line of them. Plugins lists every one.
         public static let perGroup = 5
 
         /// One tool on a card: its id and name, and the catalog's plugin
-        /// once the catalog has answered. Before that it is drawn from
-        /// what the app ships (`shipped`) and opens nothing.
+        /// where the server offers it. Without one (before the catalog
+        /// answers, or a server that doesn't offer it) it is drawn all the
+        /// same and opens nothing.
         public struct Tool: Equatable, Sendable {
             public var id: String
             public var name: String
@@ -234,33 +237,20 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
             ("telegram", "Telegram Bot"), ("browserbase", "Browserbase"), ("mcp", "Remote MCP"),
         ]
 
-        /// The other tools the team can connect, by group, then those no
-        /// group claims (`more`): the catalog's integrations not in `rows`,
-        /// at most `perGroup` a group, never an empty one. Before the
-        /// catalog answers, and where it can't be read, the groups are the
-        /// ones the app ships (`groups`, `moreFirst`, each by its `shipped`
-        /// name), so the cards are there on the step's first frame; the
-        /// catalog then says what the server really offers.
+        /// The other tools, by group: the app's own lists (`groups`,
+        /// `moreFirst`, each by its `shipped` name), never the server's, so
+        /// the cards are whole on the step's first frame and nothing the
+        /// server says later adds, removes or moves one (Kirill,
+        /// 2026-12-15). A tool with a row of its own (`rows`) is not also
+        /// on a card. The catalog only says which of them can be opened.
         public func sections(_ catalog: PluginCatalog?) -> [(group: Group, tools: [Tool])] {
             let shown = Set(rows(catalog).map(\.id))
-            let all: [(group: Group, tools: [Tool])]
-            if let catalog {
-                let offered = catalog.integrations.filter { !shown.contains($0.id) }
-                let claimed = Set(Self.groups.flatMap(\.1))
-                let rank = { (id: String) in Self.moreFirst.firstIndex(of: id) ?? Self.moreFirst.count }
-                let rest = offered.enumerated().filter { !claimed.contains($0.element.id) }
-                    .sorted { (rank($0.element.id), $0.offset) < (rank($1.element.id), $1.offset) }.map(\.element)
-                let tool = { (plugin: HappyCore.Plugin) in Tool(id: plugin.id, name: plugin.name, plugin: plugin) }
-                all = Self.groups.map { group, ids in (group: group, tools: ids.compactMap { id in offered.first { $0.id == id } }.map(tool)) }
-                    + [(group: Group.more, tools: rest.map(tool))]
-            } else {
-                all = (Self.groups + [(Group.more, Self.moreFirst)]).map { group, ids in
-                    (group: group, tools: ids.filter { !shown.contains($0) }.compactMap { id in
-                        Self.shipped.first { $0.id == id }.map { Tool(id: $0.id, name: $0.name, plugin: nil) }
-                    })
-                }
-            }
-            return all.filter { !$0.tools.isEmpty }.map { (group: $0.group, tools: Array($0.tools.prefix(Self.perGroup))) }
+            let offered = catalog?.integrations ?? []
+            return (Self.groups + [(Group.more, Self.moreFirst)]).map { group, ids in
+                (group: group, tools: ids.filter { !shown.contains($0) }.prefix(Self.perGroup).compactMap { id in
+                    Self.shipped.first { $0.id == id }.map { Tool(id: $0.id, name: $0.name, plugin: offered.first { $0.id == id }) }
+                })
+            }.filter { !$0.tools.isEmpty }
         }
 
         /// How many plugins the server's library holds, as the last card

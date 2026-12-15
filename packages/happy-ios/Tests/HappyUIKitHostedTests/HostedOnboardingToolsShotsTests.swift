@@ -165,8 +165,9 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
                        "connected, nothing moves")
     }
 
-    /// The step is whole before the catalog answers: GitHub's card and the
-    /// three tool cards, every logo the app's own, none a target yet. The
+    /// The step's list is the app's own: before the catalog answers, and
+    /// on a gate that names no plugin, GitHub's card and the three tool
+    /// cards are there, every logo the app's own, none a target yet. The
     /// catalog arriving moves nothing and fetches no logo the app ships.
     func testTheToolsAndTheirLogosAreThereBeforeTheCatalogAnswers() async throws {
         for (id, _) in OnboardingGate.Plugins.shipped {
@@ -179,9 +180,13 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         let ids = [["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"], ["app_store", "google_play", "revenuecat", "stripe", "search_console"],
                    ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"]]
 
-        let (first, firstWindow) = try await host(ToolsServer(githubActive: false, stalls: true), loaded: false)
+        // A gate that names nothing, and a catalog that has said nothing: the list is the app's own.
+        let (first, firstWindow) = try await host(ToolsServer(githubActive: false, stalls: true), loaded: false, gate: OnboardingGate.Plugins())
         firstWindow.layoutIfNeeded()
-        let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: first.view))
+        let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: first.view), "GitHub's card is there whatever the server has said")
+        XCTAssertEqual(card.name.string, "GitHub")
+        XCTAssertTrue(card.connect.isEnabled)
+        XCTAssertEqual(Self.all(UIActivityIndicatorView.self, in: first.view).filter(\.isAnimating).count, 0, "nothing to wait for")
         XCTAssertTrue(card.picture.image === OnboardingToolLogos.image("github"))
         let cards = Self.all(OnboardingToolCard.self, in: first.view)
         XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
@@ -194,7 +199,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         let before = [card.frame, card.connect.frame] + cards.map(\.frame) + cards.flatMap { $0.logos.map(\.frame) }
         firstWindow.isHidden = true
 
-        let (read, window) = try await host(ToolsServer(githubActive: false))
+        let (read, window) = try await host(ToolsServer(githubActive: false), gate: OnboardingGate.Plugins())
         window.layoutIfNeeded()
         let readCard = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: read.view))
         let readCards = Self.all(OnboardingToolCard.self, in: read.view)
@@ -223,7 +228,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
 
     /// The step in a window over `server`, its catalog read (the last
     /// card counts it) unless `loaded` is false.
-    private func host(_ server: ToolsServer, loaded: Bool = true) async throws -> (OnboardingPluginsViewController, UIWindow) {
+    private func host(_ server: ToolsServer, loaded: Bool = true, gate: OnboardingGate.Plugins? = nil) async throws -> (OnboardingPluginsViewController, UIWindow) {
         let controller = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -238,7 +243,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         }
         let context = AppContext(account: controller, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: added.id, context: context))
-        let gate = OnboardingGate.Plugins(plugins: ToolsServer.catalog.map { .init(id: $0.0, name: $0.1, required: false, active: false) })
+        let gate = gate ?? OnboardingGate.Plugins(plugins: ToolsServer.catalog.map { .init(id: $0.0, name: $0.1, required: false, active: false) })
         let screen = OnboardingPluginsViewController(context: context, session: session, plugins: gate, optional: true)
         let navigation = OnboardingNavigationController(rootViewController: screen, context: context)
         let scene = try await hostedActiveScene()

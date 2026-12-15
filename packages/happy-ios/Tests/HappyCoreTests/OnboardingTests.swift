@@ -217,8 +217,11 @@ final class OnboardingTests: XCTestCase {
 
     func testThePluginsStepSetsUpGitHubFirstThenWhatIsNeededAndOnlyShowsTheRest() async throws {
         let gate = OnboardingGate.Plugins(required: ["linear"], plugins: [.init(id: "linear", name: "Linear", required: true, active: true)])
-        XCTAssertEqual(gate.rows(nil).map(\.id), ["linear"], "before the catalog is read, the gate's own plugins")
-        XCTAssertEqual(gate.rows(nil).map(\.active), [true])
+        XCTAssertEqual(gate.rows(nil).map(\.id), ["github", "linear"], "before the catalog is read: GitHub, always, and the gate's own plugins")
+        XCTAssertEqual(gate.rows(nil).map(\.name), ["GitHub", "Linear"])
+        XCTAssertEqual(gate.rows(nil).map(\.active), [false, true])
+        XCTAssertEqual(OnboardingGate.Plugins().rows(nil).map(\.id), ["github"], "whatever the server has said")
+        XCTAssertEqual(OnboardingGate.Plugins().rows(PluginCatalog(plugins: [], installations: [], canManage: true)).map(\.id), ["github"])
 
         let server = ProvidersServer()
         await server.answer("GET /v0/plugins", 200, PluginsTests.catalog)
@@ -231,8 +234,8 @@ final class OnboardingTests: XCTestCase {
 
         let open = OnboardingGate.Plugins(plugins: [.init(id: "linear", name: "Linear", required: false, active: false)])
         XCTAssertEqual(open.rows(catalog).map(\.id), ["github"], "nothing needed: GitHub alone is set up here")
-        XCTAssertEqual(open.sections(catalog).map(\.group), [.more], "the other integrations, by group")
-        XCTAssertEqual(open.sections(catalog).flatMap { $0.tools.map(\.id) }, ["linear"])
+        XCTAssertEqual(open.sections(catalog).map(\.group), [.ship, .apps, .more], "the other tools are the app's own cards, whatever the catalog holds")
+        XCTAssertFalse(open.sections(catalog).flatMap { $0.tools.map(\.id) }.contains("linear"), "Linear is in Plugins")
 
         await server.answer("GET /v0/plugins/installations", 403, #"{"error":"forbidden","code":"forbidden"}"#)
         let unread = gate.rows(try await AgentClient(transport: server, token: "t").pluginCatalog())
@@ -240,45 +243,39 @@ final class OnboardingTests: XCTestCase {
     }
 
     /// The other tools are a card a group, five logos each (Android's
-    /// `ToolJob`): the group's own in its order, the rest in the last
-    /// card, its favourites first.
-    func testThePluginsStepShowsTheOtherToolsByGroupFiveACard() {
+    /// `ToolJob`), and the list is the app's own: the same tools in the
+    /// same places before the catalog answers, with a full catalog and
+    /// with one that offers few of them, so nothing arrives or moves
+    /// under the person's eyes. The catalog only says which open.
+    func testThePluginsStepShowsTheAppsOwnToolsByGroupFiveACard() {
+        let expected = [
+            ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"],
+            ["app_store", "google_play", "revenuecat", "stripe", "search_console"],
+            ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"],
+        ]
         let ids = ["mcp", "linear", "gitlab", "stripe", "github", "search_console", "telegram", "vercel", "app_store", "browserbase", "grafana",
                    "notion", "firecrawl", "kubernetes", "google_play", "browser_use", "cloudflare", "revenuecat", "slack", "voice"]
         let plugins = ids.map { Plugin(id: $0, name: $0, kind: $0 == "voice" ? .feature : .integration) }
-        let catalog = PluginCatalog(plugins: plugins, installations: [], canManage: true)
         let gate = OnboardingGate.Plugins()
-        let sections = gate.sections(catalog)
-        XCTAssertEqual(sections.map(\.group), [.ship, .apps, .more])
-        XCTAssertEqual(sections.map { $0.tools.map(\.id) }, [
-            ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"],
-            ["app_store", "google_play", "revenuecat", "stripe", "search_console"],
-            ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"],
-        ], "GitHub has its card; a feature plugin is never a tool; Linear, Notion and Slack are in Plugins")
         XCTAssertEqual(OnboardingGate.Plugins.perGroup, 5)
 
-        let few = PluginCatalog(plugins: Array(plugins.prefix(4)), installations: [], canManage: true)
-        XCTAssertEqual(gate.sections(few).map(\.group), [.ship, .apps, .more], "a card with one tool is still a card")
-        XCTAssertEqual(gate.sections(few).map { $0.tools.map(\.id) }, [["gitlab"], ["stripe"], ["mcp", "linear"]])
-        XCTAssertEqual(sections.flatMap { $0.tools.map { $0.plugin?.id } }, sections.flatMap { $0.tools.map(\.id) }, "from the catalog, each opens its plugin")
-    }
+        let first = gate.sections(nil)
+        XCTAssertEqual(first.map(\.group), [.ship, .apps, .more])
+        XCTAssertEqual(first.map { $0.tools.map(\.id) }, expected)
+        XCTAssertEqual(first[1].tools.map(\.name), ["App Store Connect", "Google Play", "RevenueCat", "Stripe", "Google Search Console"])
+        XCTAssertTrue(first.allSatisfy { $0.tools.allSatisfy { $0.plugin == nil } }, "nothing to open until the catalog knows it")
 
-    /// Before the catalog answers the cards are the ones the app ships,
-    /// with the same tools in the same places as a full catalog's, so
-    /// nothing arrives under the person's eyes; they open nothing yet.
-    func testThePluginsStepShowsTheToolsTheAppShipsBeforeTheCatalogAnswers() {
-        let gate = OnboardingGate.Plugins()
-        let sections = gate.sections(nil)
-        XCTAssertEqual(sections.map(\.group), [.ship, .apps, .more])
-        XCTAssertEqual(sections.map { $0.tools.map(\.id) }, [
-            ["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"],
-            ["app_store", "google_play", "revenuecat", "stripe", "search_console"],
-            ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"],
-        ])
-        XCTAssertEqual(sections[1].tools.map(\.name), ["App Store Connect", "Google Play", "RevenueCat", "Stripe", "Google Search Console"])
-        XCTAssertTrue(sections.allSatisfy { $0.tools.allSatisfy { $0.plugin == nil } }, "nothing to open until the catalog knows it")
+        let full = gate.sections(PluginCatalog(plugins: plugins, installations: [], canManage: true))
+        XCTAssertEqual(full.map { $0.tools.map(\.id) }, expected, "GitHub has its card; Linear, Notion and Slack are in Plugins")
+        XCTAssertEqual(full.flatMap { $0.tools.map { $0.plugin?.id } }, expected.flatMap { $0 }, "from the catalog, each opens its plugin")
+        XCTAssertEqual(full.flatMap { $0.tools.map(\.name) }, first.flatMap { $0.tools.map(\.name) }, "a brand's name is the app's")
+
+        let few = gate.sections(PluginCatalog(plugins: Array(plugins.prefix(4)), installations: [], canManage: true))
+        XCTAssertEqual(few.map { $0.tools.map(\.id) }, expected, "a server that offers few shows the same cards")
+        XCTAssertEqual(few.flatMap { $0.tools.compactMap { $0.plugin?.id } }, ["gitlab", "stripe", "mcp"], "only what it offers opens")
+
         let shipped = Set(OnboardingGate.Plugins.shipped.map(\.id))
-        XCTAssertEqual(shipped, Set(["github"] + sections.flatMap { $0.tools.map(\.id) }), "every plugin the step names ships, and no other")
+        XCTAssertEqual(shipped, Set(["github"] + expected.flatMap { $0 }), "every plugin the step names ships, and no other")
         XCTAssertEqual(OnboardingGate.Plugins.shipped.count, shipped.count)
 
         // A tool with a row of its own is not also on a card.

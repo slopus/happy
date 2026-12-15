@@ -16,10 +16,11 @@ import UIKit
 /// (`OnboardingGate.Plugins.sections`), a card each (`OnboardingToolCard`)
 /// saying why one would want them over their logos; any can be tapped
 /// into as Set Up is. The logos of the plugins the step names ship in the
-/// app (`OnboardingToolLogos`), and before the catalog answers the cards
-/// are drawn from the app's own lists and open nothing, so the step is
-/// whole on its first frame and the catalog arriving moves nothing
-/// (Kirill, 2026-12-15). The whole step scrolls (`scrollsHeader`); only the
+/// app (`OnboardingToolLogos`), and the step's list is the app's own:
+/// GitHub's card and the three tool cards are there on the first frame,
+/// whatever the server has said yet, and nothing it says later adds,
+/// removes or moves one (Kirill, 2026-12-15). Until the catalog answers a
+/// logo opens nothing, and a Connect tapped then waits for it. The whole step scrolls (`scrollsHeader`); only the
 /// bar and the action stay. A change to what is connected reads onboarding
 /// again. While the gate is optional Skip is in the bar and stays there,
 /// connected or not, so ⋯ never takes its place (Kirill, 2026-12-15); the
@@ -43,7 +44,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// What the last card's pitch counts.
     private var library: Int?
     private let optional: Bool
-    private let spinner = UIActivityIndicatorView(style: .medium)
     private var pictures: [String: UIImage] = [:]
     private var asked: Set<String> = []
     /// What was connected when onboarding was last read for it.
@@ -52,6 +52,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var browser: (page: SFSafariViewController, installationId: String)?
     /// A plugin whose sign-in is being started.
     private var starting: String?
+    /// A plugin tapped before the catalog answered, opened once it has.
+    private var waiting: String?
 
     init(context: AppContext, session: Session, plugins: OnboardingGate.Plugins, optional: Bool) {
         self.session = session
@@ -99,8 +101,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             case .retry, .none: session.plugins.load()
             }
         }
-        spinner.color = StartViewController.Colors.text
-        content.addSubview(spinner)
         watch = session.plugins.watch { [weak self] in self?.changed() }
         changed()
     }
@@ -113,9 +113,13 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private func changed() {
         let state = session.plugins.state
-        // Only while there is nothing to show: the cards the app ships are there from the first frame.
-        if state == .loading, order.isEmpty, gate.sections(state.catalog).isEmpty { spinner.startAnimating() } else { spinner.stopAnimating() }
         rebuild(state.catalog)
+        // A Connect tapped before the catalog answered goes now that it has.
+        if let asked = waiting, state != .loading {
+            waiting = nil
+            setStarting(asked, false)
+            if state.catalog != nil { open(asked) }
+        }
         if let browser, state.catalog?.installations?.first(where: { $0.id == browser.installationId })?.status == .active {
             self.browser = nil
             browser.page.dismiss(animated: true)
@@ -210,8 +214,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             row.state = plugin.active ? .joined : .join
             row.picture.image = image
         }
-        // Before the catalog answers these are the tools the app ships, in
-        // the places the catalog's will have: its answer rebuilds nothing.
+        // The app's own tools, in the same places whatever the catalog says.
         let sections = gate.sections(catalog)
         tools = sections.map(\.tools)
         if tools.map({ $0.map(\.id) }) != sectionOrder {
@@ -243,6 +246,14 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// App), reusing an installation still waiting for it; else its page.
     private func open(_ pluginId: String) {
         let catalog = session.plugins.state.catalog
+        guard catalog != nil else {
+            // The step is whole before the catalog answers: a tap then waits for it.
+            guard waiting == nil else { return }
+            waiting = pluginId
+            setStarting(pluginId, true)
+            if session.plugins.state == .failed { session.plugins.load() }
+            return
+        }
         guard let plugin = catalog?.plugin(pluginId), catalog?.canManage == true,
               let method = plugin.authMethods.first(where: { if case .oauth = $0 { true } else { false } }) else {
             PluginScreens.open(pluginId: pluginId, session: session, from: self)
@@ -327,14 +338,15 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     func say(_ problem: String?) { warn(problem) }
 
-    /// GitHub's card, the needed rows, the other tools' cards and the
-    /// initial spinner (`OnboardingToolsLayout`), all scrolling with the
+    /// GitHub's card, the needed rows and the other tools' cards
+    /// (`OnboardingToolsLayout`; no spinner: the step's list is the app's
+    /// own, whole from the first frame), all scrolling with the
     /// header while Continue stays put (`pinsActions`, `scrollsHeader`).
     private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
         let heights = order.map { id in
             id == Self.github ? github?.height(width: width) ?? 0 : rows[id]?.height ?? CloudServerRowLayout.height(subtitleLines: 2)
         }
-        return OnboardingToolsLayout.items(rows: heights, cards: cards.map { $0.height(width: width) }, spinner: spinner.isAnimating)
+        return OnboardingToolsLayout.items(rows: heights, cards: cards.map { $0.height(width: width) }, spinner: false)
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -347,7 +359,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             view?.setLayoutFrame(frames[index])
         }
         for (index, card) in cards.enumerated() { card.setLayoutFrame(frames[order.count + index]) }
-        spinner.setLayoutFrame(frames[frames.count - 1])
     }
 }
 
