@@ -833,7 +833,7 @@ extension GroupedHomeHarness {
         }
         try? await Task.sleep(for: .seconds(2))
         var step = 0
-        var checks = 0
+        var checks = 0, staleRows = 0, movingSamples = 0
         var samples = 0, wrongSamples = 0, wrongRows = 0, pictured = false
         var kinds: [String: Int] = [:]
         while true {
@@ -869,6 +869,7 @@ extension GroupedHomeHarness {
                 try? await Task.sleep(for: .milliseconds(Int.random(in: 30...350)))
                 // Mid-stream: rows on screen whose words or counts aren't their row's.
                 if let list = home?.view.firstSubview(of: SidebarList.self) {
+                    if list.isDragging || list.isDecelerating { movingSamples += 1 }
                     let visible = list.bounds.inset(by: UIEdgeInsets(top: list.contentInsets.top, left: 0, bottom: list.contentInsets.bottom, right: 0))
                     func reason(_ view: SidebarItemView) -> String? {
                         guard view.convert(view.box, to: list).intersects(visible), view.row.kind != .separator else { return nil }
@@ -941,6 +942,8 @@ extension GroupedHomeHarness {
                 bad = first.keys.compactMap { key in first[key] == second[key] ? second[key] : nil }
                 if list.isDragging || list.isDecelerating { bad = [] }
             }
+            staleRows += bad.count
+            list.list.accessibilityValue = "\(checks),\(movingSamples),\(staleRows)"
             note("check \(checks) step \(step): \(list.mountedViews.count) rows, \(bad.count) wrong")
             for line in bad { note("  " + line) }
             if !bad.isEmpty || checks % 5 == 1 {
