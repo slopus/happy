@@ -325,7 +325,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                 }
                 com.slopus.happy.ui.home.ReviewOnReturn(graph, nav, open)
                 // Over the shell, drawer and all: home never shows before its onboarding.
-                com.slopus.happy.ui.gates.CloudOnboardingCoverView(onboarding)
+                com.slopus.happy.ui.gates.CloudOnboardingCoverView(graph, onboarding)
                 }
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,

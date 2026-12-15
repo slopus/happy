@@ -2152,7 +2152,11 @@ change its wire behaviour on Android alone.
   `OnboardingAccountBar`): home's account button and the server's name,
   where and as home has them (no glass; on a phone after the drawer's ☰,
   so they are on home's pixels and a switch moves nothing), steady across
-  steps, opening home's menu (switch, Add). The drawer over the walk is its
+  steps, opening home's menu (switch, Add). With another account already on
+  the phone it is opaque, home's surface and ink up under the status bar,
+  and stays over the cover too (the cover leaves the bar's room), so the
+  header never leaves while a new server is signed in and onboarded
+  (Kirill, 2026-12-15); a first server's walk keeps it clear. The drawer over the walk is its
   header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
   vertically centred) and Logout in Settings' place (Kirill;
   `AgentDrawer(onLogout)`, Settings' confirm and removal). The AI step is desktop's

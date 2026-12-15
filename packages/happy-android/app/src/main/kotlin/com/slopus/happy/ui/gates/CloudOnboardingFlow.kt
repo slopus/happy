@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -130,6 +132,8 @@ object CloudOnboardingTags {
     const val PROBLEM = "cloudOnboarding.problem"
     /** The bar's account and server name, as home's ([OnboardingAccountBar]). */
     const val ACCOUNT_BAR = "cloudOnboarding.accountBar"
+    /** The bar's ground, under the status bar too: the surface while another account is kept, else clear. */
+    const val ACCOUNT_BAR_GROUND = "cloudOnboarding.accountBarGround"
     const val SERVER_NAME = "cloudOnboarding.serverName"
     /** The gradient over home while a step is on its way ([CloudOnboardingCoverView]). */
     const val COVER = "cloudOnboarding.cover"
@@ -155,13 +159,22 @@ fun rememberCloudOnboarding(graph: AppGraph, connectionId: String?): AgentSessio
  * blank wait: a moment on, it says what is opening.
  */
 @Composable
-fun CloudOnboardingCoverView(session: AgentSession?) {
+fun CloudOnboardingCoverView(graph: AppGraph, session: AgentSession?) {
     val covered = session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.covered == true
     val dark = HappyTheme.colors.dark
     AnimatedVisibility(covered, enter = EnterTransition.None, exit = fadeOut(tween(COVER_FADE_MILLIS))) {
         // Nothing under it is touched meanwhile.
         Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.COVER).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
-            GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
+            // With another account kept, the header stays: the cover is under the bar's room, so home's bar and then
+            // the walk's opaque one ([OnboardingAccountBar]), on the same pixels, show over it. Still nothing is touched.
+            val keepsBar = session != null && rememberAccountMenu(graph).entries.size > 1
+            GrainGradient(
+                palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
+                modifier = if (!keepsBar) Modifier.fillMaxSize() else Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+                    .padding(top = com.slopus.happy.ui.connection.CloudSpec.barHeight),
+            )
             // Said only once the wait is one: a blink of words would be a flash.
             var says by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { delay(COVER_SAYS_MILLIS); says = true }
@@ -301,7 +314,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val pageScope = rememberCoroutineScope()
     val serverName = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty()
     val accounts = rememberAccountMenu(graph).shownAs(connectionId)
-    val switchAccount = rememberHomeAccountSwitch(graph)
     // The tools step wears each plugin's logo, as Plugins does.
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         CloudOnboardingFlow(
@@ -477,9 +489,16 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     )
                 },
             ),
-            switcher = { OnboardingAccountBar(accounts, serverName, switchAccount, barAction = it) },
+            switcher = { WalkAccountBar(graph, session, accounts, barAction = it) },
         )
     }
+}
+
+/** [OnboardingAccountBar] for [session]'s walk, the same over the cover and over the steps. */
+@Composable
+private fun WalkAccountBar(graph: AppGraph, session: AgentSession, accounts: com.slopus.happy.ui.home.AccountMenu, barAction: CloudAction? = null) {
+    val serverName = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty()
+    OnboardingAccountBar(accounts, serverName, rememberHomeAccountSwitch(graph), barAction = barAction)
 }
 
 /** What the flow's screens do, each answered by the server's onboarding as it is next. */
@@ -586,6 +605,12 @@ internal fun CloudOnboardingFlow(
  * avatar and the name are on home's pixels and nothing moves as a switch
  * dissolves home in; its drawer over the walk holds only Logout. The title leaves room for [barAction]. [name] is said where the open account has
  * none of its own yet.
+ *
+ * [opaque] while the person has another account besides this server
+ * (Kirill, 2026-12-15): home's bar as home has it, on the theme's surface
+ * up under the status bar and in its ink, over the cover and every step,
+ * so signing in to a new server keeps the header the person came from.
+ * The walk of a first server stays clear over the gradient.
  */
 @Composable
 internal fun OnboardingAccountBar(
@@ -595,10 +620,18 @@ internal fun OnboardingAccountBar(
     onConnect: () -> Unit = com.slopus.happy.ui.home.rememberConnectAction(),
     drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
     barAction: CloudAction? = null,
+    opaque: Boolean = menu.entries.size > 1,
 ) {
-    val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+    val colors = HappyTheme.colors
+    val ink = if (opaque) colors.text else if (colors.dark) StartSpec.darkText else StartSpec.lightText
     val shown = menu.active?.name?.takeIf { it.isNotBlank() } ?: name
-    Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .testTag(CloudOnboardingTags.ACCOUNT_BAR_GROUND)
+            .then(if (opaque) Modifier.background(colors.surface) else Modifier)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
         com.slopus.happy.ui.connection.AgentTopBar(
             tag = CloudOnboardingTags.ACCOUNT_BAR,
             container = androidx.compose.ui.graphics.Color.Transparent,
