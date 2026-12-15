@@ -725,14 +725,27 @@ class AgentSession internal constructor(
             null
         }
 
+    /**
+     * The catalog with the intents on their way, as one: a delivered intent
+     * leaves the catalog before the outbox, so the outbox is read first and
+     * never meets an older catalog. Combined as they come, a collector could
+     * see the outbox without an archive while the catalog still had the
+     * task, and home would show it again for a moment.
+     */
+    private val catalogWithIntents = combine(catalogState, intents.pending) { _, _ ->
+        val pending = intents.pending.value
+        catalogState.value to pending
+    }
+
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        combine(catalogState, pinChanges, ::Pair), intents.pending, combine(gitSnapshots, taskChanges, ::Pair),
+        combine(catalogWithIntents, pinChanges, ::Pair), combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null), spacesAvailable) { users, plugins, pipelines, channels, spaces ->
             FeedExtras(users, plugins, pipelines, channels, spaces)
         },
-    ) { (catalog, changes), pending, (git, tasks), feedUnread, extras ->
+    ) { (current, changes), (git, tasks), feedUnread, extras ->
+        val (catalog, pending) = current
         val (pins, returned) = shownPins(catalog, changes)
         AgentFeed.derive(
             catalog.withSurfaceIntents(pending).withTaskIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
@@ -1143,7 +1156,7 @@ class AgentSession internal constructor(
     }
 
     /** Every Surface on the computer, joined or not, kept with the catalog (iOS's `SurfaceCatalogFeed`). */
-    val surfaces: StateFlow<SurfaceCatalog> = combine(catalogState, intents.pending) { catalog, pending ->
+    val surfaces: StateFlow<SurfaceCatalog> = catalogWithIntents.map { (catalog, pending) ->
         SurfaceCatalog.of(catalog.withSurfaceIntents(pending))
     }
         .distinctUntilChanged()
@@ -1288,6 +1301,13 @@ class AgentSession internal constructor(
     /** Where the reader left each agent's conversation, to open on again; read and kept on the main thread. */
     val scrollPlaces = HashMap<String, ScrollPlace>()
 
+    /** For each snapshot read under way, the events applied since it was asked for. Under [catalogLock]. */
+    private val snapshotWindows = ArrayList<MutableList<AgentEvent>>()
+
+    private val completions = CompletionWatch()
+
+    // The link starts below, on another thread, before the constructor returns:
+    // everything it reads is declared above, or it can find it still null.
     init {
         scope.coroutineContext[Job]!!.invokeOnCompletion { stopHealth(closing = true) }
         scope.coroutineContext[Job]?.invokeOnCompletion { chatStarting.value = false }
@@ -1567,9 +1587,6 @@ class AgentSession internal constructor(
         }
     }
 
-    /** For each snapshot read under way, the events applied since it was asked for. Under [catalogLock]. */
-    private val snapshotWindows = ArrayList<MutableList<AgentEvent>>()
-
     private suspend fun readSnapshot() {
         reads.update { it + 1 }
         val span = Timing.begin("link.snapshot")
@@ -1604,8 +1621,6 @@ class AgentSession internal constructor(
             reads.update { it - 1 }
         }
     }
-
-    private val completions = CompletionWatch()
 
     /** The journal from the catalog's cursor until the stream ends or fails. */
     private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
