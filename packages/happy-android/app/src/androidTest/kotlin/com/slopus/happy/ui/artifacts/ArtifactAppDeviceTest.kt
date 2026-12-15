@@ -262,6 +262,13 @@ class ArtifactAppDeviceTest {
             shot("failed-open")
             throw AssertionError("${e.message}: last saw $seen, open=$open, closes=$closes")
         }
+        // Android's one-time immersive mode tutorial covers the app's close
+        // button and intercepts Back on a fresh device. Dismiss only that tip.
+        val tutorial = By.text("Viewing full screen")
+        if (device.wait(Until.hasObject(tutorial), 2_000)) {
+            device.findObject(By.text("Got it")).click()
+            check(device.wait(Until.gone(tutorial), 5_000)) { "fullscreen tutorial is still covering the page" }
+        }
         // Its first frames drawn.
         Thread.sleep(1_000)
         // The viewport units are the page's height (a WebView that wraps its content gives 0).

@@ -5,6 +5,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -23,6 +26,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import com.slopus.happy.ui.artifacts.ArtifactTags
 import com.slopus.happy.ui.artifacts.PlaceTags
+import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.PictureViewerTags
@@ -83,7 +87,8 @@ class ConversationDeviceTest {
             rule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         rule.setContent { HappyTheme { FixtureScreens(transport, scope) { it.start() } } }
-        rule.waitUntil(15_000) { rule.onAllNodesWithTag(until, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        if (until == ConversationRowTags.MEDIA) rule.showFixtureMedia()
+        else rule.waitUntil(15_000) { rule.onAllNodesWithTag(until, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun capture(name: String) {
@@ -222,7 +227,7 @@ class ConversationDeviceTest {
 
     @Test fun document_hands_off_to_another_app_and_back_returns_to_the_chat() {
         show()
-        rule.onNodeWithText("sample.pdf", substring = true, useUnmergedTree = true).performScrollTo().performClick()
+        rule.onNodeWithText("sample.pdf", useUnmergedTree = true).performScrollTo().performClick()
         val handler = otherAppInFront("document open")
         capture("09-document-handler")
         log("document handler was $handler")
@@ -235,10 +240,26 @@ class ConversationDeviceTest {
         show()
         for (title in listOf("Fixture notes", "Fixture picture", "Fixture video", "Fixture document")) {
             val slug = title.substringAfter(' ')
-            rule.onNodeWithText(title, useUnmergedTree = true).performScrollTo().performClick()
-            rule.waitUntil(10_000) {
-                rule.onAllNodesWithTag(PlaceTags.LOADER, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
-                    rule.onAllNodesWithTag(ArtifactTags.SCREEN, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            // The list extends behind both bars. Tap the visible part of the
+            // card after each return to the chat, whichever end was clipped.
+            val card = hasTestTag(ConversationRowTags.ARTIFACT) and hasAnyDescendant(hasText(title))
+            rule.onNodeWithTag(ConversationScreenTags.LIST, useUnmergedTree = true).performScrollToNode(card)
+            val row = rule.onNode(card, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            val bounds = row.fetchSemanticsNode().boundsInRoot
+            val top = rule.onNodeWithTag(ConversationScreenTags.BAR, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom
+            val bottom = rule.onNodeWithTag(ConversationComposerTags.PILL, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+            val visibleTop = maxOf(bounds.top, top)
+            val visibleBottom = minOf(bounds.bottom, bottom)
+            check(visibleTop < visibleBottom) { "$title covered by the bars: $bounds / $top..$bottom" }
+            device.click(bounds.center.x.toInt(), ((visibleTop + visibleBottom) / 2).toInt())
+            try {
+                rule.waitUntil(10_000) {
+                    rule.onAllNodesWithTag(PlaceTags.LOADER, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithTag(ArtifactTags.SCREEN, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                }
+            } catch (error: Throwable) {
+                capture("failed-$slug")
+                throw AssertionError("$title did not open. Requests: ${transport.requests}", error)
             }
             capture("11-artifact-$slug")
             // A PDF is the one kind the WebView can't draw; it goes to an app that reads it.
@@ -251,7 +272,8 @@ class ConversationDeviceTest {
                 log("artifact $slug: back from handler lands on the artifact screen")
             }
             device.pressBack()
-            rule.waitForIdle()
+            // Back goes through the system before Compose starts popping the destination.
+            rule.waitUntil(10_000) { !artifactShowing() && chatShowing() }
             assertChatInFront("artifact $slug back")
         }
     }

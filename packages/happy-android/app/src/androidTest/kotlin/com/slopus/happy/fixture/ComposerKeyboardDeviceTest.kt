@@ -20,8 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextRange
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -36,6 +35,7 @@ import com.slopus.happy.conversation.ModelChoice
 import com.slopus.happy.ui.attach.AttachTags
 import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationModeTags
+import com.slopus.happy.ui.conversation.ModelPickerTags
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationScreenTags
@@ -56,6 +56,8 @@ class ComposerKeyboardDeviceTest {
     private val draft = "keyboard menu check"
     private fun node(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true)
     private fun screenBounds(tag: String) = node(tag).fetchSemanticsNode().let { Rect(it.positionOnScreen, it.size.toSize()) }
+
+    private val created = InstrumentationRegistry.getArguments().getString("created") == "true"
 
     private fun kept(step: String) {
         var imeTop = 0
@@ -79,14 +81,17 @@ class ComposerKeyboardDeviceTest {
         val minimumTouch = 48 * rule.activity.resources.displayMetrics.density
         if (imeTop - bar.bottom >= minimumTouch) assertTrue("$step 48dp touch surface", card.height >= minimumTouch)
         assertTrue("$step field within composer: $field / $card", field.top >= card.top && field.bottom <= card.bottom)
-        val menu = listOf(ConversationModeTags.PICKER).flatMap {
-            rule.onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes()
-        }.firstOrNull()?.let { Rect(it.positionOnScreen, it.size.toSize()) }
+        val menu = rule.onAllNodesWithTag(ModelPickerTags.PANEL, useUnmergedTree = true)
+            .fetchSemanticsNodes().firstOrNull()?.let { Rect(it.positionOnScreen, it.size.toSize()) }
         if (menu != null) assertTrue("$step panel within window", menu.left >= 0 && menu.top >= 0 && menu.right <= device.displayWidth && menu.bottom <= device.displayHeight)
         val title = screenBounds(ConversationScreenTags.TITLE)
-        val compose = screenBounds(ConversationScreenTags.COMPOSE)
+        val compose = if (created) screenBounds(ConversationScreenTags.COMPOSE) else null
         val rtl = InstrumentationRegistry.getArguments().getString("rtl") == "true"
-        assertTrue("$step title clear of actions", if (rtl) title.left >= compose.right else title.right <= compose.left)
+        if (compose != null) {
+            assertTrue("$step title clear of actions", if (rtl) title.left >= compose.right else title.right <= compose.left)
+        } else {
+            node(ConversationScreenTags.COMPOSE).assertDoesNotExist()
+        }
         val metadata = "$step: IME visible, editor served, draft/caret kept; field=$field card=$card header=$bar imeTop=$imeTop panel=$menu title=$title compose=$compose"
         android.util.Log.i("ComposerKeyboard", metadata)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -124,7 +129,6 @@ class ComposerKeyboardDeviceTest {
     @Test fun menus_keep_the_real_keyboard_and_back_dismisses_the_panel_first() {
         val mode = Mode("claude", "model1", "high", null, "auto")
         var current by mutableStateOf(mode)
-        val created = InstrumentationRegistry.getArguments().getString("created") == "true"
         val rtl = InstrumentationRegistry.getArguments().getString("rtl") == "true"
         var composed = 0
         var details = 0
@@ -144,22 +148,27 @@ class ComposerKeyboardDeviceTest {
                 }
             }
         }
-        rule.waitUntil(10_000) { ViewCompat.getRootWindowInsets(rule.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+        // The IME becomes visible at the start of its inset animation, before
+        // the composer has moved into place. Wait for both before measuring.
+        rule.waitUntil(10_000) {
+            val insets = ViewCompat.getRootWindowInsets(rule.activity.window.decorView) ?: return@waitUntil false
+            val ime = WindowInsetsCompat.Type.ime()
+            insets.isVisible(ime) && screenBounds(ConversationComposerTags.PILL).bottom <= device.displayHeight - insets.getInsets(ime).bottom + 1
+        }
         kept("before")
         node(ConversationModeTags.MODEL).performClick()
         kept("model open")
-        node(ConversationModeTags.OPTIONS).performScrollToNode(hasText("Model 20"))
-        rule.onNodeWithText("Model 20").performClick()
+        rule.onNodeWithText("Model 20").performScrollTo().performClick()
         kept("model selected")
         assertEquals("model20", current.modelId)
         node(ConversationModeTags.MODEL).performClick()
-        back("model Back", ConversationModeTags.PICKER)
+        back("model Back", ModelPickerTags.PANEL)
         node(ConversationModeTags.MODEL).performClick()
-        outside("model outside", ConversationModeTags.PICKER)
-        // The permission mode is the agent page's row since iOS da5fda505; the header has compose alone.
-        node(ConversationScreenTags.COMPOSE).performClick()
-        assertEquals(1, composed)
+        outside("model outside", ModelPickerTags.PANEL)
+        // A new chat has no compose action until its first send.
         if (created) {
+            node(ConversationScreenTags.COMPOSE).performClick()
+            assertEquals(1, composed)
             node(ConversationScreenTags.TITLE_BUTTON).performClick()
             assertEquals(1, details)
         }
