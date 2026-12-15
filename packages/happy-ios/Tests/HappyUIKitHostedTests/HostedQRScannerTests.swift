@@ -446,6 +446,55 @@ final class HostedQRScannerTests: XCTestCase {
         try await wait { ((sheet.presentedViewController as? CloudNavigationController)?.topViewController as? PhonePairingViewController)?.stage == .confirming(["🐶", "🍕", "🚀", "🌵"]) }
     }
 
+    func testRedeemedCodeFailsBeforeTheServerIsSaved() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        let original = PhonePairingViewController.makeFlow
+        defer { PhonePairingViewController.makeFlow = original }
+        PhonePairingViewController.makeFlow = { _ in throw URLError(.networkConnectionLost) }
+        network.redeem = (200, #"{"access_token":"access","token_type":"Bearer","expires_in":3600,"refresh_token":"fresh","accountLabel":"Alex","serverId":"416287e3-c53f-4610-8172-861c7bd5f865","serverName":"acme"}"#)
+        let (_, navigation) = try await camera(cloudCode, .addAccount, context)
+        try await wait { self.pairingStep(over: navigation)?.stage == .failed(Strings.PhonePairing.saveFailed) }
+        XCTAssertTrue(context.account.agentConnections.accounts.isEmpty)
+        XCTAssertTrue(Strings.PhonePairing.saveFailed.contains("new QR code"))
+        XCTAssertTrue(Strings.PhonePairing.openFailed.contains("don’t need to scan again"))
+        XCTAssertEqual(network.asked("POST /v1/phone-pairing/redeem").count, 1)
+    }
+
+    func testOnboardingSwitchesOnlyAfterConfirmation() async throws {
+        let network = EveryNetwork()
+        let context = everything(network)
+        let local = InstallDesktopViewController(context: context)
+        let cloud = StartViewController(context: context, way: .cloud)
+        let navigation = UINavigationController(rootViewController: local)
+        window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
+        let original = OnboardingScan.confirm
+        defer { OnboardingScan.confirm = original }
+        var choices: [OnboardingScan] = []
+        OnboardingScan.confirm = { destination, _ in
+            choices.append(destination)
+            return false
+        }
+        let direct = try directCodes()
+        await HappyScan.open(cloudCode, intent: .addAccount, context: context, on: local, start: .scan)
+        XCTAssertEqual(choices, [.phone])
+        XCTAssertTrue(navigation.topViewController === local)
+        navigation.pushViewController(cloud, animated: false)
+        try await wait { cloud.viewIfLoaded?.window != nil }
+        await HappyScan.open(direct.wrapped, intent: .addAccount, context: context, on: cloud, start: .scan)
+        XCTAssertEqual(choices, [.phone, .local])
+        XCTAssertTrue(navigation.topViewController === cloud)
+        XCTAssertTrue(network.requests.isEmpty)
+        OnboardingScan.confirm = { _, _ in XCTFail("same flow"); return false }
+        await HappyScan.open(cloudCode, intent: .addAccount, context: context, on: cloud, start: .scan)
+        try await wait { self.pairingStep(over: navigation)?.navigationController?.isBeingPresented == false }
+        navigation.dismiss(animated: false)
+        try await wait { cloud.viewIfLoaded?.window != nil && navigation.presentedViewController == nil }
+        OnboardingScan.confirm = { destination, _ in destination == .local }
+        await HappyScan.open(direct.raw, intent: .addAccount, context: context, on: cloud, start: .scan)
+        try await wait { navigation.topViewController is AgentPairingViewController }
+    }
+
     /// Confirmed on the computer: the phone redeems its own session for
     /// the same account and server and opens it, with no sign-in, profile
     /// or Done of its own. A session already here as another member is

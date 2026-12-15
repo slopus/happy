@@ -11,7 +11,9 @@ extension Strings {
         static let close = "Close"
         static let emojiLabel = "Verification emoji: "
         static let failedTitle = "Couldn’t sign in"
-        static let openFailed = "Happy couldn’t open the server. Show the QR code on your computer again and scan it."
+        static let saveFailed = "This code was already used. Check your connection, show a new QR code on your computer, then scan it and confirm again."
+        static let openFailedTitle = "Couldn’t open the server"
+        static let openFailed = "Your server is saved on this phone. Close this screen and open the server from your accounts. You don’t need to scan again."
 
         static func failed(_ failure: HappyCore.PhonePairing.Failure) -> String {
             switch failure {
