@@ -82,6 +82,7 @@ private final class CloudFrames: NSObject {
     func start() {
         frames = []
         notes = []
+        sawKeyboard = false
         startedAt = Date().timeIntervalSince1970
         NotificationCenter.default.removeObserver(self)
         for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
@@ -143,6 +144,18 @@ private final class CloudFrames: NSObject {
         let inKeyboardWindow = layer.convert(layer.bounds, to: root)
         let onScreen = inKeyboardWindow.offsetBy(dx: host.window?.frame.minX ?? 0, dy: host.window?.frame.minY ?? 0)
         return min(onScreen.minY - window.frame.minY, window.bounds.maxY)
+    }
+
+    /// A cold keyboard can start after the push has finished. Its guide
+    /// reaches the destination first, then the keyboard and the step.
+    func settled(_ step: CloudStageViewController, keyboardUp: Bool) -> Bool {
+        guard let view = step.viewIfLoaded else { return false }
+        let guide = view.convert(view.keyboardLayoutGuide.layoutFrame, to: window)
+        guard (guide.height > 100) == keyboardUp,
+              abs(keyboardTop() - (keyboardUp ? guide.minY : window.bounds.maxY)) <= 0.5,
+              let drawn = presented(step.primary) else { return false }
+        let target = step.primary.convert(step.primary.bounds, to: window)
+        return abs(drawn.minY - target.minY) < 0.1 && abs(drawn.minX - target.minX) < 0.1
     }
 
     // MARK: Reading the frames
@@ -402,6 +415,14 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(700))
     }
 
+    /// For tests starting *after* a transition, insist on the requested
+    /// keyboard state before changing any of the content being measured.
+    private func settle(_ frames: CloudFrames, on step: CloudStageViewController, keyboardUp: Bool = true,
+                        file: StaticString = #filePath, line: UInt = #line) async throws {
+        let ready = try await until { frames.settled(step, keyboardUp: keyboardUp) }
+        XCTAssertTrue(ready, "step did not settle with keyboard \(keyboardUp ? "up" : "down")", file: file, line: line)
+    }
+
     private func stepViews(_ step: @escaping () -> CloudStageViewController?) -> [String: () -> UIView?] {
         [
             "step": { step()?.view },
@@ -473,8 +494,9 @@ final class HostedCloudSignInMotionTests: XCTestCase {
             ("\(name)-keyboard-down", { window.endEditing(true) }),
             ("\(name)-keyboard-up", { field.becomeFirstResponder() }),
         ]
-        for (name, move) in moves {
+        for (index, (name, move)) in moves.enumerated() {
             let frames = CloudFrames(window: window, navigation: navigation, views: views)
+            try await settle(frames, on: step, keyboardUp: index == 0)
             await frames.sample(seconds: 1.2) { move() }
             try requireKeyboard(frames)
             frames.attachStrip(name, to: self)
@@ -538,6 +560,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         address.edited()
 
         let code = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudEmailCodeViewController })
+        try await settle(code, on: address)
         await code.sample(seconds: 1.4) {
             address.primary.tapped()
             _ = try? await until { navigation.topViewController is CloudEmailCodeViewController }
@@ -634,6 +657,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
                 try await settle(navigation)
             }
             let frames = CloudFrames(window: window, navigation: navigation, views: stepViews { address })
+            try await settle(frames, on: address, keyboardUp: keyboardUp)
             await frames.sample(seconds: 0.4) {
                 for line in [Strings.CloudEmail.invalidEmail, Strings.CloudEmail.failure(CloudAccountError.refused(status: 400, code: "unsupported_provider", message: nil)), "", Strings.CloudEmail.emailMissing] {
                     address.say(line.isEmpty ? nil : line)
@@ -665,6 +689,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { step }
         views["change"] = { step.change }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        try await settle(frames, on: step)
         var shown: [CGRect] = []
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudEmail.failure(CloudAccountError.refused(status: 400, code: "invalid_code", message: nil)),
@@ -696,6 +721,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { create }
         views["field"] = { create.field }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        try await settle(frames, on: create)
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.checking, Strings.CloudConnect.available("acme"),
                          Strings.CloudConnect.unavailable(.taken, name: "acme") ?? "", Strings.CloudConnect.invalidName, ""] {
@@ -719,6 +745,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { profile }
         views["avatar"] = { profile.picture.avatar }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        try await settle(frames, on: profile)
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.nameFailed, ""] {
                 profile.warn(line)
