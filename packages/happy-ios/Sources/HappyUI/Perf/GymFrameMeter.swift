@@ -182,6 +182,14 @@ public final class GymFrameMeter: NSObject {
         shared?.lastScroll = CACurrentMediaTime()
     }
 
+    /// Some list hosts have no scroll delegate wired to the meter. Count a
+    /// scripted frame only when the measured content actually moved.
+    private static func noteScriptMovement(_ delta: Double) {
+        guard delta != 0 else { return }
+        shared?.scriptPoints += abs(delta)
+        noteScroll()
+    }
+
     /// Resets, then scrolls the transcript as `V2_GYM_SCRIPT` says
     /// (`GymScroll`), frame by frame on the display link: the gestures
     /// without XCUITest reading the screen between them.
@@ -379,7 +387,7 @@ public final class GymFrameMeter: NSObject {
                 ultra.receiveScrollInput(.init(time: link.timestamp, phase: .changed,
                                                translation: .init(x: 0, y: translation)))
                 if let before, let after = ultra.settledFrame(at: index) {
-                    GymFrameMeter.shared?.scriptPoints += abs(after.minY - before.minY)
+                    GymFrameMeter.noteScriptMovement(after.minY - before.minY)
                 }
                 let older = velocity < 0
                 let hit = older ? ultra.reachedTop : ultra.reachedBottom
@@ -408,7 +416,7 @@ public final class GymFrameMeter: NSObject {
             // still asks for the page before, as a glide there does.
             GymFrameMeter.scrolling = true
             scroll.contentOffset.y = y
-            GymFrameMeter.shared?.scriptPoints += abs(Double(scroll.contentOffset.y - previousY))
+            GymFrameMeter.noteScriptMovement(Double(scroll.contentOffset.y - previousY))
             if drag {
                 remaining -= dt
                 if remaining <= 0 || hit { velocity = 0 }

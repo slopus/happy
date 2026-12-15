@@ -61,7 +61,15 @@ final class HostedListRendererPerfTests: XCTestCase {
             while button.accessibilityValue?.contains("scripting=1") == true, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(100))
             }
-            print("LIST_PERF \(label) run=\(run) \(button.accessibilityValue ?? "")")
+            let result = try XCTUnwrap(button.accessibilityValue)
+            print("LIST_PERF \(label) run=\(run) \(result)")
+            let fields = result.split(separator: " ")
+            XCTAssertTrue(fields.contains("scripting=0"), "\(label) did not finish")
+            for key in ["frames=", "scriptPoints="] {
+                let field = try XCTUnwrap(fields.first { $0.hasPrefix(key) })
+                let value = try XCTUnwrap(Double(field.dropFirst(key.count)))
+                XCTAssertGreaterThan(value, 0, "\(label) recorded no scrolling (\(field))")
+            }
         }
     }
 
