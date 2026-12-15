@@ -146,8 +146,8 @@ final class ChatListView: UIView {
 
     /// Shows `update`'s rows (newest first) under its footer, all measured
     /// at the list's width. Rows whose plan is unchanged keep their views
-    /// and drawings. `update.pinning` is a row the reader just opened or
-    /// closed: its end stays where it is on screen. Returns how many rows
+    /// and drawings. `update.pinning` holds a row the reader opened or
+    /// the newest edge while its diff expands. Returns how many rows
     /// the changeset touched.
     @discardableResult
     func apply(_ update: ChatListUpdate, animated: Bool) -> Int {

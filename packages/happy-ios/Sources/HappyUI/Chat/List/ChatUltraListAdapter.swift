@@ -542,10 +542,13 @@ final class ChatUltraListAdapter {
 
     private func submit(_ update: ChatListUpdate, transition: ListTransition, followOnly: Bool) {
         latest = update
+        latest?.pinning = nil
         submitted &+= 1
-        // A row the reader opened or closed grows or shrinks under their
-        // finger: the rows above it hold still, not the newest message.
-        if update.pinning != nil { list.stopFollowingBottom() }
+        // Expanding a diff at the foot reveals all the requested lines,
+        // even past the two-line streaming budget. Respect a reader who
+        // has started scrolling away while the new rows were prepared.
+        let keepNewest = update.pinning == .newest && visibleMinY <= 0.5 && !list.isTracking
+        if update.pinning != nil && !keepNewest { list.stopFollowingBottom() }
         let follow = list.isFollowingBottom
         model = update.model
         hasFooter = update.footer != nil
@@ -610,7 +613,7 @@ final class ChatUltraListAdapter {
         if list.items.count != items.count || zip(list.items, items).contains(where: { $0.identity != $1.identity }) { moved = true }
         rows = next
         // The chat opens on its newest message.
-        let scroll: ListScrollTarget? = reveals || list.items.isEmpty ? .bottom : nil
+        let scroll: ListScrollTarget? = keepNewest || reveals || list.items.isEmpty ? .bottom : nil
         let eased: ListTransition = if lands && (follow || reveals) {
             // The rows above make room as the send flies in.
             ChatSendFlight.Motion.list

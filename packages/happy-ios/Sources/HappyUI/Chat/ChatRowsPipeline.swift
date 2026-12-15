@@ -5,6 +5,13 @@ import HappyStore
 import HappyWire
 import UIKit
 
+/// A single layout change requested by the reader. An opened tool stays
+/// under the finger. Showing more lines at the end keeps the newest edge.
+enum ChatListPin: Equatable, Sendable {
+    case row(String)
+    case newest
+}
+
 /// What the chat screen decides on the main thread and hands to the rows'
 /// derivation: the list's width, and what the reader opened,
 /// picked or is waiting on. All of it is small, and copied whole.
@@ -22,9 +29,8 @@ struct ChatRowsView: Equatable, Sendable {
     var copiedMessageId: String?
     var questionDrafts: [String: ChatQuestionState] = [:]
     var requests = ChatWindowRequests()
-    /// The row the reader just opened or closed, held still by the update
-    /// that shows it. `pins` counts them, so each is used once.
-    var pin: String?
+    /// `pins` counts requests, so each is used once.
+    var pin: ChatListPin?
     var pins = 0
     /// Moves when a waiting message's quiet spell ends, so its status shows.
     var tick = 0
@@ -90,7 +96,7 @@ struct ChatListUpdate: Sendable {
     /// Nil keeps the footer the list has.
     var footer: ChatRowPlan?
     var changeset: RowChangeset
-    var pinning: String?
+    var pinning: ChatListPin?
     /// The agent is at work: its newest words may still be arriving.
     var streaming = false
     /// What each of `plans` was planned from, for planning a row again at

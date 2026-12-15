@@ -28,7 +28,7 @@ final class HostedChatFollowTests: XCTestCase {
         var insets = UIEdgeInsets(top: 100, left: 0, bottom: 60, right: 0)
         /// Newest first, as the rows are derived.
         var plans: [ChatRowPlan] = []
-        var pinning: String?
+        var pinning: ChatListPin?
         /// The agent is at work: a newest row of its words streams.
         var streaming = false
         var width: CGFloat { root.bounds.width }
@@ -767,11 +767,34 @@ final class HostedChatFollowTests: XCTestCase {
         let chat = try await chat(forty)
         let top = try XCTUnwrap(chat.frame("m2")).minY
         chat.setHeight("m2", 500)
-        chat.pinning = "m2"
+        chat.pinning = .row("m2")
         chat.apply(animated: true)
         try await settle(chat)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(try XCTUnwrap(chat.frame("m2")).minY, top, accuracy: 0.5, "the opened row's head stays")
+        XCTAssertFalse(chat.adapter.isFollowingNewest)
+    }
+
+    func testShowingMoreDiffLinesAtTheFootKeepsTheNewestEdge() async throws {
+        let chat = try await chat(forty)
+        let bottom = try XCTUnwrap(chat.frame("m0")).maxY
+        chat.setHeight("m0", 440)
+        chat.pinning = .newest
+        chat.apply()
+        try await settle(chat)
+        XCTAssertEqual(try XCTUnwrap(chat.frame("m0")).maxY, bottom, accuracy: 0.5)
+        XCTAssertEqual(chat.adapter.visibleMinY, 0, accuracy: 0.5)
+        XCTAssertTrue(chat.adapter.isFollowingNewest)
+
+        // A second measurement finishing after a scroll cannot take the
+        // reader back to the foot, even if that was where they tapped.
+        try await scroll(chat, to: 200)
+        let top = try XCTUnwrap(chat.frame("m0")).minY
+        chat.setHeight("m0", 780)
+        chat.pinning = .newest
+        chat.apply()
+        try await settle(chat)
+        XCTAssertEqual(try XCTUnwrap(chat.frame("m0")).minY, top, accuracy: 0.5)
         XCTAssertFalse(chat.adapter.isFollowingNewest)
     }
 

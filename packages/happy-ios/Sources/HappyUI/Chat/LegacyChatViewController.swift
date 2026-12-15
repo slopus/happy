@@ -208,7 +208,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     private var expandedTools: Set<String> = []
     /// The tool just opened or closed, held still by the next update, and
     /// how many have been.
-    private var pin: String?
+    private var pin: ChatListPin?
     private var pins = 0
     /// Moves when the grace timer fires.
     private var graceTick = 0
@@ -2163,7 +2163,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
             scheduleMeasure()
         case .toggleTool(let id):
             if expandedTools.remove(id) == nil { expandedTools.insert(id) }
-            pin = id
+            pin = .row(id)
             pins += 1
             scheduleMeasure()
         case .openMessage(let messageId):
@@ -2192,7 +2192,10 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
             scheduleMeasure()
         case .diffShowMore(let toolId, let chunk, let file):
             diffExpanded[toolId, default: [:]][chunk, default: []].insert(file)
-            pin = toolId
+            // The tool is already open. Loading more lines at the newest
+            // edge should reveal them above the composer. In history, hold
+            // the reader's position just as when opening a tool.
+            pin = list.distanceFromNewest <= 0.5 ? .newest : .row(toolId)
             pins += 1
             scheduleMeasure()
         case .option(let title):
