@@ -74,7 +74,6 @@
     <string name="cloud_onboarding_github_point_pulls">Open and merge pull requests</string>
     <string name="cloud_onboarding_github_point_ci">Follow CI and re-run checks</string>
     <string name="cloud_onboarding_set_up_later">Set up later</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">Set up AI on your computer</string>
     <string name="cloud_setup_wait_body">Open Happy Cloud on your computer, signed in with the same account and server. Happy will open here when setup is complete.</string>
     <string name="cloud_onboarding_card_title">Add a card</string>
     <string name="cloud_onboarding_add_card">Add card</string>

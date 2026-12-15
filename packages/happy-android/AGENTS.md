@@ -3466,10 +3466,9 @@ is `packages/happy-ios`. The wire keeps its own names
   steps and a third, tap Scan QR code, which signs the computer in to this
   server (above). With no AI provider linked it has no Skip; with one,
   Skip for now is kept on the phone (`CloudOnboardingMarks.computerStep`).
-  The AI step's "Set up AI on your computer" (a secondary under Continue,
-  offered until an account is linked here, with Skip for now under it
-  while optional; `OnboardingActions.onComputer`) goes on to that step.
-  Once the computer is signed in the walk goes on, or, with no AI linked,
+  The AI step has no way to it (iOS's, Steve 2026-12-14): its one action,
+  Skip or Continue, sits alone where every step's last action does; once
+  skipped with nothing linked, the walk reaches it. Once the computer is signed in the walk goes on, or, with no AI linked,
   the same `awaitsSetup` is set on the server's connection, unless its
   onboarding already says `finished` (`AgentSession.awaitComputerSetup`),
   and the walk is taken off the stack untouched. Home is then "Continue setup on your

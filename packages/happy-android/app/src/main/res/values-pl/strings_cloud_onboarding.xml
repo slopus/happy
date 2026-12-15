@@ -68,7 +68,6 @@
     <string name="cloud_onboarding_tools_more_pitch">I więcej w bibliotece\nponad %1$d wtyczek</string>
     <string name="cloud_onboarding_tools_more_pitch_plain">I więcej w naszej\nbibliotece wtyczek</string>
     <string name="cloud_onboarding_tools_more_note">Własną wtyczkę stworzysz jednym promptem</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">Skonfiguruj AI na komputerze</string>
     <string name="cloud_setup_wait_body">Otwórz Happy Cloud na komputerze, zalogowany na to samo konto i serwer. Happy otworzy się tutaj po zakończeniu konfiguracji.</string>
     <string name="cloud_onboarding_card_title">Dodaj kartę</string>
     <string name="cloud_onboarding_add_card">Dodaj kartę</string>

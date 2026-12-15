@@ -40,7 +40,6 @@ import com.slopus.happy.ui.connect.QrScanner
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.gates.CloudOnboardingTags
-import com.slopus.happy.ui.gates.OnboardingStepTags
 import com.slopus.happy.ui.gates.assertNoOnboardingExit
 import com.slopus.happy.ui.start.StartTags
 import kotlinx.coroutines.runBlocking
@@ -235,24 +234,18 @@ class ComputerFlowTest {
     private val step = CloudOnboardingTags.screen(com.slopus.happy.onboarding.OnboardingGate.CONTINUE_ON_COMPUTER)
     private fun scan() = rule.onNodeWithText("Scan QR code").performClick()
 
-    private fun tap(tag: String, id: String) {
-        ready(tag, id)
-        rule.onNodeWithTag(tag).performClick()
-    }
-
     /**
-     * No AI linked: the AI step's Set up AI on your computer is the next
-     * step, Continue on your computer, which can't be skipped; signing the
+     * No AI linked (the AI step skipped): Continue on your computer is the
+     * next step, and it can't be skipped; signing the
      * computer in leaves home waiting while AI is set up there, and home
      * opens once the server says onboarding is finished. Nothing completed
      * or skipped on the server meanwhile.
      */
     @Test fun withNoAiTheComputerIsTheWayOn() {
-        ai(status = "open")
+        ai(status = "skipped")
         val id = signedIn()
         show()
-        tap(OnboardingStepTags.ON_COMPUTER, id)
-        awaitTag(step)
+        ready(step, id)
         await("Continue on your computer")
         await("happy.engineering")
         await("Tap Scan QR code.")
@@ -312,10 +305,11 @@ class ComputerFlowTest {
     }
 
     private fun handoff(state: String, required: Boolean, finished: Boolean = false, handoffId: String = "session-handoff", redeemed: Boolean = false) {
-        val status = if (required) "open" else "done"
+        // Required, AI waits on the computer: no gate of its own on the phone, which has no way to it from Connect your AI (iOS's).
+        val gates = if (required) "" else """{"id":"inference","scope":"server","requirement":"required","status":"done","blocking":false,
+                "canComplete":true,"data":{"connected":["openai"]}}"""
         onboarding("""{"finished":$finished,"desktopHandoff":{"state":"$state","required":$required,"handoffId":"$handoffId","pairRedeemed":$redeemed,"sessionBinding":"${"x".repeat(43)}"},
-            "gates":[{"id":"inference","scope":"server","requirement":"required","status":"$status","blocking":$required,
-                "canComplete":true,"data":{"connected":["openai"]}}]}""")
+            "gates":[$gates]}""")
     }
 
     private fun approve(mode: String, id: String) {
@@ -339,7 +333,6 @@ class ComputerFlowTest {
         handoff("none", true)
         val id = signedIn()
         show()
-        tap(OnboardingStepTags.ON_COMPUTER, id)
         approve("inference", id)
         assertEquals("inference", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
         await("Continue setup on your computer")
@@ -375,7 +368,6 @@ class ComputerFlowTest {
         handoff("none", true)
         val id = signedIn()
         show()
-        tap(OnboardingStepTags.ON_COMPUTER, id)
         approve("pair", id)
         assertEquals("inference", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
         settle { tenant.calls.contains("POST /v0/onboarding/complete") }
@@ -417,7 +409,6 @@ class ComputerFlowTest {
             }
         }
         show()
-        if (inference) tap(OnboardingStepTags.ON_COMPUTER, id)
         ready(step, id)
         camera.codes += computer.link
         scan()
@@ -506,7 +497,6 @@ class ComputerFlowTest {
             }
         }
         show()
-        tap(OnboardingStepTags.ON_COMPUTER, id)
         ready(step, id)
         camera.codes += computer.link
         scan()

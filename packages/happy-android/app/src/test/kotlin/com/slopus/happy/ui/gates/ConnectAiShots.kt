@@ -113,7 +113,6 @@ class ConnectAiShots {
             done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
             skippable = plan.skippable,
             inference = host,
-            onComputer = {},
         )
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
     }

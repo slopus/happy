@@ -68,7 +68,6 @@
     <string name="cloud_onboarding_tools_more_pitch">Y más con nuestra\nbiblioteca de %1$d+ plugins</string>
     <string name="cloud_onboarding_tools_more_pitch_plain">Y más con nuestra\nbiblioteca de plugins</string>
     <string name="cloud_onboarding_tools_more_note">También puedes crear el tuyo con solo un prompt</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">Configurar la IA en tu ordenador</string>
     <string name="cloud_setup_wait_body">Abre Happy Cloud en tu ordenador con la misma cuenta y el mismo servidor. Happy se abrirá aquí cuando termine la configuración.</string>
     <string name="cloud_onboarding_card_title">Añade una tarjeta</string>
     <string name="cloud_onboarding_add_card">Añadir tarjeta</string>

@@ -68,7 +68,6 @@
     <string name="cloud_onboarding_tools_more_pitch">還有更多：\n%1$d+ 款外掛程式</string>
     <string name="cloud_onboarding_tools_more_pitch_plain">還有更多：\n我們的外掛程式庫</string>
     <string name="cloud_onboarding_tools_more_note">只需一句提示，也能建立自己的外掛程式</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">在電腦上設定 AI</string>
     <string name="cloud_setup_wait_body">請在電腦上開啟 Happy Cloud，並登入同一帳號和伺服器。設定完成後，Happy 會在這裡開啟。</string>
     <string name="cloud_onboarding_card_title">新增信用卡</string>
     <string name="cloud_onboarding_add_card">新增信用卡</string>

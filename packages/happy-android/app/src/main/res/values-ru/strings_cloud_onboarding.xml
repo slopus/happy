@@ -68,7 +68,6 @@
     <string name="cloud_onboarding_tools_more_pitch">И многое другое:\nбольше %1$d плагинов</string>
     <string name="cloud_onboarding_tools_more_pitch_plain">И многое другое\nв библиотеке плагинов</string>
     <string name="cloud_onboarding_tools_more_note">А свой плагин можно создать одним промптом</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">Настроить ИИ на компьютере</string>
     <string name="cloud_setup_wait_body">Откройте Happy Cloud на компьютере, войдя в тот же аккаунт и на тот же сервер. Happy откроется здесь, когда настройка завершится.</string>
     <string name="cloud_onboarding_card_title">Добавьте карту</string>
     <string name="cloud_onboarding_add_card">Добавить карту</string>

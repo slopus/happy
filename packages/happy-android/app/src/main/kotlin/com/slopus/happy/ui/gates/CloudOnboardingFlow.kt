@@ -328,7 +328,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             null
         }
     }
-    val pageScope = rememberCoroutineScope()
     val serverName = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty()
     val accounts = rememberAccountMenu(graph).shownAs(connectionId)
     // The tools step wears each plugin's logo, as Plugins does.
@@ -358,19 +357,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
-                // Continue on your computer, next, signs the computer in, and AI is set up there. Where that step is done already, home
-                // waits for the computer, and this walk goes from the stack untouched: Continue on this phone brings it back where it was.
-                onComputer = {
-                    if (onboarding.gate(OnboardingGate.CONTINUE_ON_COMPUTER)?.status == OnboardingGate.Status.Open) {
-                        driver.send(Event.Leave(current.id))
-                    } else {
-                        pageScope.launch {
-                            session.awaitComputerSetup()
-                            nav.popBackStack<HomeRoute>(inclusive = false)
-                        }
-                    }
-                    Unit
-                }.takeUnless { finishing },
                 signInComputer = { code: com.slopus.happy.connection.ComputerCode? ->
                     nav.openComputerSignIn(code, connectionId, onboarding = true)
                 }.takeUnless { finishing },
@@ -543,12 +529,6 @@ class OnboardingActions(
     val notifications: NotificationsHost? = null,
     /** The paymentMethod gate's card; null while it isn't shown. */
     val card: CardHost? = null,
-    /**
-     * Set up AI on your computer: home waits for the computer's setup
-     * ([AgentSession.awaitComputerSetup]) instead of this walk, which is
-     * neither completed nor skipped by it; null while nothing can wait.
-     */
-    val onComputer: (() -> Unit)? = null,
     /**
      * Continue on your computer's scanned code: signs that computer in to
      * this server ([com.slopus.happy.ui.connection.ComputerSignInRoute]);

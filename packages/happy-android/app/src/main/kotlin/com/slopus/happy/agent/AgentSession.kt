@@ -606,7 +606,8 @@ class AgentSession internal constructor(
 
     /**
      * The person handed the rest of this Happy Cloud server's onboarding to
-     * a computer (the AI step's Set up AI on your computer): the computer
+     * a computer (a required Continue on your computer signed it in, or an
+     * earlier build's Set up AI on your computer): the computer
      * walks them through what is left, so home here waits for that
      * ("Continue setup on your computer") rather than asking the same steps
      * on the phone, and opens by itself once the server says they are

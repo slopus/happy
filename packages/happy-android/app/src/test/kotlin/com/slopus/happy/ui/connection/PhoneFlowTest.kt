@@ -288,32 +288,20 @@ class PhoneFlowTest {
     private fun changed() = tenant.calls.filter { it.contains("/v0/onboarding") && it != "GET /v0/onboarding" }
     private val waiting get() = rule.onAllNodes(hasTestTag(SetupWaitTags.WAITING), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** Pressed once the walk's cover over home has gone: until then it takes every touch. */
-    private fun tap(tag: String) {
-        rule.waitUntilAtLeastOneExists(hasTestTag(tag), 15_000)
-        val session = graph.agentSessions.session(connections.accounts.value.single().id)!!
-        rule.waitUntil(15_000) { session.onboarding?.flow?.value?.covered == false }
-        rule.onNodeWithTag(tag).performClick()
-    }
-
     /**
-     * The AI step on the phone hands setup to the computer: its next step
-     * is Continue on your computer, which signs the computer in and can't
-     * be skipped while no AI is linked (ComputerFlowTest goes on from
-     * there). Nothing completed or skipped on the server.
+     * The AI step on the phone has no way to the computer (iOS's, Steve
+     * 2026-12-14): its one action is Skip, with no Set up AI on your
+     * computer under it. Nothing completed or skipped on the server.
      */
-    @Test fun theAiStepHandsSetupToTheComputer() {
+    @Test fun theAiStepHasNoWayToTheComputer() {
         ai(finished = false)
         offer()
         show()
         assertConfirm2()
         approved = true
-        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER), 15_000)
-        rule.onNodeWithText("Skip").assertExists()
-        tap(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER)
-        rule.waitUntilAtLeastOneExists(hasTestTag(CloudOnboardingTags.screen(com.slopus.happy.onboarding.OnboardingGate.CONTINUE_ON_COMPUTER)), 15_000)
-        await("Continue on your computer")
-        rule.onNodeWithText("Scan QR code").assertExists()
+        rule.waitUntilAtLeastOneExists(hasTestTag(CloudOnboardingTags.screen("inference")), 15_000)
+        await("Skip")
+        rule.onNodeWithText("Set up AI on your computer").assertDoesNotExist()
         rule.onNodeWithText("Skip for now").assertDoesNotExist()
         assertFalse(connections.accounts.value.single().awaitsSetup)
         assertFalse(waiting)

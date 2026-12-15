@@ -68,7 +68,6 @@
     <string name="cloud_onboarding_tools_more_pitch">さらに %1$d 以上の\nプラグインライブラリ</string>
     <string name="cloud_onboarding_tools_more_pitch_plain">さらに豊富な\nプラグインライブラリ</string>
     <string name="cloud_onboarding_tools_more_note">プロンプトひとつで自作もできます</string>
-    <string name="cloud_onboarding_set_up_ai_on_computer">コンピュータでAIを設定</string>
     <string name="cloud_setup_wait_body">コンピュータで、同じアカウントとサーバーでサインインしたHappy Cloudを開いてください。設定が完了すると、ここでHappyが開きます。</string>
     <string name="cloud_onboarding_card_title">カードを追加</string>
     <string name="cloud_onboarding_add_card">カードを追加</string>

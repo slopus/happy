@@ -110,8 +110,6 @@ object OnboardingStepTags {
     const val GITHUB_PITCH = "cloudOnboarding.github.pitch"
     /** The check and "Connected" in the card's button's place. */
     const val GITHUB_CONNECTED = "cloudOnboarding.github.connected"
-    /** The AI step's Set up AI on your computer. */
-    const val ON_COMPUTER = "cloudOnboarding.onComputer"
     /** The card step's note while Stripe's page is open. */
     const val CARD_WAITING = "cloudOnboarding.cardWaiting"
     /** The card bonus's perk list, and each of its rows. */
@@ -186,9 +184,9 @@ internal fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Stri
  * connected or the server says the gate is done. A required gate's
  * Continue waits, off, for a connection, since the server takes no skip
  * there. After a connection the step stays for more accounts until
- * Continue. Until then, Set up AI on your computer (also after a sign-in
- * cancelled or failed in a sheet) hands the rest of setup to the computer
- * ([OnboardingActions.onComputer]). The gradient moves at
+ * Continue. No Set up AI on your computer under it (iOS's, Steve
+ * 2026-12-14): the one action sits alone where every step's last one
+ * does. The gradient moves at
  * [CloudSpec.LIST_SKY_RATE] under the rows. The scene, title and body
  * scroll with the rows ([CloudFrame]'s scrollsHeader); only the actions stay.
  */
@@ -205,10 +203,6 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val connected = !gate.blocking && providers.any { accounts(it) > 0 }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val skip = skipAction(actions, runner, gate.id)
-    // A listed provider may still leave the server’s required inference gate blocking.
-    val computer = actions.onComputer?.takeUnless { connected || actions.done }?.let {
-        CloudAction(stringResource(R.string.cloud_onboarding_set_up_ai_on_computer), it, enabled = runner.running == null, tag = OnboardingStepTags.ON_COMPUTER)
-    }
     // Nothing connected on a gate that can be skipped: the action is Skip.
     val skips = skip?.takeUnless { connected }
     CloudFrame(
@@ -223,7 +217,6 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         } else {
             CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null)
         },
-        secondary = computer,
         // The whole step scrolls, the llama, title and words with the rows (Kirill, 2026-12-15).
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,

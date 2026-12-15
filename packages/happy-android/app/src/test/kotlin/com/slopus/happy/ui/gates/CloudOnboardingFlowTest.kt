@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.Money
@@ -29,12 +30,14 @@ import com.slopus.happy.onboarding.OnboardingGate.Status
 import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertBox
+import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.connection.CloudTags
+import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,7 +69,6 @@ class CloudOnboardingFlowTest {
         inference: InferenceHost? = null,
         teammates: TeammatesHost? = null,
         notifications: NotificationsHost? = null,
-        onComputer: (() -> Unit)? = null,
         card: CardHost? = null,
     ) = OnboardingActions(
         skip = { asked += "skip $it" },
@@ -80,7 +82,6 @@ class CloudOnboardingFlowTest {
         inference = inference,
         teammates = teammates,
         notifications = notifications,
-        onComputer = onComputer,
         card = card,
     )
 
@@ -132,27 +133,22 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("ChatGPT").assertIsDisplayed()
     }
 
-    /** Before an account is linked: Set up AI on your computer hands setup over, Skip for now still under it; neither completes nor skips anything by itself. */
+    /**
+     * Before an account is linked: no Set up AI on your computer (iOS's, Steve
+     * 2026-12-14). The one action, Skip, sits alone where every step's last
+     * action does, with nothing under it.
+     */
     @Test
-    fun theAiStepOffersTheComputerUntilAnAccountIsLinked() {
+    fun theAiStepHasNoWayToTheComputer() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
-        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(), onComputer = { asked += "computer" }) }
-        rule.onNodeWithTag(OnboardingStepTags.ON_COMPUTER).assertIsDisplayed()
-        rule.onNodeWithText("Set up AI on your computer").assertIsDisplayed()
+        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost()) }
+        rule.onAllNodesWithText("Set up AI on your computer").assertCountEquals(0)
+        rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         // The one action is Skip while nothing is linked; no Skip for now beside it.
         rule.onNodeWithText("Skip").assertIsDisplayed()
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onAllNodesWithText("Continue").assertCountEquals(0)
-        rule.onNodeWithText("Set up AI on your computer").performClick()
-        assertEquals(listOf("computer"), asked)
-    }
-
-    @Test
-    fun theAiStepDropsTheComputerOnceAnAccountIsLinked() {
-        val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
-        val linked = listOf(com.slopus.happy.agent.CloudConnection("openai", "OpenAI", "private", "tenant", listOf("openai"), emptyList(), 1, emptyList(), true))
-        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(connections = linked), onComputer = { asked += "computer" }) }
-        rule.onNodeWithTag(OnboardingStepTags.ON_COMPUTER).assertDoesNotExist()
+        assertDp("Skip's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
     }
 
     @Test
