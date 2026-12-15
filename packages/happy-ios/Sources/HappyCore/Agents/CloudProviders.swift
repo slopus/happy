@@ -330,6 +330,11 @@ public struct CloudAddOffer: Equatable, Sendable {
         self.signIns = signIns
     }
 
+    /// Every way the app knows: onboarding's AI step until the server's
+    /// `capabilities` are read, or where they can't be. The server refuses
+    /// what it doesn't run, in its own words.
+    public static let everything = CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex])
+
     /// From the server's `capabilities`; nil when it sent none.
     public init?(capabilities: JSONValue?) {
         guard let capabilities, capabilities.objectValue != nil else { return nil }

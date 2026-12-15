@@ -125,6 +125,9 @@ final class OnboardingPresenter {
         guard flow.pinned != nil else { return close() }
         navigation?.view.isUserInteractionEnabled = flow.screen == .walking
         guard let onboarding = flow.onboarding, let plan = flow.plan, let gate = plan.current, let stance = plan.stance else { return }
+        // Connect your AI's list is read while the steps before it show.
+        let inference = { (gate: OnboardingGate) in if case .inference = gate.kind { true } else { false } }
+        if session.isCloud, !inference(gate), plan.gates.contains(where: inference) { OnboardingInferenceViewController.prefetch(session) }
         let next = Shown(gate: gate.id, stance: stance, optional: gate.requirement == .optional, done: plan.currentDone)
         if let navigation, let top = navigation.viewControllers.first, next.gate == shown?.gate, next.stance == shown?.stance,
            next.optional == shown?.optional, next.done || shown?.done == false {

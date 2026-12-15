@@ -31,7 +31,6 @@ extension Strings {
         static let inferenceTitle = "Connect your AI"
         static let inferenceBody = "Use a plan you already pay for, or an API key."
         static let connectProvider = "Connect a Provider"
-        static let inferenceFailed = "Couldn’t read the providers."
 
         /// The AI step's rows and each provider's sheet, in desktop's words
         /// (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).

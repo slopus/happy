@@ -8,11 +8,20 @@ import XCTest
 
 /// A Happy Cloud server offering every AI provider the onboarding's AI
 /// step lists: ChatGPT with two accounts, Claude with one, the rest none.
+/// `failing`: its provider list answers 500, as a server that can't be
+/// reached for it.
 private actor InferenceServer: AgentTransport {
+    let failing: Bool
+    private(set) var asked: [String] = []
+    init(failing: Bool = false) { self.failing = failing }
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
         let health = #"{"ready":true,"capabilities":{}}"#
+        asked.append("\(method) \(path)")
         switch (method, path) {
+        case ("GET", "/v0/cloud/providers") where failing:
+            return HTTP1Response(status: 500, body: Data(#"{"error":"Down.","code":"internal"}"#.utf8))
         case ("GET", "/v0/health"): return ok(health)
         case ("GET", "/v0/bootstrap/desktop"):
             return ok(#"{"cursor":"c1","health":\#(health),"profile":{"userId":null},"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#)
@@ -108,6 +117,21 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
         }
     }
 
+    /// The rows come before the server's list, every provider the app
+    /// knows, and stay so while that list can't be read; it is asked
+    /// again, and `/v0/provider-clis` never is for the rows.
+    func testRowsShowWithoutTheServersList() async throws {
+        let server = InferenceServer(failing: true)
+        let (screen, _) = try await host(.light, server: server, settled: false)
+        XCTAssertEqual(screen.providerRows.map(\.provider), ProviderRow.Provider.allCases)
+        XCTAssertEqual(screen.providerRows.first { $0.provider == .chatGPT }?.ways, [.plan, .key])
+        XCTAssertEqual(screen.providerRows.first { $0.provider == .claude }?.ways, [.token, .key])
+        _ = try await until { await server.asked.filter { $0 == "GET /v0/cloud/providers" }.count >= 2 ? true : nil }
+        XCTAssertEqual(screen.providerRows.map(\.provider), ProviderRow.Provider.allCases)
+        let asked = await server.asked
+        XCTAssertFalse(asked.contains { $0.hasPrefix("GET /v0/provider-clis") }, "\(asked)")
+    }
+
     private static let sheetStates: [(ProviderRow.Provider, ProviderRow.Way, Bool, String)] = [
         (.chatGPT, .plan, false, "chatgpt-plan"), (.chatGPT, .key, false, "chatgpt-key"),
         (.claude, .token, false, "claude-token"), (.claude, .key, false, "claude-key"),
@@ -148,8 +172,8 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
     }
 
-    private func host(_ style: UIUserInterfaceStyle) async throws -> (OnboardingInferenceViewController, UIWindow) {
-        let server = InferenceServer()
+    private func host(_ style: UIUserInterfaceStyle, server: InferenceServer = InferenceServer(),
+                      settled: Bool = true) async throws -> (OnboardingInferenceViewController, UIWindow) {
         let controller = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -175,7 +199,9 @@ final class HostedOnboardingInferenceShotsTests: XCTestCase {
             hostWindow?.makeKey()
         }
         window.layoutIfNeeded()
-        _ = try await until { screen.providerRows.count == ProviderRow.Provider.allCases.count ? true : nil }
+        guard settled else { return (screen, window) }
+        // The server's list read: its accounts on the rows.
+        _ = try await until { screen.providerRows.contains { $0.accounts > 0 } ? true : nil }
         try await Task.sleep(for: .seconds(1))
         window.layoutIfNeeded()
         return (screen, window)
