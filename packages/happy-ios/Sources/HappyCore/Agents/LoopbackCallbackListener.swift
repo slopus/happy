@@ -9,7 +9,8 @@ import Network
 /// sign-in's `state` is answered with a page, closes the listener and is
 /// heard once; anything else is answered and listening goes on.
 public final class LoopbackCallbackListener: @unchecked Sendable {
-    public let port: Int
+    /// The bound port. Resolved before `bind` returns and kept for any resume.
+    public private(set) var port: Int
     private let path: String
     private let queue = DispatchQueue(label: "happy.loopback-callback")
     private let heard: @Sendable (String) -> Void
@@ -80,7 +81,7 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
     }
 
     private func listen() async -> Bool {
-        guard let port = NWEndpoint.Port(rawValue: UInt16(port)) else { return false }
+        guard let raw = UInt16(exactly: port), let port = NWEndpoint.Port(rawValue: raw) else { return false }
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(CloudSignInLoopback.host), port: port)
         // Bound to 127.0.0.1 is what keeps it local. Not `acceptLocalOnly`:
@@ -92,6 +93,11 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 switch state {
                 case .ready:
+                    guard let self, let bound = listener?.port, bound != .any else {
+                        listener?.cancel()
+                        return answer.give(false)
+                    }
+                    if self.port == 0 { self.port = Int(bound.rawValue) }
                     answer.give(true)
                 case .failed, .waiting:
                     // A port in use, or the system took it while suspended.

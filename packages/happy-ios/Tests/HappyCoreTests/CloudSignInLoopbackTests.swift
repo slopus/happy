@@ -136,12 +136,12 @@ final class CloudSignInLoopbackTests: XCTestCase {
     // MARK: The listener itself, on real sockets
 
     func testTheListenerAnswers404AndTheWrongStateAndHearsTheCallbackOnce() async throws {
-        let port = Self.freePort()
         let heard = Heard()
-        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [port], path: "/auth/callback")) { url in heard.add(url) }
+        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { url in heard.add(url) }
         let listener = try XCTUnwrap(bound)
         defer { listener.close() }
-        XCTAssertEqual(listener.port, port)
+        let port = listener.port
+        XCTAssertGreaterThan(port, 0)
         XCTAssertTrue(listener.listening)
 
         let (status, _) = try await Self.get("http://127.0.0.1:\(port)/favicon.ico")
@@ -169,24 +169,26 @@ final class CloudSignInLoopbackTests: XCTestCase {
     }
 
     func testABusyPortFallsToTheNextAndOnlyLoopbackIsBound() async throws {
-        let busy = Self.freePort(), free = Self.freePort()
-        let first = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [busy], path: "/auth/callback")) { _ in }
+        let first = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { _ in }
         let holder = try XCTUnwrap(first)
         defer { holder.close() }
-        let second = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [busy, free], path: "/auth/callback")) { _ in }
+        let busy = holder.port
+        let second = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [busy, 0], path: "/auth/callback")) { _ in }
         let listener = try XCTUnwrap(second)
         defer { listener.close() }
-        XCTAssertEqual(listener.port, free)
+        XCTAssertGreaterThan(listener.port, 0)
+        XCTAssertNotEqual(listener.port, busy)
         let none = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [busy], path: "/auth/callback")) { _ in }
         XCTAssertNil(none, "no port free: the device code")
     }
 
     func testATakenListenerIsBoundAgainOnResumeOnlyWhileItWaits() async throws {
-        let port = Self.freePort()
         let heard = Heard()
-        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [port], path: "/auth/callback")) { heard.add($0) }
+        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { heard.add($0) }
         let listener = try XCTUnwrap(bound)
         defer { listener.close() }
+        let port = listener.port
+        XCTAssertGreaterThan(port, 0)
         listener.expect(state: "s-42")
         let ready = await listener.resume()
         XCTAssertTrue(ready, "still listening: nothing to do")
@@ -212,20 +214,6 @@ final class CloudSignInLoopbackTests: XCTestCase {
         configuration.timeoutIntervalForRequest = 5
         let (data, response) = try await URLSession(configuration: configuration).data(from: URL(string: address)!)
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
-    }
-
-    /// A port nothing listens on now.
-    private static func freePort() -> Int {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(fd) }
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        address.sin_port = 0
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, length) } }
-        _ = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) } }
-        return Int(UInt16(bigEndian: address.sin_port))
     }
 
     #endif

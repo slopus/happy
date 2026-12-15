@@ -94,10 +94,11 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
     public struct Bearer: Sendable {
         public var current: @Sendable () async throws -> String
         public var renew: @Sendable (_ refused: String) async -> String?
+        public static let alwaysCurrent: @Sendable () async -> Bool = { true }
         public var isCurrent: @Sendable () async -> Bool
         var cancelHandoff: (@Sendable (_ handoff: String, _ token: String) async -> Void)?
         public init(current: @escaping @Sendable () async throws -> String, renew: @escaping @Sendable (String) async -> String?,
-                    isCurrent: @escaping @Sendable () async -> Bool = { true }) {
+                    isCurrent: @escaping @Sendable () async -> Bool = Bearer.alwaysCurrent) {
             self.current = current; self.renew = renew; self.isCurrent = isCurrent
         }
     }
