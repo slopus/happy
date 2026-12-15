@@ -2,21 +2,27 @@ package com.slopus.happy.ui.gates
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,23 +39,31 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,9 +84,9 @@ import com.slopus.happy.ui.chat.error
 import com.slopus.happy.ui.chat.rememberShake
 import com.slopus.happy.ui.chat.shake
 import com.slopus.happy.ui.components.Avatar
-import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.connection.CloudAction
 import com.slopus.happy.ui.connection.CloudField
 import com.slopus.happy.ui.connection.CloudFrame
@@ -82,6 +96,7 @@ import com.slopus.happy.ui.plugins.PluginMark
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -89,6 +104,12 @@ import kotlinx.coroutines.launch
 object OnboardingStepTags {
     const val INVITE_EMAIL = "cloudOnboarding.inviteEmail"
     const val MORE = "cloudOnboarding.morePlugins"
+    /** The tools step's GitHub card ([GitHubCard]); its button is [plugin]'s, as a row's. */
+    const val GITHUB_CARD = "cloudOnboarding.github"
+    const val GITHUB_LOGO = "cloudOnboarding.github.logo"
+    const val GITHUB_NAME = "cloudOnboarding.github.name"
+    /** The check and "Connected" in the card's button's place. */
+    const val GITHUB_CONNECTED = "cloudOnboarding.github.connected"
     /** The AI step's Set up AI on your computer. */
     const val ON_COMPUTER = "cloudOnboarding.onComputer"
     /** The card step's note while Stripe's page is open. */
@@ -97,6 +118,12 @@ object OnboardingStepTags {
     const val PERKS = "cloudOnboarding.perks"
     fun perk(index: Int) = "cloudOnboarding.perk.$index"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
+    /** One group of the other tools: its card. */
+    internal fun tools(job: ToolJob) = "cloudOnboarding.tools.${job.name}"
+    /** A tools card's pitch. */
+    internal fun pitch(job: ToolJob) = "cloudOnboarding.tools.${job.name}.pitch"
+    /** The line under a tools card's pitch. */
+    internal fun note(job: ToolJob) = "cloudOnboarding.tools.${job.name}.note"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
 
@@ -286,7 +313,7 @@ internal data class PluginRow(
     val description: String = "",
 )
 
-private const val GITHUB = "github"
+internal const val GITHUB = "github"
 
 /**
  * The gate's rows on a phone: GitHub first wherever it is offered, then the
@@ -309,44 +336,88 @@ internal fun pluginRows(gate: OnboardingGate.Kind.Plugins, state: PluginsState):
     return listOfNotNull(github) + needed.filter { it.id != GITHUB }.map { row(it.id, it.name, required = true, fallback = it.active) }
 }
 
-/** The groups the other tools are shown in, broader than desktop's jobs so each fills its pill, with the plugins each lists in order. */
-private val TOOL_JOBS: List<Pair<Int, List<String>>> = listOf(
-    R.string.cloud_onboarding_tools_ship to listOf("vercel", "cloudflare", "kubernetes", "grafana"),
-    R.string.cloud_onboarding_tools_apps to listOf("app_store", "google_play", "revenuecat", "stripe"),
-)
+/**
+ * A group of the other tools, broader than desktop's jobs so each fills its
+ * card: why one would want them ([pitch], two lines, and [note] under it),
+ * its backdrop ([art]: one small drawing inside [ToolsSpec]'s safe corner
+ * and a few faint doodles over its upper half, the rest left empty for the
+ * words), the colour that backdrop is ([ground]), and the plugins it lists
+ * in order.
+ */
+internal enum class ToolJob(@StringRes val pitch: Int, @StringRes val note: Int, @DrawableRes val art: Int, val ground: Color, val ids: List<String>) {
+    Ship(
+        R.string.cloud_onboarding_tools_ship_pitch, R.string.cloud_onboarding_tools_ship_note, R.drawable.onboarding_tools_ship,
+        Color(0xFF0D1B39), listOf("vercel", "cloudflare", "kubernetes", "grafana", "gitlab"),
+    ),
+    Apps(
+        R.string.cloud_onboarding_tools_apps_pitch, R.string.cloud_onboarding_tools_apps_note, R.drawable.onboarding_tools_apps,
+        Color(0xFF052C2A), listOf("app_store", "google_play", "revenuecat", "stripe", "search_console"),
+    ),
+    /** The tools no other group claims: [MORE_FIRST] first, any other in the catalog's order. */
+    More(
+        R.string.cloud_onboarding_tools_more_pitch, R.string.cloud_onboarding_tools_more_note, R.drawable.onboarding_tools_more,
+        Color(0xFF1C0C35), emptyList(),
+    ),
+}
 
-/** What "And many more" shows first, of the tools no group claims; any other follows in the catalog's order. */
-private val MORE_FIRST = listOf("browser_use", "browserbase", "firecrawl", "google_search_console", "mcp")
+/** What [ToolJob.More] shows first; any other follows in the catalog's order. */
+private val MORE_FIRST = listOf("browser_use", "firecrawl", "telegram", "browserbase", "mcp")
 
-/** At most this many logos a section, one line of them; Plugins lists every one. */
-private const val TOOLS_PER_SECTION = 4
+/** At most this many logos a card, one line of them; Plugins lists every one. */
+internal const val TOOLS_PER_SECTION = 5
 
-/** One group of the other tools: its name (null: "And many more") and the tools it shows. */
-internal data class ToolSection(val title: Int?, val plugins: List<Plugin>)
+/** One group of the other tools, and the tools it shows. */
+internal data class ToolSection(val job: ToolJob, val plugins: List<Plugin>)
 
 /**
  * The other tools the team can connect, by group, then those no group
- * claims as "And many more"; never a feature plugin or one of
- * [pluginRows]. Each section shows at most [TOOLS_PER_SECTION].
+ * claims ([ToolJob.More]); never a feature plugin or one of [pluginRows].
+ * Each section shows at most [TOOLS_PER_SECTION].
  */
 internal fun toolSections(gate: OnboardingGate.Kind.Plugins, state: PluginsState): List<ToolSection> {
     val shown = pluginRows(gate, state).map { it.id }.toSet()
     val offered = (state as? PluginsState.Loaded)?.snapshot?.plugins.orEmpty().filter { !it.feature && it.id !in shown }
-    val claimed = TOOL_JOBS.flatMap { it.second }.toSet()
+    val claimed = ToolJob.entries.flatMap { it.ids }.toSet()
     val rest = offered.filter { it.id !in claimed }.sortedBy { MORE_FIRST.indexOf(it.id).let { i -> if (i == -1) MORE_FIRST.size else i } }
-    val sections = TOOL_JOBS.map { (title, ids) -> ToolSection(title, ids.mapNotNull { id -> offered.firstOrNull { it.id == id } }) } +
-        ToolSection(null, rest)
+    val sections = ToolJob.entries.map { job ->
+        ToolSection(job, if (job == ToolJob.More) rest else job.ids.mapNotNull { id -> offered.firstOrNull { it.id == id } })
+    }
     return sections.filter { it.plugins.isNotEmpty() }.map { it.copy(plugins = it.plugins.take(TOOLS_PER_SECTION)) }
 }
 
 /**
- * The plugins gate on a phone: GitHub at the top, then any plugin the
- * server needs, each a card with its logo and Set up (straight to its
- * sign-in where it has one on the web) or Connected. The other tools
- * follow by job, a few to a section: best left to the Chief of Staff, but
- * any can be tapped into. Read again on coming back. Continue, once
- * nothing needed is left, moves on: skipping the gate while it is optional
- * and still open.
+ * How many plugins the server's library holds, as the last card says it:
+ * the catalog's plugins (never a feature plugin) rounded down to tens,
+ * "40+"; null under ten, where the card names no number.
+ */
+internal fun libraryCount(state: PluginsState): Int? {
+    val count = (state as? PluginsState.Loaded)?.snapshot?.plugins.orEmpty().count { !it.feature }
+    return (count / 10 * 10).takeIf { it >= 10 }
+}
+
+/**
+ * Whether anything the step offers is connected: one of [pluginRows], or
+ * any other tool of the catalog; before the catalog answers, as the gate
+ * said.
+ */
+internal fun toolConnected(gate: OnboardingGate.Kind.Plugins, state: PluginsState): Boolean {
+    val snapshot = (state as? PluginsState.Loaded)?.snapshot ?: return gate.plugins.any { it.active }
+    return pluginRows(gate, state).any { it.active } ||
+        snapshot.plugins.any { !it.feature && snapshot.installationsOf(it.key).any { i -> i.status == InstallationStatus.Active } }
+}
+
+/**
+ * The plugins gate on a phone, under the title alone: GitHub's card at the
+ * top ([GitHubCard]: Connect goes straight to its sign-in where it has one
+ * on the web, then Connected), then any other plugin the server needs, each
+ * a row with its logo and Set up or Connected. The other tools follow by
+ * job, a card each ([ToolCard]) with a few of them, each tapped into. Read
+ * again on coming back.
+ *
+ * The one action at the bottom, while the gate is optional and nothing
+ * needed is left: Set up later, a ghost pill, until a tool on the step
+ * is connected; then Continue, the filled pill in the same place. Either
+ * skips the gate while it is still open; done, Continue leaves it.
  */
 @Composable
 internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: OnboardingActions, gateId: String = "plugins") {
@@ -356,22 +427,23 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
     val runner = rememberRunner()
     val rows = pluginRows(plugins, state)
     val sections = toolSections(plugins, state)
-    val github = rows.any { it.id == GITHUB }
+    val connected = toolConnected(plugins, state)
     val skip = skipAction(actions, runner, gateId)
     CloudFrame(
         pinActions = true,
         raised = true,
         title = stringResource(R.string.cloud_onboarding_plugins_title),
         onBack = null,
-        body = stringResource(if (github) R.string.cloud_onboarding_plugins_body_github else R.string.cloud_onboarding_plugins_body),
         art = R.raw.state_wand,
         scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
         primary = when {
             state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() })
             actions.done -> continueAction(actions)
-            // Continue past it while optional: the rest is for the Chief of Staff, or Plugins, later.
-            skip != null && rows.all { !it.required || it.active } -> CloudAction(stringResource(R.string.common_continue), skip.onClick, enabled = skip.enabled)
+            // Past it while optional: Continue with a tool connected, else the ghost pill in the same place; the rest is for Plugins, later.
+            skip != null && rows.all { !it.required || it.active } ->
+                if (connected) CloudAction(stringResource(R.string.common_continue), skip.onClick, enabled = skip.enabled)
+                else CloudAction(stringResource(R.string.cloud_onboarding_set_up_later), skip.onClick, enabled = skip.enabled, ghost = true)
             else -> null
         },
     ) {
@@ -380,97 +452,171 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
             CircularProgressIndicator(color = text, strokeWidth = 2.5.dp, modifier = Modifier.padding(8.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
-            for (row in rows) PluginGateRow(row, onOpen = { host?.open?.invoke(row.key) })
+            for (row in rows) {
+                if (row.id == GITHUB) GitHubCard(row, onConnect = { host?.open?.invoke(row.key) })
+                else PluginGateRow(row, onOpen = { host?.open?.invoke(row.key) })
+            }
         }
-        if (sections.isNotEmpty()) MoreTools(sections, onOpen = { host?.open?.invoke(it.key) })
+        if (sections.isNotEmpty()) MoreTools(sections, libraryCount(state), onOpen = { host?.open?.invoke(it.key) })
         if (state == PluginsState.Failed) Problem(stringResource(R.string.cloud_onboarding_plugins_failed))
         Problem(runner.problem)
     }
 }
 
-/** The plugins gate's measures: the GitHub card's, iOS's CloudServerRow, and the tool tiles'. */
-private object ToolsSpec {
+/** The plugins gate's measures: a needed plugin's row, iOS's CloudServerRow, and the tool cards'. */
+internal object ToolsSpec {
     val rowPicture = 56.dp
     val rowPictureRadius = 14.dp
-    val mark = 52.dp
-    val markRadius = 13.dp
-    val pillPadding = 8.dp
-    /** A logo's faint edge, so a white one stands apart from the white pill. */
+    /** A logo's faint edge, so a white one stands apart from a white row. */
     const val EDGE_ALPHA = 0.1f
+
+    /** A tools card: GitHub's corner. */
+    val cardRadius = 28.dp
+    val cardGap = 16.dp
+    /**
+     * The backdrops' safe corner, in shares of the card's width, so it is
+     * the same on every phone: each backdrop is as wide as its card, and
+     * its drawing lies wholly inside the box from [ART_SAFE_START] to
+     * [ART_SAFE_END] across and [ART_SAFE_TOP] to [ART_SAFE_BOTTOM] down.
+     * A new backdrop is cropped to keep its drawing there (1280 by 704).
+     */
+    const val ART_SAFE_START = 0.80f
+    const val ART_SAFE_END = 0.96f
+    const val ART_SAFE_TOP = 0.03f
+    const val ART_SAFE_BOTTOM = 0.20f
+    /** Where the words begin, as a share of the card's width down it: under the safe corner, whatever the phone. */
+    const val ART_ROOM = 0.24f
+    /** The backdrop gives way to the card's ground from here down its own height: no seam where it ends. */
+    const val SCRIM_FROM = 0.6f
+    val cardPadding = 20.dp
+    /** The pitch: two lines always, smaller where a line would not fit. */
+    const val PITCH_SIZE = 24
+    const val PITCH_LINE = 29
+    const val PITCH_MIN_SIZE = 16
+    val noteGap = 4.dp
+    const val NOTE_ALPHA = 0.66f
+    val tilesLead = 16.dp
+    /** A logo on a card: this size where five fit across with [tileGap] between, else smaller, never larger. */
+    val tile = 56.dp
+    val tileGap = 12.dp
+    /** A logo's corner, as a share of its side (the 52 mark's 13). */
+    const val TILE_RADIUS = 0.25f
+    /** A logo's edge on a card: light on its dark ground, on either theme. */
+    const val CARD_EDGE_ALPHA = 0.14f
 }
 
-/** A plugin's logo with a faint edge, so a light logo reads on a light pill. */
+/** A plugin's logo with a faint edge in [edge], so a logo the colour of its ground still reads. */
 @Composable
-private fun EdgedMark(image: PluginImage?, size: Dp, radius: Dp) {
-    Box(Modifier.size(size).border(1.dp, HappyTheme.colors.text.copy(alpha = ToolsSpec.EDGE_ALPHA), RoundedCornerShape(radius))) {
+private fun EdgedMark(image: PluginImage?, size: Dp, radius: Dp, edge: Color = HappyTheme.colors.text.copy(alpha = ToolsSpec.EDGE_ALPHA)) {
+    Box(Modifier.size(size).border(1.dp, edge, RoundedCornerShape(radius))) {
         PluginMark(image, size, radius)
     }
 }
 
 /**
- * The other tools by group: a line saying the Chief of Staff is best at
- * setting them up, then each group's name over a pill as wide as the
- * GitHub card, its tools spread across it, each a logo over its name that
- * opens it as Set up does.
+ * The other tools by group, a card each ([ToolCard]), the first one gap of
+ * the column ([CloudSpec.gap]) under the GitHub card or the last row and
+ * [ToolsSpec.cardGap] between them. [library] is [libraryCount].
  */
 @Composable
-private fun MoreTools(sections: List<ToolSection>, onOpen: (Plugin) -> Unit) {
-    val colors = HappyTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag(OnboardingStepTags.MORE), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            stringResource(R.string.cloud_onboarding_plugins_more),
-            style = happyTextStyle(fontSize = 15, lineHeight = 21),
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+private fun MoreTools(sections: List<ToolSection>, library: Int?, onOpen: (Plugin) -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag(OnboardingStepTags.MORE), verticalArrangement = Arrangement.spacedBy(ToolsSpec.cardGap)) {
+        for (section in sections) ToolCard(section, library, onOpen)
+    }
+}
+
+/**
+ * One group of tools as a store's feature card, dark on either theme like
+ * GitHub's ([ToolsSpec.cardRadius]) on its own colour ([ToolJob.ground]):
+ * its backdrop across the top, as wide as the card, its one drawing in the
+ * top end corner ([ToolsSpec.ART_SAFE_START]…). Under that corner
+ * ([ToolsSpec.ART_ROOM] of the width down, [ToolsSpec.cardPadding] in):
+ * why one would want these tools, 24/29 bold white on two lines (its words
+ * say where the line turns; smaller where one would not fit, never a
+ * third), and a line under it, 14/19 white at 66%. Then the group's logos
+ * alone, no names, each opening its tool as Set up does and saying its
+ * name to a screen reader: five across the card with
+ * [ToolsSpec.tileGap] between, [ToolsSpec.tile] at most. Nothing else is a
+ * target.
+ */
+@Composable
+private fun ToolCard(section: ToolSection, library: Int?, onOpen: (Plugin) -> Unit) {
+    val job = section.job
+    val art = painterResource(job.art)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .testTag(OnboardingStepTags.tools(job))
+            .clip(RoundedCornerShape(ToolsSpec.cardRadius))
+            .background(job.ground),
+    ) {
+        Image(
+            art,
+            contentDescription = null,
+            contentScale = ContentScale.FillWidth,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.matchParentSize().drawWithContent {
+                drawContent()
+                // Down the picture's own height, however tall the card: under it the card is its ground already.
+                val height = size.width * art.intrinsicSize.height / art.intrinsicSize.width
+                drawRect(Brush.verticalGradient(listOf(job.ground.copy(alpha = 0f), job.ground), startY = height * ToolsSpec.SCRIM_FROM, endY = height))
+            },
         )
-        for (section in sections) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(section.title ?: R.string.cloud_onboarding_tools_more),
-                    style = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = CloudSpec.rowPadding, bottom = 6.dp),
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(CloudSpec.rowRadius))
-                        .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
-                        .padding(ToolsSpec.pillPadding),
-                ) {
-                    for (plugin in section.plugins) ToolTile(plugin, Modifier.weight(1f), onOpen = { onOpen(plugin) })
+        Column(Modifier.fillMaxWidth().padding(start = ToolsSpec.cardPadding, end = ToolsSpec.cardPadding, bottom = ToolsSpec.cardPadding)) {
+            // The corner's room, the card's whole width as its measure (the padding is inside it).
+            Layout({}, Modifier.fillMaxWidth()) { _, constraints ->
+                layout(constraints.maxWidth, ((constraints.maxWidth + ToolsSpec.cardPadding.roundToPx() * 2) * ToolsSpec.ART_ROOM).roundToInt()) {}
+            }
+            Text(
+                when {
+                    job != ToolJob.More -> stringResource(job.pitch)
+                    library == null -> stringResource(R.string.cloud_onboarding_tools_more_pitch_plain)
+                    else -> stringResource(job.pitch, library)
+                },
+                style = happyTextStyle(fontSize = ToolsSpec.PITCH_SIZE, lineHeight = ToolsSpec.PITCH_LINE, weight = FontWeight.Bold),
+                color = Color.White,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = ToolsSpec.PITCH_MIN_SIZE.sp, maxFontSize = ToolsSpec.PITCH_SIZE.sp, stepSize = 1.sp),
+                modifier = Modifier.fillMaxWidth().testTag(OnboardingStepTags.pitch(job)),
+            )
+            Spacer(Modifier.height(ToolsSpec.noteGap))
+            Text(
+                stringResource(job.note),
+                style = happyTextStyle(fontSize = 14, lineHeight = 19),
+                color = Color.White.copy(alpha = ToolsSpec.NOTE_ALPHA),
+                modifier = Modifier.testTag(OnboardingStepTags.note(job)),
+            )
+            Spacer(Modifier.height(ToolsSpec.tilesLead))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Five across, whatever the card's width: the logos shrink before they crowd, and spread before they grow.
+                val side = minOf(ToolsSpec.tile, (maxWidth - ToolsSpec.tileGap * (TOOLS_PER_SECTION - 1)) / TOOLS_PER_SECTION)
+                val gap = (maxWidth - side * TOOLS_PER_SECTION) / (TOOLS_PER_SECTION - 1)
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (plugin in section.plugins) ToolTile(plugin, side, onOpen = { onOpen(plugin) })
                 }
             }
         }
     }
 }
 
+/** One tool on its group's card: its logo alone, [side] square, named for a screen reader. */
 @Composable
-private fun ToolTile(plugin: Plugin, modifier: Modifier, onOpen: () -> Unit) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(vertical = 8.dp, horizontal = 4.dp)
-            .testTag(OnboardingStepTags.plugin(plugin.id)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+private fun ToolTile(plugin: Plugin, side: Dp, onOpen: () -> Unit) {
+    val radius = side * ToolsSpec.TILE_RADIUS
+    Box(
+        Modifier
+            .testTag(OnboardingStepTags.plugin(plugin.id))
+            .clip(RoundedCornerShape(radius))
+            .clickable(role = Role.Button, onClickLabel = null, onClick = onOpen)
+            .semantics { contentDescription = plugin.name },
     ) {
-        EdgedMark(plugin.image, ToolsSpec.mark, ToolsSpec.markRadius)
-        Text(
-            plugin.name,
-            style = happyTextStyle(fontSize = 12, lineHeight = 16),
-            color = HappyTheme.colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        EdgedMark(plugin.image, side, radius, Color.White.copy(alpha = ToolsSpec.CARD_EDGE_ALPHA))
     }
 }
 
-/** A plugin to set up here, iOS's card: its logo, its name over what it does, then Set up or Connected. */
+/** A plugin the server needs, other than GitHub ([GitHubCard]): its logo, its name over what it does, then Set up or Connected. */
 @Composable
 private fun PluginGateRow(row: PluginRow, onOpen: () -> Unit) {
     val colors = HappyTheme.colors

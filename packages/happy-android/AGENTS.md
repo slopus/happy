@@ -2156,7 +2156,35 @@ change its wire behaviour on Android alone.
   2026-12-14) is a ghost Skip while the gate is optional and nothing is
   connected, then Continue in its place; a required gate's Continue is off
   until something is connected.
-  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner, or
+  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
+  The tools step (`PluginsStep`) is the title alone, no body line, over
+  GitHub's card (`ui/gates/GitHubCard.kt`: desktop's three points on a
+  dark ground of its own with the code doodles behind, on either theme),
+  then any other plugin the server needs as a row, then the other tools by
+  group one gap under, a card each (`ToolCard`, `ToolJob`): a flat
+  generated backdrop as wide as the card
+  (`drawable-nodpi/onboarding_tools_*.jpg`, 1280 by 704: no glow, one
+  small drawing in the top end corner and a few faint line doodles behind
+  it, the lower half empty), fading into the card's own dark ground. The
+  drawing's safe corner is in shares of the card's width, so it is the
+  same on every phone (`ToolsSpec.ART_SAFE_*`: 0.80 to 0.96 across, 0.03
+  to 0.20 down; a new backdrop is cropped to keep it, and
+  `everyBackdropKeepsItsDrawingInTheSafeCorner` checks), and the words
+  start under it (`ART_ROOM`): why one would want those tools on two
+  lines, always two (its string says where the line turns; the text
+  shrinks before it takes a third), a line of subtext under it, then the
+  group's logos alone, five across (`TOOLS_PER_SECTION`), no names under
+  them (a screen reader hears them), each opening its tool. `ToolJob`'s
+  ids are happy-cluster's plugin ids (`search_console`, `app_store`…).
+  The last card counts the catalog in tens (`libraryCount`). Only the card's Connect is a button, and does what
+  a row's Set up does; connected, the pill stays where it is, disabled, and says
+  "Connected" after a check; nothing moves. Its one action: Set up later,
+  a ghost pill (`RoundButtonDisplay.Ghost`, as Skip for now is under Send
+  invite) in the filled one's box (`CloudAction.ghost`), until a tool on the step is
+  connected (`toolConnected`), then Continue in the same place; a required
+  gate offers neither until it is done. The fixture shows it with
+  `--es gates tools --es connected github`, its logos the PNGs in the
+  app's `files/logos`. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`
   lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of
   Staff conversation, owner or member; `home` (an older server) is home. The choice, sign-in, servers, onboarding and scanner stay

@@ -102,6 +102,7 @@ enum class Ionicon(val codepoint: Int) {
     GitCommitOutline(0xf33e), // git-commit-outline
     GitCompareOutline(0xf341), // git-compare-outline
     GitNetworkOutline(0xf347), // git-network-outline
+    GitPullRequestOutline(0xf34a), // git-pull-request-outline
     GlobeOutline(0xf350), // globe-outline
     HardwareChipOutline(0xf365), // hardware-chip-outline
     Heart(0xf36a), // heart

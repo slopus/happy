@@ -104,7 +104,7 @@ class CloudAiProvidersTest {
 
     private val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
 
-    private fun actions(plan: OnboardingPlan, inference: InferenceHost?, plugins: PluginsHost? = null) = OnboardingActions(
+    private fun actions(plan: OnboardingPlan, inference: InferenceHost?) = OnboardingActions(
         skip = { asked += "skip $it" },
         check = { asked += "check" },
         saveName = {},
@@ -114,7 +114,6 @@ class CloudAiProvidersTest {
         skippable = plan.skippable,
         leave = { asked += "leave" },
         inference = inference,
-        plugins = plugins,
     )
 
     private fun step(gate: OnboardingGate, host: InferenceHost? = host()): @Composable () -> Unit = {
@@ -420,47 +419,6 @@ class CloudAiProvidersTest {
 
     @Test
     fun shotInferenceDark() = shot("1-inference-dark", dark = true) { step(inference, host(accounts))() }
-
-    @Test
-    fun shotPlugins() = shot("2-plugins") { pluginsStep(githubActive = false)() }
-
-    @Test
-    fun shotPluginsConnected() = shot("2-plugins-connected") { pluginsStep(githubActive = true)() }
-
-    /** The whole step at once, as it scrolls: a screen tall enough for every section. */
-    @Test
-    @Config(qualifiers = "w411dp-h1400dp-xxhdpi")
-    fun shotPluginsWhole() = shot("2-plugins-whole") { pluginsStep(githubActive = false)() }
-
-    /** The tools step over the catalog a Happy Cloud server offers, with its logos (HAPPY_LOGOS_DIR): GitHub to set up, the rest by job. */
-    private fun pluginsStep(githubActive: Boolean): @Composable () -> Unit = {
-        val catalog = listOf(
-            "github" to "GitHub", "vercel" to "Vercel", "cloudflare" to "Cloudflare", "kubernetes" to "Kubernetes",
-            "app_store" to "App Store Connect", "google_play" to "Google Play", "browser_use" to "Browser Use", "browserbase" to "Browserbase",
-            "revenuecat" to "RevenueCat", "firecrawl" to "Firecrawl", "grafana" to "Grafana", "stripe" to "Stripe", "mcp" to "MCP",
-            "google_search_console" to "Google Search Console",
-        )
-        val logos = System.getenv("HAPPY_LOGOS_DIR")?.let(::File)
-        fun plugin(id: String, name: String) = com.slopus.happy.plugins.Plugin(
-            id, id, name, if (id == "github") "Repositories, issues and pull requests." else "", "1",
-            com.slopus.happy.plugins.PluginImage("/logos/${id.replace('_', '-')}.png", null), emptyList(), true, emptyList(),
-            com.slopus.happy.plugins.Installability.Installable, false,
-        )
-        val snapshot = com.slopus.happy.plugins.PluginsSnapshot(
-            catalog.map { (id, name) -> plugin(id, name) },
-            if (githubActive) listOf(com.slopus.happy.plugins.PluginInstallation("i1", "github", "GitHub", 1, null, com.slopus.happy.plugins.InstallationStatus.Active, null, null, true)) else emptyList(),
-            canManage = true,
-        )
-        val gate = OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open,
-            kind = Kind.Plugins(emptyList(), catalog.map { (id, name) -> Kind.Plugins.Plugin(id, name, required = false, active = githubActive && id == "github") }))
-        val onboarding = CloudOnboarding(false, gates = listOf(OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile), gate))
-        val plan = OnboardingPlan.of(onboarding, emptySet(), null)
-        val plugins = PluginsHost(MutableStateFlow(com.slopus.happy.plugins.PluginsState.Loaded(snapshot)), open = {}, refresh = {})
-        val pictures = com.slopus.happy.agent.AgentPictures("shots") { path -> File(logos, path.substringAfterLast('/')).readBytes() }
-        androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides pictures) {
-            CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, null, plugins))
-        }
-    }
 
     @Test
     fun shotTeammates() = shot("3-teammates") { step(OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)))() }

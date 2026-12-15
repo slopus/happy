@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import com.slopus.happy.onboarding.OnboardingGate.Requirement
 import com.slopus.happy.onboarding.OnboardingGate.Scope
 import com.slopus.happy.onboarding.OnboardingGate.Status
 import com.slopus.happy.onboarding.OnboardingPlan
+import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -35,7 +37,12 @@ import kotlinx.coroutines.launch
  * (teammates, notifications; with `--es invites ok|nomail|none` and
  * `--es push ok|denied|unsupported`). `--es require <gate id>` makes that
  * gate required and blocking. `--es ai chatgpt=2,claude=1` starts the AI
- * step with those accounts. Start it with
+ * step with those accounts. `tools` opens on the tools step alone, over the
+ * catalog a Happy Cloud server offers: `--es connected github,vercel`
+ * starts with those connected, and the logos are the PNGs in the app's
+ * `files/logos`, happy-cluster's own (the `assets` PNG of each of its
+ * plugin crates: `github.png`, `app-store.png`, `search-console.png`…;
+ * without one, the plugin's fallback tile). Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -48,85 +55,88 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         val require = intent.getStringExtra("require")
         val card = intent.getStringExtra("card") ?: "offer"
         val owners = intent.getStringExtra("owners")?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+        val pictures = com.slopus.happy.agent.AgentPictures("fixture") { path -> java.io.File(logos, path.substringAfterLast('/')).readBytes() }
         setContent {
             HappyTheme {
-                var onboarding by remember {
-                    mutableStateOf(start(set).let { o ->
-                        o.copy(owners = owners, gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = true) else it })
-                    })
-                }
-                var passed by remember { mutableStateOf(setOf<String>()) }
-                var pinned by remember { mutableStateOf<String?>(null) }
-                fun change(id: String, status: Status) {
-                    val gates = onboarding.gates.map { if (it.id == id) it.copy(status = status, blocking = false) else it }
-                    onboarding = onboarding.copy(gates = gates, finished = gates.none { it.pending && !OnboardingPlan.passesOver(it) })
-                }
-                fun leave(id: String) {
-                    passed = passed + id
-                    if (pinned == id) pinned = null
-                }
-                val plan = OnboardingPlan.of(onboarding, passed, pinned)
-                val gate = plan.current ?: run { finish(); return@HappyTheme }
-                if (gate.id != pinned) SideEffect { pinned = gate.id }
-                CloudOnboardingFlow(
-                    onboarding = onboarding,
-                    plan = plan,
-                    server = "@acme",
-                    seed = "acme",
-                    name = "Olga Petrova",
-                    actions = OnboardingActions(
-                        skip = { id -> delay(500); change(id, Status.Skipped); leave(id) },
-                        check = { delay(700); throw IllegalStateException("offline") },
-                        saveName = { delay(600); change("profile", Status.Done) },
-                        savePhoto = { delay(900) },
-                        web = "https://acme.happy.engineering/",
-                        done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
-                        skippable = plan.skippable,
-                        leave = { leave(gate.id) },
-                        inference = remember { aiHost { change("inference", Status.Done) } },
-                        plugins = PluginsHost(plugins, open = { key -> connect(key); change("plugins", Status.Done) }, refresh = {}),
-                        teammates = TeammatesHost(
-                            invite = { email ->
-                                delay(600)
-                                when {
-                                    invites == "none" -> throw com.slopus.happy.onboarding.TeamInviteRefusal.Unsupported
-                                    invites == "nomail" && email != null -> throw com.slopus.happy.onboarding.TeamInviteRefusal.EmailNotConfigured
-                                }
-                                com.slopus.happy.onboarding.TeamInvite("inv-${email.hashCode()}", "https://acme.happy.engineering/join/7Hk2", if (email == null) null else if ("bounce" in email) "failed" else "sent")
-                                    .also { change("teammates", Status.Done) }
-                            },
-                            share = {},
+                CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                    var onboarding by remember {
+                        mutableStateOf(start(set).let { o ->
+                            o.copy(owners = owners, gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = true) else it })
+                        })
+                    }
+                    var passed by remember { mutableStateOf(setOf<String>()) }
+                    var pinned by remember { mutableStateOf<String?>(null) }
+                    fun change(id: String, status: Status) {
+                        val gates = onboarding.gates.map { if (it.id == id) it.copy(status = status, blocking = false) else it }
+                        onboarding = onboarding.copy(gates = gates, finished = gates.none { it.pending && !OnboardingPlan.passesOver(it) })
+                    }
+                    fun leave(id: String) {
+                        passed = passed + id
+                        if (pinned == id) pinned = null
+                    }
+                    val plan = OnboardingPlan.of(onboarding, passed, pinned)
+                    val gate = plan.current ?: run { finish(); return@CompositionLocalProvider }
+                    if (gate.id != pinned) SideEffect { pinned = gate.id }
+                    CloudOnboardingFlow(
+                        onboarding = onboarding,
+                        plan = plan,
+                        server = "@acme",
+                        seed = "acme",
+                        name = "Olga Petrova",
+                        actions = OnboardingActions(
+                            skip = { id -> delay(500); change(id, Status.Skipped); leave(id) },
+                            check = { delay(700); throw IllegalStateException("offline") },
+                            saveName = { delay(600); change("profile", Status.Done) },
+                            savePhoto = { delay(900) },
+                            web = "https://acme.happy.engineering/",
+                            done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
+                            skippable = plan.skippable,
+                            leave = { leave(gate.id) },
+                            inference = remember { aiHost { change("inference", Status.Done) } },
+                            plugins = PluginsHost(plugins, open = { key -> connect(key); change("plugins", Status.Done) }, refresh = {}),
+                            teammates = TeammatesHost(
+                                invite = { email ->
+                                    delay(600)
+                                    when {
+                                        invites == "none" -> throw com.slopus.happy.onboarding.TeamInviteRefusal.Unsupported
+                                        invites == "nomail" && email != null -> throw com.slopus.happy.onboarding.TeamInviteRefusal.EmailNotConfigured
+                                    }
+                                    com.slopus.happy.onboarding.TeamInvite("inv-${email.hashCode()}", "https://acme.happy.engineering/join/7Hk2", if (email == null) null else if ("bounce" in email) "failed" else "sent")
+                                        .also { change("teammates", Status.Done) }
+                                },
+                                share = {},
+                            ),
+                            notifications = NotificationsHost(
+                                turnOn = {
+                                    delay(600)
+                                    when (push) {
+                                        "denied" -> PushOutcome.Denied
+                                        "unsupported" -> PushOutcome.Unsupported
+                                        else -> PushOutcome.Registered.also { change("mobileApp", Status.Done) }
+                                    }
+                                },
+                                openSettings = {},
+                                store = {},
+                            ),
+                            card = CardHost(
+                                promotion = CARD_BONUS.takeIf { card == "offer" },
+                                start = {
+                                    delay(600)
+                                    if (card == "off") throw com.slopus.happy.agent.PaymentsUnavailable()
+                                    "https://checkout.stripe.com/c/pay/fixture"
+                                },
+                                // No Stripe here: the card is on file a moment after the tap.
+                                open = { lifecycleScope.launch { delay(2_000); change("paymentMethod", Status.Done) } },
+                                sync = { delay(400) },
+                            ),
                         ),
-                        notifications = NotificationsHost(
-                            turnOn = {
-                                delay(600)
-                                when (push) {
-                                    "denied" -> PushOutcome.Denied
-                                    "unsupported" -> PushOutcome.Unsupported
-                                    else -> PushOutcome.Registered.also { change("mobileApp", Status.Done) }
-                                }
-                            },
-                            openSettings = {},
-                            store = {},
-                        ),
-                        card = CardHost(
-                            promotion = CARD_BONUS.takeIf { card == "offer" },
-                            start = {
-                                delay(600)
-                                if (card == "off") throw com.slopus.happy.agent.PaymentsUnavailable()
-                                "https://checkout.stripe.com/c/pay/fixture"
-                            },
-                            // No Stripe here: the card is on file a moment after the tap.
-                            open = { lifecycleScope.launch { delay(2_000); change("paymentMethod", Status.Done) } },
-                            sync = { delay(400) },
-                        ),
-                    ),
-                    // The bar's account over one server, as a phone with only it shows it.
-                    switcher = {
-                        val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)))
-                        OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it)
-                    },
-                )
+                        // The bar's account over one server, as a phone with only it shows it.
+                        switcher = {
+                            val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)))
+                            OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it)
+                        },
+                    )
+                }
             }
         }
     }
@@ -190,12 +200,33 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         override fun close() { scope.cancel() }
     }
 
-    private val plugins = kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.plugins.PluginsState>(com.slopus.happy.plugins.PluginsState.Loaded(snapshot(emptySet())))
+    /** The tools step's logos, pushed here by hand: `files/logos/<id, dashes for underscores>.png`. */
+    private val logos by lazy { java.io.File(filesDir, "logos") }
+
+    /** `--es connected <id>,…`: the tools connected before the step opens. */
+    private val plugins by lazy {
+        val connected = intent.getStringExtra("connected")?.split(",")?.filter { it.isNotBlank() }.orEmpty().toSet()
+        kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.plugins.PluginsState>(com.slopus.happy.plugins.PluginsState.Loaded(snapshot(connected)))
+    }
+
+    /** The plugins Happy Cloud ships (happy-cluster's `hc-plugins-*`, its own and the feature plugins aside), by their real IDs and names. */
+    private val catalog = listOf(
+        "github" to "GitHub", "gitlab" to "GitLab", "vercel" to "Vercel", "cloudflare" to "Cloudflare", "kubernetes" to "Kubernetes",
+        "grafana" to "Grafana", "app_store" to "App Store Connect", "google_play" to "Google Play", "revenuecat" to "RevenueCat",
+        "stripe" to "Stripe", "search_console" to "Google Search Console", "browser_use" to "Browser Use", "browserbase" to "Browserbase",
+        "firecrawl" to "Firecrawl", "mcp" to "Remote MCP", "telegram" to "Telegram Bot", "image" to "Image", "video" to "Video",
+        "audio" to "Audio", "models" to "Happy Models",
+    )
 
     private fun snapshot(active: Set<String>) = com.slopus.happy.plugins.PluginsSnapshot(
-        listOf("github" to "GitHub", "linear" to "Linear", "weather" to "Weather").map { (id, name) ->
-            com.slopus.happy.plugins.Plugin(id, id, name, "", "1.0", null, emptyList(), authRequired = id != "weather", authMethods = emptyList(),
-                installability = com.slopus.happy.plugins.Installability.Installable, multiInstance = false)
+        catalog.map { (id, name) ->
+            val logo = "${id.replace('_', '-')}.png"
+            com.slopus.happy.plugins.Plugin(
+                id, id, name, "", "1.0",
+                if (java.io.File(logos, logo).exists()) com.slopus.happy.plugins.PluginImage("/logos/$logo", null) else null,
+                emptyList(), authRequired = true, authMethods = emptyList(),
+                installability = com.slopus.happy.plugins.Installability.Installable, multiInstance = false,
+            )
         },
         active.map { com.slopus.happy.plugins.PluginInstallation("i-$it", it, it, 1, null, com.slopus.happy.plugins.InstallationStatus.Active, null, null, true) },
         canManage = true,
@@ -209,6 +240,10 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
     private fun start(set: String): CloudOnboarding {
         val github = Kind.Plugins(emptyList(), listOf(Kind.Plugins.Plugin("github", "GitHub", required = false, active = false)))
         return when (set) {
+            "tools" -> CloudOnboarding(false, gates = listOf(
+                OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
+                OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = github),
+            ))
             "waiting" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("plugins", Scope.Server, Requirement.Required, Status.Open, canComplete = false, kind = github),
