@@ -11,6 +11,7 @@ import {
     type StewardStateSnapshot,
 } from '@slopus/happy-wire';
 import type { Message } from '@/sync/typesMessage';
+import { MMKV } from '@/persistence/deviceStorage';
 
 const mockNavigation = vi.hoisted(() => ({
     push: vi.fn(),
@@ -42,9 +43,13 @@ const mockApi = vi.hoisted(() => ({
     recordStewardOutcome: vi.fn(),
     setStewardSessionMute: vi.fn(),
     wireIds: {} as Record<string, string>,
+    readStewardTail: vi.fn(),
+    stagedSession: null as string | null,
+    observers: new Set<(state: any, previous: any) => void>(),
 }));
 
 const mockStorageState = vi.hoisted(() => ({
+    sessions: {} as Record<string, any>,
     socketStatus: 'connected' as 'connected' | 'disconnected',
     socketListeners: new Set<() => void>(),
     storageListeners: new Set<() => void>(),
@@ -134,9 +139,17 @@ vi.mock('@/text', () => ({
     getCurrentLanguage: () => 'zh-Hans',
 }));
 vi.mock('@/auth/accountRuntime', () => ({
+    accountStorageId: (id: string) => id,
     getRuntimeAccountSelection: () => ({ key: 'acct-1', generation: 1, serverUrl: 'https://test' }),
     assertAccountRuntime: () => undefined,
 }));
+vi.mock('@/sync/messageStagingQueueRuntime', () => ({
+    messageStagingQueue: {
+        getSnapshot: () => ({ messages: [{ sessionId: mockApi.stagedSession }], barriers: {} }),
+        subscribe: () => () => {},
+    },
+}));
+
 vi.mock('@/sync/storage', () => ({
     useAllSessions: () => [{ metadata: { path: '/repo/one', machineId: 'm-a' } }],
     storage: Object.assign(
@@ -147,7 +160,10 @@ vi.mock('@/sync/storage', () => ({
             },
             () => selector(mockStorageState),
         ),
-        { getState: () => mockStorageState },
+        { getState: () => mockStorageState, subscribe: (fn: (state: any, previous: any) => void) => {
+            mockApi.observers.add(fn);
+            return () => mockApi.observers.delete(fn);
+        } },
     ),
     useMachine: (machineId: string) => React.useSyncExternalStore(
         listener => {
@@ -171,6 +187,8 @@ vi.mock('@/sync/sync', () => ({
     sync: {
         getMessageWireId: (_sessionId: string, renderedId: string) => mockApi.wireIds[renderedId] ?? null,
         getMessageWireBlockKey: () => 'text:0',
+        readStewardTail: (...args: any[]) => mockApi.readStewardTail(...args),
+        hasPendingOutboxMessagesForSession: () => false,
     },
 }));
 vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
@@ -263,6 +281,7 @@ beforeEach(() => {
         'm-b': { id: 'm-b', active: true, metadata: { host: 'mac-b', steward: 1 }, metadataVersion: 1, daemonState: null, daemonStateVersion: 1 },
     };
     mockApi.wireIds = {};
+    mockStorageState.sessions = {};
 });
 
 afterEach(() => {
@@ -1529,7 +1548,7 @@ describe('useSessionSteward (P1-1, P2-2, P2-12)', () => {
         expect(mockApi.adviseSteward).toHaveBeenCalledWith('m-a', expect.objectContaining({ turnId: 'w-cl-c:text:0' }));
 
         // Live E2E regression: trailing agentState / turn-end / single-frame isSyncingResults flickers
-        // MUST NOT cancel an in-flight advise RPC, while genuine invalidation (new running turn / mute / blur)
+        // MUST NOT cancel an in-flight advise RPC, while genuine invalidation (new running turn / mute)
         // MUST still cancel it cleanly.
         renderer!.unmount();
         resetStewardStore();
@@ -1743,4 +1762,200 @@ it('resolves an unbound local Codex preset to the actual Magpie catalog before c
     } finally {
         localCatalog.catalog = null;
     }
+});
+
+describe('Steward across navigation and engine changes', () => {
+    const running = { status: 'running' as const, updatedAt: 200, turnId: 'turn-b' };
+    const completed = { ...running, status: 'completed' as const, updatedAt: 400 };
+    const user: Message = { kind: 'user-text', id: 'u', localId: null, createdAt: 100, text: 'question' };
+    const answer: Message = { kind: 'agent-text', id: 'b', localId: null, createdAt: 300, text: '文'.repeat(3613) };
+    const props = (sessionId: string): UseSessionStewardParams => ({
+        sessionId, machineId: 'm-a', projectPath: '/project', currentAgent: 'antigravity',
+        availableAgents: ['antigravity', 'codex'], canOpenSideChat: true, messages: [user],
+        isFocused: true, isLoaded: true, verifiedTailEpoch: 1, isAtLatest: true, hasMoreNewer: false,
+        isDisconnected: false, isTaskRunning: true, isTurnCompleted: false, turnStatus: running,
+        hasDraft: () => false, onPrefillPrompt: () => true, onOpenSideChat: () => true,
+    });
+    const done = { messages: [answer, user], isTaskRunning: false, isTurnCompleted: true,
+        turnStatus: completed, verifiedTailEpoch: 2 };
+    const record = (sessionId: string, id = 'new') => ({
+        sessionId, id, turnId: 'wire-b:text:0', createdAt: 500, outcome: 'suggested',
+        suggestion: { kind: 'compact', prefillText: '/compact', ctaLabel: 'Compact', reason: 'Long' },
+    } as StewardJudgmentRecord);
+    const row = (seq: number, turn: string, ev: object) => ({
+        id: seq === 2 ? 'wire-b' : 'row-' + seq, localId: null, seq, createdAt: 100 + seq * 100,
+        content: { role: 'session', content: { type: 'session', data: {
+            id: 'envelope-' + seq, role: 'agent', time: 100 + seq * 100, turn, ev,
+        } } },
+    });
+    const rows = [
+        { id: 'u', seq: 1, localId: null, createdAt: 100,
+            content: { role: 'user', content: { type: 'text', text: 'question' } } },
+        row(2, 'turn-b', { t: 'text', text: '文'.repeat(3613) }),
+        row(3, 'turn-b', { t: 'turn-end', status: 'completed' }),
+    ];
+    let controller: SessionStewardController;
+    function Harness(input: UseSessionStewardParams) {
+        controller = useSessionSteward(input);
+        return null;
+    }
+    function publish(id: string, turnStatus: object, seq = 3, extra = {}) {
+        const previous = { ...mockStorageState };
+        mockStorageState.sessions = { ...previous.sessions, [id]: {
+            id, seq, metadata: { machineId: 'm-a', path: '/project' }, agentState: { turnStatus }, ...extra,
+        } };
+        mockApi.observers.forEach(fn => fn(mockStorageState, previous));
+    }
+    const mount = async (input: UseSessionStewardParams) => {
+        await act(async () => { renderer = TestRenderer.create(<Harness {...input} />); });
+    };
+    const leave = async () => {
+        await act(async () => { renderer!.unmount(); renderer = null; });
+    };
+    beforeEach(() => {
+        mockApi.wireIds = { b: 'wire-b' };
+        mockApi.readStewardTail.mockReset().mockResolvedValue(rows);
+        mockApi.fetchStewardState.mockReset().mockResolvedValue(makeSnapshot());
+        mockApi.adviseSteward.mockReset().mockImplementation(async (_, req) => ({
+            revision: 2, record: record(req.sessionId),
+        }));
+    });
+
+    it('judges after unmount, tolerates a late terminal row, then restores only that suggestion once', async () => {
+        const id = 'detached';
+        publish(id, running, 1);
+        await mount(props(id));
+        await leave();
+        mockApi.readStewardTail.mockResolvedValueOnce(rows.slice(0, 2));
+        await act(async () => publish(id, completed, 2));
+        expect(mockApi.adviseSteward).not.toHaveBeenCalled();
+        await act(async () => publish(id, completed));
+        expect(mockApi.adviseSteward).toHaveBeenCalledWith('m-a', expect.objectContaining({
+            sessionId: id, turnId: 'wire-b:text:0', lastAssistantChars: 3613, turnCount: 1,
+        }));
+        expect(getStewardMachineCache('m-a')?.sessionLogsById[id][0].id).toBe('new');
+        await mount({ ...props(id), ...done });
+        expect(controller.activeSuggestion?.kind).toBe('compact');
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+        expect(mockApi.cancelStewardAdvise).not.toHaveBeenCalled();
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it('recovers a missed completion on verified return and never replays on a second visit', async () => {
+        const id = 'return';
+        publish(id, running, 1);
+        await mount(props(id));
+        await leave();
+        mockApi.readStewardTail.mockRejectedValueOnce(new Error('offline'));
+        await act(async () => publish(id, completed));
+        await mount({ ...props(id), ...done, verifiedTailEpoch: null });
+        expect(mockApi.adviseSteward).not.toHaveBeenCalled();
+        await act(async () => { renderer!.update(<Harness {...props(id)} {...done} />); });
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+        await leave();
+        await mount({ ...props(id), ...done });
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the in-flight RPC across a session switch, without leaking the hint to the other session', async () => {
+        const id = 'pending';
+        publish(id, running, 1);
+        let finish!: (r: unknown) => void;
+        mockApi.adviseSteward.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        await mount(props(id));
+        await act(async () => {
+            publish(id, completed);
+            renderer!.update(<Harness {...props(id)} {...done} verifiedTailEpoch={1} />);
+        });
+        expect(controller.checking).toBe(true);
+        await act(async () => { renderer!.update(<Harness {...props('elsewhere')} {...done} />); });
+        expect(mockApi.cancelStewardAdvise).not.toHaveBeenCalled();
+        await act(async () => finish({ revision: 2, record: record(id) }));
+        expect(controller.activeSuggestion).toBeNull();
+        await act(async () => { renderer!.update(<Harness {...props(id)} {...done} />); });
+        expect(controller.activeSuggestion?.kind).toBe('compact');
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['failed', 'cancelled', 'empty', 'queued', 'staged', 'wrong-turn', 'deleted'])('ignores %s background completions', async kind => {
+        const id = 'blocked-' + kind;
+        mockApi.stagedSession = kind === 'staged' ? id : null;
+        publish(id, running, 1);
+        await mount(props(id));
+        await leave();
+        if (kind === 'empty') mockApi.readStewardTail.mockResolvedValueOnce([rows[0], rows[2]]);
+        if (kind === 'wrong-turn') mockApi.readStewardTail.mockResolvedValueOnce([
+            rows[0], row(2, 'old', { t: 'text', text: 'unrelated' }), rows[2],
+        ]);
+        await act(async () => publish(id, {
+            ...completed, status: ['failed', 'cancelled'].includes(kind) ? kind : 'completed',
+        }, 3, { hasPendingLocalMessages: kind === 'queued', ...(kind === 'deleted' ? { metadata: null } : {}) }));
+        expect(mockApi.adviseSteward).not.toHaveBeenCalled();
+        await act(async () => publish(id, { ...completed, status: 'cancelled' }));
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it('tracks a send even if navigation wins the race with the running event', async () => {
+        const id = 'quick-send';
+        const before = { ...completed, turnId: 'turn-a', updatedAt: 50 };
+        publish(id, before, 1);
+        await mount({ ...props(id), ...done, messages: [], turnStatus: before });
+        await act(async () => controller.notifyUserSent());
+        await leave();
+        expect(mockApi.readStewardTail).not.toHaveBeenCalled();
+        await act(async () => publish(id, running, 1));
+        await act(async () => publish(id, completed));
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it('preserves a pending turn while offline, skips duplicate events and respects mute', async () => {
+        const id = 'offline';
+        publish(id, running, 1);
+        await mount(props(id));
+        await leave();
+        mockStorageState.socketStatus = 'disconnected';
+        await act(async () => publish(id, completed));
+        expect(mockApi.readStewardTail).not.toHaveBeenCalled();
+        await act(async () => {
+            applyStewardSnapshot('m-a', makeSnapshot({ revision: 2, sessionMuted: true }), id);
+            mockStorageState.socketStatus = 'connected';
+            publish(id, completed);
+            publish(id, completed);
+        });
+        expect(mockApi.adviseSteward).not.toHaveBeenCalled();
+        expect(mockApi.observers.size).toBe(0);
+    });
+
+    it.each(['turn-b', 'different'])('recovers a reload marker only for its verified turn (%s)', async runningId => {
+        const id = 'reload-' + runningId;
+        const read = vi.spyOn(MMKV.prototype, 'getString').mockReturnValueOnce(JSON.stringify({
+            runningId, previousTail: null, expires: Date.now() + 10000,
+        }));
+        try {
+            await mount({ ...props(id), ...done });
+            expect(read).toHaveBeenCalledWith(encodeURIComponent(JSON.stringify(['acct-1', 1, 'm-a', id])));
+            expect(mockApi.adviseSteward).toHaveBeenCalledTimes(runningId === completed.turnId ? 1 : 0);
+        } finally { read.mockRestore(); }
+    });
+
+    it('merges only linked logs and sends feedback to its real owner without reviving old suggestions', async () => {
+        const old = record('root', 'old');
+        const current = { ...record('gemini'), createdAt: 600, outcome: 'silent' as const, suggestion: null };
+        mockApi.fetchStewardState.mockImplementation(async (_, id) => makeSnapshot({
+            recentLogs: [id === 'root' ? old : current],
+        }));
+        await mount({ ...props('gemini'), ...done, conversationSessionIds: ['gemini', 'root'] });
+        expect(controller.recentLogs.map(l => l.id)).toEqual(['new', 'old']);
+        expect(controller.activeSuggestion).toBeNull();
+        mockApi.recordStewardFeedback.mockResolvedValueOnce({ state: makeSnapshot({
+            revision: 3, recentLogs: [{ ...old, feedback: 'up' }], sessionMuted: true,
+        }) });
+        await act(async () => controller.rateLog('old', 'up'));
+        expect(mockApi.recordStewardFeedback).toHaveBeenCalledWith('m-a', 'old', 'up', undefined,
+            expect.objectContaining({ sessionId: 'root' }));
+        expect(controller.recentLogs[1].feedback).toBe('up');
+        expect(controller.sessionMuted).toBe(false);
+        expect(mockApi.adviseSteward).not.toHaveBeenCalled();
+    });
 });

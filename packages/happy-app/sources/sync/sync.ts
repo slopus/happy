@@ -5418,6 +5418,18 @@ class Sync {
         });
     }
 
+    /** Read one bounded tail without opening a route, changing a reading anchor or marking messages read. */
+    public readStewardTail = async (id: string): Promise<DecryptedMessage[]> => {
+        const owner = this.captureHistoryOwner(id);
+        const encryption = this.encryption.getSessionEncryption(id);
+        if (!encryption) return [];
+        const page = await this.fetchLatestMessagePageRaw(id);
+        const rows = await encryption.createDetached().decryptMessages(page.messages);
+        if (!owner.isCurrent() || this.encryption.getSessionEncryption(id) !== encryption
+            || !rows.every((row): row is DecryptedMessage => !!row?.content && row.seq !== null)) return [];
+        return rows.sort((a, b) => a.seq! - b.seq!);
+    };
+
     private fetchLatestMessagePageRaw = async (
         sessionId: string,
     ): Promise<V3GetSessionMessagesResponse> => {

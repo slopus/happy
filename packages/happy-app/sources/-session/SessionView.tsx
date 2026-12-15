@@ -3918,6 +3918,7 @@ function SessionViewLoaded({
     const handoffModel = agentComposer?.preferredCodexHandoffModel;
     const steward = useSessionSteward({
         sessionId,
+        conversationSessionIds,
         machineId,
         projectPath: session.metadata?.path ?? null,
         currentAgent: stewardAgent ?? null,
