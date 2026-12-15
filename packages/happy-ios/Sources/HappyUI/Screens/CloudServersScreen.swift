@@ -897,9 +897,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// With `pinsActions` and a raised header, the art, title and line
     /// scroll with the content from the start: the whole step scrolls,
     /// only the bar and the actions stay, over it. What scrolls runs to
-    /// the screen's edges, under the bar and the actions, with only
-    /// home's dock's light fade at the foot, from the action's middle
-    /// down (Kirill, 2026-12-15). Set before the view loads.
+    /// the screen's edges, under the bar and the actions, with only a
+    /// fade at the foot, from a little over the action down
+    /// (`CloudStageLayout.footFade`; Kirill, 2026-12-15). Set before the
+    /// view loads.
     var scrollsHeader = false
     /// The art right under the bar, the title and line after it, and what
     /// the step holds right under them (`CloudStageLayout`'s `raised`):
@@ -1326,8 +1327,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// pinned actions is clear down to the bar and opaque from 8 under it.
     /// The stops never cross, so a short room is clear rather than drawn
     /// under the line. A step that scrolls whole (`scrollsHeader`) runs to
-    /// the screen's edges, under home's dock's light fade at the foot while
-    /// an action is over it (`CloudStageLayout.footFade`).
+    /// the screen's edges, under a fade at the foot while an action is
+    /// over it (`CloudStageLayout.footFade`).
     private func placeFade() {
         // A letter tucks under the bar unfaded.
         let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)

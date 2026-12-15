@@ -117,15 +117,20 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 public struct CloudStageLayout: Equatable, Sendable {
     /// What is left of a step that scrolls whole (`scrollsHeader`) down its
     /// scroll of `height`, its pinned action's middle at `from`: whole down
-    /// to there, then home's dock's light fade into the ground
-    /// (`HeaderScrim.footStops`), most at the screen's foot. Locations run
-    /// from the scroll's top (0) to its foot (1). With nothing under
-    /// `from` the step is whole.
+    /// to `footFadeReach` of the way up from the foot to there, then a fade
+    /// into the ground along home's dock's curve (`HeaderScrim.footCurve`),
+    /// `footFadePeak` of it gone at the screen's foot: home's, a little
+    /// more and from higher (Kirill, 2026-12-15). Locations run from the
+    /// scroll's top (0) to its foot (1). With nothing under `from` the
+    /// step is whole.
     public static func footFade(height: CGFloat, from: CGFloat) -> [HeaderScrim.Stop] {
         guard height > 0, from < height else { return [.init(location: 0, alpha: 1), .init(location: 1, alpha: 1)] }
-        let top = max(0, from)
-        let foot = HeaderScrim.footStops().reversed().map { stop in
-            HeaderScrim.Stop(location: Double((top + CGFloat(1 - stop.location) * (height - top)) / height), alpha: ((1 - stop.alpha) * 10_000).rounded() / 10_000)
+        let top = max(0, height - (height - max(0, from)) * Metrics.footFadeReach)
+        let steps = HeaderScrim.featherSteps
+        let foot = (0...steps).map { step in
+            let t = Double(step) / Double(steps)
+            let gone = Metrics.footFadePeak * pow(t, HeaderScrim.footCurve)
+            return HeaderScrim.Stop(location: Double((top + CGFloat(t) * (height - top)) / height), alpha: ((1 - gone) * 10_000).rounded() / 10_000)
         }
         return (top > 0 ? [.init(location: 0, alpha: 1)] : []) + foot
     }
@@ -155,6 +160,12 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let keyboardAccessoryRoom: CGFloat = 48
         /// Over pinned actions, what scrolls fades out from this far above them.
         public static let pinnedFade: CGFloat = 44
+        /// How much of a step that scrolls whole is gone at the screen's
+        /// foot (home's dock: 0.55).
+        public static let footFadePeak: Double = 0.75
+        /// How far up that fade starts, in the distance from the screen's
+        /// foot to the action's middle (home's dock: 1).
+        public static let footFadeReach: CGFloat = 1.3
         /// The least room a raised list keeps under a fixed header.
         public static let raisedListRoom: CGFloat = 160
         /// A step's list of short lines (the admin bot's points), in from the column's sides.

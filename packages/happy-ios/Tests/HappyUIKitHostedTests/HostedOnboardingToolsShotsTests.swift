@@ -122,12 +122,12 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertEqual(open.primary.colors, OnboardingPluginsViewController.later, "not the main action's colour")
         XCTAssertEqual(open.secondary?.isHidden, false, "Skip, in the bar")
         XCTAssertEqual(open.navigationItem.rightBarButtonItem?.title, "Skip")
-        let fade = try XCTUnwrap(open.scroll.layer.mask as? CAGradientLayer, "home's light fade at the foot")
+        let fade = try XCTUnwrap(open.scroll.layer.mask as? CAGradientLayer, "a fade at the foot")
         XCTAssertEqual(fade.locations?.first, 0)
-        XCTAssertEqual(try XCTUnwrap(fade.locations?.dropFirst().first?.doubleValue), Double(open.primary.frame.midY / open.scroll.bounds.height), accuracy: 0.000_001,
-                       "whole down to the action's middle")
+        XCTAssertEqual(try XCTUnwrap(fade.locations?.dropFirst().first?.doubleValue), Double(1 - (1 - open.primary.frame.midY / open.scroll.bounds.height) * 1.3), accuracy: 0.000_001,
+                       "whole down to a little over the action")
         XCTAssertEqual((fade.colors as? [CGColor])?.first?.alpha, 1, "nothing fades under the bar")
-        XCTAssertEqual(try XCTUnwrap((fade.colors as? [CGColor])?.last?.alpha), 0.45, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap((fade.colors as? [CGColor])?.last?.alpha), 0.25, accuracy: 0.0001)
         XCTAssertEqual(open.primary.colors?.fill.light.alpha, 1, "opaque")
         let cards = Self.all(OnboardingToolCard.self, in: open.view)
         XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
