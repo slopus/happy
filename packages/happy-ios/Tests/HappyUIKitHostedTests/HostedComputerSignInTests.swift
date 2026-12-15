@@ -534,6 +534,8 @@ final class HostedComputerSignInTests: XCTestCase {
         try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
         let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
         computer.view.layoutIfNeeded()
+        XCTAssertEqual(computer.titleLabel.string, "Set up your desktop", "optional: Steve, 2026-12-14")
+        XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band")
         XCTAssertEqual(computer.secondary?.isHidden, false)
         XCTAssertEqual(computer.secondary?.title, "Skip for now")
         try await shot(app, "continue-on-computer-optional")

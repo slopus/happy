@@ -4,7 +4,8 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Continue on your computer. The approval belongs to this session's
+/// Continue on your computer, or Set up your desktop while it is optional
+/// (AI already linked). The approval belongs to this session's
 /// onboarding driver, which either finishes here or follows desktop setup.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
@@ -12,7 +13,7 @@ final class OnboardingComputerViewController: CloudStageViewController, Onboardi
     init(context: AppContext, session: Session, required: Bool) {
         self.session = session
         typealias Text = Strings.ComputerSignIn
-        super.init(context: context, scene: .tv, title: Text.stepTitle, body: required ? Text.stepBodyRequired : Text.stepBody,
+        super.init(context: context, scene: .tv, title: required ? Text.stepTitle : Text.stepTitleOptional, body: required ? Text.stepBodyRequired : Text.stepBody,
                    primary: Text.scan, secondary: Strings.CloudOnboarding.skip)
         raisesHeader = true
     }
