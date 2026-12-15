@@ -17,7 +17,7 @@ final class OnboardingPresenter {
     private var driver: OnboardingDriver { session.onboarding }
     private weak var home: UIViewController?
     private weak var navigation: OnboardingNavigationController?
-    private var cover: UIView?
+    private var cover: OnboardingCoverView?
     private var foreground: NSObjectProtocol?
     private var shown: Shown?
     private struct Shown {
@@ -72,15 +72,15 @@ final class OnboardingPresenter {
 
     /// Covers home while a step is about to come up over it, so home is
     /// never glimpsed first; for no longer than 3 seconds, or 6 while the
-    /// gates are still to be read (a launch into a walk under way).
+    /// gates are still to be read (a launch into a walk under way). Its
+    /// header follows the steps' rule (`OnboardingCoverView`).
     func coverHome() {
         guard cover == nil, driver.presenter === self, driver.flow.covered, let home,
               let host = home.view.window ?? home.navigationController?.view ?? home.view else { return }
-        let cover = GrainGradientView(palette: StartViewController.Colors.grain)
+        let cover = OnboardingCoverView(context: context, home: home)
         cover.frame = host.bounds
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         cover.layer.zPosition = 1000
-        cover.accessibilityIdentifier = "onboarding-cover"
         host.addSubview(cover)
         self.cover = cover
         let wait: Duration = driver.flow.onboarding == nil ? .seconds(6) : .seconds(3)
@@ -307,7 +307,9 @@ final class OnboardingPresenter {
 
 /// The flow's navigation: home's switcher as each step's title, centred
 /// as on an iPhone's home, so the person sees which server they are
-/// onboarding and can switch to another or add one. A page pushed on a
+/// onboarding and can switch to another or add one. Only while the phone
+/// has another account (`OnboardingHeader`): a first server's walk has no
+/// title, and the title comes and goes as accounts do. A page pushed on a
 /// step (a plugin's page) has its own title there instead. As the bar's
 /// title it draws its own glass, so its menu grows from and goes back
 /// into that glass's capsule (`AccountSwitcherButton.capsulePreview`).
@@ -315,7 +317,10 @@ final class OnboardingPresenter {
 /// second after its menu closed.
 final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate, AccountAddingFlow {
     private let context: AppContext
-    private(set) var switcher: AccountSwitcher?
+    private var header: OnboardingHeaderTitle?
+    var switcher: AccountSwitcher? { header?.switcher }
+    /// Whether the steps' title is the switcher (`OnboardingHeader`).
+    var showsHeader: Bool { header?.shows ?? false }
 
     init(rootViewController: UIViewController, context: AppContext) {
         self.context = context
@@ -329,34 +334,21 @@ final class OnboardingNavigationController: UINavigationController, UINavigation
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
-        let switcher = AccountSwitcher(context: context, controller: self)
-        switcher.isTitle = true
-        self.switcher = switcher
-        viewControllers.forEach(entitle)
+        header = OnboardingHeaderTitle(context: context, navigation: self, adding: false) { $0 is CloudStageViewController }
     }
 
     override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
-        viewControllers.forEach(entitle)
+        viewControllers.forEach { header?.entitle($0) }
         super.setViewControllers(viewControllers, animated: animated)
     }
 
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
-        entitle(viewController)
-    }
-
-    /// A step's title is the switcher; one face, so it moves to the step shown.
-    private func entitle(_ screen: UIViewController) {
-        guard let switcher, screen is CloudStageViewController else { return }
-        screen.navigationItem.titleView = switcher.view
+        header?.entitle(viewController)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let item = topViewController?.navigationItem
-        switcher?.maximumWidth = AccountSwitcherLayout.centredWidth(
-            barWidth: navigationBar.bounds.width, safeArea: LayoutInsets(navigationBar.safeAreaInsets),
-            leadingItems: item?.leftBarButtonItems?.count ?? 0, trailingItems: item?.rightBarButtonItems?.count ?? 0
-        )
+        header?.layout()
     }
 }
 

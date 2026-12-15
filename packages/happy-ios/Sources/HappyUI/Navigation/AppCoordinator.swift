@@ -613,6 +613,9 @@ public final class AppCoordinator {
         let pushedFlow = presented == nil && current.last is AccountAddingFlow
         let stack = [root] + [kept].compactMap { $0 }
         if let addingFlow {
+            // Whether it added this account or the person switched to
+            // another from its header, adding is over with it.
+            context.account.cancelAddingAccount()
             UIView.performWithoutAnimation {
                 shell.setStack(stack, animated: false)
                 shell.view.layoutIfNeeded()

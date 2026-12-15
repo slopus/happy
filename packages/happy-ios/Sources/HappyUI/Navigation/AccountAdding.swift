@@ -84,6 +84,7 @@ enum AccountAdding {
     private static func present(_ first: UIViewController, context: AppContext, from controller: UIViewController) {
         context.account.beginAddingAccount()
         let navigation = CloudNavigationController(rootViewController: first)
+        navigation.showsOnboardingHeader(context: context)
         let close = { [weak navigation] in
             context.account.cancelAddingAccount()
             // The connect flow in it is over with it.
