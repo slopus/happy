@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.artifacts
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.inspector.WindowInspector
 import android.webkit.WebView
@@ -27,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.slopus.happy.agent.AgentClient
@@ -402,7 +406,27 @@ class ArtifactAppDeviceTest {
     /** A short pull down from the screen's top edge. */
     private fun swipeDownFromTheTop() {
         val dp = instrumentation.targetContext.resources.displayMetrics.density
-        device.swipe(device.displayWidth / 2, (4 * dp).toInt(), device.displayWidth / 2, (84 * dp).toInt(), 12)
+        // Stay clear of a centered camera cutout and within the 24 dp
+        // reveal strip. Complete the 8 dp drag without opening the shade.
+        // UiDevice.swipe can wait for an accessibility event after the up,
+        // spending most of the three seconds before we can check the button.
+        val x = device.displayWidth * 0.25f
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y * dp, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                check(instrumentation.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+        touch(MotionEvent.ACTION_DOWN, 20)
+        for (y in 24..40 step 4) {
+            SystemClock.sleep(16)
+            touch(MotionEvent.ACTION_MOVE, y)
+        }
+        touch(MotionEvent.ACTION_UP, 40)
     }
 
     private fun pageClose() = js("document.documentElement.getAttribute('data-happy-app-close') + ' ' + ['x', 'y', 'width', 'height'].map(s => getComputedStyle(document.documentElement).getPropertyValue('--happy-app-close-' + s)).join(' ')")
@@ -441,10 +465,22 @@ class ArtifactAppDeviceTest {
         assertEquals("none 0px 0px 0px 0px", told)
         assertFalse("no button", device.hasObject(By.desc("Close")))
         shot("close-none-hidden")
-        swipeDownFromTheTop()
-        // At once, with no wait for an idle the game never has: the swipe itself spends two of the 3 s.
-        device.takeScreenshot(File(dir, "$prefix-close-none-revealed.png"))
-        assertTrue("the button shown by a swipe down", device.hasObject(By.desc("Close")))
+        // This page animates continuously. UiAutomator's default idle wait can
+        // outlast the three seconds the accessible Close button is present.
+        val config = Configurator.getInstance()
+        val previousIdleTimeout = config.waitForIdleTimeout
+        try {
+            config.setWaitForIdleTimeout(0)
+            swipeDownFromTheTop()
+            // Observe before taking the screenshot, which can use up the
+            // button's short lifetime on a busy emulator.
+            val revealed = device.wait(Until.hasObject(By.desc("Close")), 2_000)
+            device.takeScreenshot(File(dir, "$prefix-close-none-${if (revealed) "revealed" else "missing"}.png"))
+            assertTrue("the button shown by a swipe down", revealed)
+        } finally {
+            config.setWaitForIdleTimeout(previousIdleTimeout)
+            if (device.currentPackageName == "com.android.systemui") device.executeShellCommand("cmd statusbar collapse")
+        }
         waitFor("the button gone again", 6_000) { !device.hasObject(By.desc("Close")) }
         // Back always leaves.
         device.pressBack()
