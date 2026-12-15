@@ -115,6 +115,21 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 /// `raisedListRoom` left for it under the header (very large text, or the
 /// keyboard up) takes the header with it as it scrolls (`headerScrolls`).
 public struct CloudStageLayout: Equatable, Sendable {
+    /// What is left of a step that scrolls whole (`scrollsHeader`) down its
+    /// scroll of `height`, its pinned action's middle at `from`: whole down
+    /// to there, then home's dock's light fade into the ground
+    /// (`HeaderScrim.footStops`), most at the screen's foot. Locations run
+    /// from the scroll's top (0) to its foot (1). With nothing under
+    /// `from` the step is whole.
+    public static func footFade(height: CGFloat, from: CGFloat) -> [HeaderScrim.Stop] {
+        guard height > 0, from < height else { return [.init(location: 0, alpha: 1), .init(location: 1, alpha: 1)] }
+        let top = max(0, from)
+        let foot = HeaderScrim.footStops().reversed().map { stop in
+            HeaderScrim.Stop(location: Double((top + CGFloat(1 - stop.location) * (height - top)) / height), alpha: ((1 - stop.alpha) * 10_000).rounded() / 10_000)
+        }
+        return (top > 0 ? [.init(location: 0, alpha: 1)] : []) + foot
+    }
+
     public enum Header: Equatable, Sendable {
         case centered, raised, compact
         /// The Letter variant (the waitlist): the art and title where the

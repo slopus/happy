@@ -896,9 +896,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     var pinsActions = false
     /// With `pinsActions` and a raised header, the art, title and line
     /// scroll with the content from the start: the whole step scrolls,
-    /// only the bar and the actions stay, over it. Nothing fades: what
-    /// scrolls runs to the screen's edges, under the bar and the actions
-    /// (Kirill, 2026-12-15). Set before the view loads.
+    /// only the bar and the actions stay, over it. What scrolls runs to
+    /// the screen's edges, under the bar and the actions, with only
+    /// home's dock's light fade at the foot, from the action's middle
+    /// down (Kirill, 2026-12-15). Set before the view loads.
     var scrollsHeader = false
     /// The art right under the bar, the title and line after it, and what
     /// the step holds right under them (`CloudStageLayout`'s `raised`):
@@ -918,6 +919,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// With `pinsActions`, what scrolls fades out under the line and over
     /// the actions, so a row never runs into them.
     private let fade = CAGradientLayer()
+    /// Where a whole-scrolling step's foot fade was last drawn from.
+    private var footFade: CGFloat?
     /// Where the pinned actions start in the view; the view's bottom
     /// without any shown.
     private var actionsTop: CGFloat?
@@ -1322,17 +1325,33 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// scroll's bounds, so it stays put on screen. A raised step without
     /// pinned actions is clear down to the bar and opaque from 8 under it.
     /// The stops never cross, so a short room is clear rather than drawn
-    /// under the line. A step that scrolls whole (`scrollsHeader`) has no
-    /// fade at all: it runs to the screen's edges.
+    /// under the line. A step that scrolls whole (`scrollsHeader`) runs to
+    /// the screen's edges, under home's dock's light fade at the foot while
+    /// an action is over it (`CloudStageLayout.footFade`).
     private func placeFade() {
         // A letter tucks under the bar unfaded.
         let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)
-        guard let actionsTop, scroll.bounds.height > 0, !(pinsActions && scrollsHeader) else {
+        let whole = pinsActions && scrollsHeader
+        guard let actionsTop, scroll.bounds.height > 0, !whole || actionsTop < scroll.bounds.height else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
+            footFade = nil
             return
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if whole {
+            let from = actionsTop + primary.bounds.height / 2
+            if scroll.layer.mask == nil || footFade != from || fade.bounds.size != scroll.bounds.size {
+                let stops = CloudStageLayout.footFade(height: scroll.bounds.height, from: from)
+                fade.colors = stops.map { UIColor.black.withAlphaComponent($0.alpha).cgColor }
+                fade.locations = stops.map { NSNumber(value: $0.location) }
+                footFade = from
+                scroll.layer.mask = fade
+            }
+            fade.frame = CGRect(origin: CGPoint(x: 0, y: scroll.contentOffset.y), size: scroll.bounds.size)
+            return
+        }
         if scroll.layer.mask == nil {
             let clear = UIColor.clear.cgColor, black = UIColor.black.cgColor
             fade.colors = [clear, clear, black, black, clear, clear]
@@ -1349,7 +1368,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             floor = max(floor, min(height, max(0, stop)))
             return NSNumber(value: Double(floor / height))
         }
-        CATransaction.commit()
     }
 }
 

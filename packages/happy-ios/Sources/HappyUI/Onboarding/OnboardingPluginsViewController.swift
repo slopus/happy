@@ -19,9 +19,9 @@ import UIKit
 /// bar and the action stay. A change to what is connected reads onboarding
 /// again. While the gate is optional Skip is in the bar and stays there,
 /// connected or not, so ⋯ never takes its place (Kirill, 2026-12-15); the
-/// action at the bottom is Set up later, a pill in the surface's colour
-/// (Android's ghost), until a tool on the step is connected and nothing
-/// needed is left, then Continue, the main action's.
+/// action at the bottom is Set up later, a pill in the surface's colour,
+/// opaque, until a tool on the step is connected and nothing needed is
+/// left, then Continue, the main action's.
 final class OnboardingPluginsViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let gate: OnboardingGate.Plugins
@@ -127,18 +127,9 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private enum Action { case none, retry, more, skip }
 
-    /// Set up later's pill, not the main action's colour (Android's ghost):
-    /// the theme's surface, a little see-through, under the text's colour,
-    /// so it reads over a card as over the gradient.
-    static let later: RoundButton.Colors = {
-        func faint(_ token: ColorToken) -> ColorToken {
-            var token = token
-            token.light.alpha = 0.92
-            token.dark.alpha = 0.92
-            return token
-        }
-        return RoundButton.Colors(fill: faint(Palette.surface), pressed: faint(Palette.surfacePressed), text: Palette.text)
-    }()
+    /// Set up later's pill, not the main action's colour: the theme's
+    /// surface, opaque over whatever scrolls under it, the text's colour.
+    static let later = RoundButton.Colors(fill: Palette.surface, pressed: Palette.surfacePressed, text: Palette.text)
 
     /// Try Again after a failed read; Continue once a tool on the step is
     /// connected, here or before it opened, and nothing needed is left

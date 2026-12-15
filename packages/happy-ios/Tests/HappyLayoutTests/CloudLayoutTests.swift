@@ -661,6 +661,25 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(wrapped.height, five.height + 19)
     }
 
+    /// A step that scrolls whole is whole down to its action's middle,
+    /// then fades as home's dock does: lightly, most at the screen's foot.
+    func testAWholeScrollingStepFadesLightlyAtItsFoot() {
+        let stops = CloudStageLayout.footFade(height: 800, from: 700)
+        XCTAssertEqual(stops.count, 26)
+        XCTAssertEqual(stops[0], .init(location: 0, alpha: 1))
+        XCTAssertEqual(stops[1], .init(location: 0.875, alpha: 1), "whole down to the action's middle")
+        XCTAssertEqual(stops[13].location, 0.9375, accuracy: 0.000_001)
+        XCTAssertEqual(stops[13].alpha, 1 - HeaderScrim.footStops()[12].alpha, accuracy: 0.000_001, "what home's fade leaves, halfway")
+        XCTAssertEqual(stops[25], .init(location: 1, alpha: 0.45), "home's 0.55 of the ground at the foot")
+        XCTAssertEqual(zip(stops, stops.dropFirst()).filter { $0.location > $1.location || $0.alpha < $1.alpha }.count, 0, "down the screen, never back")
+    }
+
+    /// With no action over it, the step is whole.
+    func testAWholeScrollingStepWithoutAnActionDoesNotFade() {
+        XCTAssertEqual(CloudStageLayout.footFade(height: 800, from: 800).map(\.alpha), [1, 1])
+        XCTAssertEqual(CloudStageLayout.footFade(height: 0, from: 0).map(\.alpha), [1, 1])
+    }
+
     /// The step's column: GitHub's card and the needed rows 12 apart, the
     /// tool cards 16 under them and apart, the spinner last and only
     /// while it turns.

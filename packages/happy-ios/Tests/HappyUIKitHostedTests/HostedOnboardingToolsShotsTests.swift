@@ -104,7 +104,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
 
     /// The step is the title alone over GitHub's card and the tool cards;
     /// only Connect is the card's button, and connected it stays where it
-    /// is, off, saying so, while Set up later, the surface's pill at the bottom,
+    /// is, off, saying so, while Set up later, the surface's opaque pill at the bottom,
     /// turns into Continue, Skip stays in the bar and nothing in the card
     /// moves.
     func testTheStepIsGitHubsCardOverTheToolCards() async throws {
@@ -122,7 +122,13 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertEqual(open.primary.colors, OnboardingPluginsViewController.later, "not the main action's colour")
         XCTAssertEqual(open.secondary?.isHidden, false, "Skip, in the bar")
         XCTAssertEqual(open.navigationItem.rightBarButtonItem?.title, "Skip")
-        XCTAssertNil(open.scroll.layer.mask, "the whole step scrolls to the screen's edges, unfaded")
+        let fade = try XCTUnwrap(open.scroll.layer.mask as? CAGradientLayer, "home's light fade at the foot")
+        XCTAssertEqual(fade.locations?.first, 0)
+        XCTAssertEqual(try XCTUnwrap(fade.locations?.dropFirst().first?.doubleValue), Double(open.primary.frame.midY / open.scroll.bounds.height), accuracy: 0.000_001,
+                       "whole down to the action's middle")
+        XCTAssertEqual((fade.colors as? [CGColor])?.first?.alpha, 1, "nothing fades under the bar")
+        XCTAssertEqual(try XCTUnwrap((fade.colors as? [CGColor])?.last?.alpha), 0.45, accuracy: 0.0001)
+        XCTAssertEqual(open.primary.colors?.fill.light.alpha, 1, "opaque")
         let cards = Self.all(OnboardingToolCard.self, in: open.view)
         XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
         XCTAssertEqual(cards.map(\.logos.count), [5, 5, 5])
