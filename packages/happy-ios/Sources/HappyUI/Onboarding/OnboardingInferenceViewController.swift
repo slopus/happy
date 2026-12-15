@@ -60,6 +60,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-inference"
+        // Blurred rows over the gradient: it moves slowly, so 30 frames do.
+        gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
         primary.action = { [weak self] in await self?.continueTapped() }
         spinner.color = StartViewController.Colors.text

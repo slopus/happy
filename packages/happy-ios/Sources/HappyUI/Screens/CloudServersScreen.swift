@@ -439,7 +439,7 @@ enum CloudScreens {
 /// The gradient, under a bar that shows it through, for every Cloud screen.
 @MainActor
 class CloudFullscreenViewController: UIViewController {
-    private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
+    let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let toast = WarningToastView()
     /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
@@ -1151,9 +1151,15 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// the keyboard says where it went.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if keyboardTop != nil, scroll.keyboardDismissMode == .interactive { followsGuide = true }
+        // The gradient holds still under a scroll: the rows' blur, the
+        // fade's mask and the glass over it are drawn again only as they move.
+        gradient.paused = true
     }
 
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { gradient.paused = false }
+
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { gradient.paused = false }
         // A drag that never moved the keyboard hears no notification.
         guard followsGuide, let top = guideTop, let keyboardTop, abs(top - keyboardTop) < 1 else { return }
         followsGuide = false

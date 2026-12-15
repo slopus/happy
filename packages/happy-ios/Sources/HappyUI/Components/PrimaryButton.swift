@@ -17,6 +17,8 @@ enum PrimaryButton {
         look.baseForegroundColor = UIColor { $0.userInterfaceStyle == .dark ? .black : .white }
         let font = UIFont(name: FontFace.semiBold.rawValue, size: 17) ?? .systemFont(ofSize: 17, weight: .semibold)
         look.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: font]))
+        // Room between the spinner and the words while it is busy.
+        look.imagePadding = 10
         let button = UIButton(configuration: look, primaryAction: UIAction { _ in action() })
         button.accessibilityIdentifier = id
         button.heightAnchor.constraint(equalToConstant: height).isActive = true
