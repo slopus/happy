@@ -11,19 +11,22 @@
 //   register-race-timing  Daemon registers once, callers try at 0/100/500/1000/2000ms.
 //   reconnect-no-ack      Daemon reconnects 5x, re-registers once each time (no ack wait).
 //   rapid-sessions        10 daemons connect + register in parallel (no ack wait).
-//   rolling-deploy        30 daemons across pods. Kill a pod, verify survive + recovery.
+//   rolling-deploy        Gracefully stop one replica and check immediate availability.
+//   crash-recovery        Kill one replica and check recovery within 30 seconds.
 //   ios-session-flow      Exact iOS flow: machine RPC → spawn session → session RPC.
 //   high-concurrency      50 daemons connect + register simultaneously, callers blast RPCs.
 //   cross-replica-3pod    3-replica test: daemon on pod A, caller on pod C, verify routing.
 //
 // Run as:  node deploy/integration-tests/stress-rpc-registration.mjs <scenario|all>
 
+import { fileURLToPath } from 'node:url';
 import tweetnacl from "tweetnacl";
 import { io } from "socket.io-client";
 import { Buffer } from "buffer";
 import { execSync } from "child_process";
 
-const SERVER = process.env.SERVER_URL || "http://127.0.0.1:3000";
+const SERVER = process.env.SERVER_URL;
+if (!SERVER) throw new Error('Set SERVER_URL to the test server or use run-all.sh --local');
 const base64 = (b) => Buffer.from(b).toString("base64");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,7 +54,7 @@ async function getToken() {
 }
 
 function kc(args) {
-    return execSync(`kubectl ${args}`).toString().trim();
+    return execSync(`kubectl --context=minikube ${args}`).toString().trim();
 }
 
 function getPods() {
@@ -64,15 +67,15 @@ function getPods() {
 function findPodFor(socketId) {
     for (const p of getPods()) {
         try {
-            const out = execSync(`kubectl logs ${p} --tail=2000 2>/dev/null`).toString();
+            const out = execSync(`kubectl --context=minikube logs ${p} --tail=2000 2>/dev/null`).toString();
             if (out.includes(socketId)) return p;
         } catch {}
     }
     return "?";
 }
 
-async function connect(token, opts = {}) {
-    const s = io(SERVER, {
+async function connect(token, opts = {}, url = SERVER) {
+    const s = io(url, {
         path: "/v1/updates",
         auth: { token, ...opts },
         transports: ["websocket"],
@@ -405,13 +408,13 @@ async function rapidSessions() {
 // the rest keep working. Disconnected daemons reconnect + re-register.
 // This mirrors production rolling deploys and works through port-forward
 // because most connections survive the kill.
-async function rollingDeploy() {
-    log("=== rolling-deploy ===");
+async function rollingDeploy(cluster, crash = false) {
+    log(crash ? "=== crash recovery ===" : "=== rolling-deploy ===");
     log("30 daemons across 3 pods. Kill one pod. Verify surviving daemons work + dead ones recover.");
 
     const NUM_DAEMONS = 30;
     const token = await getToken();
-    const pods = getPods();
+    const pods = cluster?.names ?? getPods();
     log(`Pods: ${pods.join(", ")} (${pods.length} replicas)`);
     if (pods.length < 2) {
         log("⚠️  Need 2+ replicas — skipping");
@@ -465,10 +468,13 @@ async function rollingDeploy() {
         return false;
     }
 
-    // Kill one pod
+    // SIGTERM lets the adapter notify peers. A forced loss takes a heartbeat
+    // timeout to detect, so check that path against the recovery deadline.
     const victim = pods[0];
     log(`killing pod ${victim}`);
-    try { kc(`delete pod ${victim} --grace-period=0 --force --wait=false`); } catch {}
+    if (cluster) await cluster.stop(victim, crash ? 'SIGKILL' : 'SIGTERM');
+    else kc(`delete pod ${victim} --wait=false${crash ? ' --grace-period=0 --force' : ''}`);
+    const stopped = Date.now();
 
     // Immediate check (1s after kill): surviving daemons should work
     await sleep(1000);
@@ -481,24 +487,27 @@ async function rollingDeploy() {
     log(`t+1s: ${immediateOk}/${NUM_DAEMONS} reachable, ${immediateDown} down (expected ~${Math.round(NUM_DAEMONS / pods.length)})`);
 
     // Surviving daemons should be reachable — at least 50% must work
-    if (immediateOk < NUM_DAEMONS * 0.5) {
+    if (!crash && immediateOk < NUM_DAEMONS * 0.5) {
         log("❌ FAILED — too many surviving daemons down after pod kill");
         daemons.forEach(d => d.socket.disconnect());
         callers.forEach(c => c.disconnect());
-        try { kc("wait --for=condition=ready pod -l app=handy-server --timeout=120s"); } catch {}
+        if (cluster) await cluster.recover(); else kc("wait --for=condition=ready pod -l app=handy-server --timeout=120s");
         return false;
     }
 
     // Wait for reconnects + recovery (up to 30s)
     let recoveredOk = 0;
-    for (let sec = 5; sec <= 30; sec += 5) {
-        await sleep(5000);
+    const required = crash ? NUM_DAEMONS : Math.ceil(NUM_DAEMONS * 0.9);
+    const deadline = stopped + 30_000;
+    while (Date.now() < deadline) {
+        await sleep(Math.min(1000, deadline - Date.now()));
+        const sec = Math.round((Date.now() - stopped) / 1000);
         const results = await Promise.all(
-            daemons.map(d => rpcCall(callers[2 % callers.length], d.method, `t+${sec}`, 3_000))
+            daemons.map(d => rpcCall(callers[2 % callers.length], d.method, `t+${sec}`, Math.max(1, Math.min(3_000, deadline - Date.now()))))
         );
         recoveredOk = results.filter(r => r.ok).length;
         log(`t+${sec}s: ${recoveredOk}/${NUM_DAEMONS} reachable`);
-        if (recoveredOk >= NUM_DAEMONS * 0.9) {
+        if (recoveredOk >= required) {
             log(`recovery complete at t+${sec}s`);
             break;
         }
@@ -508,15 +517,15 @@ async function rollingDeploy() {
     callers.forEach(c => c.disconnect());
 
     // Wait for replacement pod
-    try { kc("wait --for=condition=ready pod -l app=handy-server --timeout=120s"); } catch {}
+    if (cluster) await cluster.recover(); else kc("wait --for=condition=ready pod -l app=handy-server --timeout=120s");
 
-    // Pass criteria: >50% survived immediately, >90% recovered within 30s
+    // A crash must recover every daemon. A graceful rollout also has an immediate SLA.
     const immediatePass = immediateOk >= NUM_DAEMONS * 0.5;
-    const recoveryPass = recoveredOk >= NUM_DAEMONS * 0.9;
-    const passed = immediatePass && recoveryPass;
+    const recoveryPass = recoveredOk >= required;
+    const passed = (crash || immediatePass) && recoveryPass;
     log(passed
         ? `✅ PASSED — ${immediateOk} survived kill, ${recoveredOk} recovered`
-        : `❌ FAILED — immediate=${immediateOk} (need ${Math.ceil(NUM_DAEMONS * 0.5)}), recovered=${recoveredOk} (need ${Math.ceil(NUM_DAEMONS * 0.9)})`);
+        : `❌ FAILED — immediate=${immediateOk} (need ${Math.ceil(NUM_DAEMONS * 0.5)}), recovered=${recoveredOk} (need ${required})`);
     return passed;
 }
 
@@ -570,7 +579,7 @@ async function iosSessionFlow() {
         const iosCaller = await connect(token, { clientType: "user-scoped" });
 
         // Step 3: iOS calls machine RPC immediately (spawn session)
-        const spawnResult = await rpcCall(iosCaller, MACHINE_METHOD, { directory: "/tmp" }, 12_000);
+        const spawnResult = await rpcCall(iosCaller, MACHINE_METHOD, { directory: process.cwd() }, 12_000);
         if (spawnResult.ok) {
             machineRpcSuccess++;
 
@@ -680,10 +689,10 @@ async function highConcurrency() {
 // === SCENARIO: cross-replica-3pod ===
 // With 3 replicas: daemon on pod A, ensure caller on pod C (not adjacent),
 // verify cross-replica RPC routing with fire-and-forget registration.
-async function crossReplica3Pod() {
+async function crossReplica3Pod(cluster) {
     log("=== cross-replica-3pod ===");
 
-    const pods = getPods();
+    const pods = cluster?.names ?? getPods();
     log(`Pods: ${pods.join(", ")} (${pods.length} replicas)`);
     if (pods.length < 3) {
         log("⚠️  Need 3+ replicas — skipping (scale up: kubectl scale deployment/handy-server --replicas=3)");
@@ -701,19 +710,19 @@ async function crossReplica3Pod() {
         const METHOD = `${sessionId}:echo`;
 
         // Connect daemon
-        const daemon = await connect(token, { clientType: "session-scoped", sessionId });
+        const daemon = await connect(token, { clientType: "session-scoped", sessionId }, cluster?.url(pods[0]));
         daemon.on("rpc-request", (data, cb) => cb(data.params));
         daemon.emit("rpc-register", { method: METHOD });
 
         await sleep(200);
-        const daemonPod = findPodFor(daemon.id);
+        const daemonPod = cluster ? pods[0] : findPodFor(daemon.id);
 
         // Try to get a caller on a DIFFERENT pod
         let caller, callerPod;
         for (let i = 0; i < 10; i++) {
-            const c = await connect(token, { clientType: "user-scoped" });
+            const c = await connect(token, { clientType: "user-scoped" }, cluster?.url(pods[2]));
             await sleep(100);
-            const p = findPodFor(c.id);
+            const p = cluster ? pods[2] : findPodFor(c.id);
             if (p !== daemonPod) {
                 caller = c; callerPod = p; break;
             }
@@ -747,39 +756,43 @@ async function crossReplica3Pod() {
 
 
 // === main ===
-const scenarios = {
+export const scenarios = {
     "fire-and-forget": fireAndForget,
     "register-race-timing": registerRaceTiming,
     "reconnect-no-ack": reconnectNoAck,
     "rapid-sessions": rapidSessions,
     "rolling-deploy": rollingDeploy,
+    "crash-recovery": cluster => rollingDeploy(cluster, true),
     "ios-session-flow": iosSessionFlow,
     "high-concurrency": highConcurrency,
     "cross-replica-3pod": crossReplica3Pod,
 };
 
-const arg = process.argv[2];
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+    const arg = process.argv[2];
 
-if (arg === "all") {
-    let passed = 0, failed = 0;
-    for (const [name, fn] of Object.entries(scenarios)) {
-        try {
-            const ok = await fn();
-            if (ok) passed++;
-            else failed++;
-        } catch (e) {
-            log(`${name} CRASHED: ${e.message}`);
-            failed++;
+    if (arg === "all") {
+        let passed = 0, failed = 0;
+        for (const [name, fn] of Object.entries(scenarios)) {
+            if (name === "rolling-deploy" || name === "crash-recovery") continue;
+            try {
+                const ok = await fn();
+                if (ok) passed++;
+                else failed++;
+            } catch (e) {
+                log(`${name} CRASHED: ${e.message}`);
+                failed++;
+            }
+            log("");
         }
-        log("");
+        log("========================================");
+        log(`  SUMMARY: ${passed} passed, ${failed} failed`);
+        log("========================================");
+        process.exit(failed > 0 ? 1 : 0);
+    } else if (arg && Object.hasOwn(scenarios, arg)) {
+        scenarios[arg]().then(ok => process.exit(ok ? 0 : 1)).catch(e => { console.error(e); process.exit(1); });
+    } else {
+        console.error(`usage: node deploy/integration-tests/stress-rpc-registration.mjs <${Object.keys(scenarios).join("|")}|all>`);
+        process.exit(2);
     }
-    log("========================================");
-    log(`  SUMMARY: ${passed} passed, ${failed} failed`);
-    log("========================================");
-    process.exit(failed > 0 ? 1 : 0);
-} else if (arg && scenarios[arg]) {
-    scenarios[arg]().then(ok => process.exit(ok ? 0 : 1)).catch(e => { console.error(e); process.exit(1); });
-} else {
-    console.error(`usage: node deploy/integration-tests/stress-rpc-registration.mjs <${Object.keys(scenarios).join("|")}|all>`);
-    process.exit(2);
 }

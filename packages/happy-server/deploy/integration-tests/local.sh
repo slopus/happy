@@ -7,21 +7,24 @@ OVERLAY="$SCRIPT_DIR/../overlays/local"
 
 echo "=== Happy Local Deployment (minikube) ==="
 
-# 1. Ensure minikube is running
-if ! minikube status --format='{{.Host}}' 2>/dev/null | grep -q Running; then
-    echo "Starting minikube..."
-    minikube start
-else
-    echo "minikube is running."
+# Preparing Minikube via the Docker driver would silently contact the host's
+# Unix socket. Require a preconfigured test cluster and its explicit TLS endpoint.
+if [[ ${DOCKER_HOST:-} != tcp://* || ${DOCKER_TLS_VERIFY:-} != 1 || -n ${DOCKER_CONTEXT:-} ]]; then
+    echo 'Set DOCKER_HOST to the Minikube TCP endpoint, configure client TLS, and unset DOCKER_CONTEXT. For local tests use run-all.sh --local.' >&2
+    exit 1
 fi
-
-# 2. Point docker to minikube's daemon
-echo "Configuring docker to use minikube..."
-eval $(minikube docker-env)
+if [[ $(kubectl config current-context) != minikube ]]; then
+    echo 'Select the minikube test context first.' >&2
+    exit 1
+fi
+mkdir -p "$REPO_ROOT/.context"
+scratch=$(mktemp -d "$REPO_ROOT/.context/deploy.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
 
 # 3. Build the server image
 echo "Building happy-server:local image..."
-docker build -t happy-server:local -f "$REPO_ROOT/Dockerfile.server" "$REPO_ROOT"
+docker --host "$DOCKER_HOST" --tlsverify build -t happy-server:local -f "$REPO_ROOT/Dockerfile.server" "$REPO_ROOT"
 
 # 4. Run prisma migrations inside a temporary pod
 echo "Running database migrations..."
@@ -51,7 +54,7 @@ echo ""
 echo "Server replicas: $(kubectl get deployment handy-server -o jsonpath='{.spec.replicas}')"
 echo ""
 echo "To access the server:"
-echo "  kubectl port-forward svc/handy-server 3005:3000"
+echo "  kubectl port-forward --address=127.0.0.1 svc/handy-server :3000"
 echo ""
 echo "To view logs from both pods:"
 echo "  kubectl logs -l app=handy-server --all-containers -f"
