@@ -31,9 +31,9 @@ struct PickerContent: Equatable {
         /// A quiet line about the list, at the panel's text edge as its
         /// windows are (desktop's `routed-note`).
         case note(String)
-        /// A service: its name, its account, its windows' gauges, the
-        /// service whose accounts it opens, and a plugin's logo before its name.
-        case heading(service: String, account: String?, gauges: [Gauge], opens: String?, label: String, logo: UIImage? = nil)
+        /// A service: its name, its account, its windows' gauges, and the
+        /// service whose accounts it opens.
+        case heading(service: String, account: String?, gauges: [Gauge], opens: String?, label: String)
         /// `detail`: a quieter line under its name (the exact name a team's
         /// own endpoint is sent). `ultrafast`: the Ultrafast speed's label
         /// where the model's account offers it, a bolt after the name (the
@@ -101,9 +101,8 @@ enum PickerType {
         case .link(_, let label):
             return sides + size(label, link).width
         // A heading and the windows keep to the line's leading edge.
-        case .heading(let service, let account, let gauges, let opens, _, let logo):
+        case .heading(let service, let account, let gauges, let opens, _):
             var width = 2 * M.inset + 2 * M.padding + size(service, Self.service).width
-            if logo != nil { width += M.logo + M.logoGap }
             if let account { width += M.headingGap + min(M.accountMax, size(account, Self.account).width) }
             if !gauges.isEmpty || opens != nil { width += M.headingGap }
             width += gauges.map { gaugeSize($0).width }.reduce(0, +) + CGFloat(max(0, gauges.count - 1)) * M.usageGap
@@ -229,8 +228,6 @@ final class PickerLineView: UIControl {
     private let check = UIImageView()
     private let chevron = UIImageView()
     private let bolt = UIImageView()
-    /// A plugin group's logo, in a squircle as the store draws plugins.
-    private let logo = UIImageView()
     private var gauges: [UsageGaugeView] = []
     private var rows: [(label: UILabel, resets: UILabel, gauge: UsageGaugeView?, window: PickerContent.Window)] = []
 
@@ -251,10 +248,6 @@ final class PickerLineView: UIControl {
         chevron.contentMode = .center
         bolt.image = Glyphs.image("flash", size: M.bolt).withRenderingMode(.alwaysTemplate)
         bolt.contentMode = .center
-        logo.contentMode = .scaleAspectFill
-        logo.layer.cornerRadius = M.logoRadius
-        logo.layer.cornerCurve = .continuous
-        logo.clipsToBounds = true
         configure()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
         applyColors()
@@ -296,11 +289,7 @@ final class PickerLineView: UIControl {
             accessibilityLabel = [label, gauge.map { $0.ring ? Strings.percentLeft($0.left) : $0.text }].compactMap { $0 }.joined(separator: ", ")
             accessibilityTraits = pickable ? (checked ? [.button, .selected] : .button) : .staticText
             if pickable, disabled { accessibilityTraits.insert(.notEnabled) }
-        case .heading(let service, let account, let gauges, let opens, let label, let logo):
-            if let logo {
-                self.logo.image = logo
-                addSubview(self.logo)
-            }
+        case .heading(let service, let account, let gauges, let opens, let label):
             title.font = PickerType.service
             title.text = service
             detail.font = PickerType.account
@@ -432,10 +421,9 @@ final class PickerLineView: UIControl {
             }
             if checked { check.frame = CGRect(x: M.padding, y: bounds.midY - M.check / 2, width: M.check, height: M.check) }
             if let first = line.trailing.first { gauges.first?.frame = first }
-        case .heading(let service, let account, let gaugeModels, let opens, _, let logo):
-            // The account gives way first, then the service; the logo stays.
-            var leading = logo == nil ? [] : [Piece(CGSize(width: M.logo, height: M.logo))]
-            leading.append(Piece(PickerType.size(service, PickerType.service), shrinks: true, gapBefore: M.logoGap))
+        case .heading(let service, let account, let gaugeModels, let opens, _):
+            // The account gives way first, then the service.
+            var leading = [Piece(PickerType.size(service, PickerType.service), shrinks: true)]
             if let account { leading.append(Piece(PickerType.size(account, PickerType.account), maxWidth: M.accountMax, shrinks: true, gapBefore: M.headingGap)) }
             var trailing: [Piece] = []
             if opens != nil { trailing.append(Piece(CGSize(width: M.chevron, height: M.chevron))) }
@@ -444,10 +432,8 @@ final class PickerLineView: UIControl {
                 trailing.append(Piece(PickerType.gaugeSize(gauge), gapBefore: gap))
             }
             let line = PickerLineLayout(line: bounds, leading: leading, trailing: trailing, trailingGap: M.headingGap)
-            var named = line.leading[...]
-            if logo != nil { self.logo.frame = named.removeFirst() }
-            title.frame = named.removeFirst()
-            if account != nil { detail.frame = named.removeFirst() }
+            title.frame = line.leading[0]
+            if account != nil { detail.frame = line.leading[1] }
             var placed = line.trailing[...]
             if opens != nil { chevron.frame = placed.removeFirst() }
             for (view, frame) in zip(gauges.reversed(), placed) { view.frame = frame }

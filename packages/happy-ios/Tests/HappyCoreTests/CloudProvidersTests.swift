@@ -145,7 +145,7 @@ final class CloudProvidersTests: XCTestCase {
         let menus = ModelMenus(catalog: cloud, selection: cloud.defaultMode())
         XCTAssertEqual(menus.services.map(\.label), ["ChatGPT", "OpenAI", "Happy", "Older"])
         XCTAssertEqual(menus.services[0].accounts.map(\.label), ["Team", "Personal"])
-        XCTAssertEqual(menus.services[2].image, PluginImage(digest: "d1", thumbhash: "t"))
+        XCTAssertEqual(cloud.providers.first { $0.group?.id == "plugin:happy" }?.group?.image, PluginImage(digest: "d1", thumbhash: "t"))
         XCTAssertEqual(menus.selectedService?.id, "plugin:happy")
         XCTAssertEqual(menus.current?.label, "Gemini 4 Neon")
     }

@@ -256,8 +256,8 @@ final class HostedContextLimitsTests: XCTestCase {
         try await keep("model-chip-week-low")
 
         try await openPicker()
-        let heading = try XCTUnwrap(lines().first { if case .heading("Current CLI", _, _, _, _, _) = $0.line { true } else { false } })
-        guard case .heading(_, _, let gauges, _, let headingLabel, _) = heading.line else { return XCTFail() }
+        let heading = try XCTUnwrap(lines().first { if case .heading("Current CLI", _, _, _, _) = $0.line { true } else { false } })
+        guard case .heading(_, _, let gauges, _, let headingLabel) = heading.line else { return XCTFail() }
         XCTAssertEqual(gauges.map(\.text), ["8%"])
         XCTAssertTrue(headingLabel.contains("Weekly limit · 8% left"), headingLabel)
         try await keep("model-list-week-low")
@@ -283,7 +283,7 @@ final class HostedContextLimitsTests: XCTestCase {
     func testTheModelListLeavesOutWhatTheComputerHides() async throws {
         try await open()
         try await openPicker()
-        let headings = lines().compactMap { if case .heading(let service, let account, _, _, _, _) = $0.line { "\(service)/\(account ?? "")" } else { nil } }
+        let headings = lines().compactMap { if case .heading(let service, let account, _, _, _) = $0.line { "\(service)/\(account ?? "")" } else { nil } }
         XCTAssertEqual(headings, ["Current CLI/", "grok/"], "without a group from the server, each provider is a section under its own name")
         XCTAssertEqual(optionLabels(), ["Opus 5 1M", "Sonnet 5", "Grok"])
         let grok = try XCTUnwrap(lines().first { if case .option(_, "Grok", _, _, true, _, _) = $0.line { true } else { false } })

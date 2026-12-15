@@ -3119,8 +3119,9 @@ order within each; a provider without a group is its own section after
 them, under its own name. Nothing is titled from a provider's type or
 id. A section's accounts are its providers by their names; its heading
 names the account it lists only when it has two or more, then its
-readings and a chevron, and a plugin's group draws the plugin's picture
-(`group.image`, `AgentPicture` over its ThumbHash) before its name. On
+readings and a chevron. No heading draws a picture, a plugin's group's
+included (Steve): the plugin's picture is for Add's row, its model
+checklist and Settings' Plugins list. On
 Happy Cloud the picker keeps the team's own endpoints and the config
 providers of a `plugin` group beside the connections
 (`ModeCatalog.withConnections`), and reads again on `plugins.changed`
