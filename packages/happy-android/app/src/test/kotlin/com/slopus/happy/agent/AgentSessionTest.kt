@@ -864,8 +864,9 @@ class AgentSessionTest {
 
     @Test
     fun chatUpdatingClearsWithHistoryWhileHomeAndP2RemainPending(): Unit = runBlocking {
-        agent.resources["/v0/agents/at1/bootstrap"] = AgentClient.json.parseToJsonElement("""{"agent":{"id":"at1","status":"idle"},"pending":[]}""") as kotlinx.serialization.json.JsonObject
-        agent.resources["/v0/agents/at1/messages?limit=100&omitToolData=true"] = AgentClient.json.parseToJsonElement("""{"runs":[],"hasMore":false}""") as kotlinx.serialization.json.JsonObject
+        // The chat's read covers the stream's start, so its hello asks for no second read that could still be running at the end.
+        agent.resources["/v0/agents/at1/bootstrap"] = AgentClient.json.parseToJsonElement("""{"agent":{"id":"at1","status":"idle"},"pending":[],"cursor":"c0"}""") as kotlinx.serialization.json.JsonObject
+        agent.resources["/v0/agents/at1/messages?limit=100&omitToolData=true"] = AgentClient.json.parseToJsonElement("""{"runs":[],"hasMore":false,"cursor":"c0"}""") as kotlinx.serialization.json.JsonObject
         val homeStarted = CompletableDeferred<Unit>()
         val releaseHome = CompletableDeferred<Unit>()
         val messagesStarted = CompletableDeferred<Unit>()
@@ -1743,9 +1744,12 @@ class AgentSessionTest {
         agent.frames.send(Wire.hello("c0"))
         eventually({ session.feed.value.conversations.map { it.agentId } }) { "at1" in it }
         session.archive("task", "t1")
+        // Gone at once (home is derived off the test's thread, so waited for), and from then on every home is watched.
+        eventually({ session.feed.value.conversations.map { it.agentId } }) { "at1" !in it }
+        val cameBack = CompletableDeferred<Unit>()
+        val watch = scope.launch { session.feed.collect { home -> if (home.conversations.any { it.agentId == "at1" }) cameBack.complete(Unit) } }
         eventually({ session.intents.pending.value }) { it.isEmpty() }
         assertTrue("POST /v0/tasks/t1/archive" in agent.calls)
-        assertFalse("at1" in session.feed.value.conversations.map { it.agentId })
         agent.frames.send(Wire.frame("c1", "task.updated", Wire.updated("taskId", "t1", "01", "02", buildJsonObject {
             put("status", "archiving"); put("archivingAt", 5L)
         })))
@@ -1755,7 +1759,10 @@ class AgentSessionTest {
         eventually({ session.catalog.value.cursor }) { it == "c2" }
         eventually({ agent.calls }) { "GET /v0/tasks/t1" in it }
         eventually({ session.catalog.value.tasks["t1"] }) { it != null }
-        assertFalse("at1" in session.feed.value.conversations.map { it.agentId })
+        watch.cancel()
+        assertFalse("the task came back", cameBack.isCompleted)
+        // Home from the catalog the read left, whether or not it is derived yet.
+        assertFalse("at1" in AgentFeed.derive(session.catalog.value).conversations.map { it.agentId })
         assertNull(session.notice.value)
     }
 
