@@ -2201,8 +2201,8 @@ change its wire behaviour on Android alone.
   `scrollsHeader`), to the screen's edges: under the bar and under its
   action, which floats over it, with no fade at either (Kirill); at its
   end the last card rests the margin over the action. It is the title alone, no body line, over
-  GitHub's card (`ui/gates/GitHubCard.kt`: "Connect GitHub" beside its logo and the line that goes on from it
-  under ("And let your agents ship"), then desktop's three points, on a
+  GitHub's card (`ui/gates/GitHubCard.kt`: its name beside its logo and why one would connect it under
+  ("Let your agents ship"; the card says Connect once, on its button), then desktop's three points, on a
   dark ground of its own with the code doodles behind, on either theme),
   then any other plugin the server needs as a row, then the other tools by
   group one gap under, a card each (`ToolCard`, `ToolJob`): a flat

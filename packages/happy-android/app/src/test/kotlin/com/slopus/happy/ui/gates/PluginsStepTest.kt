@@ -498,8 +498,10 @@ class PluginsStepTest {
         assertDp("name height", 24, name.height)
         // Why connect it, one line under the name; the two centred on the logo.
         val pitch = box(OnboardingStepTags.GITHUB_PITCH)
-        rule.onNodeWithText("Connect GitHub").assertIsDisplayed()
-        rule.onNodeWithText("And let your agents ship").assertIsDisplayed()
+        rule.onNodeWithText("GitHub").assertIsDisplayed()
+        rule.onNodeWithText("Let your agents ship").assertIsDisplayed()
+        // The card says Connect once, on its button (Kirill).
+        rule.onAllNodesWithText("Connect GitHub").assertCountEquals(0)
         assertDp("pitch top", name.bottom, pitch.top)
         assertDp("pitch left", name.left, pitch.left)
         assertDp("pitch height", 19, pitch.height)
@@ -545,9 +547,9 @@ class PluginsStepTest {
         assertEquals(before, tags.map(::box))
         val button = box(OnboardingStepTags.plugin(GITHUB))
         rule.onAllNodesWithText("Connect").assertCountEquals(0)
-        // The heading and its line stay as they were.
-        rule.onNodeWithText("Connect GitHub").assertIsDisplayed()
-        rule.onNodeWithText("And let your agents ship").assertIsDisplayed()
+        // The name and its line stay as they were.
+        rule.onNodeWithText("GitHub").assertIsDisplayed()
+        rule.onNodeWithText("Let your agents ship").assertIsDisplayed()
         rule.onAllNodesWithContentDescription("Connect GitHub").assertCountEquals(0)
         rule.onNodeWithText("Connected", useUnmergedTree = true).assertIsDisplayed()
         val connected = box(OnboardingStepTags.GITHUB_CONNECTED)
