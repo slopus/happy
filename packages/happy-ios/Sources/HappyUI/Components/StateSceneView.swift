@@ -49,6 +49,9 @@ public enum StateScene: String, CaseIterable, Sendable {
     case openHands = "open-hands"
     /// Happy Cloud's own: over Your servers.
     case cloudVariation = "cloud-variation"
+    /// A card on file, and the credit it brings: onboarding's Add a card
+    /// (a 🪩, desktop's; Steve, 2026-12-15).
+    case mirrorBall = "mirror-ball"
 
     /// Whether it rests on its first frame rather than its last: the magic
     /// wand, a loop whose ends are the same still wand, so a tap plays its

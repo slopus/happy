@@ -19,7 +19,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Sign in your computer, Finish on your computer (a computer's request, `SignInRequestLink`) | `ComputerSignInViewController` | `CloudStageLayout` (centered, hero-anchored) | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
-| Onboarding: Add a card (`paymentMethod`, owners; Stripe's page in the app's browser, then on by itself once the card is on file) | `OnboardingCardViewController` | `CloudStageLayout` (raised) | Status |
+| Onboarding: Add a card (`paymentMethod`, owners; the 🪩, Skip for now in the bar; Stripe's page in the app's browser, then on by itself once the card is on file) | `OnboardingCardViewController` | `CloudStageLayout` (raised) | Status |
 | Onboarding: notifications, notices, Continue on your computer (`OnboardingComputerViewController`); Continue setup on your computer (`SetupWait`, a pairing's) | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised; the wait is `letter`, its still TV and title where Open Happy on your computer has them, `InstallDesktopViewController.Anchor`) | Status |
 | Agent pairing (connecting, emoji, waiting, ended) | `AgentPairingScreens` | `AgentPairingLayout` with a `Hero` (on the gradient: Open Happy on your computer's still TV and title place, Link your computer in its type, the computer's name 4 under it, then the question, emoji, answers and status, scrolling when they don't fit; no bar title) | Status |
 

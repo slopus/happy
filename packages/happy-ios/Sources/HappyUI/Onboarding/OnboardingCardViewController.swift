@@ -38,9 +38,11 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         self.session = session
         self.skippable = skippable
         body = Strings.CloudOnboarding.cardBody
-        super.init(context: context, scene: .closedLock, title: Strings.CloudOnboarding.cardTitle, body: body,
+        super.init(context: context, scene: .mirrorBall, title: Strings.CloudOnboarding.cardTitle, body: body,
                    primary: Strings.CloudOnboarding.addCard, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         raisesHeader = true
+        // Skip for now in the bar, as the other steps have it (Steve, 2026-12-15).
+        secondaryInBar = true
     }
 
     isolated deinit {

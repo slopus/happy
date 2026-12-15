@@ -62,6 +62,16 @@ recorded there.
 | `open-hands.json`  | `7b5b9d98156057d2fb4cb895f0a462e943942be190dd0a302935e2ef306420b4` |
 | `cloud-variation.json` | `4833ea8c714e353818667d8c8e39ce807273e86c79c2d473f2331a00526600aa` |
 
+## `mirror-ball.json`, onboarding's Add a card
+
+happy-desktop's, from `packages/happy-desktop-ui/src/assets/animations` at its
+`main` on 15 December 2026, byte for byte (desktop's copy is already compact;
+SHA-256 `58f32f20c8ac9d81f1cc403f6a473e1ff4480cd6aff986d1327efcc95d060a81`, as
+desktop's `PROVENANCE.md` records it). Desktop records it as supplied by the
+project owner on 26 August 2026, upstream and licence not recorded there.
+Steve chose it for the card step (`OnboardingCardViewController`, the
+`mirrorBall` scene) on 15 December 2026.
+
 ## `podcast-mic.json`, voice's sheets
 
 Not desktop's, and not under `LICENSE` here. Supplied with the request for
