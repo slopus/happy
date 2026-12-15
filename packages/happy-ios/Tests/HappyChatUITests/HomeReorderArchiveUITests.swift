@@ -4,8 +4,7 @@ import XCTest
 /// computer keeps moves and archives as the daemon does): a task held still
 /// lifts without a preview and goes back where it was, a task held and
 /// moved up past another lands there and stays once the computer has it,
-/// and a task swiped all the way across leaves the person's list, archiving
-/// nothing.
+/// and a full swipe removes a task from the person's list without archiving.
 /// `HAPPY_RECORD_SECONDS` records what the window draws meanwhile
 /// (`-recordFrames`).
 @MainActor
@@ -61,12 +60,13 @@ final class HomeReorderArchiveUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         XCTAssertLessThan(report.frame.minY, landing.frame.minY, "the task went back")
 
-        // Swiped all the way across: left, its row gone, the task not archived.
+        // Draw the whole gesture across the card. A fast flick can release
+        // before 55% of the card has moved, leaving Remove exposed instead.
         let onboarding = app.descendants(matching: .any)["row:space:Onboarding emails"]
         XCTAssertTrue(onboarding.exists)
         let right = onboarding.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
         let left = onboarding.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
-        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0.1)
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(wait { !onboarding.exists }, "the swiped task is still listed")
         shot("3-removed")
         Thread.sleep(forTimeInterval: 2.5)
