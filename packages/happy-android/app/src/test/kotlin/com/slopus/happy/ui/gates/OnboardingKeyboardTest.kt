@@ -38,6 +38,7 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.connection.CloudCreateScreen
+import com.slopus.happy.ui.connection.CloudEmailScreen
 import com.slopus.happy.ui.connection.CloudProfileScreen
 import com.slopus.happy.ui.connection.CloudProfileTags
 import com.slopus.happy.ui.connection.CloudSpec
@@ -113,16 +114,14 @@ class OnboardingKeyboardTest {
         rule.waitForIdle()
     }
 
-    private fun insets(keyboard: Int) {
+    private fun insets(keyboard: Int, visible: Boolean = keyboard > 0) {
         rule.runOnUiThread {
             val density = rule.activity.resources.displayMetrics.density
             val builder = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS * density).toInt(), 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (NAVIGATION * density).toInt()))
-            if (keyboard > 0) {
-                builder.setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (keyboard * density).toInt()))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
-            }
+            builder.setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (keyboard * density).toInt()))
+                .setVisible(WindowInsetsCompat.Type.ime(), visible)
             ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, builder.build())
         }
         rule.waitForIdle()
@@ -221,6 +220,47 @@ class OnboardingKeyboardTest {
             }
             frame(0)
             assertEquals(down, field.bounds)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun emailFollowsInsetsThroughDismissal() {
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent {
+            HappyTheme(preference = ThemePreference.Light) { CloudEmailScreen("", false, null, 0, {}, {}, {}) }
+        }
+        insets(0)
+        rule.node(CloudTags.EMAIL).performClick()
+        checkDismissal(CloudTags.EMAIL, CloudTags.PRIMARY, PHONE_HEIGHT, PHONE_KEYBOARD)
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun inviteFollowsInsetsThroughDismissal() {
+        show(teammates, 0, tap = true)
+        checkDismissal(OnboardingStepTags.INVITE_EMAIL, CloudTags.SECONDARY, SMALL_HEIGHT, SMALL_KEYBOARD)
+    }
+
+    /** Android can report the IME hidden before its last inset or visible after it reaches zero. */
+    private fun checkDismissal(field: String, last: String, screen: Int, keyboard: Int) {
+        fun positions() = listOf(field, CloudTags.TITLE, CloudTags.PRIMARY, last).map { rule.node(it).bounds }
+        val down = positions()
+        rule.mainClock.autoAdvance = false
+        for (visible in listOf(true, false)) {
+            keyboardUp(keyboard)
+            for (height in listOf(keyboard, 200, 100, 64, 56, 48, 32, NAVIGATION, 8, 0)) {
+                insets(height, visible)
+                rule.mainClock.advanceTimeByFrame()
+                val bottom = maxOf(NAVIGATION + 48, height + 16)
+                assertDp("action at $height dp, visible=$visible", screen - bottom, rule.node(last).bounds.bottom)
+            }
+            val zero = positions()
+            insets(0, visible = false)
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("no jump when visibility clears", zero, positions())
+            rule.mainClock.advanceTimeBy(1_000)
+            assertEquals("back at rest", down, positions())
         }
     }
 
