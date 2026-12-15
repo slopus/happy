@@ -621,6 +621,8 @@ internal fun OnboardingAccountBar(
     drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
     barAction: CloudAction? = null,
     opaque: Boolean = menu.entries.size > 1,
+    /** At the end, in the bar's ink: a sign-in step's ⋮ ([ProvideOnboardingHeader]). */
+    end: (@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     val ink = if (opaque) colors.text else if (colors.dark) StartSpec.darkText else StartSpec.lightText
@@ -656,10 +658,31 @@ internal fun OnboardingAccountBar(
                 if (barAction != null) Box(Modifier.glass(RoundedCornerShape(percent = 50))) {
                     BarTextControl(barAction, ink)
                 }
+                end?.invoke(this, ink)
             },
             inset = com.slopus.happy.ui.components.HomeCardSpec.inset,
         )
     }
+}
+
+/**
+ * Onboarding's header ([com.slopus.happy.ui.connection.LocalOnboardingHeader])
+ * over [content], the steps before a server's walk (Connect, the self-hosted
+ * pairing, Happy Cloud's sign-in), while an account is open: the
+ * person is adding one beside it, so home's opaque bar
+ * ([OnboardingAccountBar]) is there from the first step, as it is over the
+ * walk once the new server opens (Kirill, 2026-12-15). With none open (the
+ * first launch) the steps keep their own bars.
+ */
+@Composable
+fun ProvideOnboardingHeader(graph: AppGraph, content: @Composable () -> Unit) {
+    val menu = rememberAccountMenu(graph)
+    val onSwitch = rememberHomeAccountSwitch(graph)
+    val header: (@Composable ((@Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Color) -> Unit)?) -> Unit)? =
+        if (menu.active == null) null else remember(menu, onSwitch) {
+            { end -> OnboardingAccountBar(menu, "", onSwitch, opaque = true, end = end) }
+        }
+    CompositionLocalProvider(com.slopus.happy.ui.connection.LocalOnboardingHeader provides header, content = content)
 }
 
 /**

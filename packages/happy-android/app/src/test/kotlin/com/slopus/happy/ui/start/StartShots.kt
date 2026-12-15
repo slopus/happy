@@ -48,7 +48,7 @@ class StartShots {
     @Test fun cloud() = shot("1-first-screen-cloud") { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud) }
     @Test fun selfHosted() = shot("2-first-screen-self-hosted") { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.SelfHosted) }
     @Test fun cloudDark() = shot("3-first-screen-dark", dark = true) { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud) }
-    @Test fun connect() = shot("4-connect-add-server") { StartScreen(connecting = false, onStart = {}, onScan = {}, onClose = {}) }
+    @Test fun connect() = shot("4-connect-add-server") { StartScreen(connecting = false, onStart = {}, onScan = {}) }
 
     @Test fun signIn() = shot("5-cloud-sign-in") {
         CloudScreen(

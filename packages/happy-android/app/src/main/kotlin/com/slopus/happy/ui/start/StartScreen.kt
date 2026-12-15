@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.connection.CloudSpec
+import com.slopus.happy.ui.connection.LocalOnboardingHeader
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -62,8 +63,6 @@ object StartTags {
     const val CONNECT = "start.connect"
     /** The ⋮ at the top right, holding Get help ([StartMore]). */
     const val MORE = "start.more"
-    /** Connect's ✕, at the top left. */
-    const val CLOSE = "start.close"
     const val TOGGLE = "start.toggle"
     const val TOGGLE_CLOUD = "start.toggle.cloud"
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
@@ -123,17 +122,18 @@ object StartSpec {
 /**
  * The first screen, shown while there is no Happy account and no agent
  * connection, on first launch too (Steve, 2026-12-14); also Connect's (the account menu's and Settings',
- * [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the top left
- * ([onClose]): one screen asks where agents run, however the person comes
- * to it, as iOS's StartViewController. No header (Steve's exception,
- * AGENTS.md): the Grain Gradient fills the window behind the system bars;
+ * [com.slopus.happy.ui.connection.ConnectRoute]), with no ✕ (Kirill,
+ * 2026-12-15: system back closes it): one screen asks where agents run,
+ * however the person comes to it, as iOS's StartViewController. No header
+ * on first launch (Steve's exception, AGENTS.md); as Connect, onboarding's
+ * header ([LocalOnboardingHeader]) over it, the ⋮ at its end, as over every
+ * step after it. The Grain Gradient fills the window behind the system bars;
  * everything else keeps out of the bars and the cutout. It ignores the
  * keyboard. Its ⋮ is the self-hosted flow's ([StartMore], as
  * [InstallDesktopScreen]'s and the scanner's): the other ways in, then Get
  * help.
  *
- *   ✕ (top left)   Connect's close, a 48 target 4 in; none on first launch
- *   ⋮ (top right)  [StartMore], a 48 target 4 in
+ *   ⋮ (top right)  [StartMore], a 48 target 4 in; as Connect, the header's
  *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
  *                  Steve) and the toggle:
  *                  what Happy is ([StartSlides]), whichever way is chosen
@@ -160,7 +160,6 @@ fun StartScreen(
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
     initialWay: StartWay = StartWay.SelfHosted,
-    onClose: (() -> Unit)? = null,
     /** The ⋮'s ways in ([StartMenu]); with none, it holds Get help alone. */
     customServerLabel: String? = null,
     onEnterLink: (() -> Unit)? = null,
@@ -172,6 +171,18 @@ fun StartScreen(
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
     var way by rememberSaveable { mutableStateOf(initialWay) }
+    val header = LocalOnboardingHeader.current
+    val more: @Composable (Color) -> Unit = { ink ->
+        StartMore(
+            tint = ink,
+            modifier = Modifier.testTag(StartTags.MORE),
+            enabled = !connecting,
+            customServerLabel = customServerLabel,
+            onEnterLink = onEnterLink,
+            onRestore = onRestore,
+            onServer = onServer,
+        )
+    }
     Box(modifier = modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -194,8 +205,8 @@ fun StartScreen(
                     .heightIn(min = viewport),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // The ⋮'s row, kept clear (no logotype, Steve).
-                Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
+                // The ⋮'s row, kept clear (no logotype, Steve); under onboarding's header, its room.
+                Spacer(Modifier.height(if (header != null) CloudSpec.barHeight else StartSpec.controlsPadding + StartSpec.control))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Spacer(Modifier.weight(1f))
                 StartGallery(
@@ -210,22 +221,13 @@ fun StartScreen(
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
-                if (onClose != null) {
-                    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, onClose, Modifier.testTag(StartTags.CLOSE))
-                }
+            if (header == null) Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 Spacer(Modifier.weight(1f))
-                StartMore(
-                    tint = tint,
-                    modifier = Modifier.testTag(StartTags.MORE),
-                    enabled = !connecting,
-                    customServerLabel = customServerLabel,
-                    onEnterLink = onEnterLink,
-                    onRestore = onRestore,
-                    onServer = onServer,
-                )
+                more(tint)
             }
         }
+        // Connect's: onboarding's header from this first step on, its ⋮ at the header's end.
+        header?.invoke { ink -> more(ink) }
     }
 }
 

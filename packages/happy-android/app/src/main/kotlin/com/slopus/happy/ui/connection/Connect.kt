@@ -13,8 +13,10 @@ import kotlinx.serialization.Serializable
 /**
  * Connect, the account menu's and Settings' Add: the first screen itself
  * ([Start]), its toggle between Happy Cloud and Self Hosted, Start straight
- * to the way chosen and Scan QR code under it, with ✕ at its top left, as
- * iOS's. One screen asks where agents run, however the person comes to it.
+ * to the way chosen and Scan QR code under it. No ✕: onboarding's header
+ * ([com.slopus.happy.ui.gates.ProvideOnboardingHeader]) is over it from
+ * this first step on, and system back closes it. One screen asks where
+ * agents run, however the person comes to it.
  */
 @Serializable data object ConnectRoute
 
@@ -29,5 +31,5 @@ fun rememberConnect(nav: NavHostController): () -> Unit = remember(nav) {
 
 @Composable
 fun Connect(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
-    Start(graph, nav, add, onClose = { nav.popBackStack() })
+    com.slopus.happy.ui.gates.ProvideOnboardingHeader(graph) { Start(graph, nav, add) }
 }

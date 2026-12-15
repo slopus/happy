@@ -270,7 +270,8 @@ win:
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
-  itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
+  itself (`ConnectRoute`), with no ✕ but onboarding's header (below; system
+  back closes it): Self Hosted or Happy Cloud,
   and Scan QR code either way. Self Hosted's Start goes to Open Happy on
   your computer and then the scanner, which says at its top where the code
   is (`scan_explanation`: Local Happy's setup, or Settings › Mobile
@@ -2165,7 +2166,13 @@ change its wire behaviour on Android alone.
   the phone it is opaque, home's surface and ink up under the status bar,
   and stays over the cover too (the cover leaves the bar's room), so the
   header never leaves while a new server is signed in and onboarded
-  (Kirill, 2026-12-15); a first server's walk keeps it clear. The drawer over the walk is its
+  (Kirill, 2026-12-15); a first server's walk keeps it clear. The same
+  opaque header is there from the very first step: with an account open,
+  Connect, Pair my computer and Happy Cloud's sign-in (`CloudRoute`, its
+  email and code pages) draw it in place of their own bar
+  (`ProvideOnboardingHeader`, `LocalOnboardingHeader`, `CloudStepBar`),
+  the step's ⋮ (and Your servers' +) at its end, and no back or ✕: system
+  back does what they did. The drawer over the walk is its
   header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
   vertically centred) and Logout in Settings' place (Kirill;
   `AgentDrawer(onLogout)`, Settings' confirm and removal). The AI step is desktop's

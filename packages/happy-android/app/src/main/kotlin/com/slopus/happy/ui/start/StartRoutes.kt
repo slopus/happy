@@ -35,7 +35,7 @@ import kotlinx.serialization.Serializable
  * the same screen ([com.slopus.happy.ui.connection.Connect]).
  */
 @Composable
-fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
+fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
     // Nothing to read from disk: the first frame is the whole screen.
     ReportDrawn()
 
@@ -46,7 +46,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     val waiting = agents.firstOrNull { it.waitlisted }
     OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
     // Scan QR code and Enter link manually: what is read decides the rest. Restore and Happy CLI server are no way of the catalog's.
-    // Read as the person chooses: a phone whose only account can't be used is adding one, even with no ✕.
+    // Read as the person chooses: a phone whose only account can't be used is adding one.
     val surface = { if (graph.signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount }
     val scanCode = { open: () -> Unit ->
         Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.ScanCode, surface()))
@@ -66,7 +66,6 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
             }
         },
         onScan = { scanCode(add::scan) },
-        onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),
         onEnterLink = { scanCode { add.enteringLink = true } },
         onRestore = { nav.navigate(RestoreRoute) },

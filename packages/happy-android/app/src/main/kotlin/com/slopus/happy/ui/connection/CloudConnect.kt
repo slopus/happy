@@ -34,6 +34,7 @@ import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.analytics.OnboardingStep
 import com.slopus.happy.analytics.OnboardingStepShown
 import com.slopus.happy.AppGraph
+import com.slopus.happy.ui.gates.ProvideOnboardingHeader
 import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
 import com.slopus.happy.connection.CloudAccount
@@ -162,18 +163,19 @@ internal fun NavHostController.openNamedCloudServer(graph: AppGraph, name: Strin
 
 fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     val account = graph.cloudAccount ?: return
-    page<CloudRoute> { entry -> CloudFlowPage(graph, account, nav, entry) }
+    // Happy Cloud's sign-in under onboarding's header while another account is open, as Connect before it and the walk after.
+    page<CloudRoute> { entry -> ProvideOnboardingHeader(graph) { CloudFlowPage(graph, account, nav, entry) } }
     cloudCreateRedirect(nav)
     page<PhoneSignInRoute> { entry -> PhoneSignInEntry(graph, nav, entry) }
     page<ComputerSignInRoute> { entry -> ComputerSignInEntry(graph, nav, entry) }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
     page<CloudEmailRoute> {
         CloudStepShown(graph, account, OnboardingStep.Email)
-        CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email)
+        ProvideOnboardingHeader(graph) { CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email) }
     }
     page<CloudEmailCodeRoute> { entry ->
         CloudStepShown(graph, account, OnboardingStep.EmailCode)
-        CloudEmailCode(account, nav, entry.toRoute<CloudEmailCodeRoute>().email)
+        ProvideOnboardingHeader(graph) { CloudEmailCode(account, nav, entry.toRoute<CloudEmailCodeRoute>().email) }
     }
     page<CloudMembersRoute> { entry -> CloudMembers(graph, nav, entry.toRoute<CloudMembersRoute>().connectionId) }
     page<CloudTeamsRoute> { entry -> CloudTeams(graph, nav, entry.toRoute<CloudTeamsRoute>().connectionId, entry) }

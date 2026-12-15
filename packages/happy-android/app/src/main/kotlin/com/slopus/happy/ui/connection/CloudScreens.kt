@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -424,6 +425,8 @@ internal fun CloudFrame(
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
     // The step's one scroll, whichever way it is laid out: the gradient holds still while it moves (iOS's).
     val scroll = rememberScrollState()
+    // Under onboarding's header, its room; else the floating controls' row.
+    val barRoom = if (LocalOnboardingHeader.current != null) CloudSpec.barHeight else StartSpec.controlsPadding + StartSpec.control
     Box(Modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -546,7 +549,7 @@ internal fun CloudFrame(
             if (deck != null) {
                 WelcomeSlidesLead(deck, text)
             } else {
-                Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else StartSpec.controlsPadding + StartSpec.control + if (spread) CloudSpec.spreadLead else StartGallerySpec.margin))
+                Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else barRoom + if (spread) CloudSpec.spreadLead else StartGallerySpec.margin))
             }
             if (!spread) Spacer(Modifier.weight(1f))
             Column(
@@ -617,7 +620,7 @@ internal fun CloudFrame(
             } else if (pinActions) {
                 // The actions stay at the bottom; the words scroll between them and the bar, never under it.
                 Column(
-                    Modifier.fillMaxSize().padding(top = StartSpec.controlsPadding + StartSpec.control, bottom = StartSpec.bottomPadding),
+                    Modifier.fillMaxSize().padding(top = barRoom, bottom = StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // A short screen can still have a scroll range with the IME down. Clear any
@@ -672,16 +675,14 @@ internal fun CloudFrame(
         }
         // One bar for every Happy Cloud step, Your servers' (iOS's): back in a round glass control, and at the end
         // one glass capsule for ⋮, over the gradient.
-        if (onBack != null || leadingClose != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-            CloudBar(
-                ink = text,
-                onBack = onBack,
-                leadingClose = leadingClose,
-                end = if (menu.isEmpty()) null else {
-                    { CloudBarMenu(menu, text) }
-                },
-            )
-        }
+        CloudStepBar(
+            ink = text,
+            onBack = onBack,
+            leadingClose = leadingClose,
+            end = if (menu.isEmpty()) null else {
+                { ink -> CloudBarMenu(menu, ink) }
+            },
+        )
         // Over everything, the bar too, and in nobody's way: it takes no room.
         Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
     }
@@ -949,6 +950,7 @@ private fun YourServers(
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
     val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth).fillMaxWidth()
+    val header = LocalOnboardingHeader.current
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -957,7 +959,9 @@ private fun YourServers(
             Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ServersBar(ink, opening, email, onBack = { if (!opening) onSignOut() }, onCreate, onSignOut, onHelp = { help = true })
+            // Under onboarding's header, its room: the header is drawn over the step, below.
+            if (header != null) Spacer(Modifier.height(CloudServersSpec.barHeight))
+            else ServersBar(ink, opening, email, onBack = { if (!opening) onSignOut() }, onCreate, onSignOut, onHelp = { help = true })
             Column(column.padding(top = CloudServersSpec.titleTop), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     stringResource(R.string.cloud_servers_title),
@@ -1010,6 +1014,7 @@ private fun YourServers(
         }
         // Why the list didn't load, over the top until closed, moving nothing.
         var closed by remember(failure) { mutableStateOf(false) }
+        header?.invoke { headerInk -> ServersBarEnd(headerInk, opening, email, onCreate, onSignOut, onHelp = { help = true }) }
         Toast(failure?.takeIf { !closed }?.let { stringResource(cloudFailureText(it)) }, { closed = true })
     }
 }
@@ -1065,33 +1070,58 @@ private fun ServersBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        Row(Modifier.glass(RoundedCornerShape(percent = 50))) {
-            BarControl(Ionicon.Add, stringResource(R.string.cloud_create_server), ink, enabled = !opening, onClick = onCreate, modifier = Modifier.testTag(CloudTags.CREATE))
-            Box {
-                var open by remember { mutableStateOf(false) }
-                BarControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), ink, enabled = !opening, onClick = { open = true }, modifier = Modifier.testTag(CloudTags.MENU))
-                HappyDropdownMenu(expanded = open && !opening, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = StartSpec.menuMinWidth)) {
-                    HappyMenuSection(email?.let { stringResource(R.string.cloud_signed_in_as, it) } ?: stringResource(R.string.cloud_signed_in))
-                    HappyMenuItem(
-                        label = stringResource(R.string.cloud_use_another_account),
-                        leading = { Icon(Ionicon.PersonAddOutline, StartSpec.menuIcon, LocalContentColor.current) },
-                        onClick = {
-                            open = false
-                            onSignOut()
-                        },
-                    )
-                    HappyMenuDivider()
-                    HappyMenuItem(
-                        label = stringResource(R.string.onboarding_get_help),
-                        leading = { Icon(Ionicon.HelpCircleOutline, StartSpec.menuIcon, LocalContentColor.current) },
-                        onClick = {
-                            open = false
-                            onHelp()
-                        },
-                    )
-                }
-            }
+        Row(Modifier.glass(RoundedCornerShape(percent = 50))) { ServersBarEnd(ink, opening, email, onCreate, onSignOut, onHelp) }
+    }
+}
+
+/** Your servers' + and ⋮: in its own bar's capsule, or at the end of onboarding's header ([LocalOnboardingHeader]). */
+@Composable
+private fun ServersBarEnd(ink: Color, opening: Boolean, email: String?, onCreate: () -> Unit, onSignOut: () -> Unit, onHelp: () -> Unit) {
+    BarControl(Ionicon.Add, stringResource(R.string.cloud_create_server), ink, enabled = !opening, onClick = onCreate, modifier = Modifier.testTag(CloudTags.CREATE))
+    Box {
+        var open by remember { mutableStateOf(false) }
+        BarControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), ink, enabled = !opening, onClick = { open = true }, modifier = Modifier.testTag(CloudTags.MENU))
+        HappyDropdownMenu(expanded = open && !opening, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = StartSpec.menuMinWidth)) {
+            HappyMenuSection(email?.let { stringResource(R.string.cloud_signed_in_as, it) } ?: stringResource(R.string.cloud_signed_in))
+            HappyMenuItem(
+                label = stringResource(R.string.cloud_use_another_account),
+                leading = { Icon(Ionicon.PersonAddOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                onClick = {
+                    open = false
+                    onSignOut()
+                },
+            )
+            HappyMenuDivider()
+            HappyMenuItem(
+                label = stringResource(R.string.onboarding_get_help),
+                leading = { Icon(Ionicon.HelpCircleOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                onClick = {
+                    open = false
+                    onHelp()
+                },
+            )
         }
+    }
+}
+
+/**
+ * Onboarding's header while an account is added beside the one open
+ * (Kirill, 2026-12-15): home's bar, opaque
+ * ([com.slopus.happy.ui.gates.OnboardingAccountBar]), from the first step
+ * (Connect) through Happy Cloud's sign-in to the server's walk, in place of
+ * each step's own bar. No back or ✕: system back still does what they did.
+ * [end] is the step's ⋮, in the header's ink. Null: the step's own bar.
+ */
+val LocalOnboardingHeader = compositionLocalOf<(@Composable (end: (@Composable RowScope.(Color) -> Unit)?) -> Unit)?> { null }
+
+/** A Happy Cloud step's bar: [LocalOnboardingHeader] where it is given, else [CloudBar] under the status bar. */
+@Composable
+internal fun CloudStepBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, end: (@Composable RowScope.(Color) -> Unit)?) {
+    val header = LocalOnboardingHeader.current
+    if (header != null) return header(end)
+    if (onBack == null && leadingClose == null && end == null) return
+    Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        CloudBar(ink = ink, onBack = onBack, leadingClose = leadingClose, end = end?.let { { it(ink) } })
     }
 }
 
@@ -1432,11 +1462,8 @@ private fun CloudDeck(
         // Every Cloud step's bar: back, and the ⋮ with Get help alone.
         var help by remember { mutableStateOf(false) }
         if (help) GetHelpAlert(onDismiss = { help = false })
-        Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-            CloudBar(ink = text, onBack = onBack) {
-                CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)), text)
-            }
-        }
+        val getHelp = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline))
+        CloudStepBar(ink = text, onBack = onBack) { ink -> CloudBarMenu(getHelp, ink) }
     }
 }
 
