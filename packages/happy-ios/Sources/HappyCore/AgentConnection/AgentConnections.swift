@@ -481,7 +481,7 @@ public final class AgentConnections {
         catch { startConnections(); throw error }
         credentials[id] = savedCredentials
         accounts.removeAll { $0.id == id }; accounts.append(account); activeID = id
-        for (otherID, engine) in engines where otherID != id { await engine.pause() }
+        for (otherID, engine) in engines where otherID != id { await engine.pauseSoon() }
         onChange?(); startConnections()
         return account
     }
@@ -526,7 +526,7 @@ public final class AgentConnections {
             activeID = id; left = false
             // Every engine pauses; `select` starts this one again, an engine
             // that gave up when the old sign-in ended included.
-            for engine in engines.values { await engine.pause() }
+            for engine in engines.values { await engine.pauseSoon() }
         }
         onChange?(); startConnections()
         return account
@@ -540,7 +540,8 @@ public final class AgentConnections {
         activeID = id; left = id == nil && (leaving || left); keepStartup(); onChange?()
         for (accountID, engine) in engines {
             if foreground && accountID == id { await resume(accountID, engine) }
-            else { await engine.pause() }
+            // The others wind down on their own: a switch never waits on them.
+            else { await engine.pauseSoon() }
         }
     }
 
@@ -674,7 +675,7 @@ public final class AgentConnections {
             guard self.activeID == id else { return }
             for (accountID, engine) in self.engines {
                 if self.foreground && accountID == id { await self.resume(accountID, engine) }
-                else { await engine.pause() }
+                else { await engine.pauseSoon() }
             }
         }
     }

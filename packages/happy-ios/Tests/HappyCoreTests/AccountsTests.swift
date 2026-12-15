@@ -93,6 +93,25 @@ final class AccountsTests: XCTestCase {
         await account.session?.stop()
     }
 
+    func testQuickSwitchesNeverFailAndTheLastOneOpens() async throws {
+        let keychain = AccountsKeychain()
+        let account = try await twoAccounts(keychain)
+        let first = try accountID(shared), other = try accountID(second)
+        let switches = [first, other, first, other, first].map { id in
+            Task { () -> Error? in
+                do { try await account.switchAccount(to: id); return nil } catch { return error }
+            }
+        }
+        var errors: [Error] = []
+        for task in switches { if let error = await task.value { errors.append(error) } }
+        XCTAssertTrue(errors.allSatisfy { $0 is CancellationError }, "only superseded switches end early: \(errors)")
+        XCTAssertFalse(errors.contains { ($0 as? AccountSwitchError) == .operationInProgress })
+        XCTAssertEqual(account.session?.credentials, shared)
+        try await account.switchAccount(to: other)
+        XCTAssertEqual(account.session?.credentials, second)
+        await account.session?.stop()
+    }
+
     func testAttachmentPicturesStayWithTheirAccount() async throws {
         let keychain = AccountsKeychain()
         let account = try await twoAccounts(keychain)
