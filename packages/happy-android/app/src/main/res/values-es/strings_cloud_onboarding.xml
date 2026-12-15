@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">Omitir por ahora</string>
+    <string name="cloud_onboarding_skip_action">Omitir</string>
     <string name="cloud_onboarding_check_again">Comprobar de nuevo</string>
     <string name="cloud_onboarding_couldnt_skip">No se pudo omitir este paso. Inténtalo de nuevo.</string>
     <string name="cloud_onboarding_couldnt_check">No se pudo contactar con el servidor. Inténtalo de nuevo.</string>

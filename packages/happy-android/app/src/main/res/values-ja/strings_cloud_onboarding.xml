@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">今はスキップ</string>
+    <string name="cloud_onboarding_skip_action">スキップ</string>
     <string name="cloud_onboarding_check_again">もう一度確認</string>
     <string name="cloud_onboarding_couldnt_skip">このステップをスキップできませんでした。もう一度お試しください。</string>
     <string name="cloud_onboarding_couldnt_check">サーバーに接続できませんでした。もう一度お試しください。</string>

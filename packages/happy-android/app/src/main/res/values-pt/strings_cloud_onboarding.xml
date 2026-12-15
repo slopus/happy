@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">Pular por enquanto</string>
+    <string name="cloud_onboarding_skip_action">Pular</string>
     <string name="cloud_onboarding_check_again">Verificar de novo</string>
     <string name="cloud_onboarding_couldnt_skip">Não foi possível pular esta etapa. Tente de novo.</string>
     <string name="cloud_onboarding_couldnt_check">Não foi possível acessar o servidor. Tente de novo.</string>

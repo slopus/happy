@@ -7,6 +7,7 @@
 -->
 <resources>
     <string name="cloud_onboarding_skip">Skip for now</string>
+    <string name="cloud_onboarding_skip_action">Skip</string>
     <string name="cloud_onboarding_check_again">Check again</string>
     <string name="cloud_onboarding_couldnt_skip">Couldn\'t skip this step. Try again.</string>
     <string name="cloud_onboarding_couldnt_check">Couldn\'t reach the server. Try again.</string>

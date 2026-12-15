@@ -774,6 +774,21 @@ private fun CloudFlowScreen.parts(): Pair<CloudHome?, CloudServer?> = when (this
 }
 
 /**
+ * Whether Create your server's form is what the page shows for [screen],
+ * [held] saying whether it was for the one before (iOS's 0e742d98e): from
+ * the name sent until the server is open it stays, spinning, never a
+ * Connecting page. A connect that failed gives way to Connecting's Try
+ * again for good, since the field again could make a second server.
+ */
+internal fun createFormShows(screen: CloudFlowScreen, held: Boolean): Boolean = when (screen) {
+    is Screen.Naming, is Screen.Creating -> screen.form == Form.Create
+    is Screen.Connecting -> held && screen.home?.waitlist != true
+    is Screen.Keeping -> held && screen.home?.waitlist != true
+    is Screen.Entering -> held && screen.home?.waitlist != true
+    else -> false
+}
+
+/**
  * [CloudRoute]: the whole connect flow on one page, whose ViewModel its driver is: it draws the flow's
  * screen, sends it every tap and Back, and leaves when the flow closes or opens a server.
  */
@@ -813,10 +828,14 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
     // A server opening from its row spins there; from the name form, on the form's page.
     var fromList by rememberSaveable { mutableStateOf(true) }
     if (screen.form != null) fromList = false else if (server == null) fromList = true
+    // A server made from Create opens on Create's form, spinning; once a profile was asked for, no longer.
+    var formHeld by rememberSaveable { mutableStateOf(false) }
+    val holdsForm = profile == null && createFormShows(screen, formHeld)
+    if (formHeld != holdsForm) formHeld = holdsForm
     CloudStepShown(graph, account, OnboardingStep.Waitlist.takeIf { screen is Screen.Reserved })
     when {
         profile != null && screen is Screen.Entering -> CloudProfile(graph, driver.entry.value, profile, back)
-        screen.form != null -> CloudNameForm(graph, account, nav, driver, screen, home, note)
+        screen.form != null || holdsForm -> CloudNameForm(graph, account, nav, driver, screen, home, note)
         server == null || fromList && (screen is Screen.Connecting || screen is Screen.Keeping || screen is Screen.Entering) ->
             CloudServers(graph, account, nav, driver, screen, home, server, note)
         screen is Screen.Banned -> CloudAccessScreen(ServerAccess.Banned, onCheck = {}, onBack = back)
@@ -951,6 +970,9 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
     }
     val naming = screen as? Screen.Naming
     val problem = naming?.problem
+    // Whether this is the account's first server, as the form was filled in: the server made doesn't change its words.
+    var first by rememberSaveable { mutableStateOf(home?.servers?.isEmpty() == true) }
+    if (naming != null) first = naming.home.servers.isEmpty()
     // Taken: the check says so under the field until it is typed over.
     val shown = if (problem == Problem.Taken && !closed) CloudName.Taken else availability
     val onName = { typed: String ->
@@ -996,7 +1018,7 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
         onName = onName,
         onCreate = { submit(picked) },
         onBack = { driver.send(Event.Back) },
-        first = home?.servers?.isEmpty() == true,
+        first = first,
         seed = seed,
         picture = rememberPhoto(picked),
         onChoosePicture = choose,

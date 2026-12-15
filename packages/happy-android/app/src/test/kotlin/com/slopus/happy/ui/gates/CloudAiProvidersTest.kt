@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -147,9 +148,49 @@ class CloudAiProvidersTest {
             "AWS keys, billed to your AWS account",
             "Any server that speaks OpenAI’s API",
         )) rule.onNodeWithText(offer).assertIsDisplayed()
-        // Continue waits for an account; Skip for now stays while the step is optional.
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
-        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        // The one action is Skip while the step is optional and nothing is connected: no Continue, no Skip for now.
+        rule.onNodeWithText("Skip").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText("Continue").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
+    }
+
+    /** The pill's ink a little in from its start, clear of its words: the ghost's light ground, or the filled button's dark one. */
+    private fun pillGround(): Int {
+        val root = rule.onRoot().captureToImage().asAndroidBitmap()
+        val pill = rule.onNodeWithTag(CloudTags.PRIMARY, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val pixel = root.getPixel((pill.left + pill.width * 0.06f).toInt(), pill.center.y.toInt())
+        return (pixel shr 16 and 0xFF) + (pixel shr 8 and 0xFF) + (pixel and 0xFF)
+    }
+
+    /**
+     * Optional, nothing connected: one ghost Skip that skips the gate; once an
+     * account is connected, Continue in its very place, filled (iOS's, Steve 2026-12-14).
+     */
+    @Test
+    fun anOptionalStepsActionIsAGhostSkipThenContinueInItsPlace() {
+        val shown = androidx.compose.runtime.mutableStateOf(host())
+        rule.setHappyContent { step(inference, shown.value)() }
+        val skip = rule.node(CloudTags.PRIMARY).bounds
+        assertTrue("a ghost: the surface shows through", pillGround() > 3 * 200)
+        rule.onNodeWithText("Skip").assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip inference"), asked)
+        rule.runOnIdle { shown.value = host(accounts) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Continue").assertIsEnabled()
+        assertEquals(0, rule.onAllNodesWithText("Skip").fetchSemanticsNodes().size)
+        assertEquals(skip, rule.node(CloudTags.PRIMARY).bounds)
+        assertTrue("filled", pillGround() < 3 * 80)
+    }
+
+    /** A required gate takes no skip on the server: Continue, off, until something is connected. */
+    @Test
+    fun aRequiredStepsContinueWaitsForAConnection() {
+        val required = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
+        rule.setHappyContent { step(required)() }
+        rule.onNodeWithText("Continue").assertIsNotEnabled()
+        assertEquals(0, rule.onAllNodesWithText("Skip").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -260,7 +301,8 @@ class CloudAiProvidersTest {
         rule.node(AiProviderTags.SUBMIT).performClick()
         assertEquals(emptyList<String>(), asked)
         assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.ERROR, useUnmergedTree = true).fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.FIELD, useUnmergedTree = true).fetchSemanticsNodes().size)
+        // The key form's field, laid out only to measure the sheet, is no field on it.
+        assertEquals(0, rule.onAllNodes(hasTestTag(AiProviderTags.FIELD) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test

@@ -128,8 +128,10 @@ class CloudOnboardingFlowTest {
         show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(), onComputer = { asked += "computer" }) }
         rule.onNodeWithTag(OnboardingStepTags.ON_COMPUTER).assertIsDisplayed()
         rule.onNodeWithText("Set up AI on your computer").assertIsDisplayed()
-        rule.onNodeWithText("Skip for now").assertIsDisplayed()
-        rule.onNodeWithText("Continue").assertIsNotEnabled()
+        // The one action is Skip while nothing is linked; no Skip for now beside it.
+        rule.onNodeWithText("Skip").assertIsDisplayed()
+        rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
+        rule.onAllNodesWithText("Continue").assertCountEquals(0)
         rule.onNodeWithText("Set up AI on your computer").performClick()
         assertEquals(listOf("computer"), asked)
     }

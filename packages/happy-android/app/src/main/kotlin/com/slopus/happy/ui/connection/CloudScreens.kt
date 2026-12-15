@@ -104,6 +104,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -279,6 +280,12 @@ object CloudSpec {
     val pillGap = 12.dp
     /** How far a pinned screen's words fade at an edge they scroll past. */
     val edgeFade = 32.dp
+    /**
+     * The gradient's frames a second under a list of see-through rows (the
+     * AI and Tools steps, iOS's 30): it moves slowly, and every frame it
+     * draws composites the rows and the faded edges over it again.
+     */
+    const val LIST_SKY_RATE = 30
     val fieldRadius = 16.dp
     val fieldMinHeight = 56.dp
     val spinner = 28.dp
@@ -413,14 +420,23 @@ internal fun CloudFrame(
     raised: Boolean = false,
     /** With [raised], the scene, title and body scroll with [content] from the start, so the whole step scrolls; only the bar and the actions stay. */
     scrollsHeader: Boolean = false,
+    /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
+    skyRate: Int? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright, as iOS's do.
     PortraitOnPhone()
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
+    // The step's one scroll, whichever way it is laid out: the gradient holds still while it moves (iOS's).
+    val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
-        GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
+        GrainGradient(
+            palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
+            modifier = Modifier.fillMaxSize(),
+            maxRate = skyRate,
+            held = { scroll.isScrollInProgress },
+        )
         val actions: @Composable ColumnScope.() -> Unit = {
             // Every step's one width rule (the welcome's): at least connectMinWidth, wider for longer words.
             val buttonWidth = Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)
@@ -441,6 +457,7 @@ internal fun CloudFrame(
                     onClick = primary.onClick,
                     enabled = primary.enabled,
                     loading = primary.loading,
+                    display = if (primary.ghost) RoundButtonDisplay.Ghost else RoundButtonDisplay.Default,
                     modifier = buttonWidth.testTag(CloudTags.PRIMARY),
                 )
             } else if (keepsPrimaryRoom) {
@@ -555,7 +572,6 @@ internal fun CloudFrame(
             val window = maxWidth
             val viewportPx = constraints.maxHeight
             if (pinActions && raised) {
-                val scroll = rememberScrollState()
                 var headerHeight by remember { mutableIntStateOf(0) }
                 var actionsHeight by remember { mutableIntStateOf(0) }
                 // With the keyboard up the actions ride just over it, as iOS's (16), not the resting 48.
@@ -603,7 +619,6 @@ internal fun CloudFrame(
                     Modifier.fillMaxSize().padding(top = StartSpec.controlsPadding + StartSpec.control, bottom = StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val scroll = rememberScrollState()
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
                         val room = maxHeight
                         Column(
@@ -615,7 +630,6 @@ internal fun CloudFrame(
                     actions()
                 }
             } else {
-                val scroll = rememberScrollState()
                 // The step scrolled to its end as the keyboard comes up, as iOS's steps: the last action, and
                 // what is under it, rest over the keyboard, the field above them and the art and title going
                 // up with them, all in the one scroll. It follows the keyboard up and the step as it changes,
@@ -758,6 +772,12 @@ internal class CloudAction(
     val tag: String? = null,
     /** In the ⋮ ([CloudFrame]'s menu): its glyph, Sign out's when none. */
     val icon: Ionicon? = null,
+    /**
+     * As [CloudFrame]'s primary, a ghost pill in its place and width
+     * ([RoundButtonDisplay.Ghost], iOS's glass), for an action that only
+     * passes the step by (Skip).
+     */
+    val ghost: Boolean = false,
 )
 
 @Composable
@@ -1664,6 +1684,13 @@ private fun ServerAvatar(server: CloudServer, image: suspend (String) -> ByteArr
  * `@name` like a username, said to be free or not as the person pauses, in
  * a line whose room is always kept, so nothing moves as it changes; then
  * Create. The account's [first] server says so.
+ *
+ * Create waits for no check (iOS's 0e742d98e): it is on as soon as the
+ * name is valid, and only an answer that the name is taken or reserved
+ * turns it off; otherwise the server's answer to Create decides. [busy]
+ * from Create until the server is open: the keyboard down, the field and
+ * picture off and Create spinning; let go of (refused, no network), the
+ * field takes the keyboard again.
  */
 @Composable
 fun CloudCreateScreen(
@@ -1684,10 +1711,19 @@ fun CloudCreateScreen(
     typing: Boolean = false,
 ) {
     val colors = HappyTheme.colors
+    val focus = LocalFocusManager.current
+    val field = remember { FocusRequester() }
+    // Whether it was busy the last time it changed: only a field let go of takes the keyboard again.
+    val wasBusy = remember { booleanArrayOf(busy) }
+    LaunchedEffect(busy) {
+        if (busy) focus.clearFocus(force = true) else if (wasBusy[0]) field.requestFocus()
+        wasBusy[0] = busy
+    }
+    val taken = availability == CloudName.Taken || availability == CloudName.Reserved
     CloudFrame(
         title = stringResource(R.string.cloud_create),
         body = stringResource(if (first) R.string.cloud_create_first_detail else R.string.cloud_create_detail),
-        primary = CloudAction(stringResource(R.string.cloud_create_button), onCreate, enabled = availability == CloudName.Available && !busy, loading = busy),
+        primary = CloudAction(stringResource(R.string.cloud_create_button), onCreate, enabled = CloudNames.valid(name) && !taken && !busy, loading = busy),
         onBack = onBack,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
         // Create held above the keyboard, as Create your profile's Continue.
@@ -1700,7 +1736,10 @@ fun CloudCreateScreen(
             )
         },
     ) {
-        CloudField(name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, statusBelow = CloudSpec.statusRoom, prefix = "@")
+        CloudField(
+            name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done,
+            statusBelow = CloudSpec.statusRoom, modifier = Modifier.focusRequester(field), prefix = "@",
+        )
         val handle = "@$name"
         // Plain words under the field, as desktop's hint: no pill, and the
         // gradient's own violet and rose, never a bright green or red (Kirill).

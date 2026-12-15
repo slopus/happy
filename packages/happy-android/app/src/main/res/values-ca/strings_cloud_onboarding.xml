@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">Omet de moment</string>
+    <string name="cloud_onboarding_skip_action">Omet</string>
     <string name="cloud_onboarding_check_again">Torna a comprovar</string>
     <string name="cloud_onboarding_couldnt_skip">No s’ha pogut ometre aquest pas. Torna-ho a provar.</string>
     <string name="cloud_onboarding_couldnt_check">No s’ha pogut contactar amb el servidor. Torna-ho a provar.</string>

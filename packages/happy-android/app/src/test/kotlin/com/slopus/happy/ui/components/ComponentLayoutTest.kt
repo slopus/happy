@@ -116,6 +116,31 @@ class ComponentLayoutTest {
         assertDp("label centred horizontally", 150, (label.left + label.right) / 2)
     }
 
+    /**
+     * Loading, the words give way to a 20 spinner in the middle; with words
+     * of their own beside it, the spinner keeps 10 from them (iOS's
+     * imagePadding, Steve 2026-12-14), the two centred together.
+     */
+    @Test
+    fun theSpinnerIsAloneOrKeeps10FromItsWords() {
+        rule.setHappyContent {
+            Column(Modifier.width(300.dp)) {
+                RoundButton(title = "Create", onClick = {}, loading = true)
+                RoundButton(title = "Create", onClick = {}, loading = true, loadingTitle = "Checking")
+            }
+        }
+        val buttons = rule.onAllNodesWithTag(RoundButtonTags.CONTAINER, useUnmergedTree = true)
+        val spinners = rule.onAllNodesWithTag(RoundButtonTags.SPINNER, useUnmergedTree = true)
+        val labels = rule.onAllNodesWithTag(RoundButtonTags.LABEL, useUnmergedTree = true)
+        val alone = spinners[0].bounds
+        assertBox("spinner alone", alone, 140.dp, 15.dp, 20.dp, 20.dp)
+        val spinner = spinners[1].bounds
+        val label = labels[1].bounds
+        assertDp("spinner to its words", 10, label.left - spinner.right)
+        val button = buttons[1].bounds
+        assertDp("centred together", (button.left + button.right) / 2, (spinner.left + label.right) / 2)
+    }
+
     // navigation/Header.tsx on an Android phone.
 
     @Test

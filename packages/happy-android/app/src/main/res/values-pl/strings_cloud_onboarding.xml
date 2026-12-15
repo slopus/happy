@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">Pomiń na razie</string>
+    <string name="cloud_onboarding_skip_action">Pomiń</string>
     <string name="cloud_onboarding_check_again">Sprawdź ponownie</string>
     <string name="cloud_onboarding_couldnt_skip">Nie udało się pominąć tego kroku. Spróbuj ponownie.</string>
     <string name="cloud_onboarding_couldnt_check">Nie udało się połączyć z serwerem. Spróbuj ponownie.</string>

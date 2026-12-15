@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">暂时跳过</string>
+    <string name="cloud_onboarding_skip_action">跳过</string>
     <string name="cloud_onboarding_check_again">再次检查</string>
     <string name="cloud_onboarding_couldnt_skip">无法跳过此步骤，请重试。</string>
     <string name="cloud_onboarding_couldnt_check">无法连接服务器，请重试。</string>

@@ -309,7 +309,7 @@ class PhoneFlowTest {
         assertConfirm2()
         approved = true
         rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER), 15_000)
-        rule.onNodeWithText("Skip for now").assertExists()
+        rule.onNodeWithText("Skip").assertExists()
         tap(com.slopus.happy.ui.gates.OnboardingStepTags.ON_COMPUTER)
         rule.waitUntilAtLeastOneExists(hasTestTag(CloudOnboardingTags.screen(com.slopus.happy.onboarding.OnboardingGate.CONTINUE_ON_COMPUTER)), 15_000)
         await("Continue on your computer")

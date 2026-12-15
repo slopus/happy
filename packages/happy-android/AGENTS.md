@@ -346,7 +346,10 @@ win:
   (`Screen(avoidKeyboard = true)`); the first screen never does. Palette: blue and violet
   over near-black (dark) or their tints over lavender white (light), no
   green or orange, text AA or better. The shader runs on Android 13+
-  (`RuntimeShader`), at the display's rate (120 on the Fold) while resumed.
+  (`RuntimeShader`), at the display's rate (120 on the Fold) while resumed,
+  in a layer of its own; onboarding's AI and Tools steps cap it at 30
+  (`CloudSpec.LIST_SKY_RATE`, iOS's), and every `CloudFrame` holds it still
+  while its scroll moves (`GrainClock`), as iOS's do.
   The sky and the Happy Cloud mark (`LiquidMetalMark`) are always the
   shaders' own pictures, grain and metal included, never a flat stand-in,
   and nothing fades in: a screen opens straight onto the live shader or
@@ -1836,7 +1839,13 @@ change its wire behaviour on Android alone.
   server signed in to outside the flow (an invite's, Sign in again:
   `ServerSignInRoute`) that answers waitlisted draws the joined page too.
   Banned is `CloudAccessScreen`; a failed connect, `CloudConnectingScreen`
-  with Try again (the flow's `retry`).
+  with Try again (the flow's `retry`). Create your server's Create is on
+  for any valid name, the availability check only turning it off for a
+  taken or reserved one; tapped, the form stays, spinning, its field off
+  and the keyboard down, through making, asking and signing in to the
+  server (`createFormShows`, iOS's 0e742d98e), and takes the keyboard back
+  when refused. A server made but not reached is Connecting's Try again,
+  never the form again, which could make a second server.
   A create refused because the account already has a server while the
   waitlist is on is `409 {"code":"limit","error":...}`
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's
@@ -2137,7 +2146,13 @@ change its wire behaviour on Android alone.
   credentials (a custom endpoint from `/v0/config`'s providers with a
   `protocol`), opening that provider's own bottom sheet: save line,
   Connect with, its steps, then "<Provider> connected" with Add another
-  and Done. Continue is on once an account is or the gate is done.
+  and Done. The sheet keeps one height, its tallest state's (each way,
+  Bedrock's two kinds of key, each place to keep it, connected), measured
+  once over a host with nothing behind it (`StableHeight`), its actions at
+  its foot, 16 over the keyboard. The step's one action (iOS's, Steve
+  2026-12-14) is a ghost Skip while the gate is optional and nothing is
+  connected, then Continue in its place; a required gate's Continue is off
+  until something is connected.
   `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`
   lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of

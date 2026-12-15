@@ -38,6 +38,7 @@ import kotlin.math.roundToInt
 object RoundButtonTags {
     const val CONTAINER = "roundButton.container"
     const val LABEL = "roundButton.label"
+    const val SPINNER = "roundButton.spinner"
 }
 
 /** RoundButton.tsx sizes: height, label size, horizontal padding. */
@@ -160,13 +161,13 @@ fun RoundButton(
         }
         if (loading && loadingTitle != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = textColor, strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(20.dp).testTag(RoundButtonTags.SPINNER), color = textColor, strokeWidth = 2.dp)
                 label(loadingTitle, true)
             }
         } else {
             label(title, !loading)
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = textColor, strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(20.dp).testTag(RoundButtonTags.SPINNER), color = textColor, strokeWidth = 2.dp)
             }
         }
     }

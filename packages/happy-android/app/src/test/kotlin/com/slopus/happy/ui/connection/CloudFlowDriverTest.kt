@@ -118,6 +118,49 @@ class CloudFlowDriverTest {
         assertEquals(Screen.Entered(acme), driver.screen)
     }
 
+    /**
+     * Create's form is what the page shows from the name sent until the
+     * server opens, spinning, never a Connecting page; refused, the form
+     * again; a server made but not reached is Connecting's Try again, and
+     * stays so through the retry (iOS's 0e742d98e).
+     */
+    @Test
+    fun createsFormSpinsUntilTheServerOpensAndAConnectThatFailedStaysOnConnecting() = runTest(UnconfinedTestDispatcher()) {
+        val driver = listed(home())
+        var held = false
+        fun shows() = createFormShows(driver.screen, held).also { held = it }
+        assertTrue("the form", shows())
+        driver.send(Event.Submitted(NewServer("taken")))
+        assertTrue("sent", shows())
+        net.answer("create taken Create", Result.Rejected(com.slopus.happy.cloudflow.Problem.Taken))
+        assertTrue("refused: the form again", driver.screen is Screen.Naming && shows())
+        driver.send(Event.Submitted(NewServer("acme")))
+        net.answer("create acme Create", Result.Created(acme))
+        assertTrue("made, being asked", driver.screen is Screen.Connecting && shows())
+        net.answer("ask acme", Result.Failed)
+        assertTrue("not reached", driver.screen is Screen.Failed && !shows())
+        driver.send(Event.Retry)
+        assertTrue("asked again on Connecting", driver.screen is Screen.Connecting && !shows())
+    }
+
+    @Test
+    fun createsFormSpinsThroughTheSignIn() = runTest(UnconfinedTestDispatcher()) {
+        val driver = listed(home())
+        var held = false
+        fun shows() = createFormShows(driver.screen, held).also { held = it }
+        shows()
+        driver.send(Event.Submitted(NewServer("acme")))
+        shows()
+        net.answer("create acme Create", Result.Created(acme))
+        shows()
+        net.answer("ask acme", Result.Admitted(Access.Active, pass))
+        assertTrue("signing in", driver.screen is Screen.Entering && shows())
+        // A server's own row never spins on a form.
+        val listedDriver = listed(home(acme))
+        listedDriver.send(Event.ServerTapped(acme))
+        assertTrue(listedDriver.screen is Screen.Connecting && !createFormShows(listedDriver.screen, held = false))
+    }
+
     @Test
     fun waitlistedIsShownOnlyOnceSavedAndOpensWhenLetIn() = runTest(UnconfinedTestDispatcher()) {
         val driver = listed(home(acme))

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">Salta per ora</string>
+    <string name="cloud_onboarding_skip_action">Salta</string>
     <string name="cloud_onboarding_check_again">Controlla di nuovo</string>
     <string name="cloud_onboarding_couldnt_skip">Impossibile saltare questo passaggio. Riprova.</string>
     <string name="cloud_onboarding_couldnt_check">Impossibile raggiungere il server. Riprova.</string>

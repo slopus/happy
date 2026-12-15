@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_onboarding_skip">Пропустить</string>
+    <string name="cloud_onboarding_skip_action">Пропустить</string>
     <string name="cloud_onboarding_check_again">Проверить снова</string>
     <string name="cloud_onboarding_couldnt_skip">Не удалось пропустить шаг. Попробуйте ещё раз.</string>
     <string name="cloud_onboarding_couldnt_check">Не удалось связаться с сервером. Попробуйте ещё раз.</string>

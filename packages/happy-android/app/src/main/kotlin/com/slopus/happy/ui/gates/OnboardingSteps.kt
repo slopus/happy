@@ -153,12 +153,16 @@ private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Strin
  * The inference gate, desktop's AI step: the providers the server offers on
  * the page under the llama ([AiProviderRows]), each with how many of its
  * accounts are connected; a row or its Add another opens that provider's
- * sheet ([AiProviderSheet]), never the chooser. After a connection the step
- * stays for more accounts: Continue, on once an account is connected or the
- * server says the gate is done, leaves it. Until then, Set up AI on your
- * computer (also after a sign-in cancelled or failed in a sheet) hands the
- * rest of setup to the computer ([OnboardingActions.onComputer]), with Skip
- * for now under it while optional.
+ * sheet ([AiProviderSheet]), never the chooser. Its one action is always in
+ * the same place (iOS's, Steve 2026-12-14): Skip, a ghost pill, while the
+ * gate is optional and nothing is connected; Continue once an account is
+ * connected or the server says the gate is done. A required gate's
+ * Continue waits, off, for a connection, since the server takes no skip
+ * there. After a connection the step stays for more accounts until
+ * Continue. Until then, Set up AI on your computer (also after a sign-in
+ * cancelled or failed in a sheet) hands the rest of setup to the computer
+ * ([OnboardingActions.onComputer]). The gradient moves at
+ * [CloudSpec.LIST_SKY_RATE] under the rows.
  */
 @Composable
 internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {
@@ -177,6 +181,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     val computer = actions.onComputer?.takeUnless { connected || actions.done }?.let {
         CloudAction(stringResource(R.string.cloud_onboarding_set_up_ai_on_computer), it, enabled = runner.running == null, tag = OnboardingStepTags.ON_COMPUTER)
     }
+    // Nothing connected on a gate that can be skipped: the action is Skip.
+    val skips = skip?.takeUnless { connected }
     CloudFrame(
         pinActions = true,
         raised = true,
@@ -185,9 +191,13 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
-        primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
-        secondary = computer ?: skip,
-        tertiary = skip.takeIf { computer != null },
+        primary = if (skips != null) {
+            CloudAction(stringResource(R.string.cloud_onboarding_skip_action), skips.onClick, enabled = skips.enabled, loading = runner.running == 1, ghost = true)
+        } else {
+            CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null)
+        },
+        secondary = computer,
+        skyRate = CloudSpec.LIST_SKY_RATE,
     ) {
         when {
             // The server put this step in front of the person ([OnboardingGate.canComplete]): they may connect one.
@@ -359,6 +369,7 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         body = stringResource(if (github) R.string.cloud_onboarding_plugins_body_github else R.string.cloud_onboarding_plugins_body),
         art = R.raw.state_wand,
         scrollsHeader = true,
+        skyRate = CloudSpec.LIST_SKY_RATE,
         primary = when {
             state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() })
             actions.done -> continueAction(actions)

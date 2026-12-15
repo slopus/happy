@@ -13,6 +13,7 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,5 +67,33 @@ class GrainGradientTest {
             }
         }
         assertTrue("the corners show colour", lit > 0)
+    }
+
+    /** At 120 a second capped to 30, every fourth frame shows something new, and the time it shows is all the time moved. */
+    @Test
+    fun aCapOf30ShowsEveryFourthFrameOf120() {
+        val clock = GrainClock(30)
+        val frame = 1_000_000_000L / 120
+        val shown = (0..12).mapNotNull { clock.frame(it * frame) }
+        assertEquals(listOf(4 * frame, 8 * frame, 12 * frame), shown)
+    }
+
+    @Test
+    fun withoutACapEveryFrameShows() {
+        val clock = GrainClock(null)
+        assertEquals(null, clock.frame(0))
+        assertEquals(8L, clock.frame(8))
+        assertEquals(16L, clock.frame(16))
+    }
+
+    /** Held (a finger scrolling over it), time stands still and goes on from where it stopped. */
+    @Test
+    fun heldItGoesOnFromWhereItStopped() {
+        val clock = GrainClock(null)
+        clock.frame(0)
+        clock.frame(10)
+        clock.hold()
+        assertEquals(null, clock.frame(1_000))
+        assertEquals(20L, clock.frame(1_010))
     }
 }
