@@ -1114,15 +1114,28 @@ private fun ServersBarEnd(ink: Color, opening: Boolean, email: String?, onCreate
  */
 val LocalOnboardingHeader = compositionLocalOf<(@Composable (end: (@Composable RowScope.(Color) -> Unit)?) -> Unit)?> { null }
 
-/** A Happy Cloud step's bar: [LocalOnboardingHeader] where it is given, else [CloudBar] under the status bar. */
+/**
+ * A Happy Cloud step's bar: [LocalOnboardingHeader] where it is given, else
+ * [CloudBar] under the status bar. Its end is [end], or, where a step has
+ * nothing of its own there, the ⋮ with Get help ([GetHelpMenu]): every step
+ * has one (Kirill, 2026-12-15).
+ */
 @Composable
 internal fun CloudStepBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, end: (@Composable RowScope.(Color) -> Unit)?) {
+    val shown: @Composable RowScope.(Color) -> Unit = end ?: { GetHelpMenu(it) }
     val header = LocalOnboardingHeader.current
-    if (header != null) return header(end)
-    if (onBack == null && leadingClose == null && end == null) return
+    if (header != null) return header(shown)
     Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        CloudBar(ink = ink, onBack = onBack, leadingClose = leadingClose, end = end?.let { { it(ink) } })
+        CloudBar(ink = ink, onBack = onBack, leadingClose = leadingClose, end = { shown(ink) })
     }
+}
+
+/** A step's ⋮ holding Get help alone, its alert with it. */
+@Composable
+internal fun GetHelpMenu(ink: Color) {
+    var help by remember { mutableStateOf(false) }
+    if (help) GetHelpAlert(onDismiss = { help = false })
+    CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)), ink)
 }
 
 /**
@@ -1460,10 +1473,7 @@ private fun CloudDeck(
             }
         }
         // Every Cloud step's bar: back, and the ⋮ with Get help alone.
-        var help by remember { mutableStateOf(false) }
-        if (help) GetHelpAlert(onDismiss = { help = false })
-        val getHelp = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline))
-        CloudStepBar(ink = text, onBack = onBack) { ink -> CloudBarMenu(getHelp, ink) }
+        CloudStepBar(ink = text, onBack = onBack, end = null)
     }
 }
 

@@ -2172,7 +2172,9 @@ change its wire behaviour on Android alone.
   email and code pages) draw it in place of their own bar
   (`ProvideOnboardingHeader`, `LocalOnboardingHeader`, `CloudStepBar`),
   the step's ⋮ (and Your servers' +) at its end, and no back or ✕: system
-  back does what they did. The drawer over the walk is its
+  back does what they did. Every step has a ⋮ at the top right, Get help
+  where it has nothing else there (`CloudStepBar`, `GetHelpMenu`), the
+  walk's steps in its one bar, after Add a card's Skip (Kirill, 2026-12-15). The drawer over the walk is its
   header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
   vertically centred) and Logout in Settings' place (Kirill;
   `AgentDrawer(onLogout)`, Settings' confirm and removal). The AI step is desktop's

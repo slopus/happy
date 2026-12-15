@@ -580,16 +580,20 @@ internal fun CloudOnboardingFlow(
             label = "onboarding",
         ) { (id, stance) ->
             val shown = plan.gates.firstOrNull { it.id == id } ?: gate
-            Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) {
+            // The walk's one bar ([switcher]) is over every step, its ⋮ with it: the steps' frames draw none of their own.
+            Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) { CompositionLocalProvider(com.slopus.happy.ui.connection.LocalOnboardingHeader provides { _ -> }) {
                 if (stance == OnboardingPlan.Stance.Act) GateScreen(shown, onboarding, server, seed, name, actions, cardRunner)
                 else HeldScreen(shown, stance, plan.owners, onboarding, actions)
-            }
+            } }
         }
         if (switcher != null) {
             switcher(barAction)
-        } else if (barAction != null) {
+        } else {
             val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-            com.slopus.happy.ui.connection.CloudBar(ink, onBack = null) { BarTextControl(barAction, ink) }
+            com.slopus.happy.ui.connection.CloudBar(ink, onBack = null) {
+                if (barAction != null) BarTextControl(barAction, ink)
+                com.slopus.happy.ui.connection.GetHelpMenu(ink)
+            }
         }
     }
 }
@@ -658,7 +662,8 @@ internal fun OnboardingAccountBar(
                 if (barAction != null) Box(Modifier.glass(RoundedCornerShape(percent = 50))) {
                     BarTextControl(barAction, ink)
                 }
-                end?.invoke(this, ink)
+                // Every step's ⋮, with Get help where the step has nothing of its own (Kirill, 2026-12-15).
+                if (end != null) end(ink) else com.slopus.happy.ui.connection.GetHelpMenu(ink)
             },
             inset = com.slopus.happy.ui.components.HomeCardSpec.inset,
         )
