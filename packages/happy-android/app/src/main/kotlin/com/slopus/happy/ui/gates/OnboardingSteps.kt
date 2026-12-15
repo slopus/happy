@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.gates
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,10 +26,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +59,9 @@ import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
 import com.slopus.happy.plugins.PluginImage
 import com.slopus.happy.plugins.PluginsState
+import com.slopus.happy.ui.chat.error
+import com.slopus.happy.ui.chat.rememberShake
+import com.slopus.happy.ui.chat.shake
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -177,13 +188,15 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
 }
 
 /**
- * Continue on your computer, the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): the install
+ * Continue on your computer, titled Set up your desktop while optional (AI
+ * already linked; Steve), the phone's own last step ([OnboardingGate.Kind.ContinueOnComputer]): the install
  * screen's numbered steps (download Happy from happy.engineering, follow
  * setup to its QR code) and a third, tap Scan QR code, under the TV. Scan
  * QR code reads the computer's sign-in code and signs it in to this server
  * ([OnboardingActions.signInComputer]); any other code says what to scan.
- * Skip for now only while an AI provider is linked: without one, the
- * computer is the way on, and AI is set up there.
+ * Skip for now, a ghost pill under Scan QR code as Invite your team's, only
+ * while an AI provider is linked: without one, the computer is the way on,
+ * and AI is set up there.
  */
 @Composable
 internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, actions: OnboardingActions) {
@@ -222,13 +235,14 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
     CloudFrame(
         pinActions = true,
         raised = true,
-        title = stringResource(R.string.computer_step_title),
+        title = stringResource(if (linked) R.string.computer_step_title_optional else R.string.computer_step_title),
         onBack = null,
         closeAction = exitAction(actions),
         body = stringResource(if (linked) R.string.computer_step_body else R.string.computer_step_body_ai, server),
         art = R.raw.state_tv,
         primary = if (done) continueAction(actions) else scan,
         secondary = if (done) scan else skip?.takeIf { linked },
+        ghostSecondary = true,
     ) {
         com.slopus.happy.ui.start.InstallSteps(
             if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText,
@@ -481,6 +495,32 @@ class TeammatesHost(
     val share: (link: String) -> Unit,
 )
 
+/**
+ * [content]'s text field asks the keyboard for no suggestions
+ * (`TYPE_TEXT_FLAG_NO_SUGGESTIONS`, which Compose's keyboard options can't
+ * say): no row of guesses over the keys while an address is typed (iOS's
+ * autocorrection and spell checking off).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun NoSuggestions(content: @Composable () -> Unit) {
+    InterceptPlatformTextInput(
+        interceptor = { request, next ->
+            next.startInputMethod(
+                object : PlatformTextInputMethodRequest {
+                    override fun createInputConnection(outAttributes: EditorInfo) = request.createInputConnection(outAttributes).also {
+                        outAttributes.inputType = outAttributes.inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    }
+                },
+            )
+        },
+        content = content,
+    )
+}
+
+/** How far Send invite without an address shakes the field: iOS's 8, wider than a button's 3. */
+internal const val INVITE_SHAKE = 8f
+
 /** An invite sent from the teammates step: to [email], or a link when null. */
 internal data class SentInvite(val email: String?, val invite: TeamInvite)
 
@@ -490,8 +530,11 @@ internal data class SentInvite(val email: String?, val invite: TeamInvite)
  * Share where its email didn't go out. A server that can't send email
  * makes a link instead, shared from the share sheet; one without the
  * route sends the person to the web. The first invite completes the
- * gate, but the step stays for more until Continue. Skip for now while
- * optional and nothing is sent.
+ * gate, but the step stays for more until Continue. Skip for now, a ghost
+ * pill under Send invite, while optional and nothing is sent. Send invite is
+ * always on: without an address that looks like one it shakes the field and
+ * puts the cursor in it (iOS's). The field asks the keyboard for no
+ * suggestions, and with the keyboard up the actions ride just over it.
  */
 @Composable
 internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: String = "teammates") {
@@ -507,6 +550,10 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     val noEmail = stringResource(R.string.cloud_onboarding_no_email)
     val onWeb = stringResource(R.string.cloud_onboarding_invites_on_web)
     val address = email.trim()
+    val shake = rememberShake()
+    val focus = remember { FocusRequester() }
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
     fun send(to: String?) {
         if (host == null) return
@@ -530,14 +577,25 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
         }
     }
 
+    // Send invite: an address that isn't one shakes the field (Shaker.tsx's swings, wider for a field) and focuses it.
+    fun invite() {
+        if (EmailAddress.looksValid(address)) {
+            send(address)
+            return
+        }
+        haptics.error()
+        runCatching { focus.requestFocus() }
+        scope.launch { shake.shake(INVITE_SHAKE) }
+    }
+
     val primary = when {
         unsupported -> actions.web?.let { url -> CloudAction(stringResource(R.string.cloud_onboarding_open_web), { openUrl(context, url) }) }
         linksOnly && sent.isEmpty() && !actions.done -> CloudAction(stringResource(R.string.cloud_onboarding_share_invite_link), { send(null) }, enabled = runner.running == null, loading = runner.running == 0)
         linksOnly || (address.isEmpty() && (sent.isNotEmpty() || actions.done)) -> CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = runner.running == null)
         else -> CloudAction(
             stringResource(R.string.cloud_onboarding_send_invite),
-            { send(address) },
-            enabled = EmailAddress.looksValid(address) && runner.running == null,
+            ::invite,
+            enabled = runner.running == null,
             loading = runner.running == 0,
         )
     }
@@ -551,22 +609,26 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
         art = R.raw.state_open_hands,
         primary = primary,
         secondary = skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }),
+        ghostSecondary = true,
     ) {
-        if (!linksOnly && !unsupported) {
-            CloudField(
-                value = email,
-                onChange = {
-                    email = it.take(254)
-                    runner.problem = null
-                },
-                placeholder = stringResource(R.string.cloud_onboarding_email_placeholder),
-                tag = OnboardingStepTags.INVITE_EMAIL,
-                enabled = runner.running == null,
-                keyboard = KeyboardType.Email,
-                ime = ImeAction.Send,
-                autofill = ContentType.EmailAddress,
-                onIme = { if (EmailAddress.looksValid(address)) send(address) },
-            )
+        if (!linksOnly && !unsupported) Box(Modifier.shake(shake)) {
+            NoSuggestions {
+                CloudField(
+                    value = email,
+                    onChange = {
+                        email = it.take(254)
+                        runner.problem = null
+                    },
+                    placeholder = stringResource(R.string.cloud_onboarding_email_placeholder),
+                    tag = OnboardingStepTags.INVITE_EMAIL,
+                    enabled = runner.running == null,
+                    keyboard = KeyboardType.Email,
+                    ime = ImeAction.Send,
+                    autofill = ContentType.EmailAddress,
+                    onIme = { if (address.isNotEmpty() && runner.running == null) invite() },
+                    modifier = Modifier.focusRequester(focus),
+                )
+            }
         }
         if (sent.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {

@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">Вход на этом телефоне выполнен с другого устройства, поэтому он не может подключать другие устройства.</string>
     <string name="computer_sign_in_error_no_server">Сначала войдите на сервер Happy Cloud на этом телефоне, затем снова отсканируйте код.</string>
     <string name="computer_step_title">Продолжите на компьютере</string>
+    <string name="computer_step_title_optional">Настройте компьютер</string>
     <string name="computer_step_body">Войдите в %1$s на компьютере с помощью этого телефона.</string>
     <string name="computer_step_body_ai">Войдите в %1$s на компьютере с помощью этого телефона, затем настройте там ИИ.</string>
     <string name="computer_step_scan">Нажмите «Сканировать QR-код».</string>

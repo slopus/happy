@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">Questo telefono ha effettuato l\'accesso da un altro dispositivo, quindi non può far accedere altri dispositivi.</string>
     <string name="computer_sign_in_error_no_server">Prima accedi a un server Happy Cloud su questo telefono, poi scansiona di nuovo il codice.</string>
     <string name="computer_step_title">Continua sul computer</string>
+    <string name="computer_step_title_optional">Configura il computer</string>
     <string name="computer_step_body">Accedi a %1$s sul computer con questo telefono.</string>
     <string name="computer_step_body_ai">Accedi a %1$s sul computer con questo telefono, poi configura lì l\'IA.</string>
     <string name="computer_step_scan">Tocca Scansiona codice QR.</string>

@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">このスマートフォンは別のデバイスからサインインしたため、他のデバイスをサインインさせることはできません。</string>
     <string name="computer_sign_in_error_no_server">まずこのスマートフォンで Happy Cloud サーバーにサインインしてから、もう一度コードをスキャンしてください。</string>
     <string name="computer_step_title">コンピュータで続ける</string>
+    <string name="computer_step_title_optional">コンピュータを設定</string>
     <string name="computer_step_body">このスマートフォンを使って、コンピュータで %1$s にサインインします。</string>
     <string name="computer_step_body_ai">このスマートフォンを使って、コンピュータで %1$s にサインインし、そこで AI を設定します。</string>
     <string name="computer_step_scan">「QRコードをスキャン」をタップします。</string>

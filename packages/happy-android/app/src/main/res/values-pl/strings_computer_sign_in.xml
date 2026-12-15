@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">Ten telefon został zalogowany z innego urządzenia, więc nie może logować innych urządzeń.</string>
     <string name="computer_sign_in_error_no_server">Najpierw zaloguj się na tym telefonie do serwera Happy Cloud, a potem zeskanuj kod ponownie.</string>
     <string name="computer_step_title">Kontynuuj na komputerze</string>
+    <string name="computer_step_title_optional">Skonfiguruj komputer</string>
     <string name="computer_step_body">Zaloguj się do %1$s na komputerze za pomocą tego telefonu.</string>
     <string name="computer_step_body_ai">Zaloguj się do %1$s na komputerze za pomocą tego telefonu, a potem skonfiguruj tam AI.</string>
     <string name="computer_step_scan">Stuknij Skanuj kod QR.</string>

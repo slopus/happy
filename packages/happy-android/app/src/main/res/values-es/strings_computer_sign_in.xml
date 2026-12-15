@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">Este teléfono inició sesión desde otro dispositivo, así que no puede iniciar sesión en otros dispositivos.</string>
     <string name="computer_sign_in_error_no_server">Primero inicia sesión en un servidor de Happy Cloud en este teléfono y vuelve a escanear el código.</string>
     <string name="computer_step_title">Continúa en tu ordenador</string>
+    <string name="computer_step_title_optional">Configura tu ordenador</string>
     <string name="computer_step_body">Inicia sesión en %1$s en tu ordenador con este teléfono.</string>
     <string name="computer_step_body_ai">Inicia sesión en %1$s en tu ordenador con este teléfono y configura la IA allí.</string>
     <string name="computer_step_scan">Toca Escanear código QR.</string>

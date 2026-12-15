@@ -2092,7 +2092,16 @@ change its wire behaviour on Android alone.
   server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
   128 scene 8 under the bar, the title and body at their gaps, the list
   right under the body scrolling alone between it and the pinned actions,
-  faded at both; the bar and progress never hide. The AI step is desktop's
+  faded at both; the bar and progress never hide. With the keyboard up the
+  actions ride 16 over it, and where that leaves the list under a still
+  header less than 160 (a small phone) the header scrolls with it, so Invite
+  your team's field comes into sight once; a step that fits never scrolls or
+  stretches (iOS's 7c00cef3b, `OnboardingKeyboardTest`). Invite your team's
+  Send invite is always on (no address: the field shakes 8 and takes focus),
+  its field asks for no keyboard suggestions (`NoSuggestions`), and its Skip
+  for now is a ghost pill (`RoundButtonDisplay.Ghost`, `ghostSecondary`), as
+  is the computer step's, which is titled Set up your desktop while AI is
+  already linked (Steve, 2026-12-14). The AI step is desktop's
   (`ui/gates/CloudAiProviders.kt`, CloudOnboardingProviderRows and
   ProviderDialog): ChatGPT, Claude, xAI, Amazon Bedrock, Custom endpoint,
   as `capabilities` offers them (Bedrock and Custom for providers.manage

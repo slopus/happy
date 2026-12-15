@@ -1,0 +1,227 @@
+package com.slopus.happy.ui.gates
+
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.foundation.OverscrollEffect
+import androidx.compose.foundation.OverscrollFactory
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.onboarding.CloudOnboarding
+import com.slopus.happy.onboarding.OnboardingGate
+import com.slopus.happy.onboarding.OnboardingGate.Kind
+import com.slopus.happy.onboarding.OnboardingGate.Requirement
+import com.slopus.happy.onboarding.OnboardingGate.Scope
+import com.slopus.happy.onboarding.OnboardingGate.Status
+import com.slopus.happy.onboarding.OnboardingPlan
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.connection.CloudSpec
+import com.slopus.happy.ui.connection.CloudTags
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.start.StartGallerySpec
+import com.slopus.happy.ui.start.StartSpec
+import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.ThemePreference
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Onboarding's raised steps with the keyboard up (iOS's 7c00cef3b), told to
+ * the window as the IME's insets: the actions ride 16 over it, a step that
+ * fits never scrolls, and on a small phone Invite your team's field comes
+ * into sight over the actions once. A step stretches at its edges only
+ * where it has somewhere to scroll, as iOS's bounce only then: Compose's own
+ * scroll hands a drag to its overscroll only while it can scroll, which
+ * these hold it to.
+ */
+@RunWith(AndroidJUnit4::class)
+class OnboardingKeyboardTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val profileDone = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile)
+    private val teammates = OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1))
+    private val computer = OnboardingGate(
+        OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, Requirement.Optional, Status.Open,
+        blocking = false, canComplete = true, kind = Kind.ContinueOnComputer(aiLinked = true),
+    )
+
+    /** Every scroll a step hands its overscroll, whatever it is. */
+    private val stretched = mutableListOf<Offset>()
+    private val recording = object : OverscrollFactory {
+        override fun createOverscrollEffect(): OverscrollEffect = object : OverscrollEffect {
+            override val isInProgress = false
+            override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
+                stretched += delta
+                return performScroll(delta)
+            }
+            override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
+                performFling(velocity)
+            }
+        }
+        override fun hashCode() = 1
+        override fun equals(other: Any?) = other === this
+    }
+
+    private fun show(gate: OnboardingGate, keyboard: Int) {
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent {
+            HappyTheme(preference = ThemePreference.Light) {
+                CompositionLocalProvider(LocalOverscrollFactory provides recording) { step(gate) }
+            }
+        }
+        rule.runOnUiThread {
+            val density = rule.activity.resources.displayMetrics.density
+            val builder = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS * density).toInt(), 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (NAVIGATION * density).toInt()))
+            if (keyboard > 0) {
+                builder.setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (keyboard * density).toInt()))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+            }
+            ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, builder.build())
+        }
+        rule.waitForIdle()
+    }
+
+    @Composable
+    private fun step(gate: OnboardingGate) {
+        val onboarding = CloudOnboarding(false, gates = listOf(profileDone, gate))
+        val plan = OnboardingPlan.of(onboarding, emptySet(), null)
+        val actions = OnboardingActions(
+            skip = {}, check = {}, saveName = {}, savePhoto = {}, web = null, exit = {},
+            done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
+            skippable = plan.skippable,
+            teammates = TeammatesHost(invite = { error("not sent") }, share = {}),
+        )
+        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
+    }
+
+    private fun tapField() {
+        rule.onNode(hasTestTag(OnboardingStepTags.INVITE_EMAIL), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        // The keyboard settles; the step's bring-into-view runs once.
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+    }
+
+    /** The step's one scroll's range: zero where it can't scroll. */
+    private fun scrollRange(): Float = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+        .fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun withTheKeyboardUpInviteYourTeamsActionsRide16OverItAndNothingScrolls() {
+        show(teammates, PHONE_KEYBOARD)
+        val title = rule.node(CloudTags.TITLE).bounds
+        tapField()
+        // Skip for now, the last action, 16 over the keyboard's top; Send invite a pill's gap over it.
+        val skip = rule.node(CloudTags.SECONDARY).bounds
+        val send = rule.node(CloudTags.PRIMARY).bounds
+        assertDp("skip's foot over the keyboard", (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp, skip.bottom)
+        assertDp("pill gap", CloudSpec.pillGap, skip.top - send.bottom)
+        // It fits: no scroll range, the header where it was, the field whole over the actions.
+        assertEquals(0f, scrollRange())
+        assertEquals(title, rule.node(CloudTags.TITLE).bounds)
+        val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
+        assertTrue("field ${field.bottom} over Send invite ${send.top}", field.bottom <= send.top - StartGallerySpec.margin)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun withTheKeyboardDownTheActionsKeepTheirResting48() {
+        show(teammates, 0)
+        assertDp("skip's foot over the gesture bar", (PHONE_HEIGHT - NAVIGATION).dp - StartSpec.bottomPadding, rule.node(CloudTags.SECONDARY).bounds.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = SMALL)
+    fun onASmallPhoneTheFieldComesIntoSightOverTheActionsOnce() {
+        show(teammates, SMALL_KEYBOARD)
+        tapField()
+        val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
+        val send = rule.node(CloudTags.PRIMARY).bounds
+        assertDp("skip's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, rule.node(CloudTags.SECONDARY).bounds.bottom)
+        // The header scrolls with the list; the field is whole between the bar and the actions.
+        assertTrue("field top ${field.top} under the bar", field.top >= (STATUS.dp + CloudSpec.barHeight))
+        assertTrue("field ${field.bottom} over Send invite ${send.top}", field.bottom <= send.top - StartGallerySpec.margin)
+        // Scrolled once: it stays where it was put.
+        val settled = field
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(settled, rule.node(OnboardingStepTags.INVITE_EMAIL).bounds)
+    }
+
+    /** Set up your desktop fits a phone: a finger on its steps moves nothing, at either end. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aStepThatFitsDoesntStretch() {
+        show(computer, 0)
+        val line = rule.onNodeWithText("Tap Scan QR code.", useUnmergedTree = true)
+        line.performTouchInput { swipeDown() }
+        line.performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        assertEquals(0f, scrollRange())
+        assertEquals(emptyList<Offset>(), stretched)
+    }
+
+    /** At twice the text on a small phone it scrolls, and stretches at its ends. */
+    @Test
+    @Config(qualifiers = SMALL, fontScale = 2f)
+    fun aStepThatScrollsStretchesAtItsEnds() {
+        show(computer, 0)
+        assertTrue(scrollRange() > 0f)
+        rule.node(CloudTags.TITLE).performTouchInput { swipeDown() }
+        rule.waitForIdle()
+        assertTrue(stretched.isNotEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theInviteFieldAsksTheKeyboardForNoSuggestions() {
+        show(teammates, PHONE_KEYBOARD)
+        tapField()
+        val info = EditorInfo()
+        rule.runOnUiThread {
+            // The window's Compose view (ComposeView's one child), which hands the keyboard the focused field's connection.
+            val compose = (rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0)
+            requireNotNull(compose.onCreateInputConnection(info)) { "no text input session" }
+        }
+        assertTrue("inputType ${info.inputType}", info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
+        assertEquals(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, info.inputType and InputType.TYPE_MASK_VARIATION)
+    }
+
+    private companion object {
+        const val PHONE_HEIGHT = 891
+        const val SMALL = "w360dp-h640dp-xhdpi"
+        const val SMALL_HEIGHT = 640
+        const val STATUS = 24
+        const val NAVIGATION = 24
+        const val PHONE_KEYBOARD = 300
+        const val SMALL_KEYBOARD = 280
+    }
+}

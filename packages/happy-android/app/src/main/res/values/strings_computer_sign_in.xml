@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Signing a computer in from this phone (ui/connection/ComputerSignIn.kt) and onboarding's
-  Continue on your computer step (ui/gates/OnboardingSteps.kt). Not in happy-app's catalogs.
+  Continue on your computer step, Set up your desktop while optional (ui/gates/OnboardingSteps.kt). Not in happy-app's catalogs.
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -24,6 +24,7 @@
     <string name="computer_sign_in_error_ineligible">This phone was signed in from another device, so it can\'t sign in other devices.</string>
     <string name="computer_sign_in_error_no_server">Sign in to a Happy Cloud server on this phone first, then scan the code again.</string>
     <string name="computer_step_title">Continue on your computer</string>
+    <string name="computer_step_title_optional">Set up your desktop</string>
     <string name="computer_step_body">Sign in to %1$s on your computer with this phone.</string>
     <string name="computer_step_body_ai">Sign in to %1$s on your computer with this phone, then set up AI there.</string>
     <string name="computer_step_scan">Tap Scan QR code.</string>

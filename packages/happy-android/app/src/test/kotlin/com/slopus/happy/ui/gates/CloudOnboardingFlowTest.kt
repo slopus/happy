@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.gates
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -19,13 +21,20 @@ import com.slopus.happy.onboarding.OnboardingGate.Scope
 import com.slopus.happy.onboarding.OnboardingGate.Status
 import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.assertBox
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.RoundButtonSize
+import com.slopus.happy.ui.connection.CloudSpec
+import com.slopus.happy.ui.node
 import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** The onboarding flow's screens, each from the plan's gate on screen, doing what the server is asked, in desktop's words. */
 @RunWith(AndroidJUnit4::class)
@@ -156,9 +165,11 @@ class CloudOnboardingFlowTest {
         val invited = mutableListOf<String?>()
         show(teammatesGate, build = teammates({ email -> invited += email; com.slopus.happy.onboarding.TeamInvite("i1", "https://acme.example/join/x", if (email == "bo@acme.com") "failed" else "sent") }, mutableListOf()))
         rule.onNodeWithText("Invite your team").assertIsDisplayed()
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput("olga@acme")
-        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
+        // Not an address yet: Send invite is on, and sends nothing.
+        rule.onNodeWithText("Invite").performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<String?>(), invited)
         rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).performTextInput(".com")
         rule.onNodeWithText("Invite").performClick()
         rule.waitForIdle()
@@ -176,6 +187,69 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("Share").assertIsDisplayed()
         rule.onNodeWithText("Continue").performClick()
         assertEquals(listOf("check", "check", "leave"), asked)
+    }
+
+    /** iOS's: Send invite is always on; without an address it shakes the field, 8 each way, and puts the cursor in it. */
+    @Test
+    fun sendInviteWithoutAnAddressShakesTheFieldAndFocusesIt() {
+        val invited = mutableListOf<String?>()
+        show(teammatesGate, build = teammates({ email -> invited += email; com.slopus.happy.onboarding.TeamInvite("i1", null, "sent") }, mutableListOf()))
+        val rest = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsEnabled()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
+        // Frame by frame through the shake: it swings sideways only, as far as 8.
+        var widest = 0f
+        repeat(30) {
+            rule.mainClock.advanceTimeByFrame()
+            val swung = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
+            assertEquals(rest.top, swung.top)
+            widest = maxOf(widest, abs((swung.left - rest.left).value))
+        }
+        assertTrue("widest swing $widest", widest > 6f && widest <= INVITE_SHAKE + 0.34f)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(rest, rule.node(OnboardingStepTags.INVITE_EMAIL).bounds)
+        rule.onNodeWithTag(OnboardingStepTags.INVITE_EMAIL).assertIsFocused()
+        assertEquals(emptyList<String?>(), invited)
+    }
+
+    /** Skip for now is a ghost pill under Send invite (iOS's), as tall and wide as it, a pill's gap under it. */
+    @Test
+    fun skipForNowIsAPillUnderSendInvite() {
+        show(teammatesGate, build = teammates({ error("not sent") }, mutableListOf()))
+        val send = rule.node(CloudTags.PRIMARY).bounds
+        val skip = rule.node(CloudTags.SECONDARY).bounds
+        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+        assertBox("skip", skip, send.left, send.bottom + CloudSpec.pillGap, send.right - send.left, RoundButtonSize.Large.height)
+    }
+
+    private fun computer(linked: Boolean) = CloudOnboarding(false, gates = listOf(OnboardingGate(
+        OnboardingGate.CONTINUE_ON_COMPUTER, Scope.Member, if (linked) Requirement.Optional else Requirement.Required, Status.Open,
+        blocking = false, canComplete = true, kind = Kind.ContinueOnComputer(linked),
+    )))
+
+    /** With AI linked the step is optional: Set up your desktop, Scan QR code, and Skip for now a pill as Invite your team's. */
+    @Test
+    fun theOptionalComputerStepIsSetUpYourDesktopWithSkipAPill() {
+        show(computer(linked = true))
+        rule.onNodeWithText("Set up your desktop").assertIsDisplayed()
+        rule.onNodeWithText("Continue on your computer").assertDoesNotExist()
+        rule.onNodeWithText("Scan QR code").assertIsDisplayed()
+        val scan = rule.node(CloudTags.PRIMARY).bounds
+        assertBox("skip", rule.node(CloudTags.SECONDARY).bounds, scan.left, scan.bottom + CloudSpec.pillGap, scan.right - scan.left, RoundButtonSize.Large.height)
+        rule.onNodeWithText("Skip for now").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("skip ${OnboardingGate.CONTINUE_ON_COMPUTER}"), asked)
+    }
+
+    /** Without AI linked the computer is the way on: Continue on your computer, and no Skip. */
+    @Test
+    fun theRequiredComputerStepIsContinueOnYourComputer() {
+        show(computer(linked = false))
+        rule.onNodeWithText("Continue on your computer").assertIsDisplayed()
+        rule.onNodeWithText("Set up your desktop").assertDoesNotExist()
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
     }
 
     @Test

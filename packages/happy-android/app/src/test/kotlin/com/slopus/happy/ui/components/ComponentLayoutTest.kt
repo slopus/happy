@@ -100,6 +100,22 @@ class ComponentLayoutTest {
         assertDp("button height", 56, button.bottom - button.top)
     }
 
+    /** A ghost pill (iOS's regular glass) measures as the filled one: 50 high at Large, one centred line. */
+    @Test
+    fun ghostButtonHasTheFilledOnesMeasures() {
+        rule.setHappyContent {
+            Column(Modifier.width(300.dp)) {
+                RoundButton(title = "Skip for now", onClick = {}, display = RoundButtonDisplay.Ghost)
+            }
+        }
+        val button = rule.node(RoundButtonTags.CONTAINER).bounds
+        val label = rule.node(RoundButtonTags.LABEL).bounds
+        assertBox("ghost button", button, 0.dp, 0.dp, 300.dp, RoundButtonSize.Large.height)
+        assertDp("label line height", RoundButtonSize.Large.lineHeight, label.bottom - label.top)
+        assertDp("label centred vertically", RoundButtonSize.Large.height / 2, (label.top + label.bottom) / 2)
+        assertDp("label centred horizontally", 150, (label.left + label.right) / 2)
+    }
+
     // navigation/Header.tsx on an Android phone.
 
     @Test

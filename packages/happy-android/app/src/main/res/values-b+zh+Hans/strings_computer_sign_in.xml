@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">此手机是通过另一台设备登录的，因此无法让其他设备登录。</string>
     <string name="computer_sign_in_error_no_server">请先在此手机上登录 Happy Cloud 服务器，然后再次扫描代码。</string>
     <string name="computer_step_title">在电脑上继续</string>
+    <string name="computer_step_title_optional">设置电脑</string>
     <string name="computer_step_body">用此手机在电脑上登录 %1$s。</string>
     <string name="computer_step_body_ai">用此手机在电脑上登录 %1$s，然后在那里设置 AI。</string>
     <string name="computer_step_scan">点按“扫描二维码”。</string>

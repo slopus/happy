@@ -19,6 +19,7 @@
     <string name="computer_sign_in_error_ineligible">此手機是透過另一部裝置登入的，因此無法讓其他裝置登入。</string>
     <string name="computer_sign_in_error_no_server">請先在此手機上登入 Happy Cloud 伺服器，然後再次掃描代碼。</string>
     <string name="computer_step_title">在電腦上繼續</string>
+    <string name="computer_step_title_optional">設定電腦</string>
     <string name="computer_step_body">用此手機在電腦上登入 %1$s。</string>
     <string name="computer_step_body_ai">用此手機在電腦上登入 %1$s，然後在那裡設定 AI。</string>
     <string name="computer_step_scan">點按「掃描 QR 碼」。</string>

@@ -267,6 +267,14 @@ object CloudSpec {
     val barHeight = 64.dp
     /** The most of a raised step's room its header keeps still; a taller one (large text) scrolls with the list. */
     const val RAISED_HEADER_SHARE = 0.6f
+    /**
+     * With the keyboard up, the least room a raised step's list keeps under
+     * a still header (iOS's raisedListRoom); with less (a small phone) the
+     * header scrolls with the list, so a field in it stays in sight.
+     */
+    val raisedListRoom = 160.dp
+    /** Between the primary and a ghost secondary ([CloudFrame]'s `ghostSecondary`): iOS's gap between two pills. */
+    val pillGap = 12.dp
     /** How far a pinned screen's words fade at an edge they scroll past. */
     val edgeFade = 32.dp
     val fieldRadius = 16.dp
@@ -372,6 +380,12 @@ internal fun CloudFrame(
     steadyButtons: Boolean = false,
     /** The actions held at the bottom, the words scrolling above them: a step whose words may outgrow the screen (large text). */
     pinActions: Boolean = false,
+    /**
+     * [secondary] a pill as easy to hit as [primary] ([RoundButtonDisplay.Ghost],
+     * [CloudSpec.pillGap] under it) rather than a quiet line: Skip for now
+     * where it sits over the keyboard or is a step's other way on.
+     */
+    ghostSecondary: Boolean = false,
     /** Without [primary], its room is kept: a step whose action comes and goes in place. */
     keepsPrimaryRoom: Boolean = false,
     /** Without [secondary], its room is kept: a step whose states swap in place, so [primary] stays where it was pressed. */
@@ -387,7 +401,10 @@ internal fun CloudFrame(
      * With [pinActions], onboarding's steps: the scene ([CloudSpec.raisedArt])
      * [CloudSpec.raisedLead] under the bar, the title and body at their gaps,
      * and [content] right under the body, scrolling alone between it and the
-     * actions and fading at both. Never under the bar, which stays.
+     * actions and fading at both. Never under the bar, which stays. With the
+     * keyboard up the actions ride [CloudSpec.overKeyboard] over it, and where
+     * that leaves the list less than [CloudSpec.raisedListRoom] the header
+     * scrolls with it.
      */
     raised: Boolean = false,
     /** With [raised], the scene, title and body scroll with [content] from the start, so the whole step scrolls; only the bar and the actions stay. */
@@ -426,12 +443,12 @@ internal fun CloudFrame(
                 Spacer(Modifier.height(RoundButtonSize.Large.height))
             }
             if (secondary != null || steadyButtons) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (ghostSecondary) CloudSpec.pillGap else 8.dp))
                 RoundButton(
                     title = secondary?.title ?: "",
                     onClick = secondary?.onClick ?: {},
                     enabled = secondary?.enabled ?: false,
-                    display = RoundButtonDisplay.Inverted,
+                    display = if (ghostSecondary) RoundButtonDisplay.Ghost else RoundButtonDisplay.Inverted,
                     // A pill of its own, as the cards are: never a bare line of text.
                     modifier = (if (secondary != null) buttonWidth.testTag(secondary.tag ?: CloudTags.SECONDARY) else buttonWidth.alpha(0f).clearAndSetSemantics {})
                         .then(if (steadyButtons) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)) else Modifier),
@@ -536,8 +553,18 @@ internal fun CloudFrame(
             if (pinActions && raised) {
                 val scroll = rememberScrollState()
                 var headerHeight by remember { mutableIntStateOf(0) }
+                var actionsHeight by remember { mutableIntStateOf(0) }
+                // With the keyboard up the actions ride just over it, as iOS's (16), not the resting 48.
+                val end = if (ime) CloudSpec.overKeyboard else StartSpec.bottomPadding
                 val room = viewport - CloudSpec.barHeight - CloudSpec.raisedLead - StartSpec.bottomPadding - RoundButtonSize.Large.height
-                val headerScrolls = scrollsHeader || with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE
+                // The list's room under the header held still, whether or not it is now: so it never flips back and forth.
+                val listRoom = with(LocalDensity.current) {
+                    viewport - CloudSpec.barHeight - CloudSpec.raisedLead - headerHeight.toDp() - CloudSpec.gap - StartGallerySpec.margin - actionsHeight.toDp() - end
+                }
+                val headerScrolls = scrollsHeader || with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE ||
+                    // A small phone's keyboard leaves the list no room under a still header: it scrolls with the list, and a
+                    // field in it comes into sight over the actions once, as the keyboard settles ([clearOfFades]).
+                    ime && listRoom < CloudSpec.raisedListRoom
                 val raisedHeader: @Composable (Modifier) -> Unit = { modifier ->
                     Column(
                         column.then(modifier).onSizeChanged { headerHeight = it.height },
@@ -546,7 +573,7 @@ internal fun CloudFrame(
                     ) { header(null) }
                 }
                 Column(
-                    Modifier.fillMaxSize().padding(top = CloudSpec.barHeight, bottom = StartSpec.bottomPadding),
+                    Modifier.fillMaxSize().padding(top = CloudSpec.barHeight, bottom = end),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (!headerScrolls) raisedHeader(Modifier.padding(top = CloudSpec.raisedLead))
@@ -564,7 +591,7 @@ internal fun CloudFrame(
                         }
                     }
                     Spacer(Modifier.height(StartGallerySpec.margin))
-                    actions()
+                    Column(Modifier.onSizeChanged { actionsHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally, content = actions)
                 }
             } else if (pinActions) {
                 // The actions stay at the bottom; the words scroll between them and the bar, never under it.

@@ -65,14 +65,24 @@ enum class RoundButtonSize(val height: Dp, val fontSize: Int, val paddingHorizon
     val lineHeight: Int get() = (fontSize * 1.3).roundToInt()
 }
 
-/** `Default` is the one filled action on a screen; `Inverted` is the quiet text action under it. */
-enum class RoundButtonDisplay { Default, Inverted }
+/**
+ * `Default` is the one filled action on a screen; `Inverted` is the quiet text
+ * action under it; `Ghost` is a second action that is still a pill (iOS's
+ * regular glass): the theme's surface, a little see-through, under the words
+ * in the text colour, as easy to hit as the filled one.
+ */
+enum class RoundButtonDisplay { Default, Inverted, Ghost }
+
+/** [RoundButtonDisplay.Ghost]'s surface, see-through as Happy Cloud's cards are over their gradient. */
+const val GHOST_SURFACE_ALPHA = 0.92f
 
 /**
  * Spec: stretches to the parent's width, min width 64, min height from the
  * size, fully rounded. Filled: label semibold, one line, light pill with dark
  * text in the dark theme. Inverted: no fill, 8 vertical padding so the label
- * can wrap, label regular in the secondary text colour. Disabled is 50%
+ * can wrap, label regular in the secondary text colour. Ghost: the filled
+ * one's measures and label, on the surface at [GHOST_SURFACE_ALPHA] (the
+ * pressed surface while pressed), the label in the text colour. Disabled is 50%
  * opacity. While loading the label keeps its space but is hidden under a spinner;
  * with a [loadingTitle] the spinner sits 10 before that title instead.
  * [contentColor] replaces an Inverted label's secondary colour, for one on
@@ -102,6 +112,10 @@ fun RoundButton(
         background = Color.Transparent
         pressedBackground = colors.surfacePressedOverlay
         textColor = contentColor.takeOrElse { colors.textSecondary }
+    } else if (display == RoundButtonDisplay.Ghost) {
+        background = colors.surface.copy(alpha = GHOST_SURFACE_ALPHA)
+        pressedBackground = colors.surfacePressed.copy(alpha = GHOST_SURFACE_ALPHA)
+        textColor = colors.text
     } else {
         val filled = RoundButtonFill.of(colors)
         background = filled.background

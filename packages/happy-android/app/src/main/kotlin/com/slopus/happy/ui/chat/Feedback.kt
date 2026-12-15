@@ -34,10 +34,11 @@ object ShakeSpec {
 class ShakeState {
     internal val offset = Animatable(0f)
 
-    suspend fun shake() {
+    /** [amplitude] in dp: Shaker.tsx's 3, or wider for something larger (a field's 8). */
+    suspend fun shake(amplitude: Float = ShakeSpec.AMPLITUDE) {
         val step = ShakeSpec.DURATION_MS / ShakeSpec.keyframes.size
         // Animated.timing's default easing is easeInOut.
-        for (frame in ShakeSpec.keyframes) offset.animateTo(frame, tween(step, easing = EaseInOut))
+        for (frame in ShakeSpec.keyframes) offset.animateTo(frame * amplitude / ShakeSpec.AMPLITUDE, tween(step, easing = EaseInOut))
     }
 }
 
