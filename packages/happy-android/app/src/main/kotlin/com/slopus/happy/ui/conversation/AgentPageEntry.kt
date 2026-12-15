@@ -155,6 +155,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val readCatalog by model.catalog.collectAsStateWithLifecycle()
     val feed by session.feed.collectAsStateWithLifecycle()
     val catalog by session.catalog.collectAsStateWithLifecycle()
+    val people by session.team.users.collectAsStateWithLifecycle()
     // What the chat in hand shows, read off the main thread as it changes.
     val rows = warm?.rows
     val inHand by produceState(Shared(), rows) { value = withContext(Dispatchers.Default) { Shared.of(rows.orEmpty()) } }
@@ -189,6 +190,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         project = projectId?.let(catalog.projects::get)?.string("name")?.takeIf { it.isNotBlank() },
         // A worktree of a project; a bot's or task's own folder is the bot or task.
         workspace = workspace?.takeIf { projectId != null && it.string("id") != projectId }?.string("name")?.takeIf { it.isNotBlank() },
+        creator = agent?.creatorUserId?.let(people::get)?.name?.takeIf { it.isNotBlank() },
         parent = agent?.parentAgentId?.let { id -> AgentPageParent(id, feed.title(id) ?: catalog.agent(id)?.title?.takeIf { it.isNotBlank() }) },
         // Happy Cloud has no folders: no Changes or Files.
         workspaceId = (agent?.workspaceId ?: row?.workspaceId)?.takeUnless { session.client.cloud },
