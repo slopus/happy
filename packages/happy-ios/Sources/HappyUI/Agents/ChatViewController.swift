@@ -2818,6 +2818,10 @@ extension ChatViewController: AgentInputCardDelegate {
             self?.choose(key)
         }
         picker.pools = session.models.pools
+        // A plugin group's logo on its heading, read once, its ThumbHash until then.
+        let art = PluginArt(session: session) { [weak picker] in picker?.follow() }
+        let scale = view.traitCollection.displayScale
+        picker.logo = { art.image($0, points: PickerMetrics.logo, scale: scale) }
         followCloudAccount(picker)
         picker.onClose = { [weak self, weak picker] in
             if let self, self.picker === picker { self.picker = nil }

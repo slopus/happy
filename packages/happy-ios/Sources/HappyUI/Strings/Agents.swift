@@ -340,6 +340,7 @@ extension Strings {
         resets.map { "\(label) · \(left)% left · resets \($0)" } ?? "\(label) · \(left)% left"
     }
     public static func limitResets(_ when: String) -> String { "Limit resets \(when)" }
+    public static func serviceAccount(_ service: String, _ account: String) -> String { "\(service) · \(account)" }
     /// Desktop's service header: "Claude (Current CLI)".
     public static func serviceHeader(_ service: String, _ account: String) -> String { "\(service) (\(account))" }
     public static func chipLabel(_ kind: String, _ value: String) -> String { "\(kind): \(value)" }

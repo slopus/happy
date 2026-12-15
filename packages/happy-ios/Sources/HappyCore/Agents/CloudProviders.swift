@@ -78,15 +78,18 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
     /// out runs at Regular only. Nil from a server that predates it, whose
     /// models keep their own speed menus.
     public var serviceTiers: [String: [String]]?
+    /// The pickers' section it is in (`group`); nil from an older server.
+    public var group: ModelCatalog.Group?
 
-    enum CodingKeys: String, CodingKey { case id, name, scope, source, vendors, models, credentialCount, enabled, credentials, serviceTiers }
+    enum CodingKeys: String, CodingKey { case id, name, scope, source, vendors, models, credentialCount, enabled, credentials, serviceTiers, group }
 
     public init(id: String, name: String, scope: Scope, source: Source, vendors: [String] = [], models: [String] = [], credentialCount: Int = 0, enabled: Bool? = nil, credentials: [Credential]? = nil,
-                serviceTiers: [String: [String]]? = nil) {
+                serviceTiers: [String: [String]]? = nil, group: ModelCatalog.Group? = nil) {
         self.id = id; self.name = name; self.scope = scope; self.source = source
         self.vendors = vendors; self.models = models; self.credentialCount = credentialCount; self.credentials = credentials
         self.enabled = enabled ?? !vendors.isEmpty
         self.serviceTiers = serviceTiers
+        self.group = group
     }
 
     public init(from decoder: Decoder) throws {
@@ -103,6 +106,7 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
         serviceTiers = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .serviceTiers))?.flatMap { tiers in
             tiers.mapValues { $0.arrayValue?.compactMap(\.stringValue) ?? [] }
         }
+        group = ModelCatalog.Group(try? c.decodeIfPresent(JSONValue.self, forKey: .group))
     }
 
     /// The person's own default connection.
@@ -141,6 +145,59 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
     }
 }
 
+/// A provider an installed plugin offers (`pluginProviders[]`), such as
+/// Happy Inference: someone who manages the team's providers picks which of
+/// its models everyone may use (`PUT /v0/cloud/providers/plugins/{id}`).
+/// Once some are picked, `/v0/config` lists it as a provider, in its group.
+public struct PluginProvider: Decodable, Equatable, Sendable {
+    public struct Model: Decodable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var contextWindow: Int?
+
+        public init(id: String, name: String, contextWindow: Int? = nil) { self.id = id; self.name = name; self.contextWindow = contextWindow }
+
+        enum CodingKeys: String, CodingKey { case id, name, contextWindow }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = (try? c.decodeIfPresent(String.self, forKey: .name)).flatMap { $0.isEmpty ? nil : $0 } ?? id
+            contextWindow = try? c.decodeIfPresent(Int.self, forKey: .contextWindow)
+        }
+    }
+
+    public var id: String
+    public var name: String
+    public var pluginId: String
+    public var pluginName: String
+    public var models: [Model]
+    /// The models picked for everyone; none: it is not in the pickers.
+    public var modelIds: [String]
+    public var canManage: Bool
+    public var image: PluginImage?
+
+    public init(id: String, name: String, pluginId: String = "", pluginName: String = "", models: [Model] = [], modelIds: [String] = [], canManage: Bool = false, image: PluginImage? = nil) {
+        self.id = id; self.name = name; self.pluginId = pluginId; self.pluginName = pluginName
+        self.models = models; self.modelIds = modelIds; self.canManage = canManage; self.image = image
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, pluginId, pluginName, models, modelIds, canManage, image }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)).flatMap { $0.isEmpty ? nil : $0 } ?? id
+        pluginId = (try? c.decodeIfPresent(String.self, forKey: .pluginId)) ?? ""
+        pluginName = (try? c.decodeIfPresent(String.self, forKey: .pluginName)).flatMap { $0.isEmpty ? nil : $0 } ?? name
+        models = (try? c.decodeIfPresent([Model].self, forKey: .models)) ?? []
+        modelIds = (try? c.decodeIfPresent([String].self, forKey: .modelIds)) ?? []
+        canManage = (try? c.decodeIfPresent(Bool.self, forKey: .canManage)) ?? false
+        image = try? c.decodeIfPresent(PluginImage.self, forKey: .image)
+    }
+
+    /// Some of its models are picked: it is in the pickers.
+    public var added: Bool { !modelIds.isEmpty }
+}
+
 extension ModelCatalog {
     /// On Happy Cloud a chat runs on a named connection (ONBOARDING-API §1):
     /// the pickers offer the connections, each under the name the server
@@ -160,18 +217,20 @@ extension ModelCatalog {
         for speed in (models + providers.flatMap(\.models)).flatMap(\.speeds) {
             if let id = speed.id { labels[id] = speed.label }
         }
-        catalog.providers = CloudProvider.sorted(listed).map { connection in
+        // In the server's order: the pickers keep it within each kind of group.
+        catalog.providers = listed.map { connection in
             let offered = connection.models.compactMap { id in
                 models.first { $0.id == id }.map { model in
                     connection.serviceTiers.map { model.served(at: $0[id] ?? [], labels: labels) } ?? model
                 }
             }
             let vendor = connection.vendors.first ?? connection.id.replacingOccurrences(of: "operator:", with: "")
-            return Provider(id: connection.id, name: connection.name, type: vendor, enabled: connection.enabled, hidden: false, models: offered)
+            return Provider(id: connection.id, name: connection.name, type: vendor, enabled: connection.enabled, hidden: false, models: offered, group: connection.group)
         }
         let ids = Set(catalog.providers.map(\.id))
+        // A plugin's provider is the server's too, not a connection.
         catalog.providers += providers.filter {
-            Self.endpointTypes.contains($0.type) && !ids.contains($0.id) && !$0.id.hasPrefix("operator:")
+            (Self.endpointTypes.contains($0.type) || $0.group?.kind == .plugin) && !ids.contains($0.id) && !$0.id.hasPrefix("operator:")
         }
         return catalog
     }
@@ -326,13 +385,22 @@ extension AgentClient {
     }
 
     /// The connections, and what the server lets people add when it says.
-    public func cloudProviderListing() async throws -> (providers: [CloudProvider], offer: CloudAddOffer?) {
+    public func cloudProviderListing() async throws -> (providers: [CloudProvider], offer: CloudAddOffer?, plugins: [PluginProvider]) {
         struct Response: Decodable {
             let providers: [CloudProvider]
             let capabilities: JSONValue?
+            let pluginProviders: [Lossy<PluginProvider>]?
         }
         let response = try await decode(Response.self, "GET", "/v0/cloud/providers")
-        return (response.providers, CloudAddOffer(capabilities: response.capabilities))
+        return (response.providers, CloudAddOffer(capabilities: response.capabilities), (response.pluginProviders ?? []).compactMap(\.value))
+    }
+
+    /// Picks the models of a plugin's provider everyone may use; none takes
+    /// it out of the pickers, the plugin staying installed.
+    public func setPluginProviderModels(_ id: String, modelIds: [String]) async throws -> PluginProvider {
+        struct Response: Decodable { let provider: PluginProvider }
+        let body: JSONValue = .object(["modelIds": .array(modelIds.map(JSONValue.string))])
+        return try await decode(Response.self, "PUT", "/v0/cloud/providers/plugins/\(Self.escape(id))", json: body).provider
     }
 
     /// Checks and stores a secret the person typed (an API key, Claude's

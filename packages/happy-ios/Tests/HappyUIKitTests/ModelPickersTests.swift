@@ -19,10 +19,13 @@ final class ModelPickersTests: XCTestCase {
             "anthropic/sonnet-5": {"name": "Sonnet 5", "efforts": ["low", "medium", "high"], "defaultEffort": "high", "serviceTiers": []}
         },
         "providers": {
-            "codex": {"type": "codex", "enabled": true, "models": [{"id": "openai/sol", "enabled": true}]},
+            "codex": {"type": "codex", "enabled": true, "models": [{"id": "openai/sol", "enabled": true}],
+                "group": {"id": "subscription:chatgpt", "name": "ChatGPT", "kind": "subscription"}},
             "claude": {"name": "Current CLI", "type": "claude", "enabled": true,
-                "models": [{"id": "anthropic/opus-5", "enabled": true}, {"id": "anthropic/sonnet-5", "enabled": true}]},
-            "claude-work": {"name": "Work", "type": "claude", "enabled": true, "models": [{"id": "anthropic/opus-5", "enabled": true}]}
+                "models": [{"id": "anthropic/opus-5", "enabled": true}, {"id": "anthropic/sonnet-5", "enabled": true}],
+                "group": {"id": "subscription:claude", "name": "Claude", "kind": "subscription"}},
+            "claude-work": {"name": "Work", "type": "claude", "enabled": true, "models": [{"id": "anthropic/opus-5", "enabled": true}],
+                "group": {"id": "subscription:claude", "name": "Claude", "kind": "subscription"}}
         }
     }}
     """
@@ -37,16 +40,18 @@ final class ModelPickersTests: XCTestCase {
         }
     }
 
-    /// Each service under its heading, which opens its accounts; a hairline
-    /// between; the selected model checked and opened on; nothing under the list.
+    /// Each group under its heading, named as the server names it, which
+    /// opens its accounts and names the one it lists only when there is a
+    /// choice of them; a hairline between; the selected model checked and
+    /// opened on; nothing under the list.
     func testTheModelListIsEachServiceUnderItsHeading() {
         let content = ModelPickers.modelContent(menus, usage: [:])
         let headings: [(String, String?, String?)] = content.lines.compactMap { line in
-            if case .heading(let service, let account, _, let opens, _) = line { (service, account, opens) } else { nil }
+            if case .heading(let service, let account, _, let opens, _, _) = line { (service, account, opens) } else { nil }
         }
-        XCTAssertEqual(headings.map(\.0), ["Codex", "Claude"])
-        XCTAssertEqual(headings.map(\.1), ["codex", "Current CLI"])
-        XCTAssertEqual(headings.map(\.2), ["codex", "claude"], "a heading opens its service's accounts")
+        XCTAssertEqual(headings.map(\.0), ["ChatGPT", "Claude"])
+        XCTAssertEqual(headings.map(\.1), [nil, "Current CLI"])
+        XCTAssertEqual(headings.map(\.2), ["subscription:chatgpt", "subscription:claude"], "a heading opens its group's accounts")
         XCTAssertEqual(content.lines.filter { $0 == .separator }.count, 1)
         XCTAssertEqual(options(content.lines).map(\.label), ["GPT Sol", "Opus 5 1M", "Sonnet 5"])
         XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["Sonnet 5"])
@@ -140,7 +145,7 @@ final class ModelPickersTests: XCTestCase {
         let menus = ModelMenus(catalog: catalog, selection: sol)
         let content = ModelPickers.effortContent(menus)
         XCTAssertEqual(content.label, "Select effort and speed")
-        let headings: [String] = content.lines.compactMap { if case .heading(let title, nil, [], nil, _) = $0 { title } else { nil } }
+        let headings: [String] = content.lines.compactMap { if case .heading(let title, nil, [], nil, _, nil) = $0 { title } else { nil } }
         XCTAssertEqual(headings, ["Effort", "Speed"])
         XCTAssertEqual(content.lines.filter { $0 == .separator }.count, 1)
         XCTAssertEqual(options(content.lines).map(\.label), ["Low", "Medium", "High", "Regular", "Fast", "Ultrafast"])
@@ -176,7 +181,7 @@ final class ModelPickersTests: XCTestCase {
             "refreshedAt": .number((now.timeIntervalSince1970 - 120) * 1000),
             "usage": .object(["windows": .object(["weekly": .object(["usedPercent": .number(37)])])]),
         ])])]))
-        let claude = menus.services.first { $0.id == "claude" }!
+        let claude = menus.services.first { $0.id == "subscription:claude" }!
         let content = ModelPickers.accountsContent(claude, menus: menus, usage: usage, now: now)
         XCTAssertEqual(options(content.lines).map(\.label), ["Current CLI", "Work"])
         XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["Current CLI"])
@@ -188,10 +193,11 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertEqual(ModelPickers.details(usage["claude-work"], now: now).map(\.label), ["Week", "Updated 2 min ago"])
     }
 
-    /// On Happy Cloud, as desktop: connections group by their vendor's
-    /// family; one alone in it is headed "Any account" or its pinned
-    /// account, never its own name again, and lists "Any account" with its
-    /// accounts a step in under it, each a choice, under the fallback note.
+    /// On Happy Cloud, as desktop: a connection alone in its section is
+    /// headed "Any account" or its pinned account, never its own name again,
+    /// and lists "Any account" with its accounts a step in under it, each a
+    /// choice, under the fallback note. Without a group from the server, a
+    /// connection is a section of its own, under its own name.
     func testACloudConnectionsAccountsSitUnderIt() {
         let cloud = catalog.connections([
             CloudProvider(id: "claude-code", name: "Claude Code", scope: .team, source: .tenant, vendors: ["claude-code"], models: ["anthropic/opus-5"]),
@@ -202,14 +208,14 @@ final class ModelPickersTests: XCTestCase {
         let pools = ["claude-code": [CloudProvider.Credential(id: "s", vendor: "claude-code", kind: "oauth", label: "Claude Code Steve"),
                                      CloudProvider.Credential(id: "a", vendor: "claude-code", kind: "oauth_token", label: "Claude Code Ada")]]
         let headings = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: nil).lines.compactMap { line -> String? in
-            if case .heading(let service, let account, _, _, _) = line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
+            if case .heading(let service, let account, _, _, _, _) = line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
         }
-        XCTAssertEqual(headings, ["OpenAI", "Claude · Any account"], "a connection's own name is never said twice")
-        let pinnedHeading = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: "a").lines.first { if case .heading("Claude", _, _, _, _) = $0 { true } else { false } }
-        guard case .heading(_, let named, _, _, _)? = pinnedHeading else { return XCTFail() }
+        XCTAssertEqual(headings, ["Claude Code · Any account", "ChatGPT"], "a connection's own name is never said twice")
+        let pinnedHeading = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: "a").lines.first { if case .heading("Claude Code", _, _, _, _, _) = $0 { true } else { false } }
+        guard case .heading(_, let named, _, _, _, _)? = pinnedHeading else { return XCTFail() }
         XCTAssertEqual(named, "Ada")
 
-        let claude = menus.services.first { $0.id == "claude" }!
+        let claude = menus.services.first { $0.id == "claude-code" }!
         let content = ModelPickers.accountsContent(claude, menus: menus, usage: [:], pools: pools, pinned: "a", pickable: true)
         XCTAssertEqual(content.lines[0], .note("Falls back to another account if refused"))
         guard case .option(let key, let label, _, let checked, _, _, _) = content.lines[1] else { return XCTFail() }
@@ -238,7 +244,7 @@ final class ModelPickersTests: XCTestCase {
         let picked = ModelPickers.pick(opus.key, menus: menus, catalog: catalog)
         XCTAssertEqual(picked?.modelId, "anthropic/opus-5")
         XCTAssertEqual(picked?.effort, "medium", "a new model starts on its own default effort")
-        let claude = menus.services.first { $0.id == "claude" }!
+        let claude = menus.services.first { $0.id == "subscription:claude" }!
         let work = options(ModelPickers.accountsContent(claude, menus: menus, usage: [:]).lines).first { $0.label == "Work" }!
         XCTAssertEqual(ModelPickers.pick(work.key, menus: menus, catalog: catalog)?.providerId, "claude-work")
         let low = options(ModelPickers.effortContent(menus).lines)[0]
@@ -257,7 +263,7 @@ final class ModelPickersTests: XCTestCase {
         let lines = ModelPickers.modelContent(menus, usage: [:]).lines
         guard case .notice = lines[0] else { return XCTFail("the notice isn't first") }
         XCTAssertEqual(lines[1], .separator)
-        guard case .heading(_, _, _, nil, _) = lines[2], case .option(_, "Sonnet 5", _, true, true, _, _) = lines[3] else {
+        guard case .heading(_, _, _, nil, _, _) = lines[2], case .option(_, "Sonnet 5", _, true, true, _, _) = lines[3] else {
             return XCTFail("the model the lists don't offer isn't right under it")
         }
     }

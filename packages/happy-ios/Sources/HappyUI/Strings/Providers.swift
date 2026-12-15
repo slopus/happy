@@ -24,6 +24,21 @@ extension Strings {
         }
         static let loadFailed = "Couldn’t load the providers."
 
+        /// A plugin's provider (`pluginProviders`): its models picked for everyone.
+        static let plugins = "Plugins"
+        static let models = "Models"
+        static let addProvider = "Add provider"
+        static let manageModels = "Manage models"
+        static let removeProvider = "Remove provider"
+        static let save = "Save"
+        static func pluginNote(_ plugin: String) -> String {
+            "Choose models for everyone on this server. The \(plugin) plugin manages access. Usage is billed to the server’s Happy credits."
+        }
+        static func modelCount(_ count: Int) -> String { count == 1 ? "1 model" : "\(count) models" }
+        static func removeTitle(_ name: String) -> String { "Remove \(name)?" }
+        static let removeDetail = "Its models leave the model picker for everyone on this server. The plugin stays installed."
+        static let saveFailed = "Couldn’t save the models."
+
         static let signInChatGPT = "Sign in with ChatGPT"
         static let claudeSetupToken = "Use a Claude setup token"
         static let addAPIKey = "Add API key"
