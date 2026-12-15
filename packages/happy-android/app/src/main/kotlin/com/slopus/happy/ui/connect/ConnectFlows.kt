@@ -84,6 +84,7 @@ class ConnectFlow internal constructor(
     /** Add's "Enter link manually" prompt is open. */
     var enteringLink by mutableStateOf(false)
     internal var process: suspend (String) -> Boolean = { false }
+    internal var scanSwitch: ScanSwitch? = null
     private var scanning = false
 
     /**
@@ -133,7 +134,11 @@ class ConnectFlow internal constructor(
         scope.launch { open(ScanRoute.of(url, kind, pasted = true), PairingStart.PasteLink) }
     }
 
-    private suspend fun open(route: ScanRoute, start: PairingStart) {
+    internal suspend fun open(route: ScanRoute, start: PairingStart) {
+        if (scanSwitch?.allow(route.destination()) == false) {
+            OnboardingSteps.pairClosed()
+            return
+        }
         when (route) {
             is ScanRoute.Approve -> if (kind == ConnectKind.Account || confirmTerminal?.invoke() != false) process(route.url)
             is ScanRoute.Pair -> connectAgent?.invoke(route.code, start) ?: run { alert = errorAlert(messages.pairingUnavailable) }

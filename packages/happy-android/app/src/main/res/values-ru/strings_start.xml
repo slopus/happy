@@ -35,4 +35,13 @@
     <string name="phone_sign_in_title">Подтвердите на компьютере</string>
     <string name="phone_sign_in_body">Убедитесь, что на компьютере те же четыре эмодзи.</string>
     <string name="phone_sign_in_denied">Вход на компьютере завершён. Войдите на компьютере снова и отсканируйте новый код.</string>
+    <string name="scan_switch_title">Сменить способ настройки?</string>
+    <string name="scan_switch_pair">Перейти к настройке на своём компьютере, чтобы подключить его.</string>
+    <string name="scan_switch_server">Перейти ко входу на собственный сервер.</string>
+    <string name="scan_switch_phone">Перейти в Happy Cloud, чтобы войти на этом телефоне.</string>
+    <string name="scan_switch_computer">Перейти в Happy Cloud, чтобы войти на компьютере.</string>
+    <string name="scan_switch_invite">Перейти к приглашению в Happy Cloud.</string>
+    <string name="scan_switch_terminal">Перейти к подключению терминала к Happy CLI.</string>
+    <string name="scan_switch_content">Выйти из настройки и открыть ссылку на соответствующем сервере.</string>
+    <string name="phone_sign_in_rescan">Код использован, но сохранить сервер не удалось. Получите новый QR-код на компьютере, отсканируйте его и подтвердите вход ещё раз.</string>
 </resources>

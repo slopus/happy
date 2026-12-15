@@ -189,6 +189,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                   onServer = { nav.navigate(ServerRoute) },
                   serverLabel = rememberCustomServerLabel(graph),
               )
+              add.scanSwitch = com.slopus.happy.ui.connect.rememberScanSwitch(graph, nav)
               // Connect (the account menu's, Settings' Add): the first screen, Happy Cloud or Self Hosted.
               val connect = com.slopus.happy.ui.connection.rememberConnect(nav)
               // The account menu's waitlist row: that server's waitlist page over home, with its ✕.

@@ -116,11 +116,16 @@ fun DeepLinkEffect(
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
     val overlays = LocalOverlays.current
+    val scanSwitch = LocalAddFlow.current?.scanSwitch
     // The invite screen hears of the back stack as it changes, from the moment there is one.
     if (cloudInvites) CloudInviteWatch(nav)
     LaunchedEffect(pending, signedIn, cloudInvites) {
         val link = pending ?: return@LaunchedEffect
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
+        if (scanSwitch?.allow(link.destination()) == false) {
+            DeepLinks.consume(link)
+            return@LaunchedEffect
+        }
         // Whatever is over the stack (a menu, a sheet, a dialog) goes first, animated, and the link
         // opens once it has (iOS clearedForLink, 78fa78cf9): nothing stays over the screen it opens,
         // nor comes back open when Back reveals the page under it. A newer link restarts this.
@@ -138,7 +143,10 @@ fun DeepLinkEffect(
         }
         // Signed in or not: with no Happy Cloud server here to sign the computer in to, its screen says so.
         if (link is DeepLink.ComputerSignIn) {
-            if (cloudInvites) nav.openComputerSignIn(link.code)
+            if (cloudInvites) {
+                val step = scanSwitch?.computerStep()
+                nav.openComputerSignIn(link.code, step, onboarding = step != null)
+            }
             return@LaunchedEffect
         }
         if (link is DeepLink.AgentPairing) {

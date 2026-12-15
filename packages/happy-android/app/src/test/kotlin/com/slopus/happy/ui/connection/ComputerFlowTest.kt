@@ -272,6 +272,47 @@ class ComputerFlowTest {
         assertEquals(emptyList<String>(), tenant.calls.filter { it.contains("/v0/onboarding") && it != "GET /v0/onboarding" })
     }
 
+    @Test fun switchingToSelfHostedFromTheComputerStepNeedsConsentForBothCameras() {
+        ai(status = "skipped")
+        val id = signedIn()
+        show()
+        ready(step, id)
+        val code = com.slopus.happy.connection.pairingCode(n = "Lab Mac", e = System.currentTimeMillis() + 300_000)
+        val web = code.replace("happy://direct?", "https://link.happy.page/#1/direct?")
+        assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(web))))
+        await("Self Hosted setup")
+        rule.onNodeWithText("Cancel").performClick()
+        await("Continue on your computer")
+        assertTrue(graph.agentPairing.value == null)
+        camera.codes += code
+        scan()
+        await("Self Hosted setup")
+        assertTrue(graph.agentPairing.value == null)
+        rule.onNodeWithText("Continue").performClick()
+        settle { graph.agentPairing.value?.state?.value?.agentName == "Lab Mac" }
+        assertFalse(tenant.calls.contains("POST /v0/onboarding/complete"))
+    }
+
+    @Test fun theComputerStepChecksOtherScansBeforeSwitchingAndTakesItsOwnSystemLink() {
+        ai(status = "skipped")
+        val id = signedIn()
+        show()
+        ready(step, id)
+        camera.codes += phoneLink
+        scan()
+        await("sign in on this phone")
+        rule.onNodeWithText("Cancel").performClick()
+        await("Continue on your computer")
+        rule.onNodeWithText("Skip for now").assertDoesNotExist()
+        assertTrue(servers.paths().isEmpty())
+        offer()
+        assertCompare()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        assertDelivered()
+        await("Continue setup on your computer")
+        assertTrue(connections.accounts.value.single().awaitsSetup)
+    }
+
     /** AI linked: Continue on your computer may be skipped, and after the computer is signed in the walk goes on by itself. */
     @Test fun withAiTheStepMayBeSkippedAndTheWalkGoesOn() {
         ai(status = "done", connected = "\"openai\"")

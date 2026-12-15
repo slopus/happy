@@ -35,4 +35,13 @@
     <string name="phone_sign_in_title">Confirma-ho a l\'ordinador</string>
     <string name="phone_sign_in_body">Comprova que l\'ordinador mostra els mateixos quatre emojis.</string>
     <string name="phone_sign_in_denied">La sessió de l\'ordinador ha acabat. Torna a iniciar sessió a l\'ordinador i escaneja el codi nou.</string>
+    <string name="scan_switch_title">Vols canviar de configuració?</string>
+    <string name="scan_switch_pair">Continua amb la configuració local per vincular l’ordinador.</string>
+    <string name="scan_switch_server">Continua per iniciar la sessió en un servidor propi.</string>
+    <string name="scan_switch_phone">Ves a Happy Cloud per iniciar la sessió en aquest telèfon.</string>
+    <string name="scan_switch_computer">Ves a Happy Cloud per iniciar la sessió a l’ordinador.</string>
+    <string name="scan_switch_invite">Continua per obrir una invitació de Happy Cloud.</string>
+    <string name="scan_switch_terminal">Continua per vincular un terminal a Happy CLI.</string>
+    <string name="scan_switch_content">Surt de la configuració per obrir aquest enllaç al servidor corresponent.</string>
+    <string name="phone_sign_in_rescan">El codi ja s’ha utilitzat, però no s’ha pogut desar el servidor. Obtén un codi QR nou a l’ordinador, escaneja’l i torna a confirmar.</string>
 </resources>

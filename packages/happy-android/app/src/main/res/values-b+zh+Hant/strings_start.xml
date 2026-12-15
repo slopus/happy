@@ -35,4 +35,13 @@
     <string name="phone_sign_in_title">請在電腦上確認</string>
     <string name="phone_sign_in_body">請確認電腦上顯示的是相同的四個表情符號。</string>
     <string name="phone_sign_in_denied">電腦上的登入已結束。請在電腦上重新登入，然後掃描新的代碼。</string>
+    <string name="scan_switch_title">切換設定方式？</string>
+    <string name="scan_switch_pair">前往自架設定以連結電腦。</string>
+    <string name="scan_switch_server">繼續以登入自架伺服器。</string>
+    <string name="scan_switch_phone">前往 Happy Cloud，在這支手機上登入。</string>
+    <string name="scan_switch_computer">前往 Happy Cloud，在電腦上登入。</string>
+    <string name="scan_switch_invite">繼續以開啟 Happy Cloud 邀請。</string>
+    <string name="scan_switch_terminal">繼續以將終端機連結至 Happy CLI。</string>
+    <string name="scan_switch_content">離開設定，在對應的伺服器上開啟此連結。</string>
+    <string name="phone_sign_in_rescan">此代碼已使用，但無法儲存伺服器。請在電腦上取得新的 QR 碼，掃描後再次確認。</string>
 </resources>

@@ -1,5 +1,11 @@
 package com.slopus.happy.ui.gates
 
+import com.slopus.happy.connection.PairingStart
+import com.slopus.happy.ui.connect.ConnectKind
+import com.slopus.happy.ui.connect.LocalAddFlow
+import com.slopus.happy.ui.connect.ScanProblem
+import com.slopus.happy.ui.connect.ScanRoute
+
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.DrawableRes
@@ -242,7 +248,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
  * colour. Scan QR code is desktop's rainbow pill ([CloudAction.rainbow]),
  * so the phone's button matches the computer's (Kirill, 2026-12-15); once
  * the step is done it is the plain secondary. Scan QR code reads the computer's sign-in code and signs it in to this server
- * ([OnboardingActions.signInComputer]); any other code says what to scan.
+ * ([OnboardingActions.signInComputer]); other known codes go through Add after confirmation.
  * Skip for now, a ghost pill under Scan QR code as Invite your team's, only
  * while an AI provider is linked: without one, the computer is the way on,
  * and AI is set up there.
@@ -251,6 +257,7 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
 internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, actions: OnboardingActions) {
     val runner = rememberRunner()
     val scanner = com.slopus.happy.ui.connect.rememberQrScanner()
+    val add = LocalAddFlow.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val linked = (gate.kind as? OnboardingGate.Kind.ContinueOnComputer)?.aiLinked ?: true
     val notCode = stringResource(R.string.computer_step_not_code)
@@ -263,11 +270,11 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
             runner.run(0, unavailable) {
                 when (val result = scanner.scan(com.slopus.happy.ui.connect.ScanRequest())) {
                     is com.slopus.happy.ui.connect.ScanResult.Scanned -> {
-                        val text = result.value.trim()
-                        if (text.startsWith(com.slopus.happy.connection.ComputerCode.PREFIX)) {
-                            actions.signInComputer?.invoke(com.slopus.happy.connection.ComputerCode.parse(text))
-                        } else {
-                            runner.problem = notCode
+                        val route = ScanRoute.of(result.value, ConnectKind.Add)
+                        when {
+                            route is ScanRoute.ComputerSignIn -> actions.signInComputer?.invoke(route.code)
+                            add == null || route == ScanRoute.Problem(ScanProblem.NotHappy) -> runner.problem = notCode
+                            else -> add.open(route, PairingStart.Scan)
                         }
                     }
                     is com.slopus.happy.ui.connect.ScanResult.Failed ->

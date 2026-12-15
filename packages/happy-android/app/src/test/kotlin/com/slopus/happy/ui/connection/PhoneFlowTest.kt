@@ -84,6 +84,7 @@ internal val offlineTransport = object : Transport {
 internal fun phoneCloud(
     asked: MutableList<String>,
     bodies: MutableList<String> = CopyOnWriteArrayList(),
+    access: () -> Pair<Int, String> = { 200 to """{"access":"active"}""" },
     claim: () -> Pair<Int, String> = { 200 to """{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":${System.currentTimeMillis() + 120_000}}""" },
     redeem: () -> Pair<Int, String> = { 202 to """{"state":"claimed"}""" },
 ): OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
@@ -96,7 +97,7 @@ internal fun phoneCloud(
         "/v1/phone-pairing/redeem" -> redeem()
         "/v1/phone-pairing/cancel" -> 204 to ""
         "/v0/authentication" -> 200 to """{"authenticated":true,"userId":"sam"}"""
-        "/v0/server/access" -> 200 to """{"access":"active"}"""
+        "/v0/server/access" -> access()
         else -> 200 to "{}"
     }
     Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("test").body(body.toResponseBody()).build()
@@ -120,7 +121,12 @@ class PhoneFlowTest {
     @Volatile private var approved = false
     @Volatile private var over: String? = null
     private val token = jwt(tenantOrigin.value, tag = "sam")
-    private val http = phoneCloud(asked, bodies, redeem = {
+    @Volatile private var unavailable = false
+    private val http = phoneCloud(asked, bodies, access = {
+        if (unavailable) 503 to "{}" else 200 to """{"access":"active"}"""
+    }, claim = {
+        if (unavailable) 503 to "{}" else 200 to """{"emoji":["🐶","🍕","🚀","🌵"],"expiresAt":${System.currentTimeMillis() + 120_000}}"""
+    }, redeem = {
         when {
             over != null -> 410 to """{"code":"$over","error":"$over"}"""
             approved -> 200 to """{"access_token":"$token","token_type":"Bearer","expires_in":3600,"refresh_token":"phone-refresh","accountLabel":"Sam","serverId":"1","serverName":"acme"}"""
@@ -219,6 +225,33 @@ class PhoneFlowTest {
         rule.onNodeWithTag(StartTags.SCAN).performClick()
         assertConfirm()
         assertOpens()
+    }
+
+    @Test fun afterRedemptionAnUnavailableServerNeedsANewCode() {
+        offer()
+        show()
+        assertConfirm()
+        unavailable = true
+        approved = true
+        await("Get a new QR code on your computer")
+        rule.onNodeWithText("Try again").assertDoesNotExist()
+        rule.onNodeWithText("OK").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.SCAN), 15_000)
+        assertTrue(connections.accounts.value.isEmpty())
+        assertEquals(1, count("claim"))
+        assertEquals(0, count("cancel"))
+    }
+
+    @Test fun beforeRedemptionTryAgainUsesTheSameClaim() {
+        unavailable = true
+        offer()
+        show()
+        await("Try again")
+        unavailable = false
+        rule.onNodeWithText("Try again").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(PhoneSignInTags.EMOJI), 15_000)
+        assertEquals(2, count("claim"))
+        assertEquals(1, bodies.filter { it.contains("phoneSecretHash") }.distinct().size)
     }
 
     /** Cancel lets the computer know, and leaves nothing on the phone. */
