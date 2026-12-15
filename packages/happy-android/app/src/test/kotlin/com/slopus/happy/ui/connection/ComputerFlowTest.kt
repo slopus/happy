@@ -30,6 +30,7 @@ import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.jwt
 import com.slopus.happy.onboarding.ComputerStepMark
+import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
@@ -573,7 +574,8 @@ class ComputerFlowTest {
         assertEquals(other.id, graph.openAgentId.value)
         assertTrue(orchard.calls.none { it.startsWith("POST /v0/onboarding") })
         runBlocking { graph.openSignedIn(original).await() }
-        settle { graph.openAgentId.value == original && graph.agentSessions.running(original)?.onboarding?.flow?.value?.pinned == "inference" }
+        // AI waits on the computer, so the walk is back on Continue on your computer, not the waiting screen.
+        settle { graph.openAgentId.value == original && graph.agentSessions.running(original)?.onboarding?.flow?.value?.pinned == OnboardingGate.CONTINUE_ON_COMPUTER }
         assertFalse(waiting)
     }
 
