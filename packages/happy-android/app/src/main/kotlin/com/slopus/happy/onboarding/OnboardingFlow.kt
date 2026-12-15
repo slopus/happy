@@ -11,7 +11,11 @@ sealed interface Screen {
 }
 
 sealed interface Event {
-    data class Opened(val joined: Boolean = false, val profiled: Boolean = false) : Event
+    /**
+     * [resumed]: this phone left a walk under way here ([CloudOnboardingMarks.walking]),
+     * so home is covered before the gates are read.
+     */
+    data class Opened(val joined: Boolean = false, val profiled: Boolean = false, val resumed: Boolean = false) : Event
     data class Read(val onboarding: CloudOnboarding, val retryPair: Boolean = false) : Event
     data class Shown(val top: Top) : Event
     data class Leave(val gate: String) : Event
@@ -46,6 +50,17 @@ data class OnboardingFlow(
         OnboardingPlan.of(if (showPairing) answer.copy(finished = false) else answer, passed, pinned)
     }
     val walking get() = pinned != null
+
+    /**
+     * Whether a walk is under way, for the next launch to cover home: true
+     * while a step or its completion shows, false once it has landed or the
+     * gates read leave nothing to walk, null while that isn't known.
+     */
+    val walks: Boolean? get() = when (screen) {
+        Screen.Walking, is Screen.Finishing -> true
+        is Screen.Landing -> false
+        Screen.Away -> if (onboarding != null && plan?.current == null) false else null
+    }
 }
 
 fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
@@ -56,7 +71,8 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
                 passed = if (event.profiled) passed + "profile" else passed,
                 closed = false,
             )
-            val shows = opened.plan?.let { it.current != null && (!later || it.blocked) } == true
+            // Nothing read yet: a walk left under way here covers home until the gates say otherwise.
+            val shows = opened.plan?.let { it.current != null && (!later || it.blocked) } ?: event.resumed
             opened.copy(covered = opened.joined || shows).settle()
         }
         is Event.Read -> {

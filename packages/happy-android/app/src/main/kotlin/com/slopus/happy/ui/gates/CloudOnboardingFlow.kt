@@ -19,17 +19,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -43,15 +43,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
@@ -78,6 +73,8 @@ import com.slopus.happy.onboarding.Top
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.home.rememberAccountMenu
+import com.slopus.happy.ui.rememberHomeAccountSwitch
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.connection.CloudAction
 import com.slopus.happy.ui.connection.CloudFrame
@@ -125,8 +122,12 @@ import kotlinx.serialization.Serializable
 @Serializable data class CloudOnboardingRoute(val connectionId: String)
 
 object CloudOnboardingTags {
-    const val PROGRESS = "cloudOnboarding.progress"
     const val PROBLEM = "cloudOnboarding.problem"
+    /** The bar's account and server name, as home's ([OnboardingAccountBar]). */
+    const val ACCOUNT_BAR = "cloudOnboarding.accountBar"
+    const val SERVER_NAME = "cloudOnboarding.serverName"
+    /** The gradient over home while a step is on its way ([CloudOnboardingCoverView]). */
+    const val COVER = "cloudOnboarding.cover"
     /** The bar's ✕: Save and exit, which closes the walk onto the server's home, whether or not a step blocks. */
     const val SAVE_EXIT = "cloudOnboarding.saveExit"
     fun screen(key: String) = "cloudOnboarding.screen.$key"
@@ -138,7 +139,11 @@ fun NavGraphBuilder.cloudOnboardingRoutes(graph: AppGraph, nav: NavHostControlle
 
 @Composable
 fun rememberCloudOnboarding(graph: AppGraph, connectionId: String?): AgentSession? = remember(connectionId) {
-    connectionId?.let(graph.agentSessions::session)?.also { it.onboarding?.send(Event.Opened()) }
+    connectionId?.let(graph.agentSessions::session)?.also { session ->
+        // A walk left under way: the cover from home's first frame, not home (Steve, 2026-12-15).
+        val resumed = session.onboardingKey?.let(graph.cloudOnboardingMarks::walking) == true
+        session.onboarding?.send(Event.Opened(resumed = resumed))
+    }
 }
 
 /**
@@ -152,7 +157,7 @@ fun CloudOnboardingCoverView(session: AgentSession?) {
     val dark = HappyTheme.colors.dark
     AnimatedVisibility(covered, enter = EnterTransition.None, exit = fadeOut(tween(COVER_FADE_MILLIS))) {
         // Nothing under it is touched meanwhile.
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
+        Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.COVER).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
             GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
             // Said only once the wait is one: a blink of words would be a flash.
             var says by remember { mutableStateOf(false) }
@@ -183,6 +188,8 @@ private fun topOf(destination: NavDestination?): Top = when {
 private const val COVER_FADE_MILLIS = 250
 private const val COVER_SAYS_MILLIS = 300L
 private const val COVER_LIMIT_MILLIS = 3_000L
+/** The cover's limit while no gates are read yet: a launch into a walk left under way waits for the server this long. */
+private const val COVER_UNREAD_LIMIT_MILLIS = 6_000L
 
 /** Reconcile against the live stack and flow together, including a restored walk. */
 @Composable
@@ -207,7 +214,8 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
     DisposableEffect(driver) { onDispose { driver.send(Event.Shown(Top.Other)) } }
     LaunchedEffect(driver, flow.covered, top, flow.screen is Screen.Finishing) {
         if (!flow.covered) return@LaunchedEffect
-        delay(if (top == Top.Home || entry == null) COVER_LIMIT_MILLIS else NavMotion.DURATION_MILLIS.toLong())
+        val limit = if (driver.flow.value.onboarding == null) COVER_UNREAD_LIMIT_MILLIS else COVER_LIMIT_MILLIS
+        delay(if (top == Top.Home || entry == null) limit else NavMotion.DURATION_MILLIS.toLong())
         driver.send(Event.Settled)
     }
     LaunchedEffect(driver, flow.screen, entry) {
@@ -289,12 +297,15 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
         }
     }
     val pageScope = rememberCoroutineScope()
+    val serverName = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty()
+    val accounts = rememberAccountMenu(graph).shownAs(connectionId)
+    val switchAccount = rememberHomeAccountSwitch(graph)
     // The tools step wears each plugin's logo, as Plugins does.
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         CloudOnboardingFlow(
             onboarding = onboarding,
             plan = shown,
-            server = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty(),
+            server = serverName,
             seed = rememberPersonSeed(graph, connectionId),
             name = profile.name.ifEmpty { saved.orEmpty() },
             actions = OnboardingActions(
@@ -440,6 +451,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     )
                 },
             ),
+            switcher = { OnboardingAccountBar(accounts, serverName, switchAccount) },
         )
     }
 }
@@ -501,8 +513,9 @@ internal const val PLAY_STORE = "https://play.google.com/store/apps/details?id=c
 
 /**
  * The flow itself, one full screen per step on Happy Cloud's gradient,
- * each taking the last one's place as the person moves on; a short bar at
- * the top fills as steps are done (hidden for a flow of one).
+ * each taking the last one's place as the person moves on; [switcher]
+ * in the bar over them all, steady as the steps change (iOS's 176784697:
+ * which server is being onboarded, in place of a progress bar).
  */
 @Composable
 internal fun CloudOnboardingFlow(
@@ -512,6 +525,8 @@ internal fun CloudOnboardingFlow(
     seed: String,
     name: String?,
     actions: OnboardingActions,
+    /** The bar's start: home's account button and the server's name ([OnboardingAccountBar]); null shows none. */
+    switcher: (@Composable () -> Unit)? = null,
 ) {
     val gate = plan.current ?: return
     Box(Modifier.fillMaxSize()) {
@@ -526,31 +541,58 @@ internal fun CloudOnboardingFlow(
                 else HeldScreen(shown, stance, plan.owners, onboarding, actions)
             }
         }
-        if (plan.sequence.size > 1) Progress(plan.progress, Modifier.align(Alignment.TopCenter))
+        if (switcher != null) Box(Modifier.align(Alignment.TopStart)) { switcher() }
     }
 }
 
-/** A short capsule centred where the bar is, filling as gates are done. */
+/**
+ * Onboarding's bar start, so the person can switch servers mid-walk
+ * (Kirill, iOS's 176784697): home's own bar, where and as home has it
+ * ([AgentTopBar] with home's [HomeCardSpec.inset]): the open account's
+ * avatar ([AccountMenuButton], its menu home's: every account, the open
+ * one checked, a pick switching, then Add), and the account's name as
+ * the title, in the gradient's ink. No glass. Where home has the
+ * drawer's ☰ before the avatar (a phone, [drawer]) it is here too, so the
+ * avatar and the name are on home's pixels and nothing moves as a switch
+ * dissolves home in; its drawer over the walk holds only Logout. The title stops a 48 target short of the
+ * end, clear of the step's ✕. [name] is said where the open account has
+ * none of its own yet.
+ */
 @Composable
-private fun Progress(fraction: Float, modifier: Modifier) {
-    val dark = HappyTheme.colors.dark
-    val text = if (dark) StartSpec.darkText else StartSpec.lightText
-    val label = stringResource(R.string.cloud_onboarding_progress)
-    Box(
-        modifier
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = 29.dp)
-            .size(96.dp, 6.dp)
-            .clip(RoundedCornerShape(50))
-            .background(text.copy(alpha = 0.18f))
-            .semantics {
-                contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-            }
-            .testTag(CloudOnboardingTags.PROGRESS),
-    ) {
-        val animated by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f), label = "progress")
-        Box(Modifier.fillMaxHeight().fillMaxWidth(animated).clip(RoundedCornerShape(50)).background(text))
+internal fun OnboardingAccountBar(
+    menu: com.slopus.happy.ui.home.AccountMenu,
+    name: String,
+    onSwitch: (String) -> Unit,
+    onConnect: () -> Unit = com.slopus.happy.ui.home.rememberConnectAction(),
+    drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
+) {
+    val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+    val shown = menu.active?.name?.takeIf { it.isNotBlank() } ?: name
+    Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        com.slopus.happy.ui.connection.AgentTopBar(
+            tag = CloudOnboardingTags.ACCOUNT_BAR,
+            container = androidx.compose.ui.graphics.Color.Transparent,
+            navigationIcon = {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The drawer's own ☰ where home has it: its drawer, over the walk, holds only Logout.
+                    if (drawer) com.slopus.happy.ui.tablet.DrawerButton(ink)
+                    com.slopus.happy.ui.home.AccountMenuButton(menu, onSwitch, onConnect)
+                }
+            },
+            title = {
+                Text(
+                    shown,
+                    style = com.slopus.happy.ui.connection.AgentHomeSpec.barTitle,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(CloudOnboardingTags.SERVER_NAME),
+                )
+            },
+            // The ✕'s room: the name ends before it.
+            actions = { Box(Modifier.size(com.slopus.happy.ui.home.AccountMenuSpec.button)) },
+            inset = com.slopus.happy.ui.components.HomeCardSpec.inset,
+        )
     }
 }
 

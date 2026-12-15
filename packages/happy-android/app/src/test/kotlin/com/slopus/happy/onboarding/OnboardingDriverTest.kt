@@ -133,4 +133,27 @@ class OnboardingDriverTest {
         scope.runCurrent()
         assertEquals(Screen.Landing("chief"), landing.flow.value.screen)
     }
+
+    /** What the next launch is told: a walk under way while it is, nothing left once the server says so, untouched while unknown. */
+    @Test
+    fun theWalkUnderWayIsKeptForTheNextLaunch() {
+        val scope = TestScope(StandardTestDispatcher())
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
+        val profile = OnboardingGate("profile", OnboardingGate.Scope.Member, OnboardingGate.Requirement.Optional, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Profile)
+        var answer = CloudOnboarding(false, gates = listOf(profile))
+        val kept = mutableListOf<Boolean>()
+        val source = OnboardingDriver({ answer }, { null }, events, MutableStateFlow(true), scope, keepWalking = { kept += it })
+        source.send(Event.Opened(resumed = true))
+        source.send(Event.Shown(Top.Home))
+        assertEquals("nothing read: nothing kept", emptyList<Boolean>(), kept)
+        assertTrue(source.flow.value.covered)
+        scope.runCurrent()
+        assertEquals(Screen.Walking, source.flow.value.screen)
+        assertEquals(true, kept.last())
+        answer = CloudOnboarding(true, gates = listOf(profile.copy(status = OnboardingGate.Status.Done)))
+        source.send(Event.Exit)
+        events.tryEmit(event("onboarding.updated"))
+        scope.runCurrent()
+        assertEquals(false, kept.last())
+    }
 }

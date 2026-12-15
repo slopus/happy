@@ -58,6 +58,18 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         if (computerStep(key) == null) prefs.edit().putString(COMPUTER + key, ComputerStepMark.Skipped.name).apply()
     }
 
+    /**
+     * A walk was under way on [key] when last seen: launched into it, home is
+     * covered from its first frame until the walk is over it or the server
+     * says nothing is left ([OnboardingFlow.walks]).
+     */
+    fun walking(key: String): Boolean = prefs.getBoolean(WALKING + key, false)
+
+    fun keepWalking(key: String, walking: Boolean) {
+        if (walking(key) == walking) return
+        if (walking) prefs.edit().putBoolean(WALKING + key, true).apply() else prefs.edit().remove(WALKING + key).apply()
+    }
+
     /** The picture waiting for [server], taken once: whoever takes it gives it to the server. */
     fun takePicture(server: String?): ByteArray? = server?.let(pictures::remove)
 
@@ -67,5 +79,6 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         private const val ONBOARDING = "onboarding.v1."
         private const val TITLE = "title.v1."
         private const val COMPUTER = "computer.v1."
+        private const val WALKING = "walking.v1."
     }
 }

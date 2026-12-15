@@ -837,6 +837,7 @@
     <string name="onboarding_settings_server_default">Default</string>
     <string name="onboarding_logout_start_over">Log out and start over</string>
     <string name="onboarding_logout_footer">This account has nothing in it yet, so nothing is lost.</string>
+    <string name="onboarding_drawer_empty">まだ何もありません。オンボーディングを完了すると、アクティビティやプラグインなどがここに表示されます。</string>
     <string name="onboarding_logout_confirm_title">Log out and start over?</string>
     <string name="onboarding_logout_confirm_body">You will go back to Create account. Nothing on your computer changes.</string>
     <string name="onboarding_restore_title">Restore Account</string>

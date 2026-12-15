@@ -648,6 +648,8 @@ class AgentSession internal constructor(
                 received = ::cloudSetupSaid,
                 waiting = ::awaitsSetup,
                 initial = onboardingKey?.let { onboardingCache?.onboarding(it)?.withComputerStep(onboardingCache.computerStep(it)) },
+                // A walk is kept across launches, so the next one covers home before the gates are read.
+                keepWalking = { walks -> onboardingKey?.let { onboardingCache?.keepWalking(it, walks) } },
             )
         } else {
             null

@@ -2078,11 +2078,17 @@ change its wire behaviour on Android alone.
   complete answered once, within 10 s). The cover over home, opening and
   taking down the walk and where the server lands the person are all its
   screen; `CloudOnboardingEffect` only makes the stack
-  match it. Never add a flag beside it or navigate from a callback. A
+  match it. A walk under way is kept per sign-in
+  (`CloudOnboardingMarks.walking`, from `OnboardingFlow.walks`: set while a
+  step or its completion shows, cleared once it lands or a read leaves
+  nothing to walk), and a launch into one opens with `resumed`, so the
+  cover (the grain gradient) is over home from its first frame until the
+  step is up or the server says nothing is left, 6 s at most while nothing
+  is read (Steve, iOS's 176784697; `CloudOnboardingLaunchTest`). Never add a flag beside it or navigate from a callback. A
   step on screen is the server's word that the person can do it
   (`canComplete`): no step checks permissions of its own before it
   offers what it asks. The walk is desktop's step for step, its order, words and
-  progress bar and Save and exit (a round ✕ in the back's style,
+  Save and exit (a round ✕ in the back's style,
   `CloudOnboardingTags.SAVE_EXIT`), but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
@@ -2092,7 +2098,7 @@ change its wire behaviour on Android alone.
   server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
   128 scene 8 under the bar, the title and body at their gaps, the list
   right under the body scrolling alone between it and the pinned actions,
-  faded at both; the bar and progress never hide. With the keyboard up the
+  faded at both; the bar never hides. With the keyboard up the
   actions ride 16 over it, and where that leaves the list under a still
   header less than 160 (a small phone) the header scrolls with it, so Invite
   your team's field comes into sight once; a step that fits never scrolls or
@@ -2101,7 +2107,15 @@ change its wire behaviour on Android alone.
   its field asks for no keyboard suggestions (`NoSuggestions`), and its Skip
   for now is a ghost pill (`RoundButtonDisplay.Ghost`, `ghostSecondary`), as
   is the computer step's, which is titled Set up your desktop while AI is
-  already linked (Steve, 2026-12-14). The AI step is desktop's
+  already linked (Steve, 2026-12-14). The bar starts with home's own bar, not a
+  progress bar (iOS's 176784697, Kirill: switch servers mid-walk;
+  `OnboardingAccountBar`): home's account button and the server's name,
+  where and as home has them (no glass; on a phone after the drawer's ☰,
+  so they are on home's pixels and a switch moves nothing), steady across
+  steps, opening home's menu (switch, Add). The drawer over the walk is its
+  header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
+  vertically centred) and Logout in Settings' place (Kirill;
+  `AgentDrawer(onLogout)`, Settings' confirm and removal). The AI step is desktop's
   (`ui/gates/CloudAiProviders.kt`, CloudOnboardingProviderRows and
   ProviderDialog): ChatGPT, Claude, xAI, Amazon Bedrock, Custom endpoint,
   as `capabilities` offers them (Bedrock and Custom for providers.manage

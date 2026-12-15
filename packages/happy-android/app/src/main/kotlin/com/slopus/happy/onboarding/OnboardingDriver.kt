@@ -32,6 +32,8 @@ class OnboardingDriver(
     private val received: suspend (CloudOnboarding, Long) -> Unit = { _, _ -> },
     private val waiting: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
+    /** Keeps [OnboardingFlow.walks] for the next launch, each time it is known. */
+    private val keepWalking: (Boolean) -> Unit = {},
 ) {
     private val state = MutableStateFlow(OnboardingFlow(onboarding = initial))
     val flow = state.asStateFlow()
@@ -101,11 +103,13 @@ class OnboardingDriver(
         grantChanged()
         val next = step(state.value, event)
         state.value = next.flow
+        next.flow.walks?.let(keepWalking)
         val request = next.complete ?: return
         // Old servers can drop the phone step on their last read. The wait may clear before
         // the coroutine runs, so suppress the effect here, while we still own that answer.
         if (waiting() && live.value?.desktopHandoff == null) {
             state.value = step(next.flow, Event.Completed(request.ticket, null)).flow
+            state.value.walks?.let(keepWalking)
             return
         }
         val current = OnboardingGrant(grant, live.value?.desktopHandoff?.sessionBinding)

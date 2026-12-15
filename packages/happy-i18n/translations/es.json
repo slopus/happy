@@ -911,6 +911,7 @@
     "onboarding.settingsServerDefault": "Default",
     "onboarding.logoutStartOver": "Log out and start over",
     "onboarding.logoutFooter": "This account has nothing in it yet, so nothing is lost.",
+    "onboarding.drawerEmpty": "Aún no hay nada aquí. Tu actividad, tus plugins y más aparecerán aquí cuando termines la configuración inicial.",
     "onboarding.logoutConfirmTitle": "Log out and start over?",
     "onboarding.logoutConfirmBody": "You will go back to Create account. Nothing on your computer changes.",
     "onboarding.restoreTitle": "Restore Account",

@@ -856,6 +856,7 @@
     "onboarding.settingsServerDefault": "Default",
     "onboarding.logoutStartOver": "Log out and start over",
     "onboarding.logoutFooter": "This account has nothing in it yet, so nothing is lost.",
+    "onboarding.drawerEmpty": "这里暂时还没有内容。完成新手引导后，你的动态、插件等将显示在这里。",
     "onboarding.logoutConfirmTitle": "Log out and start over?",
     "onboarding.logoutConfirmBody": "You will go back to Create account. Nothing on your computer changes.",
     "onboarding.restoreTitle": "Restore Account",

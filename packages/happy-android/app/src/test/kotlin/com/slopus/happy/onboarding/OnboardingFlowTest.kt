@@ -46,6 +46,56 @@ class OnboardingFlowTest {
         assertEquals(Screen.Walking, step(opened, Event.Read(walk)).flow.screen)
     }
 
+    /**
+     * Launched into a walk left under way: home is covered before the gates
+     * are read, the step comes up under the cover, and the walk is kept
+     * until it has landed (iOS's testALaunchIntoAWalkUnderWayCoversHomeUntilTheStepIsOverIt).
+     */
+    @Test
+    fun aLaunchIntoAWalkUnderWayCoversHomeUntilTheStepIsOverIt() {
+        assertEquals("nothing read: the mark stays as it is", null, OnboardingFlow().walks)
+        val opened = run(OnboardingFlow(), Event.Opened(resumed = true), Event.Shown(Top.Home)).flow
+        assertTrue(opened.covered)
+        assertEquals(Screen.Away, opened.screen)
+        assertEquals(null, opened.walks)
+        val read = step(opened, Event.Read(CloudOnboarding(false, gates = listOf(profile)))).flow
+        assertEquals(Screen.Walking, read.screen)
+        assertTrue(read.covered)
+        assertEquals(true, read.walks)
+        val shown = run(read, Event.Shown(Top.Walk), Event.Settled).flow
+        assertFalse(shown.covered)
+        val finishing = step(shown, Event.Leave("profile"))
+        val ticket = (finishing.flow.screen as Screen.Finishing).ticket
+        assertEquals("finishing still walks", true, finishing.flow.walks)
+        val landing = step(finishing.flow, Event.Completed(ticket, "chief")).flow
+        assertEquals(false, landing.walks)
+        assertEquals(false, step(landing, Event.Landed).flow.walks)
+    }
+
+    /** The server says nothing is left: the cover goes and so does the mark. */
+    @Test
+    fun aLaunchIntoAWalkFinishedElsewhereGoesHome() {
+        val read = run(OnboardingFlow(), Event.Opened(resumed = true), Event.Shown(Top.Home), Event.Read(finished)).flow
+        assertEquals(Screen.Away, read.screen)
+        assertFalse(read.covered)
+        assertEquals(false, read.walks)
+    }
+
+    /** Read before home opened (an older server's kept answer): what was read decides, not the mark. */
+    @Test
+    fun theGatesReadOutweighTheMark() {
+        assertFalse(step(OnboardingFlow(onboarding = finished), Event.Opened(resumed = true)).flow.covered)
+        assertFalse(step(OnboardingFlow(), Event.Opened()).flow.covered)
+    }
+
+    /** The walk closed onto home with ✕ is still under way for the next launch: the mark is left as it is. */
+    @Test
+    fun anExitKeepsTheWalkForTheNextLaunch() {
+        val walking = run(OnboardingFlow(onboarding = walk), Event.Opened(), Event.Shown(Top.Home)).flow
+        assertEquals(true, walking.walks)
+        assertEquals(null, step(walking, Event.Exit).flow.walks)
+    }
+
     @Test
     fun walkingToTheEndCompletesAndAJoinLandsInTheChiefOfStaff() {
         val walking = run(OnboardingFlow(onboarding = walk), Event.Opened(joined = true), Event.Shown(Top.Home), Event.Shown(Top.Walk)).flow

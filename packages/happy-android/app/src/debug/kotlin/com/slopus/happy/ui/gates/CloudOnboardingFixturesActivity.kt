@@ -106,6 +106,11 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                             store = {},
                         ),
                     ),
+                    // The bar's account over one server, as a phone with only it shows it.
+                    switcher = {
+                        val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)))
+                        OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {})
+                    },
                 )
             }
         }

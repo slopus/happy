@@ -955,6 +955,7 @@
     "onboarding.settingsServerDefault": "Default",
     "onboarding.logoutStartOver": "Log out and start over",
     "onboarding.logoutFooter": "This account has nothing in it yet, so nothing is lost.",
+    "onboarding.drawerEmpty": "Пока здесь ничего нет. Ваша активность, плагины и многое другое появятся здесь, когда вы завершите настройку.",
     "onboarding.logoutConfirmTitle": "Log out and start over?",
     "onboarding.logoutConfirmBody": "You will go back to Create account. Nothing on your computer changes.",
     "onboarding.restoreTitle": "Restore Account",

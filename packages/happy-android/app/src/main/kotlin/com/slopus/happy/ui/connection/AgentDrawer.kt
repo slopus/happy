@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -62,6 +65,10 @@ object AgentDrawerTags {
     const val SHEET = "agentDrawer"
     const val HEADER = "agentDrawer.header"
     const val SETTINGS = "agentDrawer.settings"
+    /** Onboarding's drawer: Logout in Settings' place. */
+    const val LOGOUT = "agentDrawer.logout"
+    /** Onboarding's drawer: what will be here once it is done. */
+    const val EMPTY = "agentDrawer.empty"
     fun item(key: String) = "agentDrawer.item.$key"
 }
 
@@ -130,7 +137,11 @@ fun AgentFeed.withoutPlaces(): AgentFeed {
  * the account menu ([AccountMenuDropdown]: switch, Add, Happy Cloud); Home
  * and the places ([AgentDrawerItems]), the [selected] one lit, Activity
  * with its unread count; then Settings at the foot. Home's bar has no
- * account button or Settings then: they are here.
+ * account button or Settings then: they are here. Over a Happy Cloud
+ * server's onboarding ([onLogout], Kirill) it has the header, a line
+ * saying what will be here once onboarding is done (15/20 secondary, at
+ * the header picture's start, centred in the room between header and
+ * foot) and Logout in Settings' place: the server is not set up yet.
  */
 @Composable
 fun AgentDrawer(
@@ -143,6 +154,8 @@ fun AgentDrawer(
     onHome: () -> Unit,
     onPlace: (AgentFeedRow) -> Unit,
     onSettings: () -> Unit,
+    /** Onboarding's: Logout in Settings' place, and no Home or places. */
+    onLogout: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     ModalDrawerSheet(
@@ -157,7 +170,15 @@ fun AgentDrawer(
             androidx.compose.runtime.LaunchedEffect(scroll.isScrollInProgress) {
                 if (scroll.isScrollInProgress) spaces?.revealed = null
             }
-            Column(Modifier.weight(1f).guardRemovedSpace(spaces).verticalScroll(scroll).padding(horizontal = AgentDrawerSpec.inset)) {
+            if (onLogout != null) {
+                // Over onboarding: what will be here, said at the header's start and in the room's middle.
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = AgentDrawerSpec.inset + 12.dp).testTag(AgentDrawerTags.EMPTY),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(stringResource(R.string.onboarding_drawer_empty), style = AgentDrawerSpec.empty, color = colors.textSecondary)
+                }
+            } else Column(Modifier.weight(1f).guardRemovedSpace(spaces).verticalScroll(scroll).padding(horizontal = AgentDrawerSpec.inset)) {
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
                     if (row is AgentFeedRow.OpenSpace) continue
@@ -177,7 +198,11 @@ fun AgentDrawer(
             }
             HorizontalDivider(color = colors.divider)
             Box(Modifier.padding(horizontal = AgentDrawerSpec.inset, vertical = 8.dp)) {
-                DrawerItem(stringResource(R.string.settings_title), { TileMark(Ionicon.SettingsOutline, RowTile.Teal) }, selected == MainPanelKey.SETTINGS, MainPanelKey.SETTINGS, onSettings, tag = AgentDrawerTags.SETTINGS)
+                if (onLogout != null) {
+                    DrawerItem(stringResource(R.string.common_logout), { TileMark(Ionicon.LogOutOutline, RowTile.Red) }, false, AgentDrawerTags.LOGOUT, onLogout, tag = AgentDrawerTags.LOGOUT)
+                } else {
+                    DrawerItem(stringResource(R.string.settings_title), { TileMark(Ionicon.SettingsOutline, RowTile.Teal) }, selected == MainPanelKey.SETTINGS, MainPanelKey.SETTINGS, onSettings, tag = AgentDrawerTags.SETTINGS)
+                }
             }
         }
     }
@@ -192,6 +217,8 @@ object AgentDrawerSpec {
     val itemHeight = 56.dp
     /** Fully round at any height (Material's active indicator), never a card's 26 on a 56 pill. */
     val itemShape = CircleShape
+    /** Onboarding's drawer's words, left-aligned with the header's picture and centred in the room. */
+    val empty = com.slopus.happy.ui.theme.happyTextStyle(fontSize = 15, lineHeight = 20)
 }
 
 @Composable
@@ -296,6 +323,22 @@ fun AgentDrawerHost(
     val items = remember(feed) { AgentDrawerItems.of(feed) }
     val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)
+    // Over the server's onboarding: nothing of the server yet, only Logout (Settings' own confirm and removal).
+    val onboarding = stack.lastOrNull { it.destination !is NavGraph }?.destination?.hasRoute<com.slopus.happy.ui.gates.CloudOnboardingRoute>() == true
+    var loggingOut by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (loggingOut) {
+        com.slopus.happy.ui.settings.RemoveConfirm(
+            agent = true,
+            name = connection?.name,
+            onConfirm = {
+                loggingOut = false
+                close()
+                scope.launch { removeAgentConnection(graph, id) }
+            },
+            onDismiss = { loggingOut = false },
+        )
+    }
     AgentDrawer(
         name = connection?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
         accounts = rememberAccountMenu(graph),
@@ -311,6 +354,7 @@ fun AgentDrawerHost(
             else panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
+        onLogout = { loggingOut = true }.takeIf { onboarding },
     )
 }
 
