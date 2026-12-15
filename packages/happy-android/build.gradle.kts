@@ -29,8 +29,10 @@ val testScratch = gradle.sharedServices.registerIfAbsent("happyTestScratch", Tes
 subprojects {
     tasks.withType<Test>().configureEach {
         usesService(testScratch)
+        // A local, so the action captures the service and not the script (configuration cache).
+        val scratch = testScratch
         doFirst {
-            val folder = testScratch.get().create(temporaryDir).absolutePath
+            val folder = scratch.get().create(temporaryDir).absolutePath
             systemProperty("java.io.tmpdir", folder)
             environment("TMPDIR", folder)
             environment("TEMP", folder)

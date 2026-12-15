@@ -576,6 +576,7 @@ class ComputerFlowTest {
         runBlocking { graph.openSignedIn(original).await() }
         // AI waits on the computer, so the walk is back on Continue on your computer, not the waiting screen.
         settle { graph.openAgentId.value == original && graph.agentSessions.running(original)?.onboarding?.flow?.value?.pinned == OnboardingGate.CONTINUE_ON_COMPUTER }
+        awaitTag(step)
         assertFalse(waiting)
     }
 
