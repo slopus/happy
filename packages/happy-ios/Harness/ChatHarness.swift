@@ -102,6 +102,9 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         let arguments = ProcessInfo.processInfo.arguments
+        // Fixture messages from a previous UI test can qualify the harness
+        // for a rating prompt on the next return to Home.
+        if arguments.contains("-qaProbe") { ReviewProgress.shared.recordRequest() }
         if arguments.contains("-chatDark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-chatLight") { window.overrideUserInterfaceStyle = .light }
         #if DEBUG || HAPPY_FIXTURES
@@ -296,7 +299,16 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let account = controller.session else { fatalError("harness has no session") }
         self.controller = controller
         let context = AppContext(account: controller, variant: .development, version: "harness")
-        let chat = LegacyChatViewController(context: context, session: account, sessionId: FixtureScenarios.prefix + fixture)
+        let sessionID = FixtureScenarios.prefix + fixture
+        #if DEBUG || HAPPY_FIXTURES
+        if fixture == "live", ProcessInfo.processInfo.arguments.contains("-streamOnFirstTouch") {
+            await FixtureChatWorld.shared.reset(sessionID, streams: false)
+            window.onFirstTouch = {
+                Task { await FixtureChatWorld.shared.startLiveStream(sessionID, after: .zero) }
+            }
+        }
+        #endif
+        let chat = LegacyChatViewController(context: context, session: account, sessionId: sessionID)
         let home = UIViewController()
         home.title = "Chats"
         home.view.backgroundColor = .systemBackground
@@ -341,6 +353,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 /// Sees every touch before it is delivered, for the probe.
 final class HarnessWindow: UIWindow {
+    var onFirstTouch: (() -> Void)?
     var onTouch: ((UITouch) -> Void)?
     /// Handler completion is separate from the display frame it schedules.
     var afterTouch: ((UITouch) -> Void)?
@@ -349,6 +362,10 @@ final class HarnessWindow: UIWindow {
 
     override func sendEvent(_ event: UIEvent) {
         if event.type == .touches, let touch = event.allTouches?.first {
+            if touch.phase == .began {
+                onFirstTouch?()
+                onFirstTouch = nil
+            }
             let point = touch.location(in: self)
             let view = touch.view.map { NSStringFromClass(type(of: $0)) } ?? "nil"
             events.append("\(touch.phase.rawValue) \(Int(point.x)),\(Int(point.y)) \(view)")

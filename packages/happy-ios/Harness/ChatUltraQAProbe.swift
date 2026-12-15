@@ -1019,7 +1019,10 @@ final class ChatUltraQAProbe: NSObject {
                 case is DiffShowMoreBar: native["k"] = "showMore"
                 case is ChatMermaidView: native["k"] = "mermaid"
                 case is ChatAttachmentView: native["k"] = "attachment"
-                case is ChatWebImageView: native["k"] = "webImage"
+                case let image as ChatWebImageView:
+                    native["k"] = "webImage"
+                    native["loaded"] = image.image != nil
+                    native["alt"] = image.accessibilityLabel
                 default:
                     guard NSStringFromClass(type(of: view)) == "WKWebView" else { continue }
                     native["k"] = "webView"

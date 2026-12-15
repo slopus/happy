@@ -165,9 +165,10 @@ public actor FixtureChatWorld {
         }
     }
 
-    private func startLiveStream(_ sessionId: String) {
+    func startLiveStream(_ sessionId: String, after delay: Duration = .milliseconds(800)) {
         streams[sessionId] = Task {
-            try? await Task.sleep(for: .milliseconds(800))
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
             await self.stream(FixtureScenarios.liveAnswer, sessionId: sessionId, turn: "turn-live")
         }
     }
