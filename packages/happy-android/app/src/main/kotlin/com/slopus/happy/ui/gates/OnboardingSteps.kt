@@ -189,7 +189,8 @@ internal fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Stri
  * Continue. Until then, Set up AI on your computer (also after a sign-in
  * cancelled or failed in a sheet) hands the rest of setup to the computer
  * ([OnboardingActions.onComputer]). The gradient moves at
- * [CloudSpec.LIST_SKY_RATE] under the rows.
+ * [CloudSpec.LIST_SKY_RATE] under the rows. The scene, title and body
+ * scroll with the rows ([CloudFrame]'s scrollsHeader); only the actions stay.
  */
 @Composable
 internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {
@@ -223,6 +224,8 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
             CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null)
         },
         secondary = computer,
+        // The whole step scrolls, the llama, title and words with the rows (Kirill, 2026-12-15).
+        scrollsHeader = true,
         skyRate = CloudSpec.LIST_SKY_RATE,
     ) {
         when {
@@ -291,6 +294,8 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
         primary = if (done) continueAction(actions) else scan,
         secondary = if (done) scan else skip?.takeIf { linked },
         ghostSecondary = true,
+        // The whole step scrolls, the TV, title and words with the install steps (Kirill, 2026-12-15).
+        scrollsHeader = true,
     ) {
         com.slopus.happy.ui.start.InstallSteps(
             if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText,
@@ -1018,6 +1023,8 @@ internal fun CardStep(actions: OnboardingActions, runner: Runner) {
         },
         art = StateArt.MirrorBall.raw,
         primary = primary,
+        // The whole step scrolls, the mirror ball, title and words with the perks (Kirill, 2026-12-15).
+        scrollsHeader = true,
     ) {
         when {
             unavailable -> NotePill(stringResource(R.string.cloud_onboarding_card_unavailable), null)
