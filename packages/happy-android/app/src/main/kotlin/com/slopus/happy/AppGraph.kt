@@ -901,6 +901,7 @@ class AppGraph(
         toolCallsGrouped = toolCallsGrouped.enabled,
         thinkingShown = thinkingShown.enabled,
         onboardingCache = cloudOnboardingMarks,
+        notificationsDecided = { com.slopus.happy.push.notificationsDecided(appContext) },
         // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
         onboardingCompleted = { connectionId, landing ->
             onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis())

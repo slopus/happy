@@ -155,6 +155,46 @@ final class DesktopHandoffTests: XCTestCase {
         XCTAssertEqual(flow.screen, .walking)
     }
 
+    /// Signed in on the phone alone, with Happy Desktop already signed in
+    /// to the server (its word, `desktop`), or, from a server that doesn't
+    /// say, one of the person's own computers running work: no step asks
+    /// them to set up a desktop. Nothing known of one, it still asks.
+    func testAPersonWithADesktopIsNeverAskedToSetOneUp() throws {
+        func read(_ handoff: String, computer: String = "", finished: Bool = false) throws -> Onboarding {
+            try OnboardingTests.read(#"""
+            {"finished":\#(finished),"desktopHandoff":\#(handoff),"gates":[
+              {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}\#(computer)
+            ]}
+            """#)
+        }
+        let own = #",{"id":"computer","scope":"member","requirement":"optional","status":"done","canComplete":true,"data":{"own":true}}"#
+        let none = #",{"id":"computer","scope":"member","requirement":"optional","status":"open","canComplete":true,"data":{"own":false}}"#
+        for (onboarding, asks) in [
+            (try read(#"{"state":"none","required":false,"desktop":true}"#), false),
+            (try read(#"{"state":"none","required":true,"desktop":true}"#), false),
+            (try read(#"{"state":"none","required":false,"desktop":true}"#, computer: none), false),
+            (try read(#"{"state":"none","required":false}"#, computer: own), false),
+            (try read(#"{"state":"none","required":false,"desktop":false}"#, computer: own), true),
+            (try read(#"{"state":"none","required":false}"#, computer: none), true),
+            (try read(#"{"state":"none","required":false}"#), true),
+        ] {
+            XCTAssertEqual(onboarding.computerStep(walking: true).gate(Onboarding.computerGate) != nil, asks, "\(String(describing: onboarding.desktopHandoff))")
+        }
+        // The walk ends with the server's own steps, and finishes on the phone.
+        let desktop = try read(#"{"state":"none","required":false,"desktop":true}"#)
+        var flow = opened(desktop)
+        XCTAssertEqual(flow.plan?.sequence, ["teammates"])
+        XCTAssertNotNil(flow.step(.leave("teammates")), "finishes on the phone")
+        // Older servers, without the handoff, read the computer gate the same way.
+        let older = try OnboardingTests.read(#"""
+        {"finished":false,"gates":[
+          {"id":"inference","scope":"member","requirement":"required","status":"done","canComplete":true},
+          {"id":"computer","scope":"member","requirement":"optional","status":"done","canComplete":true,"data":{"own":true}}
+        ]}
+        """#)
+        XCTAssertNil(older.computerStep().gate(Onboarding.computerGate))
+    }
+
     func testBothWritesSendOnlyTheCurrentBindingAndSupportOlderServers() async throws {
         let server = ProvidersServer()
         let client = AgentClient(transport: server, token: "member")

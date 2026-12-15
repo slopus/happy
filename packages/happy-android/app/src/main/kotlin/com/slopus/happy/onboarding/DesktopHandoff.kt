@@ -2,6 +2,7 @@ package com.slopus.happy.onboarding
 
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.str
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -14,6 +15,8 @@ data class DesktopHandoff(
     val handoffId: String? = null,
     val pairRedeemed: Boolean = false,
     val sessionBinding: String? = null,
+    /** The server's word that this person has Happy Desktop signed in to it; null from a server that doesn't say. */
+    val desktop: Boolean? = null,
 ) {
     enum class State(val wire: String) {
         None("none"), Pending("pending"), Waiting("waiting"), Desktop("desktop"), Paired("paired"), Complete("complete"),
@@ -34,7 +37,8 @@ data class DesktopHandoff(
             val redeemed = json["pairRedeemed"]?.let { requireNotNull(it.bool) } ?: false
             require(!redeemed || state == State.None)
             val binding = json["sessionBinding"]?.let { requireNotNull(it.str?.takeIf(BINDING::matches)) }
-            return DesktopHandoff(state, requireNotNull(json["required"].bool), expires, id, redeemed, binding)
+            val desktop = json["desktop"]?.takeUnless { it is JsonNull }?.let { requireNotNull(it.bool) }
+            return DesktopHandoff(state, requireNotNull(json["required"].bool), expires, id, redeemed, binding, desktop)
         }
     }
 }

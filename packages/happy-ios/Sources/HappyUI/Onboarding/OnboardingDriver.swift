@@ -50,6 +50,12 @@ final class OnboardingDriver {
     static var setupInterval: Duration = .seconds(3)
     static var completionTimeout: Duration = .seconds(10)
     private var following: Task<Void, Never>?
+    /// The phone's notification permission as last read; nil until then.
+    private(set) var notifications: PushPermission.Status?
+    /// Reads it; hosted tests put their own here.
+    static var notificationPermission: @MainActor () async -> PushPermission.Status = {
+        await AccountSettingsViewController.systemPermission().status
+    }
     /// How many times running a held pairing's computer gave no answer.
     private var silences = 0
     /// After this many, the wait gives way to home, which says what the
@@ -68,6 +74,8 @@ final class OnboardingDriver {
         if server != nil, setup?.wait() != nil { setup?.end() }
         holds = setup != nil && server == nil
         flow = OnboardingFlow(onboarding: holds ? Onboarding.setup(setup?.wait()) : nil)
+        // Known before the first answer is drawn, where it can be.
+        if server != nil { Task { [weak self] in self?.notifications = await Self.notificationPermission() } }
     }
 
     func stop() {
@@ -99,7 +107,8 @@ final class OnboardingDriver {
         let check = checkingGrant
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
-        send(.read(onboarding.computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
+        let decided = notifications.map { $0 == .granted || $0 == .denied } ?? false
+        send(.read(onboarding.notificationsDecided(decided).computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
         if let lostApproval, redeemed(lostApproval.handoff) {
             self.lostApproval = nil
             lostApproval.recovered()
@@ -330,6 +339,8 @@ final class OnboardingDriver {
         } else {
             let revision = readRevision
             do {
+                // Allowed or turned off since (Settings, the step's own prompt): read with the answer.
+                notifications = await Self.notificationPermission()
                 let answer = try await client.onboarding()
                 try Task.checkCancellation()
                 guard !stopped else { throw CancellationError() }

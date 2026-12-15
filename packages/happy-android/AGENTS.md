@@ -2127,9 +2127,14 @@ change its wire behaviour on Android alone.
   but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
-  notifications. As on iOS, onboarding steps have no Back or Save and exit
-  button. System back closes the walk onto the server's home, even while
-  a step blocks; a step that blocks comes back when the
+  notifications, passed over too while it doesn't block once the
+  notification permission is decided (`withNotificationsDecided`,
+  `notificationsDecided`; shown off, it opens on Open settings). The
+  computer step is never added for someone who already has a desktop
+  (`CloudOnboarding.hasDesktop`: `desktopHandoff.desktop`, else the
+  computer gate's `own`). As on iOS, onboarding steps have no Back or Save
+  and exit button. System back closes the walk onto the server's home, even
+  while a step blocks; a step that blocks comes back when the
   server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
   128 scene 8 under the bar, the title and body at their gaps, the list
   right under the body scrolling alone between it and the pinned actions,

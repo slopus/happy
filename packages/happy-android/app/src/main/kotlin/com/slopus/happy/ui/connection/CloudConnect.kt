@@ -212,15 +212,6 @@ internal fun CloudStepShown(graph: AppGraph, account: CloudAccount, step: Onboar
     OnboardingStepShown(step, surface = { graph.signInSurface(again = signingIn && account.signsInAgain) }, account = { AnalyticsAccount.HappyCloud(null, null, null) })
 }
 
-/** [seed]'s placeholder as a still JPEG, the picture a server made without one is given. */
-internal suspend fun placeholderJpeg(context: android.content.Context, seed: String): ByteArray? {
-    val pixels = com.slopus.happy.ui.components.avatar.AvatarPlaceholderImages.MAX_PIXELS
-    val image = com.slopus.happy.ui.components.avatar.AvatarPlaceholderImages.load(context, com.slopus.happy.ui.components.avatar.AvatarPlaceholder.index(seed), pixels) ?: return null
-    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-        java.io.ByteArrayOutputStream().also { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-    }
-}
-
 /**
  * The open invite's flow, kept by the invite screen's back stack entry
  * across the sign-in step it may open; a newer link's replaces it.
@@ -979,7 +970,7 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
         if (naming != null) name = CloudNames.typed(typed)
         closed = true
     }
-    val submit = { jpeg: ByteArray? -> driver.send(Event.Submitted(NewServer(name) { jpeg ?: placeholderJpeg(context, seed) })) }
+    val submit = { jpeg: ByteArray? -> driver.send(Event.Submitted(NewServer(name) { jpeg })) }
     val refusal = note?.sentence?.takeIf { note.cloud == CloudException.Reason.Limit && !closed }
     CloudStepShown(graph, account, if (screen.form == Form.Reserve) OnboardingStep.Waitlist else OnboardingStep.CreateServer)
     if (screen.form == Form.Reserve) {
