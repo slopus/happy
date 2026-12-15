@@ -252,7 +252,7 @@ actor ClusterServer: AgentTransport {
     /// Each one's thumbhash, as the server would make it.
     nonisolated static let jumpHashes: [String: String] = jumpPictures.compactMapValues { picture in
         guard let bytes = ClusterServer.picture(size: picture.size, colors: picture.colors) else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hash-\(ClientID.make()).png")
+        let url = TestScratch.directory.appendingPathComponent("hash-\(ClientID.make()).png")
         try? bytes.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         return MessagingDraftMedia.thumbhash(url)
@@ -282,7 +282,7 @@ actor ClusterServer: AgentTransport {
     private var jumpPosted: [MessagingWire.Message] = []
     /// The photo the harness sends: 1200×900 pixels whose EXIF turns it
     /// upright to 900×1200, as a phone's camera writes one.
-    nonisolated static let jumpSent = FileManager.default.temporaryDirectory.appendingPathComponent("jump-sent.jpg")
+    nonisolated static let jumpSent = TestScratch.directory.appendingPathComponent("jump-sent.jpg")
 
     nonisolated static func writeJumpSent() -> Int {
         let format = UIGraphicsImageRendererFormat()
@@ -1256,7 +1256,7 @@ final class ClusterHarness {
                     lines.append("\(row.row.plan.id) \(kind) x=\(frame.minX) y=\(frame.minY) w=\(frame.width) h=\(frame.height) maxX=\(frame.maxX) fromRight=\(channel.view.bounds.width - frame.maxX)")
                 }
             }
-            try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("measure.txt"), atomically: true, encoding: .utf8)
+            try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("measure.txt"), atomically: true, encoding: .utf8)
         }
         if let key = value("-media", in: arguments) {
             try? await Task.sleep(for: .seconds(1.5))
@@ -1501,7 +1501,7 @@ private extension UIView {
 /// (`-slowmedia`) brings the pictures in and the reader's own send is
 /// replaced by the server's copy. A tile is known by its row and its place
 /// in it, so the same tile before and after the replacement is one.
-/// Writes `jump.txt` to the app's tmp: per tile, its first frame, the most
+/// Writes `jump.txt` in the run folder: per tile, its first frame, the most
 /// it moved from it, and when its picture was drawn.
 @MainActor
 private final class JumpRecorder: NSObject {
@@ -1592,7 +1592,7 @@ private final class JumpRecorder: NSObject {
             lines.append("tile \(id) keys=\(track.keys.joined(separator: ">")) frame=\(f.minX),\(f.minY),\(f.width)x\(f.height) frames=\(track.frames) "
                 + "seenAt=\(String(format: "%.2f", track.seenAt)) loads=\(track.loads.joined(separator: ",")) screenMaxDelta=\(track.maxDelta) contentMaxDelta=\(track.maxContentDelta)")
         }
-        try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("jump.txt"), atomically: true, encoding: .utf8)
+        try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("jump.txt"), atomically: true, encoding: .utf8)
     }
 }
 extension ClusterHarness {
@@ -1617,7 +1617,7 @@ extension ClusterHarness {
         let lines = found.sorted { ($0.1.minY, $0.1.minX) < ($1.1.minY, $1.1.minX) }.map { kind, f in
             String(format: "%@ x=%.2f y=%.2f w=%.2f h=%.2f fromRight=%.2f", kind, f.minX, f.minY - top, f.width, f.height, window.bounds.width - f.maxX)
         }
-        try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("bubbles.txt"), atomically: true, encoding: .utf8)
+        try? lines.joined(separator: "\n").write(to: TestScratch.driver.appendingPathComponent("bubbles.txt"), atomically: true, encoding: .utf8)
     }
 }
 #endif

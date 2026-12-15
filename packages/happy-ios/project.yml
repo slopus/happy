@@ -243,6 +243,7 @@ targets:
       - path: Harness
         excludes:
           - Info.plist
+      - path: Tests/HappyTestSupport
       # Gen UI's render documents and their images, as one folder (-genui).
       - path: Tests/HappyCoreTests/Fixtures/GenUI
         type: folder

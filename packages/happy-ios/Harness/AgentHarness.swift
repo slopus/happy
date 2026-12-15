@@ -6,22 +6,20 @@ import Foundation
 import HappyWire
 import UIKit
 
-/// The whole app over a throwaway Happy Agent daemon on this Mac
-/// (`-screen agent -agentSocket PATH -agentToken TOKEN`): a simulator's app
-/// reaches the Mac's files, so it speaks HTTP over the daemon's own Unix
-/// socket where a phone would go through Tailcat. Everything past the
-/// transport is the app as it ships: pairing's account, V2.
+/// The simulator talks to a throwaway Happy Agent on this Mac over loopback
+/// (`-screen agent -agentPort PORT`, with `HAPPY_AGENT_FIXTURE_TOKEN`).
+/// Everything past the transport is the app as it ships.
 @MainActor
 final class AgentHarness {
     private let coordinator: AppCoordinator
 
-    init(window: UIWindow, socket: String, token: String) {
+    init(window: UIWindow, port: UInt16, token: String) {
         let controller = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()),
             clientID: "ios/agent-harness",
             credentialStore: InMemoryCredentialStore(),
             storeDirectory: nil,
-            agentTransport: { _ in SocketAgentTransport(.unix(socket)) },
+            agentTransport: { _ in SocketAgentTransport(host: "127.0.0.1", port: port) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
         )
         let context = AppContext(account: controller, variant: .development, version: "agent-harness")
@@ -33,18 +31,11 @@ final class AgentHarness {
     }
 }
 
-/// HTTP/1.1 over a Unix socket, or plain TCP to a daemon a phone can reach
-/// on the network (`ViewersHarness`'s `-real`), one connection a request,
-/// with the framing the Tailcat transport uses.
+/// HTTP/1.1 over TCP, one connection a request, with the framing the
+/// Tailcat transport uses. ViewersHarness also uses this on a real phone.
 struct SocketAgentTransport: AgentTransport {
-    enum Address: Sendable {
-        case unix(String)
-        case tcp(host: String, port: UInt16)
-    }
-
-    let address: Address
-
-    init(_ address: Address) { self.address = address }
+    let host: String
+    let port: UInt16
 
     func request(method: String, path route: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         try await request(method: method, path: route, credential: credential, body: body, headers: headers, sent: nil)
@@ -125,29 +116,6 @@ struct SocketAgentTransport: AgentTransport {
     }
 
     private func connect() async throws -> Int32 {
-        guard case .unix(let path) = address else { return try await connectTCP() }
-        return try await Task.detached {
-            let socket = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-            guard socket >= 0 else { throw PairingError.unavailable }
-            var address = sockaddr_un()
-            address.sun_family = sa_family_t(AF_UNIX)
-            let bytes = Array(path.utf8CString)
-            guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else { Darwin.close(socket); throw PairingError.unavailable }
-            withUnsafeMutableBytes(of: &address.sun_path) { raw in
-                raw.copyBytes(from: bytes.map { UInt8(bitPattern: $0) })
-            }
-            let result = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(socket, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
-            }
-            guard result == 0 else { Darwin.close(socket); throw PairingError.unavailable }
-            var on: Int32 = 1
-            setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-            return socket
-        }.value
-    }
-
-    private func connectTCP() async throws -> Int32 {
-        guard case .tcp(let host, let port) = address else { throw PairingError.unavailable }
         return try await Task.detached {
             var hints = addrinfo()
             hints.ai_family = AF_UNSPEC

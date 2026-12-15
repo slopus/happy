@@ -9,7 +9,7 @@ import UIKit
 /// else on screen, for screenshots. The documents and their
 /// images are `Tests/HappyCoreTests/Fixtures/GenUI`, bundled as a folder.
 /// Once the images are in it writes the block's frame in window points to
-/// `tmp/genui-frame.json` in the app's container and prints it as
+/// `genui-frame.json` in the run folder and prints it as
 /// `GENUI_FRAME {json}`, so a script can crop to it.
 ///
 /// `-genuiFile <path>` draws any render document instead, read when the app
@@ -61,7 +61,7 @@ final class GenUIHarness {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [block] in
             let frame = block.convert(block.bounds, to: nil)
             let json = #"{"x":\#(frame.minX),"y":\#(frame.minY),"width":\#(frame.width),"height":\#(frame.height),"scale":\#(window.screen.scale)}"#
-            try? json.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("genui-frame.json"), atomically: true, encoding: .utf8)
+            try? json.write(to: TestScratch.driver.appendingPathComponent("genui-frame.json"), atomically: true, encoding: .utf8)
             print("GENUI_FRAME \(json)")
         }
     }

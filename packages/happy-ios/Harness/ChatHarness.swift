@@ -142,9 +142,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "agent",
-           let socket = arguments.firstIndex(of: "-agentSocket").map({ arguments[$0 + 1] }),
+           let flag = arguments.firstIndex(of: "-agentPort"), arguments.indices.contains(flag + 1),
+           let port = UInt16(arguments[flag + 1]), port != 0,
            let token = arguments.firstIndex(of: "-agentToken").map({ arguments[$0 + 1] }) ?? ProcessInfo.processInfo.environment["HAPPY_AGENT_FIXTURE_TOKEN"] {
-            agent = AgentHarness(window: window, socket: socket, token: token)
+            agent = AgentHarness(window: window, port: port, token: token)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "agentList" {
@@ -741,7 +742,7 @@ final class ChatScrollProbe: NSObject {
             ]
             trace.append(fields.joined(separator: ","))
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("touch-\(touches).csv")
+        let url = TestScratch.driver.appendingPathComponent("touch-\(touches).csv")
         try? (["time,fingerY,offset,keyboardTop,contentHeight,rows,visibleMinY"] + trace)
             .joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
     }

@@ -5,7 +5,7 @@ final class HomeControllerScrollUITests: XCTestCase {
 
     func testWorkingUpdatesThroughTheFullHomeDuringUIKitInertia() throws {
         for arm in ["off", "working", "connection"] {
-            let output = "/Users/steve/Happy/Workspaces/happy/happy-ios/.context/home-controller-\(arm).json"
+            let output = TestScratch.directory.appendingPathComponent("home-controller-\(arm).json").path
             let app = XCUIApplication()
             app.launchArguments = ["-fullHomeScroll", "-traceArm", arm, "-traceOutput", output]
             app.launch()

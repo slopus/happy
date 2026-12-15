@@ -114,11 +114,14 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
 
     private func startAgent(orientation: UIDeviceOrientation = .portrait) throws -> [String: Any] {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["COMPOSER_PANEL_QA"] == "1", let socket = environment["AGENT_SOCKET"],
-              let token = environment["AGENT_TOKEN"], let row = environment["COMPOSER_PANEL_ROW"] else {
-            throw XCTSkip("Opt-in synthetic fixture: set TEST_RUNNER_COMPOSER_PANEL_QA, AGENT_SOCKET, AGENT_TOKEN and COMPOSER_PANEL_ROW")
+        guard environment["COMPOSER_PANEL_QA"] == "1" else {
+            throw XCTSkip("Opt-in synthetic fixture: set TEST_RUNNER_COMPOSER_PANEL_QA, AGENT_PORT, AGENT_TOKEN and COMPOSER_PANEL_ROW")
         }
-        return try start(arguments: ["-screen", "agent", "-agentSocket", socket], orientation: orientation,
+        let port = try XCTUnwrap(environment["AGENT_PORT"].flatMap { UInt16($0) }.flatMap { $0 > 0 ? $0 : nil },
+                                 "Set TEST_RUNNER_AGENT_PORT to the fixture's assigned TCP port")
+        let token = try XCTUnwrap(environment["AGENT_TOKEN"], "Set TEST_RUNNER_AGENT_TOKEN")
+        let row = try XCTUnwrap(environment["COMPOSER_PANEL_ROW"], "Set TEST_RUNNER_COMPOSER_PANEL_ROW")
+        return try start(arguments: ["-screen", "agent", "-agentPort", String(port)], orientation: orientation,
                          environment: ["HAPPY_AGENT_FIXTURE_TOKEN": token], row: row)
     }
 
