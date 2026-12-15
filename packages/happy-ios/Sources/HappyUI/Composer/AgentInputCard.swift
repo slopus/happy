@@ -2123,6 +2123,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         // `disabled={!canPressSendButton}`: idle can't be pressed, nor can
         // anything while a stop is in flight.
         isEnabled = !busy && action != .idle
+        accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
         if busy {
             spinner.startAnimating()
         } else {

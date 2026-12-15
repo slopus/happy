@@ -21,6 +21,19 @@ final class HostedStopGlyphTests: XCTestCase {
         return folder
     }()
 
+    func testThePrimaryButtonAnnouncesWhenItCannotBePressed() {
+        let button = ComposerPrimaryButton(frame: CGRect(x: 0, y: 0, width: 42, height: 42))
+        for style in [AgentInputPrimaryStyle.standard, .newSession] {
+            for (action, busy, enabled) in [(AgentInputPrimaryAction.idle, false, false), (.send, false, true),
+                                             (.stop, true, false), (.stop, false, true)] {
+                button.configure(action: action, style: style, busy: busy, accessibilityLabel: nil)
+                XCTAssertEqual(button.isEnabled, enabled)
+                XCTAssertTrue(button.accessibilityTraits.contains(.button))
+                XCTAssertEqual(button.accessibilityTraits.contains(.notEnabled), !enabled)
+            }
+        }
+    }
+
     func testCaptureSendBesideStop() async throws {
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow
