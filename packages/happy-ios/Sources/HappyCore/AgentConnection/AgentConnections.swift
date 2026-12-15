@@ -42,6 +42,12 @@ public final class AgentConnections {
     /// looked for the computer again since (`resume`).
     private var suspended: Set<String> = []
     private var selecting: Task<Void, Never>?
+    /// Servers switched away from, still live until their time is up
+    /// (`lingerDuration`): one switched back to in time is there at once.
+    private var lingering: [String: Task<Void, Never>] = [:]
+    /// How long a server switched away from stays live before it pauses.
+    /// Each counts from its own leaving, so several wind down one by one.
+    var lingerDuration: Duration = .seconds(300)
     /// Agents disconnected whose cleanup a kill interrupted: never listed
     /// again, while `finishRemoval` forgets them.
     var hidden: Set<String> = []
@@ -481,7 +487,7 @@ public final class AgentConnections {
         catch { startConnections(); throw error }
         credentials[id] = savedCredentials
         accounts.removeAll { $0.id == id }; accounts.append(account); activeID = id
-        for (otherID, engine) in engines where otherID != id { await engine.pauseSoon() }
+        for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         onChange?(); startConnections()
         return account
     }
@@ -524,9 +530,12 @@ public final class AgentConnections {
         accounts.removeAll { $0.id == id }; accounts.append(account)
         if select {
             activeID = id; left = false
-            // Every engine pauses; `select` starts this one again, an engine
-            // that gave up when the old sign-in ended included.
-            for engine in engines.values { await engine.pauseSoon() }
+            // This one's engine pauses, and `select` starts it again, one
+            // that gave up when the old sign-in ended included; the others
+            // linger, as after a switch.
+            stopLingering(id)
+            if let engine = engines[id] { await engine.pauseSoon() }
+            for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         }
         onChange?(); startConnections()
         return account
@@ -541,19 +550,41 @@ public final class AgentConnections {
         settleEngines(for: id)
     }
 
-    /// The open connection's engine starts and the others pause, behind
+    /// The open connection's engine starts and the others linger, behind
     /// the switch: an engine slow to wind down or to come back, as one
     /// waiting on a network that's gone, never holds a switch, nor the
     /// next one.
     private func settleEngines(for id: String?) {
-        // Each looks again when it runs: a later switch may have come first.
         for (accountID, engine) in engines {
             if foreground && accountID == id {
+                lingering.removeValue(forKey: accountID)?.cancel()
+                // It looks again when it runs: a later switch may have come first.
                 Task { guard self.foreground, self.activeID == accountID else { return }; await self.resume(accountID, engine) }
             } else {
-                Task { guard !self.foreground || self.activeID != accountID else { return }; await engine.pauseSoon() }
+                linger(accountID, engine)
             }
         }
+    }
+
+    /// `engine`'s server was left: it stays live for `lingerDuration`,
+    /// then pauses, unless it is open again by then. In the background
+    /// nothing lingers.
+    private func linger(_ id: String, _ engine: SyncEngine) {
+        guard foreground else { Task { await engine.pauseSoon() }; return }
+        guard lingering[id] == nil else { return }
+        let duration = lingerDuration
+        lingering[id] = Task { [weak self] in
+            guard (try? await Task.sleep(for: duration)) != nil, let self else { return }
+            self.lingering[id] = nil
+            guard !self.foreground || self.activeID != id else { return }
+            await engine.pauseSoon()
+        }
+    }
+
+    private func stopLingering(_ id: String? = nil) {
+        if let id { lingering.removeValue(forKey: id)?.cancel(); return }
+        lingering.values.forEach { $0.cancel() }
+        lingering.removeAll()
     }
 
     /// Renames the computer (`PATCH /v0/config` `node.name`). The name shows
@@ -690,6 +721,8 @@ public final class AgentConnections {
 
     public func setForeground(_ active: Bool) async {
         foreground = active; generation &+= 1
+        // Away, every engine pauses now; back, none of them lingers on.
+        stopLingering()
         keepStartup()
         if !active { suspended = Set(engines.keys) }
         let pending = jobs; jobs.removeAll()
@@ -775,6 +808,7 @@ public final class AgentConnections {
     }
 
     private func stop(_ id: String) async {
+        stopLingering(id)
         let job = jobs.removeValue(forKey: id)
         job?.cancel(); await job?.value
     }

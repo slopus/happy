@@ -463,6 +463,33 @@ final class AgentConnectionsTests: XCTestCase {
         XCTAssertEqual(Set(reloaded.accounts.map(\.id)), [open.id, kept.id])
     }
 
+    /// A server switched away from stays live for a while, so switching
+    /// back finds it there; once its time is up, it pauses.
+    func testALeftServerStaysLiveThenPauses() async throws {
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in IdentityTransport() })
+        manager.lingerDuration = .milliseconds(300)
+        await manager.setForeground(false)
+        let first = try await manager.add(value("first"), name: "First")
+        let second = try await manager.add(value("second"), name: "Second")
+        try await manager.select(first.id)
+        await manager.setForeground(true)
+        let engine = try XCTUnwrap(manager.syncEngine(for: first.id))
+        func live() async -> Bool { await engine.running }
+        for _ in 0..<100 where !(await live()) { try await Task.sleep(for: .milliseconds(5)) }
+        let live1 = await live(); XCTAssertTrue(live1)
+        try await manager.select(second.id)
+        try await Task.sleep(for: .milliseconds(100))
+        let live2 = await live(); XCTAssertTrue(live2, "left a moment ago, it is still live")
+        // Back in time: it never paused, and its time starts again when left.
+        try await manager.select(first.id)
+        try await manager.select(second.id)
+        try await Task.sleep(for: .milliseconds(200))
+        let live3 = await live(); XCTAssertTrue(live3)
+        for _ in 0..<200 where await live() { try await Task.sleep(for: .milliseconds(10)) }
+        let live4 = await live(); XCTAssertFalse(live4, "its time up, it paused")
+        await manager.setForeground(false)
+    }
+
     func testRevocationStopsRetryAndBackgroundPauses() async throws {
         let transport = IdentityTransport()
         let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in transport })
