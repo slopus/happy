@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
@@ -159,8 +160,9 @@ fun rememberCloudOnboarding(graph: AppGraph, connectionId: String?): AgentSessio
  * blank wait: a moment on, it says what is opening.
  */
 @Composable
-fun CloudOnboardingCoverView(graph: AppGraph, session: AgentSession?) {
-    val covered = session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.covered == true
+fun CloudOnboardingCoverView(graph: AppGraph, session: AgentSession?, dissolving: Boolean = false) {
+    // Under a dissolve the picture of the last screen covers home instead: the step comes straight out of it.
+    val covered = session?.onboarding?.flow?.collectAsStateWithLifecycle()?.value?.covered == true && !dissolving
     val dark = HappyTheme.colors.dark
     AnimatedVisibility(covered, enter = EnterTransition.None, exit = fadeOut(tween(COVER_FADE_MILLIS))) {
         // Nothing under it is touched meanwhile.
@@ -207,6 +209,16 @@ private const val COVER_LIMIT_MILLIS = 3_000L
 /** The cover's limit while no gates are read yet: a launch into a walk left under way waits for the server this long. */
 private const val COVER_UNREAD_LIMIT_MILLIS = 6_000L
 
+/**
+ * [motion], except that a step pushed while home is covered comes in at once:
+ * nobody sees a slide under the gradient, and the cover can go as soon as the step is drawn.
+ */
+@Composable
+fun coveredMotion(motion: NavMotion, session: AgentSession?): NavMotion {
+    val driver = session?.onboarding ?: return motion
+    return remember(motion, driver) { motion.cutting { _, to -> to.destination.hasRoute<CloudOnboardingRoute>() && driver.flow.value.covered } }
+}
+
 /** Reconcile against the live stack and flow together, including a restored walk. */
 @Composable
 fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: AgentSession?) {
@@ -231,7 +243,12 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
     LaunchedEffect(driver, flow.covered, top, flow.screen is Screen.Finishing) {
         if (!flow.covered) return@LaunchedEffect
         val limit = if (driver.flow.value.onboarding == null) COVER_UNREAD_LIMIT_MILLIS else COVER_LIMIT_MILLIS
-        delay(if (top == Top.Home || entry == null) limit else NavMotion.DURATION_MILLIS.toLong())
+        when {
+            top == Top.Home || entry == null -> delay(limit)
+            // Cut in under the cover ([coveredMotion]): drawn by the next frames, so the cover goes before it says anything.
+            top == Top.Walk -> repeat(2) { withFrameNanos {} }
+            else -> delay(NavMotion.DURATION_MILLIS.toLong())
+        }
         driver.send(Event.Settled)
     }
     LaunchedEffect(driver, flow.screen, entry) {

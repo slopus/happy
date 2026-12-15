@@ -1792,6 +1792,8 @@ fun CloudCreateScreen(
         val bad = if (colors.dark) CloudWaitlistSpec.darkBad else CloudWaitlistSpec.lightBad
         val (note, color) = when {
             failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: stringResource(cloudFailureText(failure))) to bad
+            // Sent: what is under way, in place of what was said of the name.
+            busy -> stringResource(R.string.cloud_connecting, handle) to null
             name.isEmpty() -> null to null
             typing && !CloudNames.valid(name) -> null to null
             !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to bad

@@ -7,6 +7,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -585,7 +586,7 @@ val Screen<*, *, *>.shown: Boolean get() = this !is Screen.Closed && this !is Sc
  * once, within [limit], after the step that asked ([step] drops an answer nobody waits for). Outlives a rotation.
  */
 class CloudFlowDriver(
-    private val network: CloudFlowNetwork,
+    internal val network: CloudFlowNetwork,
     private val limit: Long = 30_000,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) : ViewModel() {
@@ -669,6 +670,9 @@ class CloudFlowDriver(
 internal class AppCloudFlowNetwork(private val graph: AppGraph, private val account: CloudAccount, private val context: android.content.Context) : CloudFlowNetwork {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The app's switcher, from the page on screen now ([CloudFlowPage]): the server opens dissolving in from this page. */
+    var switcher: com.slopus.happy.ui.AccountSwitcher? = null
+
     /** Servers made here: `cloud_server_created` told them, so their sign-in is no join. */
     private val made = mutableSetOf<String>()
 
@@ -741,8 +745,11 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         if (joined || done.profiled) graph.agentSessions.session(done.account.id)?.onboarding?.send(OnboardingEvent.Opened(joined, done.profiled))
         // The server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
-        if (graph.openAgentId.value == done.account.id) return false
-        graph.open(done.account.id)
+        val id = done.account.id
+        if (graph.openAgentId.value == id) return false
+        val switcher = switcher ?: run { graph.open(id); return true }
+        // Held on this page until the first step is in place, or nothing is left to walk: never home, never the cover, between.
+        switcher.fromCloud(id) { graph.agentSessions.session(id)?.onboarding?.flow?.first { !it.covered } }
         return true
     }
 
@@ -788,7 +795,10 @@ internal fun createFormShows(screen: CloudFlowScreen, held: Boolean): Boolean = 
 @Composable
 internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostController, entry: NavBackStackEntry) {
     val context = LocalContext.current.applicationContext
-    val driver = viewModel(entry) { CloudFlowDriver(AppCloudFlowNetwork(graph, account, context)) }
+    val network = viewModel(entry) { CloudFlowDriver(AppCloudFlowNetwork(graph, account, context)) }.let { it to it.network as? AppCloudFlowNetwork }
+    val driver = network.first
+    val switcher = com.slopus.happy.ui.LocalAccountSwitcher.current
+    SideEffect { network.second?.switcher = switcher }
     val flow by driver.flow.collectAsStateWithLifecycle()
     val note by driver.note.collectAsStateWithLifecycle()
     LifecycleResumeEffect(driver) {
@@ -948,9 +958,13 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
     var picked by remember { mutableStateOf<ByteArray?>(null) }
     val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
     val context = LocalContext.current
-    LaunchedEffect(name) {
+    val naming = screen as? Screen.Naming
+    // Asked only while the name can still change: once sent, the server's answer to Create decides, and a check
+    // landing after it would find the name taken by the server just made.
+    LaunchedEffect(name, naming != null) {
         availability = null
         checkFailed = false
+        if (naming == null) return@LaunchedEffect
         delay(CloudNames.CHECK_DELAY_MS)
         judged = name
         if (!CloudNames.valid(name)) return@LaunchedEffect
@@ -961,7 +975,6 @@ private fun CloudNameForm(graph: AppGraph, account: CloudAccount, nav: NavHostCo
             null
         }
     }
-    val naming = screen as? Screen.Naming
     val problem = naming?.problem
     // Whether this is the account's first server, as the form was filled in: the server made doesn't change its words.
     var first by rememberSaveable { mutableStateOf(home?.servers?.isEmpty() == true) }

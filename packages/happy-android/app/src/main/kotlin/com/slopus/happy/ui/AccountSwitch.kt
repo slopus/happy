@@ -61,8 +61,11 @@ class Dissolve {
     /** Whether a picture of the old screens is showing, for tests. */
     val dissolving: Boolean get() = cover != null
 
-    /** Makes [change] under a picture of the screens as they are, then dissolves the picture away. */
-    suspend fun around(change: suspend () -> Unit) {
+    /**
+     * Makes [change] under a picture of the screens as they are, then dissolves the picture away;
+     * [until]: what the new screens must reach first, given at most [UNTIL_MILLIS].
+     */
+    suspend fun around(until: suspend () -> Unit = {}, change: suspend () -> Unit) {
         val shot = layer?.takeIf { it.size.width > 0 && it.size.height > 0 }?.let { layer ->
             try {
                 layer.toImageBitmap()
@@ -77,12 +80,17 @@ class Dissolve {
         cover = shot
         try {
             change()
+            withTimeoutOrNull(UNTIL_MILLIS) { until() }
             // The new screens draw their first frame, however long, under the picture.
             repeat(2) { withFrameNanos {} }
             alpha.animateTo(0f, tween(RootDissolveSpec.MILLIS, easing = RootDissolveSpec.easing))
         } finally {
             if (cover === shot) cover = null
         }
+    }
+
+    private companion object {
+        const val UNTIL_MILLIS = 1_500L
     }
 }
 
@@ -141,6 +149,19 @@ class AccountSwitcher internal constructor(
     fun fromHome(id: String) {
         if (graph.requestUnlock(id)) return
         start(keep = false) { dissolve.around { open(id) } }
+    }
+
+    /**
+     * Happy Cloud's connect flow: the server [id] just signed in to opens, the flow's last page dissolving
+     * straight into the new account's first screen once its onboarding has put its step in place ([until]).
+     */
+    fun fromCloud(id: String, until: suspend () -> Unit) {
+        start(keep = false) {
+            dissolve.around(until) {
+                graph.open(id).join()
+                withTimeoutOrNull(SETTLE_MILLIS) { graph.openAccount.first { it.id == id } }
+            }
+        }
     }
 
     /** Settings' accounts card or search: [id] opens under Settings, which stays and changes in place; one that can't be unlocked opens its page instead. */
