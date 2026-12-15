@@ -3,18 +3,14 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Onboarding's header in a navigation of its own: home's switcher as its
-/// screens' title, centred as on an iPhone's home, only while the phone
-/// has more than one account (`OnboardingHeader`, every screen's one
-/// rule). It follows the accounts: one added or gone, every screen in
-/// the stack is titled again. One face, so it moves to the screen shown.
-/// `adding`: the flow is adding the account it onboards (Connect, Happy
-/// Cloud's sign-in, Your servers), which counts as one more; false for
-/// the walk, whose account is on the phone already.
+/// A walk's header: home's switcher as its steps' title, centred as on an
+/// iPhone's home, only while the phone has more than one account
+/// (`OnboardingHeader`). It follows the accounts: one added or gone,
+/// every screen in the stack is titled again. One face, so it moves to
+/// the screen shown.
 @MainActor
 final class OnboardingHeaderTitle {
     private let context: AppContext
-    private let adding: Bool
     private let titles: (UIViewController) -> Bool
     private weak var navigation: UINavigationController?
     let switcher: AccountSwitcher
@@ -23,20 +19,19 @@ final class OnboardingHeaderTitle {
 
     /// `titles`: which of the flow's screens wear it; a page pushed on a
     /// step (a plugin's page) has its own title.
-    init(context: AppContext, navigation: UINavigationController, adding: Bool, titles: @escaping (UIViewController) -> Bool) {
+    init(context: AppContext, navigation: UINavigationController, titles: @escaping (UIViewController) -> Bool) {
         self.context = context
-        self.adding = adding
         self.titles = titles
         self.navigation = navigation
         switcher = AccountSwitcher(context: context, controller: navigation)
         switcher.isTitle = true
-        shows = context.account.showsOnboardingHeader(adding: adding)
+        shows = context.account.showsOnboardingHeader
         navigation.viewControllers.forEach(entitle)
         accounts = context.account.observeAccounts { [weak self] _ in self?.follow() }
     }
 
     private func follow() {
-        let shows = context.account.showsOnboardingHeader(adding: adding)
+        let shows = context.account.showsOnboardingHeader
         guard shows != self.shows else { return }
         self.shows = shows
         navigation?.viewControllers.forEach(entitle)

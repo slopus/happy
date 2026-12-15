@@ -334,7 +334,7 @@ final class OnboardingNavigationController: UINavigationController, UINavigation
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
-        header = OnboardingHeaderTitle(context: context, navigation: self, adding: false) { $0 is CloudStageViewController }
+        header = OnboardingHeaderTitle(context: context, navigation: self) { $0 is CloudStageViewController }
     }
 
     override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
