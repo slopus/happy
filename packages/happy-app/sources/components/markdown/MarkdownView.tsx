@@ -524,9 +524,13 @@ function RenderQuestionOptions(props: {
                 } : {}),
             });
             setSubmitted({ status: 'answered', answer, updatedAt: Date.now() });
-        } catch {
+        } catch (error) {
             // Keep the draft and selection available for retry.
-            Modal.alert(t('common.error'), t('common.retry'));
+            if ((error as { deliveryUncertain?: boolean } | null)?.deliveryUncertain) {
+                Modal.alert(t('agentInput.asyncQuestion.uncertain'), t('agentInput.asyncQuestion.uncertainHint'));
+            } else {
+                Modal.alert(t('common.error'), t('agentInput.asyncQuestion.error'));
+            }
         } finally {
             sendingRef.current = false;
             setSending(false);
@@ -654,7 +658,7 @@ function RenderQuestionOptions(props: {
                             <Text style={style.optionText}>{t('agentInput.questionSkip')}</Text>
                         </Pressable>
                         <Pressable testID="question-send" accessibilityRole="button" aria-busy={sending} accessibilityState={{ disabled: !answer || sending, busy: sending }} disabled={!answer || sending} onPress={() => void submit()} style={[style.questionSend, (!answer || sending) && style.optionCustomSendDisabled]}>
-                            <Text style={style.questionSendText}>{t('agentInput.questionSend')}</Text>
+                            <Text style={style.questionSendText}>{sending ? t('agentInput.asyncQuestion.sending') : t('agentInput.questionSend')}</Text>
                         </Pressable>
                     </View>
                 </View>

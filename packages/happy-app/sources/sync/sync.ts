@@ -422,6 +422,8 @@ type SendMessageOptions = {
     annotationReview?: import('@/components/annotations/annotationMessage').AnnotationReview;
     editedFromMessageId?: string;
     source?: MessageSentSource;
+    /** Stable question/block identity, independent of the selected or custom text. */
+    optionResponseKey?: string;
     /** Optional image attachments to send before the text message. */
     attachments?: AttachmentPreview[];
 };
@@ -2900,7 +2902,8 @@ class Sync {
         }
 
         // Generate local ID (or honor deterministic client localId for first-turn reconciliation)
-        const localId = options?.localId?.trim() || randomUUID();
+        const optionKey = source === 'option' ? options?.optionResponseKey : undefined;
+        const localId = optionKey ? `option:${optionKey}` : options?.localId?.trim() || randomUUID();
 
         // Determine sentFrom based on platform
         let sentFrom: string;
@@ -3003,6 +3006,60 @@ class Sync {
         const conversationGuard = Object.freeze(ConversationWriteGuardSchema.parse({ rootSessionId: finalRootId,
             rootMetadataVersion: storage.getState().sessions[finalRootId]?.metadataVersion,
             targetMetadataVersion: storage.getState().sessions[sessionId]?.metadataVersion }));
+        if (source === 'option') {
+            // A projected user row would itself close the question via
+            // inferMessageOptionResponses. Keep this single reply out of the
+            // optimistic queue and reconnect batches until the server commits it.
+            if (!optionKey || stagedOutbox.length !== 1 || options?.deferSending) throw new Error('invalid-option-reply');
+            const deletion = this.sessionDeletionMutationGenerations.get(sessionId);
+            const current = () => isCurrent() && accountRuntimeCurrent() && this.encryption === encryptionOwner
+                && encryptionOwner.getSessionEncryption(sessionId) === encryption
+                && this.sessionDeletionMutationGenerations.get(sessionId) === deletion
+                && !!storage.getState().sessions[sessionId];
+            const destination = (target: Session) => JSON.stringify([
+                target.seq, target.active, target.metadata?.machineId, target.metadata?.hostPid,
+                target.metadata?.flavor, target.metadata?.path, target.metadata?.codexThreadId,
+                target.metadata?.codexAccountProfileId, target.metadata?.claudeSessionId,
+                resolveMessageModeMeta(target, storage.getState().settings),
+            ]);
+            const baseline = destination(storage.getState().sessions[sessionId]);
+            const assertOpen = () => {
+                if (!current()) throw new Error('local-message-session-unavailable');
+                const sessions = storage.getState().sessions;
+                const target = sessions[sessionId];
+                const meta = target.metadata;
+                assertConversationSendAllowed(sessionId);
+                if (!meta || meta.messageOptionResponses?.[optionKey] || isRetiredSession(target)
+                    || ['archived', 'archiveRequested'].includes(meta.lifecycleState ?? '')
+                    || getMessageConversationRootId(sessions, sessionId) !== finalRootId
+                    || isAgyConfigPending(sessionId) || destination(target) !== baseline
+                    || contextIdentity(meta, includeContext) !== submittedContextIdentity) {
+                    throw new Error('option-question-changed');
+                }
+            };
+            assertOpen();
+            try {
+                await this.postOptionReply(sessionId, localId, encryptedRawRecord, conversationGuard, async () => {
+                    assertOpen();
+                    const refreshed = await Promise.all(cleanupTargets.map(id => this.refreshConversationSession(id)));
+                    if (!refreshed.every(Boolean)) throw new Error('local-message-session-unavailable');
+                    assertOpen();
+                    const sessions = storage.getState().sessions;
+                    return ConversationWriteGuardSchema.parse({ rootSessionId: finalRootId,
+                        rootMetadataVersion: sessions[finalRootId].metadataVersion,
+                        targetMetadataVersion: sessions[sessionId].metadataVersion });
+                });
+            } finally {
+                // Recover a missed socket echo, including a lost HTTP response.
+                if (current()) this.messagesSync.get(sessionId)?.invalidate();
+            }
+            if (!current()) throw new Error('local-message-session-unavailable');
+            if (includeContext) this.continuationDeliveries.set(sessionId, {
+                owner: encryptionOwner, source: contextSource!, localId, context: savedContext, confirmed: true,
+            });
+            try { trackMessageSent(source, session.metadata); } catch { /* ancillary */ }
+            return { type: 'queued', sessionId, localIds: [localId] };
+        }
         for (const message of stagedOutbox) message.conversationGuard = conversationGuard;
         try { stagedOutbox.at(-1)!.fallbackTitle = deriveSessionFallbackTitle(displayText ?? text, effectiveAttachments) ?? undefined; } catch { /* ancillary title */ }
         let transportEnvelope: string | undefined;
@@ -5116,6 +5173,37 @@ class Sync {
             throw error;
         }
     };
+
+    /** A card can only acknowledge its own committed row. Only a definitive
+     * zero-write version conflict permits one revalidated retry of the same bytes. */
+    private async postOptionReply(sessionId: string, localId: string, content: string, guard: ConversationWriteGuard,
+        refreshGuard: () => Promise<ConversationWriteGuard>): Promise<void> {
+        const post = async (conversationGuard: ConversationWriteGuard) => {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 30_000);
+            try {
+                const response = await apiSocket.request(`/v3/sessions/${sessionId}/messages`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+                    body: JSON.stringify({ messages: [{ localId, content, conversationGuard }] }),
+                });
+                const data = await response.json() as V3PostSessionMessagesResponse & { error?: string };
+                if (response.status === 409 && data?.error === 'conversation-write-fence-stale'
+                    && Array.isArray(data.messages) && data.messages.length === 0) return false;
+                const ack = Array.isArray(data?.messages) && data.messages.length === 1 ? data.messages[0] : null;
+                if (!response.ok || !ack || ack.localId !== localId || typeof ack.id !== 'string' || !ack.id
+                    || !Number.isSafeInteger(ack.seq) || ack.seq <= 0 || !Number.isFinite(ack.createdAt)
+                    || !Number.isFinite(ack.updatedAt)) throw new Error('Invalid option acknowledgement');
+                return true;
+            } catch {
+                throw Object.assign(new Error('local-message-delivery-unconfirmed'), { deliveryUncertain: true });
+            } finally {
+                clearTimeout(timeout);
+            }
+        };
+        if (await post(guard)) return;
+        const refreshed = await refreshGuard();
+        if (!await post(refreshed)) throw new Error('conversation-write-fence-stale');
+    }
 
     private flushOutbox = async (sessionId: string) => {
         // Retain pending bytes, but never deliver them to a retired runtime.

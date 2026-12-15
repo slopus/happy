@@ -222,7 +222,8 @@ function UserTextBlock(props: {
   const [isCopied, setIsCopied] = React.useState(false);
   const copyFeedbackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleOptionPress = React.useCallback(async (option: Option) => {
-    if (!readOnly && props.sessionId) await sync.sendMessage(props.sessionId, option.title, { source: 'option' });
+    if (readOnly || !props.sessionId) throw new Error('Read-only transcript');
+    await sync.sendMessage(props.sessionId, option.title, { source: 'option', optionResponseKey: option.responseKey });
   }, [props.sessionId, readOnly]);
 
   const rewindPointId = getUserMessageForkRewindPointId(
@@ -384,7 +385,7 @@ function UserTextBlock(props: {
       >
         {annotationReview
           ? <AnnotationReviewMessage key={props.message.id} review={annotationReview} />
-          : <MarkdownView readOnly={restrictedContent} markdown={parsed.text} onOptionPress={!readOnly && props.sessionId ? handleOptionPress : undefined} sessionId={props.sessionId} typography="chatMono" />}
+          : <MarkdownView readOnly={restrictedContent} optionKey={messageOptionKey(props.message, props.message.localId)} markdown={parsed.text} onOptionPress={!readOnly && props.sessionId ? handleOptionPress : undefined} sessionId={props.sessionId} typography="chatMono" />}
       </Pressable>
       {showActions && (
         <View style={[styles.userMessageActions, modeLabel && styles.userMessageActionsWithMode]}>
@@ -487,7 +488,7 @@ function AgentTextBlock(props: {
   const bringBackTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleOptionPress = React.useCallback(async (option: Option) => {
     if (readOnly || props.optionsInactive || props.optionResponse || !props.sessionId) return;
-    await sync.sendMessage(props.sessionId, option.title, { source: 'option' });
+    await sync.sendMessage(props.sessionId, option.title, { source: 'option', optionResponseKey: option.responseKey });
     if (stewardOptionRec?.stableTurnId === messageStableTurnId) {
       stewardOptionRec.onOptionAnswered?.({
         answer: option.title,
@@ -495,7 +496,7 @@ function AgentTextBlock(props: {
         optionIndex: option.optionIndex,
       });
     }
-    // The durable outbox has accepted the reply. A receipt failure must not
+    // The server has acknowledged the reply. A receipt failure must not
     // expose a retry that would send the same answer twice.
     if (option.responseKey) {
       await sync.recordMessageOptionResponse(props.sessionId, option.responseKey, {

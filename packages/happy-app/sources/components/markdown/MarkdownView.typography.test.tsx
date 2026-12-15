@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { act } from 'react';
+import { Modal } from '@/modal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
@@ -206,6 +207,16 @@ describe('MarkdownView typography scope', () => {
         expect(renderer.root.findAllByProps({ testID: 'markdown-question-card' })).toHaveLength(1);
         expect(renderer.root.findAllByProps({ testID: 'question-send' })).toHaveLength(0);
         expect(renderer.root.findAllByProps({ testID: 'question-option-0' })).toHaveLength(0);
+    });
+
+    it('distinguishes a lost ACK from rejection and keeps the selected answer', async () => {
+        const onOptionPress = vi.fn().mockRejectedValueOnce({ deliveryUncertain: true });
+        act(() => { renderer = TestRenderer.create(<MarkdownView markdown={QUESTION_MARKDOWN} onOptionPress={onOptionPress} />); });
+        act(() => { renderer.root.findByProps({ testID: 'question-option-0' }).props.onPress(); });
+        await act(async () => { renderer.root.findByProps({ testID: 'question-send' }).props.onPress(); });
+        expect(Modal.alert).toHaveBeenCalledWith('agentInput.asyncQuestion.uncertain', 'agentInput.asyncQuestion.uncertainHint');
+        expect(renderer.root.findByProps({ testID: 'question-option-0' }).props.accessibilityState.selected).toBe(true);
+        expect(renderer.root.findAllByProps({ testID: 'question-response-status' })).toHaveLength(0);
     });
 
     it('keeps a custom draft after failure and retries the trimmed reply', async () => {

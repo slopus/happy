@@ -579,12 +579,25 @@ describe('MessageView persistent option receipts', () => {
         act(() => renderer.unmount());
     });
 
+    it('does not persist the card while the message acknowledgement is outstanding', async () => {
+        let accept!: () => void;
+        syncMocks.sendMessage.mockImplementationOnce(() => new Promise<void>(resolve => { accept = resolve; }));
+        const renderer = mount();
+        const pending = renderer.root.findByType('MarkdownView').props.onOptionPress({ title: 'A', responseKey: 'key:0' });
+        await Promise.resolve();
+        expect(syncMocks.recordMessageOptionResponse).not.toHaveBeenCalled();
+        accept();
+        await pending;
+        expect(syncMocks.recordMessageOptionResponse).toHaveBeenCalledOnce();
+        act(() => renderer.unmount());
+    });
+
     it('resolves after an accepted send even when saving its receipt fails', async () => {
         syncMocks.recordMessageOptionResponse.mockRejectedValueOnce(new Error('receipt unavailable'));
         const renderer = mount();
         const choose = renderer.root.findByType('MarkdownView').props.onOptionPress;
         await expect(choose({ title: 'A', responseKey: 'stable-key:0' })).resolves.toBeUndefined();
-        expect(syncMocks.sendMessage).toHaveBeenCalledExactlyOnceWith('session', 'A', { source: 'option' });
+        expect(syncMocks.sendMessage).toHaveBeenCalledExactlyOnceWith('session', 'A', { source: 'option', optionResponseKey: 'stable-key:0' });
         expect(syncMocks.recordMessageOptionResponse).toHaveBeenCalledExactlyOnceWith('session', 'stable-key:0', {
             status: 'answered', answer: 'A', updatedAt: expect.any(Number),
         });

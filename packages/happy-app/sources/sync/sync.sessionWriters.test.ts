@@ -204,6 +204,98 @@ describe('independent final conversation authority reads', () => {
     });
 });
 
+describe('question replies wait for a committed user row', () => {
+    const id = 'writer-session';
+    const options = { source: 'option', optionResponseKey: 'wire-block:3' } as const;
+    const ack = { id: 'server-id', localId: 'option:wire-block:3', seq: 3, createdAt: 123, updatedAt: 123 };
+    const accepted = { ok: true, status: 200, json: async () => ({ messages: [ack] }) };
+    const stale = { ok: false, status: 409, json: async () => ({ error: 'conversation-write-fence-stale', messages: [] }) };
+    const bodies = () => mocks.apiRequest.mock.calls.map(([, init]) => JSON.parse(init.body).messages[0]);
+    beforeEach(async () => {
+        await sync.ensureSessionHydrated(id);
+        mocks.apiRequest.mockClear();
+    });
+
+    it.each(['web', 'android'])('on %s does not project, acknowledge or let reconnect post a held option', async platform => {
+        Object.assign(Platform, { OS: platform });
+        const started = deferred<void>(), release = deferred<void>();
+        mocks.apiRequest.mockImplementationOnce(async () => { started.resolve(); await release.promise; return accepted; });
+        const advance = vi.fn();
+        const enqueue = vi.spyOn(subject, 'enqueueMessages');
+        const answer = sync.sendMessage(id, 'A', options).then(advance);
+        await started.promise;
+        try {
+            await subject.flushOutbox(id);
+            expect(advance).not.toHaveBeenCalled();
+            expect(enqueue).not.toHaveBeenCalled();
+            expect(mocks.updateMetadata).not.toHaveBeenCalled();
+            expect(subject.pendingOutbox.has(id)).toBe(false);
+            expect(mocks.apiRequest).toHaveBeenCalledOnce();
+        } finally { release.resolve(); await answer; }
+        expect(advance).toHaveBeenCalledOnce();
+    });
+
+    it('refreshes once on explicit zero-write conflict, retaining localId and exact ciphertext', async () => {
+        const initial = storage.getState().sessions[id].metadataVersion;
+        mocks.apiRequest.mockImplementationOnce(async () => {
+            vi.mocked(sync.refreshConversationSession).mockImplementationOnce(async () => {
+                storage.getState().sessions[id].metadataVersion++;
+                return true;
+            });
+            return stale;
+        }).mockResolvedValueOnce(accepted);
+        await sync.sendMessage(id, 'A', options);
+        const [first, second] = bodies();
+        expect(first.conversationGuard.targetMetadataVersion).toBe(initial);
+        expect(second).toEqual({ ...first, conversationGuard: {
+            rootSessionId: id, rootMetadataVersion: initial + 1, targetMetadataVersion: initial + 1,
+        } });
+        expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops after the second conflict without leaving a queued copy', async () => {
+        mocks.apiRequest.mockResolvedValueOnce(stale).mockResolvedValueOnce(stale);
+        await expect(sync.sendMessage(id, 'A', options)).rejects.toThrow('conversation-write-fence-stale');
+        await subject.flushOutbox(id);
+        expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['archived', 'answered', 'switch', 'worker', 'account'])('refuses to retry a changed destination (%s)', async change => {
+        mocks.apiRequest.mockImplementationOnce(async () => {
+            const target = storage.getState().sessions[id];
+            if (change === 'archived') target.metadata!.lifecycleState = 'archived';
+            if (change === 'answered') target.metadata!.messageOptionResponses = { [options.optionResponseKey]: { status: 'dismissed', updatedAt: 3 } };
+            if (change === 'switch') target.metadata!.conversationActiveSessionId = 'other';
+            if (change === 'worker') target.metadata!.hostPid = 999;
+            if (change === 'account') subject.encryption = encryption();
+            return stale;
+        });
+        await expect(sync.sendMessage(id, 'A', options)).rejects.toThrow();
+        expect(mocks.apiRequest).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        { ...accepted, json: async () => ({ messages: [{ ...ack, localId: 'another' }] }) },
+        { ...accepted, json: async () => ({ messages: [] }) },
+        { ...stale, json: async () => ({ error: 'message-local-id-conflict', messages: [] }) },
+        { ...stale, json: async () => ({ error: 'conversation-write-fence-stale', messages: [ack] }) },
+        { ...stale, json: async () => ({ error: 'conversation-write-fence-stale' }) },
+    ])('does not treat an ambiguous response as acceptance or refresh its guard %#', async response => {
+        mocks.apiRequest.mockResolvedValueOnce(response);
+        await expect(sync.sendMessage(id, 'A', options)).rejects.toMatchObject({ deliveryUncertain: true });
+        expect(mocks.apiRequest).toHaveBeenCalledOnce();
+        expect(subject.pendingOutbox.has(id)).toBe(false);
+    });
+
+    it('preserves the server deduplication key across lost ACK and explicit retry, even for edited text', async () => {
+        mocks.apiRequest.mockRejectedValueOnce(new Error('lost ACK')).mockResolvedValueOnce(accepted);
+        await expect(sync.sendMessage(id, 'A', options)).rejects.toMatchObject({ deliveryUncertain: true });
+        expect(mocks.apiRequest).toHaveBeenCalledOnce();
+        await sync.sendMessage(id, 'updated answer', options);
+        expect(bodies().map(b => b.localId)).toEqual([ack.localId, ack.localId]);
+    });
+});
+
 describe('real session writer composition', () => {
     it('transfers a sealed deferred first input to the daemon without allowing the normal outbox to POST or erasing its projection', async () => {
         await sync.ensureSessionHydrated('writer-session');
