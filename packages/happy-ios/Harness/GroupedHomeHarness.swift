@@ -475,7 +475,7 @@ private actor GroupedHomeTransport: AgentTransport {
                     func owns(_ entry: [String: Any]) -> Bool { (entry["agent"] as? [String: Any])?["id"] as? String == String(agentId) }
                     if let index = made.firstIndex(where: owns) {
                         made[index]["name"] = text
-                        tell("task.updated", ["taskId": made[index]["id"]!])
+                        tell("task.updated", ["taskId": made[index]["id"]!, "changes": ["name": text]])
                     } else if let index = madeBots.firstIndex(where: owns) {
                         madeBots[index]["name"] = text
                         tell("bot.updated", ["botId": madeBots[index]["id"]!])

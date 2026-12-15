@@ -7,8 +7,7 @@ import XCTest
 /// now), which the first message makes; and what it will be sits in the middle of the
 /// room between the bar and the composer, keyboard up or down. The legacy
 /// account's compose (`-screen home`) is the same screen: the same push,
-/// swipe and Back, with its computer (only when there are two) and folder
-/// in the middle instead.
+/// swipe and Back, with its computer and project in the middle instead.
 @MainActor
 final class NewWorkUITests: XCTestCase {
     private let app = XCUIApplication()
@@ -17,6 +16,7 @@ final class NewWorkUITests: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         _ = skipsQuiescence
+        XCUIDevice.shared.orientation = .portrait
     }
 
     /// The grouped home, or the legacy account's (`-screen home`), with one
@@ -204,14 +204,17 @@ final class NewWorkUITests: XCTestCase {
         capture("legacy-new-work-back-home")
     }
 
-    /// One computer: nothing to choose there, so only the folder shows.
-    func testLegacyOneMachineAsksOnlyTheFolder() {
+    /// With a single computer the panel shows it and its most recent project.
+    func testLegacyOneMachineShowsTheMachineAndItsFolder() {
         launch(.legacy(machines: 1))
         compose()
         sleep(1)
         let folder = app.buttons["new-work-folder"]
         XCTAssertTrue(folder.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["new-work-machine"].exists, "one computer, and it was asked for")
+        let machine = app.buttons["new-work-machine"]
+        XCTAssertTrue(machine.exists)
+        XCTAssertTrue((machine.value as? String)?.hasPrefix("Harness Mac") == true, machine.debugDescription)
+        XCTAssertEqual(folder.value as? String, "~/happy")
         capture("legacy-new-work-one-machine")
         let fields = traced()
         XCTAssertEqual(Double(fields["panelOffset"] ?? "") ?? .nan, 0, accuracy: 0.5, "off centre: \(fields)")
@@ -235,10 +238,10 @@ final class NewWorkUITests: XCTestCase {
         let studio = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Studio Mac'")).firstMatch
         XCTAssertTrue(studio.waitForExistence(timeout: 5), "the computers weren't offered")
         studio.tap()
-        let followed = NSPredicate(format: "label CONTAINS 'site'")
+        let followed = NSPredicate(format: "value == %@", "~/Developer/site")
         expectation(for: followed, evaluatedWith: folder)
         waitForExpectations(timeout: 5)
-        XCTAssertTrue(machine.label.contains("Studio Mac"), machine.label)
+        XCTAssertTrue((machine.value as? String)?.hasPrefix("Studio Mac") == true, machine.debugDescription)
         capture("legacy-new-work-studio")
     }
 

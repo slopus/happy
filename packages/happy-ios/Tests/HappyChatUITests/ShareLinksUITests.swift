@@ -13,6 +13,7 @@ final class ShareLinksUITests: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         _ = skipsQuiescence
+        XCUIDevice.shared.orientation = .portrait
     }
 
     func testShareLinksCopyAndOpenInTheApp() {
