@@ -270,8 +270,7 @@ win:
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
-  itself (`ConnectRoute`), with no ✕ but onboarding's header (below; system
-  back closes it): Self Hosted or Happy Cloud,
+  itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
   and Scan QR code either way. Self Hosted's Start goes to Open Happy on
   your computer and then the scanner, which says at its top where the code
   is (`scan_explanation`: Local Happy's setup, or Settings › Mobile
@@ -2162,22 +2161,19 @@ change its wire behaviour on Android alone.
   `OnboardingAccountBar`): home's account button and the server's name,
   where and as home has them (no glass; on a phone after the drawer's ☰,
   so they are on home's pixels and a switch moves nothing), steady across
-  steps, opening home's menu (switch, Add). This header is shown only
-  while the phone has more than one account, those signed in and the one
-  being onboarded counted alike; with a single account being onboarded no
-  screen has it (Kirill, 2026-12-15). One rule decides it for every screen,
-  `showsOnboardingHeader` (before the walk the account being added counts
-  as one more); nothing else may decide it. Where shown it is opaque,
+  steps, opening home's menu (switch, Add). This header is shown only on
+  the server's walk (and its cover), and there only while the phone has
+  more than one account, the one being onboarded counted; with a single
+  account no screen has it (Kirill, 2026-12-15). One rule decides it,
+  `showsOnboardingHeader`; nothing else may. Where shown it is opaque,
   home's surface and ink up under the status bar, and stays over the cover
-  too (the cover leaves the bar's room), so it never leaves while a new
-  server is signed in and onboarded. It is there from the very first step:
-  with an account on the phone, Connect, Pair my computer and Happy
-  Cloud's sign-in (`CloudRoute`, its email and code pages) draw it in place
-  of their own bar (`ProvideOnboardingHeader`, `LocalOnboardingHeader`,
-  `CloudStepBar`), the step's ⋮ (and Your servers' +) at its end, and no
-  back or ✕: system back does what they did. Without it the steps keep
-  their own clear bar (`CloudBar`, the walk's one over every step): Get
-  help's ⋮ and Add a card's Skip, no account button and no ☰. A pinned
+  too (the cover leaves the bar's room). The steps before the server
+  exists (Connect, Pair my computer, Happy Cloud's sign-in, Your servers,
+  Create server) never show it, whatever the accounts (Kirill, 2026-12-15,
+  as iOS's modal): each keeps its own clear bar, back or ✕ (Connect's ✕
+  at the top left), and the ⋮. Without the header the walk's steps keep
+  their own clear bar too (`CloudBar`, the walk's one over every step):
+  Get help's ⋮ and Add a card's Skip, no account button and no ☰. A pinned
   step's scroll stops at the header but goes on under a clear bar, up to
   the system's (`LocalHeaderOver`, `CloudFrame`; Kirill, 2026-12-15). Every step has a ⋮ at the top right, Get help
   where it has nothing else there (`CloudStepBar`, `GetHelpMenu`), the

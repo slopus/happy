@@ -103,16 +103,14 @@ class OnboardingAccountBarTest {
     }
 
     /**
-     * One rule for every screen (Kirill, 2026-12-15): the header only with
-     * more than one account, signed in or under way. Before the walk the
-     * account being added is one more.
+     * One rule for the walk (Kirill, 2026-12-15): the header only with
+     * more than one account, the walked one counted.
      */
     @Test
     fun theHeaderIsThereOnlyWithMoreThanOneAccount() {
         assertFalse("the phone's only server's walk", showsOnboardingHeader(menu(kept = false), "acme"))
         assertTrue("a walk beside another account", showsOnboardingHeader(menu(), "acme"))
-        assertFalse("the first launch's Connect and sign-in", showsOnboardingHeader(AccountMenu(), null))
-        assertTrue("Connect while an account is open", showsOnboardingHeader(menu(kept = false), null))
+        assertFalse("a first server the menu has no row for yet", showsOnboardingHeader(AccountMenu(), "acme"))
         assertTrue("a walk the menu has no row for yet, beside one", showsOnboardingHeader(menu(kept = false), "orchard"))
     }
 

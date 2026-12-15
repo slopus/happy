@@ -1208,14 +1208,12 @@ private fun ServersBarEnd(ink: Color, opening: Boolean, email: String?, onCreate
 }
 
 /**
- * Onboarding's header while the phone has more than one account, the one
- * being added counted ([com.slopus.happy.ui.gates.showsOnboardingHeader],
- * Kirill, 2026-12-15): home's bar, opaque
- * ([com.slopus.happy.ui.gates.OnboardingAccountBar]), from the first step
- * (Connect) through Happy Cloud's sign-in to the server's walk, in place of
- * each step's own bar. No back or ✕: system back still does what they did.
- * [end] is the step's ⋮, in the header's ink. Null: the step's own bar.
- * The walk gives its steps an empty one: its own bar is over them all.
+ * Onboarding's header over a step's own bar: the walk gives its steps an
+ * empty one, its own bar (the header where
+ * [com.slopus.happy.ui.gates.showsOnboardingHeader] says so, else a clear
+ * one) being over them all. [end] is the step's ⋮. Null, as before a
+ * server exists (Connect, the pairing, Happy Cloud's sign-in, Kirill
+ * 2026-12-15): the step's own bar, back or ✕ and its ⋮.
  */
 val LocalOnboardingHeader = compositionLocalOf<(@Composable (end: (@Composable RowScope.(Color) -> Unit)?) -> Unit)?> { null }
 

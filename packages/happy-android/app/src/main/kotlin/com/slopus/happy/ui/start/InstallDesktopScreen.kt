@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.slopus.happy.ui.connection.LocalOnboardingHeader
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -179,24 +178,20 @@ fun InstallDesktopScreen(
             // Takes no room: everything above is where it was.
             after = { compact -> InstallFillers(places, size = if (compact) InstallFillerSpec.sizeCompact else InstallFillerSpec.size) },
         )
-        val more: @Composable (Color) -> Unit = { ink ->
-            StartMore(
-                tint = ink,
-                modifier = Modifier.testTag(InstallDesktopTags.MORE),
-                enabled = !scanning,
-                customServerLabel = customServerLabel,
-                onEnterLink = onEnterLink,
-                onRestore = onRestore,
-                onServer = onServer,
-            )
-        }
-        // From Connect, onboarding's header goes on over this step, its ⋮ at the header's end; system back is the way back.
-        val header = LocalOnboardingHeader.current
-        if (header != null) header { ink -> more(ink) }
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
-        else Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+        Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
-                StackHeader(title = "", onBack = onBack, fullWidth = true) { more(text) }
+                StackHeader(title = "", onBack = onBack, fullWidth = true) {
+                    StartMore(
+                        tint = text,
+                        modifier = Modifier.testTag(InstallDesktopTags.MORE),
+                        enabled = !scanning,
+                        customServerLabel = customServerLabel,
+                        onEnterLink = onEnterLink,
+                        onRestore = onRestore,
+                        onServer = onServer,
+                    )
+                }
             }
         }
     }
