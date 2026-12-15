@@ -143,7 +143,7 @@ internal fun Problem(text: String?) {
 
 /** Skip for now, on an optional step still open; the step goes once skipped. */
 @Composable
-private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: String?): CloudAction? {
+internal fun skipAction(actions: OnboardingActions, runner: Runner, gateId: String?): CloudAction? {
     if (!actions.skippable || actions.done || gateId == null) return null
     val failed = stringResource(R.string.cloud_onboarding_couldnt_skip)
     return CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null)
@@ -188,7 +188,6 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
         raised = true,
         title = stringResource(R.string.cloud_onboarding_inference_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
         primary = if (skips != null) {
@@ -260,7 +259,6 @@ internal fun ContinueOnComputerStep(gate: OnboardingGate, server: String, action
         raised = true,
         title = stringResource(if (linked) R.string.computer_step_title_optional else R.string.computer_step_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(if (linked) R.string.computer_step_body else R.string.computer_step_body_ai, server),
         art = R.raw.state_tv,
         primary = if (done) continueAction(actions) else scan,
@@ -365,7 +363,6 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         raised = true,
         title = stringResource(R.string.cloud_onboarding_plugins_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(if (github) R.string.cloud_onboarding_plugins_body_github else R.string.cloud_onboarding_plugins_body),
         art = R.raw.state_wand,
         scrollsHeader = true,
@@ -628,7 +625,6 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
         raised = true,
         title = stringResource(R.string.cloud_onboarding_teammates_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
         primary = primary,
@@ -783,7 +779,6 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
         raised = true,
         title = stringResource(R.string.cloud_onboarding_notifications_title),
         onBack = null,
-        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_notifications_body),
         art = R.raw.state_owl,
         primary = primary,
@@ -820,9 +815,8 @@ class CardHost(
  * A server that takes no card now says so and leaves Skip for now.
  */
 @Composable
-internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMethod") {
+internal fun CardStep(actions: OnboardingActions, runner: Runner) {
     val host = actions.card
-    val runner = rememberRunner()
     // Stripe's page is open in the browser.
     var away by rememberSaveable { mutableStateOf(false) }
     var unavailable by rememberSaveable { mutableStateOf(host == null) }
@@ -866,8 +860,6 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
         raised = true,
         title = offer?.headline?.ifBlank { null } ?: title,
         onBack = null,
-        closeAction = exitAction(actions),
-        barAction = skipAction(actions, runner, gateId),
         body = if (offer != null) {
             val reward = offer.reward
             pluralResource(R.plurals.cloud_onboarding_card_body_bonus, reward.expiresInDays, reward.credit.short(), reward.expiresInDays)

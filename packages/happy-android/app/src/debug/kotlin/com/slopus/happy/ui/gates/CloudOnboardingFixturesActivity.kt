@@ -80,7 +80,6 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                         saveName = { delay(600); change("profile", Status.Done) },
                         savePhoto = { delay(900) },
                         web = "https://acme.happy.engineering/",
-                        exit = { finish() },
                         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
                         skippable = plan.skippable,
                         leave = { leave(gate.id) },
@@ -125,7 +124,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                     // The bar's account over one server, as a phone with only it shows it.
                     switcher = {
                         val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)))
-                        OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {})
+                        OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it)
                     },
                 )
             }

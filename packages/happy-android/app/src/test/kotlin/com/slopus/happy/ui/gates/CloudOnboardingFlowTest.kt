@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.gates
 
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,6 +30,7 @@ import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.node
@@ -38,6 +43,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+
+/** Check the unmerged tree for both toolbar icons and text actions, including the old exit tag. */
+internal fun SemanticsNodeInteractionsProvider.assertNoOnboardingExit() {
+    val controls = hasTestTag(HeaderTags.LEFT) or hasTestTag(CloudTags.CLOSE) or hasTestTag("cloudOnboarding.saveExit")
+    val labels = listOf("Back", "Go back", "Save and exit", "Close")
+    val forbidden = labels.fold(controls) { matcher, label -> matcher or hasText(label) or hasContentDescription(label) }
+    onNode(forbidden, useUnmergedTree = true).assertDoesNotExist()
+}
 
 /** The onboarding flow's screens, each from the plan's gate on screen, doing what the server is asked, in desktop's words. */
 @RunWith(AndroidJUnit4::class)
@@ -61,7 +74,6 @@ class CloudOnboardingFlowTest {
         saveName = { asked += "name $it" },
         savePhoto = { asked += "photo" },
         web = "https://acme.example/",
-        exit = { asked += "exit" },
         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
         skippable = plan.skippable,
         leave = { asked += "leave" },
@@ -75,6 +87,7 @@ class CloudOnboardingFlowTest {
     private fun show(onboarding: CloudOnboarding, passed: Set<String> = emptySet(), pinned: String? = null, build: (OnboardingPlan) -> OnboardingActions = { actions(it) }) {
         val plan = OnboardingPlan.of(onboarding, passed, pinned)
         rule.setHappyContent { CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", build(plan)) }
+        rule.assertNoOnboardingExit()
     }
 
     private fun aiHost(
@@ -102,15 +115,13 @@ class CloudOnboardingFlowTest {
         rule.onNodeWithText("Open Google Play").assertIsDisplayed()
     }
 
-    /** A required step after another: ✕ closes the walk like any other step's, and there is no way back to the step before. */
     @Test
-    fun aRequiredStepHasExitAndNoBack() {
+    fun aRequiredStepAfterAnotherHasNoExitBackOrSkip() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, blocking = true, kind = Kind.Inference(emptyList(), freeModel = true))
         show(CloudOnboarding(false, gates = listOf(profileDone, inference)), passed = setOf("profile")) { actions(it, inference = aiHost()) }
-        rule.onNodeWithTag(com.slopus.happy.ui.components.HeaderTags.LEFT).assertDoesNotExist()
+        rule.onNodeWithText("Continue").assertIsNotEnabled()
+        rule.onNodeWithText("Skip").assertDoesNotExist()
         rule.onNodeWithText("Skip for now").assertDoesNotExist()
-        rule.onNodeWithTag(CloudOnboardingTags.SAVE_EXIT).performClick()
-        assertEquals(listOf("exit"), asked)
     }
 
     @Test
@@ -344,6 +355,7 @@ class CloudOnboardingFlowTest {
     fun theCardStepOpensStripeWaitsAndSyncsOnReturn() {
         val owner = Owner()
         showCard(CloudOnboarding(false, gates = listOf(cardGate)), cardHost(bonus(Promotion.Status.Available)), owner)
+        rule.assertNoOnboardingExit()
         // The selling page: the headline as the title, the reward line, the perks, Skip for now in the bar.
         rule.onNodeWithText("$10 to try everything").assertIsDisplayed()
         rule.onNodeWithText("Get $10 of credit, valid for 30 days. You won't be charged now.").assertIsDisplayed()

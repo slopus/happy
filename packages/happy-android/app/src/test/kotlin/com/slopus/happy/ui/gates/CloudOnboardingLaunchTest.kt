@@ -150,6 +150,7 @@ class CloudOnboardingLaunchTest {
         frames(each = coveredOrStep) { !exists(CloudOnboardingTags.COVER) }
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
+        rule.assertNoOnboardingExit()
         shot("launch-4-step")
         assertTrue("the walk is still under way", graph.cloudOnboardingMarks.walking(key))
     }

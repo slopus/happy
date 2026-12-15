@@ -360,6 +360,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
         onReject = close,
         onRetry = request::retry,
         onClose = close,
+        onboarding = route.onboarding,
     )
 }
 
@@ -399,6 +400,7 @@ internal fun ComputerSignInScreen(
     onReject: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    onboarding: Boolean,
 ) {
     val ink = heroText()
     val secondaryInk = heroText(secondary = true)
@@ -485,9 +487,11 @@ internal fun ComputerSignInScreen(
 
     Box(Modifier.fillMaxSize()) {
         HeroStep(words = words, actions = actions)
-        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-            CloudBar(ink = ink, onBack = onClose.takeUnless { step is ComputerStep.Finished }, end = null)
+        if (!onboarding && step !is ComputerStep.Finished) {
+            val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                CloudBar(ink = ink, onBack = onClose, end = null)
+            }
         }
     }
 }

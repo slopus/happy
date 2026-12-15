@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,7 +23,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -48,7 +46,6 @@ import com.slopus.happy.onboarding.OnboardingGate.Status
 import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
-import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.connection.CloudSpec
@@ -113,7 +110,6 @@ class CloudAiProvidersTest {
         saveName = {},
         savePhoto = {},
         web = null,
-        exit = { asked += "exit" },
         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
         skippable = plan.skippable,
         leave = { asked += "leave" },
@@ -390,20 +386,12 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun theHeaderSits8UnderTheBarWithA128SceneAndTheCloseIsAnX() {
+    fun theHeaderSits8UnderTheBarWithA128Scene() {
         rule.setHappyContent { step(inference)() }
         // The bar 64, the scene 8 under it, 128, then the title at the frame's usual gap (its spacer between two of the column's).
         val title = rule.node(CloudTags.TITLE).bounds
         assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead + CloudSpec.raisedArt + CloudSpec.artGap - CloudSpec.gap + CloudSpec.gap * 2, title.top)
-        val close = rule.node(CloudOnboardingTags.SAVE_EXIT).bounds
-        // No Back between steps: the bar holds only the close, at its end, centred in it.
-        rule.onAllNodesWithTag(com.slopus.happy.ui.components.HeaderTags.LEFT).assertCountEquals(0)
-        val bar = rule.node(com.slopus.happy.ui.components.HeaderTags.BAR).bounds
-        val control = com.slopus.happy.ui.connection.CloudServersSpec.barControl
-        val inset = com.slopus.happy.ui.connection.CloudServersSpec.barInset
-        assertBox("close", close, PHONE_WIDTH.dp - inset - control, bar.top + (bar.bottom - bar.top - control) / 2, control, control)
-        rule.onNodeWithContentDescription("Save and exit").performClick()
-        assertEquals(listOf("exit"), asked)
+        rule.assertNoOnboardingExit()
         // The rows start under the body, never over it.
         assertTrue(rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds.top >= rule.onNodeWithText("Use a plan you already pay for, or an API key.").bounds.bottom)
     }

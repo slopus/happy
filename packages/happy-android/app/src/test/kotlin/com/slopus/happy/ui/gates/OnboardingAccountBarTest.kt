@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,8 +49,8 @@ import java.io.File
  * progress bar, so the person can switch servers mid-walk. Spec
  * ([OnboardingAccountBar]): home's bar ([com.slopus.happy.ui.connection.AgentTopBar],
  * 64 high, 16 in): the 48 target 24 from the window's edge (its 32 avatar
- * 32 in), centred on the ✕'s line, the name after it ending clear of the ✕;
- * tapped, home's menu with every account and Add. Renders for review when
+ * 32 in), centred in the bar, with room for a trailing action.
+ * Tapped, home's menu with every account and Add. Renders for review when
  * HAPPY_SHOTS_DIR is set.
  */
 @RunWith(AndroidJUnit4::class)
@@ -79,7 +81,6 @@ class OnboardingAccountBarTest {
         saveName = {},
         savePhoto = {},
         web = null,
-        exit = { asked += "exit" },
         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
         skippable = plan.skippable,
         teammates = TeammatesHost(invite = { error("not asked") }, share = {}),
@@ -91,7 +92,7 @@ class OnboardingAccountBarTest {
         val onboarding = CloudOnboarding(false, gates = gates)
         val plan = OnboardingPlan.of(onboarding, passed, null)
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan)) {
-            OnboardingAccountBar(menu(name), "@acme", onSwitch = { asked += "switch $it" }, onConnect = { asked += "add" }, drawer = drawer)
+            OnboardingAccountBar(menu(name), "@acme", onSwitch = { asked += "switch $it" }, onConnect = { asked += "add" }, drawer = drawer, barAction = it)
         }
     }
 
@@ -101,8 +102,9 @@ class OnboardingAccountBarTest {
         rule.onNodeWithTag("cloudOnboarding.progress", useUnmergedTree = true).assertDoesNotExist()
         val button = rule.node(AccountMenuTags.BUTTON).bounds
         assertBox("account", button, 24.dp, button.top, AccountMenuSpec.button, AccountMenuSpec.button)
-        val close = rule.node(CloudOnboardingTags.SAVE_EXIT).bounds
-        assertDp("on the ✕'s line", (close.top + close.bottom) / 2, (button.top + button.bottom) / 2)
+        rule.assertNoOnboardingExit()
+        val bar = rule.node(CloudOnboardingTags.ACCOUNT_BAR).bounds
+        assertDp("centred in the bar", (bar.top + bar.bottom) / 2, (button.top + button.bottom) / 2)
         val name = rule.node(CloudOnboardingTags.SERVER_NAME).bounds
         assertTrue("the name after the account", name.left >= button.right)
         assertDp("the name on the same line", (button.top + button.bottom) / 2, (name.top + name.bottom) / 2)
@@ -143,11 +145,20 @@ class OnboardingAccountBarTest {
     }
 
     @Test
-    fun aLongNameEllipsizesClearOfTheClose() {
-        rule.setHappyContent { Flow(listOf(profile, inference), name = "The Very Long Name Of A Server Somebody Made") }
+    fun aLongNameLeavesRoomForABarAction() {
+        rule.setHappyContent { Flow(listOf(gate("paymentMethod", Kind.PaymentMethod)), name = "The Very Long Name Of A Server Somebody Made") }
         val name = rule.node(CloudOnboardingTags.SERVER_NAME).bounds
-        val close = rule.node(CloudOnboardingTags.SAVE_EXIT).bounds
-        assertTrue("clear of the ✕", name.right <= close.left)
+        val skip = rule.onNodeWithText("Skip for now").bounds
+        assertTrue("clear of Skip", name.right <= skip.left)
+    }
+
+    @Test
+    fun skipIsTappableBesideTheAccountBar() {
+        rule.setHappyContent { Flow(listOf(gate("paymentMethod", Kind.PaymentMethod)), drawer = true) }
+        rule.assertNoOnboardingExit()
+        rule.onNodeWithText("Skip for now").performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals(listOf("skip paymentMethod"), asked)
     }
 
     @Test

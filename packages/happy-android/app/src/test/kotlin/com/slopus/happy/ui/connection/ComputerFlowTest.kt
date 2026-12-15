@@ -33,6 +33,7 @@ import com.slopus.happy.onboarding.ComputerStepMark
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.components.HeaderTags
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.LocalQrScanner
 import com.slopus.happy.ui.connect.QrScanner
@@ -40,6 +41,7 @@ import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.gates.CloudOnboardingTags
 import com.slopus.happy.ui.gates.OnboardingStepTags
+import com.slopus.happy.ui.gates.assertNoOnboardingExit
 import com.slopus.happy.ui.start.StartTags
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -167,6 +169,7 @@ class ComputerFlowTest {
         show()
         offer()
         assertCompare()
+        rule.onNodeWithTag(HeaderTags.LEFT, useUnmergedTree = true).assertExists()
         await("@acme")
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
         await("Finish on your computer")
@@ -261,6 +264,7 @@ class ComputerFlowTest {
         camera.codes += computer.link
         scan()
         assertCompare()
+        rule.assertNoOnboardingExit()
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
         assertDelivered()
         // No Finish page: home waits while AI is set up on the computer.

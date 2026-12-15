@@ -195,7 +195,7 @@ object CloudTags {
     const val BAR_ACTION = "cloud.barAction"
     const val NAME = "cloud.name"
     const val MENU = "cloud.menu"
-    /** The round ✕ at the bar's end ([CloudFrame]'s closeAction), where it names no tag of its own. */
+    /** The leading ✕ where it names no tag of its own. */
     const val CLOSE = "cloud.close"
     const val MEMBERS = "cloud.members"
     const val LEAVE = "cloud.leave"
@@ -340,7 +340,7 @@ object CloudSpec {
 @Composable
 internal fun CloudFrame(
     title: String,
-    /** Null: no back (a step the person may not leave), and no bar. */
+    /** Null omits Back. Other bar actions can still be shown. */
     onBack: (() -> Unit)?,
     body: String? = null,
     /** [body] with parts set apart (a name in bold); takes [body]'s place. */
@@ -360,14 +360,6 @@ internal fun CloudFrame(
     notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
     menu: List<CloudAction> = emptyList(),
-    /**
-     * A round ✕ at the bar's end, the back's look ([CloudAction.title] its
-     * content description): onboarding's Save and exit. The bar
-     * shows for it without [onBack].
-     */
-    closeAction: CloudAction? = null,
-    /** Words at the start of the bar's end capsule, before [closeAction]: a step's Skip for now where it is the bar's (iOS's `secondaryInBar`). */
-    barAction: CloudAction? = null,
     /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
     leadingClose: CloudAction? = null,
     /** Over the title in [art]'s place: a picture to choose. */
@@ -664,20 +656,14 @@ internal fun CloudFrame(
             }
         }
         // One bar for every Happy Cloud step, Your servers' (iOS's): back in a round glass control, and at the end
-        // one glass capsule of the step's ✕ and ⋮, over the gradient.
-        if (onBack != null || leadingClose != null || closeAction != null || barAction != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        // one glass capsule for ⋮, over the gradient.
+        if (onBack != null || leadingClose != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             CloudBar(
                 ink = text,
                 onBack = onBack,
                 leadingClose = leadingClose,
-                end = if (closeAction == null && barAction == null && menu.isEmpty()) null else {
-                    {
-                        if (barAction != null) BarTextControl(barAction, text)
-                        if (closeAction != null) {
-                            BarControl(Ionicon.Close, closeAction.title, text, enabled = closeAction.enabled, onClick = closeAction.onClick, modifier = Modifier.testTag(closeAction.tag ?: CloudTags.CLOSE))
-                        }
-                        if (menu.isNotEmpty()) CloudBarMenu(menu, text)
-                    }
+                end = if (menu.isEmpty()) null else {
+                    { CloudBarMenu(menu, text) }
                 },
             )
         }
@@ -1148,7 +1134,7 @@ internal fun Modifier.glass(shape: Shape): Modifier {
 
 /** Words in the bar's capsule, 44 tall like its glyphs, greyed when not enabled. */
 @Composable
-private fun BarTextControl(action: CloudAction, tint: Color) {
+internal fun BarTextControl(action: CloudAction, tint: Color) {
     Box(
         Modifier
             .heightIn(min = CloudServersSpec.barControl)
@@ -2203,8 +2189,6 @@ internal fun CloudProfileScreen(
     onChoosePhoto: () -> Unit,
     onSubmit: (String) -> Unit,
     onBack: (() -> Unit)?,
-    /** Onboarding's Save and exit ([CloudFrame]'s closeAction). */
-    closeAction: CloudAction? = null,
 ) {
     // The cursor after a suggested name, as iOS: ready to add to it or take it.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(suggested.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -2234,7 +2218,6 @@ internal fun CloudProfileScreen(
         top = { ProfilePicturePicker(photo, seed, enabled = !saving, onChoosePhoto) },
         // Continue held above the keyboard, as onboarding's steps are.
         pinActions = true,
-        closeAction = closeAction,
     ) {
         CloudNameField(
             field,

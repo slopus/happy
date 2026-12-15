@@ -109,7 +109,7 @@ class ConnectAiShots {
         val onboarding = CloudOnboarding(false, gates = listOf(OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile), gate(requirement)))
         val plan = OnboardingPlan.of(onboarding, emptySet(), null)
         val actions = OnboardingActions(
-            skip = {}, check = {}, saveName = {}, savePhoto = {}, web = null, exit = {},
+            skip = {}, check = {}, saveName = {}, savePhoto = {}, web = null,
             done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
             skippable = plan.skippable,
             inference = host,

@@ -20,7 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.systemBars
@@ -77,6 +76,9 @@ import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.rememberHomeAccountSwitch
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.connection.CloudAction
+import com.slopus.happy.ui.connection.BarTextControl
+import com.slopus.happy.ui.connection.glass
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.CloudProfileScreen
 import com.slopus.happy.ui.connection.openComputerSignIn
@@ -131,8 +133,6 @@ object CloudOnboardingTags {
     const val SERVER_NAME = "cloudOnboarding.serverName"
     /** The gradient over home while a step is on its way ([CloudOnboardingCoverView]). */
     const val COVER = "cloudOnboarding.cover"
-    /** The bar's ✕: Save and exit, which closes the walk onto the server's home, whether or not a step blocks. */
-    const val SAVE_EXIT = "cloudOnboarding.saveExit"
     fun screen(key: String) = "cloudOnboarding.screen.$key"
 }
 
@@ -249,9 +249,8 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, session: Agen
 /**
  * The walk, desktop's steps in the server's order ([OnboardingPlan],
  * happy-desktop AppCloudOnboarding.tsx), its words and its moves: Continue
- * once a step is done, Skip for now on an optional one still open, and
- * Save and exit, which closes the walk onto home whether or not a step
- * blocks. There is no way back to an earlier step. Every move is an
+ * once a step is done and Skip on an optional one still open. No step
+ * offers Back or Save and exit, even on resume. Every move is an
  * [Event] to the flow, which says what is next.
  */
 @Composable
@@ -270,7 +269,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val profile by session.profile.state.collectAsStateWithLifecycle()
     val finishing = flow.screen is Screen.Finishing
     val client = session.client
-    // The system back closes the walk as ✕ does, never steps back to an earlier step. Held while the walk finishes.
+    // System back closes the walk onto home, never steps back to an earlier step. Held while the walk finishes.
     BackHandler(flow.screen == Screen.Walking || finishing) { driver.send(Event.Exit) }
     val context = LocalContext.current
     // Each gate once as it comes to the screen: not again on a re-render, a rotation or a return from the background.
@@ -327,7 +326,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 saveName = { name -> session.profile.rename(name); driver.check() },
                 savePhoto = { jpeg -> session.profile.setPhoto(jpeg); driver.check() },
                 web = HappyCloud.webApp(session.server),
-                exit = { driver.send(Event.Exit) }.takeUnless { finishing },
                 done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
                 skippable = shown.skippable,
                 leave = { driver.send(Event.Leave(current.id)) },
@@ -477,7 +475,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     )
                 },
             ),
-            switcher = { OnboardingAccountBar(accounts, serverName, switchAccount) },
+            switcher = { OnboardingAccountBar(accounts, serverName, switchAccount, barAction = it) },
         )
     }
 }
@@ -491,8 +489,6 @@ class OnboardingActions(
     val savePhoto: suspend (ByteArray) -> Unit,
     /** The server in the web app, for what this server takes only there (invites, where it has no route for them). */
     val web: String?,
-    /** Save and exit: closes the walk onto the server's home; null while the flow finishes. */
-    val exit: (() -> Unit)?,
     /** The step on screen is done: Continue leaves it. */
     val done: Boolean = false,
     /** Skip for now is offered: an optional step still open that the person can do. */
@@ -523,12 +519,6 @@ class OnboardingActions(
     val signInComputer: ((com.slopus.happy.connection.ComputerCode?) -> Unit)? = null,
 )
 
-/** The bar's round ✕: Save and exit, whether or not a step blocks. */
-@Composable
-internal fun exitAction(actions: OnboardingActions): CloudAction? = actions.exit?.let {
-    CloudAction(stringResource(R.string.cloud_onboarding_save_exit), it, tag = CloudOnboardingTags.SAVE_EXIT)
-}
-
 /** Continue on a step whose gate is done. */
 @Composable
 internal fun continueAction(actions: OnboardingActions): CloudAction = CloudAction(stringResource(R.string.common_continue), actions.leave)
@@ -554,9 +544,14 @@ internal fun CloudOnboardingFlow(
     name: String?,
     actions: OnboardingActions,
     /** The bar's start: home's account button and the server's name ([OnboardingAccountBar]); null shows none. */
-    switcher: (@Composable () -> Unit)? = null,
+    switcher: (@Composable (CloudAction?) -> Unit)? = null,
 ) {
     val gate = plan.current ?: return
+    // The top bar intercepts touches across its width. Put Skip in its action slot so it
+    // stays tappable, sharing the card's runner with Add card and the return from Stripe.
+    val cardRunner = androidx.compose.runtime.key(gate.id) { rememberRunner() }
+    val card = gate.kind == OnboardingGate.Kind.PaymentMethod && plan.stance == OnboardingPlan.Stance.Act
+    val barAction = if (card) skipAction(actions, cardRunner, gate.id) else null
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = gate.id to plan.stance,
@@ -565,11 +560,16 @@ internal fun CloudOnboardingFlow(
         ) { (id, stance) ->
             val shown = plan.gates.firstOrNull { it.id == id } ?: gate
             Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) {
-                if (stance == OnboardingPlan.Stance.Act) GateScreen(shown, onboarding, server, seed, name, actions)
+                if (stance == OnboardingPlan.Stance.Act) GateScreen(shown, onboarding, server, seed, name, actions, cardRunner)
                 else HeldScreen(shown, stance, plan.owners, onboarding, actions)
             }
         }
-        if (switcher != null) Box(Modifier.align(Alignment.TopStart)) { switcher() }
+        if (switcher != null) {
+            switcher(barAction)
+        } else if (barAction != null) {
+            val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+            com.slopus.happy.ui.connection.CloudBar(ink, onBack = null) { BarTextControl(barAction, ink) }
+        }
     }
 }
 
@@ -582,8 +582,7 @@ internal fun CloudOnboardingFlow(
  * the title, in the gradient's ink. No glass. Where home has the
  * drawer's ☰ before the avatar (a phone, [drawer]) it is here too, so the
  * avatar and the name are on home's pixels and nothing moves as a switch
- * dissolves home in; its drawer over the walk holds only Logout. The title stops a 48 target short of the
- * end, clear of the step's ✕. [name] is said where the open account has
+ * dissolves home in; its drawer over the walk holds only Logout. The title leaves room for [barAction]. [name] is said where the open account has
  * none of its own yet.
  */
 @Composable
@@ -593,6 +592,7 @@ internal fun OnboardingAccountBar(
     onSwitch: (String) -> Unit,
     onConnect: () -> Unit = com.slopus.happy.ui.home.rememberConnectAction(),
     drawer: Boolean = com.slopus.happy.ui.tablet.LocalMainPanel.current?.drawer == true,
+    barAction: CloudAction? = null,
 ) {
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     val shown = menu.active?.name?.takeIf { it.isNotBlank() } ?: name
@@ -617,8 +617,11 @@ internal fun OnboardingAccountBar(
                     modifier = Modifier.testTag(CloudOnboardingTags.SERVER_NAME),
                 )
             },
-            // The ✕'s room: the name ends before it.
-            actions = { Box(Modifier.size(com.slopus.happy.ui.home.AccountMenuSpec.button)) },
+            actions = {
+                if (barAction != null) Box(Modifier.glass(RoundedCornerShape(percent = 50))) {
+                    BarTextControl(barAction, ink)
+                }
+            },
             inset = com.slopus.happy.ui.components.HomeCardSpec.inset,
         )
     }
@@ -636,7 +639,6 @@ internal fun Notice(
     body: String,
     primary: Pair<String, suspend () -> Unit>?,
     secondary: Pair<String, suspend () -> Unit>? = null,
-    actions: OnboardingActions,
     failure: String = stringResource(R.string.cloud_onboarding_couldnt_check),
     secondaryFailure: String = stringResource(R.string.cloud_onboarding_couldnt_skip),
 ) {
@@ -646,7 +648,6 @@ internal fun Notice(
         raised = true,
         title = title,
         onBack = null,
-        closeAction = exitAction(actions),
         body = body,
         art = art,
         primary = primary?.let { (label, act) -> CloudAction(label, { runner.run(0, failure, act) }, enabled = runner.running == null, loading = runner.running == 0) },
@@ -657,14 +658,14 @@ internal fun Notice(
 }
 
 @Composable
-private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server: String, seed: String, name: String?, actions: OnboardingActions) {
+private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server: String, seed: String, name: String?, actions: OnboardingActions, cardRunner: Runner) {
     when (gate.kind) {
         OnboardingGate.Kind.Profile -> ProfileStep(server, seed, name, actions)
         is OnboardingGate.Kind.Inference -> InferenceStep(gate, actions, server)
         is OnboardingGate.Kind.Plugins -> PluginsStep(gate.kind, actions)
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
         is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
-        OnboardingGate.Kind.PaymentMethod -> CardStep(actions, gate.id)
+        OnboardingGate.Kind.PaymentMethod -> CardStep(actions, cardRunner)
         is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
         // Passed over on a phone, or one this app can't show: never the gate on screen while the person can act on it.
         else -> HeldScreen(gate, OnboardingPlan.Stance.Update, emptyList(), onboarding, actions)
@@ -706,7 +707,6 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
             }
         },
         onBack = null,
-        closeAction = exitAction(actions),
     )
 }
 
@@ -722,9 +722,9 @@ private fun HeldScreen(gate: OnboardingGate, stance: OnboardingPlan.Stance?, own
     val check = stringResource(R.string.cloud_onboarding_check_again) to actions.check
     when (stance) {
         OnboardingPlan.Stance.Unavailable ->
-            Notice(R.raw.state_tree, stringResource(R.string.cloud_onboarding_not_ready_title), stringResource(R.string.cloud_onboarding_not_ready_body, step), check, actions = actions)
+            Notice(R.raw.state_tree, stringResource(R.string.cloud_onboarding_not_ready_title), stringResource(R.string.cloud_onboarding_not_ready_body, step), check)
         OnboardingPlan.Stance.WaitForAdmin ->
-            Notice(R.raw.state_owl, stringResource(R.string.cloud_onboarding_waiting_title), waitingBody(step, owners), check, actions = actions)
+            Notice(R.raw.state_owl, stringResource(R.string.cloud_onboarding_waiting_title), waitingBody(step, owners), check)
         else -> {
             val context = LocalContext.current
             val store = (onboarding.gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.MobileApp })?.playStoreUrl ?: PLAY_STORE
@@ -733,7 +733,6 @@ private fun HeldScreen(gate: OnboardingGate, stance: OnboardingPlan.Stance?, own
                 stringResource(R.string.cloud_onboarding_update_title),
                 stringResource(R.string.cloud_onboarding_update_body),
                 primary = stringResource(R.string.cloud_onboarding_update_action) to suspend { openUrl(context, store) },
-                actions = actions,
             )
         }
     }

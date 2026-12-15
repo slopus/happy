@@ -2110,14 +2110,13 @@ change its wire behaviour on Android alone.
   is read (Steve, iOS's 176784697; `CloudOnboardingLaunchTest`). Never add a flag beside it or navigate from a callback. A
   step on screen is the server's word that the person can do it
   (`canComplete`): no step checks permissions of its own before it
-  offers what it asks. The walk is desktop's step for step, its order, words and
-  Save and exit (a round ✕ in the back's style,
-  `CloudOnboardingTags.SAVE_EXIT`), but for what a phone doesn't do: no server creation, profile and photo one step (the
+  offers what it asks. The walk follows desktop's order and words,
+  but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
-  notifications. There is no Back between steps, and the system back
-  closes the walk as ✕ does. ✕ always closes the walk onto the server's
-  home, even while a step blocks; a step that blocks comes back when the
+  notifications. As on iOS, onboarding steps have no Back or Save and exit
+  button. System back closes the walk onto the server's home, even while
+  a step blocks; a step that blocks comes back when the
   server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
   128 scene 8 under the bar, the title and body at their gaps, the list
   right under the body scrolling alone between it and the pinned actions,
@@ -3388,8 +3387,7 @@ is `packages/happy-ios`. The wire keeps its own names
   cover) and the driver's `complete` is refused, so the waiting phone posts
   no `complete` and skips nothing. The page's way out reads "Continue on
   this phone" (iOS's): it ends the wait for good and the phone's own
-  onboarding takes over where it was. The walk is put away (as Save and
-  exit) once the server says finished. The wait is kept with the
+  onboarding takes over where it was. The walk is put away once the server says finished. The wait is kept with the
   connection, so a relaunch waits too.
 - **Transport** (`TailcatTransport`): tailcat-kotlin, with iOS's `IdleFlows`
   per client: four newest idle TCP connections, kept for 50 s and watched
