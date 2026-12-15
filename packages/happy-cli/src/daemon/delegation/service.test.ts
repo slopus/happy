@@ -82,6 +82,53 @@ function finish(sent: Sent, text = '# Result', status: 'completed' | 'failed' | 
     sent.reporter.observe(createEnvelope('agent', { t: 'turn-end', status }, { turn }));
 }
 describe('persistent delegation coordinator', () => {
+    it('requires authenticated confirmation and dispatches one read-only review with the frozen parent', async () => {
+        const f = await fixture();
+        const archive = {
+            snapshot: {
+                version: 1 as const,
+                id: '44444444-4444-4444-8444-444444444444',
+                rootSessionId: f.parent.id,
+                sourceSessionId: f.parent.id,
+                heads: [{ sessionId: f.parent.id, afterSeq: 0, throughSeq: 1 }],
+                items: [{ id: `${f.parent.id}/1/0`, sourceSessionId: f.parent.id, seq: 1, role: 'user' as const, text: 'hi' }],
+            },
+            blobKeys: {},
+        };
+        f.deps.prepareAttachedHistory = vi.fn(async () => ({
+            archive: archive,
+            sha256: 'd'.repeat(64),
+            summary: { snapshotId: archive.snapshot.id, sha256: 'd'.repeat(64), sourceSessionId: f.parent.id, itemCount: 1, attachmentCount: 0 },
+            previewText: 'map',
+            parentId: f.parent.id,
+            parentAuthority: {
+                parentId: f.parent.id,
+                initialBoundaryJson: 'null',
+                initialDescriptorJson: 'null',
+                initialSavedBoundaryJson: 'null',
+                initialPublishedDescriptorJson: 'null',
+            },
+        }));
+        const request = {
+            action: 'start' as const, protocolVersion: 4 as const, requestId: 'proposal', parentSessionId: f.parent.id,
+            intent: 'explicit' as const, title: 'Review', prompt: 'Inspect only', attachParentHistory: true,
+            route: { agent: 'codex' as const, model: 'gpt-6.3-astra', effort: 'max' },
+            steward: { work: 'review' as const, project: f.parent.directory, connection: 'codex' as const, profileId: f.parent.accountProfileId! },
+        };
+        const human = { authority: 'human-app' as const };
+        expect((await f.service.handle(request, undefined, { authority: 'agent-mcp' })).success).toBe(false);
+        expect((await f.service.handle({ ...request, steward: { ...request.steward, project: '/wrong' } }, undefined, human)).success).toBe(false);
+        expect(f.deps.spawn).not.toHaveBeenCalled();
+        const result = await f.service.handle(request, undefined, human);
+        expect(result.success).toBe(true);
+        const sent = await f.nextSent();
+        expect(sent.options).toMatchObject({ readOnly: true, permissionMode: 'read-only', model: 'gpt-6.3-astra',
+            effort: 'max', stewardBinding: { connection: 'codex', profileId: f.parent.accountProfileId } });
+        expect(sent.options.attachedHistory?.archive).toEqual(archive);
+        expect((await f.service.handle(request, undefined, human)).taskId).toBe(result.taskId);
+        expect(f.deps.send).toHaveBeenCalledTimes(1);
+    });
+
     it('shares machine and session CRUD with stable generated IDs and never executes a created role', async () => {
         const f = await fixture(); vi.mocked(f.deps.resolveParent).mockClear();
         const created = await f.service.handleRoles({ action: 'create', role: {
@@ -1256,8 +1303,12 @@ describe('persistent delegation coordinator', () => {
             '```',
         ].join('\n'));
 
-        await new Promise<void>(resolve => setTimeout(resolve, 30));
-        const inspected = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, protocolVersion: 4, taskId });
+        // Completion and diff governance are published separately. Wait for the second event.
+        const inspected = await vi.waitFor(async () => {
+            const response = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, protocolVersion: 4, taskId });
+            expect(response.task?.diffStats).toBeDefined();
+            return response;
+        });
         expect(inspected.task?.verdict?.p2OnlyAutoApproved).toBe(true);
         expect(inspected.task?.verdict?.effectiveDecision).toBe('approve-with-notes');
         expect(inspected.task?.diffStats?.bloatWarning).toMatch(/single file src\/core\.ts/);

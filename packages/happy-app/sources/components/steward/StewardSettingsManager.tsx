@@ -14,6 +14,7 @@ import {
     type StewardStateSnapshot,
     type StewardUsageBucket,
 } from '@slopus/happy-wire';
+import { StewardAssignments } from './StewardAssignments';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
 import { useIsDesktopModalScene } from '@/components/DesktopModalScene';
 import { Item } from '@/components/Item';
@@ -261,7 +262,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
 
     // Serialize config writes per machine so rapid stepper/switch clicks never lose increments (P2-2, P2-3).
     const patchConfig = React.useCallback((patch: StewardConfigPatch) => {
-        if (!selectedMachineId || !canEditMachine) return Promise.resolve();
+        if (!selectedMachineId || !canEditMachine) return Promise.resolve(false);
         const targetMachineId = selectedMachineId;
         pendingWritesRef.current += 1;
         pendingByMachineRef.current[targetMachineId] = (pendingByMachineRef.current[targetMachineId] ?? 0) + 1;
@@ -279,6 +280,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                         thresholds: { ...reconciled.config.thresholds },
                     };
                 }
+                return true;
             } catch (error) {
                 if ((pendingByMachineRef.current[targetMachineId] ?? 0) <= 1) {
                     const confirmed = getStewardMachineCache(targetMachineId)?.snapshot.config;
@@ -292,6 +294,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                 if (selectedMachineIdRef.current === targetMachineId) {
                     setErrorText(error instanceof Error ? error.message : t('common.error'));
                 }
+                return false;
             } finally {
                 pendingByMachineRef.current[targetMachineId] = Math.max(0, (pendingByMachineRef.current[targetMachineId] ?? 1) - 1);
                 pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
@@ -660,6 +663,13 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
             </ItemGroup>
 
             {/* 3. Trigger Thresholds */}
+            {snapshot.modelRouting ? (
+                <StewardAssignments key={selectedMachineId} machineId={selectedMachineId}
+                    directory={selectedMachine?.metadata?.homeDir ?? null} routing={config.routing}
+                    enabled={canEditMachine && connectionReady} saving={saving} patch={patchConfig} />
+            ) : hasLoadedConfig && (
+                <ItemGroup title={t('steward.assignments')}><Item title={t('steward.upgradeDaemon')} /></ItemGroup>
+            )}
             <ItemGroup title={t('steward.thresholdsSectionTitle')}>
                 <View style={styles.thresholdList}>
                     <View style={styles.thresholdRow}>

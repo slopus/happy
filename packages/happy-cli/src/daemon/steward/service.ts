@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-    STEWARD_PROTOCOL_VERSION,
+    STEWARD_PROTOCOL_VERSION, stewardBlocked, stewardRoute, StewardRouteSchema,
+    type DelegationRequest,
     type StewardAdviseRequest,
     type StewardJudgmentRecord,
     type StewardRpcRequest,
@@ -81,6 +82,22 @@ function safeJudgeErrorCode(error: unknown): string {
     return 'steward-judge-failed';
 }
 
+// A human can change a model once in the dialog, but cannot reuse a stale
+// suggestion, move it to another session, or bypass a newly disabled rule.
+export function isCurrentAssignment(state: StewardStateSnapshot, request: Extract<DelegationRequest, { action: 'start' }>) {
+    if (!request.steward || !request.route || !state.config.enabled || state.sessionMuted) return false;
+    const { project, work, connection } = request.steward;
+    const log = state.recentLogs.find(entry => entry.sessionId === request.parentSessionId);
+    const proposal = log?.suggestion?.assignment;
+    if (!log || log.id !== request.requestId || log.outcome !== 'suggested' || log.projectPath !== project
+        || !proposal || proposal.work !== work || !request.attachParentHistory) return false;
+    const current = stewardRoute(state.config.routing, project, work);
+    const selected = StewardRouteSchema.safeParse({ connection, model: request.route.model, effort: request.route.effort });
+    return !!current && current.model === proposal.route.model && current.connection === proposal.route.connection
+        && current.effort === proposal.route.effort && !stewardBlocked(state.config.routing, current)
+        && selected.success && !stewardBlocked(state.config.routing, selected.data);
+}
+
 export function createStewardService(options: CreateStewardServiceOptions): StewardService {
     const store = new StewardStore(options.baseDir);
     const executor = options.executor ?? createStewardJudgeRunner(options.binaries);
@@ -94,6 +111,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
         return {
             protocolVersion: STEWARD_PROTOCOL_VERSION,
             dynamicModels: true,
+            modelRouting: true,
             revision: snap.revision,
             config: snap.config,
             sessionMuted: snap.sessionMuted,
@@ -193,7 +211,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
             // When a turn only bypassed normal gates because of <options>, forbid general capsule suggestions (P2-16).
             const optionsOnly = !normalEligible && eligibleForOptionRec;
             const startedAt = now();
-            const prompt = buildStewardJudgePrompt(request, relevantPrefs, { optionsOnly });
+            const prompt = buildStewardJudgePrompt(request, relevantPrefs, { optionsOnly, routing: config.routing });
 
             let run: StewardJudgeRunResult | null = null;
             let judgeError: unknown = null;
@@ -333,7 +351,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                 }
 
                 const liveRelevantPrefs = selectRelevantPreferences(live.memories, request.sessionId, request.projectPath);
-                const parsed = parseStewardJudgeOutput(run.text, request, liveRelevantPrefs, { optionsOnly });
+                const parsed = parseStewardJudgeOutput(run.text, request, liveRelevantPrefs, { optionsOnly, routing: live.config.routing });
                 return {
                     opts: {
                         recordUsage: true,
@@ -398,7 +416,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         }
                     }
                     case 'update_config': {
-                        if (request.patch.enabled === false) {
+                        if (request.patch.enabled === false || request.patch.routingChange) {
                             cancelAll();
                         }
                         const updated = await store.updateConfig(request.patch);

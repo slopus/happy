@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import {
     DEFAULT_STEWARD_CONFIG,
+    StewardRoutingSchema, changeStewardRouting,
     StewardConfigPatchSchema,
     StewardConfigSchema,
     StewardEffortSchema,
@@ -45,6 +46,7 @@ const MAX_APPLIED_LOG_REFS = 400;
  * or empty `{}` config NEVER silently materializes `enabled: true` (P1-3).
  */
 const PersistedStewardConfigSchema = z.object({
+    routing: StewardRoutingSchema.optional(),
     enabled: z.boolean(),
     mode: StewardModeSchema,
     engine: StewardEngineSchema,
@@ -607,6 +609,7 @@ export class StewardStore {
                 model: patch.model ?? (engineChanged ? 'default' : draft.config.model),
                 effort: patch.effort ?? (engineChanged || modelChanged ? 'default' : draft.config.effort),
                 thresholds: nextThresholds,
+                routing: patch.routingChange ? changeStewardRouting(draft.config.routing, patch.routingChange) : draft.config.routing,
             });
             draft.config = merged;
             return { changed: true, result: structuredClone(merged) };
@@ -916,7 +919,9 @@ export class StewardStore {
             const polarity: StewardMemoryPolarity = outcome === 'accepted' ? 'positive' : 'negative';
             // Explicit thumbs feedback already recorded for this log takes precedence over passive outcome (P2-7).
             const hasExplicitFeedback = Boolean(draft.appliedFeedbackByLogId[logId]);
-            if (memoryKey && !hasExplicitFeedback) {
+            // A confirmed dispatch is not an endorsement of its eventual result.
+            // Only an explicit rating may teach a routed task preference.
+            if (memoryKey && !hasExplicitFeedback && !record.suggestion?.assignment) {
                 const trigger = record.suggestion?.reason
                     || record.optionRecommendation?.basis
                     || record.summary;

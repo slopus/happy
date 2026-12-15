@@ -1,3 +1,4 @@
+import { StewardConnectionSchema, StewardWorkSchema } from './stewardRouting';
 /** Parent-scoped, locally executed cross-agent delegations. No credentials or shell configuration. */
 import { z } from 'zod';
 
@@ -339,7 +340,10 @@ export const DelegationRequestSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('roles-update'), ...delegationRequestScope, roleId: id, patch: DelegationRolePatchSchema }).strict(),
     z.object({ action: z.literal('roles-save'), ...delegationRequestScope, role: DelegationRoleInputSchema }).strict(),
     z.object({ action: z.literal('roles-delete'), ...delegationRequestScope, roleId: id }).strict(),
-    DelegateTaskInputSchema.safeExtend({ action: z.literal('start'), ...delegationRequestScope, wait: z.boolean().optional() }),
+    DelegateTaskInputSchema.safeExtend({ action: z.literal('start'), ...delegationRequestScope, wait: z.boolean().optional(),
+        // Only the authenticated App confirmation dialog supplies this. Never expose it as MCP input.
+        steward: z.object({ work: StewardWorkSchema, connection: StewardConnectionSchema,
+            project: z.string().min(1).max(512), profileId: id.nullable() }).strict().optional() }),
     z.object({ action: z.literal('read'), ...delegationRequestScope, taskId: id }).strict(),
     z.object({ action: z.literal('cancel'), ...delegationRequestScope, taskId: id }).strict(),
     z.object({

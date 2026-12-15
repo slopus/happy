@@ -27,7 +27,7 @@ import { decodePersistedComposerDraft, encodePersistedComposerDraft, type Compos
 import { getSideChatMetadata, type StewardTargetAgent } from '@slopus/happy-wire';
 import { StewardContextMenuSection } from '@/components/steward/StewardContextMenuSection';
 import { StewardOptionRecommendationContext } from '@/components/steward/StewardOptionContext';
-import { StewardSuggestionCapsule } from '@/components/steward/StewardSuggestionCapsule';
+import { SessionStewardSuggestion } from '@/components/steward/SessionStewardSuggestion';
 import { codexCatalogDefault, getEffortLevelsForModel } from '@/components/modelModeOptions';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { useSessionSteward } from '@/hooks/useSessionSteward';
@@ -3919,7 +3919,7 @@ function SessionViewLoaded({
     const steward = useSessionSteward({
         sessionId,
         machineId,
-        projectPath: workingDirectory.currentPath ?? session.metadata?.path ?? null,
+        projectPath: session.metadata?.path ?? null,
         currentAgent: stewardAgent ?? null,
         preferredModels: {
             ...(handoffModel && handoffModel.length <= 128 && stewardAvailableAgents.includes('codex') ? { codex: handoffModel } : {}),
@@ -4026,8 +4026,17 @@ function SessionViewLoaded({
             sessionId={sessionId}
             associationMenuSection={associations.menuSection}
             stewardMenuSection={stewardMenuSection}
-            aboveComposer={steward.activeSuggestion ? (
-                <StewardSuggestionCapsule
+            aboveComposer={steward.activeSuggestion && (!steward.activeSuggestion.assignment || (
+                session.metadata?.capabilities?.delegation === 1 && session.metadata.capabilities.delegationRoutes === 1
+                && composerMachine?.metadata?.delegationGovernance === 1 && !session.metadata.delegatedTask
+                && !session.metadata.application && !session.metadata.sandbox?.enabled
+            )) ? (
+                <SessionStewardSuggestion
+                    key={steward.activeSuggestionLogId}
+                    sessionId={sessionId}
+                    logId={steward.activeSuggestionLogId}
+                    project={session.metadata?.path}
+                    machineId={machineId}
                     suggestion={steward.activeSuggestion}
                     onAccept={steward.acceptSuggestion}
                     onDismiss={steward.dismissSuggestion}

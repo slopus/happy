@@ -56,7 +56,7 @@ export function useStewardModelOptions(config: StewardConfig, machineId: string 
         ? getEffortLevelsForModel(engine, effective, metadata) : [];
     const efforts = levels.length ? [auto, ...levels.filter(level => level.key !== 'default')] : [];
     return {
-        modelOptions, efforts,
+        models, modelOptions, efforts,
         loading: enabled && !error && !models,
         unavailable: enabled && (error || models?.length === 0),
         refresh: engine === 'codex' ? readCodex : native.refresh,

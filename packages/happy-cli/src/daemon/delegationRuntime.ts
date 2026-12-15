@@ -218,7 +218,7 @@ export async function createDaemonDelegationRuntime(input: {
                 } else {
                     delegationPermissionMode(parent, role.agent);
                 }
-                if (role.agent === 'codex') {
+                if (role.agent === 'codex' && spawnOptions?.stewardBinding?.connection !== 'magpie') {
                     try { grant = grantSchema.parse(await input.api.createCodexSessionGrant({ machineId: input.machineId })); }
                     catch (error) {
                         // Only an explicit unbound response permits the machine's local login.
@@ -227,8 +227,14 @@ export async function createDaemonDelegationRuntime(input: {
                     }
                 }
             } catch (error) { throw undelivered(error, 'Delegation launch authorization was not confirmed'); }
+            const binding = spawnOptions?.stewardBinding;
+            if (binding && role.agent === 'codex' && Boolean(grant) !== Boolean(binding.profileId)) {
+                throw undelivered(new Error('Codex account changed'), 'The confirmed Codex account changed');
+            }
             const result = await input.spawn({ agent: role.agent, directory: targetDirectory, parentSessionId: parent.id,
                 approvedNewDirectoryCreation: false, environmentVariables: environment,
+                ...(binding?.connection === 'magpie' ? { magpieModel: role.model } : {}),
+                ...(binding?.profileId ? { expectedCodexAccountProfileId: binding.profileId } : {}),
                 ...(grant ? { codexSessionGrant: grant.grant } : {}),
                 ...(role.agent === 'codex' && parent.agent === 'codex' && parent.accountProfileId ? { expectedCodexAccountProfileId: parent.accountProfileId } : {}),
             });
@@ -271,6 +277,11 @@ export async function createDaemonDelegationRuntime(input: {
                         expectBranch: !options.workspace.detached,
                     });
                 }
+                if (options.stewardBinding && options.agent === 'codex'
+                    && ((snapshot.metadata.codexAccountProfileId ?? null) !== options.stewardBinding.profileId
+                        || (options.stewardBinding.connection === 'magpie') !== Boolean(snapshot.metadata.codexMagpieConnection))) {
+                    throw new DelegationDeliveryError('The confirmed Codex connection changed', true);
+                }
                 const blindPolicy = options.readOnly ? blindReadOnlyPermissionMode(options.agent) : undefined;
                 mode = blindPolicy
                     ? blindPolicy.permissionMode
@@ -284,6 +295,9 @@ export async function createDaemonDelegationRuntime(input: {
                     permissionMode: mode,
                     ...(options.readOnly ? { readOnly: true } : {}),
                 }, 30_000));
+                if (options.stewardBinding && (options.model !== prepared.model || options.effort !== prepared.effort)) {
+                    throw new DelegationDeliveryError('The worker did not confirm the selected model and effort', true);
+                }
                 if (options.readOnly && prepared.readOnly !== true) {
                     throw new DelegationDeliveryError(`${options.agent} worker did not confirm read-only enforcement for blind review`);
                 }

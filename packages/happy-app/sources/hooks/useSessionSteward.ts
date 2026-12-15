@@ -1,6 +1,6 @@
 import * as React from 'react';
 import {
-    DEFAULT_STEWARD_CONFIG,
+    DEFAULT_STEWARD_CONFIG, stewardBlocked, stewardRoute,
     type StewardConfig,
     type StewardDigestMessage,
     type StewardFeedback,
@@ -80,7 +80,7 @@ export interface SessionStewardController {
     activeSuggestion: StewardSuggestion | null;
     activeSuggestionLogId: string | null;
     optionRecommendationForMessage: ActiveStewardOptionRecommendation | null;
-    acceptSuggestion: () => void;
+    acceptSuggestion: (dispatchedLogId?: string) => void;
     dismissSuggestion: () => void;
     toggleSessionMute: () => Promise<void>;
     rateLog: (logId: string, feedback: StewardFeedback, note?: string | null) => Promise<void>;
@@ -649,6 +649,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             ? Math.max(0, Math.min(100, currentInput.contextUsagePercent))
             : null;
         void adviseSteward(machineId, {
+            ...(cache?.snapshot.modelRouting ? { modelRouting: true as const } : {}),
             requestId,
             sessionId,
             turnId: targetStableTurnId.slice(0, 160),
@@ -748,14 +749,17 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
     }, [cancelInFlight]);
 
     // Verify UI capability/action succeeds BEFORE recording 'accepted' (P2-11).
-    const acceptSuggestion = React.useCallback(() => {
+    const acceptSuggestion = React.useCallback((dispatchedLogId?: string) => {
         const current = activeRecord;
         if (!current?.record.suggestion) return;
         const suggestion = current.record.suggestion;
         const logId = current.record.id;
 
         let succeeded = false;
-        if (suggestion.kind === 'sidechat') {
+        if (suggestion.assignment) {
+            if (dispatchedLogId !== logId) return;
+            succeeded = true;
+        } else if (suggestion.kind === 'sidechat') {
             succeeded = onOpenSideChat();
         } else if (suggestion.prefillText?.trim()) {
             succeeded = onPrefillPrompt(
@@ -857,6 +861,13 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         if (!activeRecord?.record.suggestion) return null;
         if (activeRecord.stableTurnId !== summary.latestStableTurnId) return null;
         const suggestion = activeRecord.record.suggestion;
+        if (suggestion.assignment) {
+            const { work, route } = suggestion.assignment;
+            const live = stewardRoute(config.routing, projectPath ?? null, work);
+            if (!cache?.snapshot.modelRouting || isTaskRunning || !isFocused || !connectionReady
+                || projectPath !== activeRecord.record.projectPath || stewardBlocked(config.routing, route)
+                || !live || live.connection !== route.connection || live.model !== route.model || live.effort !== route.effort) return null;
+        }
         if (hasNewerSnapshotThanActive) {
             if (isSuppressedByLiveNegatives(
                 liveMemories,
@@ -880,7 +891,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             }
         }
         return suggestion;
-    }, [supported, config.enabled, sessionMuted, activeRecord, summary.latestStableTurnId, hasNewerSnapshotThanActive, liveMemories, sessionId, projectPath]);
+    }, [supported, config.enabled, sessionMuted, activeRecord, summary.latestStableTurnId, hasNewerSnapshotThanActive, liveMemories, sessionId, projectPath, cache?.snapshot.modelRouting, config.routing, isTaskRunning, isFocused, connectionReady]);
 
     const optionRecommendationForMessage = React.useMemo<ActiveStewardOptionRecommendation | null>(() => {
         if (!supported || !config.enabled || sessionMuted) return null;

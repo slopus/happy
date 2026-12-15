@@ -18,7 +18,7 @@ const mockNavigation = vi.hoisted(() => ({
     confirm: vi.fn(),
 }));
 vi.mock('@react-navigation/native', () => import('@react-navigation/core'));
-vi.mock('@/modal', () => ({ Modal: { confirm: mockNavigation.confirm } }));
+vi.mock('@/modal', () => ({ Modal: { confirm: mockNavigation.confirm, show: vi.fn(), hide: vi.fn() } }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: mockNavigation.push }) }));
 vi.mock('@/utils/responsive', () => ({ useIsTablet: () => mockNavigation.desktop }));
 
@@ -68,6 +68,7 @@ function setMockMachineActive(machineId: string, active: boolean) {
 }
 
 vi.mock('react-native', () => ({
+    useWindowDimensions: () => ({ height: 850, width: 400 }),
     ActivityIndicator: (props: any) => React.createElement('ActivityIndicator', props),
     Platform: { OS: 'web', select: (map: Record<string, unknown>) => map.web ?? map.default },
     Pressable: (props: any) => React.createElement('Pressable', props, props.children),
@@ -120,6 +121,10 @@ vi.mock('react-native-unistyles', () => ({
 vi.mock('@expo/vector-icons', () => ({ Ionicons: (props: any) => React.createElement('Ionicons', props) }));
 vi.mock('@/components/codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: (props: any) => React.createElement('CodingAgentIcon', props) }));
 vi.mock('@/components/Switch', () => ({ Switch: (props: any) => React.createElement('Switch', props) }));
+vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => ({ bindings: [] }) }));
+const localCatalog = vi.hoisted(() => ({ catalog: null as any, refresh: vi.fn(async () => undefined), resolved: true }));
+vi.mock('@/hooks/useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => localCatalog }));
+vi.mock('@/sync/apiDelegation', () => ({ dispatchStewardAssignment: vi.fn() }));
 vi.mock('@/components/Item', () => ({ Item: (props: any) => React.createElement('Item', props, props.rightElement) }));
 vi.mock('@/components/ItemGroup', () => ({ ItemGroup: (props: any) => React.createElement('ItemGroup', props, props.children) }));
 vi.mock('@/components/ItemList', () => ({ ItemList: (props: any) => React.createElement('ItemList', props, props.children) }));
@@ -133,6 +138,7 @@ vi.mock('@/auth/accountRuntime', () => ({
     assertAccountRuntime: () => undefined,
 }));
 vi.mock('@/sync/storage', () => ({
+    useAllSessions: () => [{ metadata: { path: '/repo/one', machineId: 'm-a' } }],
     storage: Object.assign(
         (selector: (state: any) => any) => React.useSyncExternalStore(
             listener => {
@@ -200,6 +206,10 @@ vi.mock('@/sync/apiSteward', () => ({
 
 import { IMAGE_AGENT_STYLE_PRESETS } from '@/components/agents/imageAgentPrompt';
 import { formatImageStyleOption } from '@/components/agents/imageStyleOptions';
+import { Modal } from '@/modal';
+import { dispatchStewardAssignment } from '@/sync/apiDelegation';
+import { SessionStewardSuggestion } from './SessionStewardSuggestion';
+import { StewardRouteDialog } from './StewardRouteDialog';
 import { StewardSuggestionCapsule } from './StewardSuggestionCapsule';
 import { StackActions, type ParamListBase } from '@react-navigation/routers';
 import { BaseNavigationContainer, createNavigationContainerRef, createNavigatorFactory, useNavigationBuilder } from '@react-navigation/core';
@@ -1672,4 +1682,65 @@ describe('useSessionSteward (P1-1, P2-2, P2-12)', () => {
         expect(mockApi.cancelStewardAdvise).toHaveBeenCalledWith('m-a', { requestId: req2Id });
         resolveAdvise2({ revision: 3, record: null });
     });
+});
+
+describe('Steward model assignments', () => {
+    it('keeps the nine task types collapsed until requested and opens a scoped editor', async () => {
+        mockApi.fetchStewardState.mockResolvedValue(makeSnapshot({ modelRouting: true, dynamicModels: true }));
+        await act(async () => { renderer = TestRenderer.create(<StewardSettingsManager initialMachineId="m-a" />); });
+        const options = () => renderer!.root.findAll((node: { type: unknown; props: { testID?: string } }) => node.type === 'Item' && node.props.testID?.startsWith('steward-route-'));
+        expect(options()).toHaveLength(0);
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-assignments' }).props.onPress(); });
+        expect(options()).toHaveLength(9);
+        await act(async () => { renderer!.root.findByProps({ title: 'steward.assignmentScope' }).props.onPress(); });
+        await act(async () => { renderer!.root.findByProps({ title: '/repo/one' }).props.onPress(); });
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-route-backend' }).props.onPress(); });
+        expect(Modal.show).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({
+            project: '/repo/one', work: 'backend', route: { connection: 'codex', model: 'gpt-6.3-astra', effort: 'max' },
+        }) }));
+    });
+    it('requires a second explicit action, refuses missing efforts and dispatches the edited brief only once', async () => {
+        const onAccept = vi.fn();
+        const onClose = vi.fn();
+        const suggestion = { kind: 'handoff' as const, targetAgent: 'codex' as const, reason: 'Review', ctaLabel: 'Check', prefillText: 'Original',
+            assignment: { work: 'review' as const, route: { connection: 'codex' as const, model: 'future', effort: 'unavailable' } } };
+        await act(async () => { renderer = TestRenderer.create(<SessionStewardSuggestion sessionId="s" project="/p" machineId="m-a"
+            logId="proposal" suggestion={suggestion} onAccept={onAccept} onDismiss={vi.fn()} />); });
+        await act(async () => { renderer!.root.findByProps({ testID: 'steward-suggestion-accept' }).props.onPress(); });
+        const props = vi.mocked(Modal.show).mock.calls.at(-1)![0].props as any;
+        await act(async () => { renderer!.update(<StewardRouteDialog {...props} onClose={onClose} />); });
+        const submit = () => renderer!.root.findByProps({ testID: 'steward-route-confirm' });
+        expect(submit().props.disabled).toBe(true);
+        await act(async () => {
+            renderer!.root.findByProps({ label: 'persistent' }).props.onPress();
+            renderer!.root.findByProps({ testID: 'steward-route-prompt' }).props.onChangeText('Edited');
+        });
+        expect(onAccept).not.toHaveBeenCalled();
+        expect(dispatchStewardAssignment).not.toHaveBeenCalled();
+        expect(submit().props.disabled).toBe(false);
+        await act(async () => { submit().props.onPress(); submit().props.onPress(); });
+        expect(dispatchStewardAssignment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            prompt: 'Edited', logId: 'proposal', sessionId: 's', project: '/p',
+            route: { connection: 'codex', model: 'future', effort: 'persistent' },
+        }));
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(onAccept).toHaveBeenCalledWith('proposal');
+    });
+});
+
+it('resolves an unbound local Codex preset to the actual Magpie catalog before confirmation', async () => {
+    localCatalog.catalog = { models: [{ code: 'gpt-6.3-astra', value: 'Astra', supportedEffortLevels: ['max'] }] };
+    const patch = vi.fn(async () => true);
+    try {
+        await act(async () => { renderer = TestRenderer.create(<StewardRouteDialog onClose={vi.fn()} onDismiss={vi.fn()}
+            machineId="m-a" directory="/home/test" project={null} patch={patch} work="review"
+            route={{ connection: 'codex', model: 'gpt-6.3-astra', effort: 'max' }} />); });
+        const button = renderer!.root.findByProps({ testID: 'steward-route-confirm' });
+        expect(button.props.disabled).toBe(false);
+        await act(async () => { button.props.onPress(); });
+        expect(patch).toHaveBeenCalledWith({ routingChange: { action: 'set', work: 'review', project: null,
+            route: { connection: 'magpie', model: 'gpt-6.3-astra', effort: 'max' } } });
+    } finally {
+        localCatalog.catalog = null;
+    }
 });

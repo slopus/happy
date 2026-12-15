@@ -27,7 +27,7 @@ export const StewardSuggestionCapsule = React.memo(function StewardSuggestionCap
     if (!suggestion) return null;
 
     const renderCtaIcon = () => {
-        if (suggestion.kind === 'handoff' && suggestion.targetAgent) {
+        if ((suggestion.kind === 'handoff' || suggestion.assignment) && suggestion.targetAgent) {
             return <CodingAgentIcon agent={suggestion.targetAgent} size={15} />;
         }
         if (suggestion.kind === 'parallel') {

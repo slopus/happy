@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import {
     DELEGATION_ABSOLUTE_MAX_VERSIONS, DELEGATION_DEFAULT_MAX_REVISIONS,
-    DelegationRequestSchema, DelegatedTaskSchema, DelegationRoleSchema, MachineDelegationRolesRequestSchema,
+    stewardAgent, DelegationRequestSchema, DelegatedTaskSchema, DelegationRoleSchema, MachineDelegationRolesRequestSchema,
     effectiveDelegatedTaskMaxVersions, isDelegatedTaskSettled,
     type DelegationRequest, type DelegationResponse, type DelegationRole, type DelegationRoute, type DelegatedTask,
     type DelegatedTaskStatus, type DelegatedTaskSummary, type AgentRolesInput, type MachineDelegationRolesRequest,
@@ -38,6 +38,7 @@ export interface DelegationParent {
     delegationRoutes?: boolean;
 }
 export interface DelegationSendOptions {
+    stewardBinding?: StoredDelegationTask['stewardBinding'];
     agent: 'codex' | 'antigravity';
     permissionMode: string;
     readOnly?: boolean;
@@ -76,7 +77,7 @@ export interface DelegationDependencies {
         parent: DelegationParent,
         role: DelegationRole,
         environment: Record<string, string>,
-        options?: { directory?: string; workspace?: DelegatedTaskWorkspace; expectBranch?: boolean; readOnly?: boolean },
+        options?: { directory?: string; workspace?: DelegatedTaskWorkspace; expectBranch?: boolean; readOnly?: boolean; stewardBinding?: StoredDelegationTask['stewardBinding'] },
     ): Promise<string | { sessionId: string; model?: string; effort?: string }>;
     send(childSessionId: string, prompt: string, localId: string, options: DelegationSendOptions): Promise<void | { model: string; effort?: string }>;
     cancel(childSessionId: string, expectedTurnId?: string, binding?: DelegationMessageBinding): Promise<void | { queuedCancelled?: boolean }>;
@@ -808,7 +809,7 @@ export async function createDelegationService(options: {
             let preparedHistory: PreparedDelegatedHistory | undefined;
             let attachedHistoryPersisted = false;
             if (!isReused && version.attachParentHistory) {
-                if (task.batchId || task.forceReadOnly) {
+                if (task.batchId || (task.forceReadOnly && !task.stewardBinding)) {
                     throw new DelegationDeliveryError('Parent history attachment is disabled for blind review batch tasks', true);
                 }
                 if (!deps.prepareAttachedHistory) {
@@ -871,6 +872,7 @@ export async function createDelegationService(options: {
                 ].filter(Boolean).join('\n\n');
             const resolved = await deps.send(version.childSessionId!, prompt, delegationLocalId(requestBinding), {
                 agent: task.role.agent,
+                ...(task.stewardBinding ? { stewardBinding: task.stewardBinding } : {}),
                 permissionMode: task.forceReadOnly ? 'read-only' : parent.permissionMode,
                 ...(task.forceReadOnly ? { readOnly: true } : {}),
                 ...(task.stripParentSystemPrompt ? { stripParentSystemPrompt: true } : {}),
@@ -998,10 +1000,12 @@ export async function createDelegationService(options: {
                         directory: task.workspace.directory,
                         workspace: task.workspace,
                         expectBranch: !task.workspace.detached,
+                        ...(task.stewardBinding ? { stewardBinding: task.stewardBinding } : {}),
                         ...(task.forceReadOnly ? { readOnly: true } : {}),
                     })
                     : await deps.spawn(parent, clone(task.role), { [DELEGATION_REPORTER_ENV]: JSON.stringify(descriptor) },
-                        task.forceReadOnly ? { readOnly: true } : undefined);
+                        task.stewardBinding ? { stewardBinding: task.stewardBinding, readOnly: task.forceReadOnly }
+                            : task.forceReadOnly ? { readOnly: true } : undefined);
                 await serialize(() => {
                     if (disposed) throw new DelegationDeliveryError('Delegation coordinator is stopping');
                     version.childSessionId = typeof spawned === 'string' ? spawned : spawned.sessionId;
@@ -1078,6 +1082,7 @@ export async function createDelegationService(options: {
     }
     async function start(request: StartRequest, parent: DelegationParent, context?: { appendSystemPrompt?: string }): Promise<{ task: StoredDelegationTask; version: number }> {
         const inputHash = delegationInputHash({ roleId: request.roleId, taskId: request.taskId, title: request.title, prompt: request.prompt, context: request.context,
+            ...(request.steward ? { steward: request.steward } : {}),
             ...(request.route ? { route: request.route } : {}), ...(request.intent ? { intent: request.intent } : {}),
             ...(request.attachParentHistory !== undefined ? { attachParentHistory: request.attachParentHistory } : {}),
             ...(request.pinnedItemIds !== undefined ? { pinnedItemIds: request.pinnedItemIds } : {}),
@@ -1218,6 +1223,10 @@ export async function createDelegationService(options: {
                         severityGate: request.severityGate ?? 'p0-p1-block',
                     };
                     task = { id: taskId, parentSessionId: parent.id, title: request.title ?? role.name,
+                        ...(request.steward ? {
+                            stewardBinding: { connection: request.steward.connection, profileId: request.steward.profileId },
+                            forceReadOnly: request.steward.work === 'review',
+                        } : {}),
                         role, ...(request.route ? { temporaryRoute: true } : {}),
                         ...(request.workspaceIsolation ? { workspaceIsolation: request.workspaceIsolation } : {}),
                         budget,
@@ -1593,6 +1602,13 @@ export async function createDelegationService(options: {
                 if (request.action === 'roles-save') return respond(await roleAction({ action: 'save', role: request.role }));
                 if (request.action === 'roles-delete') return respond(await roleAction({ action: 'delete', roleId: request.roleId }));
                 if (request.action === 'start') {
+                    if (request.steward && (handleOptions?.authority !== 'human-app' || protocolVersion < 4
+                        || request.intent !== 'explicit' || !request.route?.model || !request.route.effort
+                        || request.steward.project !== parent.directory || request.route.agent !== stewardAgent(request.steward.connection)
+                        || (request.steward.connection !== 'codex' && request.steward.profileId !== null)
+                        || (request.route.agent === 'codex' && parent.accountProfileId && request.steward.profileId !== parent.accountProfileId))) {
+                        throw new Error('The confirmed model connection or project no longer matches this session');
+                    }
                     const started = await start(request, parent, context);
                     const waitTimedOut = request.wait === true ? await wait(started.task, started.version, deadline) : false;
                     return respond({ success: true, taskId: started.task.id, task: view(started.task, started.version), ...(waitTimedOut ? { waitTimedOut: true } : {}) });

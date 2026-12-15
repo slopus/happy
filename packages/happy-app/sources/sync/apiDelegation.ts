@@ -1,4 +1,4 @@
-import { DelegationRequestSchema, DelegationResponseSchema, type DelegationRequest, type DelegationResponse,
+import { stewardAgent, type StewardRoute, type StewardWork, DelegationRequestSchema, DelegationResponseSchema, type DelegationRequest, type DelegationResponse,
     MachineDelegationRolesRequestSchema, MachineDelegationRolesResponseSchema,
     type MachineDelegationRolesRequest, type DelegationRoleCreateInput, type DelegationRolePatch,
     type DelegationRole, type DelegationRoleInput, type DelegatedTask, type DecisionGateAction } from '@slopus/happy-wire';
@@ -8,7 +8,9 @@ import { apiSocket } from './apiSocket';
 import { storage } from './storage';
 
 type WithoutParent<T> = T extends { parentSessionId: string } ? Omit<T, 'parentSessionId'> : never;
-type AppDelegationRequest = WithoutParent<Exclude<DelegationRequest, { action: 'start' }>>;
+type Start = Extract<DelegationRequest, { action: 'start' }>;
+type AppDelegationRequest = WithoutParent<Exclude<DelegationRequest, Start>>
+    | WithoutParent<Start & { steward: NonNullable<Start['steward']> }>;
 function owner(): string {
     assertAccountRuntime();
     const account = getRuntimeAccountSelection();
@@ -33,6 +35,9 @@ export async function delegationRequest(sessionId: string, input: AppDelegationR
     const machine = storage.getState().machines[machineId];
     if (!machine?.active) throw new Error(t('delegation.offline'));
     if (machine.metadata?.delegation !== 1) throw new Error(t('delegation.unsupported'));
+    if (input.action === 'start' && (!input.steward || input.intent !== 'explicit'
+        || parent.metadata?.capabilities?.delegationRoutes !== 1 || machine.metadata?.delegationGovernance !== 1
+        || parent.metadata.path !== input.steward.project)) throw new Error(t('delegation.protocolHint'));
     const assertCurrent = () => {
         if (owner() !== account || storage.getState().sessions[sessionId]?.metadata?.machineId !== machineId) throw new Error(t('delegation.ownerChanged'));
     };
@@ -58,6 +63,23 @@ export async function delegationRequest(sessionId: string, input: AppDelegationR
     if (response.task && (response.task.parentSessionId !== sessionId || ('taskId' in input && response.task.id !== input.taskId))) throw new Error(t('delegation.invalidResponse'));
     return response;
 }
+// One proposal ID is also one idempotency key, including after transport timeouts.
+export async function dispatchStewardAssignment(input: {
+    sessionId: string; logId: string; project: string; work: StewardWork; route: StewardRoute;
+    profileId: string | null; title: string; prompt: string;
+}) {
+    const { work, route, project, profileId } = input;
+    const result = await delegationRequest(input.sessionId, {
+        action: 'start', requestId: input.logId, intent: 'explicit', wait: false,
+        steward: { work, project, connection: route.connection, profileId },
+        route: { agent: stewardAgent(route.connection), model: route.model, effort: route.effort },
+        title: input.title, prompt: input.prompt.trim(), attachParentHistory: true,
+        ...(['frontend', 'backend', 'debug'].includes(work) ? { workspaceIsolation: 'auto' as const } : {}),
+    });
+    if (!result.task) throw new Error(t('delegation.invalidResponse'));
+    return result.task;
+}
+
 export async function listDelegationRoles(sessionId: string): Promise<DelegationRole[]> {
     const response = await delegationRequest(sessionId, { action: 'roles-list' });
     if (!response.roles) throw new Error(t('delegation.invalidResponse'));

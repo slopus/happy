@@ -3,6 +3,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import {
+    StewardConnectionSchema, type StewardConnection,
     DelegationRoleSchema, DelegatedTaskSummarySchema, DelegatedTaskVersionSchema,
     DelegatedTaskWorkspaceSchema, DelegationWorkspaceIsolationSchema,
     DelegatedTaskBudgetSchema, DelegatedDecisionGateSchema,
@@ -44,6 +45,7 @@ export interface StoredDelegationTask {
     batchSlotId?: string;
     batchRole?: 'reviewer' | 'judge';
     forceReadOnly?: boolean;
+    stewardBinding?: { connection: StewardConnection; profileId: string | null };
     stripParentSystemPrompt?: boolean;
     suppressParentMail?: boolean;
     workspaceOwnedByBatch?: boolean;
@@ -80,6 +82,7 @@ const storedTaskSchema = DelegatedTaskSummarySchema.pick({ id: true, parentSessi
     batchSlotId: z.string().regex(safeId).optional(),
     batchRole: z.enum(['reviewer', 'judge']).optional(),
     forceReadOnly: z.boolean().optional(),
+    stewardBinding: z.object({ connection: StewardConnectionSchema, profileId: z.string().nullable() }).optional(),
     stripParentSystemPrompt: z.boolean().optional(),
     suppressParentMail: z.boolean().optional(),
     workspaceOwnedByBatch: z.boolean().optional(),

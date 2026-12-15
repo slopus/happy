@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { delegationRequest, listDelegationRoles, readDelegatedTask, resolveDelegatedTaskGate, saveDelegationRole } from './apiDelegation';
+import { dispatchStewardAssignment, delegationRequest, listDelegationRoles, readDelegatedTask, resolveDelegatedTaskGate, saveDelegationRole } from './apiDelegation';
 import { MachineMetadataSchema, MetadataSchema } from './storageTypes';
 
 const mocks = vi.hoisted(() => ({
@@ -198,5 +198,27 @@ describe('delegation metadata retention', () => {
             },
         });
         expect(metadata.delegationGovernanceV1?.tasks[0].awaitingDecision).toBe(true);
+    });
+});
+
+it('pins the confirmed model, connection, project and effort in one idempotent child request', async () => {
+    const assignment = {
+        sessionId: 'parent-a', project: '/repo/one', logId: 'suggestion-a', work: 'review' as const, profileId: null,
+        title: 'Review', prompt: '  Read only  ', route: { connection: 'codex' as const, model: 'gpt-6.3-astra', effort: 'max' },
+    };
+    const metadata = mocks.state.sessions['parent-a'].metadata;
+    metadata.path = assignment.project;
+    await expect(dispatchStewardAssignment(assignment)).rejects.toThrow('delegation.protocolHint');
+    metadata.capabilities.delegationRoutes = 1;
+    mocks.state.machines['machine-a'].metadata.delegationGovernance = 1;
+    await expect(dispatchStewardAssignment({ ...assignment, project: '/repo/two' })).rejects.toThrow('delegation.protocolHint');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.rpc.mockResolvedValue({ success: true, task });
+    await dispatchStewardAssignment(assignment);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('machine-a', 'delegation', {
+        action: 'start', requestId: 'suggestion-a', parentSessionId: 'parent-a', protocolVersion: 4,
+        steward: { project: '/repo/one', work: 'review', connection: 'codex', profileId: null },
+        intent: 'explicit', route: { agent: 'codex', model: 'gpt-6.3-astra', effort: 'max' },
+        title: 'Review', prompt: 'Read only', attachParentHistory: true, wait: false,
     });
 });

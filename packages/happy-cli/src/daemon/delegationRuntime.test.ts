@@ -173,6 +173,29 @@ describe('daemon delegation runtime authorization and delivery', () => {
         expect(decrypt(f.parent.encryption!.encryptionKey, 'legacy', decodeBase64(message.content))).toBeNull();
     });
 
+    it('prevents replay on a stale provider or a worker that silently selects a different effort', async () => {
+        const f = await fixture();
+        f.options.stewardBinding = { connection: 'codex', profileId: null };
+        f.options.agent = 'codex';
+        f.childMetadata.flavor = 'codex';
+        f.childMetadata.codexMagpieConnection = true;
+        await expect(f.deps.send('child', 'Review', localId, f.options)).rejects.toThrow(/connection changed/);
+        delete f.childMetadata.codexMagpieConnection;
+        f.prepare.model = f.options.model!;
+        f.prepare.effort = 'low';
+        await expect(f.deps.send('child', 'Review', localId, f.options)).rejects.toThrow(/model and effort/);
+        expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    it('launches an explicitly confirmed Magpie route without reusing a native account grant', async () => {
+        const f = await fixture();
+        await f.deps.spawn(await f.deps.resolveParent('parent'), { ...role, agent: 'codex', model: 'provider/model' }, {}, {
+            stewardBinding: { connection: 'magpie', profileId: null },
+        });
+        expect(f.spawn).toHaveBeenCalledWith(expect.objectContaining({ magpieModel: 'provider/model' }));
+        expect(f.grant).not.toHaveBeenCalled();
+    });
+
     it('also requires a native preparation ACK for Codex targets', async () => {
         const f = await fixture(); f.childMetadata.flavor = 'codex'; f.options.agent = 'codex'; f.options.model = 'gpt-code';
         f.prepare.model = 'gpt-code';

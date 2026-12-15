@@ -1,3 +1,5 @@
+import { StewardRouteSchema, StewardRoutingSchema, StewardRoutingChangeSchema, StewardWorkSchema } from './stewardRouting';
+export * from './stewardRouting';
 import * as z from 'zod';
 
 export const STEWARD_PROTOCOL_VERSION = 1 as const;
@@ -45,6 +47,7 @@ export const StewardThresholdsPatchSchema = z.object({
 export type StewardThresholdsPatch = z.infer<typeof StewardThresholdsPatchSchema>;
 
 export const StewardConfigSchema = z.object({
+    routing: StewardRoutingSchema.optional(),
     enabled: z.boolean().default(true),
     mode: StewardModeSchema.default('hint'),
     engine: StewardEngineSchema.default('codex'),
@@ -64,6 +67,7 @@ export const DEFAULT_STEWARD_CONFIG: StewardConfig = {
 };
 
 export const StewardConfigPatchSchema = z.object({
+    routingChange: StewardRoutingChangeSchema.optional(),
     enabled: z.boolean().optional(),
     mode: StewardModeSchema.optional(),
     engine: StewardEngineSchema.optional(),
@@ -109,6 +113,7 @@ export const StewardMemoryRuleSchema = z.object({
 export type StewardMemoryRule = z.infer<typeof StewardMemoryRuleSchema>;
 
 export const StewardSuggestionSchema = z.object({
+    assignment: z.object({ work: StewardWorkSchema, route: StewardRouteSchema }).optional(),
     kind: StewardSuggestionKindSchema,
     targetAgent: StewardTargetAgentSchema.optional(),
     reason: z.string().trim().min(1).max(280),
@@ -234,6 +239,7 @@ export const StewardDigestMessageSchema = z.object({
 export type StewardDigestMessage = z.infer<typeof StewardDigestMessageSchema>;
 
 export const StewardAdviseRequestSchema = z.object({
+    modelRouting: z.literal(true).optional(),
     action: z.literal('advise'),
     requestId: z.string().min(1).max(128),
     sessionId: z.string().min(1).max(128),
@@ -321,6 +327,7 @@ export const StewardRpcRequestSchema = z.discriminatedUnion('action', [
 export type StewardRpcRequest = z.infer<typeof StewardRpcRequestSchema>;
 
 export const StewardStateSnapshotSchema = z.object({
+    modelRouting: z.literal(true).optional(),
     protocolVersion: z.literal(STEWARD_PROTOCOL_VERSION),
     dynamicModels: z.literal(true).optional(),
     revision: z.number().int().nonnegative().default(0),

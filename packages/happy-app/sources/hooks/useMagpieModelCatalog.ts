@@ -22,5 +22,5 @@ export function useMagpieModelCatalog(machineId: string | null, directory: strin
         pending.current = { scope, promise };
         return promise;
     }, [scope, enabled]);
-    return { catalog: state?.scope === scope ? state.catalog : null, refresh };
+    return { resolved: state?.scope === scope, catalog: state?.scope === scope ? state.catalog : null, refresh };
 }

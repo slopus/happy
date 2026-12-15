@@ -43,7 +43,7 @@ import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stop
 import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
-import { createStewardService, type StewardService } from './steward/service';
+import { isCurrentAssignment, createStewardService, type StewardService } from './steward/service';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
 import { startDaemonControlServer } from './controlServer';
@@ -2465,7 +2465,15 @@ export async function startDaemon(): Promise<void> {
       tailscaleDirect,
       resolveMotionSession: motionSessionResolver,
       getMotionSessionAuthority: motionSessionResolver.currentAuthority,
-      delegation: request => delegationRuntime!.handle(request, undefined, { authority: 'human-app' }),
+      delegation: async request => {
+        if (request.action === 'start' && request.steward) {
+          const result = await stewardService!.handle({ action: 'get_state', sessionId: request.parentSessionId });
+          if (!result.success || !result.state || !isCurrentAssignment(result.state, request)) {
+            return { success: false, error: 'The model assignment is unavailable or has changed. Refresh and try again.' };
+          }
+        }
+        return delegationRuntime!.handle(request, undefined, { authority: 'human-app' });
+      },
       delegationBatch: request => delegationBatchRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
       steward: request => stewardService!.handle(request),
