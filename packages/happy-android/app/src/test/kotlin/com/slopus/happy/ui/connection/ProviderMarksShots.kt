@@ -18,7 +18,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.CloudCapabilities
+import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CredentialSource
 import com.slopus.happy.agent.ProviderAccount
 import com.slopus.happy.agent.ProviderAccountsState
@@ -38,7 +44,8 @@ import java.io.File
 /**
  * The vendors' marks where providers are added and listed, written only when
  * HAPPY_SHOTS_DIR is set: the add chooser's sheet and Settings › Inference's
- * accounts, light and dark.
+ * accounts, light and dark; and a plugin's providers ([PluginProviderFixtures]):
+ * Acme in the chooser, its model checklist, and the added ones listed.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -60,26 +67,81 @@ class ProviderMarksShots {
     private fun write(name: String) {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(2_000)
+        // The plugins' pictures are read off the main thread.
+        repeat(3) {
+            Thread.sleep(150)
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+        }
         val page = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun chooser(dark: Boolean) {
+    private val pictures = AgentPictures("shots") { path -> PluginProviderFixtures.picture(path) }
+
+    /** A sheet's [page] as it lies over the screen: a capture of the root leaves the sheet's window out. */
+    private fun sheet(dark: Boolean, page: @Composable () -> Unit) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
-        // The sheet's page as it lies over the screen: a capture of the root leaves the sheet's window out.
         rule.setHappyContent(dark) {
-            Box(Modifier.fillMaxSize().background(HappyTheme.colors.grouped.background)) {
-                Box(Modifier.fillMaxSize().background(Color(0x52000000)))
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(HappyTheme.colors.surface)) {
-                    Column {
-                        Spacer(Modifier.height(22.dp))
-                        CloudAddChooserPage(ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {})
+            CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                Box(Modifier.fillMaxSize().background(HappyTheme.colors.grouped.background)) {
+                    Box(Modifier.fillMaxSize().background(Color(0x52000000)))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(HappyTheme.colors.surface)) {
+                        Column {
+                            Spacer(Modifier.height(22.dp))
+                            page()
+                        }
                     }
                 }
             }
         }
+    }
+
+    private fun chooser(dark: Boolean) {
+        sheet(dark) {
+            CloudAddChooserPage(ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {})
+        }
         write("android-chooser${if (dark) "-dark" else ""}")
+    }
+
+    private fun pluginChooser(dark: Boolean) {
+        sheet(dark) {
+            CloudAddChooserPage(
+                ProviderFamily.offered(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true), custom = true), null, onOpen = {}, onPick = {},
+                plugins = PluginProviderFixtures.pluginProviders().filter { !it.added },
+            )
+        }
+        write("android-plugin-chooser${if (dark) "-dark" else ""}")
+    }
+
+    private fun pluginModels(dark: Boolean) {
+        val acme = PluginProviderFixtures.pluginProviders().single { it.id == "acme-inference" }
+        sheet(dark) { PluginModelsPage(acme, onSave = {}, onDone = {}, onBack = {}) }
+        rule.onNodeWithTag(CloudProvidersTags.pluginModel("acme-inference/acme/rocket-2")).performClick()
+        write("android-plugin-models${if (dark) "-dark" else ""}")
+    }
+
+    @Test fun pluginChooserLight() = pluginChooser(dark = false)
+
+    @Test fun pluginChooserDark() = pluginChooser(dark = true)
+
+    @Test fun pluginModelsLight() = pluginModels(dark = false)
+
+    @Test fun pluginModelsDark() = pluginModels(dark = true)
+
+    @Test fun pluginProvidersListed() {
+        assumeTrue(dir != null)
+        dir!!.mkdirs()
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                CloudProvidersScreen(
+                    CloudProvidersSource.State.Loaded(PluginProviderFixtures.connections, PluginProviderFixtures.pluginProviders(acmeAdded = true)),
+                    canAdd = true, onAdd = {}, onRetry = {}, onBack = {},
+                )
+            }
+        }
+        write("android-plugin-providers")
     }
 
     private fun accounts(dark: Boolean) {

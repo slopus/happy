@@ -400,7 +400,7 @@ class Conversation(
             if (draftTask) makeDraft()
             signals.collect { signal ->
                 // The computer's models changed, or may have while away: the pickers read them again.
-                if (signal == ConversationSignal.Resync || (signal as? ConversationSignal.Event)?.type == "config.updated") rereadCatalog()
+                if (signal == ConversationSignal.Resync || (signal as? ConversationSignal.Event)?.type.let { it == "config.updated" || it == PLUGINS_CHANGED }) rereadCatalog()
                 if (!created) {
                     // A new chat offers the computer's skills: changed, or maybe while away, they are read again.
                     if (signal == ConversationSignal.Resync || (signal as? ConversationSignal.Event)?.type == SKILLS_UPDATED) readSkills()
@@ -2080,6 +2080,8 @@ class Conversation(
 
         /** The computer's skills changed (API.md "Live synchronization"). */
         const val SKILLS_UPDATED = "skills.updated"
+        /** A plugin installed, removed or its providers' models chosen: on Happy Cloud the pickers read them again. */
+        const val PLUGINS_CHANGED = "plugins.changed"
 
         /** Pages of catch-up read after the kept history before reading the newest page whole instead. */
         const val MAX_CATCH_UP_PAGES = 4

@@ -7,6 +7,9 @@ import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
 import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.conversation.ProviderGroup
+import com.slopus.happy.plugins.ClusterPlugins
+import com.slopus.happy.plugins.PluginImage
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -58,6 +61,8 @@ data class CloudConnection(
      * models keep their own speed menus.
      */
     val serviceTiers: Map<String, List<String>>? = null,
+    /** The model picker's section it goes under, as the server groups it. */
+    val group: ProviderGroup? = null,
 ) {
     val included: Boolean get() = source == "operator"
     val private: Boolean get() = scope == "private"
@@ -90,6 +95,7 @@ data class CloudConnection(
                 enabled = json["enabled"].bool ?: models.isNotEmpty(),
                 credentialsListed = json["credentials"] is kotlinx.serialization.json.JsonArray,
                 serviceTiers = json["serviceTiers"].obj?.mapValues { (_, tiers) -> tiers.strings.orEmpty() },
+                group = ProviderGroup.parse(json["group"]),
             )
         }
     }
@@ -188,8 +194,55 @@ data class CloudCapabilities(
         copy(codexSignIn = codexSignIn && CloudProviders.CODEX in signIns)
 }
 
-/** `GET /v0/cloud/providers`: the connections, and what may be added where the server says. */
-data class CloudProviderList(val connections: List<CloudConnection>, val capabilities: CloudCapabilities?)
+/**
+ * A plugin's models a manager may offer everyone on the server
+ * (`pluginProviders[]` of `GET /v0/cloud/providers`): [models] is what the
+ * plugin serves, [modelIds] those chosen for the picker; none chosen, it is
+ * not added yet.
+ */
+data class PluginProvider(
+    val id: String,
+    val name: String,
+    val pluginId: String,
+    val pluginName: String,
+    val models: List<Model>,
+    val modelIds: List<String>,
+    val canManage: Boolean,
+    val image: PluginImage? = null,
+    val group: ProviderGroup? = null,
+) {
+    data class Model(val id: String, val name: String, val contextWindow: Long? = null)
+
+    val added: Boolean get() = modelIds.isNotEmpty()
+
+    companion object {
+        fun parse(json: JsonObject): PluginProvider? {
+            val id = json["id"].str?.takeIf { it.isNotEmpty() } ?: return null
+            val name = json["name"].str?.takeIf { it.isNotBlank() } ?: id
+            return PluginProvider(
+                id = id,
+                name = name,
+                pluginId = json["pluginId"].str.orEmpty(),
+                pluginName = json["pluginName"].str?.takeIf { it.isNotBlank() } ?: name,
+                models = json["models"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { model ->
+                    val modelId = model["id"].str?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    Model(modelId, model["name"].str?.takeIf { it.isNotBlank() } ?: modelId, model["contextWindow"].num?.toLong())
+                },
+                modelIds = json["modelIds"].strings.orEmpty(),
+                canManage = json["canManage"].bool == true,
+                image = ClusterPlugins.image(json["image"]),
+                group = ProviderGroup.parse(json["group"]),
+            )
+        }
+    }
+}
+
+/** `GET /v0/cloud/providers`: the connections, what may be added where the server says, and the plugins' providers. */
+data class CloudProviderList(
+    val connections: List<CloudConnection>,
+    val capabilities: CloudCapabilities?,
+    val pluginProviders: List<PluginProvider> = emptyList(),
+)
 
 /** Where something added is kept: the person's own connection, or the server's default for its vendor. */
 enum class CloudDestination(val id: String) {
@@ -307,7 +360,22 @@ object CloudProviders {
         return CloudProviderList(
             answer["providers"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull(CloudConnection::parse),
             CloudCapabilities.parse(answer["capabilities"].obj),
+            answer["pluginProviders"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull(PluginProvider::parse),
         )
+    }
+
+    /**
+     * Offers plugin provider [id]'s [modelIds] to everyone on the server
+     * (`PUT /v0/cloud/providers/plugins/:id`); none takes it out of the
+     * picker, the plugin staying installed. The provider as it is now.
+     */
+    suspend fun setPluginModels(client: AgentClient, id: String, modelIds: List<String>): PluginProvider? = refusals {
+        val answer = client.decode<JsonObject>(
+            "PUT",
+            "/v0/cloud/providers/plugins/${AgentClient.escape(id)}",
+            buildJsonObject { put("modelIds", kotlinx.serialization.json.buildJsonArray { modelIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }) },
+        )
+        answer["provider"].obj?.let(PluginProvider::parse)
     }
 
     /** What this server lets people add: its own word, else what [signIns] lists. */
@@ -454,8 +522,9 @@ object CloudProviders {
     fun container(destination: CloudDestination, vendor: String): String =
         if (destination == CloudDestination.Private) CloudConnection.PRIVATE else vendor
 
-    /** Events after which the connections may have changed: a credential stored or removed, a sign-in done, and every reconnect. */
-    fun changes(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "config.updated" || event.type == "provider_cli.updated"
+    /** Events after which the connections may have changed: a credential stored or removed, a sign-in done, a plugin changed, and every reconnect. */
+    fun changes(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "config.updated" || event.type == "provider_cli.updated" ||
+        event.type == "plugins.changed"
 
     /**
      * Defines the team's own endpoint [draft] with its key (`PUT
@@ -539,7 +608,7 @@ class CloudProvidersSource(
 ) {
     sealed interface State {
         data object Loading : State
-        data class Loaded(val connections: List<CloudConnection>) : State
+        data class Loaded(val connections: List<CloudConnection>, val pluginProviders: List<PluginProvider> = emptyList()) : State
         data object Failed : State
     }
 
@@ -594,7 +663,7 @@ class CloudProvidersSource(
             reported = list.capabilities
             // Only once the sign-ins are known: what a sheet offers never changes under it.
             listed?.let { signIns -> capabilityState.value = (reported ?: CloudCapabilities.listed(signIns)).withSignIns(signIns) }
-            State.Loaded(list.connections)
+            State.Loaded(list.connections, list.pluginProviders)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {

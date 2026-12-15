@@ -415,6 +415,54 @@ class CloudProvidersTest {
     }
 
     @Test
+    fun pluginProvidersAndGroupsAreReadAndModelsChosenByPut() = runBlocking {
+        val group = """{"id":"plugin:acme","name":"Acme","kind":"plugin","image":{"digest":"acme-logo","mime":"image/png","thumbhash":"abc"}}"""
+        val acme = """{"id":"acme-inference","name":"Acme","pluginId":"acme","pluginName":"Acme AI",
+            "models":[{"id":"acme-inference/acme/rocket-2","name":"Acme Rocket 2","contextWindow":400000},{"id":"acme-inference/acme/turbo","name":"Acme Turbo"}],
+            "modelIds":%s,"canManage":true,"image":{"digest":"acme-logo","mime":"image/png","thumbhash":"abc"},"group":$group}"""
+        val server = Server(
+            mapOf(
+                "GET /v0/cloud/providers" to listOf(
+                    200 to """{"providers":[{"id":"codex","name":"Team","scope":"team","source":"tenant","vendors":["codex"],"models":["m"],"enabled":true,
+                        "group":{"id":"subscription:chatgpt","name":"ChatGPT","kind":"subscription"}}],"pluginProviders":[${acme.format("[]")}]}""",
+                ),
+                "PUT /v0/cloud/providers/plugins/acme-inference" to listOf(200 to """{"provider":${acme.format("[\"acme-inference/acme/turbo\"]")}}"""),
+            ),
+        )
+        val client = AgentClient(server, "t")
+        val list = CloudProviders.read(client)
+        assertEquals(com.slopus.happy.conversation.ProviderGroup("subscription:chatgpt", "ChatGPT", "subscription"), list.connections.single().group)
+        val provider = list.pluginProviders.single()
+        assertFalse(provider.added)
+        assertTrue(provider.canManage)
+        assertEquals("Acme AI", provider.pluginName)
+        assertEquals(listOf("Acme Rocket 2", "Acme Turbo"), provider.models.map { it.name })
+        assertEquals("/v0/plugins/images/acme-logo", provider.image?.path)
+        assertEquals("/v0/plugins/images/acme-logo", provider.group?.image?.path)
+        val saved = CloudProviders.setPluginModels(client, provider.id, listOf("acme-inference/acme/turbo"))
+        assertEquals("""{"modelIds":["acme-inference/acme/turbo"]}""", server.asked.last().second.toString())
+        assertEquals(listOf("acme-inference/acme/turbo"), saved?.modelIds)
+        // An older server sends none.
+        val older = Server(mapOf("GET /v0/cloud/providers" to listOf(200 to listing)))
+        assertTrue(CloudProviders.read(AgentClient(older, "t")).pluginProviders.isEmpty())
+        assertTrue(CloudProviders.changes(AgentEvent(null, "plugins.changed", kotlinx.serialization.json.JsonObject(emptyMap()))))
+    }
+
+    @Test
+    fun thePickerKeepsThePluginsProvidersBesideTheConnections() {
+        val config = Json.parseToJsonElement(
+            """{"config":{"models":{"m":{"name":"M"},"p":{"name":"P"}},
+               "providers":{
+                 "openai":{"type":"openai","models":[{"id":"m"}]},
+                 "happy-inference":{"name":"Happy","type":"happy","models":[{"id":"p"}],"group":{"id":"plugin:happy","name":"Happy","kind":"plugin"}}}}}""",
+        ).jsonObject
+        val connections = Json.parseToJsonElement(listing).jsonObject["providers"]!!.let { it as kotlinx.serialization.json.JsonArray }.map { CloudConnection.parse(it.jsonObject)!! }
+        val catalog = ModeCatalog.withConnections(ModeCatalog.parse(config), connections)
+        assertEquals(listOf("operator:openai", "private", "anthropic", "happy-inference"), catalog.providers.map { it.id })
+        assertEquals("plugin:happy", catalog.provider("happy-inference")!!.group?.id)
+    }
+
+    @Test
     fun aGrokKeyGoesToGroksTeamContainer() = runBlocking {
         val server = Server(mapOf("POST /v0/cloud/providers/grok/credentials" to listOf(201 to """{"providerId":"grok","credentialId":"k4"}""")))
         CloudProviders.addCredential(AgentClient(server, "t"), CloudProviders.container(CloudDestination.Team, CloudProviders.GROK), CloudProviders.GROK, "api_key", "xai-x")

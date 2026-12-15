@@ -341,8 +341,8 @@ internal fun Flow<AgentEvent>.signalsFor(agentId: String, needsResync: (AgentEve
     when {
         event.type == AgentEvent.HELLO -> if (needsResync(event)) ConversationSignal.Resync else null
         event.agentId == agentId -> ConversationSignal.Event(event.type, event.data)
-        // The computer's configuration (its models) changed: every conversation's pickers follow.
-        event.type == "config.updated" -> ConversationSignal.Event(event.type, event.data)
+        // The computer's configuration (its models) or a plugin's providers changed: every conversation's pickers follow.
+        event.type == "config.updated" || event.type == Conversation.PLUGINS_CHANGED -> ConversationSignal.Event(event.type, event.data)
         // Its skills changed: a new chat's "/" list follows.
         event.type == Conversation.SKILLS_UPDATED -> ConversationSignal.Event(event.type, event.data)
         else -> null

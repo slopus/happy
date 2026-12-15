@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -133,6 +134,60 @@ class CloudProvidersScreenTest {
         rule.onNodeWithTag(CloudProvidersTags.family(ProviderFamily.Kind.Claude)).performClick()
         rule.waitForIdle()
         assertEquals(CloudProviderFlow.Claude, picked)
+    }
+
+    @Test
+    fun aPluginsProviderIsAddedWithTheModelsChecked() {
+        val saved = ArrayList<Pair<String, List<String>>>()
+        val plugins = PluginProviderFixtures.pluginProviders().filter { !it.added }
+        rule.setHappyContent {
+            CloudAddChooser(null, onPick = {}, onDismiss = {}, plugins = plugins, savePlugin = { id, ids -> saved += id to ids })
+        }
+        rule.onNodeWithTag(CloudProvidersTags.plugin("acme-inference")).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.plugin("happy-inference")).fetchSemanticsNodes().size)
+        rule.onNodeWithTag(CloudProvidersTags.plugin("acme-inference")).performClick()
+        rule.onNodeWithText("Acme Turbo").assertIsDisplayed()
+        rule.onNodeWithText("Choose models for everyone on this server. The Acme AI plugin manages access. Usage is billed to the server's Happy credits.").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.PLUGIN_SAVE).assertIsNotEnabled()
+        rule.onNodeWithTag(CloudProvidersTags.pluginModel("acme-inference/acme/turbo")).performClick()
+        rule.onNodeWithTag(CloudProvidersTags.pluginModel("acme-inference/acme/rocket-2")).performClick()
+        rule.onNodeWithTag(CloudProvidersTags.PLUGIN_SAVE).performClick()
+        rule.waitForIdle()
+        // In the plugin's order, whatever order they were checked in.
+        assertEquals(listOf("acme-inference" to listOf("acme-inference/acme/rocket-2", "acme-inference/acme/turbo")), saved)
+    }
+
+    @Test
+    fun anAddedPluginsProviderIsListedWithItsModels() {
+        val plugins = PluginProviderFixtures.pluginProviders(acmeAdded = true)
+        var opened: String? = null
+        rule.setHappyContent {
+            CloudProvidersScreen(CloudProvidersSource.State.Loaded(emptyList(), plugins), canAdd = false, onAdd = {}, onRetry = {}, onBack = {}, onPluginProvider = { opened = it.id })
+        }
+        rule.onNodeWithText("7 models").assertIsDisplayed()
+        rule.onNodeWithText("2 models").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.pluginProvider("acme-inference")).performClick()
+        assertEquals("acme-inference", opened)
+    }
+
+    @Test
+    fun pluginsProvidersAreHiddenFromThoseWhoMayNotManageThem() {
+        val plugins = PluginProviderFixtures.pluginProviders(acmeAdded = true).map { it.copy(canManage = false) }
+        rule.setHappyContent { CloudProvidersScreen(CloudProvidersSource.State.Loaded(emptyList(), plugins), canAdd = false, onAdd = {}, onRetry = {}, onBack = {}) }
+        assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.pluginProvider("acme-inference")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun removingAPluginsProviderAsksFirstThenChoosesNoModels() {
+        val saved = ArrayList<List<String>>()
+        val acme = PluginProviderFixtures.pluginProviders(acmeAdded = true)[1]
+        rule.setHappyContent { PluginModelsPage(acme, onSave = { saved += it }, onDone = {}, removable = true) }
+        rule.onNodeWithText("Save").assertIsDisplayed()
+        rule.onNodeWithTag(CloudProvidersTags.PLUGIN_REMOVE).performClick()
+        assertTrue(saved.isEmpty())
+        rule.onAllNodesWithText("Remove provider").onLast().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(emptyList<String>()), saved)
     }
 
     /** A sign-in the test drives: [starts] counts the taps, [state] is what it shows. */

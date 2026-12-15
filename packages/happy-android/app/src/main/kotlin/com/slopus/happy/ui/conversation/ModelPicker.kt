@@ -81,6 +81,8 @@ import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelMenus
 import com.slopus.happy.conversation.ServiceTierOption
 import com.slopus.happy.model.settings.ModeOptions
+import com.slopus.happy.plugins.PluginImage
+import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.MenuSpec
 import com.slopus.happy.ui.components.PagePopup
@@ -136,6 +138,9 @@ object ModelPickerSpec {
     val accountMax = 110.dp
     val usageGap = 8.dp
     val chevron = 13.dp
+    /** A plugin's picture before its section's name, the heading's cap height and a little more. */
+    val logo = 16.dp
+    val logoRadius = 4.dp
     /** The bolt after the name of a model its account runs Ultrafast, 4 after it. */
     val bolt = 14.dp
     val boltGap = 4.dp
@@ -167,8 +172,8 @@ internal data class PickerWindow(val label: String, val resets: String? = null, 
 /** What a panel lists (iOS `PickerContent.Line`). */
 internal sealed interface PickerLine {
     data class Notice(val text: String, val warning: Boolean) : PickerLine
-    /** A service: its name, its account, the window it runs low on, and the service whose accounts it opens. */
-    data class Heading(val service: String, val account: String?, val gauges: List<PickerGauge>, val opens: String?, val label: String) : PickerLine
+    /** A service: its name, its account, the window it runs low on, the service whose accounts it opens, and a plugin's picture before the name. */
+    data class Heading(val service: String, val account: String?, val gauges: List<PickerGauge>, val opens: String?, val label: String, val image: PluginImage? = null) : PickerLine
     /**
      * [detail]: a quieter line under its name, the exact name a team's own endpoint is sent.
      * [ultrafast]: the Ultrafast speed's label where the model's account offers it, drawn as a
@@ -258,10 +263,11 @@ private fun windowName(kind: AccountUsage.Window.Kind) =
 private fun gauge(window: AccountUsage.Window, blocked: Boolean) = PickerGauge("${window.left}%", window.left, AccountUsage.tone(window.left, blocked))
 
 /**
- * The model list: a notice about the account first, then each provider under
- * its heading (the name the server gives it, the window it runs low on, and
- * a chevron to its usage), a hairline between them, the selected model
- * checked.
+ * The model list: a notice about the account first, then each section under
+ * its heading (a plugin's picture, the name the server gives the group, the
+ * account it lists when it has a choice of them, the window it runs low on,
+ * and a chevron to its accounts), a hairline between them, the selected
+ * model checked.
  */
 @Composable
 internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now: Long = System.currentTimeMillis()): List<PickerLine> {
@@ -292,12 +298,15 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
         val warning = reading?.warning
         // A Happy Cloud pool always says what it has left, as desktop's dial in its header does.
         val pool = reading?.takeIf { it.accounts.isNotEmpty() }?.let { it.week ?: it.session }
-        val spoken = listOfNotNull(service.label, warning?.let { usageWarningText(it, now) }).joinToString(", ")
+        // The account is named only where the section has a choice of them.
+        val named = account?.label?.takeIf { service.accounts.size > 1 }
+        val spoken = listOfNotNull(service.label, named, warning?.let { usageWarningText(it, now) }).joinToString(", ")
         lines += PickerLine.Heading(
-            service.label, null,
+            service.label, named,
             listOfNotNull((warning?.window ?: pool)?.let { gauge(it, it.blocking) }),
             opens = service.id.takeIf { service.accounts.isNotEmpty() },
             label = spoken,
+            image = service.image,
         )
         for (model in account?.models.orEmpty()) {
             lines += PickerLine.Option(
@@ -671,6 +680,7 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
         ) {
             // The names take what the gauges leave, the service's shrinking last.
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(ModelPickerSpec.headingGap), verticalAlignment = Alignment.CenterVertically) {
+                line.image?.let { AgentPicture(it.path, it.thumbhash, ModelPickerSpec.logo, ModelPickerSpec.logoRadius, fades = false) }
                 Text(line.service, style = small.copy(fontWeight = FontWeight.SemiBold), color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 line.account?.let { Text(it, style = small, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(max = ModelPickerSpec.accountMax)) }
             }
