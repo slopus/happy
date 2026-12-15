@@ -2219,6 +2219,16 @@ change its wire behaviour on Android alone.
   group's logos alone, five across (`TOOLS_PER_SECTION`), no names under
   them (a screen reader hears them), each opening its tool. `ToolJob`'s
   ids are happy-cluster's plugin ids (`search_console`, `app_store`…).
+  The logos of every plugin the step names are in the app
+  (`ui/gates/ToolLogos.kt`'s `BUNDLED_TOOLS`,
+  `drawable-nodpi/plugin_logo_<id>.png`, happy-cluster's own at 224), so
+  the step's first frame has them with no catalog and no fetch (Kirill):
+  `ToolLogo` draws the app's wherever it has one, the server's for any
+  other plugin. Before the catalog answers, and where it can't be read,
+  the cards are the app's own lists (`toolSections`), their logos opening
+  nothing yet; the catalog arriving moves nothing. A plugin added to the
+  step is added to `BUNDLED_TOOLS` with its logo
+  (`everyToolTheStepNamesHasItsLogoInTheApp` checks).
   The last card counts the catalog in tens (`libraryCount`). Only the card's Connect is a button, and does what
   a row's Set up does; connected, the pill stays where it is, disabled, and says
   "Connected" after a check; nothing moves. Its one action: Set up later,
@@ -2226,8 +2236,8 @@ change its wire behaviour on Android alone.
   invite) in the filled one's box (`CloudAction.ghost`), until a tool on the step is
   connected (`toolConnected`), then Continue in the same place; a required
   gate offers neither until it is done. The fixture shows it with
-  `--es gates tools --es connected github`, its logos the PNGs in the
-  app's `files/logos`. A joiner, or
+  `--es gates tools --es connected github`, and with `--es catalog
+  loading` as its first frame has it. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`
   lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of
   Staff conversation, owner or member; `home` (an older server) is home. The choice, sign-in, servers, onboarding and scanner stay

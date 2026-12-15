@@ -39,10 +39,11 @@ import kotlinx.coroutines.launch
  * gate required and blocking. `--es ai chatgpt=2,claude=1` starts the AI
  * step with those accounts. `tools` opens on the tools step alone, over the
  * catalog a Happy Cloud server offers: `--es connected github,vercel`
- * starts with those connected, and the logos are the PNGs in the app's
- * `files/logos`, happy-cluster's own (the `assets` PNG of each of its
- * plugin crates: `github.png`, `app-store.png`, `search-console.png`…;
- * without one, the plugin's fallback tile). Start it with
+ * starts with those connected, and `--es catalog loading` (or `failed`)
+ * holds the catalog back, as the step's first frame has it. The step's own
+ * logos are the app's; any other plugin's is the PNG in the app's
+ * `files/logos` (`image.png`, `models.png`…; without one, the plugin's
+ * fallback tile). Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -203,10 +204,16 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
     /** The tools step's logos, pushed here by hand: `files/logos/<id, dashes for underscores>.png`. */
     private val logos by lazy { java.io.File(filesDir, "logos") }
 
-    /** `--es connected <id>,…`: the tools connected before the step opens. */
+    /** `--es connected <id>,…`: the tools connected before the step opens. `--es catalog loading|failed`: the catalog never answers, or can't be read. */
     private val plugins by lazy {
         val connected = intent.getStringExtra("connected")?.split(",")?.filter { it.isNotBlank() }.orEmpty().toSet()
-        kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.plugins.PluginsState>(com.slopus.happy.plugins.PluginsState.Loaded(snapshot(connected)))
+        kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.plugins.PluginsState>(
+            when (intent.getStringExtra("catalog")) {
+                "loading" -> com.slopus.happy.plugins.PluginsState.Loading
+                "failed" -> com.slopus.happy.plugins.PluginsState.Failed
+                else -> com.slopus.happy.plugins.PluginsState.Loaded(snapshot(connected))
+            },
+        )
     }
 
     /** The plugins Happy Cloud ships (happy-cluster's `hc-plugins-*`, its own and the feature plugins aside), by their real IDs and names. */

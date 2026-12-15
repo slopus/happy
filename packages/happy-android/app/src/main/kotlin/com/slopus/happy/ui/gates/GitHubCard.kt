@@ -47,7 +47,6 @@ import com.slopus.happy.R
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.RoundButtonSize
-import com.slopus.happy.ui.plugins.PluginMark
 import com.slopus.happy.ui.theme.happyTextStyle
 
 /** The GitHub card's measures and colours, shared with iOS's. */
@@ -149,7 +148,7 @@ internal fun GitHubCard(row: PluginRow, onConnect: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().padding(spec.padding)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spec.pictureGap)) {
-                Box(Modifier.testTag(OnboardingStepTags.GITHUB_LOGO)) { PluginMark(row.image, spec.picture, spec.pictureRadius) }
+                Box(Modifier.testTag(OnboardingStepTags.GITHUB_LOGO)) { ToolLogo(row.id, row.image, spec.picture, spec.pictureRadius) }
                 Text(
                     row.name,
                     style = happyTextStyle(fontSize = 20, lineHeight = 24, weight = FontWeight.Bold),

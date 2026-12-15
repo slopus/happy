@@ -248,6 +248,74 @@ class PluginsStepTest {
         }
     }
 
+    // ---- Logos shipped in the app -----------------------------------------------------------------
+
+    @Test
+    fun everyToolTheStepNamesHasItsLogoInTheApp() {
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val named = listOf(GITHUB) + ToolJob.entries.flatMap { it.ids } + MORE_FIRST
+        assertEquals(named.toSet(), BUNDLED_TOOLS.keys)
+        for (id in named) {
+            val tool = BUNDLED_TOOLS.getValue(id)
+            assertEquals(id, tool.id)
+            assertTrue("$id has a name", tool.name.isNotBlank())
+            // A 56 logo at the densest screen, and no more.
+            val logo = BitmapFactory.decodeResource(resources, tool.logo, BitmapFactory.Options().apply { inScaled = false })
+            assertEquals("$id logo width", 224, logo.width)
+            assertEquals("$id logo height", 224, logo.height)
+        }
+    }
+
+    /** The step's first frame, the catalog not yet read and nothing fetched: the cards and every logo are drawn already (Kirill). */
+    @Test
+    fun theCardsAndTheirLogosAreDrawnBeforeTheCatalogAnswers() {
+        val state = MutableStateFlow<PluginsState>(PluginsState.Loading)
+        show(state = state)
+        val ids = ToolJob.Ship.ids + ToolJob.Apps.ids + MORE_FIRST
+        val tags = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.GITHUB_LOGO, OnboardingStepTags.MORE) +
+            ToolJob.entries.map { OnboardingStepTags.tools(it) } + ids.map { OnboardingStepTags.plugin(it) }
+        val before = tags.map(::box)
+        rule.onNodeWithContentDescription("Google Search Console").assertExists()
+        // No picture source at all here: what is drawn is the app's own. Each logo covers its tile, not the card's ground.
+        val frame = rule.onRoot().captureToImage().asAndroidBitmap()
+        val onScreen = listOf(OnboardingStepTags.GITHUB_LOGO to GitHubCardSpec.bottom) + ToolJob.Ship.ids.map { OnboardingStepTags.plugin(it) to ToolJob.Ship.ground }
+        for ((tag, ground) in onScreen) {
+            val tile = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            var drawn = 0
+            var seen = 0
+            for (x in tile.left.toInt() + 8 until tile.right.toInt() - 8 step 6) {
+                for (y in tile.top.toInt() + 8 until minOf(tile.bottom.toInt() - 8, frame.height) step 6) {
+                    val pixel = frame.getPixel(x, y)
+                    seen++
+                    val far = maxOf(
+                        abs(AndroidColor.red(pixel) - (ground.red * 255).toInt()),
+                        abs(AndroidColor.green(pixel) - (ground.green * 255).toInt()),
+                        abs(AndroidColor.blue(pixel) - (ground.blue * 255).toInt()),
+                    )
+                    if (far > 24) drawn++
+                }
+            }
+            assertTrue("$tag is on the first frame", seen > 0)
+            assertTrue("$tag has its logo on the first frame ($drawn of $seen)", drawn * 2 > seen)
+        }
+        // Until the catalog knows a tool, its logo opens nothing.
+        rule.onNodeWithTag(OnboardingStepTags.plugin("vercel"), useUnmergedTree = true).assertIsNotEnabled()
+
+        rule.runOnIdle { state.value = loaded() }
+        rule.waitForIdle()
+        // The catalog arrives and nothing moves; the logos are now ways in.
+        assertEquals(before, tags.map(::box))
+        rule.onNodeWithTag(OnboardingStepTags.plugin("vercel"), useUnmergedTree = true).performClick()
+        assertEquals(listOf("open vercel"), asked)
+    }
+
+    @Test
+    fun whereTheCatalogCantBeReadTheCardsStay() {
+        show(state = MutableStateFlow(PluginsState.Failed))
+        for (job in ToolJob.entries) rule.onNodeWithTag(OnboardingStepTags.tools(job)).assertExists()
+        rule.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
     @Test
     fun theLibraryIsCountedInTensAndNotAtAllUnderTen() {
         assertEquals(10, libraryCount(loaded()))

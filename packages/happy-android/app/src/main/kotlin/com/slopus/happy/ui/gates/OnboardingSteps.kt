@@ -92,7 +92,6 @@ import com.slopus.happy.ui.connection.CloudField
 import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.NotePill
-import com.slopus.happy.ui.plugins.PluginMark
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -366,28 +365,50 @@ internal enum class ToolJob(@StringRes val pitch: Int, @StringRes val note: Int,
 }
 
 /** What [ToolJob.More] shows first; any other follows in the catalog's order. */
-private val MORE_FIRST = listOf("browser_use", "firecrawl", "telegram", "browserbase", "mcp")
+internal val MORE_FIRST = listOf("browser_use", "firecrawl", "telegram", "browserbase", "mcp")
 
 /** At most this many logos a card, one line of them; Plugins lists every one. */
 internal const val TOOLS_PER_SECTION = 5
 
+/**
+ * One tool on a card: its [id] and [name], and the catalog's [plugin] once
+ * the catalog has answered. Before that it is drawn from what the app ships
+ * ([BUNDLED_TOOLS]) and opens nothing.
+ */
+internal data class Tool(val id: String, val name: String, val plugin: Plugin?)
+
 /** One group of the other tools, and the tools it shows. */
-internal data class ToolSection(val job: ToolJob, val plugins: List<Plugin>)
+internal data class ToolSection(val job: ToolJob, val tools: List<Tool>)
 
 /**
  * The other tools the team can connect, by group, then those no group
  * claims ([ToolJob.More]); never a feature plugin or one of [pluginRows].
  * Each section shows at most [TOOLS_PER_SECTION].
+ *
+ * Before the catalog answers, and where it can't be read, the groups are
+ * the ones the app ships ([ToolJob.ids], [MORE_FIRST], each with its
+ * [BUNDLED_TOOLS] name and logo), so the cards and their logos are there on
+ * the step's first frame and nothing arrives under the person's eyes. The
+ * catalog then says what the server really offers.
  */
 internal fun toolSections(gate: OnboardingGate.Kind.Plugins, state: PluginsState): List<ToolSection> {
     val shown = pluginRows(gate, state).map { it.id }.toSet()
-    val offered = (state as? PluginsState.Loaded)?.snapshot?.plugins.orEmpty().filter { !it.feature && it.id !in shown }
-    val claimed = ToolJob.entries.flatMap { it.ids }.toSet()
-    val rest = offered.filter { it.id !in claimed }.sortedBy { MORE_FIRST.indexOf(it.id).let { i -> if (i == -1) MORE_FIRST.size else i } }
-    val sections = ToolJob.entries.map { job ->
-        ToolSection(job, if (job == ToolJob.More) rest else job.ids.mapNotNull { id -> offered.firstOrNull { it.id == id } })
+    val snapshot = (state as? PluginsState.Loaded)?.snapshot
+    val sections = if (snapshot == null) {
+        ToolJob.entries.map { job ->
+            val ids = if (job == ToolJob.More) MORE_FIRST else job.ids
+            ToolSection(job, ids.filter { it !in shown }.mapNotNull { BUNDLED_TOOLS[it] }.map { Tool(it.id, it.name, null) })
+        }
+    } else {
+        val offered = snapshot.plugins.filter { !it.feature && it.id !in shown }
+        val claimed = ToolJob.entries.flatMap { it.ids }.toSet()
+        val rest = offered.filter { it.id !in claimed }.sortedBy { MORE_FIRST.indexOf(it.id).let { i -> if (i == -1) MORE_FIRST.size else i } }
+        ToolJob.entries.map { job ->
+            val plugins = if (job == ToolJob.More) rest else job.ids.mapNotNull { id -> offered.firstOrNull { it.id == id } }
+            ToolSection(job, plugins.map { Tool(it.id, it.name, it) })
+        }
     }
-    return sections.filter { it.plugins.isNotEmpty() }.map { it.copy(plugins = it.plugins.take(TOOLS_PER_SECTION)) }
+    return sections.filter { it.tools.isNotEmpty() }.map { it.copy(tools = it.tools.take(TOOLS_PER_SECTION)) }
 }
 
 /**
@@ -510,11 +531,11 @@ internal object ToolsSpec {
     const val CARD_EDGE_ALPHA = 0.14f
 }
 
-/** A plugin's logo with a faint edge in [edge], so a logo the colour of its ground still reads. */
+/** A plugin's logo ([ToolLogo]) with a faint edge in [edge], so a logo the colour of its ground still reads. */
 @Composable
-private fun EdgedMark(image: PluginImage?, size: Dp, radius: Dp, edge: Color = HappyTheme.colors.text.copy(alpha = ToolsSpec.EDGE_ALPHA)) {
+private fun EdgedMark(id: String, image: PluginImage?, size: Dp, radius: Dp, edge: Color = HappyTheme.colors.text.copy(alpha = ToolsSpec.EDGE_ALPHA)) {
     Box(Modifier.size(size).border(1.dp, edge, RoundedCornerShape(radius))) {
-        PluginMark(image, size, radius)
+        ToolLogo(id, image, size, radius)
     }
 }
 
@@ -599,25 +620,29 @@ private fun ToolCard(section: ToolSection, library: Int?, onOpen: (Plugin) -> Un
                 val side = minOf(ToolsSpec.tile, (maxWidth - ToolsSpec.tileGap * (TOOLS_PER_SECTION - 1)) / TOOLS_PER_SECTION)
                 val gap = (maxWidth - side * TOOLS_PER_SECTION) / (TOOLS_PER_SECTION - 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    for (plugin in section.plugins) ToolTile(plugin, side, onOpen = { onOpen(plugin) })
+                    for (tool in section.tools) ToolTile(tool, side, onOpen = { tool.plugin?.let(onOpen) })
                 }
             }
         }
     }
 }
 
-/** One tool on its group's card: its logo alone, [side] square, named for a screen reader. */
+/**
+ * One tool on its group's card: its logo alone, [side] square, named for a
+ * screen reader. A target once the catalog knows it ([Tool.plugin]); until
+ * then it is drawn where it will be and opens nothing.
+ */
 @Composable
-private fun ToolTile(plugin: Plugin, side: Dp, onOpen: () -> Unit) {
+private fun ToolTile(tool: Tool, side: Dp, onOpen: () -> Unit) {
     val radius = side * ToolsSpec.TILE_RADIUS
     Box(
         Modifier
-            .testTag(OnboardingStepTags.plugin(plugin.id))
+            .testTag(OnboardingStepTags.plugin(tool.id))
             .clip(RoundedCornerShape(radius))
-            .clickable(role = Role.Button, onClickLabel = null, onClick = onOpen)
-            .semantics { contentDescription = plugin.name },
+            .clickable(enabled = tool.plugin != null, role = Role.Button, onClickLabel = null, onClick = onOpen)
+            .semantics { contentDescription = tool.name },
     ) {
-        EdgedMark(plugin.image, side, radius, Color.White.copy(alpha = ToolsSpec.CARD_EDGE_ALPHA))
+        EdgedMark(tool.id, tool.plugin?.image, side, radius, Color.White.copy(alpha = ToolsSpec.CARD_EDGE_ALPHA))
     }
 }
 
@@ -637,7 +662,7 @@ private fun PluginGateRow(row: PluginRow, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        EdgedMark(row.image, ToolsSpec.rowPicture, ToolsSpec.rowPictureRadius)
+        EdgedMark(row.id, row.image, ToolsSpec.rowPicture, ToolsSpec.rowPictureRadius)
         Column(Modifier.weight(1f)) {
             Text(row.name, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val subtitle = if (row.required && !row.active) stringResource(R.string.cloud_onboarding_required) else row.description
