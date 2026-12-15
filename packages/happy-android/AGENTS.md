@@ -2144,7 +2144,7 @@ change its wire behaviour on Android alone.
   as `capabilities` offers them (Bedrock and Custom for providers.manage
   only), each with its accounts counted from `GET /v0/cloud/providers`'
   credentials (a custom endpoint from `/v0/config`'s providers with a
-  `protocol`), opening that provider's own bottom sheet: save line,
+  `protocol`), opening that provider's own bottom sheet:
   Connect with, its steps, then "<Provider> connected" with Add another
   and Done. During onboarding the sheet has no save line (Kirill): a
   credential goes to the team where the person may add for it, else their
