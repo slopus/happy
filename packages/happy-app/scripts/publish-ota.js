@@ -37,8 +37,10 @@ function parseArgs(argv) {
     else if (a === '--source-type') out.sourceType = argv[++i];
     else if (a === '--source-number') out.sourceNumber = argv[++i];
     else if (a === '--source-url') out.sourceUrl = argv[++i];
+    else if (a === '--source-head-sha') out.sourceHeadSha = argv[++i];
     else if (a === '--skip-latest') out.skipLatest = true;
     else if (a === '--write-latest') out.skipLatest = false;
+    else if (a === '--skip-public-head-check') out.skipPublicHeadCheck = true;
     else if (a.startsWith('--variant=')) out.variant = a.slice('--variant='.length);
     else if (a.startsWith('--channel=')) out.channel = a.slice('--channel='.length);
     else if (a.startsWith('--platform=')) out.platform = a.slice('--platform='.length);
@@ -49,6 +51,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--source-type=')) out.sourceType = a.slice('--source-type='.length);
     else if (a.startsWith('--source-number=')) out.sourceNumber = a.slice('--source-number='.length);
     else if (a.startsWith('--source-url=')) out.sourceUrl = a.slice('--source-url='.length);
+    else if (a.startsWith('--source-head-sha=')) out.sourceHeadSha = a.slice('--source-head-sha='.length);
     else if (a.startsWith('--latest=')) out.skipLatest = !/^(1|true|yes)$/i.test(a.slice('--latest='.length));
   }
   return out;
@@ -67,8 +70,9 @@ const DIST_DIR = process.env.OTA_DIST_DIR || path.join(__dirname, '..', 'dist');
 const ALIYUN_BIN = process.env.ALIYUN_BIN || 'aliyun'; // aliyun CLI 可执行名/路径
 const OSS_UPLOAD_ENDPOINT = process.env.OSS_UPLOAD_ENDPOINT || `https://${REGION}.aliyuncs.com`;
 const OSS_ADDRESSING_STYLE = process.env.OSS_ADDRESSING_STYLE || 'virtual';
-// OSS 公开访问域名（https）
-const OSS_PUBLIC_BASE = `https://${BUCKET}.${REGION}.aliyuncs.com`;
+const SKIP_PUBLIC_HEAD_CHECK = Boolean(ARGS.skipPublicHeadCheck) || process.env.OTA_SKIP_PUBLIC_HEAD_CHECK === '1';
+// OSS 公开访问域名（https），测试可通过 OTA_OSS_PUBLIC_BASE 指向本地 mock HTTP 服务
+const OSS_PUBLIC_BASE = (process.env.OTA_OSS_PUBLIC_BASE || `https://${BUCKET}.${REGION}.aliyuncs.com`).replace(/\/+$/, '');
 // ===================================================
 
 if (VARIANT) {
@@ -113,6 +117,43 @@ function toUUID(hashHex) {
   );
 }
 
+function normalizeEtag(etag) {
+  return String(etag || '').trim().replace(/^W\//i, '').replace(/^"|"$/g, '').toLowerCase();
+}
+
+// 上传完成后对公开主包 URL 做 0 字节正文的 HEAD 探测，核对公网可达性、大小与 ETag。
+async function verifyPublicBundleHead(url, expectedSize, expectedEtag) {
+  const verifiedAt = new Date().toISOString();
+  if (SKIP_PUBLIC_HEAD_CHECK) {
+    return { skipped: true, status: null, contentLength: expectedSize, etag: normalizeEtag(expectedEtag), crc64: null, verifiedAt };
+  }
+  const response = await fetch(url, {
+    method: 'HEAD',
+    redirect: 'follow',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (response.status !== 200) {
+    throw new Error(`主包公网 HEAD 校验失败: HTTP ${response.status} (${url})`);
+  }
+  const contentLength = Number(response.headers.get('content-length'));
+  if (!Number.isFinite(contentLength) || contentLength !== expectedSize) {
+    throw new Error(`主包公网 HEAD 大小不匹配: expected ${expectedSize}, got ${response.headers.get('content-length')}`);
+  }
+  const remoteEtag = normalizeEtag(response.headers.get('etag'));
+  const expectedNormalized = normalizeEtag(expectedEtag);
+  if (!remoteEtag || remoteEtag !== expectedNormalized) {
+    throw new Error(`主包公网 HEAD ETag 不匹配: expected ${expectedNormalized}, got ${remoteEtag || '(missing)'}`);
+  }
+  return {
+    skipped: false,
+    status: response.status,
+    contentLength,
+    etag: remoteEtag,
+    crc64: response.headers.get('x-oss-hash-crc64ecma') || null,
+    verifiedAt,
+  };
+}
+
 // 读取当前 git 信息，作为本次 OTA 版本的人类可读标识（任何子命令失败都退化为空字段，不影响发布）
 function gitInfo() {
   const run = (args) => {
@@ -122,8 +163,12 @@ function gitInfo() {
       return '';
     }
   };
+  const fullSha = run(['rev-parse', 'HEAD']);
+  const sourceHeadSha = String(ARGS.sourceHeadSha || process.env.OTA_SOURCE_HEAD_SHA || fullSha || '').trim();
   return {
     sha: run(['rev-parse', '--short', 'HEAD']),
+    fullSha,
+    sourceHeadSha,
     branch: run(['rev-parse', '--abbrev-ref', 'HEAD']),
     subject: run(['log', '-1', '--pretty=%s']),
     dirty: run(['status', '--porcelain']).length > 0, // 工作区有未提交改动时为 true
@@ -253,6 +298,7 @@ async function main() {
   const assetList = fileMeta.assets || [];
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'paws-ota-assets-'));
   let assets;
+  let verifiedBundle;
   try {
     const stagedBundle = path.join(staging, 'bundles');
     const stagedAssets = path.join(staging, 'assets');
@@ -275,10 +321,14 @@ async function main() {
         url: `${OSS_PUBLIC_BASE}/${sharedPrefix}/assets/${name}`,
       };
     });
-    syncDirectory(stagedBundle, BUCKET, `${sharedPrefix}/bundles/`, {
+    const bundleSync = syncDirectory(stagedBundle, BUCKET, `${sharedPrefix}/bundles/`, {
       cacheControl: 'public,max-age=31536000,immutable',
       contentType: 'application/javascript',
     });
+    verifiedBundle = bundleSync.verifiedObjects && bundleSync.verifiedObjects[bundleKey];
+    if (!verifiedBundle || !verifiedBundle.etag) {
+      throw new Error(`主包上传校验缺少 ETag 证据: ${bundleKey}`);
+    }
     if (assets.length > 0) {
       syncDirectory(stagedAssets, BUCKET, `${sharedPrefix}/assets/`, {
         cacheControl: 'public,max-age=31536000,immutable',
@@ -287,6 +337,9 @@ async function main() {
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }
+
+  // 5b) 在发布 manifest / 切换 latest 前，对主包公网 URL 做 0 字节正文 HEAD 校验。
+  const headCheck = await verifyPublicBundleHead(launchAsset.url, bundleBuf.length, verifiedBundle.etag);
 
   // 6) 组装 manifest（extra.git 记录本次发布对应的 commit，回退时据此辨认是哪个版本）
   const manifest = {
@@ -302,15 +355,54 @@ async function main() {
   // 7) 先写入历史 manifest 和版本元信息，最后才切换 latest 指针。
   //    任何早期上传失败都不会让生产设备看到不完整的版本。
   //    路径含 channel 段：manifests/<platform>/<runtime>/<channel>/latest.json
+  const manifestJson = JSON.stringify(manifest, null, 2);
+  const manifestSha256 = crypto.createHash('sha256').update(manifestJson).digest('hex');
   const tmpManifest = path.join(os.tmpdir(), `ota-manifest-${stamp}.json`);
-  fs.writeFileSync(tmpManifest, JSON.stringify(manifest, null, 2));
+  fs.writeFileSync(tmpManifest, manifestJson);
   const channelPrefix = `manifests/${PLATFORM}/${RUNTIME_VERSION}/${CHANNEL}`;
   const manifestKey = `${channelPrefix}/latest.json`;
   // 同时按时间戳留一份备份，方便回滚
   const stampedManifestKey = `${channelPrefix}/${stamp}.json`;
-  // 8) 额外上传一份轻量「版本元信息」（meta），只含时间戳 + git + display。
-  //    回退脚本读这个小文件即可展示「这是哪个 commit」，无需下载体积较大的整份 manifest。
-  const meta = { stamp, createdAt: manifest.createdAt, id: manifest.id, channel: CHANNEL, git, display };
+  // 8) 额外上传一份轻量「版本元信息」（meta），含时间戳 + git + display + 制品校验摘要。
+  //    回退脚本和跨 Agent 只读验收读这个小文件即可，无需下载整包 JS。
+  const isCi = process.env.GITHUB_ACTIONS === 'true';
+  const ciRunId = process.env.GITHUB_RUN_ID ? String(process.env.GITHUB_RUN_ID) : null;
+  const ciRepo = process.env.GITHUB_REPOSITORY || '';
+  const ciServerUrl = (process.env.GITHUB_SERVER_URL || 'https://github.com').replace(/\/+$/, '');
+  const ciRunUrl = ciRunId && ciRepo ? `${ciServerUrl}/${ciRepo}/actions/runs/${ciRunId}` : null;
+  const artifact = {
+    bundleKey,
+    bundleSha256,
+    bundleMd5: launchAsset.key,
+    bundleSize: bundleBuf.length,
+    bundleEtag: verifiedBundle.etag,
+    ...(headCheck.crc64 ? { bundleCrc64: headCheck.crc64 } : {}),
+    manifestKey: stampedManifestKey,
+    manifestSha256,
+    assetCount: assets.length,
+  };
+  const verification = {
+    method: headCheck.skipped
+      ? (isCi ? 'ci-upload-etag' : 'local-upload-etag')
+      : (isCi ? 'ci-upload-etag+public-head' : 'local-upload-etag+public-head'),
+    publicHeadStatus: headCheck.status,
+    verifiedAt: headCheck.verifiedAt,
+    ...(ciRunId ? { ciRunId } : {}),
+    ...(ciRunUrl ? { ciRunUrl } : {}),
+    ...(process.env.GITHUB_WORKFLOW ? { ciWorkflow: process.env.GITHUB_WORKFLOW } : {}),
+  };
+  const meta = {
+    stamp,
+    createdAt: manifest.createdAt,
+    id: manifest.id,
+    channel: CHANNEL,
+    platform: PLATFORM,
+    runtimeVersion: RUNTIME_VERSION,
+    git,
+    display,
+    artifact,
+    verification,
+  };
   const tmpMeta = path.join(os.tmpdir(), `ota-meta-${stamp}.json`);
   fs.writeFileSync(tmpMeta, JSON.stringify(meta, null, 2));
   try {
@@ -332,8 +424,12 @@ async function main() {
   console.log('时间戳版本:', stamp);
   console.log('覆盖 latest:', WRITE_LATEST ? 'yes' : 'no');
   console.log('新版本 id:', manifest.id);
+  console.log('主包摘要:', `sha256=${bundleSha256} · size=${bundleBuf.length} B · etag=${verifiedBundle.etag}${headCheck.status ? ` · HEAD=${headCheck.status}` : ''}`);
   if (git.sha) {
     console.log('对应 commit:', `${git.sha}${git.dirty ? '*' : ''} ${git.subject}`);
+  }
+  if (git.sourceHeadSha && git.sourceHeadSha !== git.fullSha) {
+    console.log('源码 head SHA:', git.sourceHeadSha);
   }
   if (display.title) {
     console.log('展示标题:', display.title);
@@ -353,6 +449,15 @@ async function main() {
       `ota_latest_updated=${WRITE_LATEST ? 'true' : 'false'}`,
       `ota_deep_link=paws://ota-switch?channel=${CHANNEL}&stamp=${stamp}`,
       `ota_commit=${git.sha || ''}`,
+      `ota_full_commit=${git.fullSha || ''}`,
+      `ota_source_head_sha=${git.sourceHeadSha || ''}`,
+      `ota_bundle_key=${bundleKey}`,
+      `ota_bundle_sha256=${bundleSha256}`,
+      `ota_bundle_size=${bundleBuf.length}`,
+      `ota_bundle_etag=${verifiedBundle.etag}`,
+      `ota_bundle_crc64=${headCheck.crc64 || ''}`,
+      `ota_manifest_sha256=${manifestSha256}`,
+      `ota_public_head_status=${headCheck.status ?? ''}`,
     ];
     fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
   }

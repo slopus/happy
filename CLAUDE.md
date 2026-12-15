@@ -218,8 +218,9 @@ gh run list --repo wangjs-jacky/happy --commit <merge-sha> \
 ```
 
 - **OTA**：仅当合并命中 `ota-production.yml` 的路径过滤时才会产生 run。若 run 成功，
-  从 job summary 或 merge commit comment 记录并报告 Update ID、channel、runtimeVersion
-  与 manifest URL。若仅 Web 或无手机运行文件变化使发布 job 跳过，报告“已跳过 OTA，
+  从 job summary 或 merge commit comment 记录并报告 Update ID、stamp、channel、runtimeVersion
+  与 manifest URL，并统一使用 `pnpm ota:verify --commit <merge-sha> --channel production --check-latest`
+  完成只读核验（可信 CI Run + 轻量 manifest/meta + 主包公网 `HEAD`，**禁止常规整包下载 45 MB 主包重算 SHA-256**）。若仅 Web 或无手机运行文件变化使发布 job 跳过，报告“已跳过 OTA，
   无需因此重建 APK”。若 native-sensitive 检查使发布 job 跳过，必须明确报告“未发布 OTA”
   及需要匹配原生包的后续动作；若不命中路径过滤，则报告“未触发 OTA”，不得把它表述为
   已发布。失败或取消同样是发布未完成，必须报告并继续处理或交由维护者决定。
@@ -447,24 +448,28 @@ NODE_ENV=production APP_ENV="$VARIANT" \
 
 ### 频道模型与常见误区（传承 · 反复踩过）
 
-- **preview 频道的 `latest.json` 被所有 JS-compatible PR 共享、谁最后发谁覆盖**：对 `main` 提的 PR 会触发自动 `ota-preview`，但 workflow 检测到原生依赖、lockfile、Expo config、runtime mapping 或 native/plugin 目录变化时会跳过发布，直到匹配的新二进制就绪后手动 dispatch。所以「preview latest」≠ 你某个 PR 的包；想在真机看某个具体 PR，必须用「定向锁版本」（版本浏览站扫码 / App 内 Developer→OTA→OTA Versions 选该 stamp），不能只跟 latest。
-- **生产 OTA 不在 PR 的 checks 里**：`ota-production.yml` 触发条件是 **push 到 `main`（即合并 PR）**，不是 `pull_request`。所以它**不会出现在 PR 页面的检查列表**——合并后它作为一个**独立的 push 触发 run**（工作流名「Self-hosted OTA production (on merge to main)」）才跑。native-sensitive merge 会由兼容性 job 标记并跳过实际发布；JS-compatible merge 才会继续上传。盯着 PR checks 找生产 OTA 会误以为「没发」，去 **Actions 页**看那个 run 才对。preview OTA 才是挂在 PR 上的。
+- **PR 预览改为按需发布，默认一律 `--skip-latest` 不覆盖共享 `preview/latest.json`**：对 `main` 提 PR 或追加推送不会再自动触发 `ota-preview.yml`。需要手机真机预览时，优先通过对话由 Agent 触发 `gh workflow run ota-preview.yml --repo wangjs-jacky/happy -f pr_number=<n>`，或在 PR 上添加一次性标签 `ota-preview`（受理后自动移除）。同一 `pr_head_sha` 已有通过校验的预览包时会自动复用，跳过重复构建与上传；仅在显式勾选 `update_latest: true`（或本机运行 `pnpm ota:selfhost:preview:latest`）时才会推进全局 `preview/latest.json`。想在真机看某个具体 PR，通过评论里的 stamp / deep link / App 内 Developer→OTA→OTA Versions 锁定该版本。
+- **跨 Agent 验收复用（零整包下载）**：CI 发布时已核对 OSS 服务端 `Size + ETag` 并对主包执行 0 字节正文的公网 `HEAD` 探测，同时将 `bundleSha256 / bundleSize / bundleEtag / manifestSha256 / ciRunId` 写入 `meta/*.json` 与 PR/commit 评论。任何 Agent 验收 OTA 发布与制品一致性时，统一执行：
+  - PR 预览：`pnpm ota:verify --pr <number> --channel preview`
+  - 生产发布：`pnpm ota:verify --commit <merge-sha> --channel production --check-latest`
+  常规验收**禁止**把完整 JS 主包从 OSS 公网 `GET` 回本机重算 SHA-256（仅排查疑似内容损坏时显式加 `--full-download`）。`ota:verify` 通过只代表发布与制品一致，不等同真机已下载或功能正常。
+- **生产 OTA 不在 PR 的 checks 里**：`ota-production.yml` 触发条件是 **push 到 `main`（即合并 PR）**，不是 `pull_request`。所以它**不会出现在 PR 页面的检查列表**——合并后它作为一个**独立的 push 触发 run**（工作流名「Self-hosted OTA production (on merge to main)」）才跑。native-sensitive merge 会由兼容性 job 标记并跳过实际发布；JS-compatible merge 才会继续上传。盯着 PR checks 找生产 OTA 会误以为「没发」，去 **Actions 页**看那个 run 才对。preview OTA 才是按需挂在 PR 上的。
 - **手机拉不到 OTA 的排查顺序**：设置→连点版本号→Developer→**Expo Constants**，核对 **Channel**（preview/production，决定拉哪条频道）+ **Runtime Version**（必须与该 runtime 的 OTA 通道一致，对不上永远跳过）+ **Update ID**（对上 `manifests/android/<rt>/<ch>/latest.json` 的 `id`）。再确认没在 OTA Versions 里锁死旧 stamp。FC 服务按请求头 `expo-runtime-version` 动态取路径，**改 runtime 不用重部署 FC**。
 
 ### 发布
 
 ```bash
 cd packages/happy-app
-pnpm ota:selfhost            # 发到 production 频道（= node scripts/publish-ota.js，缺省 production）
-pnpm ota:selfhost:preview    # 发到 preview 频道（= ... --channel preview，仅 preview 包能拉到）
+pnpm ota:selfhost                # 发到 production 频道（= node scripts/publish-ota.js，缺省 production）
+pnpm ota:selfhost:preview        # 发到 preview 频道并默认 --skip-latest（仅写独立 stamp，不覆盖 preview/latest.json）
+pnpm ota:selfhost:preview:latest # 显式推送并覆盖共享 preview/latest.json（谨慎使用）
+pnpm ota:verify --pr <n> --channel preview  # 跨 Agent 零整包下载验收（也可在仓库根目录运行 pnpm ota:verify）
 # 也可手动指定：node scripts/publish-ota.js --channel <channel> --platform <android|ios>
 ```
 
-- **PR 预览自动化**：协作者把分支推到本仓库并对 `main` 提 PR 后，`.github/workflows/ota-preview.yml`
-  会自动 `expo export` + 发到 `preview` 频道，并在 PR 上评论 Update ID 与验证步骤。开发用 preview 包真机预览，
-  确认无误再合并。命中 native-sensitive 路径时自动发布会跳过，必须先构建并安装匹配 runtime 的新包，再手动 dispatch。需在仓库 Secrets 配 `ALIYUN_OSS_ACCESS_KEY_ID` / `ALIYUN_OSS_ACCESS_KEY_SECRET`（建议用只授权该桶的 RAM 子账号）。fork 来的 PR 因拿不到 secret 会自动跳过。
-- 建议**先在功能分支提交一次再发**，让发出去的包对得上一个明确 commit。
-- **默认验收闭环**：凡是 `packages/happy-app` 的用户可见 JS/UI/交互改动，完成本地测试/类型检查后，默认还要执行一次 `pnpm ota:selfhost:preview`，把 preview OTA 当成给用户验收的标准交付物；只有原生改动、runtimeVersion 不兼容或其他明确不能走 OTA 的场景，才允许例外，并且要把阻塞写明。
+- **PR 按需预览工作流**：`.github/workflows/ota-preview.yml` 仅在 PR 添加一次性标签 `ota-preview` 或手动 `workflow_dispatch`（推荐传 `pr_number`）时触发；命中 native-sensitive / web-only / no-runtime-change 时跳过发布并在 PR 评论说明原因。fork 来的 PR 由 same-repo 守卫拒绝，绝不暴露 `ALIYUN_OSS_ACCESS_KEY_ID` / `ALIYUN_OSS_ACCESS_KEY_SECRET`。
+- 建议**先在功能分支提交并推送 PR 再按需触发 CI 预览**，避免本机重复打包；仅在明确需要本地验证未推送草稿时再使用 `pnpm ota:selfhost:preview`。
+- **预览验收闭环（按需）**：完成本地测试/类型检查后，**不再默认自动发布预览 OTA**。只有用户明确要求在手机上体验、或任务需要真机预览验收时，才先用 `pnpm ota:verify --pr <n> --channel preview` 检查当前 `head` 是否已有可复用预览，未命中时再触发按需预览 CI；原生改动或 runtimeVersion 不兼容时仍走 APK 流程并明确说明阻塞。
 - **OTA 回复格式**：只要这次交付里实际发布了 Paws OTA，给用户的回复里除人类可读说明外，还要额外附上一段结构化的
   `<happy-ota-preview> ... </happy-ota-preview>` 元数据块（标签名是兼容协议），方便客户端右侧面板直接提取和展示。
 - 发布成功会打印「频道 / 新版本 id（UUID）/ manifest 地址」。OSS 上版本结构（按频道分层）：

@@ -1,92 +1,333 @@
-name: Self-hosted OTA preview (per PR)
-run-name: '${{ github.event.pull_request.title || github.ref_name }} · OTA 预览 ${{ github.event.pull_request.number && format(''· PR #{0}'', github.event.pull_request.number) || '''' }}'
+name: Self-hosted OTA preview (on demand)
+run-name: '${{ github.event.pull_request.title || (inputs.pr_number && format(''PR #{0}'', inputs.pr_number)) || github.ref_name }} · OTA 预览${{ github.event.pull_request.number && format('' · PR #{0}'', github.event.pull_request.number) || '''' }}'
 
-# 给开发预览用的 OTA：影响手机的 JS-compatible PR 一开/更新就把这次改动以 OTA 形式发到「preview 频道」的
-# 时间戳版本，但不覆盖全局 latest.json，避免多个 PR 并行时互相抢走 preview latest。
-# 命中原生依赖、runtime 或原生配置时只报告跳过，等匹配二进制就绪后手动触发。
-# 装了 preview 包的开发者通过评论里的 stamp/deep link 锁定到本 PR 版本；确认没问题再合并 PR。
-# 生产用户走 production 频道，完全不受影响。
-#
-# 触发与安全：
-# - 只在「同仓库分支」且 OTA-compatible 的 PR 上发布（协作者把分支推到本仓库）。来自 fork 的 PR 拿不到
-#   仓库 secret，会自动跳过（见各 job 的 if 守卫），避免泄露阿里云 AccessKey。
-# - 需要在仓库 Settings → Secrets 配置：
-#     ALIYUN_OSS_ACCESS_KEY_ID      —— 仅对 OSS 桶 happy-app-ota-jacky 有读写权限的子账号 AK
-#     ALIYUN_OSS_ACCESS_KEY_SECRET  —— 对应 SK
-#   强烈建议用「只授权该桶」的 RAM 子账号，最小权限。
+# 按需发布的开发预览 OTA：
+# - 不再在 PR opened / synchronize / reopened 时自动发包，避免每轮修改都产生无人验收的预览包。
+# - 需要手机真机体验时，通过以下任一方式按需触发：
+#   1. 给 PR 加上一次性标签 `ota-preview`（受理后自动移除，后续 push 不会自动重发）
+#   2. 手动 workflow_dispatch（推荐填 pr_number，或由 Agent 在对话里代为触发）
+# - 无论哪种触发方式，默认一律 `--skip-latest`，只写独立时间戳版本，不覆盖共享 `preview/latest.json`；
+#   仅在显式勾选 `update_latest: true` 时才推进全局 preview latest。
+# - 同一 PR head SHA 已有通过校验的预览包时自动幂等复用，跳过构建与上传。
+# - 严禁为 fork PR 暴露阿里云 OSS 凭证（由 same-repo 守卫强制拒绝）。
 
 on:
     pull_request:
-        types: [opened, synchronize, reopened]
+        types: [labeled]
         branches:
             - main
-        paths:
-            - 'packages/happy-app/**'
-            - 'scripts/classify-ota-impact.cjs'
-            - '.github/workflows/ota-preview.yml'
-            - 'patches/fix-expo-camera-scanner-transitions.cjs'
-            - 'scripts/postinstall.cjs'
-            # Documentation and tests do not change the shipped Expo bundle.
-            - '!packages/happy-app/scripts/**'
-            - '!packages/happy-app/**/*.md'
-            - '!packages/happy-app/**/*.test.*'
-            - '!packages/happy-app/**/*.spec.*'
     workflow_dispatch:
+        inputs:
+            pr_number:
+                description: 'PR number to build preview OTA for (recommended; omit to build selected branch)'
+                required: false
+                type: string
+            update_latest:
+                description: 'Also overwrite shared preview/latest.json (default false)'
+                required: false
+                type: boolean
+                default: false
+            force_rebuild:
+                description: 'Ignore existing verified preview for same head SHA and force rebuild'
+                required: false
+                type: boolean
+                default: false
+            allow_native_override:
+                description: 'Bypass native-sensitive guard (only after matching preview APK is installed)'
+                required: false
+                type: boolean
+                default: false
 
-# 同一个 PR 后续推送会取消上一次未完成的预览发布，避免抢跑覆盖
+# 同一 PR/分支按需预览排队执行，避免多 Agent 并发请求把正在构建的任务砍掉；
+# 排队后的后继任务会在 classify-ota-compatibility 阶段直接命中同 head SHA 幂等复用。
 concurrency:
-    group: ota-preview-${{ github.event.pull_request.number || github.ref }}
-    cancel-in-progress: true
+    group: ota-preview-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
+    cancel-in-progress: false
 
 permissions:
     contents: read
     pull-requests: write
+    issues: write
+    actions: read
 
 jobs:
     classify-ota-compatibility:
+        if: >-
+            github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'pull_request' && github.event.label.name == 'ota-preview')
         runs-on: ubuntu-latest
         outputs:
             ota-compatible: ${{ steps.changes.outputs.ota_compatible }}
+            delivery-reason: ${{ steps.changes.outputs.delivery_reason }}
+            should-publish: ${{ steps.reuse.outputs.should_publish }}
+            reused: ${{ steps.reuse.outputs.reused }}
+            same-repo: ${{ steps.target.outputs.same_repo }}
+            pr-number: ${{ steps.target.outputs.pr_number }}
+            base-sha: ${{ steps.diff_refs.outputs.base_sha }}
+            head-sha: ${{ steps.target.outputs.head_sha }}
+            checkout-ref: ${{ steps.target.outputs.checkout_ref }}
+            pr-title: ${{ steps.target.outputs.pr_title }}
+            pr-url: ${{ steps.target.outputs.pr_url }}
         steps:
+            - name: Resolve target PR and fork guard
+              id: target
+              uses: actions/github-script@v7
+              env:
+                  INPUT_PR_NUMBER: ${{ inputs.pr_number || '' }}
+              with:
+                  script: |
+                      const { owner, repo } = context.repo;
+                      const fullRepo = `${owner}/${repo}`;
+                      const cleanLine = (value) => String(value || '').replace(/\r?\n/g, ' ').trim();
+
+                      if (context.eventName === 'pull_request') {
+                        const pr = context.payload.pull_request;
+                        const sameRepo = Boolean(pr?.head?.repo && pr.head.repo.full_name === fullRepo);
+                        core.setOutput('same_repo', sameRepo ? 'true' : 'false');
+                        core.setOutput('pr_number', String(pr.number));
+                        core.setOutput('base_sha', pr.base.sha);
+                        core.setOutput('head_sha', pr.head.sha);
+                        core.setOutput('checkout_ref', pr.head.sha);
+                        core.setOutput('pr_title', cleanLine(pr.title));
+                        core.setOutput('pr_url', pr.html_url || '');
+                        if (!sameRepo) {
+                          core.warning(`Fork PR #${pr.number} skipped: OSS secrets are restricted to ${fullRepo}.`);
+                        }
+                        return;
+                      }
+
+                      const rawPr = (process.env.INPUT_PR_NUMBER || '').trim().replace(/^#/, '');
+                      if (rawPr) {
+                        if (!/^\d+$/.test(rawPr)) {
+                          core.setFailed(`Invalid pr_number input: ${rawPr}`);
+                          return;
+                        }
+                        const { data: pr } = await github.rest.pulls.get({
+                          owner,
+                          repo,
+                          pull_number: Number(rawPr),
+                        });
+                        const sameRepo = Boolean(pr?.head?.repo && pr.head.repo.full_name === fullRepo);
+                        core.setOutput('same_repo', sameRepo ? 'true' : 'false');
+                        core.setOutput('pr_number', String(pr.number));
+                        core.setOutput('base_sha', pr.base.sha);
+                        core.setOutput('head_sha', pr.head.sha);
+                        core.setOutput('checkout_ref', pr.head.sha);
+                        core.setOutput('pr_title', cleanLine(pr.title));
+                        core.setOutput('pr_url', pr.html_url || '');
+                        if (!sameRepo) {
+                          core.setFailed(`Refusing preview OTA for fork PR #${pr.number}: head repo must equal ${fullRepo}.`);
+                        }
+                        return;
+                      }
+
+                      core.setOutput('same_repo', 'true');
+                      core.setOutput('pr_number', '');
+                      core.setOutput('base_sha', '');
+                      core.setOutput('head_sha', context.sha);
+                      core.setOutput('checkout_ref', context.sha);
+                      core.setOutput('pr_title', '');
+                      core.setOutput('pr_url', '');
+
             - name: Checkout history
+              if: ${{ steps.target.outputs.same_repo == 'true' }}
               uses: actions/checkout@v4
               with:
                   fetch-depth: 0
 
+            - name: Fetch target commits and resolve diff base
+              id: diff_refs
+              if: ${{ steps.target.outputs.same_repo == 'true' }}
+              env:
+                  TARGET_BASE_SHA: ${{ steps.target.outputs.base_sha }}
+                  TARGET_HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+              run: |
+                  set -euo pipefail
+                  if [ -n "$TARGET_BASE_SHA" ] && ! git cat-file -e "${TARGET_BASE_SHA}^{commit}" 2>/dev/null; then
+                    git fetch --no-tags origin "$TARGET_BASE_SHA"
+                  fi
+                  if [ -n "$TARGET_HEAD_SHA" ] && ! git cat-file -e "${TARGET_HEAD_SHA}^{commit}" 2>/dev/null; then
+                    git fetch --no-tags origin "$TARGET_HEAD_SHA"
+                  fi
+                  if [ -n "$TARGET_BASE_SHA" ]; then
+                    echo "base_sha=$TARGET_BASE_SHA" >> "$GITHUB_OUTPUT"
+                    echo "require_diff=true" >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  git fetch --no-tags origin main
+                  main_sha="$(git rev-parse refs/remotes/origin/main)"
+                  if [ "$TARGET_HEAD_SHA" != "$main_sha" ]; then
+                    merge_base="$(git merge-base "$main_sha" "$TARGET_HEAD_SHA")"
+                    echo "base_sha=$merge_base" >> "$GITHUB_OUTPUT"
+                    echo "require_diff=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "base_sha=" >> "$GITHUB_OUTPUT"
+                    echo "require_diff=false" >> "$GITHUB_OUTPUT"
+                  fi
+
             - name: Classify native compatibility and mobile impact
               id: changes
+              if: ${{ steps.target.outputs.same_repo == 'true' }}
               env:
-                BASE_SHA: ${{ github.event.pull_request.base.sha }}
-                HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                  BASE_SHA: ${{ steps.diff_refs.outputs.base_sha }}
+                  HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+                  REQUIRE_DIFF_CLASSIFICATION: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_native_override) && 'false' || steps.diff_refs.outputs.require_diff }}
+                  ALLOW_NATIVE_OVERRIDE: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_native_override) && 'true' || 'false' }}
               run: node scripts/classify-ota-impact.cjs
+
+            - name: Check existing verified preview for same head SHA
+              id: reuse
+              if: ${{ steps.target.outputs.same_repo == 'true' }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  OTA_COMPATIBLE: ${{ steps.changes.outputs.ota_compatible }}
+                  TARGET_PR: ${{ steps.target.outputs.pr_number }}
+                  TARGET_HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+                  FORCE_REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild && 'true' || 'false' }}
+                  UPDATE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.update_latest && 'true' || 'false' }}
+              run: |
+                  set -euo pipefail
+                  if [ "$OTA_COMPATIBLE" != 'true' ]; then
+                    echo 'reused=false' >> "$GITHUB_OUTPUT"
+                    echo 'should_publish=false' >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  if [ "$FORCE_REBUILD" = 'true' ] || [ "$UPDATE_LATEST" = 'true' ]; then
+                    echo 'reused=false' >> "$GITHUB_OUTPUT"
+                    echo 'should_publish=true' >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  verify_args=(--channel preview --platform android --expected-head-sha "$TARGET_HEAD_SHA" --json)
+                  if [ -n "$TARGET_PR" ]; then
+                    verify_args+=(--pr "$TARGET_PR")
+                  else
+                    verify_args+=(--commit "$TARGET_HEAD_SHA")
+                  fi
+                  if result="$(node packages/happy-app/scripts/verify-ota.mjs "${verify_args[@]}" 2>/dev/null)"; then
+                    echo 'reused=true' >> "$GITHUB_OUTPUT"
+                    echo 'should_publish=false' >> "$GITHUB_OUTPUT"
+                    node - "$result" >> "$GITHUB_STEP_SUMMARY" <<'NODE'
+                    const data = JSON.parse(process.argv[2]);
+                    console.log([
+                      '### ♻️ 已复用同一提交的预览 OTA（跳过重复构建与上传）',
+                      '',
+                      '| 字段 | 值 |',
+                      '| --- | --- |',
+                      `| Update ID | \`${data.updateId}\` |`,
+                      `| stamp | \`${data.stamp}\` |`,
+                      `| runtimeVersion | \`${data.runtimeVersion}\` |`,
+                      `| head SHA | \`${data.git?.sourceHeadSha || data.git?.fullSha || data.git?.sha || 'n/a'}\` |`,
+                      `| manifest | ${data.manifestUrl} |`,
+                      `| deep link | \`${data.deepLink || 'n/a'}\` |`,
+                    ].join('\n'));
+                  NODE
+                    exit 0
+                  fi
+                  echo 'reused=false' >> "$GITHUB_OUTPUT"
+                  echo 'should_publish=true' >> "$GITHUB_OUTPUT"
+
+            - name: Comment when preview OTA is skipped
+              if: ${{ steps.target.outputs.pr_number != '' && (steps.target.outputs.same_repo != 'true' || steps.changes.outputs.ota_compatible != 'true') }}
+              uses: actions/github-script@v7
+              env:
+                  TARGET_PR: ${{ steps.target.outputs.pr_number }}
+                  SAME_REPO: ${{ steps.target.outputs.same_repo }}
+                  DELIVERY_REASON: ${{ steps.changes.outputs.delivery_reason || '' }}
+                  TARGET_HEAD_SHA: ${{ steps.target.outputs.head_sha }}
+              with:
+                  script: |
+                      const prNumber = Number(process.env.TARGET_PR);
+                      const sameRepo = process.env.SAME_REPO === 'true';
+                      const reason = process.env.DELIVERY_REASON;
+                      const headSha = process.env.TARGET_HEAD_SHA || '';
+                      const reasons = {
+                        'web-only': '本次 PR 仅修改 Web 专用文件，不影响手机包，已跳过预览 OTA。',
+                        'native-sensitive': '本次 PR 包含原生依赖、权限、插件或 runtime 配置变更，无法直接走 OTA；请先构建并安装匹配的预览 APK，再通过 `workflow_dispatch`（勾选 `allow_native_override`）按需发布。',
+                        'no-runtime-change': '本次 PR 不含手机运行代码变更（仅文档/测试/脚本），已跳过预览 OTA。',
+                      };
+                      const explanation = !sameRepo
+                        ? '来自 fork 仓库的 PR 无法使用本仓库 OSS 凭证，已跳过预览 OTA。'
+                        : (reasons[reason] || `未满足 OTA 预览发布条件（reason: \`${reason || 'unknown'}\`），已跳过。`);
+                      const marker = '<!-- ota-preview-bot -->';
+                      const body = [
+                        marker,
+                        '### ⏭️ 按需预览 OTA 已跳过',
+                        '',
+                        explanation,
+                        '',
+                        `- 对应提交：\`${headSha.slice(0, 12) || 'n/a'}\``,
+                        `- 工作流运行：${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+                      ].join('\n');
+                      const { data: comments } = await github.rest.issues.listComments({
+                        owner: context.repo.owner,
+                        repo: context.repo.repo,
+                        issue_number: prNumber,
+                      });
+                      const existing = comments.find((c) => c.body && c.body.includes(marker));
+                      if (existing) {
+                        await github.rest.issues.updateComment({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          comment_id: existing.id,
+                          body,
+                        });
+                      } else {
+                        await github.rest.issues.createComment({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          issue_number: prNumber,
+                          body,
+                        });
+                      }
+
+            - name: Remove one-shot ota-preview label
+              if: ${{ always() && github.event_name == 'pull_request' && github.event.label.name == 'ota-preview' }}
+              uses: actions/github-script@v7
+              with:
+                  script: |
+                      try {
+                        await github.rest.issues.removeLabel({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          issue_number: context.issue.number,
+                          name: 'ota-preview',
+                        });
+                      } catch (error) {
+                        if (error.status !== 404) throw error;
+                      }
 
     publish-preview:
         needs: classify-ota-compatibility
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        # fork PR（head 仓库 != 本仓库）没有 secret，跳过；自动目录同步直接进入生产发布，
-        # 不重复生成一次无人验收的 preview OTA；手动触发恒运行。
         if: >-
+            needs.classify-ota-compatibility.outputs.same-repo == 'true' &&
             needs.classify-ota-compatibility.outputs.ota-compatible == 'true' &&
-            (github.event_name == 'workflow_dispatch' ||
-            (github.event.pull_request.head.repo.full_name == github.repository &&
-            github.head_ref != 'automation/sync-image-effects'))
+            needs.classify-ota-compatibility.outputs.should-publish == 'true'
         env:
-            # aliyun CLI 统一凭证链识别的环境变量（无需再写 ~/.aliyun/config.json）
             ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_ID }}
             ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_SECRET }}
             ALIBABA_CLOUD_REGION_ID: cn-hangzhou
         steps:
-            - name: Checkout
+            - name: Checkout target revision
               uses: actions/checkout@v4
+              with:
+                  ref: ${{ needs.classify-ota-compatibility.outputs.checkout-ref }}
 
             - name: Describe the PR feature
               id: feature
               uses: actions/github-script@v7
+              env:
+                  PR_NUMBER: ${{ needs.classify-ota-compatibility.outputs.pr-number }}
               with:
                   script: |
                       const { featureContext } = require('./scripts/pr-feature-context.cjs');
-                      const markdown = await featureContext({ github, context, core });
+                      const markdown = await featureContext({
+                        github,
+                        context,
+                        core,
+                        prNumber: process.env.PR_NUMBER || undefined,
+                      });
                       core.setOutput('markdown', markdown);
                       await core.summary.addRaw(markdown + '\n\n').write();
 
@@ -109,7 +350,7 @@ jobs:
             - name: Install dependencies
               # Web/OTA jobs do not launch the separate Codium Electron app.
               env:
-                ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+                  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
               run: pnpm install --frozen-lockfile
 
             - name: Verify Android build variant contract
@@ -118,14 +359,11 @@ jobs:
             - name: Install aliyun CLI (含 ossutil 子命令)
               run: |
                   set -e
-                  # 阿里云官方 CDN 的 latest 稳定直链，免 GitHub API、无限流
                   curl -fsSL -o /tmp/aliyun-cli.tgz https://aliyuncli.alicdn.com/aliyun-cli-linux-latest-amd64.tgz
                   tar -xzf /tmp/aliyun-cli.tgz -C /tmp
                   sudo mv /tmp/aliyun /usr/local/bin/aliyun
                   aliyun version
-                  # 自检 ossutil 子命令存在（发布脚本依赖 `aliyun ossutil`）
                   aliyun ossutil --help >/dev/null 2>&1 || { echo "::error::此 aliyun CLI 不含 ossutil 子命令"; exit 1; }
-                  # 写一份默认 profile，作为 env 凭证之外的兜底
                   aliyun configure set --profile default --mode AK \
                     --access-key-id "$ALIBABA_CLOUD_ACCESS_KEY_ID" \
                     --access-key-secret "$ALIBABA_CLOUD_ACCESS_KEY_SECRET" \
@@ -141,78 +379,201 @@ jobs:
             - name: Publish OTA to preview channel
               id: publish
               working-directory: packages/happy-app
+              env:
+                  OTA_SOURCE_HEAD_SHA: ${{ needs.classify-ota-compatibility.outputs.head-sha }}
+                  OTA_DISPLAY_TITLE: ${{ needs.classify-ota-compatibility.outputs.pr-title }}
+                  OTA_SOURCE_TYPE: ${{ needs.classify-ota-compatibility.outputs.pr-number != '' && 'pull_request' || '' }}
+                  OTA_SOURCE_NUMBER: ${{ needs.classify-ota-compatibility.outputs.pr-number }}
+                  OTA_SOURCE_URL: ${{ needs.classify-ota-compatibility.outputs.pr-url }}
+                  UPDATE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.update_latest && 'true' || 'false' }}
               run: |
                   args=(--variant preview --channel preview --platform android)
-                  if [ "${{ github.event_name }}" = "pull_request" ]; then
-                    # PR 自动预览只写时间戳版本，不覆盖 preview/latest.json。
-                    # 手动 workflow_dispatch 会把本次 preview 版本推成全局 latest。
+                  if [ "$UPDATE_LATEST" = 'true' ]; then
+                    args+=(--write-latest)
+                  else
+                    # 默认一律只写独立时间戳版本，不覆盖共享 preview/latest.json。
                     args+=(--skip-latest)
                   fi
                   node scripts/publish-ota.js "${args[@]}"
 
+            - name: Write job summary
+              if: success()
+              env:
+                  TARGET_PR: ${{ needs.classify-ota-compatibility.outputs.pr-number }}
+                  OTA_ID: ${{ steps.publish.outputs.ota_id }}
+                  OTA_STAMP: ${{ steps.publish.outputs.ota_stamp }}
+                  OTA_CHANNEL: ${{ steps.publish.outputs.ota_channel }}
+                  OTA_RUNTIME: ${{ steps.publish.outputs.ota_runtime }}
+                  OTA_SOURCE_HEAD_SHA: ${{ steps.publish.outputs.ota_source_head_sha }}
+                  OTA_MANIFEST_URL: ${{ steps.publish.outputs.ota_manifest_url }}
+                  OTA_DEEP_LINK: ${{ steps.publish.outputs.ota_deep_link }}
+                  OTA_LATEST_UPDATED: ${{ steps.publish.outputs.ota_latest_updated }}
+                  OTA_BUNDLE_SHA256: ${{ steps.publish.outputs.ota_bundle_sha256 }}
+                  OTA_BUNDLE_SIZE: ${{ steps.publish.outputs.ota_bundle_size }}
+                  OTA_BUNDLE_ETAG: ${{ steps.publish.outputs.ota_bundle_etag }}
+                  OTA_PUBLIC_HEAD_STATUS: ${{ steps.publish.outputs.ota_public_head_status }}
+              run: |
+                  {
+                    echo "### 📲 预览 OTA 已发布"
+                    echo ""
+                    echo "| 字段 | 值 |"
+                    echo "| --- | --- |"
+                    echo "| Update ID | \`$OTA_ID\` |"
+                    echo "| stamp | \`$OTA_STAMP\` |"
+                    echo "| 频道 | \`$OTA_CHANNEL\` |"
+                    echo "| runtimeVersion | \`$OTA_RUNTIME\` |"
+                    echo "| 源码 head SHA | \`$OTA_SOURCE_HEAD_SHA\` |"
+                    echo "| manifest | $OTA_MANIFEST_URL |"
+                    echo "| deep link | \`$OTA_DEEP_LINK\` |"
+                    echo "| 覆盖 latest | \`$OTA_LATEST_UPDATED\` |"
+                    echo "| 主包 SHA-256 | \`$OTA_BUNDLE_SHA256\` |"
+                    echo "| 主包大小 / ETag | \`$OTA_BUNDLE_SIZE B\` / \`$OTA_BUNDLE_ETAG\` (HEAD $OTA_PUBLIC_HEAD_STATUS) |"
+                    echo ""
+                    if [ -n "$TARGET_PR" ]; then
+                      echo "> 跨 Agent 零整包下载验收：\`pnpm ota:verify --pr $TARGET_PR --channel preview\`"
+                    else
+                      echo "> 跨 Agent 零整包下载验收：\`pnpm ota:verify --stamp $OTA_STAMP --channel preview\`"
+                    fi
+                  } >> "$GITHUB_STEP_SUMMARY"
+
             - name: Comment preview result on PR
-              if: ${{ github.event_name == 'pull_request' && success() }}
+              if: ${{ needs.classify-ota-compatibility.outputs.pr-number != '' && success() }}
               uses: actions/github-script@v7
               env:
+                  TARGET_PR: ${{ needs.classify-ota-compatibility.outputs.pr-number }}
                   PR_FEATURE_CONTEXT: ${{ steps.feature.outputs.markdown }}
+                  OTA_ID: ${{ steps.publish.outputs.ota_id }}
+                  OTA_CHANNEL: ${{ steps.publish.outputs.ota_channel }}
+                  OTA_PLATFORM: ${{ steps.publish.outputs.ota_platform }}
+                  OTA_RUNTIME: ${{ steps.publish.outputs.ota_runtime }}
+                  OTA_COMMIT: ${{ steps.publish.outputs.ota_commit }}
+                  OTA_SOURCE_HEAD_SHA: ${{ steps.publish.outputs.ota_source_head_sha }}
+                  OTA_STAMP: ${{ steps.publish.outputs.ota_stamp }}
+                  OTA_MANIFEST_URL: ${{ steps.publish.outputs.ota_manifest_url }}
+                  OTA_STAMPED_MANIFEST_URL: ${{ steps.publish.outputs.ota_stamped_manifest_url }}
+                  OTA_DEEP_LINK: ${{ steps.publish.outputs.ota_deep_link }}
+                  OTA_LATEST_UPDATED: ${{ steps.publish.outputs.ota_latest_updated }}
+                  OTA_BUNDLE_SHA256: ${{ steps.publish.outputs.ota_bundle_sha256 }}
+                  OTA_BUNDLE_SIZE: ${{ steps.publish.outputs.ota_bundle_size }}
+                  OTA_BUNDLE_ETAG: ${{ steps.publish.outputs.ota_bundle_etag }}
+                  OTA_MANIFEST_SHA256: ${{ steps.publish.outputs.ota_manifest_sha256 }}
+                  OTA_PUBLIC_HEAD_STATUS: ${{ steps.publish.outputs.ota_public_head_status }}
               with:
                   script: |
-                      const id = `${{ steps.publish.outputs.ota_id }}`;
-                      const channel = `${{ steps.publish.outputs.ota_channel }}`;
-                      const runtime = `${{ steps.publish.outputs.ota_runtime }}`;
-                      const commit = `${{ steps.publish.outputs.ota_commit }}`;
-                      const stamp = `${{ steps.publish.outputs.ota_stamp }}`;
-                      const manifest = `${{ steps.publish.outputs.ota_manifest_url }}`;
-                      const deepLink = `${{ steps.publish.outputs.ota_deep_link }}`;
-                      const latestUpdated = `${{ steps.publish.outputs.ota_latest_updated }}`;
+                      const prNumber = Number(process.env.TARGET_PR);
+                      const meta = {
+                        stamp: process.env.OTA_STAMP,
+                        id: process.env.OTA_ID,
+                        channel: process.env.OTA_CHANNEL,
+                        platform: process.env.OTA_PLATFORM,
+                        runtimeVersion: process.env.OTA_RUNTIME,
+                        sourceHeadSha: process.env.OTA_SOURCE_HEAD_SHA,
+                        bundleSha256: process.env.OTA_BUNDLE_SHA256,
+                        bundleSize: Number(process.env.OTA_BUNDLE_SIZE),
+                        bundleEtag: process.env.OTA_BUNDLE_ETAG,
+                        manifestSha256: process.env.OTA_MANIFEST_SHA256,
+                        manifestUrl: process.env.OTA_STAMPED_MANIFEST_URL || process.env.OTA_MANIFEST_URL,
+                        deepLink: process.env.OTA_DEEP_LINK,
+                        latestUpdated: process.env.OTA_LATEST_UPDATED === 'true',
+                        publicHeadStatus: Number(process.env.OTA_PUBLIC_HEAD_STATUS) || null,
+                        ciRunId: String(context.runId),
+                      };
+                      const marker = '<!-- ota-preview-bot -->';
+                      const metaLine = `<!-- ota-preview-meta:${JSON.stringify(meta)} -->`;
                       const body = [
+                        marker,
+                        metaLine,
                         process.env.PR_FEATURE_CONTEXT,
                         '',
                         '### 📲 预览 OTA 已发布',
                         '',
-                        '这次改动已发到自建 OTA 的 **`' + channel + '`** 频道历史版本。PR 自动发布不会覆盖全局 `preview/latest.json`，所以不会再被其他 PR 互相顶掉。',
+                        '这次改动已按需发到自建 OTA 的 **`' + meta.channel + '`** 频道历史版本。' +
+                          (meta.latestUpdated ? '本次显式覆盖了全局 `preview/latest.json`。' : '默认不覆盖全局 `preview/latest.json`，避免干扰其他 PR 测试。'),
                         '',
                         '装了 **preview 包**的设备请锁定下面这个 stamp 后验证：',
                         '',
-                        '1. 打开 App 的 OTA 版本入口，选择 stamp `' + stamp + '`',
-                        '2. 或在手机上打开 deep link：`' + deepLink + '`',
+                        '1. 打开 App 的 OTA 版本入口，选择 stamp `' + meta.stamp + '`',
+                        '2. 或在手机上打开 deep link：`' + meta.deepLink + '`',
                         '3. App 拉取并重载后，在 /dev → Expo Constants 确认 Update ID 一致',
                         '',
                         '| 字段 | 值 |',
                         '| --- | --- |',
-                        '| Update ID | `' + id + '` |',
-                        '| stamp | `' + stamp + '` |',
-                        '| 频道 | `' + channel + '` |',
-                        '| runtimeVersion | `' + runtime + '`（须与装机 APK 一致） |',
-                        '| 对应 commit | `' + (commit || 'n/a') + '` |',
-                        '| manifest | ' + manifest + ' |',
-                        '| 覆盖 latest | `' + latestUpdated + '` |',
+                        '| Update ID | `' + meta.id + '` |',
+                        '| stamp | `' + meta.stamp + '` |',
+                        '| 频道 | `' + meta.channel + '` |',
+                        '| runtimeVersion | `' + meta.runtimeVersion + '`（须与装机 APK 一致） |',
+                        '| 源码 head SHA | `' + (meta.sourceHeadSha || process.env.OTA_COMMIT || 'n/a') + '` |',
+                        '| manifest | ' + process.env.OTA_MANIFEST_URL + ' |',
+                        '| 覆盖 latest | `' + process.env.OTA_LATEST_UPDATED + '` |',
+                        '| 主包 SHA-256 | `' + meta.bundleSha256 + '` |',
+                        '| 主包大小 / ETag | `' + meta.bundleSize + ' B` / `' + meta.bundleEtag + '` (HEAD ' + (meta.publicHeadStatus || 'n/a') + ') |',
+                        '| CI Run | `' + meta.ciRunId + '` |',
                         '',
-                        '> 验证方法：设置 → 连点版本号解锁开发者模式 → /dev → Expo Constants，确认 Update ID 一致。',
-                        '> 预览没问题后即可合并本 PR；生产用户走 `production` 频道，不受影响。',
+                        '> 跨 Agent 复用验收（零整包下载）：`pnpm ota:verify --pr ' + prNumber + ' --channel preview`',
+                        '> 真机验证：设置 → 连点版本号解锁开发者模式 → /dev → Expo Constants，确认 Update ID 一致。',
                       ].join('\n');
 
-                      // 复用同一条评论（避免每次 push 刷屏）：找带标记的旧评论就更新，否则新建
-                      const marker = '<!-- ota-preview-bot -->';
                       const { data: comments } = await github.rest.issues.listComments({
                         owner: context.repo.owner,
                         repo: context.repo.repo,
-                        issue_number: context.issue.number,
+                        issue_number: prNumber,
                       });
-                      const existing = comments.find(c => c.body && c.body.includes(marker));
-                      const fullBody = marker + '\n' + body;
+                      const existing = comments.find((c) => c.body && c.body.includes(marker));
                       if (existing) {
                         await github.rest.issues.updateComment({
                           owner: context.repo.owner,
                           repo: context.repo.repo,
                           comment_id: existing.id,
-                          body: fullBody,
+                          body,
                         });
                       } else {
                         await github.rest.issues.createComment({
                           owner: context.repo.owner,
                           repo: context.repo.repo,
-                          issue_number: context.issue.number,
-                          body: fullBody,
+                          issue_number: prNumber,
+                          body,
+                        });
+                      }
+
+            - name: Comment preview failure on PR
+              if: ${{ failure() && needs.classify-ota-compatibility.outputs.pr-number != '' }}
+              uses: actions/github-script@v7
+              env:
+                  TARGET_PR: ${{ needs.classify-ota-compatibility.outputs.pr-number }}
+                  TARGET_HEAD_SHA: ${{ needs.classify-ota-compatibility.outputs.head-sha }}
+              with:
+                  script: |
+                      const prNumber = Number(process.env.TARGET_PR);
+                      const headSha = process.env.TARGET_HEAD_SHA || '';
+                      const marker = '<!-- ota-preview-bot -->';
+                      const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+                      const body = [
+                        marker,
+                        '### ❌ 按需预览 OTA 发布失败',
+                        '',
+                        `- 对应提交：\`${headSha.slice(0, 12) || 'n/a'}\``,
+                        `- 失败日志：${runUrl}`,
+                        '',
+                        '> 如需重试，请修复后重新添加 `ota-preview` 标签或运行 `gh workflow run ota-preview.yml -f pr_number=' + prNumber + '`。',
+                      ].join('\n');
+                      const { data: comments } = await github.rest.issues.listComments({
+                        owner: context.repo.owner,
+                        repo: context.repo.repo,
+                        issue_number: prNumber,
+                      });
+                      const existing = comments.find((c) => c.body && c.body.includes(marker));
+                      if (existing) {
+                        await github.rest.issues.updateComment({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          comment_id: existing.id,
+                          body,
+                        });
+                      } else {
+                        await github.rest.issues.createComment({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          issue_number: prNumber,
+                          body,
                         });
                       }

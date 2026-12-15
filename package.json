@@ -8,6 +8,7 @@
         "app:ios": "pnpm env:ios",
         "web": "pnpm --filter happy-app web",
         "web:deploy": "bash ./scripts/deploy-web.sh",
+        "ota:verify": "pnpm --filter happy-app ota:verify",
         "tunnel:check-dns": "node scripts/check-production-tunnel-dns.mjs",
         "tunnel:verify": "node scripts/verify-production-tunnel.mjs",
         "codium": "pnpm --filter codium dev",

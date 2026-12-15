@@ -109,8 +109,9 @@ function onlyPrunedLockRecords(before, after, removedImporters) {
   return true;
 }
 
-function classifyOtaImpact(paths, eventName) {
-  if (eventName === 'workflow_dispatch') {
+function classifyOtaImpact(paths, eventName, options = {}) {
+  const allowManualOverride = options.allowManualOverride ?? (eventName === 'workflow_dispatch' && !options.hasDiffRange);
+  if (eventName === 'workflow_dispatch' && allowManualOverride) {
     return { otaCompatible: true, reason: 'manual', native: [], mobile: [], web: [] };
   }
   const native = [], mobile = [], web = [];
@@ -138,9 +139,13 @@ function classifyOtaImpact(paths, eventName) {
 if (require.main === module) {
   try {
     const eventName = process.env.GITHUB_EVENT_NAME;
+    const allowNativeOverride = process.env.ALLOW_NATIVE_OVERRIDE === 'true';
+    const requireDiffClassification = process.env.REQUIRE_DIFF_CLASSIFICATION === 'true';
+    const { BASE_SHA: base, HEAD_SHA: head } = process.env;
+    const shouldInspectDiff = eventName !== 'workflow_dispatch'
+      || (!allowNativeOverride && (requireDiffClassification || Boolean(base)));
     let paths = [];
-    if (eventName !== 'workflow_dispatch') {
-      const { BASE_SHA: base, HEAD_SHA: head } = process.env;
+    if (shouldInspectDiff) {
       if (![base, head].every(value => /^[a-f0-9]{40}$/i.test(value ?? '') && !/^0+$/.test(value))) {
         throw new Error('A valid BASE_SHA and HEAD_SHA are required; refusing an uncertain OTA classification');
       }
@@ -149,14 +154,16 @@ if (require.main === module) {
       paths = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', base, head], { encoding: 'utf8' }).split('\0').filter(Boolean);
     }
     if (paths.includes('pnpm-lock.yaml')) {
-      const { BASE_SHA: base, HEAD_SHA: head } = process.env;
       const deleted = execFileSync('git', ['diff', '--diff-filter=D', '--name-only', '-z', base, head], { encoding: 'utf8' }).split('\0').filter(Boolean);
       const readLock = sha => execFileSync('git', ['show', `${sha}:pnpm-lock.yaml`], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
       if (onlyRemovedWorkspaceImporters(readLock(base), readLock(head), deleted)) {
         paths = paths.filter(file => file !== 'pnpm-lock.yaml');
       }
     }
-    const result = classifyOtaImpact(paths, eventName);
+    const result = classifyOtaImpact(paths, eventName, {
+      hasDiffRange: shouldInspectDiff,
+      allowManualOverride: eventName === 'workflow_dispatch' && !shouldInspectDiff,
+    });
     if (process.env.GITHUB_OUTPUT) {
       fs.appendFileSync(process.env.GITHUB_OUTPUT, `ota_compatible=${result.otaCompatible}\ndelivery_reason=${result.reason}\n`);
     }

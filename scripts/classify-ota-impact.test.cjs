@@ -36,8 +36,60 @@ test('documentation, tests and tooling alone do not publish OTA', () => {
   assert.equal(result.otaCompatible, false);
 });
 
-test('manual dispatch remains an explicit publish operation', () => {
+test('manual dispatch remains an explicit publish operation when no diff range is given', () => {
   assert.equal(classifyOtaImpact([], 'workflow_dispatch').otaCompatible, true);
+  assert.equal(classifyOtaImpact(['packages/happy-app/package.json'], 'workflow_dispatch', { hasDiffRange: true }).otaCompatible, false);
+  assert.equal(classifyOtaImpact(['packages/happy-app/package.json'], 'workflow_dispatch', { hasDiffRange: true }).reason, 'native-sensitive');
+  assert.equal(classifyOtaImpact(['packages/happy-app/package.json'], 'workflow_dispatch', { hasDiffRange: true, allowManualOverride: true }).otaCompatible, true);
+});
+
+test('workflow_dispatch enforces diff classification when BASE_SHA is provided unless ALLOW_NATIVE_OVERRIDE=true', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'paws-ota-dispatch-'));
+  const cli = join(__dirname, 'classify-ota-impact.cjs');
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: directory, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  try {
+    git('init', '-b', 'main'); git('config', 'user.name', 'Release Test'); git('config', 'user.email', 'release@example.invalid');
+    mkdirSync(join(directory, source, 'sources'), { recursive: true });
+    writeFileSync(join(directory, source, 'package.json'), '{"name":"happy-app","version":"1.0.0"}');
+    git('add', '.'); git('commit', '-m', 'base');
+    const base = git('rev-parse', 'HEAD');
+    writeFileSync(join(directory, source, 'package.json'), '{"name":"happy-app","version":"1.0.1"}');
+    git('add', '.'); git('commit', '-m', 'native');
+    const head = git('rev-parse', 'HEAD');
+
+    const guarded = spawnSync(process.execPath, [cli], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', BASE_SHA: base, HEAD_SHA: head, REQUIRE_DIFF_CLASSIFICATION: 'true' },
+    });
+    assert.equal(guarded.status, 0, guarded.stderr);
+    assert.equal(JSON.parse(guarded.stdout).otaCompatible, false);
+    assert.equal(JSON.parse(guarded.stdout).reason, 'native-sensitive');
+
+    const overridden = spawnSync(process.execPath, [cli], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', BASE_SHA: base, HEAD_SHA: head, REQUIRE_DIFF_CLASSIFICATION: 'true', ALLOW_NATIVE_OVERRIDE: 'true' },
+    });
+    assert.equal(overridden.status, 0, overridden.stderr);
+    assert.equal(JSON.parse(overridden.stdout).otaCompatible, true);
+    assert.equal(JSON.parse(overridden.stdout).reason, 'manual');
+
+    const legacyProdDispatch = spawnSync(process.execPath, [cli], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', BASE_SHA: '', HEAD_SHA: head },
+    });
+    assert.equal(legacyProdDispatch.status, 0, legacyProdDispatch.stderr);
+    assert.equal(JSON.parse(legacyProdDispatch.stdout).otaCompatible, true);
+    assert.equal(JSON.parse(legacyProdDispatch.stdout).reason, 'manual');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('real Git comparison emits workflow outputs and treats mobile-to-Web renames as mobile changes', () => {

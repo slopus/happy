@@ -110,7 +110,7 @@ for (const file of files) {
     fs.appendFileSync(process.env.FAKE_ALIYUN_LOG, `COPIED ${key}\n`);
     if (process.env.FAKE_CORRUPT_COPY_KEY === key) state[key].md5 = '0'.repeat(32);
   }
-  if ((key.startsWith('manifests/') || key.endsWith('.paws-release-revision')) && !source.startsWith('oss://')) {
+  if ((key.startsWith('manifests/') || key.startsWith('meta/') || key.endsWith('.paws-release-revision')) && !source.startsWith('oss://')) {
     state[key].text = fs.readFileSync(recursive ? path.join(source, file.relative) : source, 'utf8');
   }
   copied++;

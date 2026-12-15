@@ -173,16 +173,22 @@ function syncDirectory(sourceDirectory, bucket, prefix, options = {}) {
   }
 
   const uploaded = listObjects(bucket, prefix);
+  const verifiedObjects = {};
   for (const file of files) {
-    if (!matches(uploaded.get(file.key), file)) {
+    const remote = uploaded.get(file.key);
+    if (!matches(remote, file)) {
       throw new Error(`OSS object failed checksum verification: ${file.key}`);
     }
+    verifiedObjects[file.key] = {
+      size: Number(remote.Size),
+      etag: String(remote.ETag || '').replace(/^"|"$/g, '').toLowerCase(),
+    };
   }
   const uploadedBytes = missing.reduce((sum, file) => sum + file.size, 0);
   const copiedBytes = copied.reduce((sum, file) => sum + file.size, 0);
   const reusedFiles = files.length - missing.length - copied.length;
   console.log(`OSS sync ${prefix}: ${missing.length} uploaded (${uploadedBytes} B), ${copied.length} copied inside OSS (${copiedBytes} B), ${reusedFiles} reused (${reusedBytes} B)`);
-  return { uploadedFiles: missing.length, uploadedBytes, copiedFiles: copied.length, copiedBytes, reusedFiles, reusedBytes };
+  return { uploadedFiles: missing.length, uploadedBytes, copiedFiles: copied.length, copiedBytes, reusedFiles, reusedBytes, verifiedObjects };
 }
 
 if (require.main === module) {

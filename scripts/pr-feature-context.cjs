@@ -16,10 +16,21 @@ function inlineText(value) {
     return String(value).replace(/\s+/g, ' ').trim().replace(/[\\`*_[\]<>]/g, '\\$&');
 }
 
-async function featureContext({ github, context, core }) {
+async function featureContext({ github, context, core, prNumber } = {}) {
     const { owner, repo } = context.repo;
     const repositoryUrl = `${context.serverUrl || 'https://github.com'}/${owner}/${repo}`;
     let prs = context.payload.pull_request ? [context.payload.pull_request] : [];
+    const explicitPrNumber = String(prNumber ?? process.env.PR_NUMBER ?? '').trim();
+    if (!prs.length && /^\d+$/.test(explicitPrNumber)) {
+        try {
+            const { data } = await github.rest.pulls.get({
+                owner, repo, pull_number: Number(explicitPrNumber),
+            });
+            if (data) prs = [data];
+        } catch (error) {
+            core?.warning(`Unable to resolve PR #${explicitPrNumber} feature context: ${error.message}`);
+        }
+    }
     if (!prs.length) {
         try {
             const associated = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {

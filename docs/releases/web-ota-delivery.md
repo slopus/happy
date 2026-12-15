@@ -8,9 +8,15 @@
 | --- | --- |
 | 仅 `.web.ts` / `.web.tsx` / `.web.js` 等平台实现，或 App 的 `public/` Web 资源 | 跳过构建与上传 |
 | 仅文档、类型声明、测试、E2E、开发演示或发布工具 | 跳过 |
-| 手机代码、共享 `.ts` / `.tsx`、共享资源，或与 Web 文件混合 | 保守保留 |
+| 手机代码、共享 `.ts` / `.tsx`、共享资源，或与 Web 文件混合 | 合并 `main` 后自动发 production；PR 预览改为按需触发 |
 | package、lockfile、原生目录、plugin 或 runtime 等敏感配置 | 沿用兼容性门禁，跳过 OTA 并明确提示匹配原生包 |
-| 手动 workflow_dispatch | 沿用显式发布行为 |
+| `ota-preview.yml` 手动 `workflow_dispatch` | 带 `pr_number` 或分支 diff 时默认仍执行兼容性判定，拒绝 fork PR，默认 `--skip-latest`；仅显式 `allow_native_override=true` 才越过原生门禁 |
+
+### 按需预览与零整包下载验收
+
+- `ota-preview.yml` 仅在 PR 添加一次性标签 `ota-preview`（受理后自动移除）或 `workflow_dispatch` 时运行；同一 `pr_head_sha` 已有通过校验的预览版本时自动复用，跳过重复 `expo export` 与上传。
+- `publish-ota.js` 上传后核对 OSS 服务端 `Size + ETag`，并在切换 `latest.json` 前对公开主包 URL 做 0 字节正文 `HEAD` 探测，将 `bundleSha256 / bundleSize / bundleEtag / manifestSha256 / ciRunId` 写入 `meta/*.json` 与 PR/commit 评论。
+- 所有 Agent 统一通过 `pnpm ota:verify` 核验可信 CI Run、不可变 manifest/meta 与主包 `HEAD`，常规验收不再把完整 JS 主包从公网下载回本机。
 
 组件名含 Desktop 或 JSX 里有 `Platform.OS === 'web'`，都不能证明共享模块在手机初始化时没有影响。Web 专用实现应放在 `.web.*` 文件，原生入口通过平台文件隔离；不要为了跳过 OTA 给共享目录加宽泛白名单。历史上同时改过 `SidebarNavigator.tsx` / `GoalBoardButton.tsx` 的提交仍会保守归为共享变更。
 
@@ -25,7 +31,7 @@ Git diff 使用 `--no-renames` 同时检查删除和新增路径，防止把移�
 新目录仍保留完整版本，可用于独立校验、原子切换和回退；不会把旧资源删除，也不会将上传完成当作正式激活。日志分别统计 Runner 上传、OSS 内复制、目标目录已有复用的文件数与字节。
 
 ```sh
-node --test scripts/classify-ota-impact.test.cjs scripts/ota-delivery-workflows.test.mjs scripts/upload-web-assets.test.mjs scripts/deploy-web.test.mjs scripts/web-production-deploy.test.mjs
+node --test scripts/classify-ota-impact.test.cjs scripts/ota-delivery-workflows.test.mjs scripts/pr-feature-context.test.cjs packages/happy-app/scripts/publish-ota.test.mjs packages/happy-app/scripts/verify-ota.test.mjs scripts/upload-web-assets.test.mjs scripts/deploy-web.test.mjs scripts/web-production-deploy.test.mjs
 ```
 
 这些测试使用本地 Git 仓库和 OSS CLI 替身，验证判定及对象校验/复制/失败边界。实际云端耗时改善必须在优化合并后的生产 workflow 中另行测量，不能把本地替身耗时当作上线收益。

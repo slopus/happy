@@ -130,21 +130,42 @@ jobs:
       - name: Publish OTA to production channel
         id: publish
         working-directory: packages/happy-app
+        env:
+          OTA_SOURCE_HEAD_SHA: ${{ github.sha }}
         run: node scripts/publish-ota.js --variant production --channel production --platform android
 
       - name: Write job summary
         if: success()
+        env:
+          OTA_ID: ${{ steps.publish.outputs.ota_id }}
+          OTA_STAMP: ${{ steps.publish.outputs.ota_stamp }}
+          OTA_CHANNEL: ${{ steps.publish.outputs.ota_channel }}
+          OTA_RUNTIME: ${{ steps.publish.outputs.ota_runtime }}
+          OTA_COMMIT: ${{ steps.publish.outputs.ota_commit }}
+          OTA_MANIFEST_URL: ${{ steps.publish.outputs.ota_manifest_url }}
+          OTA_STAMPED_MANIFEST_URL: ${{ steps.publish.outputs.ota_stamped_manifest_url }}
+          OTA_BUNDLE_SHA256: ${{ steps.publish.outputs.ota_bundle_sha256 }}
+          OTA_BUNDLE_SIZE: ${{ steps.publish.outputs.ota_bundle_size }}
+          OTA_BUNDLE_ETAG: ${{ steps.publish.outputs.ota_bundle_etag }}
+          OTA_PUBLIC_HEAD_STATUS: ${{ steps.publish.outputs.ota_public_head_status }}
         run: |
           {
             echo "### 🚀 生产 OTA 已发布"
             echo ""
             echo "| 字段 | 值 |"
             echo "| --- | --- |"
-            echo "| Update ID | \`${{ steps.publish.outputs.ota_id }}\` |"
-            echo "| 频道 | \`${{ steps.publish.outputs.ota_channel }}\` |"
-            echo "| runtimeVersion | \`${{ steps.publish.outputs.ota_runtime }}\` |"
-            echo "| 对应 commit | \`${{ steps.publish.outputs.ota_commit }}\` |"
-            echo "| manifest | ${{ steps.publish.outputs.ota_manifest_url }} |"
+            echo "| Update ID | \`$OTA_ID\` |"
+            echo "| stamp | \`$OTA_STAMP\` |"
+            echo "| 频道 | \`$OTA_CHANNEL\` |"
+            echo "| runtimeVersion | \`$OTA_RUNTIME\` |"
+            echo "| 对应 commit | \`$OTA_COMMIT\` (\`${{ github.sha }}\`) |"
+            echo "| manifest (latest) | $OTA_MANIFEST_URL |"
+            echo "| manifest (固定版本) | $OTA_STAMPED_MANIFEST_URL |"
+            echo "| 主包 SHA-256 | \`$OTA_BUNDLE_SHA256\` |"
+            echo "| 主包大小 / ETag | \`$OTA_BUNDLE_SIZE B\` / \`$OTA_BUNDLE_ETAG\` (HEAD $OTA_PUBLIC_HEAD_STATUS) |"
+            echo "| CI Run | \`${{ github.run_id }}\` |"
+            echo ""
+            echo "> 跨 Agent 零整包下载验收：\`pnpm ota:verify --commit ${{ github.sha }} --channel production --check-latest\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment on merge commit
@@ -152,28 +173,58 @@ jobs:
         uses: actions/github-script@v7
         env:
           PR_FEATURE_CONTEXT: ${{ steps.feature.outputs.markdown }}
+          OTA_ID: ${{ steps.publish.outputs.ota_id }}
+          OTA_STAMP: ${{ steps.publish.outputs.ota_stamp }}
+          OTA_CHANNEL: ${{ steps.publish.outputs.ota_channel }}
+          OTA_PLATFORM: ${{ steps.publish.outputs.ota_platform }}
+          OTA_RUNTIME: ${{ steps.publish.outputs.ota_runtime }}
+          OTA_COMMIT: ${{ steps.publish.outputs.ota_commit }}
+          OTA_MANIFEST_URL: ${{ steps.publish.outputs.ota_manifest_url }}
+          OTA_STAMPED_MANIFEST_URL: ${{ steps.publish.outputs.ota_stamped_manifest_url }}
+          OTA_BUNDLE_SHA256: ${{ steps.publish.outputs.ota_bundle_sha256 }}
+          OTA_BUNDLE_SIZE: ${{ steps.publish.outputs.ota_bundle_size }}
+          OTA_BUNDLE_ETAG: ${{ steps.publish.outputs.ota_bundle_etag }}
+          OTA_MANIFEST_SHA256: ${{ steps.publish.outputs.ota_manifest_sha256 }}
+          OTA_PUBLIC_HEAD_STATUS: ${{ steps.publish.outputs.ota_public_head_status }}
         with:
           script: |
-            const id = `${{ steps.publish.outputs.ota_id }}`;
-            const channel = `${{ steps.publish.outputs.ota_channel }}`;
-            const runtime = `${{ steps.publish.outputs.ota_runtime }}`;
-            const commit = `${{ steps.publish.outputs.ota_commit }}`;
-            const manifest = `${{ steps.publish.outputs.ota_manifest_url }}`;
+            const meta = {
+              stamp: process.env.OTA_STAMP,
+              id: process.env.OTA_ID,
+              channel: process.env.OTA_CHANNEL,
+              platform: process.env.OTA_PLATFORM,
+              runtimeVersion: process.env.OTA_RUNTIME,
+              sourceHeadSha: context.sha,
+              bundleSha256: process.env.OTA_BUNDLE_SHA256,
+              bundleSize: Number(process.env.OTA_BUNDLE_SIZE),
+              bundleEtag: process.env.OTA_BUNDLE_ETAG,
+              manifestSha256: process.env.OTA_MANIFEST_SHA256,
+              manifestUrl: process.env.OTA_STAMPED_MANIFEST_URL || process.env.OTA_MANIFEST_URL,
+              publicHeadStatus: Number(process.env.OTA_PUBLIC_HEAD_STATUS) || null,
+              ciRunId: String(context.runId),
+            };
             const body = [
+              `<!-- ota-production-meta:${JSON.stringify(meta)} -->`,
               process.env.PR_FEATURE_CONTEXT,
               '',
               '### 🚀 生产 OTA 已发布',
               '',
-              '本次合并已发到自建 OTA 的 `' + channel + '` 频道。装了正式包（build.paws）的设备冷启动即可拉到。',
+              '本次合并已发到自建 OTA 的 `' + meta.channel + '` 频道。装了正式包（build.paws）的设备冷启动即可拉到。',
               '',
               '| 字段 | 值 |',
               '| --- | --- |',
-              '| Update ID | `' + id + '` |',
-              '| 频道 | `' + channel + '` |',
-              '| runtimeVersion | `' + runtime + '` |',
-              '| 对应 commit | `' + (commit || 'n/a') + '` |',
-              '| manifest | ' + manifest + ' |',
+              '| Update ID | `' + meta.id + '` |',
+              '| stamp | `' + meta.stamp + '` |',
+              '| 频道 | `' + meta.channel + '` |',
+              '| runtimeVersion | `' + meta.runtimeVersion + '` |',
+              '| 对应 commit | `' + (process.env.OTA_COMMIT || context.sha.slice(0, 9)) + '` |',
+              '| manifest | ' + process.env.OTA_MANIFEST_URL + ' |',
+              '| 固定版本 manifest | ' + meta.manifestUrl + ' |',
+              '| 主包 SHA-256 | `' + meta.bundleSha256 + '` |',
+              '| 主包大小 / ETag | `' + meta.bundleSize + ' B` / `' + meta.bundleEtag + '` (HEAD ' + (meta.publicHeadStatus || 'n/a') + ') |',
+              '| CI Run | `' + meta.ciRunId + '` |',
               '',
+              '> 跨 Agent 零整包下载验收：`pnpm ota:verify --commit ' + context.sha + ' --channel production --check-latest`',
               '> 回滚：本机 `cd packages/happy-app && pnpm ota:rollback`。',
             ].join('\n');
             await github.rest.repos.createCommitComment({

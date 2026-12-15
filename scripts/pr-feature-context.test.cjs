@@ -89,3 +89,22 @@ test('manual runs with no matching PR expose the revision and say the feature is
     assert.ok(result.includes('/commit/abc123'));
     assert.ok(result.includes('未找到对应 PR'));
 });
+
+test('workflow_dispatch resolves PR feature summary when explicit prNumber is passed', async () => {
+    const result = await featureContext({
+        github: {
+            rest: {
+                pulls: {
+                    get: async (params) => {
+                        assert.equal(params.pull_number, 471);
+                        return { data: pr };
+                    },
+                },
+            },
+        },
+        context: { repo, sha: 'main-sha', payload: {} },
+        prNumber: '471',
+    });
+    assert.ok(result.includes('[PR #471](https://github.com/wangjs-jacky/happy/pull/471)'));
+    assert.ok(result.includes('Use the current session machine quota.'));
+});

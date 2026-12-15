@@ -188,16 +188,18 @@ describe('OTA native runtime isolation', () => {
             });
 
         }
-        expect(previewWorkflow).toContain('patches/fix-expo-camera-scanner-transitions.cjs');
-        expect(previewWorkflow).toContain('scripts/postinstall.cjs');
-        expect(previewWorkflow).toContain("'!packages/happy-app/scripts/**'");
-        expect(previewWorkflow).toContain("github.head_ref != 'automation/sync-image-effects'");
+        expect(previewWorkflow).toContain('types: [labeled]');
+        expect(previewWorkflow).toContain("github.event.label.name == 'ota-preview'");
+        expect(previewWorkflow).toContain('--skip-latest');
+        expect(previewWorkflow).not.toContain('types: [opened, synchronize, reopened]');
         expect(productionWorkflow).not.toContain('github.event.inputs.channel');
         expect(productionWorkflow).toContain('--variant production --channel production');
         expect(productionWorkflow).toContain('patches/fix-expo-camera-scanner-transitions.cjs');
         expect(productionWorkflow).toContain('scripts/postinstall.cjs');
         expect(productionWorkflow).toContain("'!packages/happy-app/scripts/**'");
-        expect(packageJson.scripts['ota:selfhost:preview']).toContain('--variant preview --channel preview');
+        expect(packageJson.scripts['ota:selfhost:preview']).toContain('--variant preview --channel preview --skip-latest');
+        expect(packageJson.scripts['ota:selfhost:preview:latest']).toContain('--variant preview --channel preview --write-latest');
+        expect(packageJson.scripts['ota:verify']).toContain('scripts/verify-ota.mjs');
         expect(packageJson.scripts['ota:selfhost']).toContain('--variant production --channel production');
     });
 
