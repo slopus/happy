@@ -18,6 +18,15 @@ final class ProviderChooser {
     /// The sign-ins the server runs (`codex`, `claude`); empty until read,
     /// and when it has none yet.
     var offer = CloudAddOffer()
+    /// The plugins' providers (`pluginProviders`): those not yet added that
+    /// the person may manage are offered, each by its name and logo.
+    var plugins: [PluginProvider] = []
+    private weak var page: SettingsPageViewController?
+    /// Their logos: one read redraws the chooser and the screen it is over.
+    private lazy var art = PluginArt(session: session) { [weak self] in
+        self?.page?.reload()
+        self?.changed()
+    }
 
     init(session: Session, host: UIViewController, added: @escaping () -> Void, changed: @escaping () -> Void = {}) {
         self.session = session
@@ -41,25 +50,63 @@ final class ProviderChooser {
         host?.present(navigation, animated: true)
     }
 
+    /// The plugins' providers the chooser offers.
+    var addablePlugins: [PluginProvider] { plugins.filter { $0.canManage && !$0.added } }
+
     /// The families, each with a line for its ways; one with two ways
-    /// asks which next, in the same sheet.
+    /// asks which next, in the same sheet. Under them, each plugin's
+    /// provider not yet added, which opens its models.
     func chooser(destination: CloudProvider.Destination? = nil) -> SettingsPageViewController {
         typealias Text = Strings.Providers
         let families = families
         let page = SettingsPageViewController(title: Text.add) { [weak self] in
-            [families.map { family in
+            let ways = families.map { family in
                 var row = SettingsRow(id: "provider-family-\(family.kind.rawValue)", title: Text.family(family.kind))
                 row.subtitle = Text.ways(family)
                 Self.mark(family.kind, on: &row)
                 row.accessory = family.methods.count > 1 ? .chevron : .none
                 row.action = { self?.pick(family, destination: destination) }
                 return row
-            }]
+            }
+            var plugins = self?.pluginRows() ?? []
+            if !plugins.isEmpty { plugins[0].header = Text.plugins }
+            return [ways, plugins].filter { !$0.isEmpty }
         }
         page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak page] _ in
             page?.dismiss(animated: true)
         })
+        self.page = page
         return page
+    }
+
+    /// A plugin's provider: its name and logo, the plugin's glyph until it has one.
+    func pluginRow(_ provider: PluginProvider, scale: CGFloat) -> SettingsRow {
+        var row = SettingsRow(id: "provider-plugin-\(provider.id)", title: provider.name, icon: ("plugin", .blue))
+        if let image = art.image(provider.image, points: SettingsLayout.Metrics.tile, scale: scale) {
+            row.image = image
+            row.squareImage = true
+        }
+        return row
+    }
+
+    private func pluginRows() -> [SettingsRow] {
+        let scale = page?.traitCollection.displayScale ?? 3
+        return addablePlugins.map { provider in
+            var row = pluginRow(provider, scale: scale)
+            row.action = { [weak self] in self?.choose(provider) }
+            return row
+        }
+    }
+
+    /// Its models, in the chooser's sheet; added, the sheet goes.
+    private func choose(_ provider: PluginProvider) {
+        let models = PluginProviderModelsViewController(session: session, provider: provider) { [weak self] saved in
+            guard let self else { return }
+            if let index = plugins.firstIndex(where: { $0.id == saved.id }) { plugins[index] = saved }
+            host?.presentedViewController?.dismiss(animated: true)
+            added()
+        }
+        (host?.presentedViewController as? UINavigationController)?.pushViewController(models, animated: true)
     }
 
     private func pick(_ family: ProviderFamily, destination: CloudProvider.Destination?) {

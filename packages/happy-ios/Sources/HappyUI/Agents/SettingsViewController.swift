@@ -852,13 +852,15 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         ]
     }
 
-    /// The models a new session can start on, by service: those an account
-    /// that is on and listed offers, each once, in the computer's order.
+    /// The models a new session can start on, by the server's group (each
+    /// provider without one alone, under its name): those an account that
+    /// is on and listed offers, each once, in the computer's order.
     private static func servedModels(_ catalog: ModelCatalog) -> [(label: String, models: [ModelCatalog.Model])] {
-        var services: [(type: String, label: String, models: [ModelCatalog.Model])] = []
+        var services: [(id: String, label: String, models: [ModelCatalog.Model])] = []
         for provider in catalog.providers where !provider.isDisabled && !provider.hidden {
-            let index = services.firstIndex { $0.type == provider.type } ?? {
-                services.append((provider.type, ModelMenus.serviceName(provider.type), []))
+            let id = provider.group?.id ?? provider.id
+            let index = services.firstIndex { $0.id == id } ?? {
+                services.append((id, provider.group?.name ?? provider.name ?? provider.id, []))
                 return services.count - 1
             }()
             for model in provider.models where !provider.hiddenModels.contains(model.id) && !services[index].models.contains(where: { $0.id == model.id }) {

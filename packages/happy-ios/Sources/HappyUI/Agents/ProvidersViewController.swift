@@ -39,7 +39,7 @@ final class ProvidersViewController: SettingsPageViewController {
         accessWatch = session.watchAccess { [weak self] in self?.reload() }
         watch = Task { @MainActor [weak self] in
             guard let store = self?.session.store else { return }
-            for await _ in await store.events(matching: ["config.updated", "provider.usage."]) { self?.load() }
+            for await _ in await store.events(matching: ["config.updated", "provider.usage.", "plugins.changed"]) { self?.load() }
         }
     }
 
@@ -62,6 +62,7 @@ final class ProvidersViewController: SettingsPageViewController {
                 let listing = try await client.cloudProviderListing()
                 self?.providers = listing.providers
                 self?.failed = false
+                self?.adding.plugins = listing.plugins
                 self?.adding.offer = await Self.offer(listing.offer, client)
                 self?.reload()
                 self?.usage = await client.cloudAccountUsage(of: listing.providers)
@@ -90,8 +91,19 @@ final class ProvidersViewController: SettingsPageViewController {
         typealias Text = Strings.Providers
         var cards: [[SettingsRow]] = []
         let destinations = CloudProvider.destinations(session.gate)
-        if !destinations.isEmpty, Self.offers(offer) || destinations.contains(.team) {
+        if !destinations.isEmpty, Self.offers(offer) || destinations.contains(.team) || !adding.addablePlugins.isEmpty {
             cards.append([SettingsRow(id: "providers-add", title: Text.add, icon: ("add", .action), action: { [weak self] in self?.choose() }, footer: Text.footer)])
+        }
+        // The plugins' providers added for everyone, each opening its models.
+        var plugins = adding.plugins.filter { $0.canManage && $0.added }.map { provider in
+            var row = adding.pluginRow(provider, scale: traitCollection.displayScale)
+            row.subtitle = Text.modelCount(provider.modelIds.count)
+            row.action = { [weak self] in self?.manage(provider) }
+            return row
+        }
+        if !plugins.isEmpty {
+            plugins[0].header = Text.plugins
+            cards.append(plugins)
         }
         guard let providers else {
             if failed { cards.append([SettingsRow(id: "providers-failed", title: Text.loadFailed, accessory: .none, dimmed: true)]) }
@@ -132,6 +144,16 @@ final class ProvidersViewController: SettingsPageViewController {
         line.subtitle = ([Text.detail(row, now: now)] + row.windows.map { Text.window($0, now: now) }).joined(separator: "\n")
         line.subtitleLines = 0
         return line
+    }
+
+    /// A plugin's provider's models: saved or removed, back here, read again.
+    func manage(_ provider: PluginProvider) {
+        let page = PluginProviderModelsViewController(session: session, provider: provider) { [weak self] _ in
+            guard let self else { return }
+            navigationController?.popToViewController(self, animated: true)
+            load()
+        }
+        navigationController?.pushViewController(page, animated: true)
     }
 
     /// The chooser: the sign-ins the server offers, then an API key.

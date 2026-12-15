@@ -173,6 +173,11 @@ public enum PickerMetrics {
     public static let accountMax: CGFloat = 110
     public static let usageGap: CGFloat = 8
     public static let chevron: CGFloat = 13
+    /// A plugin group's logo before its heading's name: 16 across, 6 before
+    /// the name, its corners 4.
+    public static let logo: CGFloat = 16
+    public static let logoGap: CGFloat = 6
+    public static let logoRadius: CGFloat = 4
     /// The bolt after the name of a model its account runs Ultrafast, 4 after it.
     public static let bolt: CGFloat = 14
     public static let boltGap: CGFloat = 4
