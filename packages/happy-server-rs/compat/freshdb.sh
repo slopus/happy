@@ -3,9 +3,10 @@
 # Prisma migrations with psql (what `prisma migrate deploy` would run).
 source "$(dirname "$0")/env.sh"
 set -e
-PSQL="psql -q -U postgres -v ON_ERROR_STOP=1"
+: "${WORK:?run under withpg.sh}" "${PGPASSWORD:?}"
+PSQL="psql -X -q -h 127.0.0.1 -p ${PGPORT:?} -U postgres -v ON_ERROR_STOP=1"
 $PSQL -c "DROP DATABASE IF EXISTS \"$1\"" >/dev/null 2>&1
 $PSQL -c "CREATE DATABASE \"$1\"" >/dev/null
-for f in $(ls -d "$ROOT"/packages/happy-server/prisma/migrations/*/ | sort); do
+for f in "$ROOT"/packages/happy-server/prisma/migrations/*/; do
     $PSQL -d "$1" -f "$f/migration.sql" >/dev/null
 done

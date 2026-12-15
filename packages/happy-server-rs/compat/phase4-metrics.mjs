@@ -1,4 +1,4 @@
-// The metrics listener (API port + 6000 here): /metrics compared as data
+// The metrics listener: /metrics compared as data
 // (families, help, type, label sets, counter and gauge values; histogram bounds
 // and counts, not timings), plus its /health and 404.
 import { Raw, connected, login } from './phase2.mjs';
@@ -42,9 +42,8 @@ function comparable(fams) {
     return out;
 }
 
-export async function scenario(t) {
-    const base = t.base;
-    const mbase = base.replace(/:(\d+)$/, (_, p) => ':' + (Number(p) + 6000));
+export async function scenario(t, { side }) {
+    const mbase = `http://127.0.0.1:${side === 'ts' ? process.env.TS_METRICS_PORT : process.env.RS_METRICS_PORT}`;
     const token = await login(t, 1);
     const H = { authorization: 'Bearer ' + token, 'x-happy-client': 'happy-ios/1.2.3' };
     await t.req('sessions', 'GET', '/v1/sessions', { headers: H });

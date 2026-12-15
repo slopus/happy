@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(fileURLToPath(new URL('../../happy-server/package.json', import.meta.url)));
 const sharp = require('sharp');
-const MOCK = process.env.COMPAT_MOCK || 'http://127.0.0.1:3299';
+const MOCK = process.env.COMPAT_MOCK;
 const WEBHOOK_SECRET = 'compat-webhook-secret';
 
 async function image(w, h, { alpha = false, format = 'png' } = {}) {

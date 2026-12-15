@@ -213,7 +213,8 @@ fn spawn_background(app: &Arc<App>) {
 
 /// The separate metrics listener (`metrics.ts`).
 async fn metrics_server(app: Arc<App>) -> anyhow::Result<()> {
-    let listener = TcpListener::bind(("0.0.0.0", app.config.metrics_port)).await?;
+    let host = std::env::var("METRICS_HOST").unwrap_or_else(|_| "0.0.0.0".into());
+    let listener = TcpListener::bind((host.as_str(), app.config.metrics_port)).await?;
     tracing::info!(module = "metrics", "Metrics server listening on port {}", app.config.metrics_port);
     loop {
         let (stream, _) = listener.accept().await?;
