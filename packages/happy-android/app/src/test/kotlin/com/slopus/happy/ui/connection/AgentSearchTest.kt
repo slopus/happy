@@ -173,7 +173,7 @@ class AgentSearchTest {
     @Test
     fun aQueryFindsArtifactsAndSurfacesRankedAsDesktopRanksThem() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         assertEquals(
             listOf(
                 // Names that start with it: the person's own, the latest changed first; then a Surface they aren't in.
@@ -203,7 +203,7 @@ class AgentSearchTest {
      */
     @Test
     fun chatsVaultsAndSystemMonitorsAreNotFound() {
-        assumeFalse(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeFalse(SurfaceType.VAULTS_ENABLED)
         val hidden = AgentSearchSources(
             surfaces = listOf(
                 AgentSearchSources.Surface(AgentFeedRow.Surface("v1", "Plan vault", "vault"), joined = true),
@@ -230,7 +230,7 @@ class AgentSearchTest {
     @Test
     fun theDaemonsResultsFuseWithThePhonesByKey() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val remote = SearchAnswer(
             "plan",
             listOf(
@@ -285,7 +285,7 @@ class AgentSearchTest {
     @Test
     fun theDaemonsResultsSayWhatAndWhereTheyAreAsOnDesktop() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val remote = SearchAnswer(
             "launch",
             listOf(
@@ -402,7 +402,7 @@ class AgentSearchTest {
     @Test
     fun launchListsAsDesktopListsIt() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val launch = AgentSearchSources(
             surfaces = listOf(
                 AgentSearchSources.Surface(AgentFeedRow.Surface("drive", "Company Drive", "vault"), joined = true, updatedAt = 1_794_160_538_338),

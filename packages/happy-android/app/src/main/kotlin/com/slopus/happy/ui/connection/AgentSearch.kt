@@ -528,7 +528,7 @@ private fun conversationFolders(feed: AgentFeed): Map<String, String> {
  */
 internal fun searchHitOpens(hit: SearchHit, cloud: Boolean = false): Boolean = when (hit) {
     is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User -> false
-    is SearchHit.VaultFile, is SearchHit.VaultFolder -> SurfaceType.CHATS_AND_VAULTS_ENABLED
+    is SearchHit.VaultFile, is SearchHit.VaultFolder -> SurfaceType.VAULTS_ENABLED
     is SearchHit.Surface -> SurfaceType.shown(hit.surfaceType)
     is SearchHit.Agent -> !hit.archived && (cloud || hit.workspaceId != null)
     // A channel's or DM's is there only on Happy Cloud, which says only to those who may read it.

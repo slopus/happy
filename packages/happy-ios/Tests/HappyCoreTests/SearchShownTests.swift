@@ -24,7 +24,7 @@ final class SearchShownTests: XCTestCase {
     }
 
     func testAVaultFileSaysWhereItIsOrTheWordsItMatched() throws {
-        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
+        try XCTSkipUnless(SurfaceKinds.vaultsEnabled, "vaults are hidden")
         let named = try XCTUnwrap(Search.shown(result(#"""
         {"type":"vault_file","key":"vault_file:f1","rank":1,"surfaceId":"v1","fileId":"f1","name":"Site.artifact","path":"/Launch materials/Site.artifact",
          "kind":"artifact","match":"name","innerPath":null,"line":null,"snippet":null}

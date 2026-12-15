@@ -80,7 +80,7 @@ final class SearchFusionTests: XCTestCase {
         let gone = ArtifactSummary(id: "r2", type: "html", title: "Launch draft", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 99, deleted: true)
         let notes = ArtifactSummary(id: "d2", type: "rich_document", title: "Launch notes", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 20)
         let found = Search.local(rows: [heading, task, subtask, plan, chat, other], surfaces: surfaces, artifacts: [artifact, gone, notes], query: "launch")
-        let vaults = SurfaceKinds.chatsAndVaultsEnabled
+        let vaults = SurfaceKinds.vaultsEnabled
         XCTAssertEqual(found.map(\.key), [
             // Names that start with it, the latest changed first, as desktop's
             // palette ties them; a document is an artifact, never its old Surface.

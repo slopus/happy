@@ -6,14 +6,14 @@ import Foundation
 /// Happy Messaging. What is left — a Surface pointing at an
 /// artifact, a bot or a task — still opens from a link.
 public enum SurfaceKinds {
-    /// The existing vault rollout gate. The name is historical: changing
-    /// it cannot bring chat Surfaces back.
-    public static let chatsAndVaultsEnabled = false
+    /// Whether vaults show on the phone: found, listed, and opened, as
+    /// agents' `happy://surfaces/<id>` links do.
+    public static let vaultsEnabled = true
 
     /// Whether a Surface of `type` shows anywhere on the phone.
     public static func shown(_ type: String?) -> Bool {
         switch type {
-        case "vault": chatsAndVaultsEnabled
+        case "vault": vaultsEnabled
         case "chat", "system_monitor", "todo", "document", "calendar": false
         default: true
         }

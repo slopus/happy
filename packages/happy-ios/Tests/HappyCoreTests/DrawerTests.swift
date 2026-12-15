@@ -31,7 +31,7 @@ final class DrawerTests: XCTestCase {
         let items = Drawer.items(try rows(pipelines: true), home: Drawer.homeRow(label: "Home"))
         XCTAssertEqual(items.map(\.id), [
             "drawer:home", "direct:feed", "direct:artifacts", "direct:plugins", "direct:pipelines",
-        ] + (SurfaceKinds.chatsAndVaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []))
+        ] + (SurfaceKinds.vaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []))
         XCTAssertEqual(items.first { $0.id == "direct:feed" }?.count, 3, "Activity keeps its unread count")
         XCTAssertEqual(items.first?.mark, .glyph("home"))
         XCTAssertFalse(items.contains { $0.targetKind == "bot" }, "the Chief of Staff stays on home")

@@ -635,7 +635,7 @@ class AgentHomeLayoutTest {
     @Test
     fun searchFindsSurfacesAndArtifactsAfterHomesRows() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         var reads = 0
         val sources = AgentSearchSources(
             surfaces = listOf(AgentSearchSources.Surface(AgentFeedRow.Surface("v2", "Plan for Q3", "vault"), joined = false)),
@@ -674,7 +674,7 @@ class AgentHomeLayoutTest {
     @Test
     fun whatTheDaemonFindsJoinsTheCard() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val asked = mutableListOf<String>()
         val vaultItems = mutableListOf<String>()
         val opening = AgentHomeActions(onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {}, onOpenVaultItem = { surfaceId, id, folder, name -> vaultItems += "$surfaceId/$id/$folder/$name" })
