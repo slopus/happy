@@ -1062,7 +1062,7 @@ class Sync {
     }
 
     private applyHistoryWindow = async (id: string, window: HistoryWindow, operation: SessionMessageLoadOperation,
-        options: { retainCurrentWebRows?: boolean; retainCurrentRows?: boolean; anchorSeq?: number; direction?: 'older' | 'newer'; compact?: boolean; protectedRange?: HistoryViewportRange; viewport?: HistoryViewportReader } = {}): Promise<boolean> => {
+        options: { retainCurrentWebRows?: boolean; retainCurrentRows?: boolean; anchorSeq?: number; direction?: 'older' | 'newer'; compact?: boolean; protectedRange?: HistoryViewportRange; viewport?: HistoryViewportReader; clearLatestVerification?: boolean } = {}): Promise<boolean> => {
         const owner = this.captureHistoryOwner(id, operation);
         const encryption = this.encryption.getSessionEncryption(id);
         if (!encryption) return false;
@@ -1167,12 +1167,23 @@ class Sync {
         this.sessionMessageFrontiers.set(id, { latestSeq: window.newestSeq ?? 0, olderBeforeSeq: window.oldestSeq,
             hasMoreOlder: window.hasMoreOlder });
         this.sessionCachedMessageSeqs.set(id, new Set(window.messages.map(message => message.seq)));
-        storage.setState(current => ({ sessionMessages: { ...current.sessionMessages, [id]: {
-            messages, messagesMap: Object.fromEntries(messages.map(message => [message.id, message])), reducerState: state,
-            isLoaded: true, latestAppliedSeq: window.newestSeq ?? 0, hasMoreOlder: window.hasMoreOlder, isLoadingOlder: false,
-            hasMoreNewer: window.hasMoreNewer, isLoadingNewer: false, isAtLatest: window.isAtLatest,
-            latestVerifiedOwnerEpoch: null,
-        } } }));
+        const activeRoute = this.activeOpenSession;
+        const canPreserveVerification = options.clearLatestVerification !== true
+            && window.isAtLatest
+            && activeRoute?.sessionId === id
+            && this.sessionRouteOwnership.owns(activeRoute.owner);
+        storage.setState(current => {
+            const prevEpoch = current.sessionMessages[id]?.latestVerifiedOwnerEpoch ?? null;
+            const latestVerifiedOwnerEpoch = canPreserveVerification && prevEpoch === activeRoute!.owner.ownerEpoch
+                ? prevEpoch
+                : null;
+            return { sessionMessages: { ...current.sessionMessages, [id]: {
+                messages, messagesMap: Object.fromEntries(messages.map(message => [message.id, message])), reducerState: state,
+                isLoaded: true, latestAppliedSeq: window.newestSeq ?? 0, hasMoreOlder: window.hasMoreOlder, isLoadingOlder: false,
+                hasMoreNewer: window.hasMoreNewer, isLoadingNewer: false, isAtLatest: window.isAtLatest,
+                latestVerifiedOwnerEpoch,
+            } } };
+        });
         observeDurableSessionTextStream(id, normalized);
         this.recordRoutePageCommit(operation, window.newestSeq ?? 0);
         return true;
@@ -1299,6 +1310,7 @@ class Sync {
                 if (latest && owner.isCurrent()) {
                     const applied = await this.applyHistoryWindow(id, latest, operation, {
                         retainCurrentWebRows: direction !== 'latest',
+                        clearLatestVerification: true,
                         ...(direction !== 'latest' ? { direction, anchorSeq: boundary!, viewport } : {}),
                     });
                     if (applied && direction === 'latest' && verifiedLatestFromNetwork && latest.isAtLatest) {
@@ -3956,7 +3968,7 @@ class Sync {
             this.assertSessionRouteCurrent(operation);
             if (latestPage.localWindow) {
                 try {
-                    const applied = await this.applyHistoryWindow(sessionId, latestPage.localWindow, operation.messageLoad);
+                    const applied = await this.applyHistoryWindow(sessionId, latestPage.localWindow, operation.messageLoad, { clearLatestVerification: true });
                     this.assertSessionRouteCurrent(operation);
                     if (!applied) {
                         await this.messagesSync.get(sessionId)?.awaitQueue();
@@ -5258,7 +5270,7 @@ class Sync {
                 const window = await history.readWindow(sessionId, { anchorSeq: reading?.anchorSeq });
                 if (!owner.isCurrent()) return;
                 if (window) {
-                    try { if (await this.applyHistoryWindow(sessionId, window, operation)) return; }
+                    try { if (await this.applyHistoryWindow(sessionId, window, operation, { clearLatestVerification: true })) return; }
                     catch { await history.invalidateMessages(sessionId); }
                 }
                 if (!owner.isCurrent()) return;

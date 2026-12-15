@@ -1401,5 +1401,159 @@ describe('useSessionSteward (P1-1, P2-2, P2-12)', () => {
         });
         expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
         expect(mockApi.adviseSteward).toHaveBeenCalledWith('m-a', expect.objectContaining({ turnId: 'w-cl-c:text:0' }));
+
+        // Live E2E regression: trailing agentState / turn-end / single-frame isSyncingResults flickers
+        // MUST NOT cancel an in-flight advise RPC, while genuine invalidation (new running turn / mute / blur)
+        // MUST still cancel it cleanly.
+        renderer!.unmount();
+        resetStewardStore();
+        mockApi.fetchStewardState.mockResolvedValue(makeSnapshot({ revision: 1 }));
+        mockApi.adviseSteward.mockReset();
+        mockApi.cancelStewardAdvise.mockReset();
+
+        let resolveAdvise1!: (value: any) => void;
+        let resolveAdvise2!: (value: any) => void;
+        mockApi.adviseSteward
+            .mockImplementationOnce(() => new Promise(resolve => { resolveAdvise1 = resolve; }))
+            .mockImplementationOnce(() => new Promise(resolve => { resolveAdvise2 = resolve; }));
+
+        const t1Msg: Message = { kind: 'agent-text', id: 'live-1', localId: null, createdAt: 100, text: 'Turn 1 initial outline' };
+        const t2User: Message = { kind: 'user-text', id: 'live-u2', localId: null, createdAt: 150, text: 'Finalize plan' };
+        const t2Msg: Message = {
+            kind: 'agent-text',
+            id: 'live-2',
+            localId: null,
+            createdAt: 200,
+            text: 'Complete finalized architecture proposal ready for cross-model review.',
+            streamKey: { turnId: 'turn-2' },
+        };
+        const t3Msg: Message = {
+            kind: 'agent-text',
+            id: 'live-3',
+            localId: null,
+            createdAt: 300,
+            text: 'Third turn complete answer ready for check.',
+            streamKey: { turnId: 'turn-3' },
+        };
+        mockApi.wireIds = { 'live-1': 'w-live-1', 'live-2': 'w-live-2', 'live-3': 'w-live-3' };
+
+        const liveBase: UseSessionStewardParams = {
+            sessionId: 'sess-live-trailing',
+            machineId: 'm-a',
+            projectPath: '/repo/happy',
+            currentAgent: 'codex',
+            availableAgents: ['codex', 'claude'],
+            canOpenSideChat: true,
+            messages: [t1Msg],
+            isFocused: true,
+            isLoaded: true,
+            verifiedTailEpoch: 1,
+            isAtLatest: true,
+            hasMoreNewer: false,
+            isDisconnected: false,
+            isTaskRunning: false,
+            isTurnCompleted: true,
+            turnStatus: { status: 'completed', updatedAt: 1000, turnId: 'turn-1' },
+            hasDraft: () => false,
+            onPrefillPrompt: () => true,
+            onOpenSideChat: () => true,
+        };
+        await act(async () => {
+            renderer = TestRenderer.create(<Harness {...liveBase} />);
+        });
+        // Turn 2 completes -> advise #1 launches and stays in flight
+        await act(async () => {
+            renderer!.update(
+                <Harness
+                    {...liveBase}
+                    messages={[t2Msg, t2User, t1Msg]}
+                    turnStatus={{ status: 'completed', updatedAt: 2000, turnId: 'turn-2' }}
+                />,
+            );
+        });
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(1);
+        expect(ctrl.checking).toBe(true);
+
+        // Trailing agentState metadata bump (updatedAt 2000 -> 2067) + 1-frame isSyncingResults flicker
+        await act(async () => {
+            renderer!.update(
+                <Harness
+                    {...liveBase}
+                    messages={[t2Msg, t2User, t1Msg]}
+                    verifiedTailEpoch={null}
+                    isTurnCompleted={false}
+                    turnStatus={{ status: 'completed', updatedAt: 2067, turnId: 'turn-2' }}
+                />,
+            );
+        });
+        await act(async () => {
+            renderer!.update(
+                <Harness
+                    {...liveBase}
+                    messages={[t2Msg, t2User, t1Msg]}
+                    verifiedTailEpoch={1}
+                    isTurnCompleted={true}
+                    turnStatus={{ status: 'completed', updatedAt: 2067, turnId: 'turn-2' }}
+                />,
+            );
+        });
+        expect(mockApi.cancelStewardAdvise).not.toHaveBeenCalled();
+
+        // In-flight advise #1 resolves -> capsule MUST still appear!
+        await act(async () => {
+            resolveAdvise1({
+                revision: 2,
+                record: {
+                    id: 'log-live-1',
+                    sessionId: 'sess-live-trailing',
+                    turnId: 'w-live-2:text:0',
+                    createdAt: 2500,
+                    engine: 'codex',
+                    model: 'gpt-6.3-astra',
+                    effort: 'low',
+                    durationMs: 1200,
+                    outcome: 'suggested',
+                    summary: 'Suggest cross-model review',
+                    suggestion: {
+                        kind: 'handoff',
+                        targetAgent: 'claude',
+                        reason: '方案已定稿，建议切给 Claude 交叉挑刺',
+                        ctaLabel: '切给 Claude 审阅',
+                        prefillText: '请从架构和边界漏洞角度审查上面的定稿方案。',
+                        memoryKey: 'handoff:claude:review',
+                    },
+                    usage: { inputTokens: 120, cachedInputTokens: 0, outputTokens: 45, reported: true },
+                },
+            });
+            await Promise.resolve();
+        });
+        expect(ctrl.checking).toBe(false);
+        expect(ctrl.activeSuggestion?.ctaLabel).toBe('切给 Claude 审阅');
+
+        // Turn 3 completes -> advise #2 launches, then a new turn starts running -> MUST cancel advise #2!
+        await act(async () => {
+            renderer!.update(
+                <Harness
+                    {...liveBase}
+                    messages={[t3Msg, t2Msg, t2User, t1Msg]}
+                    turnStatus={{ status: 'completed', updatedAt: 3000, turnId: 'turn-3' }}
+                />,
+            );
+        });
+        expect(mockApi.adviseSteward).toHaveBeenCalledTimes(2);
+        const req2Id = mockApi.adviseSteward.mock.calls[1][1].requestId;
+        await act(async () => {
+            renderer!.update(
+                <Harness
+                    {...liveBase}
+                    messages={[t3Msg, t2Msg, t2User, t1Msg]}
+                    isTaskRunning={true}
+                    isTurnCompleted={false}
+                    turnStatus={{ status: 'running', updatedAt: 3100, turnId: 'turn-4' }}
+                />,
+            );
+        });
+        expect(mockApi.cancelStewardAdvise).toHaveBeenCalledWith('m-a', { requestId: req2Id });
+        resolveAdvise2({ revision: 3, record: null });
     });
 });

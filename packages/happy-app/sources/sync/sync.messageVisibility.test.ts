@@ -4394,4 +4394,45 @@ describe('message visibility synchronization', () => {
         expect(mocks.state.sessionMessages['visible-session'].messagesMap['message-90']).toBeDefined();
         expect(syncForTest.sessionMessageFrontiers.get('visible-session')?.olderBeforeSeq).toBe(90);
     });
+
+    it('preserves latestVerifiedOwnerEpoch across post-open fetchForwardSince window reprojection at latest', async () => {
+        const storage = await useRealMessageComposition();
+        storage.getState().applySessions([hydrated(snapshot('steward-live-session'))]);
+        const encryption = new SessionEncryption('steward-live-session', {
+            encrypt: async () => [],
+            decrypt: async (bytes) => bytes.map(value => rawText(`message-${value[0]}`)),
+        }, new EncryptionCache());
+        mocks.sessionEncryptions.set('steward-live-session', encryption);
+        const encrypted = (seq: number): ApiMessage => ({
+            ...apiMessage(seq), content: { t: 'encrypted', c: Buffer.from([seq]).toString('base64') },
+        });
+
+        mocks.apiRequest.mockImplementation((url: string) => {
+            if (url.includes('before_seq=')) {
+                return Promise.resolve(response({ messages: [encrypted(1)], hasMore: false }));
+            }
+            if (url.includes('after_seq=1&')) {
+                return Promise.resolve(response({ messages: [encrypted(2)], hasMore: false }));
+            }
+            return Promise.resolve(response({ messages: [], hasMore: false }));
+        });
+
+        const owner = syncForTest.beginSessionRoute('steward-live-session');
+        await expect(syncForTest.openSession('steward-live-session', owner)).resolves.toBe('ready');
+        expect(storage.getState().sessionMessages['steward-live-session'].latestVerifiedOwnerEpoch).toBe(owner.ownerEpoch);
+
+        // Post-open forward incremental sync (fetchForwardSince -> applyHistoryWindow) at latest
+        // MUST preserve the already-verified ownerEpoch instead of wiping it to null.
+        await syncForTest.getMessagesSync('steward-live-session').invalidateAndAwait();
+        expect(storage.getState().sessionMessages['steward-live-session'].latestVerifiedOwnerEpoch).toBe(owner.ownerEpoch);
+        expect(storage.getState().sessionMessages['steward-live-session'].messages).toContainEqual(
+            expect.objectContaining({ kind: 'user-text', text: 'message-2' }),
+        );
+
+        // Starting a fresh route owner epoch MUST NOT inherit the old owner's verification.
+        const owner2 = syncForTest.beginSessionRoute('steward-live-session');
+        await syncForTest.getMessagesSync('steward-live-session').invalidateAndAwait();
+        expect(storage.getState().sessionMessages['steward-live-session'].latestVerifiedOwnerEpoch).toBeNull();
+        syncForTest.leaveSessionRoute(owner2);
+    });
 });

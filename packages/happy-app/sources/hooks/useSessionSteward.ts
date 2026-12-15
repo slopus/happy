@@ -331,19 +331,34 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         lastIdleTailTurnId: null,
         observedTailByTurn: null,
     });
-    const inFlightRequestIdRef = React.useRef<string | null>(null);
+    const inFlightRef = React.useRef<{
+        requestId: string;
+        machineId: string;
+        sessionId: string;
+        epoch: number;
+    } | null>(null);
     const hydratedKeyRef = React.useRef<string | null>(null);
     const mountedRef = React.useRef(true);
+
+    const cancelInFlight = React.useCallback(() => {
+        const pending = inFlightRef.current;
+        if (!pending) return;
+        inFlightRef.current = null;
+        if (mountedRef.current) setChecking(false);
+        void cancelStewardAdvise(pending.machineId, { requestId: pending.requestId }).catch(() => undefined);
+    }, []);
 
     React.useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
+            cancelInFlight();
         };
-    }, []);
+    }, [cancelInFlight]);
 
     // Reset session-scoped ephemeral state and baseline when switching sessions
     React.useEffect(() => {
+        cancelInFlight();
         setActiveRecord(null);
         setChecking(false);
         baselineRef.current = {
@@ -357,8 +372,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             lastIdleTailTurnId: null,
             observedTailByTurn: null,
         };
-        inFlightRequestIdRef.current = null;
-    }, [sessionId]);
+    }, [sessionId, cancelInFlight]);
 
     const refreshState = React.useCallback(async () => {
         if (!supported || !machineId || !connectionReady) return;
@@ -622,8 +636,9 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         const currentInput = volatileInputRef.current;
         if (!currentInput.summary.latestStableTurnId || !currentInput.summary.recentMessages.length) return;
 
+        cancelInFlight();
         const requestId = `stw-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        inFlightRequestIdRef.current = requestId;
+        inFlightRef.current = { requestId, machineId, sessionId, epoch: verifiedTailEpoch };
         setChecking(true);
 
         const targetStableTurnId = latestStableTurnId;
@@ -647,8 +662,8 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             ...(currentInput.summary.latestOptions.length ? { options: currentInput.summary.latestOptions } : {}),
             ...(currentInput.summary.latestOptionGroups.length ? { optionGroups: currentInput.summary.latestOptionGroups } : {}),
         }).then(result => {
-            if (!mountedRef.current || inFlightRequestIdRef.current !== requestId) return;
-            inFlightRequestIdRef.current = null;
+            if (!mountedRef.current || inFlightRef.current?.requestId !== requestId) return;
+            inFlightRef.current = null;
             setChecking(false);
             if (result.record) {
                 const applied = applyStewardRecordUpdate(machineId, result.record, result.stats, undefined, result.revision);
@@ -664,18 +679,10 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
                 }
             }
         }).catch(() => {
-            if (!mountedRef.current || inFlightRequestIdRef.current !== requestId) return;
-            inFlightRequestIdRef.current = null;
+            if (!mountedRef.current || inFlightRef.current?.requestId !== requestId) return;
+            inFlightRef.current = null;
             setChecking(false);
         });
-
-        return () => {
-            if (inFlightRequestIdRef.current === requestId) {
-                inFlightRequestIdRef.current = null;
-                if (mountedRef.current) setChecking(false);
-                void cancelStewardAdvise(machineId, { requestId }).catch(() => undefined);
-            }
-        };
     }, [
         supported,
         machineId,
@@ -698,17 +705,43 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         latestStableTurnId,
         latestAssistantRawText,
         latestAssistantStreamTurnId,
+        cancelInFlight,
     ]);
+
+    // Cancel an in-flight background judgment ONLY on genuine invalidation (focus/disconnect/mute/disable/
+    // new turn starting/failed/cancelled/leaving latest/switching session or machine), NEVER when harmless
+    // trailing completion packets (agentState metadata updates, turn-end/ready seqs, or single-frame
+    // isSyncingResults flickers) arrive for the same completed turn.
+    const shouldCancelInFlight = !supported
+        || !machineId
+        || !connectionReady
+        || !config.enabled
+        || sessionMuted
+        || !isFocused
+        || isDisconnected
+        || isTaskRunning
+        || !isAtLatest
+        || hasMoreNewer
+        || rawTurnStatus === 'failed'
+        || rawTurnStatus === 'cancelled';
+
+    React.useEffect(() => {
+        const pending = inFlightRef.current;
+        if (!pending) return;
+        if (
+            shouldCancelInFlight
+            || pending.sessionId !== sessionId
+            || pending.machineId !== machineId
+            || (verifiedTailEpoch !== null && pending.epoch !== verifiedTailEpoch)
+        ) {
+            cancelInFlight();
+        }
+    }, [shouldCancelInFlight, sessionId, machineId, verifiedTailEpoch, cancelInFlight]);
 
     const notifyUserSent = React.useCallback(() => {
         setActiveRecord(null);
-        setChecking(false);
-        const pendingId = inFlightRequestIdRef.current;
-        inFlightRequestIdRef.current = null;
-        if (pendingId && machineId && supported) {
-            void cancelStewardAdvise(machineId, { requestId: pendingId }).catch(() => undefined);
-        }
-    }, [machineId, supported]);
+        cancelInFlight();
+    }, [cancelInFlight]);
 
     // Verify UI capability/action succeeds BEFORE recording 'accepted' (P2-11).
     const acceptSuggestion = React.useCallback(() => {
