@@ -74,7 +74,7 @@ internal sealed interface PhoneStep {
     class Confirm(val emoji: List<String>) : PhoneStep
     /** Confirmed on the computer: the server opens, and this page shows nothing new meanwhile. */
     class Opening(val emoji: List<String>, val id: String) : PhoneStep
-    class Failed(val issue: PhoneIssue) : PhoneStep
+    class Failed(val issue: PhoneIssue, val needsNewCode: Boolean = false) : PhoneStep
 }
 
 /** A code's sign-in that failed, as `sign_in_failed` names it. */
@@ -128,7 +128,7 @@ internal class PhoneSignInRequest : ViewModel() {
         serverAccount: (String) -> AnalyticsAccount,
         keep: suspend (com.slopus.happy.connection.PhoneGrant) -> Pair<String, Boolean>,
     ) {
-        if (work?.isActive == true) return
+        if (redeemed || work?.isActive == true) return
         this.surface = surface
         this.serverAccount = serverAccount
         told = false
@@ -173,13 +173,13 @@ internal class PhoneSignInRequest : ViewModel() {
     }
 
     private fun fail(issue: PhoneIssue, status: Int? = null) {
-        // A code that is over needs a new one; Unavailable keeps it (and its secret) for Try again.
+        // Only before redemption can Unavailable keep the code and secret for Try again.
         if (issue != PhoneIssue.Unavailable) {
             letGo()
             code = null
         }
         tell(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, signInError(issue, status), SignInProvider.QrCode))
-        step = PhoneStep.Failed(issue)
+        step = PhoneStep.Failed(issue, needsNewCode = redeemed && issue == PhoneIssue.Unavailable)
     }
 
     /** This try's end, once, as the Happy Cloud account's (no server yet). */
@@ -256,6 +256,8 @@ internal fun PhoneSignInEntry(graph: AppGraph, nav: NavHostController, entry: Na
 @Composable
 internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: () -> Unit) {
     val failed = (step as? PhoneStep.Failed)?.issue
+    val needsNewCode = step is PhoneStep.Failed && step.needsNewCode
+    val retry = failed == PhoneIssue.Unavailable && !needsNewCode
     val emoji = when (step) {
         is PhoneStep.Confirm -> step.emoji
         is PhoneStep.Opening -> step.emoji
@@ -268,17 +270,17 @@ internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: (
             PhoneIssue.Invalid -> stringResource(R.string.pairing_error_invalid_code)
             PhoneIssue.Gone -> stringResource(R.string.phone_sign_in_gone)
             PhoneIssue.Denied -> stringResource(R.string.phone_sign_in_denied)
-            PhoneIssue.Unavailable -> stringResource(R.string.team_server_error_unreachable)
+            PhoneIssue.Unavailable -> stringResource(if (needsNewCode) R.string.phone_sign_in_rescan else R.string.team_server_error_unreachable)
         },
         onBack = onCancel,
         art = R.raw.state_tv,
-        primary = when (failed) {
-            null -> null
-            PhoneIssue.Unavailable -> CloudAction(stringResource(R.string.team_server_try_again), onRetry)
+        primary = when {
+            failed == null -> null
+            retry -> CloudAction(stringResource(R.string.team_server_try_again), onRetry)
             else -> CloudAction(stringResource(R.string.common_ok), onCancel)
         },
         secondary = CloudAction(stringResource(R.string.common_cancel), onCancel, enabled = step !is PhoneStep.Opening)
-            .takeUnless { failed != null && failed != PhoneIssue.Unavailable },
+            .takeUnless { failed != null && !retry },
         pinActions = true,
         raised = true,
         keepsSecondaryRoom = true,

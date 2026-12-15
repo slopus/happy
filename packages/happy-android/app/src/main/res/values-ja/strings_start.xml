@@ -35,4 +35,13 @@
     <string name="phone_sign_in_title">コンピュータで確認してください</string>
     <string name="phone_sign_in_body">コンピュータに同じ4つの絵文字が表示されていることを確認してください。</string>
     <string name="phone_sign_in_denied">コンピュータのサインインが終了しました。コンピュータで再度サインインし、新しいコードをスキャンしてください。</string>
+    <string name="scan_switch_title">設定を切り替えますか？</string>
+    <string name="scan_switch_pair">セルフホストの設定に移動して、パソコンをリンクします。</string>
+    <string name="scan_switch_server">セルフホストサーバーへのサインインに移動します。</string>
+    <string name="scan_switch_phone">Happy Cloud に移動して、このスマートフォンでサインインします。</string>
+    <string name="scan_switch_computer">Happy Cloud に移動して、パソコンでサインインします。</string>
+    <string name="scan_switch_invite">Happy Cloud の招待を開きます。</string>
+    <string name="scan_switch_terminal">ターミナルを Happy CLI にリンクする手順に移動します。</string>
+    <string name="scan_switch_content">設定を離れて、リンク先のサーバーでリンクを開きます。</string>
+    <string name="phone_sign_in_rescan">コードは使用済みですが、サーバーを保存できませんでした。パソコンで新しい QR コードを表示し、スキャンしてもう一度確認してください。</string>
 </resources>

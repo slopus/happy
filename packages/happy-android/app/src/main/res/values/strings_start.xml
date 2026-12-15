@@ -41,4 +41,13 @@
     <string name="phone_sign_in_title">Confirm on your computer</string>
     <string name="phone_sign_in_body">Check that your computer shows the same four emoji.</string>
     <string name="phone_sign_in_denied">Your computer\'s sign-in has ended. Sign in on your computer again, then scan its new code.</string>
+    <string name="scan_switch_title">Switch setup?</string>
+    <string name="scan_switch_pair">Continue to Self Hosted setup to link your computer.</string>
+    <string name="scan_switch_server">Continue to sign in to a self-hosted server.</string>
+    <string name="scan_switch_phone">Continue to Happy Cloud to sign in on this phone.</string>
+    <string name="scan_switch_computer">Continue to Happy Cloud to sign in on your computer.</string>
+    <string name="scan_switch_invite">Continue to open a Happy Cloud invitation.</string>
+    <string name="scan_switch_terminal">Continue to link a terminal to Happy CLI.</string>
+    <string name="scan_switch_content">Leave setup to open this link on its server.</string>
+    <string name="phone_sign_in_rescan">This code was used, but the server could not be saved. Get a new QR code on your computer, scan it and confirm again.</string>
 </resources>

@@ -35,4 +35,13 @@
     <string name="phone_sign_in_title">Potwierdź na komputerze</string>
     <string name="phone_sign_in_body">Sprawdź, czy komputer pokazuje te same cztery emoji.</string>
     <string name="phone_sign_in_denied">Logowanie na komputerze wygasło. Zaloguj się na komputerze ponownie i zeskanuj nowy kod.</string>
+    <string name="scan_switch_title">Zmienić sposób konfiguracji?</string>
+    <string name="scan_switch_pair">Przejdź do konfiguracji na własnym sprzęcie, aby połączyć komputer.</string>
+    <string name="scan_switch_server">Przejdź do logowania na własnym serwerze.</string>
+    <string name="scan_switch_phone">Przejdź do Happy Cloud, aby zalogować się na tym telefonie.</string>
+    <string name="scan_switch_computer">Przejdź do Happy Cloud, aby zalogować się na komputerze.</string>
+    <string name="scan_switch_invite">Przejdź do zaproszenia do Happy Cloud.</string>
+    <string name="scan_switch_terminal">Przejdź do łączenia terminala z Happy CLI.</string>
+    <string name="scan_switch_content">Wyjdź z konfiguracji, aby otworzyć ten link na odpowiednim serwerze.</string>
+    <string name="phone_sign_in_rescan">Kod został użyty, ale nie udało się zapisać serwera. Uzyskaj nowy kod QR na komputerze, zeskanuj go i ponownie potwierdź logowanie.</string>
 </resources>
