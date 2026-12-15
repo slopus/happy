@@ -531,8 +531,10 @@ class ComputerFlowTest {
         assertEquals(listOf(token to """{"handoffId":"session-handoff"}"""), releases.toList())
         assertEquals(other.id, graph.openAgentId.value)
         assertTrue(orchard.calls.none { it.startsWith("POST /v0/onboarding") })
+        // The released grant leaves AI to the computer still: with no AI gate on the phone, the walk is back on Continue on your computer.
         runBlocking { graph.openSignedIn(original).await() }
-        settle { graph.openAgentId.value == original && graph.agentSessions.running(original)?.onboarding?.flow?.value?.pinned == "inference" }
+        settle { graph.openAgentId.value == original && graph.agentSessions.running(original)?.onboarding?.flow?.value?.pinned == com.slopus.happy.onboarding.OnboardingGate.CONTINUE_ON_COMPUTER }
+        awaitTag(step)
         assertFalse(waiting)
     }
 
