@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -119,8 +118,11 @@ class FeaturesSource(
     /** Bumped by every change that isn't a read's: a read that began before one is stale. */
     @Volatile private var generation = 0L
     @Volatile private var heard = false
-    /** A `hello` came: the link has been up. */
-    @Volatile private var connected = false
+    /** A `hello` came: the link has been up. Under [connectLock]. */
+    private var connected = false
+    /** This connect's read is asked for, by its `hello` or by [served] turning true after it. Under [connectLock]. */
+    private var asked = false
+    private val connectLock = Any()
     private val asks = Channel<Unit>(Channel.CONFLATED)
 
     init {
@@ -128,16 +130,23 @@ class FeaturesSource(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             events.collect { event ->
                 when (event.type) {
-                    AgentEvent.HELLO -> {
-                        connected = true
-                        if (served.value) refresh()
-                    }
+                    AgentEvent.HELLO -> if (synchronized(connectLock) { connected = true; asked = served.value; asked }) refresh()
                     Feature.UPDATED -> Feature.parseList(event.data)?.let { change { _ -> it } }
                 }
             }
         }
         // Health said so after the hello (a first connect): read now, not at the next one. Never before a link was up.
-        scope.launch { served.filter { it }.collect { if (connected) refresh() } }
+        // What [served] is now decides, not the value collected: health said before the hello, but collected after it,
+        // is the hello's read, not a second one.
+        scope.launch {
+            served.collect {
+                val ask = synchronized(connectLock) {
+                    if (!served.value) asked = false
+                    (connected && served.value && !asked).also { if (it) asked = true }
+                }
+                if (ask) refresh()
+            }
+        }
         scope.launch {
             val last = kept()
             lock.withLock { if (!heard && last != null) state.value = Feature.parseList(last) }
