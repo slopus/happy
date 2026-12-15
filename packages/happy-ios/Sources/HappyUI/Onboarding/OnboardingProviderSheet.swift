@@ -52,6 +52,10 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private let problem = UILabel()
     private let actions = UIStackView()
     private var fields: [String: UITextField] = [:]
+    /// The sheet's height at a width, measured once: the tallest of what it
+    /// can show, so it never grows or shrinks as the person picks a way,
+    /// types, waits or connects. What grows past it (an error) scrolls.
+    private var stable: (width: CGFloat, height: CGFloat)?
 
     init(client: AgentClient, row: ProviderRow, destinations: [CloudProvider.Destination], server: String, added: @escaping (String?) -> Void) {
         self.client = client
@@ -71,12 +75,12 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
     deinit { follow?.cancel() }
 
-    /// As a sheet over the step, as tall as what it shows.
+    /// As a sheet over the step, as tall as the tallest of what it shows.
     func inSheet() -> UIViewController {
         modalPresentationStyle = .pageSheet
         if let sheet = sheetPresentationController {
             sheet.detents = [.custom(identifier: .init("fits")) { [weak self] context in
-                min(context.maximumDetentValue, self?.fittingHeight ?? 480)
+                min(context.maximumDetentValue, self?.stableHeight ?? 480)
             }, .large()]
             sheet.prefersGrabberVisible = true
             sheet.preferredCornerRadius = 38
@@ -84,10 +88,47 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         return self
     }
 
-    private var fittingHeight: CGFloat {
-        let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
-        let size = column.systemLayoutSizeFitting(CGSize(width: width - 40, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-        return ceil(size.height) + 20 + 24 + view.safeAreaInsets.bottom
+    /// Above the bottom safe area, which a custom detent leaves out.
+    private var stableHeight: CGFloat {
+        loadViewIfNeeded()
+        let width = view.bounds.width > 0 ? view.bounds.width : view.window?.bounds.width ?? UIScreen.main.bounds.width
+        if let stable, stable.width == width { return stable.height }
+        let height = ceil(tallestColumn(width: width - 40)) + 20 + 12 + 12 + PrimaryButton.height + 16
+        stable = (width, height)
+        return height
+    }
+
+    private func columnHeight(_ width: CGFloat) -> CGFloat {
+        column.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+    }
+
+    /// The column's height in each state it can show (each way, Bedrock's
+    /// two kinds of key, either place to keep it, connected), the tallest;
+    /// the sheet is put back as it was, its fields and what is typed in them.
+    private func tallestColumn(width: CGFloat) -> CGFloat {
+        let kept = (way: way, awsKeys: awsKeys, saveTo: saveTo, phase: phase, problem: problem.text, fields: fields, parts: body.arrangedSubviews)
+        problem.text = nil
+        var tallest: CGFloat = 0
+        let places: [CloudProvider.Destination] = switchable ? [.team, .mine] : [saveTo]
+        for option in ways {
+            for keys in provider == .bedrock ? [false, true] : [false] {
+                for place in places {
+                    (way, awsKeys, saveTo, phase) = (option, keys, place, .idle)
+                    render(rebuild: true)
+                    tallest = max(tallest, columnHeight(width))
+                }
+            }
+        }
+        phase = .done
+        render(rebuild: true)
+        tallest = max(tallest, columnHeight(width))
+        (way, awsKeys, saveTo, phase) = (kept.way, kept.awsKeys, kept.saveTo, kept.phase)
+        problem.text = kept.problem
+        body.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        kept.parts.forEach(body.addArrangedSubview)
+        fields = kept.fields
+        render(rebuild: false)
+        return tallest
     }
 
     // MARK: Building
@@ -108,9 +149,9 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             scroll.topAnchor.constraint(equalTo: view.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: actions.topAnchor, constant: -12),
             column.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
-            column.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            column.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -12),
             column.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 20),
             column.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -20),
         ])
@@ -132,11 +173,17 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         problem.numberOfLines = 0
         problem.accessibilityIdentifier = "provider-sheet-problem"
         column.addArrangedSubview(problem)
-        column.setCustomSpacing(24, after: problem)
+        // The actions stay at the foot, over the keyboard while it is up.
         actions.axis = .horizontal
         actions.spacing = 10
         actions.distribution = .fillEqually
-        column.addArrangedSubview(actions)
+        actions.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(actions)
+        NSLayoutConstraint.activate([
+            actions.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            actions.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            actions.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -16),
+        ])
         render(rebuild: true)
     }
 
@@ -224,6 +271,11 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             saveTo = allowed.first ?? .mine
         }
         render(rebuild: false)
+        // What it can show changed (the switch came or went): measured again.
+        stable = nil
+        if let sheet = sheetPresentationController, view.window != nil {
+            sheet.animateChanges { sheet.invalidateDetents() }
+        }
     }
 
     // MARK: Showing
@@ -251,10 +303,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         }
         for field in fields.values { field.isEnabled = !busy }
         renderActions()
-        if let sheet = sheetPresentationController, view.window != nil {
-            view.layoutIfNeeded()
-            sheet.animateChanges { sheet.invalidateDetents() }
-        }
     }
 
     /// Where the account is kept can change: the role allows both, and the
