@@ -648,6 +648,20 @@ actor ClusterServer: AgentTransport {
             guard gates?[index].required == false else { return refuse(409, "gate_required", "This step is required.") }
             gates?[index].skipped = true
             return ok(onboarding)
+        // Add a card: the `card-bonus` promotion (`-nopromotion`: none;
+        // `-claimedpromotion`: had already), Stripe's page, and the sync on
+        // return, which finds the card on file (`-paymentsdown`: 503).
+        case ("GET", "/v0/promotions/card-bonus"):
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-nopromotion") { return refuse(404, "promotion_not_found", "No such promotion.") }
+            let status = arguments.contains("-claimedpromotion") ? "claimed" : "available"
+            return ok(#"{"id":"card-bonus","title":"Card bonus","description":"Credit for adding a card.","howTo":"Add a card.","reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"\#(status)","claimedAt":null,"reason":null,"endsAt":null}"#)
+        case ("POST", "/v0/payments/setup"):
+            if ProcessInfo.processInfo.arguments.contains("-paymentsdown") { return refuse(503, "payments_unavailable", "Payments are unavailable.") }
+            return ok(#"{"url":"https://checkout.stripe.com/c/pay/cs_test_harness"}"#)
+        case ("POST", "/v0/payments/sync"):
+            mark("paymentMethod")
+            return ok(#"{"synced":true}"#)
         case ("GET", "/v0/bots/cos"):
             return ok(#"{"bot":{"id":"cos","name":"\#(botName)","version":"v\#(botVersion)","systemKey":"chief_of_staff"}}"#)
         case ("PATCH", "/v0/bots/cos"):

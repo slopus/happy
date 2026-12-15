@@ -5,8 +5,10 @@ import HappyWire
 // the team's prepaid credit, its monthly spending cap and its ledger
 // (desktop's Settings › Payments reads the same, `happyAgentPaymentsStore`).
 // Every route needs `payments.manage`; anyone else gets 403 and sees no
-// Billing at all. Nothing is bought or managed here: the phone only reads
-// `GET /v0/payments` and the ledger.
+// Billing at all. Billing buys and manages nothing: it only reads
+// `GET /v0/payments` and the ledger. The one thing the phone does is
+// onboarding's Add a card (`paymentMethod`): Stripe's page to put a card on
+// file (`paymentsSetup`), then `paymentsSync` once the person is back.
 
 /// An amount in a currency's smallest unit, as the server counts it.
 public struct Money: Equatable, Sendable {
@@ -161,6 +163,14 @@ public enum Payments {
     /// What says the account changed: read it again.
     public static let refreshEvents = ["payments.updated"]
 
+    /// `503 payments_unavailable`: the server can't take payments now
+    /// (Stripe isn't set up or is out of reach). A step that asks for a
+    /// card lets the person skip it.
+    public static func unavailable(_ error: any Error) -> Bool {
+        guard case AgentClientError.status(503, let code, _) = error else { return false }
+        return code == "payments_unavailable"
+    }
+
     static func text(_ value: JSONValue?) -> String? {
         guard let text = value?.stringValue, !text.isEmpty else { return nil }
         return text
@@ -225,5 +235,19 @@ extension AgentClient {
         let page = try await decode(JSONValue.self, "GET", path)
         return PaymentsLedgerPage(entries: (page["entries"]?.arrayValue ?? []).compactMap { PaymentsEntry.read($0, currency: currency) },
                                   nextCursor: Payments.text(page["nextCursor"]))
+    }
+
+    /// `POST /v0/payments/setup`: Stripe's page for putting a card on file,
+    /// which sends the person back to a page that says so (`returnTo: app`).
+    public func paymentsSetup() async throws -> URL {
+        let answer = try await decode(JSONValue.self, "POST", "/v0/payments/setup", json: .object(["returnTo": .string("app")]))
+        guard let text = Payments.text(answer["url"]), text.hasPrefix("https://"), let url = URL(string: text) else { throw AgentClientError.invalidResponse }
+        return url
+    }
+
+    /// `POST /v0/payments/sync`: the server asks Stripe what changed, for
+    /// when the person is back before Stripe's word reaches it.
+    public func paymentsSync() async throws {
+        _ = try await send("POST", "/v0/payments/sync", json: .object([:]))
     }
 }

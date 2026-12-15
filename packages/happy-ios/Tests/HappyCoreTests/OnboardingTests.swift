@@ -70,6 +70,40 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.owners.map(\.name), ["QA ios"])
     }
 
+    /// Adding a card is a step on the phone, for whoever may complete it
+    /// (owners, `payments.manage`); buying credit is still passed over.
+    func testAddingACardIsAStepAndBuyingCreditIsPassedOver() throws {
+        let onboarding = try Self.read(#"""
+        {"finished":false,"blocking":[],"gates":[
+          {"id":"profile","scope":"member","requirement":"required","status":"done","blocking":false,"canComplete":true,"data":{}},
+          {"id":"paymentMethod","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}},
+          {"id":"payment","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{}}
+        ]}
+        """#)
+        let plan = OnboardingPlan(onboarding)
+        XCTAssertEqual(plan.gates.map(\.id), ["profile", "paymentMethod"])
+        XCTAssertEqual(plan.current?.id, "paymentMethod")
+        XCTAssertEqual(plan.stance, .act)
+        XCTAssertTrue(plan.skippable)
+        XCTAssertFalse(plan.blocked)
+        XCTAssertFalse(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("paymentMethod"))))
+        XCTAssertTrue(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("payment"))))
+
+        // A member who can't add one is never stopped on it.
+        var member = onboarding
+        member.gates[1].canComplete = false
+        XCTAssertNil(OnboardingPlan(member).current)
+        XCTAssertEqual(OnboardingPlan(member).sequence, ["profile"])
+
+        // Once the server has a card on file, the step on screen says so and goes.
+        var added = onboarding
+        added.gates[1].status = .done
+        let pinned = OnboardingPlan(added, pinned: "paymentMethod")
+        XCTAssertEqual(pinned.current?.id, "paymentMethod")
+        XCTAssertTrue(pinned.currentDone)
+        XCTAssertNil(OnboardingPlan(added).current)
+    }
+
     /// A gate this app can't read is kept, as one it can't show, so a
     /// blocking one still holds the person.
     func testAGateThisAppCannotReadIsKeptAsUnknown() throws {

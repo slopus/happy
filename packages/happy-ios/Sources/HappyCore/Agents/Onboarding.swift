@@ -114,7 +114,10 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case computer
         case teammates(Teammates)
         case mobileApp(MobileApp)
+        /// A card on file (`hasPaymentMethod`), through Stripe's page: Add
+        /// a card. Only owners (`payments.manage`) can complete it.
         case paymentMethod
+        /// Credit bought: done on a computer, so a phone passes it over.
         case payment
         /// Wait for desktop setup, on a pairing or a Cloud handoff.
         case setup

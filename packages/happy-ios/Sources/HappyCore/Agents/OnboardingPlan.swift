@@ -4,8 +4,8 @@ import Foundation
 /// (happy-desktop `happyAgentOnboardingFlowDerive`,
 /// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps
 /// and their order are desktop's. A phone passes over what is only
-/// done on a computer (`passesOver`: adding a computer, payment): never a
-/// step, never waited on.
+/// done on a computer (`passesOver`: adding a computer, buying credit):
+/// never a step, never waited on.
 ///
 /// The gate on screen stays there after it turns done until the person
 /// continues (`pinned`), so a step finished in the background still says so
@@ -58,10 +58,18 @@ public struct OnboardingPlan: Equatable, Sendable {
     }
 
     /// Done on a computer, so a phone never shows or waits on it: adding a
-    /// computer, and payment (none on phones for now).
+    /// computer, and buying credit (`payment`, a top-up).
+    ///
+    /// Adding a card (`paymentMethod`) is a step here, in every storefront.
+    /// Phones used to pass over both payment gates under App Store
+    /// guideline 3.1.1. Steve decided on 2026-12-15 that Cloud onboarding
+    /// asks owners, optionally, to put a card on file through Stripe, with
+    /// credit for doing so (the `card-bonus` promotion), and that iOS shows
+    /// the step too, accepting the review risk under 3.1.1. Billing stays
+    /// read-only (`BillingViewController`).
     public static func passesOver(_ gate: OnboardingGate) -> Bool {
         switch gate.kind {
-        case .computer, .paymentMethod, .payment: true
+        case .computer, .payment: true
         default: false
         }
     }
