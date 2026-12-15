@@ -81,7 +81,7 @@ class OnboardingStepsShots {
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
     }
 
-    /** [keyboard] dp of keyboard up (0: down), the field tapped into first when there is one. */
+    /** [keyboard] dp of keyboard up (0: down), brought up by a tap on [field] where there is one. */
     private fun shot(name: String, keyboard: Int, gate: OnboardingGate, field: String? = null) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
@@ -97,7 +97,7 @@ class OnboardingStepsShots {
                 }
             }
         }
-        rule.runOnUiThread {
+        fun insets(keyboard: Int) = rule.runOnUiThread {
             val density = rule.activity.resources.displayMetrics.density
             val builder = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, (STATUS * density).toInt(), 0, 0))
@@ -108,9 +108,11 @@ class OnboardingStepsShots {
             }
             ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, builder.build())
         }
+        insets(0)
         rule.waitForIdle()
-        // Tapped into with the keyboard up, as a person would: the app's own bring-into-view runs.
+        // Tapped into with the keyboard down, as a finger does, then the keyboard comes up: the app's own bring-into-view runs.
         if (keyboard > 0 && field != null) rule.onNode(hasTestTag(field), useUnmergedTree = true).performClick()
+        if (keyboard > 0) insets(keyboard)
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(4_000)
         val page = rule.onRoot().captureToImage().asAndroidBitmap()

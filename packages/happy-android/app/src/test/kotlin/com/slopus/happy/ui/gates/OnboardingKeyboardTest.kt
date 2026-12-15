@@ -87,13 +87,27 @@ class OnboardingKeyboardTest {
         override fun equals(other: Any?) = other === this
     }
 
-    private fun show(gate: OnboardingGate, keyboard: Int) {
+    /** [gate]'s step with the bars, its field tapped first where [tap] (with the keyboard down, as a finger does), then [keyboard] dp of keyboard up. */
+    private fun show(gate: OnboardingGate, keyboard: Int, tap: Boolean = false) {
         rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
         rule.setContent {
             HappyTheme(preference = ThemePreference.Light) {
                 CompositionLocalProvider(LocalOverscrollFactory provides recording) { step(gate) }
             }
         }
+        insets(0)
+        if (tap) rule.onNode(hasTestTag(OnboardingStepTags.INVITE_EMAIL), useUnmergedTree = true).performClick()
+        if (keyboard > 0) keyboardUp(keyboard)
+    }
+
+    private fun keyboardUp(keyboard: Int) {
+        insets(keyboard)
+        // The keyboard settles; the step's bring-into-view runs once.
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+    }
+
+    private fun insets(keyboard: Int) {
         rule.runOnUiThread {
             val density = rule.activity.resources.displayMetrics.density
             val builder = WindowInsetsCompat.Builder()
@@ -121,14 +135,6 @@ class OnboardingKeyboardTest {
         CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions)
     }
 
-    private fun tapField() {
-        rule.onNode(hasTestTag(OnboardingStepTags.INVITE_EMAIL), useUnmergedTree = true).performClick()
-        rule.waitForIdle()
-        // The keyboard settles; the step's bring-into-view runs once.
-        rule.mainClock.advanceTimeBy(2_000)
-        rule.waitForIdle()
-    }
-
     /** The step's one scroll's range: zero where it can't scroll. */
     private fun scrollRange(): Float = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
         .fetchSemanticsNodes().single().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
@@ -136,9 +142,9 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = PHONE)
     fun withTheKeyboardUpInviteYourTeamsActionsRide16OverItAndNothingScrolls() {
-        show(teammates, PHONE_KEYBOARD)
+        show(teammates, 0, tap = true)
         val title = rule.node(CloudTags.TITLE).bounds
-        tapField()
+        keyboardUp(PHONE_KEYBOARD)
         // Skip for now, the last action, 16 over the keyboard's top; Send invite a pill's gap over it.
         val skip = rule.node(CloudTags.SECONDARY).bounds
         val send = rule.node(CloudTags.PRIMARY).bounds
@@ -161,8 +167,7 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = SMALL)
     fun onASmallPhoneTheFieldComesIntoSightOverTheActionsOnce() {
-        show(teammates, SMALL_KEYBOARD)
-        tapField()
+        show(teammates, SMALL_KEYBOARD, tap = true)
         val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
         val send = rule.node(CloudTags.PRIMARY).bounds
         assertDp("skip's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, rule.node(CloudTags.SECONDARY).bounds.bottom)
@@ -203,8 +208,7 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = PHONE)
     fun theInviteFieldAsksTheKeyboardForNoSuggestions() {
-        show(teammates, PHONE_KEYBOARD)
-        tapField()
+        show(teammates, PHONE_KEYBOARD, tap = true)
         val info = EditorInfo()
         rule.runOnUiThread {
             // The window's Compose view (ComposeView's one child), which hands the keyboard the focused field's connection.
