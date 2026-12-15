@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">Ordinador</string>
     <string name="cloud_onboarding_connect">Connecta</string>
     <string name="cloud_onboarding_connect_plugin">Connecta %1$s</string>
+    <string name="cloud_onboarding_github_pitch">Deixa que els teus agents publiquin</string>
     <string name="cloud_onboarding_github_point_code">Llegir i pujar codi</string>
     <string name="cloud_onboarding_github_point_pulls">Obrir i fusionar pull requests</string>
     <string name="cloud_onboarding_github_point_ci">Seguir la CI i rellançar comprovacions</string>

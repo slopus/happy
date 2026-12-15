@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">Компьютер</string>
     <string name="cloud_onboarding_connect">Подключить</string>
     <string name="cloud_onboarding_connect_plugin">Подключить %1$s</string>
+    <string name="cloud_onboarding_github_pitch">Пусть ваши агенты выпускают код</string>
     <string name="cloud_onboarding_github_point_code">Чтение и отправка кода</string>
     <string name="cloud_onboarding_github_point_pulls">Создание и слияние PR</string>
     <string name="cloud_onboarding_github_point_ci">CI и перезапуск проверок</string>

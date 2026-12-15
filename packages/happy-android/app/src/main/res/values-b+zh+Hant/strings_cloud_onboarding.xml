@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">電腦</string>
     <string name="cloud_onboarding_connect">連接</string>
     <string name="cloud_onboarding_connect_plugin">連接 %1$s</string>
+    <string name="cloud_onboarding_github_pitch">讓你的代理程式來交付</string>
     <string name="cloud_onboarding_github_point_code">讀取並推送程式碼</string>
     <string name="cloud_onboarding_github_point_pulls">建立並合併拉取請求</string>
     <string name="cloud_onboarding_github_point_ci">追蹤 CI 並重新執行檢查</string>

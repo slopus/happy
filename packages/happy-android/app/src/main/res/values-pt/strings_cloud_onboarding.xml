@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">Computador</string>
     <string name="cloud_onboarding_connect">Conectar</string>
     <string name="cloud_onboarding_connect_plugin">Conectar %1$s</string>
+    <string name="cloud_onboarding_github_pitch">Deixe seus agentes entregarem</string>
     <string name="cloud_onboarding_github_point_code">Ler e enviar código</string>
     <string name="cloud_onboarding_github_point_pulls">Abrir e mesclar pull requests</string>
     <string name="cloud_onboarding_github_point_ci">Acompanhar a CI e refazer verificações</string>

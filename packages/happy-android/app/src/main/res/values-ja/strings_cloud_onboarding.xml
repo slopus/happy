@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">パソコン</string>
     <string name="cloud_onboarding_connect">接続</string>
     <string name="cloud_onboarding_connect_plugin">%1$s を接続</string>
+    <string name="cloud_onboarding_github_pitch">エージェントがリリースまで</string>
     <string name="cloud_onboarding_github_point_code">コードの読み取りとプッシュ</string>
     <string name="cloud_onboarding_github_point_pulls">プルリクエストの作成とマージ</string>
     <string name="cloud_onboarding_github_point_ci">CI の確認とチェックの再実行</string>

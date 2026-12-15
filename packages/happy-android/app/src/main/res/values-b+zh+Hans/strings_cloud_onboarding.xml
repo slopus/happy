@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">电脑</string>
     <string name="cloud_onboarding_connect">连接</string>
     <string name="cloud_onboarding_connect_plugin">连接 %1$s</string>
+    <string name="cloud_onboarding_github_pitch">让你的智能体来交付</string>
     <string name="cloud_onboarding_github_point_code">读取并推送代码</string>
     <string name="cloud_onboarding_github_point_pulls">创建并合并拉取请求</string>
     <string name="cloud_onboarding_github_point_ci">跟进 CI 并重新运行检查</string>

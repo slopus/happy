@@ -56,6 +56,7 @@
     <string name="cloud_onboarding_step_computer">Computer</string>
     <string name="cloud_onboarding_connect">Collega</string>
     <string name="cloud_onboarding_connect_plugin">Collega %1$s</string>
+    <string name="cloud_onboarding_github_pitch">Lascia che i tuoi agenti rilascino</string>
     <string name="cloud_onboarding_github_point_code">Leggere e inviare codice</string>
     <string name="cloud_onboarding_github_point_pulls">Aprire e unire pull request</string>
     <string name="cloud_onboarding_github_point_ci">Seguire la CI e rilanciare i controlli</string>
