@@ -63,7 +63,7 @@ export function SessionSnoozeReminder({ session, selected }: { session: SessionR
             }}
             style={({ pressed }) => [styles.header, (hover || pressed) && styles.pressed]}>
             <Feather name="bell" size={15} color={theme.colors.accent} />
-            <Text style={styles.due}>{t('snooze.due')}</Text>
+            <Text style={styles.due} numberOfLines={1}>{t('snooze.due')}</Text>
             <Text style={styles.title} numberOfLines={1}>{session.name}</Text>
         </Pressable>
     );
@@ -90,7 +90,7 @@ export function SessionSnoozeSection({ count, expanded, toggle }: {
 const styles = StyleSheet.create(theme => ({
     header: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16 },
     pressed: { backgroundColor: theme.colors.surfacePressed },
-    title: { fontSize: 13, flexShrink: 1, color: theme.colors.text, ...Typography.default() },
-    due: { fontSize: 13, color: theme.colors.accent, ...Typography.default('semiBold') },
+    title: { fontSize: 13, flexShrink: 1, minWidth: 0, color: theme.colors.text, ...Typography.default() },
+    due: { fontSize: 13, flexShrink: 0, color: theme.colors.accent, ...Typography.default('semiBold') },
     label: { fontSize: 13, color: theme.colors.textSecondary, flexShrink: 1, ...Typography.default('semiBold') },
 }));

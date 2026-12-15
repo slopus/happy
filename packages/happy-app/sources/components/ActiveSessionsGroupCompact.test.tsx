@@ -212,10 +212,14 @@ describe('ActiveSessionsGroupCompact project expansion persistence', () => {
 
     it('keeps one normal row and opens its stable conversation from the reminder shortcut', () => {
         let renderer: any;
-        const rows = [{ ...session, snoozeUntil: Date.now() - 1 }];
+        const name = '长标题包含一段没有空格的文字'.repeat(10);
+        const rows = [{ ...session, name, snoozeUntil: Date.now() - 1 }];
         act(() => { renderer = TestRenderer.create(<ActiveSessionsGroupCompact sessions={rows} />); });
         expect(renderer.root.findAllByType('SessionRowActions')).toHaveLength(1);
         const reminder = () => renderer.root.findAllByProps({ testID: 'session-snooze-due-session-1' })[0];
+        const [label, title] = reminder().findAllByType('Text');
+        expect(label.props).toMatchObject({ children: 'snooze.due', numberOfLines: 1, style: { flexShrink: 0 } });
+        expect(title.props).toMatchObject({ children: name, numberOfLines: 1, style: { flexShrink: 1, minWidth: 0 } });
         act(() => reminder().props.onPress());
         expect(mocks.navigateToSession).toHaveBeenCalledExactlyOnceWith(session.id);
         act(() => renderer.update(<ActiveSessionsGroupCompact sessions={rows} selectionMode />));
