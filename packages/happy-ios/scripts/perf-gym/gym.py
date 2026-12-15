@@ -4,7 +4,7 @@ throwaway Happy Agent, the app on a simulator against it, scripted scroll worklo
 measured by the app's own frame meter, and budgets that fail a regression.
 
   gym.py synth                  synthetic long chats (no real content) as fixtures
-  gym.py export AGENT_ID...     READ-ONLY copy of chats from this Mac's own Happy Agent
+  gym.py export AGENT_ID...     READ-ONLY copy of chats from a loopback Happy Agent
   gym.py up [--fixtures DIR]    throwaway daemon in the work folder, fixtures loaded
   gym.py build [--dd NAME]      the gym's build of the app and its UI tests
   gym.py run [WORKLOAD...]      workloads on the simulator; results checked against budgets
@@ -14,11 +14,12 @@ measured by the app's own frame meter, and budgets that fail a regression.
 
 Everything lives in the work folder (GYM_WORK, default <repo>/.context/gym), never in
 ~/.happy: the daemon's home, its configuration, fixtures, derived data and results.
-`export` only ever sends GET requests to the person's own daemon; what it copies stays in
+`export` only ever sends GET requests to the specified daemon; what it copies stays in
 the work folder, which is gitignored, and must never be committed or sent anywhere.
 """
 import argparse, base64, filecmp, hashlib, http.client, json, os, random, re, shutil, signal, socket, sqlite3, struct
-import subprocess, sys, threading, time, urllib.parse, zlib
+import subprocess, sys, tempfile, threading, time, urllib.parse, zlib
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IOS = os.path.dirname(os.path.dirname(HERE))
@@ -26,10 +27,10 @@ ROOT = os.path.dirname(os.path.dirname(IOS))
 WORK = os.path.abspath(os.environ.get("GYM_WORK") or os.path.join(ROOT, ".context", "gym"))
 HOME = os.path.join(WORK, "h")
 DAEMON = os.path.join(WORK, "d")
-SOCK = os.path.join(HOME, "agent", "server.sock")
+SESSION = Path(WORK, ".gym-runtime")
+MANIFEST = SESSION / "daemon.json"
+CHILDREN = {}  # Keep our process handles until shutdown; a later `down` uses the private pid files.
 MAP = os.path.join(WORK, "map.json")
-CONNECTOR_PORT = int(os.environ.get("GYM_CONNECTOR_PORT", "24821"))
-FAKE_PORT = int(os.environ.get("GYM_FAKE_PORT", "24823"))
 SIMULATOR = os.environ.get("GYM_SIMULATOR", "Happy Perf Gym")
 BUNDLE = "com.slopus.happy.dev"
 FAKE_MODE = {"providerId": "fake", "modelId": "fake-stream", "effort": "low", "serviceTier": None, "permissionMode": "auto"}
@@ -213,7 +214,7 @@ def synthetic_chat(out, title, runs, seed, pictures=0.0, sent=0.0):
         blocks = [{"type": "reasoning", "text": paragraph(rng)}]
         for _ in range(rng.randint(0, 4)):
             blocks.append({"type": "tool_call", "id": ids(), "name": "Read", "status": "completed",
-                           "arguments": {"file_path": f"/tmp/gym/{rng.choice(NAMES)}.swift"}, "result": {"output": paragraph(rng)}})
+                           "arguments": {"file_path": f"/fixture/gym/{rng.choice(NAMES)}.swift"}, "result": {"output": paragraph(rng)}})
         if rng.random() < pictures:
             call = ids()
             items = []
@@ -223,7 +224,7 @@ def synthetic_chat(out, title, runs, seed, pictures=0.0, sent=0.0):
                 open(os.path.join(out, "media", f"{call}-{i}"), "wb").write(data)
                 name = f"gym-{call[:6]}-{i}.png"
                 items.append({"kind": "image", "name": name, "size": len(data), "mimeType": "image/png", "width": width, "height": height, "thumbhash": hash_,
-                              "source": {"path": name, "absolutePath": f"/tmp/gym/{name}"}})
+                              "source": {"path": name, "absolutePath": f"/fixture/gym/{name}"}})
                 media += 1
             presentation = {"type": "media", "items": items}
             if len(items) > 1:
@@ -247,32 +248,37 @@ def cmd_synth(args):
     synthetic_chat(os.path.join(out, "images"), SYNTHETIC["images"], 90, 2, pictures=0.8)
 
 
-# MARK: Read-only export from this Mac's own daemon
+# MARK: The Agent's private PERF_SCRATCH/daemon.json contract
 
-class UnixHTTP(http.client.HTTPConnection):
-    def __init__(self, path):
-        super().__init__("h", timeout=120)
-        self.path = path
+def endpoint(manifest):
+    info = json.loads(Path(manifest).read_text())
+    match = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})", info["httpUrl"])
+    if not match or int(match[1]) > 65535:
+        raise ValueError("gym: expected an HTTP listener on 127.0.0.1 with an assigned port")
+    token_path = Path(info["tokenPath"])
+    if not token_path.is_absolute():
+        raise ValueError("gym: tokenPath must be absolute")
+    token = token_path.read_text().strip()
+    if not token or "\n" in token or "\r" in token:
+        raise ValueError("gym: invalid bearer file")
+    return int(match[1]), token
 
-    def connect(self):
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.settimeout(120)
-        sock.connect(self.path)
-        self.sock = sock
 
-
-def request(sock, token, method, path, body=None, raw=False):
-    connection = UnixHTTP(sock)
+def request(manifest, method, path, body=None, raw=False, timeout=120):
+    port, token = endpoint(manifest)
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     headers = {"Authorization": f"Bearer {token}"}
     if body is not None:
         headers["Content-Type"] = "application/json"
-    connection.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
-    response = connection.getresponse()
-    data = response.read()
-    connection.close()
-    if response.status >= 300:
-        raise RuntimeError(f"{method} {path} -> {response.status}")
-    return data if raw else json.loads(data or b"{}")
+    try:
+        connection.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        response = connection.getresponse()
+        data = response.read()
+        if response.status >= 300:
+            raise RuntimeError(f"{method} {path} -> {response.status}")
+        return data if raw else json.loads(data or b"{}")
+    finally:
+        connection.close()
 
 
 def q(text):
@@ -280,13 +286,12 @@ def q(text):
 
 
 def cmd_export(args):
-    live = os.path.expanduser("~/.happy/agent")
-    token = open(os.path.join(live, "token")).read().strip()
-    sock = os.path.join(live, "h.sock") if os.path.exists(os.path.join(live, "h.sock")) else os.path.join(live, "server.sock")
+    # Never discover a person's home directory or credentials implicitly.
+    manifest = args.manifest
 
     def get(path, raw=False):
         # Only GET, ever: nothing on the person's own computer changes.
-        return request(sock, token, "GET", path, raw=raw)
+        return request(manifest, "GET", path, raw=raw)
 
     out = args.out or os.path.join(WORK, "fixtures", "live")
     for agent in args.agents:
@@ -321,18 +326,14 @@ def cmd_export(args):
 
 # MARK: The throwaway daemon
 
-def token():
-    return open(os.path.join(HOME, "agent", "token")).read().strip()
-
-
 def api(method, path, body=None):
-    return request(SOCK, token(), method, path, body)
+    return request(MANIFEST, method, path, body)
 
 
 def healthy():
     try:
-        return api("GET", "/v0/health").get("ready") is True
-    except Exception:
+        return request(MANIFEST, "GET", "/v0/health", timeout=2).get("ready") is True
+    except (OSError, http.client.HTTPException, RuntimeError):
         return False
 
 
@@ -363,10 +364,10 @@ def agent_binary(args):
     return kept
 
 
-def write_config():
+def write_config(connector_port, fake_port):
     config = os.path.join(WORK, "Happy", "Config")
     os.makedirs(config, exist_ok=True)
-    open(os.path.join(config, "happy.toml"), "w").write(f"""# The perf gym's throwaway computer: only the fake model, nothing of the person's.
+    Path(config, "happy.toml").write_text(f"""# The perf gym's throwaway computer: only the fake model, nothing of the person's.
 [settings]
 happy_integration = false
 
@@ -377,13 +378,13 @@ effort = "low"
 
 [feature.mobile_connector]
 enabled = true
-port = {CONNECTOR_PORT}
+port = {connector_port}
 
 [providers.fake]
 type = "openai_compatible"
 name = "Fake"
 enabled = true
-base_url = "http://127.0.0.1:{FAKE_PORT}/v1"
+base_url = "http://127.0.0.1:{fake_port}/v1"
 api_key = "fake"
 models = ["fake-stream"]
 model_metadata = false
@@ -391,76 +392,114 @@ model_metadata = false
     runtime = os.path.join(HOME, "agent", "runtime.toml")
     if not os.path.exists(runtime):
         os.makedirs(os.path.dirname(runtime), exist_ok=True)
-        open(runtime, "w").write('[node]\nname = "Happy Perf Gym"\n\n' + "".join(f"[providers.{p}]\nauto_enable = false\n\n" for p in ("bedrock", "claude", "codex", "grok")))
+        Path(runtime).write_text('[node]\nname = "Happy Perf Gym"\n\n' + "".join(f"[providers.{p}]\nauto_enable = false\n\n" for p in ("bedrock", "claude", "codex", "grok")))
 
 
-def ours(pid):
-    """The process is the gym's own daemon or fake model, never anything else."""
-    try:
-        command = subprocess.check_output(["ps", "-o", "command=", "-p", str(pid)], text=True).strip()
-    except subprocess.CalledProcessError:
-        return False
-    return command.startswith(os.path.join(DAEMON, "happy-agent")) or (WORK in command and "fakellm.py" in command)
+def child_env():
+    return dict(os.environ, HOME=WORK, HAPPY_HOME_DIR=HOME, PERF_SCRATCH=str(SESSION),
+                TMPDIR=str(SESSION), TEMP=str(SESSION), TMP=str(SESSION))
 
 
 def start_fake():
-    try:
-        urllib_get(f"http://127.0.0.1:{FAKE_PORT}/v1/models")
+    # The model binds first, then publishes the actual port. No probe/rebind race.
+    port_file = SESSION / "model.port"
+    with open(os.path.join(WORK, "fakellm.log"), "a") as log:
+        process = subprocess.Popen([sys.executable, os.path.join(HERE, "fakellm.py"), str(port_file)],
+                                   env=child_env(), stdout=log, stderr=log, start_new_session=True)
+    CHILDREN[process.pid] = process
+    (SESSION / "model.pid").write_text(str(process.pid))
+    for _ in range(200):
+        if process.poll() is not None:
+            break
+        if port_file.exists():
+            return int(port_file.read_text())
+        time.sleep(0.05)
+    raise RuntimeError(f"gym: fake model did not start, see {WORK}/fakellm.log")
+
+
+def stop_child(name, marker):
+    pid_file = SESSION / f"{name}.pid"
+    if not pid_file.exists():
         return
-    except Exception:
-        pass
-    log = open(os.path.join(WORK, "fakellm.log"), "a")
-    process = subprocess.Popen([sys.executable, os.path.join(HERE, "fakellm.py"), str(FAKE_PORT), WORK], stdout=log, stderr=log, start_new_session=True)
-    open(os.path.join(WORK, "fakellm.pid"), "w").write(str(process.pid))
+    pid = int(pid_file.read_text())
+    if pid <= 1:
+        raise RuntimeError("gym: invalid child pid")
 
+    process = CHILDREN.pop(pid, None)
+    if process is not None:
+        if process.poll() is None:
+            process.terminate()
+        process.wait(timeout=10)
+        pid_file.unlink()
+        return
 
-def urllib_get(url):
-    import urllib.request
-    return urllib.request.urlopen(url, timeout=2).read()
+    def ours():
+        command = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], text=True, capture_output=True)
+        return command.returncode == 0 and marker in command.stdout.strip()
+
+    if ours():
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(100):
+            if not ours():
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError(f"gym: {name} is still running")
+    pid_file.unlink()
 
 
 def start_daemon(args):
     if healthy():
         return
+    stop_daemon()
     os.makedirs(DAEMON, exist_ok=True)
     binary = os.path.join(DAEMON, "happy-agent")
     source = agent_binary(args)
-    # Another version asked for than the one copied before: that one.
     if not os.path.exists(binary) or not filecmp.cmp(source, binary):
         shutil.copy2(source, binary)
-    for sub in ("projects", "workspaces", "tmp"):
+    for sub in ("projects", "workspaces"):
         os.makedirs(os.path.join(DAEMON, sub), exist_ok=True)
-    env = dict(os.environ, HAPPY_HOME_DIR=HOME, HAPPY_AGENT_PROJECTS_DIRECTORY=os.path.join(DAEMON, "projects"),
-               HAPPY_AGENT_WORKSPACES_DIRECTORY=os.path.join(DAEMON, "workspaces"), GIT_CEILING_DIRECTORIES=DAEMON, TMPDIR=os.path.join(DAEMON, "tmp"))
-    log = open(os.path.join(DAEMON, "stdout.log"), "a")
-    subprocess.Popen([binary, "run"], cwd=DAEMON, env=env, stdout=log, stderr=log, start_new_session=True)
-    for _ in range(120):
-        if healthy():
-            return
-        time.sleep(0.5)
-    sys.exit(f"gym: the throwaway daemon never came up; see {DAEMON}/stdout.log")
+    env = dict(child_env(), HAPPY_AGENT_PROJECTS_DIRECTORY=os.path.join(DAEMON, "projects"),
+               HAPPY_AGENT_WORKSPACES_DIRECTORY=os.path.join(DAEMON, "workspaces"), GIT_CEILING_DIRECTORIES=DAEMON)
+    # The connector accepts a configured port, unlike the model and main HTTP listener.
+    # Retry if another process wins the brief gap before the daemon binds it.
+    log_path = Path(DAEMON, "stdout.log")
+    for _ in range(3):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            write_config(reservation.getsockname()[1], int((SESSION / "model.port").read_text()))
+        with log_path.open("ab") as log:
+            offset = log.tell()
+            process = subprocess.Popen([binary, "run"], cwd=DAEMON, env=env, stdout=log, stderr=log, start_new_session=True)
+        CHILDREN[process.pid] = process
+        (SESSION / "agent.pid").write_text(str(process.pid))
+        for _ in range(120):
+            if process.poll() is not None:
+                break
+            if healthy():
+                return
+            time.sleep(0.5)
+        stop_daemon()
+        with log_path.open("rb") as log:
+            log.seek(offset)
+            if not re.search(rb"EADDRINUSE|address already in use", log.read(), re.I):
+                break
+    sys.exit(f"gym: --agent must publish PERF_SCRATCH/daemon.json with a loopback HTTP URL and tokenPath "
+             f"and support mobile pairing (protocol 27+). Check {log_path} or pass a compatible agent.")
 
 
 def stop_daemon():
-    path = os.path.join(HOME, "agent", "daemon.pid")
-    pid = int(open(path).read().strip()) if os.path.exists(path) else None
-    if not pid or not ours(pid):
-        return
-    os.kill(pid, signal.SIGTERM)
-    for _ in range(100):
-        if not ours(pid):
-            return
-        time.sleep(0.2)
+    stop_child("agent", os.path.join(DAEMON, "happy-agent") + " run")
+    MANIFEST.unlink(missing_ok=True)
 
 
 def cmd_down(args):
+    if SESSION.exists() and not (SESSION / "owned").is_file():
+        sys.exit(f"gym: refusing to remove unrecognized runtime {SESSION}")
     stop_daemon()
-    path = os.path.join(WORK, "fakellm.pid")
-    if os.path.exists(path):
-        pid = int(open(path).read())
-        if ours(pid):
-            os.kill(pid, signal.SIGTERM)
-        os.remove(path)
+    stop_child("model", os.path.join(HERE, "fakellm.py") + " " + str(SESSION / "model.port"))
+    if SESSION.is_dir():
+        shutil.rmtree(SESSION)
     say("down")
 
 
@@ -621,19 +660,24 @@ def seed_sidebar():
 
 
 def cmd_up(args):
-    if len(SOCK.encode()) > 100:
-        sys.exit(f"gym: {SOCK} is too long for a unix socket; set GYM_WORK to a shorter folder")
     fixtures = os.path.abspath(args.fixtures or os.path.join(WORK, "fixtures", "synthetic"))
     if not os.path.isdir(fixtures):
         say("no fixtures yet: making the synthetic ones")
         cmd_synth(argparse.Namespace(out=fixtures))
     os.makedirs(WORK, exist_ok=True)
-    write_config()
-    start_fake()
-    start_daemon(args)
-    load(fixtures)
-    start_daemon(args)
-    seed_sidebar()
+    if SESSION.exists():
+        sys.exit("gym: this work folder already has a session. Use down first or a separate GYM_WORK.")
+    SESSION.mkdir(mode=0o700)
+    (SESSION / "owned").touch()
+    try:
+        start_fake()
+        start_daemon(args)
+        load(fixtures)
+        start_daemon(args)
+        seed_sidebar()
+    except BaseException:
+        cmd_down(args)
+        raise
     json.dump({"fixtures": fixtures}, open(os.path.join(WORK, "state.json"), "w"))
     say("up:", ", ".join(row["title"] for folder, row in json.load(open(MAP)).items() if folder.startswith(fixtures)))
 
@@ -642,15 +686,18 @@ def cmd_up(args):
 
 def simulator():
     devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "-j"]))["devices"]
-    for runtime, list_ in devices.items():
+    record = Path(WORK, "simulator.udid")
+    owned = record.read_text().strip() if record.is_file() else None
+    for list_ in devices.values():
         for device in list_:
-            if device["name"] == SIMULATOR and device.get("isAvailable", True):
+            if device["udid"] == owned and device.get("isAvailable", True):
                 if device["state"] != "Booted":
                     subprocess.run(["xcrun", "simctl", "boot", device["udid"]], check=False)
                     subprocess.run(["xcrun", "simctl", "bootstatus", device["udid"], "-b"], check=False, stdout=subprocess.DEVNULL)
                 return device["udid"]
     runtimes = [r for r in json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"]))["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
     udid = subprocess.check_output(["xcrun", "simctl", "create", SIMULATOR, "iPhone 17 Pro", runtimes[-1]["identifier"]], text=True).strip()
+    record.write_text(udid)
     subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
     subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=False, stdout=subprocess.DEVNULL)
     return udid
@@ -707,15 +754,18 @@ def processes(udid):
 
 
 def pair(udid, log):
-    pairing = api("POST", "/v0/mobile-connector/pairing", {})["mobileConnector"]["pairing"]
-    subprocess.run(["xcrun", "simctl", "openurl", udid, pairing["qr"]], check=False)
+    pairing = api("POST", "/v0/mobile-connector/pairing")["mobileConnector"]["pairing"]
+    if not pairing or not pairing.get("qr") or pairing.get("status") == "failed":
+        raise RuntimeError("gym: agent could not open a mobile pairing, check its connector configuration")
+    subprocess.run(["xcrun", "simctl", "openurl", udid, pairing["qr"]], check=True)
     for _ in range(240):
         current = api("GET", "/v0/mobile-connector")["mobileConnector"].get("pairing") or {}
-        if current.get("emoji"):
+        if current.get("id") == pairing["id"] and current.get("status") == "verifying":
+            api("POST", "/v0/mobile-connector/pairing/confirm", {"pairingId": pairing["id"]})
             break
         time.sleep(0.5)
-    time.sleep(2)
-    api("POST", "/v0/mobile-connector/pairing/confirm", {"pairingId": pairing["id"]})
+    else:
+        raise RuntimeError("gym: phone never reached the verification step")
     log.write("GYM_DRIVER paired\n")
 
 
@@ -789,9 +839,11 @@ def run_test(udid, dd, test, label, env, results_dir):
 
 
 def cmd_run(args):
+    if not healthy() and SESSION.is_dir():
+        start_daemon(args)
     if not healthy():
         say("the throwaway daemon is down: bringing it up")
-        cmd_up(argparse.Namespace(fixtures=json.load(open(os.path.join(WORK, "state.json")))["fixtures"] if os.path.exists(os.path.join(WORK, "state.json")) else None, agent=None))
+        cmd_up(argparse.Namespace(fixtures=json.load(open(os.path.join(WORK, "state.json")))["fixtures"] if os.path.exists(os.path.join(WORK, "state.json")) else None, agent=args.agent))
     udid = simulator()
     dd = derived(args.dd)
     if not os.path.isdir(os.path.join(dd, "Build", "Products")):
@@ -881,7 +933,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("synth"); p.add_argument("--out"); p.set_defaults(func=cmd_synth)
-    p = sub.add_parser("export"); p.add_argument("agents", nargs="+"); p.add_argument("--out"); p.set_defaults(func=cmd_export)
+    p = sub.add_parser("export"); p.add_argument("--manifest", required=True); p.add_argument("agents", nargs="+"); p.add_argument("--out"); p.set_defaults(func=cmd_export)
     p = sub.add_parser("up"); p.add_argument("--fixtures"); p.add_argument("--agent"); p.set_defaults(func=cmd_up)
     p = sub.add_parser("down"); p.set_defaults(func=cmd_down)
     p = sub.add_parser("build"); p.add_argument("--dd"); p.set_defaults(func=cmd_build)
@@ -898,7 +950,10 @@ def main():
     p = sub.add_parser("check"); p.add_argument("results"); p.add_argument("--budgets"); p.set_defaults(func=cmd_check)
     p = sub.add_parser("compare"); p.add_argument("a"); p.add_argument("b"); p.set_defaults(func=cmd_compare)
     args = parser.parse_args()
-    args.func(args)
+    os.makedirs(WORK, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="cmd-", dir=WORK) as scratch:
+        os.environ.update(TMPDIR=scratch, TEMP=scratch, TMP=scratch, TEST_RUNNER_HAPPY_TEST_SCRATCH=scratch)
+        args.func(args)
 
 
 if __name__ == "__main__":

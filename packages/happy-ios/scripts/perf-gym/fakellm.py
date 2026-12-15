@@ -1,5 +1,5 @@
-"""fakellm.py PORT [WORK]: the perf gym's fake model, an OpenAI-compatible endpoint for
-its throwaway daemon (`gym.py up` starts it; WORK only names whose it is).
+"""fakellm.py PORT_FILE: the perf gym's fake model, an OpenAI-compatible endpoint for
+its throwaway daemon (`gym.py up` starts it).
 
 The person's last message picks the reply:
   "stream P W"  -> P markdown sections (paragraph, list, table, code), W ms a word
@@ -12,7 +12,7 @@ anything else -> one short line at once (titles and other internal asks).
 import json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 24823
+from pathlib import Path
 
 PARA = ("The reply streams one word at a time so the transcript grows under the reader "
         "while they scroll, fling and drag through a long history full of tables, lists and code.")
@@ -126,4 +126,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+if __name__ == "__main__":
+    target = Path(sys.argv[1])
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        ready = target.with_suffix(".pending")
+        ready.write_text(str(server.server_port))
+        ready.replace(target)
+        server.serve_forever()
