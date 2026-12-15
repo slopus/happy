@@ -194,7 +194,7 @@ enum PluginProvidersFixture {
 /// Plugins' providers on Happy Cloud, as desktop has them: offered in Add a
 /// provider by name and logo to those who manage the server's providers,
 /// added with the models picked; and the model picker's sections are the
-/// server's groups, subscriptions, then keys, then plugins with their logos.
+/// server's groups, subscriptions, then keys, then plugins, by name alone.
 ///
 /// With `HAPPY_PREVIEW_DIR` set, each state is kept there as a PNG, light
 /// and dark (`plugin-providers-add`, `plugin-providers-models`,
@@ -288,7 +288,8 @@ final class HostedPluginProvidersTests: XCTestCase {
 
     /// The picker's sections are the server's groups in their kinds' order,
     /// each titled as the server names it; the ChatGPT subscription names
-    /// the connection it lists, its choice of two; plugins wear their logos.
+    /// the connection it lists, its choice of two; a plugin's heading is its
+    /// name alone, its logo kept for Add a provider and its models.
     func testThePickersSectionsAreTheServersGroups() async throws {
         let server = PluginProvidersServer(acmeAdded: true, logos: PluginProvidersFixture.logos())
         let session = try await session(server)
@@ -302,18 +303,12 @@ final class HostedPluginProvidersTests: XCTestCase {
         chip.sendActions(for: .touchUpInside)
         try await wait { !self.lines(window).isEmpty }
         let headings = { self.lines(window).compactMap { line -> String? in
-            if case .heading(let service, let account, _, _, _, _) = line.line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
+            if case .heading(let service, let account, _, _, _) = line.line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
         } }
         try await wait { headings().first == "ChatGPT · Team" }
         XCTAssertEqual(headings(), ["ChatGPT · Team", "OpenAI", "xAI", "River AI", "Happy", "Acme"])
         let options = lines(window).compactMap { line -> String? in if case .option(_, let label, _, _, _, _, _) = line.line { label } else { nil } }
         XCTAssertEqual(options.suffix(9), PluginProvidersFixture.happyModels.map(\.name) + ["Acme Rocket 2", "Acme Anvil Mini"])
-        // Both logos read, the placeholders gone.
-        try await wait {
-            let logos = self.lines(window).compactMap { line -> UIImage? in if case .heading(_, _, _, _, _, let logo?) = line.line { logo } else { nil } }
-            let placeholder = ThumbHashImages.image(PluginProvidersFixture.thumbhash)
-            return logos.count == 2 && logos.allSatisfy { $0 !== placeholder }
-        }
         try await Task.sleep(for: .milliseconds(500))
         try await keep("plugin-providers-picker")
     }

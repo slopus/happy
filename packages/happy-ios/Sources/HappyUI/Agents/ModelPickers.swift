@@ -281,12 +281,12 @@ enum ModelPickers {
     // MARK: Lists
 
     /// The model list: a notice about the account first, then each group
-    /// under its heading (a plugin's logo, the name the server gives it, the
-    /// account it lists when it has a choice of them, the window it is
-    /// running low on, and a chevron to its accounts), a hairline between
-    /// them, the selected model checked.
+    /// under its heading (the name the server gives it, the account it
+    /// lists when it has a choice of them, the window it is running low on,
+    /// and a chevron to its accounts), a hairline between them, the
+    /// selected model checked.
     static func modelContent(_ menus: ModelMenus, usage: [String: AccountUsage], pools: [String: [CloudProvider.Credential]] = [:], pinned: String? = nil,
-                             logo: (PluginImage) -> UIImage? = { _ in nil }, now: Date = Date()) -> PickerContent {
+                             now: Date = Date()) -> PickerContent {
         var lines: [Line] = []
         func block() { if !lines.isEmpty { lines.append(.separator) } }
         if let notice = notice(menus) { lines.append(.notice(notice, warning: menus.notice != .hidden)) }
@@ -310,8 +310,7 @@ enum ModelPickers {
             let gauges = warning.map { [gauge($0.window, blocked: $0.window.blocking)] } ?? []
             let named = headingAccount(service, menus: menus, pools: pools, pinned: pinned)
             let label = Strings.headingLabel(service.label, named, warning.map { [Strings.usageWarning($0, now: now)] } ?? [])
-            lines.append(.heading(service: service.label, account: named, gauges: gauges, opens: service.accounts.isEmpty ? nil : service.id, label: label,
-                                  logo: service.image.flatMap(logo)))
+            lines.append(.heading(service: service.label, account: named, gauges: gauges, opens: service.accounts.isEmpty ? nil : service.id, label: label))
             for model in account?.models ?? [] {
                 lines.append(.option(
                     key: key(.model, "\(account?.id ?? service.account)\n\(model.id)"), label: model.label, detail: model.wire.map(Strings.sentAs),
@@ -597,8 +596,6 @@ final class PickerPresenter {
     var pools: [String: [CloudProvider.Credential]] = [:] {
         didSet { if pools != oldValue, isOpen { place(opening: false) } }
     }
-    /// A plugin group's logo for its heading, its ThumbHash until read.
-    var logo: ((PluginImage) -> UIImage?)?
     /// On Happy Cloud, the account the chat is on or asked to move to.
     var pinned: String? {
         didSet { if pinned != oldValue, isOpen { place(opening: false) } }
@@ -652,7 +649,7 @@ final class PickerPresenter {
         place(opening: false)
     }
 
-    /// A logo arrived, or the chip moved (the keyboard, the card growing):
+    /// The chip moved (the keyboard, the card growing):
     /// the panels follow.
     func follow() {
         guard isOpen else { return }
@@ -684,7 +681,7 @@ final class PickerPresenter {
 
     private func baseContent() -> PickerContent {
         switch list {
-        case .model: ModelPickers.modelContent(menus, usage: usage, pools: pools, pinned: pinned, logo: logo ?? { _ in nil })
+        case .model: ModelPickers.modelContent(menus, usage: usage, pools: pools, pinned: pinned)
         case .effort: ModelPickers.effortContent(menus)
         }
     }
@@ -719,7 +716,7 @@ final class PickerPresenter {
 
     private func tapped(_ line: PickerContent.Line, level: Int) {
         switch line {
-        case .heading(_, _, _, let opens?, _, _):
+        case .heading(_, _, _, let opens?, _):
             openAccounts(opens)
         case .member(let key, _, _, _, true, _):
             guard let (pool, credential) = ModelPickers.member(key: key) else { return }

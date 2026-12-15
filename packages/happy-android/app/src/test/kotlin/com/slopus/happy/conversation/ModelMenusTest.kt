@@ -91,13 +91,13 @@ class ModelMenusTest {
         // The selected account is the one shown.
         assertEquals("private", ModelMenus.of(cloud, mode("private", "openai/gpt-6.3-astra")).services[0].shown?.id)
         val happy = menus.services[4]
-        assertEquals("/v0/plugins/images/fixture-happy-logo", happy.image?.path)
+        // The group keeps the plugin's picture for settings; the picker's heading draws none.
+        assertEquals("/v0/plugins/images/fixture-happy-logo", cloud.providers.first { it.group?.id == "plugin:happy" }.group?.image?.path)
         assertEquals(
             listOf("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "Gemini 4 Neon", "Grok 4.7", "Kimi K3.1 Pro", "DeepSeek V5"),
             happy.shown!!.models.map { it.model.name },
         )
         assertEquals(listOf("Acme Rocket 2", "Acme Anvil Mini"), menus.services[5].shown!!.models.map { it.model.name })
-        assertNull(menus.services[1].image)
     }
 
     @Test fun `a provider in no group is a section of its own after the groups, and a group opens on an account that works`() {

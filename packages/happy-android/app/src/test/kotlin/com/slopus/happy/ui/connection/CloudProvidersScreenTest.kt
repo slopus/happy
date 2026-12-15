@@ -147,7 +147,7 @@ class CloudProvidersScreenTest {
         assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.plugin("happy-inference")).fetchSemanticsNodes().size)
         rule.onNodeWithTag(CloudProvidersTags.plugin("acme-inference")).performClick()
         rule.onNodeWithText("Acme Turbo").assertIsDisplayed()
-        rule.onNodeWithText("Choose models for everyone on this server. The Acme AI plugin manages access. Usage is billed to the server's Happy credits.").assertIsDisplayed()
+        rule.onNodeWithText("Choose models for everyone on this server. The Acme AI plugin manages access. Usage is billed to the server’s Happy credits.").assertIsDisplayed()
         rule.onNodeWithTag(CloudProvidersTags.PLUGIN_SAVE).assertIsNotEnabled()
         rule.onNodeWithTag(CloudProvidersTags.pluginModel("acme-inference/acme/turbo")).performClick()
         rule.onNodeWithTag(CloudProvidersTags.pluginModel("acme-inference/acme/rocket-2")).performClick()

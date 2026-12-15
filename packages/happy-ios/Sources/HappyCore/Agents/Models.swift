@@ -78,8 +78,8 @@ public struct ModelCatalog: Equatable, Sendable {
     }
 
     /// What the server groups a provider under in the pickers (`group`):
-    /// one section per group, titled with its name, the plugin's logo on a
-    /// plugin's. Sections go subscriptions, then API keys, then plugins.
+    /// one section per group, titled with its name. Sections go
+    /// subscriptions, then API keys, then plugins.
     public struct Group: Equatable, Sendable {
         public enum Kind: String, Sendable { case subscription, api, plugin }
 
@@ -315,8 +315,6 @@ public struct ModelMenus: Equatable, Sendable {
         /// The account whose models the service lists: the selected one when
         /// it is this service's, else the first that is switched on.
         public var account: String
-        /// The group's logo, a plugin's.
-        public var image: PluginImage? = nil
         /// Its accounts pool their sign-ins (a subscription's), so which a
         /// chat starts on is a choice; an older server's, without groups, too.
         public var pools = true
@@ -364,7 +362,7 @@ public struct ModelMenus: Equatable, Sendable {
                 services[index].accounts.append(account)
                 if provider.id == selection.providerId { services[index].account = provider.id }
             } else {
-                services.append(Service(id: id, label: provider.group?.name ?? account.label, accounts: [account], account: provider.id, image: provider.group?.image,
+                services.append(Service(id: id, label: provider.group?.name ?? account.label, accounts: [account], account: provider.id,
                                         pools: provider.group.map { $0.kind == .subscription } ?? true))
                 ranks[id] = Self.rank(provider.group)
             }

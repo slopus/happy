@@ -1,7 +1,6 @@
 package com.slopus.happy.conversation
 
 import androidx.compose.runtime.Immutable
-import com.slopus.happy.plugins.PluginImage
 
 /**
  * Desktop's `happyAgentComposerModelControlProps` as iOS flattens it for a
@@ -40,8 +39,6 @@ data class ModelMenus(
         val accounts: List<Account>,
         /** The account whose models the service lists: the selected one when it is this service's, else the first that is on. */
         val account: String,
-        /** A plugin's picture, drawn before the heading's name. */
-        val image: PluginImage? = null,
     ) {
         val shown: Account? get() = accounts.firstOrNull { it.id == account } ?: accounts.firstOrNull()
     }
@@ -109,7 +106,7 @@ data class ModelMenus(
                 val index = if (group == null) -1 else groups.indexOfFirst { it?.id == group.id }
                 if (index < 0) {
                     groups += group
-                    services += Service(group?.id ?: provider.id, group?.name ?: account.label, listOf(account), provider.id, group?.image)
+                    services += Service(group?.id ?: provider.id, group?.name ?: account.label, listOf(account), provider.id)
                     continue
                 }
                 val service = services[index]

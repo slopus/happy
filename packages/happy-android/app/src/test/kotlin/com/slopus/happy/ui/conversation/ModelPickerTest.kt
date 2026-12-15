@@ -187,16 +187,13 @@ class ModelPickerTest {
         rule.onNodeWithText("Team").assertDoesNotExist()
     }
 
-    @Test fun `the server's groups are the sections, a plugin's with its picture, the account named where there is a choice`() {
+    @Test fun `the server's groups are the sections, each by its name alone, the account named where there is a choice`() {
         val cloud = com.slopus.happy.ui.connection.PluginProviderFixtures.catalog
-        val pictures = com.slopus.happy.agent.AgentPictures("shots") { path -> com.slopus.happy.ui.connection.PluginProviderFixtures.picture(path) }
         rule.setHappyContent {
-            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides pictures) {
-                ConversationScreen(
-                    ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = Mode("codex", "openai/gpt-6.3-astra", "high", null, "auto"), catalog = cloud),
-                    ConversationScreenActions(onModeChange = {}),
-                )
-            }
+            ConversationScreen(
+                ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = Mode("codex", "openai/gpt-6.3-astra", "high", null, "auto"), catalog = cloud),
+                ConversationScreenActions(onModeChange = {}),
+            )
         }
         rule.node(ConversationComposerTags.INPUT).performSemanticsAction(SemanticsActions.RequestFocus)
         rule.waitForIdle()

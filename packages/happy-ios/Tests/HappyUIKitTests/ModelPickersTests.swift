@@ -47,7 +47,7 @@ final class ModelPickersTests: XCTestCase {
     func testTheModelListIsEachServiceUnderItsHeading() {
         let content = ModelPickers.modelContent(menus, usage: [:])
         let headings: [(String, String?, String?)] = content.lines.compactMap { line in
-            if case .heading(let service, let account, _, let opens, _, _) = line { (service, account, opens) } else { nil }
+            if case .heading(let service, let account, _, let opens, _) = line { (service, account, opens) } else { nil }
         }
         XCTAssertEqual(headings.map(\.0), ["ChatGPT", "Claude"])
         XCTAssertEqual(headings.map(\.1), [nil, "Current CLI"])
@@ -145,7 +145,7 @@ final class ModelPickersTests: XCTestCase {
         let menus = ModelMenus(catalog: catalog, selection: sol)
         let content = ModelPickers.effortContent(menus)
         XCTAssertEqual(content.label, "Select effort and speed")
-        let headings: [String] = content.lines.compactMap { if case .heading(let title, nil, [], nil, _, nil) = $0 { title } else { nil } }
+        let headings: [String] = content.lines.compactMap { if case .heading(let title, nil, [], nil, _) = $0 { title } else { nil } }
         XCTAssertEqual(headings, ["Effort", "Speed"])
         XCTAssertEqual(content.lines.filter { $0 == .separator }.count, 1)
         XCTAssertEqual(options(content.lines).map(\.label), ["Low", "Medium", "High", "Regular", "Fast", "Ultrafast"])
@@ -208,11 +208,11 @@ final class ModelPickersTests: XCTestCase {
         let pools = ["claude-code": [CloudProvider.Credential(id: "s", vendor: "claude-code", kind: "oauth", label: "Claude Code Steve"),
                                      CloudProvider.Credential(id: "a", vendor: "claude-code", kind: "oauth_token", label: "Claude Code Ada")]]
         let headings = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: nil).lines.compactMap { line -> String? in
-            if case .heading(let service, let account, _, _, _, _) = line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
+            if case .heading(let service, let account, _, _, _) = line { [service, account].compactMap { $0 }.joined(separator: " · ") } else { nil }
         }
         XCTAssertEqual(headings, ["Claude Code · Any account", "ChatGPT"], "a connection's own name is never said twice")
-        let pinnedHeading = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: "a").lines.first { if case .heading("Claude Code", _, _, _, _, _) = $0 { true } else { false } }
-        guard case .heading(_, let named, _, _, _, _)? = pinnedHeading else { return XCTFail() }
+        let pinnedHeading = ModelPickers.modelContent(menus, usage: [:], pools: pools, pinned: "a").lines.first { if case .heading("Claude Code", _, _, _, _) = $0 { true } else { false } }
+        guard case .heading(_, let named, _, _, _)? = pinnedHeading else { return XCTFail() }
         XCTAssertEqual(named, "Ada")
 
         let claude = menus.services.first { $0.id == "claude-code" }!
@@ -263,7 +263,7 @@ final class ModelPickersTests: XCTestCase {
         let lines = ModelPickers.modelContent(menus, usage: [:]).lines
         guard case .notice = lines[0] else { return XCTFail("the notice isn't first") }
         XCTAssertEqual(lines[1], .separator)
-        guard case .heading(_, _, _, nil, _, _) = lines[2], case .option(_, "Sonnet 5", _, true, true, _, _) = lines[3] else {
+        guard case .heading(_, _, _, nil, _) = lines[2], case .option(_, "Sonnet 5", _, true, true, _, _) = lines[3] else {
             return XCTFail("the model the lists don't offer isn't right under it")
         }
     }
@@ -317,7 +317,7 @@ final class ModelPickersTests: XCTestCase {
         func line(_ id: String, in panel: Int) -> PickerLineView? {
             overlay.panels[panel].scrollView.subviews.compactMap { $0 as? PickerLineView }.first { $0.accessibilityIdentifier == id }
         }
-        line("picker-heading:claude", in: 0)!.sendActions(for: .touchUpInside)
+        line("picker-heading:subscription:claude", in: 0)!.sendActions(for: .touchUpInside)
         XCTAssertEqual(overlay.panels.count, 2)
         // Bottoms level; wider than the room left of the list's trailing
         // edge, the accounts keep the screen's margin.
