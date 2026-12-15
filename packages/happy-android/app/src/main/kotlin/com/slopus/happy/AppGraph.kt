@@ -611,7 +611,7 @@ class AppGraph(
     }
 
     /** A sign-in or a new access check can finish while the waitlist update is queued. */
-    internal suspend fun leaveWaitlistedServer(waiting: String) = whileSwitching {
+    private suspend fun leaveWaitlistedServer(waiting: String) = whileSwitching {
         accountSelectionLock.withLock {
             if (accountStore.registry.value.activeId != waiting ||
                 agentConnections.accounts.value.none { it.id == waiting && it.waitlisted }
