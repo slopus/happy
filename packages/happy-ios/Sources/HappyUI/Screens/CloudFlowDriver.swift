@@ -421,6 +421,7 @@ final class CloudFlowDriver {
         } catch CloudAccountError.signInRequired where server.kept == nil {
             return (.expired, nil)
         } catch {
+            if server.kept == nil { joinFailed(error, server) }
             return (.failed, error)
         }
     }
@@ -439,8 +440,16 @@ final class CloudFlowDriver {
             }
             return (.ready, nil)
         } catch {
+            joinFailed(error, server)
             return (.failed, error)
         }
+    }
+
+    /// Joining `server` failed, past the person leaving it (its profile
+    /// left unsaved, the flow gone).
+    private func joinFailed(_ error: any Error, _ server: CloudFlowServer) {
+        if error is CloudScreens.NameNeeded || error is CancellationError { return }
+        Analytics.shared.cloudServerJoinFailed(error, invite: invited == server.server.id)
     }
 
     func keep(_ server: CloudFlowServer, with pass: CloudFlowPass, email: String?) async -> Answer {

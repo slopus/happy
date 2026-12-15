@@ -126,6 +126,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
         guard !email.isEmpty else { return say(Strings.CloudEmail.emailMissing) }
         guard email.contains("@") else { return say(Strings.CloudEmail.invalidEmail) }
         say(nil)
+        Analytics.shared.cloudSignInStarted(provider: .email)
         do {
             try await CloudAccount.startEmailSignIn(email: email, http: http)
             let code = CloudEmailCodeViewController(context: context, email: email, http: http, sentAt: now())

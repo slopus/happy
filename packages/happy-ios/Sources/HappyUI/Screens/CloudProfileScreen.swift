@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -31,8 +32,13 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     /// left without saving. Continue spins until it returns.
     var finished: ((Bool?) async -> Void)?
     private var done = false
+    /// Asked on the way into a server (a getting-in step), not as its
+    /// onboarding's profile gate, which says itself.
+    private let gettingIn: Bool
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { gettingIn ? .profile : nil }
 
-    init(context: AppContext, handle: String, prefill: String?, seed: String, save: @escaping Save) {
+    init(context: AppContext, handle: String, prefill: String?, seed: String, gettingIn: Bool = false, save: @escaping Save) {
+        self.gettingIn = gettingIn
         let offered = prefill?.trimmingCharacters(in: .whitespacesAndNewlines)
         let named = offered?.isEmpty == false ? offered : nil
         self.save = save

@@ -149,7 +149,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
             var openedSettings = false
             if !permission.granted {
                 if permission.canAskAgain {
-                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+                    await NotificationPrompt.request()
                     permission = await Self.systemPermission()
                 } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                     await UIApplication.shared.open(url)
@@ -184,7 +184,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
             defer { busy = false }
             var permission = await Self.systemPermission()
             if !permission.granted, permission.canAskAgain {
-                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+                await NotificationPrompt.request()
                 permission = await Self.systemPermission()
             }
             pushPermission = permission

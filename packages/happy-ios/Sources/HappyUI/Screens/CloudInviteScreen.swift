@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -161,6 +162,8 @@ final class CloudInviteViewController: CloudStageViewController {
     /// the strength of that tap. (While the welcome is on its way out it
     /// is already out of the stack, and no sign-in of its is the
     /// consent's: `PendingJoin.belongs`.)
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .invite }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if let invite, CloudScreens.pendingJoin?.invite == invite { CloudScreens.pendingJoin = nil }
@@ -269,6 +272,7 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     private func settle(_ error: any Error) {
+        if case CloudAccountError.signInRequired = error {} else { Analytics.shared.cloudServerJoinFailed(error, invite: true) }
         switch error {
         case CloudAccountError.signInRequired:
             // The account's sign-in ended on the way: the invite again,

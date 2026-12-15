@@ -109,7 +109,9 @@ final class DeviceCamera: CameraEngine {
                     return
                 }
                 let granted = await AVCaptureDevice.requestAccess(for: .video)
-                guard let self, self.generation == generation else { return }
+                guard let self else { return }
+                state.permissionAnswer = granted
+                guard self.generation == generation else { return }
                 if granted { core.run(configuration) } else { state.availability = .denied }
             }
         case .restricted:
