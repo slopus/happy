@@ -104,8 +104,9 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
 
     /// The step is the title alone over GitHub's card and the tool cards;
     /// only Connect is the card's button, and connected it stays where it
-    /// is, off, saying so, while Continue takes the bottom and nothing in
-    /// the card moves.
+    /// is, off, saying so, while Set up later, the surface's pill at the bottom,
+    /// turns into Continue, Skip stays in the bar and nothing in the card
+    /// moves.
     func testTheStepIsGitHubsCardOverTheToolCards() async throws {
         let (open, openWindow) = try await host(ToolsServer(githubActive: false))
         openWindow.layoutIfNeeded()
@@ -116,8 +117,11 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertEqual(card.connect.accessibilityLabel, "Connect GitHub")
         XCTAssertEqual(card.connect.accessibilityIdentifier, "onboarding-plugin-github")
         XCTAssertTrue(card.connect.isEnabled)
-        XCTAssertTrue(open.primary.isHidden, "no Continue until a tool is connected")
+        XCTAssertFalse(open.primary.isHidden)
+        XCTAssertEqual(open.primary.title, "Set up later", "no Continue until a tool is connected")
+        XCTAssertEqual(open.primary.colors, OnboardingPluginsViewController.later, "not the main action's colour")
         XCTAssertEqual(open.secondary?.isHidden, false, "Skip, in the bar")
+        XCTAssertEqual(open.navigationItem.rightBarButtonItem?.title, "Skip")
         XCTAssertNil(open.scroll.layer.mask, "the whole step scrolls to the screen's edges, unfaded")
         let cards = Self.all(OnboardingToolCard.self, in: open.view)
         XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
@@ -134,7 +138,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         openWindow.isHidden = true
 
         let (connected, window) = try await host(ToolsServer(githubActive: true))
-        _ = try await until { connected.primary.isHidden ? nil : true }
+        _ = try await until { connected.primary.title == "Continue" ? true : nil }
         window.layoutIfNeeded()
         let done = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: connected.view))
         XCTAssertEqual(done.connect.title, "Connected")
@@ -142,7 +146,9 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         XCTAssertFalse(done.connect.isEnabled, "connected, the pill is no longer a target")
         XCTAssertNotNil(done.connect.icon)
         XCTAssertEqual(connected.primary.title, "Continue")
-        XCTAssertEqual(connected.secondary?.isHidden, true)
+        XCTAssertNil(connected.primary.colors, "the main action's colour")
+        XCTAssertEqual(connected.secondary?.isHidden, false, "Skip stays in the bar, connected or not")
+        XCTAssertEqual(connected.navigationItem.rightBarButtonItem?.title, "Skip", "never ⋯ in its place")
         XCTAssertEqual([done.frame, done.connect.frame, done.picture.frame, done.name.frame] + Self.all(OnboardingToolCard.self, in: connected.view).map(\.frame), before,
                        "connected, nothing moves")
     }

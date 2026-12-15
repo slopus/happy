@@ -16,10 +16,12 @@ import UIKit
 /// (`OnboardingGate.Plugins.sections`), a card each (`OnboardingToolCard`)
 /// saying why one would want them over their logos; any can be tapped
 /// into as Set Up is. The whole step scrolls (`scrollsHeader`); only the
-/// bar and Continue stay. A change to what is connected reads onboarding
-/// again. Continue, once a tool on the step is connected and nothing
-/// needed is left, moves on; until then Skip is in the bar while the gate
-/// is optional.
+/// bar and the action stay. A change to what is connected reads onboarding
+/// again. While the gate is optional Skip is in the bar and stays there,
+/// connected or not, so ⋯ never takes its place (Kirill, 2026-12-15); the
+/// action at the bottom is Set up later, a pill in the surface's colour
+/// (Android's ghost), until a tool on the step is connected and nothing
+/// needed is left, then Continue, the main action's.
 final class OnboardingPluginsViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let gate: OnboardingGate.Plugins
@@ -66,6 +68,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// Never the flow's: Continue is always this step's own.
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
+        // Nothing is left to skip: Skip, still in the bar, moves on as Continue does.
+        secondary?.action = { [session] in session.onboarding.send(.leave("plugins")) }
         update()
     }
 
@@ -81,7 +85,12 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             guard let self else { return }
             switch action(for: session.plugins.state) {
             case .more: session.onboarding.send(.leave("plugins"))
-            case .retry, .none, .skip: session.plugins.load()
+            case .skip:
+                // Set up later is Skip, here: one of them at a time.
+                secondary?.isEnabled = false
+                await secondary?.action?()
+                secondary?.isEnabled = true
+            case .retry, .none: session.plugins.load()
             }
         }
         spinner.color = StartViewController.Colors.text
@@ -118,9 +127,22 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private enum Action { case none, retry, more, skip }
 
+    /// Set up later's pill, not the main action's colour (Android's ghost):
+    /// the theme's surface, a little see-through, under the text's colour,
+    /// so it reads over a card as over the gradient.
+    static let later: RoundButton.Colors = {
+        func faint(_ token: ColorToken) -> ColorToken {
+            var token = token
+            token.light.alpha = 0.92
+            token.dark.alpha = 0.92
+            return token
+        }
+        return RoundButton.Colors(fill: faint(Palette.surface), pressed: faint(Palette.surfacePressed), text: Palette.text)
+    }()
+
     /// Try Again after a failed read; Continue once a tool on the step is
     /// connected, here or before it opened, and nothing needed is left
-    /// (or the gate is done), else Skip in the bar while it is optional;
+    /// (or the gate is done), else Set up later while it is optional;
     /// nothing while a required gate waits on a row.
     private func action(for state: PluginsModel.State) -> Action {
         if state == .failed { return .retry }
@@ -131,9 +153,13 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private func update() {
         let offered = action(for: session.plugins.state)
-        primary.isHidden = offered == .none || offered == .skip
-        primary.title = offered == .retry ? Strings.CloudOnboarding.tryAgain : Strings.CloudConnect.continueAction
-        secondary?.isHidden = offered != .skip
+        primary.isHidden = offered == .none
+        primary.title = switch offered {
+        case .retry: Strings.CloudOnboarding.tryAgain
+        case .skip: Strings.CloudOnboarding.setUpLater
+        case .more, .none: Strings.CloudConnect.continueAction
+        }
+        primary.colors = offered == .skip ? Self.later : nil
         say(offered == .retry ? Strings.CloudOnboarding.pluginsFailed : nil)
     }
 

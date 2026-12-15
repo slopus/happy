@@ -10,6 +10,7 @@ extension Strings {
         static let skip = "Skip for now"
         /// Connect your AI's action while nothing is connected.
         static let skipAction = "Skip"
+        static let setUpLater = "Set up later"
         static let continueAction = "Continue"
         static let checkAgain = "Check Again"
         static let couldntSkip = "Couldn’t skip this step. Try again."
