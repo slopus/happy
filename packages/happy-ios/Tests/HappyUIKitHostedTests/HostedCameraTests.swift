@@ -273,7 +273,7 @@ final class HostedCameraTests: XCTestCase {
     /// The composer cuts a camera photo to its shape before it shrinks it:
     /// the drawn 540 × 960 picture as a square is 540 across.
     func testTheComposerCutsThePhotoToItsShape() throws {
-        let files = FileManager.default.temporaryDirectory.appendingPathComponent("camera-\(UUID().uuidString)")
+        let files = TestScratch.directory.appendingPathComponent("camera-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: files) }
         let staging = ComposerAttachmentStaging(filesDirectory: files)
         let source = try XCTUnwrap(CGImageSourceCreateWithData(FixtureCamera.jpeg as CFData, nil))

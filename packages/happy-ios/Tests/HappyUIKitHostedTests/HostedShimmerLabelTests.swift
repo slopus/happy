@@ -198,7 +198,7 @@ final class HostedShimmerLabelTests: XCTestCase {
     /// Every surface, light and dark, at three points of one sweep, written
     /// to `TEST_RUNNER_SHIMMER_EVIDENCE` (else the temporary directory).
     func testEvidence() async throws {
-        let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHIMMER_EVIDENCE"] ?? NSTemporaryDirectory())
+        let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHIMMER_EVIDENCE"] ?? TestScratch.directory.path)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let environment = await HomeTextEnvironment.make(TextEnvironment(scale: .standard, displayScale: 3))
         for dark in [false, true] {

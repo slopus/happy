@@ -11,9 +11,9 @@ actor PhoneLoopback {
     private(set) var lines: [String] = []
     private func record(_ data: Data) { lines.append(String(decoding: data, as: UTF8.self).components(separatedBy: "\r\n").first ?? "") }
 
-    func listen(ipv6: Bool, port: Int) async throws -> NWListener {
+    func listen(ipv6: Bool, port: NWEndpoint.Port = .any) async throws -> NWListener {
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: ipv6 ? .ipv6(.loopback) : .ipv4(.loopback), port: NWEndpoint.Port(rawValue: UInt16(port))!)
+        parameters.requiredLocalEndpoint = .hostPort(host: ipv6 ? .ipv6(.loopback) : .ipv4(.loopback), port: port)
         parameters.allowLocalEndpointReuse = true
         let listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { connection in
@@ -29,7 +29,10 @@ actor PhoneLoopback {
             listener.stateUpdateHandler = { state in
                 switch state {
                 case .ready: listener.stateUpdateHandler = nil; continuation.resume()
-                case .failed(let error): listener.stateUpdateHandler = nil; continuation.resume(throwing: error)
+                case .failed(let error), .waiting(let error):
+                    listener.stateUpdateHandler = nil
+                    listener.cancel()
+                    continuation.resume(throwing: error)
                 default: break
                 }
             }
@@ -503,14 +506,15 @@ final class HostedBrowserStatesTests: XCTestCase {
     }
 
     func testTheLoopbackOpensOnTheComputerAndNothingReachesThePhones() async throws {
-        for (index, host) in ["127.0.0.1", "[::1]", "localhost"].enumerated() {
-            let port = 4191 + index
-            // What answers on the phone's own loopback, should anything get there.
+        for host in ["127.0.0.1", "[::1]", "localhost"] {
+            // Both address families of localhost must observe the very same port.
             let phone = PhoneLoopback()
-            var listeners: [NWListener] = []
-            if host != "[::1]" { listeners.append(try await phone.listen(ipv6: false, port: port)) }
-            if host != "127.0.0.1" { listeners.append(try await phone.listen(ipv6: true, port: port)) }
-            defer { listeners.forEach { $0.cancel() } }
+            let first = try await phone.listen(ipv6: host == "[::1]")
+            defer { first.cancel() }
+            let bound = try XCTUnwrap(first.port)
+            let port = bound.rawValue
+            let second = host == "localhost" ? try await phone.listen(ipv6: true, port: bound) : nil
+            defer { second?.cancel() }
             let daemon = BrowserStateDaemon()
             let page = try await BrowserPage.live(client: AgentClient(transport: daemon, token: "native-secret"), url: XCTUnwrap(URL(string: "http://\(host):\(port)/")), artifactID: "art1")
             let browser = BrowserViewController(url: page.url, artifactID: "art1", page: page)
@@ -525,7 +529,15 @@ final class HostedBrowserStatesTests: XCTestCase {
             try await loaded(browser)
             XCTAssertEqual(browser.navigationItem.subtitle, host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")), "The address as the link gave it")
             func fetch(_ address: String, _ path: String) async throws -> String? {
-                try await web.callAsyncJavaScript("try { await fetch('http://\(address)\(path)', {mode: 'no-cors'}); return 'fetched' } catch { return 'blocked' }", arguments: [:], in: nil, contentWorld: .page) as? String
+                try await web.callAsyncJavaScript("""
+                    try {
+                        await fetch('http://\(address)\(path)', {mode: 'no-cors', signal: AbortSignal.timeout(10000)});
+                        return 'fetched';
+                    } catch (error) {
+                        if (error.name === 'TimeoutError') throw error;
+                        return 'blocked';
+                    }
+                    """, arguments: [:], in: nil, contentWorld: .page) as? String
             }
             for address in ["\(host):\(port)", "localhost.:\(port)", "a.localhost:\(port)", "a.localhost.:\(port)", "127.0.0.2:\(port)", "0.0.0.0:\(port)",
                             "[::]:\(port)", "[::ffff:127.0.0.1]:\(port)", "[::ffff:0.0.0.0]:\(port)"] {

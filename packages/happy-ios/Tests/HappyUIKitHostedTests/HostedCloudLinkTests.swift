@@ -133,7 +133,7 @@ final class HostedCloudLinkTests: XCTestCase {
         let server = FlakyCloudServer()
         defer { NetworkPath.shared.force(nil) }
         NetworkPath.shared.force(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-link-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("cloud-link-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let controller = AccountController(
@@ -219,7 +219,7 @@ final class HostedCloudLinkTests: XCTestCase {
         await computer.set(online: false)
         defer { NetworkPath.shared.force(nil) }
         NetworkPath.shared.force(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("computer-link-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("computer-link-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let controller = AccountController(

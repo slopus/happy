@@ -170,7 +170,7 @@ final class HostedArtifactMediaTests: XCTestCase {
 
     /// A second of H.264 at 320 × 180, its colour sweeping from frame to frame.
     nonisolated static func video() async throws -> Data {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        let url = TestScratch.directory.appendingPathComponent("\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         writer.shouldOptimizeForNetworkUse = true

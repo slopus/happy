@@ -24,6 +24,14 @@ private actor AttachComputer: AgentTransport {
         try answer(method: method, path: path, body: body)
     }
 
+    func send(method: String, path: String, credential: String, body: Data, headers: [String: String], category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
+        // The older computer refuses the attachment route before accepting bytes.
+        // The inline picture's /send carries X-Happy-Image-Refs and must still
+        // report each write, just like the workspace file below.
+        if path.contains("/attachments/") { return try answer(method: method, path: path, body: nil) }
+        return try await send(method: method, path: path, credential: credential, body: body, upload: false, sent: sent)
+    }
+
     func send(method: String, path: String, credential: String, body: Data, upload: Bool, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
         var offset = 0
         while offset < body.count {
@@ -650,7 +658,7 @@ final class HostedAttachMenuTests: XCTestCase {
     /// out, shrinks and fades over frames before it goes.
     func testComposerPicturesGrowInAndShrinkOut() async throws {
         try await open(FixtureAttachLibrary(access: .authorized, count: 4))
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("chip-\(UUID().uuidString).png")
+        let file = TestScratch.directory.appendingPathComponent("chip-\(UUID().uuidString).png")
         try UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
             UIColor.systemTeal.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))

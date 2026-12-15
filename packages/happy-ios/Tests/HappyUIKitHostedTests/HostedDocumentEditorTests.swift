@@ -201,7 +201,7 @@ final class HostedDocumentEditorTests: XCTestCase {
 
     private func open(_ computer: DocumentComputer, style: UIUserInterfaceStyle = .light) async throws -> Opened {
         let credentials = InMemoryAgentConnectionCredentialStore()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("document-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("document-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let account = AccountController(
@@ -480,7 +480,7 @@ final class HostedDocumentEditorTests: XCTestCase {
 
     private func openLong(_ computer: DocumentComputer, lines: Int) async throws -> Opened {
         let credentials = InMemoryAgentConnectionCredentialStore()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("document-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("document-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let account = AccountController(

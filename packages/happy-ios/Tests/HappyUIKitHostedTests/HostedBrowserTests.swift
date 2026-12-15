@@ -16,6 +16,8 @@ actor BrowserDaemon: AgentTransport {
     let artifactHTML: String?
     let keepAlive: Bool
     var connections = 0
+    var agentNetwork: String?
+    func useAgentNetwork(_ id: String) { agentNetwork = id }
     init(artifactHTML: String? = nil, keepAlive: Bool = false) { self.artifactHTML = artifactHTML; self.keepAlive = keepAlive }
 
     func browserConnection() async throws -> any BrowserStream { connections += 1; return Socket(self) }
@@ -24,6 +26,11 @@ actor BrowserDaemon: AgentTransport {
         let text: String
         if path == "/v0/config" { text = #"{"config":{"node":{"name":"Studio Mac"}}}"# }
         else if path == "/v0/workspaces" { text = #"{"workspaces":[{"id":"host1","status":"active","compute":{"type":"host"}}]}"# }
+        else if path == "/v0/workspaces/work1/agents/agent1/proxy" {
+            // Older paired computers only know their workspace proxy.
+            guard let agentNetwork else { return HTTP1Response(status: 404, body: Data("{}".utf8)) }
+            text = #"{"networkId":"\#(agentNetwork)"}"#
+        }
         else if path.hasPrefix("/v0/agents/") { text = #"{"agent":{"id":"agent1","workspaceId":"work1","status":"idle"}}"# }
         else if path.hasPrefix("/v0/artifacts/") { text = #"{"artifact":{"updatedSource":{"kind":"workspace","workspaceId":"work1"}}}"# }
         else { text = "{}" }
@@ -208,8 +215,17 @@ final class HostedBrowserTests: XCTestCase {
     }
 
     func testChatLocalhostLinkUsesItsWorkspace() async throws {
+        try await chatLink(network: nil, proxy: "/v0/workspaces/work1/proxy")
+    }
+
+    func testChatLocalhostLinkUsesItsAgentsNetwork() async throws {
+        try await chatLink(network: "c-chat1", proxy: "/v0/networks/c-chat1/proxy")
+    }
+
+    private func chatLink(network: String?, proxy: String) async throws {
         let daemon = BrowserDaemon()
-        let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "browser-test", credentialStore: InMemoryCredentialStore(), storeDirectory: nil, agentTransport: { _ in daemon })
+        if let network { await daemon.useAgentNetwork(network) }
+        let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "browser-test", credentialStore: InMemoryCredentialStore(), storeDirectory: nil, agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in daemon })
         await account.agentConnections.setForeground(false)
         let connection = try await account.agentConnections.add(JSONDecoder().decode(AgentConnectionCredentials.self,
             from: Data(#"{"address":"browser-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"native-secret"}"#.utf8)), name: "Studio Mac")
@@ -228,7 +244,11 @@ final class HostedBrowserTests: XCTestCase {
         try await waitForText("ws-live", web: web)
         XCTAssertNil(browser.view.subviews.first { $0.accessibilityIdentifier == "browser-route" }, "No “via <computer>” line")
         let requests = await daemon.requests
-        XCTAssertTrue(requests.contains { $0.hasPrefix("CONNECT /v0/workspaces/work1/proxy") })
+        // A proxy CONNECT opens the tunnel. The nested CONNECT names the site.
+        let tunnels = requests.filter { $0.hasPrefix("CONNECT /v0/") }
+        XCTAssertFalse(tunnels.isEmpty)
+        XCTAssertTrue(tunnels.allSatisfy { $0 == "CONNECT \(proxy) HTTP/1.1" }, "\(tunnels)")
+        XCTAssertTrue(requests.contains("CONNECT localhost:5173 HTTP/1.1"))
         window.overrideUserInterfaceStyle = .light
         try screenshot(window, name: "browser-chat-light")
         window.overrideUserInterfaceStyle = .dark
