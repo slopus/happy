@@ -86,7 +86,7 @@ final class ModelFilterTests: XCTestCase {
     /// selection carries no notice (desktop's "available").
     func testAnAccountOfferingNothingIsNotListed() {
         let menus = ModelMenus(catalog: catalog(#""main": {\#(base)}, "empty": {"type": "codex", "enabled": true, "models": [{"id": "test-model", "enabled": false}]}"#), selection: on("empty"))
-        XCTAssertEqual(menus.services.map(\.id), ["claude"])
+        XCTAssertEqual(menus.services.map(\.id), ["main"])
         XCTAssertNil(menus.notice)
     }
 

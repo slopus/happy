@@ -10,7 +10,6 @@
     <string name="conversation_select_model">选择模型</string>
     <string name="conversation_select_effort">选择思考强度</string>
     <string name="conversation_accounts_of">%1$s 账户</string>
-    <string name="conversation_heading_label">%1$s 账户：%2$s</string>
     <string name="conversation_usage_unknown">用量未知</string>
     <string name="conversation_limit_reached">已达上限</string>
     <string name="conversation_limit_resets">上限将于 %1$s 重置</string>

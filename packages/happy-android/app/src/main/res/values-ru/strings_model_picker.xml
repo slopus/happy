@@ -10,7 +10,6 @@
     <string name="conversation_select_model">Выберите модель</string>
     <string name="conversation_select_effort">Выберите усилие</string>
     <string name="conversation_accounts_of">Аккаунт %1$s</string>
-    <string name="conversation_heading_label">Аккаунт %1$s: %2$s</string>
     <string name="conversation_usage_unknown">Использование неизвестно</string>
     <string name="conversation_limit_reached">Лимит исчерпан</string>
     <string name="conversation_limit_resets">Лимит обновится %1$s</string>

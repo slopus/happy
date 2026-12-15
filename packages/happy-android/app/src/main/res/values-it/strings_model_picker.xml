@@ -10,7 +10,6 @@
     <string name="conversation_select_model">Scegli il modello</string>
     <string name="conversation_select_effort">Scegli l’impegno</string>
     <string name="conversation_accounts_of">Account %1$s</string>
-    <string name="conversation_heading_label">Account %1$s: %2$s</string>
     <string name="conversation_usage_unknown">Utilizzo sconosciuto</string>
     <string name="conversation_limit_reached">Limite raggiunto</string>
     <string name="conversation_limit_resets">Il limite si azzera %1$s</string>
