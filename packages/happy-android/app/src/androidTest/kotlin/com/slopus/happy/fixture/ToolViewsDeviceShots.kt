@@ -231,12 +231,12 @@ class ToolViewsDeviceShots {
             "filesTruncated":false,"scannedAt":1755400000000}}"""
 
         val PAGE = """{"hasMore":false,"runs":[{"id":"r1","status":"completed","startedAt":1,"messages":[
-            {"id":"m1","role":"user","createdAt":1,"content":[{"type":"text","text":"Users get stuck in a login loop. Can you fix it?"}],"metadata":{}},
+            {"id":"m1","role":"user","status":"accepted","delivery":"queue","mode":null,"runId":"r1","createdAt":1,"content":[{"type":"text","text":"Users get stuck in a login loop. Can you fix it?"}],"metadata":{}},
             {"id":"m2","role":"agent","createdAt":2,"content":[
                 {"type":"text","text":"Looking at the auth code first."},
                 {"type":"tool_call","id":"t1","name":"exploration","status":"completed","presentation":{"type":"exploration","operations":[
                     {"kind":"read","name":"login.ts","path":"sources/auth/login.ts"},
-                    {"kind":"search","query":"legacyLogin","path":"sources"},
+                    {"kind":"search","command":"rg legacyLogin sources","query":"legacyLogin","path":"sources"},
                     {"kind":"list","target":"sources/auth"}]}},
                 {"type":"tool_call","id":"t2","name":"update_plan","status":"completed","arguments":{"explanation":"Small fix, then the tests.","plan":[
                     {"step":"Find where the loop starts","status":"completed"},

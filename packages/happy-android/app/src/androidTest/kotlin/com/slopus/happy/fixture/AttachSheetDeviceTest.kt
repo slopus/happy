@@ -36,7 +36,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.swipe
 import com.slopus.happy.ui.conversation.ConversationComposerTags
-import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.ui.conversation.PictureViewerTags
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
@@ -131,7 +130,7 @@ class AttachSheetDeviceTest {
                 FixtureScreens(transport, scope) { it.start() }
             }
         }
-        waitFor(ConversationRowTags.MEDIA)
+        rule.showFixtureMedia()
     }
 
     private fun open() {

@@ -16,7 +16,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationModeTags
-import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.ui.conversation.ModelPickerTags
 import com.slopus.happy.ui.conversation.PickerKeys
 import com.slopus.happy.ui.theme.HappyTheme
@@ -81,7 +80,7 @@ class ModelSpeedDeviceShots {
             rule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         rule.setContent { HappyTheme { FixtureScreens(transport, scope) { it.start() } } }
-        shown(ConversationRowTags.MEDIA)
+        rule.showFixtureMedia()
         node(ConversationComposerTags.INPUT).performClick()
         shown(ConversationModeTags.EFFORT)
 

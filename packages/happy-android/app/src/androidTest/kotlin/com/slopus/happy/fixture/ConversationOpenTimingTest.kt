@@ -61,7 +61,7 @@ class ConversationOpenTimingTest {
             if (n > 0) append(',')
             val answer = (1..4).joinToString("\\n\\n") { "Paragraph $it of answer $n, with **some** `code` and a [link](https://example.com)." }
             append("""{"id":"r$n","status":"completed","startedAt":$n,"messages":[""")
-            append("""{"id":"u$n","role":"user","createdAt":$n,"content":[{"type":"text","text":"Question $n"}],"metadata":{}},""")
+            append("""{"id":"u$n","role":"user","status":"accepted","delivery":"queue","mode":null,"runId":"r$n","createdAt":$n,"content":[{"type":"text","text":"Question $n"}],"metadata":{}},""")
             append("""{"id":"a$n","role":"agent","createdAt":$n,"content":[{"type":"text","text":"$answer"}],"metadata":{}}""")
             append("]}")
         }
@@ -98,7 +98,7 @@ class ConversationOpenTimingTest {
     private var composed = false
 
     /** Milliseconds from asking for the screen to its first frame with messages; null if none within 5 s. */
-    private fun open(latencyMillis: Long?, keeper: ConversationKeeper?): Long? {
+    private fun open(latencyMillis: Long?, keeper: ConversationKeeper?, seed: Boolean = false): Long? {
         if (!composed) {
             composed = true
             rule.setContent {
@@ -127,6 +127,8 @@ class ConversationOpenTimingTest {
         } catch (_: Throwable) {
             null
         }
+        // Cancellation also cancels the debounced write. Seed the cache while its owner is alive.
+        if (seed) rule.waitUntil(5_000) { keptFile.length() > 0 }
         next.scope.cancel()
         rule.runOnUiThread { trial = null }
         rule.waitForIdle()
@@ -147,8 +149,7 @@ class ConversationOpenTimingTest {
     fun openingWithAndWithoutTheKeptHistory() {
         keptFile.delete()
         // One online open writes the kept history (it is written a second after the read).
-        open(0, fileKeeper)
-        SystemClock.sleep(1_500)
+        open(0, fileKeeper, seed = true)
         assertTrue("kept", keptFile.exists())
 
         val lines = listOf(

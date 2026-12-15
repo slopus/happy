@@ -41,16 +41,17 @@ class CallBarScannerShot {
         instrumentation.runOnMainSync { graph.calls.showFixture(CallState.Active(CallActivity.Listening, false, SystemClock.elapsedRealtime() - 42_000), 0f) }
         try {
             ActivityScenario.launch(QrScannerActivity::class.java).use {
-                val end = device.wait(Until.findObject(By.desc(app.getString(R.string.call_end))), 5_000)
-                val close = device.wait(Until.findObject(By.desc(app.getString(R.string.scan_close))), 5_000)
-                val summary = device.findObject(By.desc(Pattern.compile("Voice call.*")))
-                SystemClock.sleep(1_000)
+                device.wait(Until.hasObject(By.desc(app.getString(R.string.call_end))), 5_000)
+                device.wait(Until.hasObject(By.desc(app.getString(R.string.scan_close))), 5_000)
+                device.waitForIdle()
                 device.takeScreenshot(File(dir, "light-over-scanner.png"))
-                assertTrue("the scanner shows the bar's End", end != null)
-                assertTrue("the bar's summary is read", summary != null)
-                assertTrue("the scanner's close is there", close != null)
-                android.util.Log.i("CallBarShots", "scanner: summary=${summary.visibleBounds} end=${end.visibleBounds} close=${close.visibleBounds}")
-                assertTrue("close starts below the bar (${close.visibleBounds} vs ${end.visibleBounds})", close.visibleBounds.top >= end.visibleBounds.bottom)
+                // Accessibility nodes are replaced while the scanner appears.
+                // Read immutable geometry after it settles, never from stale objects.
+                val end = checkNotNull(device.findObject(By.desc(app.getString(R.string.call_end)))) { "the scanner shows the bar's End" }.visibleBounds
+                val close = checkNotNull(device.findObject(By.desc(app.getString(R.string.scan_close)))) { "the scanner's close is there" }.visibleBounds
+                val summary = checkNotNull(device.findObject(By.desc(Pattern.compile("Voice call.*")))) { "the bar's summary is read" }.visibleBounds
+                android.util.Log.i("CallBarShots", "scanner: summary=$summary end=$end close=$close")
+                assertTrue("close starts below the bar ($close vs $end)", close.top >= end.bottom)
             }
         } finally {
             instrumentation.runOnMainSync { graph.calls.close() }

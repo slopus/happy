@@ -117,6 +117,9 @@ class CloudLinkDeviceShots {
         }
 
         override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
+            // Connecting now starts with the stream. An offline attempt can
+            // fail here before the ordinary bootstrap request has been sent.
+            calls += path
             if (!online) throw IOException("no answer")
             val channel = frames
             channel.trySend(HELLO)
