@@ -20,15 +20,26 @@ final class ServerSignInUITests: XCTestCase {
     private let app = XCUIApplication()
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private let browser = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
-    private static let server = "https://localhost:8443"
+    private static let port = ProcessInfo.processInfo.environment["HAPPY_EDGE_MOCK_TLS_PORT"].flatMap(UInt16.init) ?? 0
+    private static let server = "https://localhost:\(port)"
     /// The mock's health `instanceId`.
     private static let instance = "k3x9q2m7p0a4b8c1d5e6f7g2"
     /// Happy Desktop's code for the mock, its escapes in lowercase hex.
-    private static let code = "happy://\(instance)/server?url=https%3a%2f%2flocalhost%3a8443%2f"
+    private static let code = "happy://\(instance)/server?url=https%3a%2f%2flocalhost%3a\(port)%2f"
 
     override func setUp() { continueAfterFailure = false }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+
+    private func openSettings() {
+        let menu = app.buttons["drawer-menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "no menu on the server's home")
+        menu.tap()
+        let settings = element("row:space:Settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "the drawer has no Settings")
+        settings.tap()
+        XCTAssertTrue(element("settings").waitForExistence(timeout: 10), "Settings didn't open")
+    }
 
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -138,8 +149,9 @@ final class ServerSignInUITests: XCTestCase {
     }
 
     func testSignInRefreshAndSignInAgain() {
+        XCTAssertNotEqual(Self.port, 0, "Launch with scripts/edge-sso-mock/run-ui-test.sh")
         // A server under a path can't be reached from a phone yet: nothing starts.
-        launch(scanning: "happy://\(Self.instance)/server?url=https%3A%2F%2Flocalhost%3A8443%2Fhappy%2F")
+        launch(scanning: "happy://\(Self.instance)/server?url=https%3A%2F%2Flocalhost%3A\(Self.port)%2Fhappy%2F")
         scanFromStart()
         XCTAssertTrue(alert(containing: "web address path").waitForExistence(timeout: 10), "a server under a path wasn't refused")
         capture("1-path-prefix")
@@ -175,7 +187,7 @@ final class ServerSignInUITests: XCTestCase {
 
         // A code naming another installation: refused once health answers,
         // after the sign-in, and nothing is kept.
-        launch(scanning: "happy://zzzzzzzzzzzzzzzzzzzzzzzz/server?url=https%3A%2F%2Flocalhost%3A8443%2F")
+        launch(scanning: "happy://zzzzzzzzzzzzzzzzzzzzzzzz/server?url=https%3A%2F%2Flocalhost%3A\(Self.port)%2F")
         scanFromStart()
         continueToSignIn(shot: "5-scanned-other-installation")
         signInInBrowser(nil)
@@ -218,7 +230,7 @@ final class ServerSignInUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 6)
         XCTAssertTrue(task.waitForExistence(timeout: 10), "home went away after a refresh")
 
-        app.buttons["settings"].firstMatch.tap()
+        openSettings()
         XCTAssertTrue(element("settings:server-sign-in").waitForExistence(timeout: 10))
         XCTAssertTrue(element("settings:server").exists)
         XCTAssertTrue(element("settings:disconnect").exists, "the server can't be signed out of")
@@ -264,14 +276,17 @@ final class ServerSignInUITests: XCTestCase {
         app.alerts.buttons.firstMatch.tap()
 
         // Scanning the code again shows this server and adds nothing.
-        app.buttons["settings"].firstMatch.tap()
+        openSettings()
         let add = element("settings:connect-agent")
         XCTAssertTrue(add.waitForExistence(timeout: 10), "no Add Agent")
         add.tap()
-        Thread.sleep(forTimeInterval: 3)
+        // Add opens the account chooser. Start its scanner explicitly.
+        let scan = app.buttons["start-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10), "no Scan QR code on Add Account")
+        scan.tap()
         allowCamera()
-        XCTAssertFalse(element("server-sign-in-url").exists, "a connected server's code started a sign-in")
         XCTAssertTrue(task.waitForExistence(timeout: 20), "the server's home didn't come forward")
+        XCTAssertFalse(element("server-sign-in-url").exists, "a connected server's code started a sign-in")
         capture("18-already-connected")
     }
 

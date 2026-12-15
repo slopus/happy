@@ -322,11 +322,20 @@ enum HappyScan {
         let account = context.account
         if let id = InstanceLinkRoute.connection(for: link.instanceId, in: account.agentConnections.accounts, active: account.agentConnections.activeID) {
             do {
+                let alreadyShown = account.showsAgentConnections && account.agentConnections.activeID == id
                 if !account.showsAgentConnections { await account.setShowsAgentConnections(true) }
                 try await account.switchAccount(to: id)
-                // Already the one shown: its home comes forward.
-                if let root = controller.view.window?.rootViewController, root.presentedViewController != nil { root.dismiss(animated: true) }
-                controller.navigationController?.popToRootViewController(animated: true)
+                let root = controller.view.window?.rootViewController
+                if root?.presentedViewController != nil { root?.dismiss(animated: true) }
+                // Add Account has its own navigation. On iPhone, Settings can
+                // itself be the drawer's root behind it. A switch builds the
+                // other server's home, but a rescan must bring this one back.
+                if alreadyShown, let shell = root as? ShellViewController, !shell.isExpanded,
+                   let drawer = PhoneDrawer.of(shell.phone) {
+                    drawer.showHome()
+                } else {
+                    controller.navigationController?.popToRootViewController(animated: true)
+                }
                 return .serverShown
             } catch {
                 Alerts.show(Strings.Common.error, error.localizedDescription, on: controller)
