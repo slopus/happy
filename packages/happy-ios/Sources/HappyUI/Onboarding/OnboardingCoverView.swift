@@ -36,7 +36,7 @@ final class OnboardingCoverView: UIView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private func followAccounts() {
-        let shows = context.account.showsOnboardingHeader(adding: false)
+        let shows = context.account.showsOnboardingHeader
         guard shows != showsHeader else { return }
         item.titleView = shows ? switcher.view : nil
         setNeedsLayout()

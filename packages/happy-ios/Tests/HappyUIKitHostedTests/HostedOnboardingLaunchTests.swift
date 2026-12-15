@@ -262,41 +262,32 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         XCTAssertEqual(step.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary")
     }
 
-    /// Before the walk the account being added counts as one more: adding
-    /// beside acme, Connect wears the switcher, Close and ⋯ beside it, and
-    /// so does the step pushed on it; with nothing on the phone, nothing.
-    func testConnectShowsTheSwitcherOnlyBesideAnAccount() async throws {
-        let app = try await launch(Server(Self.finished), walking: false)
-        let home = try XCTUnwrap(home(app))
-        let context = AppContext(account: app.account, variant: .preview, version: "test")
-        AccountAdding.connect(context: context, from: home)
-        try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
-        let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
-        flow.view.layoutIfNeeded()
-        let start = try XCTUnwrap(flow.viewControllers.first as? StartViewController)
-        let switcher = try XCTUnwrap(flow.switcher)
-        XCTAssertTrue(flow.showsHeader)
-        XCTAssertTrue(start.navigationItem.titleView === switcher.view)
-        XCTAssertTrue(switcher.view.isDescendant(of: flow.navigationBar))
-        XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
-        XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
-        let step = CloudScreens.first(context: context)
-        flow.pushViewController(step, animated: false)
-        XCTAssertTrue(step.navigationItem.titleView === switcher.view, "Happy Cloud's step too")
-        flow.dismiss(animated: false)
-
-        let empty = AccountController(
-            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
-            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(),
-            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: Tokens(), connector: NoSockets())
-        await empty.restore()
-        XCTAssertTrue(empty.accounts.isEmpty)
-        let first = AppContext(account: empty, variant: .preview, version: "test")
-        let alone = CloudNavigationController(rootViewController: StartViewController(context: first))
-        alone.showsOnboardingHeader(context: first)
-        XCTAssertFalse(alone.showsHeader)
-        XCTAssertNil(alone.viewControllers.first?.navigationItem.titleView)
+    /// The flow up to the server being created is a modal with no header,
+    /// ever (Kirill, 2026-12-15): Connect and Happy Cloud's sign-in have
+    /// their own bar (Close, ⋯), beside another account or alone.
+    func testConnectNeverShowsTheSwitcher() async throws {
+        for others in [[], ["beta"]] {
+            let app = try await launch(Server(Self.finished), walking: false, others: others)
+            XCTAssertEqual(app.account.accounts.count, 1 + others.count)
+            let home = try XCTUnwrap(home(app))
+            let context = AppContext(account: app.account, variant: .preview, version: "test")
+            AccountAdding.connect(context: context, from: home)
+            try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
+            let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
+            flow.view.layoutIfNeeded()
+            let start = try XCTUnwrap(flow.viewControllers.first as? StartViewController)
+            XCTAssertNil(start.navigationItem.titleView, "\(others)")
+            XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"), "\(others)")
+            XCTAssertEqual(start.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "start-close")
+            XCTAssertEqual(start.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "start-more")
+            let step = CloudScreens.first(context: context)
+            flow.pushViewController(step, animated: false)
+            flow.view.layoutIfNeeded()
+            XCTAssertNil(step.navigationItem.titleView, "Happy Cloud's sign-in, \(others)")
+            XCTAssertNil(flow.navigationBar.viewWithAccessibilityIdentifier("account-switcher"))
+            flow.dismiss(animated: false)
+            app.window.isHidden = true
+        }
     }
 
     func testALaunchIntoAWalkFinishedElsewhereGoesHomeAndForgetsIt() async throws {
@@ -325,7 +316,8 @@ final class HostedOnboardingLaunchTests: XCTestCase {
 
     /// For review, only where `HAPPY_SHOTS_DIR` is set: a walk of two
     /// steps with acme the only account and beside beta, light and dark,
-    /// the cover at launch, each step, and Connect over home beside beta.
+    /// the cover at launch, each step, and beside beta Connect and Happy
+    /// Cloud's sign-in, which have no header.
     func testShots() async throws {
         guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { throw XCTSkip("renders only for review") }
         let device = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"]?.replacingOccurrences(of: " ", with: "-") ?? "device"
@@ -357,6 +349,10 @@ final class HostedOnboardingLaunchTests: XCTestCase {
                     try await until("Connect") { (home.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
                     try await Task.sleep(for: .seconds(1.5))
                     try await shot(app.window, "\(dir)/\(name)-3-connect.png")
+                    let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController)
+                    flow.pushViewController(CloudScreens.first(context: context), animated: false)
+                    try await Task.sleep(for: .seconds(1.5))
+                    try await shot(app.window, "\(dir)/\(name)-4-cloud-sign-in.png")
                 }
                 app.window.rootViewController?.presentedViewController?.dismiss(animated: false)
                 app.window.isHidden = true

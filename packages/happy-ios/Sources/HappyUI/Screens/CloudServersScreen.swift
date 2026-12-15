@@ -11,39 +11,7 @@ import UIKit
 /// The navigation Happy Cloud is presented in, full screen; the
 /// coordinator dismisses it over the account it opened.
 final class CloudNavigationController: UINavigationController, AccountAddingFlow {
-    /// Onboarding's header, while this flow adds an account
-    /// (`showsOnboardingHeader`); none in one that adds none (a
-    /// computer's sign-in, this phone's pairing code).
-    private var header: OnboardingHeaderTitle?
-    var switcher: AccountSwitcher? { header?.switcher }
-    var showsHeader: Bool { header?.shows ?? false }
-
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
-
-    /// Connect's screens, pairing's and Happy Cloud's (sign-in, Your
-    /// servers) wear the switcher as their title while the phone has
-    /// another account; the one being added counts as one more.
-    func showsOnboardingHeader(context: AppContext) {
-        header = OnboardingHeaderTitle(context: context, navigation: self, adding: true) {
-            $0 is CloudFullscreenViewController || $0 is StartViewController || $0 is InstallDesktopViewController
-                || $0 is AgentPairingViewController
-        }
-    }
-
-    override func pushViewController(_ viewController: UIViewController, animated: Bool) {
-        header?.entitle(viewController)
-        super.pushViewController(viewController, animated: animated)
-    }
-
-    override func setViewControllers(_ viewControllers: [UIViewController], animated: Bool) {
-        viewControllers.forEach { header?.entitle($0) }
-        super.setViewControllers(viewControllers, animated: animated)
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        header?.layout()
-    }
 }
 
 /// One of Happy Cloud's screens: the flow's start is the screen before the
