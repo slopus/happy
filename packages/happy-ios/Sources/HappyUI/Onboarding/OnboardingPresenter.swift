@@ -187,10 +187,21 @@ final class OnboardingPresenter {
             step = OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: optional)
         case .teammates:
             step = OnboardingTeammatesViewController(context: context, session: session, handle: serverName, optional: optional, web: web)
-        case .setup:
+        case .setup where !session.isCloud:
+            // A pairing's wait, with Open anyway under it.
             let screen = OnboardingNoticeViewController.setupWait(context: context)
             screen.secondary?.action = { [driver] in driver.send(.exit) }
             return screen
+        case .setup where onboarding.desktopHandoff?.required == false:
+            // Happy Cloud's desktop sign-in the person may leave: Set up your
+            // computer, Scan QR code, and Skip in the bar (Steve, 2026-12-15).
+            let step = OnboardingComputerViewController(context: context, session: session, required: false)
+            step.secondary?.action = { [driver] in driver.send(.exit) }
+            return step
+        case .setup:
+            // Happy Cloud holds the person until the desktop's setup is done:
+            // its words alone, centred, no Skip.
+            return OnboardingNoticeViewController.setupHeld(context: context)
         case .computerSignIn(let linked):
             let step = OnboardingComputerViewController(context: context, session: session, required: !linked)
             // Only a required inference handoff prevents Skip for now.
@@ -386,6 +397,9 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         anchor?.place(in: view, bar: navigationController?.navigationBar)
     }
     override var artSide: CGFloat { anchor == nil ? super.artSide : letterAnchors?.art.width ?? super.artSide }
+    /// The block centred on the screen, not where the first screen has its mark.
+    private var centred = false
+    override var anchorsToStart: Bool { centred ? false : super.anchorsToStart }
 
     init(context: AppContext, notice: Notice, play: StateSceneView.Play = .onAppear) {
         super.init(context: context, scene: notice.scene, title: notice.title, body: notice.body, primary: notice.primary, secondary: notice.secondary, play: play)
@@ -419,13 +433,23 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
                                                                                     secondary: Text.openAnyway), play: .still)
         screen.keepsActionRoom = false
         screen.primary.isHidden = true
-        // Its way past it is Skip in the bar, in ⋯'s place.
-        screen.secondaryInBar = true
         // The TV and title where the pairing and Open Happy on your
         // computer have theirs, so the three read as one; the TV still.
         let anchor = InstallDesktopViewController.Anchor()
         screen.anchor = anchor
         screen.header = .letter
+        return screen
+    }
+
+    /// Continue setup on your computer, Happy Cloud's: held until the
+    /// desktop finishes, so nothing to press and no Skip; the TV and its
+    /// words in the middle (Steve, 2026-12-15).
+    static func setupHeld(context: AppContext) -> OnboardingNoticeViewController {
+        typealias Text = Strings.SetupWait
+        let screen = OnboardingNoticeViewController(context: context, notice: .init(scene: .tv, title: Text.title, body: Text.body, primary: ""), play: .still)
+        screen.keepsActionRoom = false
+        screen.primary.isHidden = true
+        screen.centred = true
         return screen
     }
 }

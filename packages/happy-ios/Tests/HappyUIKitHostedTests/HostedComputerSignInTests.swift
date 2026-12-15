@@ -392,8 +392,9 @@ final class HostedComputerSignInTests: XCTestCase {
         if required {
             await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false,"handoffId":"\#(handoff)"}}"#)
             try await original.read()
+            // A wait that may be left: Set up your computer, Skip in the bar (Steve, 2026-12-15).
             try await until("stale error gone, ordinary wait visible", 3) {
-                self.step(OnboardingNoticeViewController.self, over: app) != nil && overlay.view.window == nil
+                self.step(OnboardingComputerViewController.self, over: app)?.titleLabel.string == "Set up your computer" && overlay.view.window == nil
             }
         } else {
             await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
@@ -534,7 +535,7 @@ final class HostedComputerSignInTests: XCTestCase {
         try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
         let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
         computer.view.layoutIfNeeded()
-        XCTAssertEqual(computer.titleLabel.string, "Set up your desktop", "optional: Steve, 2026-12-14")
+        XCTAssertEqual(computer.titleLabel.string, "Set up your computer", "optional: Steve, 2026-12-15")
         XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band")
         XCTAssertEqual(computer.secondary?.isHidden, false)
         XCTAssertEqual(computer.secondary?.title, "Skip")

@@ -305,9 +305,10 @@ public struct CloudStageLayout: Equatable, Sendable {
         artShown = artSlot > 0
         if artShown { block += artSlot + artGap }
         // The reference centred over one action, wherever the keyboard has
-        // put it; a taller block rises only as far as it must to fit.
-        let referenceAction = actions.first?.height ?? RoundButtonMetrics.of(.large).height
-        let place = raised ? safeArea.top + M.raisedTop : minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
+        // put it, or in the whole room when the step has none (its way on
+        // is in the bar); a taller block rises only as far as it must to fit.
+        let referenceRoom = actions.isEmpty ? 0 : actions[0].height + M.actionsGap
+        let place = raised ? safeArea.top + M.raisedTop : minTop + max(0, (bottom - referenceRoom - minTop - reference) / 2)
         var y = pinsActions || raised ? place : min(place, minTop + max(0, room - block))
 
         // A letter's art centred where the screen before had its own, and

@@ -750,7 +750,7 @@ split contract (v1, frozen 2026-11-15).
   your computer", Steve, 2026-12-14); once the computer is signed in the phone passes over
   AI, which is set up on the computer, and keeps that per server
   (`OnboardingCache.computerSignedIn`). With AI linked it is optional,
-  titled Set up your desktop (Steve, 2026-12-14), and Skip for now goes on. It replaced handing the server's setup to the computer
+  titled Set up your computer (Steve, 2026-12-15), and Skip for now goes on. It replaced handing the server's setup to the computer
   (Continue setup on your computer with Continue on this phone): a
   server is never held for its computer now, and a mark an older build
   left is cleared when it opens (`SetupWait` is a pairing's alone).

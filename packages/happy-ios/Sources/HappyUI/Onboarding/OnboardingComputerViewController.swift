@@ -4,7 +4,7 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Continue on your computer, or Set up your desktop while it is optional
+/// Continue on your computer, or Set up your computer while it is optional
 /// (AI already linked). The approval belongs to this session's
 /// onboarding driver, which either finishes here or follows desktop setup.
 final class OnboardingComputerViewController: CloudStageViewController, OnboardingStepScreen {
