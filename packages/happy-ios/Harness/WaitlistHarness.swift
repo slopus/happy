@@ -48,6 +48,10 @@ final class WaitlistHarness {
         // `-gates`: the server's onboarding, as the cluster harness takes it
         // (`profile:done,avatar,mobileApp`): its next step opens once let in.
         let daemon = ClusterServer(gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
+        // The already open account has finished onboarding. Only the newly
+        // admitted server takes the steps provided by the fixture.
+        let other = ClusterServer()
+        let otherOrigin = HappyCloud.server(named: "acme")
         // Every member route but health refused while waitlisted, as happy-cluster's are.
         // Health answers any member, as the cluster's does.
         ClusterServer.gate = { path in
@@ -60,7 +64,7 @@ final class WaitlistHarness {
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/waitlist-harness",
             credentialStore: InMemoryCredentialStore(), storeDirectory: Self.directory,
             agentConnectionCredentialStore: FileAgentCredentialStore(file: Self.directory.appendingPathComponent("credentials.json")),
-            agentTransport: { _ in daemon }, rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
+            agentTransport: { $0.publicUrl == otherOrigin ? other : daemon }, rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
         )
         self.account = account
         account.agentConnections.tokens = OAuthTokenClient(http: cloud)
@@ -83,7 +87,7 @@ final class WaitlistHarness {
         if !kept.isEmpty, arguments.contains("-home") {
             // `-other`: another server already open, whose home the notice shows on.
             if arguments.contains("-other") {
-                let origin = HappyCloud.server(named: "acme")
+                let origin = otherOrigin
                 let record = ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: "r2", refreshUrl: HappyCloud.api + "/token", clientId: "happy", audience: origin + "/"), userId: "steve")
                 let signedIn = ServerSignInFlow.SignedIn(origin: try! AgentOrigin(origin), record: record,
                                                          access: OAuthAccess(token: WaitlistCloud.token(for: origin + "/"), expiresAt: Date().addingTimeInterval(3600)))
