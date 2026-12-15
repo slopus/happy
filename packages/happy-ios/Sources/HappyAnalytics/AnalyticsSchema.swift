@@ -56,6 +56,10 @@ public enum AnalyticsSchema {
         let product: [String: Property] = ["product": .words(E.Product.self)]
         let start = Property.words(E.PairingStart.self, optional: true)
         let created: [String: Property] = ["result": .words(E.CreateResult.self), "error_code": .words(E.CreateErrorCode.self, optional: true)]
+        let signInBegun: [String: Property] = [
+            "method": .words(E.SignInStartMethod.self), "surface": .words(E.OnboardingSurface.self),
+            "sign_in_provider": .words(E.SignInProvider.self, optional: true),
+        ]
         return [
             // Errors
             "chat_failure_shown": [
@@ -86,6 +90,8 @@ public enum AnalyticsSchema {
             "voice_session_error": ["error_code": .words(E.VoiceErrorCode.self), "duration": .words(E.DurationBucket.self, nullable: true)],
             "paywall_error": product.merging(["error_code": .words(E.PaywallErrorCode.self)]) { $1 },
             "onboarding_gate_blocked": ["gate": .words(E.OnboardingGate.self), "reason": .words(E.GateBlockReason.self)],
+            "sign_in_cancelled": signInBegun,
+            "cloud_server_join_failed": ["via": .words(E.JoinFailedVia.self), "error_code": .words(E.JoinErrorCode.self)],
             // Usage
             "app_opened": [
                 "is_cold_start": bool,
@@ -121,6 +127,10 @@ public enum AnalyticsSchema {
             "sign_in_completed": [
                 "method": .words(E.SignInCompletedMethod.self), "is_new_account": Property(kind: .bool, nullable: false, optional: true),
                 "surface": .words(E.OnboardingSurface.self), "sign_in_provider": .words(E.SignInProvider.self, optional: true),
+            ],
+            "sign_in_started": signInBegun,
+            "permission_result": [
+                "permission": .words(E.Permission.self), "result": .words(E.PermissionResult.self), "surface": .words(E.PermissionSurface.self),
             ],
             "cloud_server_created": created.merging(["duration": .words(E.DurationBucket.self)]) { $1 },
             "cloud_server_joined": ["via": .words(E.JoinVia.self)],

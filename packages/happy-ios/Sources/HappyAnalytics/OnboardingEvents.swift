@@ -31,7 +31,10 @@ extension Analytics {
         switch step {
         case .welcome, .installDesktop, .pair:
             stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen)
-        case .signIn, .email, .emailCode, .servers, .createServer, .waitlist:
+        // Happy Desktop's code: a Happy Cloud sign-in outside the flow.
+        case .qrSignIn:
+            stepViewed(step, surface: { $0.surface(.cloudAccount) }, in: .cloudAccount, on: screen)
+        case .signIn, .email, .emailCode, .servers, .createServer, .waitlist, .invite, .profile:
             let account = connection.map(EventAccount.connection) ?? .cloudAccount
             stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen)
         // A server's sign-in names its server; the rest aren't a phone's.
@@ -124,6 +127,26 @@ extension Analytics {
             in: .cloudAccount)
     }
 
+    /// A Happy Cloud sign-in by `provider` (nil for a test account's) was
+    /// asked for: its surface read as its end's will be.
+    public func cloudSignInStarted(provider: CloudLastSignIn.Method?) {
+        log(.signInStarted(method: .happyCloud, surface: cloudSurface ?? surface(.cloudAccount), provider: provider.map(AnalyticsEvent.SignInProvider.init)),
+            in: .cloudAccount)
+    }
+
+    /// The person left a Happy Cloud sign-in by `provider` in its sheet.
+    public func cloudSignInCancelled(provider: CloudLastSignIn.Method?) {
+        log(.signInCancelled(method: .happyCloud, surface: cloudSurface ?? surface(.cloudAccount), provider: provider.map(AnalyticsEvent.SignInProvider.init)),
+            in: .cloudAccount)
+    }
+
+    /// Happy Desktop's code for this phone was read: its surface is read
+    /// now, before the server it brings is added; the result reports how
+    /// it ended.
+    public func qrSignIn() -> QRSignInReport {
+        QRSignInReport(analytics: self, surface: surface(.cloudAccount))
+    }
+
     /// A Happy Cloud sign-in by `provider` that failed; leaving it is not one.
     public func cloudSignInFailed(_ error: Error, provider: CloudLastSignIn.Method?) {
         log(.signInFailed(method: .happyCloud, errorCode: .init(cloud: error), provider: provider.map(AnalyticsEvent.SignInProvider.init)), in: .cloudAccount)
@@ -150,6 +173,12 @@ extension Analytics {
         let duration = AnalyticsEvent.DurationBucket(seconds: now().timeIntervalSince(started))
         let code = error.map { AnalyticsEvent.CreateErrorCode(cloud: $0) }
         log(.cloudServerCreated(result: error == nil ? .ok : .failed, errorCode: code, duration: duration), in: .cloudAccount)
+    }
+
+    /// Joining a Happy Cloud server failed: an invite refused or the join
+    /// itself, by `via`.
+    public func cloudServerJoinFailed(_ error: Error, invite: Bool) {
+        log(.cloudServerJoinFailed(via: invite ? .inviteLink : .signIn, errorCode: .init(join: error)), in: .cloudAccount)
     }
 
     /// A server added here as `connection`: from an invite link, or one
@@ -255,6 +284,18 @@ public struct ServerSignInReport {
     let cloud: Bool
     let surface: AnalyticsEvent.OnboardingSurface
 
+    /// The person asked to sign in.
+    @MainActor public func started() {
+        analytics?.log(.signInStarted(method: cloud ? .happyCloud : .teamServer, surface: surface), in: account)
+    }
+
+    /// The person left the sign-in in the browser or the name prompt.
+    @MainActor public func cancelled() {
+        analytics?.log(.signInCancelled(method: cloud ? .happyCloud : .teamServer, surface: surface), in: account)
+    }
+
+    private var account: EventAccount { cloud ? .cloudAccount : .flow(.teamServer) }
+
     /// Kept here; `newMember` when the person had no profile there yet.
     @MainActor public func completed(newMember: Bool) {
         guard let analytics else { return }
@@ -268,6 +309,29 @@ public struct ServerSignInReport {
 
     @MainActor public func failed(_ error: Error) {
         analytics?.log(.signInFailed(method: cloud ? .happyCloud : .teamServer, errorCode: .init(error)), in: cloud ? .cloudAccount : .flow(.teamServer))
+    }
+}
+
+/// How a Happy Cloud sign-in with Happy Desktop's code ended
+/// (`Analytics.qrSignIn`): on the Happy Cloud account, `qr_code`.
+public struct QRSignInReport {
+    weak var analytics: Analytics?
+    let surface: AnalyticsEvent.OnboardingSurface
+
+    /// The server is kept here as `connection`, `added` when it is new.
+    @MainActor public func completed(connection: String, added: Bool) {
+        guard let analytics else { return }
+        analytics.log(.signInCompleted(method: .happyCloud, isNewAccount: nil, surface: surface, provider: .qrCode), in: .cloudAccount)
+        if added { analytics.cloudServerJoined(connection: connection, invite: false) }
+    }
+
+    @MainActor public func failed(_ error: Error) {
+        analytics?.log(.signInFailed(method: .happyCloud, errorCode: .init(qr: error), provider: .qrCode), in: .cloudAccount)
+    }
+
+    /// The person cancelled it on this phone.
+    @MainActor public func cancelled() {
+        analytics?.log(.signInCancelled(method: .happyCloud, surface: surface, provider: .qrCode), in: .cloudAccount)
     }
 }
 
@@ -345,6 +409,40 @@ extension AnalyticsEvent.SignInErrorCode {
             case .invalidResponse: .invalidResponse
             }
         case is OAuthError: self = .init(error)
+        case is URLError: self = .unreachable
+        default: self = .unknown
+        }
+    }
+}
+
+extension AnalyticsEvent.SignInErrorCode {
+    /// Happy Desktop's code that didn't sign this phone in: cancelled on
+    /// the computer, used or unknown, expired, or Happy Cloud unreachable.
+    init(qr error: Error) {
+        self = switch error as? PhonePairing.Failure {
+        case .expired?: .expired
+        case .cancelled?, .forbidden?: .denied
+        case .claimed?, .notFound?, .invalid?: .invalidToken
+        case .retry?: .rateLimited
+        case .offline?: .unreachable
+        case nil: error is URLError ? .unreachable : .unknown
+        }
+    }
+}
+
+extension AnalyticsEvent.JoinErrorCode {
+    /// An invite refused, by its reason; any other failure by its type alone.
+    init(join error: Error) {
+        switch error {
+        case let refusal as CloudInviteRefusal:
+            self = switch refusal.reason {
+            case .invalid: .invalid
+            case .expired: .expired
+            case .revoked: .revoked
+            case .exhausted: .usedUp
+            case .accepted: .alreadyAccepted
+            case .emailMismatch: .emailMismatch
+            }
         case is URLError: self = .unreachable
         default: self = .unknown
         }

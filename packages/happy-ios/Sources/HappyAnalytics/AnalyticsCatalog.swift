@@ -19,6 +19,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case voiceSessionError(errorCode: VoiceErrorCode, duration: DurationBucket?)
     case paywallError(product: Product, errorCode: PaywallErrorCode)
     case onboardingGateBlocked(gate: OnboardingGate, reason: GateBlockReason)
+    case signInCancelled(method: SignInStartMethod, surface: OnboardingSurface, provider: SignInProvider? = nil)
+    case cloudServerJoinFailed(via: JoinFailedVia, errorCode: JoinErrorCode)
 
     // MARK: Usage
     case appOpened(isColdStart: Bool, config: AppConfig)
@@ -38,6 +40,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case onboardingWayChosen(way: OnboardingWay, surface: WaySurface)
     case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?)
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
+    case signInStarted(method: SignInStartMethod, surface: OnboardingSurface, provider: SignInProvider? = nil)
+    case permissionResult(permission: Permission, result: PermissionResult, surface: PermissionSurface)
     case cloudServerCreated(result: CreateResult, errorCode: CreateErrorCode?, duration: DurationBucket)
     case cloudServerJoined(via: JoinVia)
     /// Home's notice that a kept waitlisted Happy Cloud server was let in.
@@ -61,6 +65,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .voiceSessionError: "voice_session_error"
         case .paywallError: "paywall_error"
         case .onboardingGateBlocked: "onboarding_gate_blocked"
+        case .signInCancelled: "sign_in_cancelled"
+        case .cloudServerJoinFailed: "cloud_server_join_failed"
         case .appOpened: "app_opened"
         case .messageSent: "message_sent"
         case .conversationCreated: "conversation_created"
@@ -78,6 +84,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .onboardingWayChosen: "onboarding_way_chosen"
         case .onboardingStepViewed: "onboarding_step_viewed"
         case .signInCompleted: "sign_in_completed"
+        case .signInStarted: "sign_in_started"
+        case .permissionResult: "permission_result"
         case .cloudServerCreated: "cloud_server_created"
         case .cloudServerJoined: "cloud_server_joined"
         case .cloudWaitlistNoticeShown: "cloud_waitlist_notice_shown"
@@ -117,6 +125,12 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["product": .word(product), "error_code": .word(errorCode)]
         case .onboardingGateBlocked(let gate, let reason):
             ["gate": .word(gate), "reason": .word(reason)]
+        case .signInStarted(let method, let surface, let provider), .signInCancelled(let method, let surface, let provider):
+            ["method": .word(method), "surface": .word(surface)].merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
+        case .cloudServerJoinFailed(let via, let errorCode):
+            ["via": .word(via), "error_code": .word(errorCode)]
+        case .permissionResult(let permission, let result, let surface):
+            ["permission": .word(permission), "result": .word(result), "surface": .word(surface)]
         case .appOpened(let isColdStart, let config):
             config.properties.merging(["is_cold_start": .bool(isColdStart)]) { $1 }
         case .messageSent(let message):
@@ -496,10 +510,13 @@ extension AnalyticsEvent {
         case welcome, installDesktop = "install_desktop", pair, serverSignIn = "server_sign_in"
         case signIn = "sign_in", email, emailCode = "email_code", servers, createServer = "create_server", waitlist
         case setup, sandbox, subscriptions, getApp = "get_app", connectPhone = "connect_phone", notifications, done
+        case qrSignIn = "qr_sign_in", invite, profile
     }
     /// The way a Happy Cloud sign-in went.
     public enum SignInProvider: String, AnalyticsWord {
         case apple, google, github, email
+        /// Happy Desktop's code, scanned by this phone.
+        case qrCode = "qr_code"
 
         public init(_ method: CloudLastSignIn.Method) {
             self = switch method {
@@ -518,6 +535,20 @@ extension AnalyticsEvent {
         case teamServer = "team_server", computerCode = "computer_code"
     }
     public enum JoinVia: String, AnalyticsWord { case inviteLink = "invite_link", inviteCode = "invite_code", signIn = "sign_in" }
+    /// A failed join's way in: a phone has no typed invite code.
+    public enum JoinFailedVia: String, AnalyticsWord { case inviteLink = "invite_link", signIn = "sign_in" }
+    public enum JoinErrorCode: String, AnalyticsWord {
+        case expired, revoked, usedUp = "used_up", alreadyAccepted = "already_accepted", invalid, emailMismatch = "email_mismatch"
+        case unreachable, unknown
+    }
+    /// The sign-ins a person starts or leaves: Happy Cloud's, a team server's.
+    public enum SignInStartMethod: String, AnalyticsWord { case happyCloud = "happy_cloud", teamServer = "team_server" }
+
+    public enum Permission: String, AnalyticsWord { case camera, notifications }
+    public enum PermissionResult: String, AnalyticsWord { case granted, denied }
+    /// Where iOS asked: the scanner, Happy Cloud onboarding's mobile_app
+    /// gate, or anywhere else (Settings included).
+    public enum PermissionSurface: String, AnalyticsWord { case qrScan = "qr_scan", onboarding, home }
 
     /// A server's onboarding gate, by the id `GET /v0/onboarding` gives it.
     public enum OnboardingGate: String, AnalyticsWord {

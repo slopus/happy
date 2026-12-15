@@ -355,7 +355,7 @@ enum CloudScreens {
         guard isShown(controller) else { throw NameNeeded() }
         let saved = Saved()
         let screen = CloudProfileViewController(
-            context: context, handle: server.title, prefill: appleName ?? suggested, seed: server.name
+            context: context, handle: server.title, prefill: appleName ?? suggested, seed: server.name, gettingIn: true
         ) { name, photo in
             let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
             saved.signedIn = named
@@ -792,19 +792,23 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     }
 
     /// One sign-in with `provider`, its pill spinning and the others off
-    /// throughout; none while another runs. Cancelling it says nothing.
+    /// throughout; none while another runs. Cancelling it shows nothing.
     func signIn(with provider: CloudSignInProvider, _ attempt: @MainActor () async throws -> CloudAccount) async {
         guard signingIn == nil else { return }
         signingIn = provider
         warn(nil)
+        Analytics.shared.cloudSignInStarted(provider: provider.method)
         do {
             let account = try await attempt()
             signedIn = true
             await CloudScreens.signedIn(account, method: provider.method, context: context, from: self)
             return
         } catch OAuthError.cancelled {
+            Analytics.shared.cloudSignInCancelled(provider: provider.method)
         } catch let error as ASAuthorizationError where provider == .apple {
-            if error.code != .canceled {
+            if error.code == .canceled {
+                Analytics.shared.cloudSignInCancelled(provider: provider.method)
+            } else {
                 Self.log.error("Sign in with Apple failed: \(error.code.rawValue, privacy: .public)")
                 Analytics.shared.cloudSignInFailed(error, provider: provider.method)
                 warn(Strings.CloudConnect.appleFailed)
@@ -1509,6 +1513,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
         let password = form.password.text.text ?? ""
         guard !login.isEmpty, !password.isEmpty else { return warn(Strings.HappyCloud.testMissing) }
         warn(nil)
+        Analytics.shared.cloudSignInStarted(provider: nil)
         do {
             let account = try await CloudAccount.signIn(login: login, password: password, http: http)
             form.password.text.text = nil
