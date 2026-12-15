@@ -26,6 +26,18 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.CloudJoinVia
+import com.slopus.happy.analytics.OnboardingStep
+import com.slopus.happy.analytics.OnboardingStepShown
+import com.slopus.happy.analytics.OnboardingSurface
+import com.slopus.happy.analytics.SignInError
+import com.slopus.happy.analytics.SignInFlow
+import com.slopus.happy.analytics.SignInMethod
+import com.slopus.happy.analytics.SignInProvider
+import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.connection.PhoneCode
 import com.slopus.happy.connection.PhoneFailure
 import com.slopus.happy.connection.PhoneIssue
@@ -65,6 +77,14 @@ internal sealed interface PhoneStep {
     class Failed(val issue: PhoneIssue) : PhoneStep
 }
 
+/** A code's sign-in that failed, as `sign_in_failed` names it. */
+internal fun signInError(issue: PhoneIssue): SignInError = when (issue) {
+    PhoneIssue.Invalid -> SignInError.InvalidToken
+    PhoneIssue.Gone -> SignInError.Expired
+    PhoneIssue.Denied -> SignInError.Denied
+    PhoneIssue.Unavailable -> SignInError.Unreachable
+}
+
 object PhoneSignInSpec {
     /** How often the phone asks whether the computer has confirmed (the contract's 2 s). */
     const val POLL_MILLIS = 2_000L
@@ -81,6 +101,9 @@ object PhoneSignInTags {
  * One code's claim, from the scan to the server it signs this phone in to.
  * The secret is made here, per code, and never leaves memory; the claim is
  * cancelled at the API whenever the page goes before it was redeemed.
+ * Each try ends told once, as Happy Cloud's sign-in by `qr_code`:
+ * `sign_in_completed` (with a new server's `cloud_server_joined`),
+ * `sign_in_failed`, or `sign_in_cancelled` when it is left unfinished.
  */
 internal class PhoneSignInRequest : ViewModel() {
     var code: PhoneCode? = null
@@ -92,8 +115,24 @@ internal class PhoneSignInRequest : ViewModel() {
     private var redeemed = false
     val started: Boolean get() = work != null
 
-    fun start(api: PhoneSignInApi, keep: suspend (com.slopus.happy.connection.PhoneGrant) -> String) {
-        val request = code ?: run { step = PhoneStep.Failed(PhoneIssue.Invalid); return }
+    /** Where the try began, and the server connection's account for its join. */
+    private var surface = OnboardingSurface.AddAccount
+    private var serverAccount: (String) -> AnalyticsAccount = { AnalyticsAccount.HappyCloud(null, null, null) }
+    /** This try's end is told. */
+    private var told = false
+    internal var record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record
+
+    /** [keep] answers the connection to open and whether it is new to this phone. */
+    fun start(
+        api: PhoneSignInApi,
+        surface: OnboardingSurface,
+        serverAccount: (String) -> AnalyticsAccount,
+        keep: suspend (com.slopus.happy.connection.PhoneGrant) -> Pair<String, Boolean>,
+    ) {
+        this.surface = surface
+        this.serverAccount = serverAccount
+        told = false
+        val request = code ?: run { fail(PhoneIssue.Invalid); return }
         this.api = api
         val mine = secret ?: PhoneSecret.random().also { secret = it }
         step = PhoneStep.Claiming
@@ -115,7 +154,10 @@ internal class PhoneSignInRequest : ViewModel() {
                         redeemed = true
                         code = null
                         secret = null
-                        step = PhoneStep.Opening(claim.emoji, keep(grant))
+                        val (id, added) = keep(grant)
+                        tell(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, surface, SignInProvider.QrCode))
+                        if (added) record(AnalyticsEvent.CloudServerJoined(CloudJoinVia.SignIn), serverAccount(id))
+                        step = PhoneStep.Opening(claim.emoji, id)
                         return@launch
                     }
                     delay(PhoneSignInSpec.POLL_MILLIS)
@@ -136,7 +178,15 @@ internal class PhoneSignInRequest : ViewModel() {
             letGo()
             code = null
         }
+        tell(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, signInError(issue), SignInProvider.QrCode))
         step = PhoneStep.Failed(issue)
+    }
+
+    /** This try's end, once, as the Happy Cloud account's (no server yet). */
+    private fun tell(event: AnalyticsEvent) {
+        if (told) return
+        told = true
+        record(event, AnalyticsAccount.HappyCloud(null, null, null))
     }
 
     /** The computer stops waiting for this phone: on Cancel and whenever the page goes unredeemed. */
@@ -151,6 +201,10 @@ internal class PhoneSignInRequest : ViewModel() {
     }
 
     fun cancel() {
+        // Left while the claim was out or waiting on the computer.
+        if (work != null && (step == PhoneStep.Claiming || step is PhoneStep.Confirm)) {
+            tell(AnalyticsEvent.SignInCancelled(SignInFlow.HappyCloud, surface, SignInProvider.QrCode))
+        }
         work?.cancel()
         letGo()
     }
@@ -172,8 +226,11 @@ internal fun PhoneSignInEntry(graph: AppGraph, nav: NavHostController, entry: Na
         leave()
     }
     val start = {
-        if (api != null && account != null) request.start(api) { keepPhoneGrant(it, account, graph.agentConnections, graph.serverAuth) }
+        if (api != null && account != null) {
+            request.start(api, graph.signInSurface(), graph::analyticsAccount) { keepPhoneGrant(it, account, graph.agentConnections, graph.serverAuth) }
+        }
     }
+    OnboardingStepShown(OnboardingStep.QrSignIn, surface = { graph.signInSurface() }, account = { AnalyticsAccount.HappyCloud(null, null, null) })
     LaunchedEffect(request) { if (!request.started) start() }
     val step = request.step
     // Confirmed on the computer: that server opens, and its stack takes this one's place. Nothing here says so.

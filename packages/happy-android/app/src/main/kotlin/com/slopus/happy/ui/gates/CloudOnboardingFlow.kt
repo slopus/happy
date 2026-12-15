@@ -467,7 +467,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                     }
                 },
                 notifications = (current.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
-                    val permission = rememberNotificationPermission()
+                    val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
                     val services = remember(context) { PushServices.get(context) }
                     NotificationsHost(
                         turnOn = {

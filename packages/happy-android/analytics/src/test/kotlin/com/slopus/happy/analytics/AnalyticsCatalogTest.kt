@@ -234,6 +234,23 @@ class AnalyticsCatalogTest {
             }
             SignInProvider.entries.forEach { add(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, OnboardingSurface.SignInAgain, it)) }
             OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
+            SignInFlow.entries.forEach { method ->
+                OnboardingSurface.entries.forEach {
+                    add(AnalyticsEvent.SignInStarted(method, it))
+                    add(AnalyticsEvent.SignInCancelled(method, it))
+                }
+            }
+            SignInProvider.entries.forEach {
+                add(AnalyticsEvent.SignInStarted(SignInFlow.HappyCloud, OnboardingSurface.FirstLaunch, it))
+                add(AnalyticsEvent.SignInCancelled(SignInFlow.HappyCloud, OnboardingSurface.AddAccount, it))
+            }
+            PermissionKind.entries.forEach { permission ->
+                PermissionSurface.entries.forEach {
+                    add(AnalyticsEvent.PermissionResult(permission, granted = true, it))
+                    add(AnalyticsEvent.PermissionResult(permission, granted = false, it))
+                }
+            }
+            JoinFailedVia.entries.forEach { via -> JoinError.entries.forEach { add(AnalyticsEvent.CloudServerJoinFailed(via, it)) } }
             DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
             CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
             add(AnalyticsEvent.RatingLinkShown)
@@ -271,5 +288,14 @@ class AnalyticsCatalogTest {
         assertEquals(AnalyticsSchema.events.keys, samples.map { it.name }.toSet())
         // The catalog's steps Android doesn't send are named apart from the ones it does.
         assertEquals(emptySet<String>(), OnboardingStep.entries.map { it.wire }.toSet() intersect AnalyticsSchema.stepsNotSent)
+    }
+
+    /** A provider goes only with Happy Cloud's sign-in; a team server's never names one. */
+    @Test
+    fun aTeamServersSignInNamesNoProvider() {
+        val started = AnalyticsEvent.SignInStarted(SignInFlow.TeamServer, OnboardingSurface.FirstLaunch, SignInProvider.Google)
+        assertEquals(mapOf("method" to "team_server", "surface" to "first_launch"), started.properties)
+        val cancelled = AnalyticsEvent.SignInCancelled(SignInFlow.HappyCloud, OnboardingSurface.SignInAgain, SignInProvider.QrCode)
+        assertEquals(mapOf("method" to "happy_cloud", "surface" to "sign_in_again", "sign_in_provider" to "qr_code"), cancelled.properties)
     }
 }

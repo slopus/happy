@@ -42,6 +42,7 @@ import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.analytics.OnboardingWalks
 import com.slopus.happy.analytics.ScreenViews
 import com.slopus.happy.analytics.OnboardingSteps
+import com.slopus.happy.analytics.SignInFlow
 import com.slopus.happy.analytics.SignInMethod
 import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.connection.CloudSignInReport
@@ -1018,6 +1019,8 @@ class AppGraph(
                 if (!span.live) null else { new -> span.record(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, new, surface, AnalyticsReasons.provider(way)), cloud) }
             },
             failed = { error, way -> Analytics.record(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, error, AnalyticsReasons.provider(way)), cloud) },
+            started = { again, way -> Analytics.record(AnalyticsEvent.SignInStarted(SignInFlow.HappyCloud, signInSurface(again), AnalyticsReasons.provider(way)), cloud) },
+            cancelled = { again, way -> Analytics.record(AnalyticsEvent.SignInCancelled(SignInFlow.HappyCloud, signInSurface(again), AnalyticsReasons.provider(way)), cloud) },
         )
     }
 
@@ -1031,7 +1034,12 @@ class AppGraph(
 
     /** `app_opened`'s configuration, as it is when the app opens: never a count of anything (no aggregates). */
     private fun analyticsConfiguration() = AnalyticsEvent.AppOpened.Configuration(
-        notifications = if (NotificationManagerCompat.from(appContext).areNotificationsEnabled()) Notifications.Granted else Notifications.Denied,
+        notifications = when {
+            NotificationManagerCompat.from(appContext).areNotificationsEnabled() -> Notifications.Granted
+            // Android 13 on, never asked yet: the system's prompt is still to come.
+            !com.slopus.happy.push.notificationsDecided(appContext) -> Notifications.NotAsked
+            else -> Notifications.Denied
+        },
     )
 
     /**

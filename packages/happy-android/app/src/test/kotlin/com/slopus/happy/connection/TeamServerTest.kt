@@ -962,13 +962,27 @@ class TeamServerTest {
         wrong.close()
         val left = ServerSignInFlow(scope, connections(), auth, record = { event, _ -> recorded += event })
         left.close()
+        // Left with its page out: cancelled, the page opened twice telling one start.
+        val server = "https://localhost:${sso.port}"
+        val abandoned = ServerSignInFlow(scope, connections(), auth, record = { event, _ -> recorded += event })
+        sso.enqueue(discovery(server))
+        abandoned.start(server)
+        withTimeout(5_000) { abandoned.state.first { it is ServerSignInState.Ready } }
+        abandoned.browserUrl()
+        abandoned.browserUrl()
+        abandoned.close()
+        val started = AnalyticsEvent.SignInStarted(com.slopus.happy.analytics.SignInFlow.TeamServer, com.slopus.happy.analytics.OnboardingSurface.AddAccount)
         assertEquals(
             listOf(
+                started,
                 AnalyticsEvent.SignInCompleted(com.slopus.happy.analytics.SignedInWith.TeamServer, isNewAccount = false, com.slopus.happy.analytics.OnboardingSurface.AddAccount),
                 // Kept for one release beside it.
                 AnalyticsEvent.TeamServerSignedIn,
+                started,
                 AnalyticsEvent.SignInFailed(SignInMethod.TeamServer, SignInError.WrongServer),
-                // Left: nothing.
+                // Left before its page: nothing.
+                started,
+                AnalyticsEvent.SignInCancelled(com.slopus.happy.analytics.SignInFlow.TeamServer, com.slopus.happy.analytics.OnboardingSurface.AddAccount),
             ),
             recorded,
         )

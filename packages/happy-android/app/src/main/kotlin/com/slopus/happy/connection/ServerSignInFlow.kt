@@ -10,6 +10,9 @@ import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.SignInError
 import com.slopus.happy.analytics.SignInMethod
+import com.slopus.happy.analytics.SignInFlow
+import com.slopus.happy.analytics.JoinError
+import com.slopus.happy.analytics.JoinFailedVia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -137,6 +140,8 @@ class ServerSignInFlow(
     private var reported = false
     /** The server had no profile for the person: they were asked for a name. */
     private var newMember = false
+    /** A team server's sign-in page was opened: `sign_in_started` told. */
+    private var begun = false
     /** The sign-in added a connection this phone didn't have: a Happy Cloud server's is its join. */
     private var added = false
 
@@ -206,6 +211,11 @@ class ServerSignInFlow(
             return null
         }
         pending = next
+        // A team server's page opened: its sign-in begun, once however often the page is opened again.
+        if (!begun && !HappyCloud.isServer(origin.value)) {
+            begun = true
+            record(AnalyticsEvent.SignInStarted(SignInFlow.TeamServer, began), AnalyticsAccounts.server(origin.value))
+        }
         mutableState.value = ServerSignInState.InBrowser(origin.value, method)
         return next.authorizeUrl
     }
@@ -467,12 +477,27 @@ class ServerSignInFlow(
                     AnalyticsEvent.TeamServerSignedIn,
                 )
             }
-            is ServerSignInState.Failed -> listOf(AnalyticsEvent.SignInFailed(method, AnalyticsReasons.signIn(state.reason)))
+            is ServerSignInState.Failed -> listOfNotNull(
+                AnalyticsEvent.SignInFailed(method, AnalyticsReasons.signIn(state.reason)),
+                // A Happy Cloud server that would have been added: its join failed.
+                joinFailedVia?.takeIf { cloud && replacing == null }?.let {
+                    AnalyticsEvent.CloudServerJoinFailed(it, if (state.reason == ServerAuthException.Reason.Unreachable) JoinError.Unreachable else JoinError.Unknown)
+                },
+            )
+            // Left with a team server's page out, nothing come back.
+            is ServerSignInState.InBrowser -> listOfNotNull(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, began).takeIf { !cloud })
             is ServerSignInState.NeedsName -> listOfNotNull(AnalyticsEvent.SignInFailed(method, SignInError.ProfileRequired).takeIf { state.failed })
             else -> emptyList()
         }
         val account = (state as? ServerSignInState.Done)?.account?.let { AnalyticsAccounts.of(it) } ?: AnalyticsAccounts.server(origin?.value)
         events.forEach { record(it, account) }
+    }
+
+    /** How a Happy Cloud server that couldn't be added was being added, as `cloud_server_join_failed` names it. */
+    private val joinFailedVia: JoinFailedVia? get() = when (joinedVia) {
+        CloudJoinVia.InviteLink -> JoinFailedVia.InviteLink
+        CloudJoinVia.SignIn -> JoinFailedVia.SignIn
+        CloudJoinVia.InviteCode, null -> null
     }
 
     private suspend fun finish(photoFailed: Boolean = false, profiled: Boolean = false) {

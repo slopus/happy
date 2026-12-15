@@ -54,7 +54,7 @@ fun PushPermissionPromptEffect(graph: AppGraph, nav: NavHostController, connecti
         asks = home && accounts.none { it.id == connectionId && it.awaitsSetup } &&
             asksForPushPermission(accounts.firstOrNull { it.id == connectionId }, happyAccount = auth is AuthState.SignedIn),
         supported = { services.fcm.supported },
-        permission = rememberNotificationPermission(),
+        permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Home),
         onGranted = graph.cloudPush::refresh,
     )
 }

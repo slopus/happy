@@ -140,6 +140,18 @@ sealed interface AnalyticsEvent {
         }
     }
 
+    /** A sign-in begun ([SignInStarted]) that the person left before it ended: the browser closed with no answer, Google's sheet dismissed, a code's sign-in cancelled. */
+    data class SignInCancelled(val method: SignInFlow, val surface: OnboardingSurface, val provider: SignInProvider? = null) : AnalyticsEvent {
+        override val name get() = "sign_in_cancelled"
+        override val properties: Map<String, Any?> get() = signInAttempt(method, surface, provider)
+    }
+
+    /** Adding a Happy Cloud server failed: an invite refused (as it was previewed or accepted) or not accepted, or the server's sign-in after it. */
+    data class CloudServerJoinFailed(val via: JoinFailedVia, val errorCode: JoinError) : AnalyticsEvent {
+        override val name get() = "cloud_server_join_failed"
+        override val properties get() = mapOf("via" to via.wire, "error_code" to errorCode.wire)
+    }
+
     /** A voice session that failed to start ([duration] null) or dropped. */
     data class VoiceSessionError(val errorCode: VoiceError, val duration: DurationBucket?) : AnalyticsEvent {
         override val name get() = "voice_session_error"
@@ -235,6 +247,22 @@ sealed interface AnalyticsEvent {
     }
 
     // Onboarding and accounts
+
+    /** The person began a sign-in: a provider pressed, an email's code asked for, a team server's page opened. */
+    data class SignInStarted(val method: SignInFlow, val surface: OnboardingSurface, val provider: SignInProvider? = null) : AnalyticsEvent {
+        override val name get() = "sign_in_started"
+        override val properties: Map<String, Any?> get() = signInAttempt(method, surface, provider)
+    }
+
+    /** The system's prompt for [permission] answered, from [surface]; once per prompt shown. */
+    data class PermissionResult(val permission: PermissionKind, val granted: Boolean, val surface: PermissionSurface) : AnalyticsEvent {
+        override val name get() = "permission_result"
+        override val properties get() = mapOf(
+            "permission" to permission.wire,
+            "result" to if (granted) "granted" else "denied",
+            "surface" to surface.wire,
+        )
+    }
 
     /** The person continued from Start with [way]. */
     data class OnboardingWayChosen(val way: OnboardingWay, val surface: StartSurface) : AnalyticsEvent {
@@ -357,6 +385,13 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("product" to product.wire)
     }
 
+}
+
+/** `sign_in_started`'s and `sign_in_cancelled`'s properties: [provider] only with Happy Cloud's. */
+private fun signInAttempt(method: SignInFlow, surface: OnboardingSurface, provider: SignInProvider?): Map<String, Any?> = buildMap {
+    put("method", method.wire)
+    put("surface", surface.wire)
+    if (method == SignInFlow.HappyCloud) provider?.let { put("sign_in_provider", it.wire) }
 }
 
 /** A value of one of the catalog's closed sets, as it is sent. */
@@ -534,10 +569,27 @@ enum class OnboardingWay(override val wire: String) : Wire {
 enum class OnboardingStep(override val wire: String) : Wire {
     Welcome("welcome"), InstallDesktop("install_desktop"), Pair("pair"), ServerSignIn("server_sign_in"),
     SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), CreateServer("create_server"), Waitlist("waitlist"),
+    QrSignIn("qr_sign_in"), Invite("invite"),
 }
 
-/** How the Happy Cloud account was signed in to: a provider, or a code sent by email. */
-enum class SignInProvider(override val wire: String) : Wire { Apple("apple"), Google("google"), GitHub("github"), Email("email") }
+/** How the Happy Cloud account was signed in to: a provider, a code sent by email, or a computer's QR code. */
+enum class SignInProvider(override val wire: String) : Wire { Apple("apple"), Google("google"), GitHub("github"), Email("email"), QrCode("qr_code") }
+
+/** The sign-in `sign_in_started` and `sign_in_cancelled` follow: Happy Cloud's account, or a team server's. */
+enum class SignInFlow(override val wire: String) : Wire { HappyCloud("happy_cloud"), TeamServer("team_server") }
+
+enum class PermissionKind(override val wire: String) : Wire { Camera("camera"), Notifications("notifications") }
+
+/** Where a permission was asked for: the QR scanner, a Happy Cloud server's onboarding, or home's own ask. */
+enum class PermissionSurface(override val wire: String) : Wire { QrScan("qr_scan"), Onboarding("onboarding"), Home("home") }
+
+/** How the Happy Cloud server that couldn't be added was being added. */
+enum class JoinFailedVia(override val wire: String) : Wire { InviteLink("invite_link"), SignIn("sign_in") }
+
+enum class JoinError(override val wire: String) : Wire {
+    Expired("expired"), Revoked("revoked"), UsedUp("used_up"), AlreadyAccepted("already_accepted"), Invalid("invalid"),
+    EmailMismatch("email_mismatch"), Unreachable("unreachable"), Unknown("unknown"),
+}
 
 enum class CloudJoinVia(override val wire: String) : Wire { InviteLink("invite_link"), InviteCode("invite_code"), SignIn("sign_in") }
 

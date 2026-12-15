@@ -363,6 +363,7 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
         nav.joinCloudServer(graph, joined.server, joined.signIn)
     }
     val signIn = { nav.navigate(CloudRoute) { launchSingleTop = true } }
+    OnboardingStepShown(OnboardingStep.Invite, surface = { graph.signInSurface() }, account = { AnalyticsAccount.HappyCloud(null, null, null) })
     CloudInviteScreen(
         step = step,
         signedIn = state == CloudAccountState.SignedIn,
@@ -484,7 +485,7 @@ private fun CloudEmailCode(account: CloudAccount, nav: NavHostController, email:
             if (complete) verify()
         },
         onVerify = verify,
-        onResend = { ask { account.startEmail(email) } },
+        onResend = { ask { account.startEmail(email, resend = true) } },
         onChangeEmail = { nav.popBackStack() },
         onBack = { nav.popBackStack() },
         onDismiss = { outcome = null },
