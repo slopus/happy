@@ -492,7 +492,6 @@ internal fun CloudFrame(
                 )
             }
         }
-        val ime = WindowInsets.isImeVisible
         val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
         // [deck]: placed as the welcome's slides are ([WelcomeSlidesLead]), [top] in its art's square.
         val header: @Composable ColumnScope.(WelcomeDeck?) -> Unit = { deck ->
@@ -561,15 +560,23 @@ internal fun CloudFrame(
             }
             if (after != null) After(after, column.weight(1f)) else Spacer(Modifier.weight(1f))
         }
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
+        val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        val keyboard = WindowInsets.ime
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe.union(keyboard))) {
+            // The window already excludes the taller inset. Keep the actions 48 above the safe
+            // edge or 16 above the keyboard, whichever puts them higher. IME visibility can
+            // flip before or after its last animation frame and must never move the column.
+            val overlap = with(LocalDensity.current) {
+                (keyboard.getBottom(this) - safe.getBottom(this)).coerceAtLeast(0).toDp()
+            }
+            val ime = overlap > 0.dp
+            val end = maxOf(CloudSpec.overKeyboard, StartSpec.bottomPadding - overlap)
             val viewport = maxHeight
             val window = maxWidth
             val viewportPx = constraints.maxHeight
             if (pinActions && raised) {
                 var headerHeight by remember { mutableIntStateOf(0) }
                 var actionsHeight by remember { mutableIntStateOf(0) }
-                // With the keyboard up the actions ride just over it, as iOS's (16), not the resting 48.
-                val end = if (ime) CloudSpec.overKeyboard else StartSpec.bottomPadding
                 val room = viewport - CloudSpec.barHeight - CloudSpec.raisedLead - StartSpec.bottomPadding - RoundButtonSize.Large.height
                 // The list's room under the header held still, whether or not it is now: so it never flips back and forth.
                 val listRoom = with(LocalDensity.current) {
@@ -615,8 +622,7 @@ internal fun CloudFrame(
                 ) {
                     // A short screen can still have a scroll range with the IME down. Clear any
                     // previous drag at the first keyboard inset, then leave new drags alone.
-                    val opening = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                    LaunchedEffect(opening) { if (opening && scroll.value != 0) scroll.scrollTo(0) }
+                    LaunchedEffect(ime) { if (ime && scroll.value != 0) scroll.scrollTo(0) }
                     // Create server and Profile end with the name and its status. Keep that end at
                     // scroll position zero: each IME inset lays out the whole block in place, centred
                     // while it fits and moving up with the actions when it overflows. A drag still
@@ -651,8 +657,7 @@ internal fun CloudFrame(
                         .fillMaxWidth()
                         .verticalScroll(scroll)
                         .heightIn(min = viewport)
-                        // Ending over the keyboard, a step needs only a little air there: its title stays clear of the bar.
-                        .padding(bottom = if (ime) CloudSpec.overKeyboard else StartSpec.bottomPadding),
+                        .padding(bottom = end),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Spread with the keyboard down: the art and title where the welcome has its own, whatever the state.
