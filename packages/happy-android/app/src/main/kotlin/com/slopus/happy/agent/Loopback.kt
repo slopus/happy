@@ -81,6 +81,9 @@ interface LoopbackListener {
 /** Binds a [LoopbackListener] for a sign-in; null when none of the ports is free. */
 fun interface LoopbackCallbacks {
     suspend fun bind(loopback: CloudLoopback): LoopbackListener?
+
+    /** Fixed diagnostics only. Never pass a URL, state, code or server message. */
+    fun trace(event: String) {}
 }
 
 /** What the browser shows once it has called back: words in the phone's language, and the way back to Happy. */

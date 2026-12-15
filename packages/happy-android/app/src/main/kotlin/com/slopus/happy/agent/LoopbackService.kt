@@ -23,6 +23,10 @@ import java.util.concurrent.atomic.AtomicInteger
 class AndroidLoopbackCallbacks(context: Context) : LoopbackCallbacks {
     private val context = context.applicationContext
 
+    override fun trace(event: String) {
+        android.util.Log.i("HappyChatGPT", event)
+    }
+
     override suspend fun bind(loopback: CloudLoopback): LoopbackListener? = withContext(Dispatchers.IO) {
         val pages = LoopbackPages(
             signedInTitle = context.getString(R.string.cloud_loopback_signed_in),

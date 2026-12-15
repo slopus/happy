@@ -264,6 +264,59 @@ class CloudProvidersTest {
     }
 
     @Test
+    fun chatGptKeepsThePortUntilTheSameOperationHasItsBrowserPage() = runTest {
+        val server = Server(mapOf(
+            "GET /v0/provider-clis" to listOf(200 to clis),
+            "POST /v0/provider-clis/codex/sign-in" to listOf(200 to operation("running")),
+            "GET /v0/provider-clis/codex" to listOf(
+                200 to operation("waiting", browser).replace("q1", "another"),
+                200 to operation("waiting"),
+                200 to operation("waiting", browser),
+            ),
+            "POST /v0/provider-clis/codex/sign-in/callback" to listOf(200 to operation("succeeded")),
+        ))
+        val callbacks = Callbacks()
+        val run = CloudSignInRun(AgentClient(server, "t"), backgroundScope, CloudProviders.OPENAI, CloudDestination.Team,
+            pollMillis = 100, leaving = backgroundScope, callbacks = callbacks, now = { 0 })
+        run.start()
+        advanceTimeBy(250)
+        val listener = callbacks.listener!!
+        assertEquals(CloudSignInRun.State.Starting, run.current.value)
+        assertFalse(listener.closed)
+        assertEquals(null, listener.awaited)
+        advanceTimeBy(260)
+        assertEquals(CloudSignInRun.State.Waiting(authorize, null, false, browser = true), run.current.value)
+        assertEquals("st/a1", listener.awaited)
+        listener.called.complete(callback)
+        runCurrent()
+        assertEquals(CloudSignInRun.State.Done, run.current.value)
+        assertEquals(1, callbacks.bound.size)
+        assertEquals(1, server.asked.count { it.first.endsWith("/callback") })
+        assertTrue(server.asked.none { it.first.endsWith("/cancel") })
+        assertTrue(listener.closed)
+    }
+
+    @Test
+    fun aStartupThatNeverReturnsABrowserPageTimesOutAndReleasesThePort() = runTest {
+        val server = Server(mapOf(
+            "GET /v0/provider-clis" to listOf(200 to clis),
+            "POST /v0/provider-clis/codex/sign-in" to listOf(200 to operation("running")),
+            "GET /v0/provider-clis/codex" to listOf(200 to operation("running")),
+            "POST /v0/provider-clis/codex/cancel" to listOf(200 to operation("cancelled")),
+        ))
+        val callbacks = Callbacks()
+        val run = CloudSignInRun(AgentClient(server, "t"), backgroundScope, CloudProviders.OPENAI, CloudDestination.Team,
+            leaving = backgroundScope, callbacks = callbacks)
+        run.start()
+        advanceTimeBy(3_001)
+        assertEquals(CloudSignInRun.State.Starting, run.current.value)
+        advanceTimeBy(30_000)
+        assertEquals(CloudSignInRun.State.Failed(CloudSignInRun.UNAVAILABLE, null), run.current.value)
+        assertTrue(callbacks.listener!!.closed)
+        assertEquals(1, server.asked.count { it.first.endsWith("/cancel") })
+    }
+
+    @Test
     fun withNoPortFreeOrAnOlderServerChatGptFailsWithoutStarting() = runTest {
         for ((clisAnswer, free) in listOf(clis to false, """{"providerClis":[{"id":"codex","signIn":{"methods":["device"]}}]}""" to true)) {
             val server = Server(mapOf("GET /v0/provider-clis" to listOf(200 to clisAnswer)))

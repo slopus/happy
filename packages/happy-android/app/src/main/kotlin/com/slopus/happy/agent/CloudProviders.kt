@@ -702,6 +702,7 @@ class CloudSignInRun(
     override fun start() {
         job?.cancel()
         closeListener()
+        operation = null
         called = false
         state.value = State.Starting
         job = scope.launch {
@@ -709,17 +710,12 @@ class CloudSignInRun(
                 val bound = if (cli == CloudProviders.CODEX) listen() ?: throw CloudProviderException(UNAVAILABLE, "") else null
                 val started = CloudProviders.startSignIn(client, vendor, destination, bound?.port)
                 operation = started.id
-                if (bound != null) {
-                    if (!started.browser && !started.finished) {
-                        // A server that answered with something a phone can't finish.
-                        cancelOnServer()
-                        throw CloudProviderException(UNAVAILABLE, "")
-                    }
-                    awaitCallback(started, bound)
-                }
-                show(started)
-                while (state.value !is State.Done && state.value !is State.Failed) {
+                val ready = if (bound == null) started else browserReady(started)
+                if (bound != null && !ready.finished) awaitCallback(ready, bound)
+                show(ready)
+                while (state.value is State.Starting || state.value is State.Waiting) {
                     kotlinx.coroutines.delay(pollMillis)
+                    if (state.value !is State.Starting && state.value !is State.Waiting) break
                     try {
                         CloudProviders.signIn(client, cli)?.takeIf { it.id == operation }?.let(::show)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -733,8 +729,10 @@ class CloudSignInRun(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: CloudProviderException) {
+                trace("Sign-in refused or unavailable")
                 state.value = State.Failed(e.kind, e.message.takeIf { it.isNotBlank() })
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                trace("Sign-in failed: ${e.javaClass.simpleName}")
                 state.value = State.Failed(null, null)
             } finally {
                 closeListener()
@@ -744,17 +742,62 @@ class CloudSignInRun(
         }
     }
 
+    private fun trace(event: String) {
+        if (cli == CloudProviders.CODEX) callbacks?.trace(event)
+    }
+
+    /** The start may acknowledge a running operation before it has an authorization.
+     * Keep the same socket and poll that operation until we can arm its callback once. */
+    private suspend fun browserReady(started: CloudSignIn): CloudSignIn {
+        var current = started
+        val ready = kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+            while (!current.finished && current.url.isNullOrBlank() && (current.method == null || current.browser)) {
+                trace("Awaiting authorization: ${current.status}")
+                kotlinx.coroutines.delay(pollMillis.coerceAtMost(1_000L))
+                val next = try {
+                    CloudProviders.signIn(client, cli)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: CloudProviderException) {
+                    throw e
+                } catch (e: Exception) {
+                    trace("Startup poll failed: ${e.javaClass.simpleName}")
+                    continue
+                }
+                if (next?.id == started.id) current = next else trace("No matching operation yet")
+            }
+            current
+        }
+        if (ready == null || (!ready.finished && (!ready.browser || ready.url?.let(CloudLoopback::stateOf) == null))) {
+            trace(if (ready == null) "Startup timed out" else "Invalid authorization: browser=${ready.browser}, url=${ready.url != null}")
+            cancelOnServer()
+            throw CloudProviderException(UNAVAILABLE, "")
+        }
+        if (ready.finished) return ready
+        trace("Browser authorization ready")
+        return ready.copy(status = CloudSignIn.Status.Waiting)
+    }
+
     /** ChatGPT's loopback, bound on the first of its ports that is free; null where there is none. */
     private suspend fun listen(): LoopbackListener? {
         val callbacks = callbacks ?: return null
+        trace("Fetching callback configuration")
         val loopback = try {
             CloudProviders.codexLoopback(client)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            trace("Configuration request failed: ${e.javaClass.simpleName}")
             null
-        } ?: return null
-        return callbacks.bind(loopback)?.also { listener = it }
+        }
+        if (loopback == null) {
+            trace("No callback configuration")
+            return null
+        }
+        val bound = callbacks.bind(loopback)
+        trace(if (bound == null) "All callback ports unavailable" else "Listening on port ${bound.port}")
+        listener = bound
+        return bound
     }
 
     /**
@@ -777,6 +820,7 @@ class CloudSignInRun(
                 return@launch
             }
             called = true
+            trace("Callback received")
             forward(url)
         }
         started.expiresAt?.let { at ->
@@ -876,6 +920,7 @@ class CloudSignInRun(
     }
 
     private fun show(signIn: CloudSignIn) {
+        if (signIn.finished) trace("Operation finished: ${signIn.status}")
         if (signIn.status == CloudSignIn.Status.Succeeded && state.value !is State.Done) signedIn()
         val shown = state.value as? State.Waiting
         state.value = when (signIn.status) {
