@@ -1,3 +1,4 @@
+import '../../scripts/test-scratch.mjs';
 import { defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 

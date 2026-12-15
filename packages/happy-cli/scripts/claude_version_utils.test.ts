@@ -279,7 +279,7 @@ describe('Claude Version Utils - Cross-Platform Detection', () => {
 
   describe('getVersion', () => {
     it('falls back to --version for native binaries without adjacent package.json', () => {
-      const testCliPath = `/tmp/test-claude-version-${process.pid}-${Date.now()}`;
+      const testCliPath = path.join(os.tmpdir(), 'test-claude-version');
       fs.writeFileSync(testCliPath, '#!/bin/sh\necho "2.1.177 (Claude Code)"\n');
       fs.chmodSync(testCliPath, 0o755);
 
@@ -297,7 +297,7 @@ describe('Claude Version Utils - Cross-Platform Detection', () => {
         return;
       }
 
-      const root = `/tmp/test-claude-placeholder-${process.pid}-${Date.now()}`;
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-claude-placeholder-'));
       const binDir = `${root}/bin`;
       const pkgBinDir = `${root}/node_modules/@anthropic-ai/claude-code/bin`;
       const originalPath = process.env.PATH;
@@ -448,7 +448,7 @@ describe('Claude Version Utils - Cross-Platform Detection', () => {
 });
 
 describe('HAPPY_CLAUDE_PATH env var', () => {
-  const testClaudePath = '/tmp/test-claude-path';
+  const testClaudePath = path.join(os.tmpdir(), 'test-claude-path');
 
   beforeEach(() => {
     // Create mock executable
@@ -465,7 +465,6 @@ describe('HAPPY_CLAUDE_PATH env var', () => {
     process.env.HAPPY_CLAUDE_PATH = testClaudePath;
     const result = findGlobalClaudeCliPath();
     expect(result?.source).toBe('HAPPY_CLAUDE_PATH');
-    // Use realpathSync to handle macOS symlink (/tmp -> /private/tmp)
     expect(fs.realpathSync(result?.path ?? '')).toBe(fs.realpathSync(testClaudePath));
   });
 

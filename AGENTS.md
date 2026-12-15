@@ -1,5 +1,18 @@
 # Agent Workflow
 
+## Scratch files and test connections
+
+- Never write to `/tmp`. It is often memory-backed and can exhaust shared
+  memory. Create a fresh directory per run on disk under the workspace's
+  ignored `.context/`, export `TMPDIR`, `TEMP` and `TMP` to it for children,
+  and remove it on exit, including failures. Node tests can load
+  `scripts/test-scratch.mjs` before importing fixtures or starting workers.
+- Use loopback TCP for local test connections. Avoid Unix-domain sockets in
+  tests and helpers, including implicit database, Docker and tool defaults.
+  Bind `127.0.0.1` on port `0` where possible, pass the assigned address to
+  clients, wait for readiness and shut down only this run's services.
+  Keep production defaults and security controls intact.
+
 ## Releasing anything
 
 Every release goes through the `release` skill: `.agents/skills/release/SKILL.md`.

@@ -61,6 +61,7 @@ function checkPackage(root, version) {
 }
 
 function smoke(prefix, version) {
+  require('./test-scratch.mjs');
   const root = path.join(prefix, 'node_modules', 'happy');
   checkPackage(root, version);
   for (const args of [['--version'], ['--help'], ['daemon', 'status']]) {
