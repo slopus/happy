@@ -416,7 +416,7 @@ class CloudOnboardingFlowTest {
         )
         show(CloudOnboarding(false, gates = listOf(plugins)))
         rule.onNodeWithTag(CloudTags.PRIMARY).assertIsDisplayed()
-        rule.onNodeWithText("GitHub").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Connect GitHub").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(CloudTags.PRIMARY).assertIsDisplayed()
     }
 }

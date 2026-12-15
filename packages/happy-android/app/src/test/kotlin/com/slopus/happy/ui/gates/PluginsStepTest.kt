@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
@@ -57,6 +58,7 @@ import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.start.StartGallerySpec
+import com.slopus.happy.ui.start.StartSpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -388,6 +390,39 @@ class PluginsStepTest {
         assertEquals(255, AndroidColor.alpha(overCard))
     }
 
+    /** The step's one action is where every step with one action has it: the AI step's, and a done step's Continue. */
+    @Test
+    fun theActionIsWhereTheOtherStepsHaveTheirOneAction() {
+        val which = mutableStateOf(0)
+        val gate = gate()
+        val open = OnboardingActions(
+            skip = {}, check = {}, saveName = {}, savePhoto = {}, web = null, done = false, skippable = true, leave = {},
+            plugins = PluginsHost(MutableStateFlow(loaded()), open = {}, refresh = {}),
+        )
+        val done = OnboardingActions(skip = {}, check = {}, saveName = {}, savePhoto = {}, web = null, done = true, skippable = false, leave = {})
+        rule.setHappyContent {
+            when (which.value) {
+                0 -> PluginsStep(gate.kind as Kind.Plugins, open)
+                1 -> InferenceStep(OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), false)), open, "@acme")
+                2 -> NotificationsStep(done)
+                else -> NotificationsStep(open)
+            }
+        }
+        rule.waitForIdle()
+        val here = box(CloudTags.PRIMARY)
+        assertDp("action bottom", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, here.bottom)
+        assertDp("action height", RoundButtonSize.Large.height, here.height)
+        for (other in 1..2) {
+            rule.runOnIdle { which.value = other }
+            rule.waitForIdle()
+            assertEquals("step $other", here, box(CloudTags.PRIMARY))
+        }
+        // A step with two actions has its second one there, the first a pill's gap over it.
+        rule.runOnIdle { which.value = 3 }
+        rule.waitForIdle()
+        assertEquals(here, box(CloudTags.SECONDARY))
+    }
+
     // ---- The action at the bottom -----------------------------------------------------------------
 
     @Test
@@ -463,7 +498,8 @@ class PluginsStepTest {
         assertDp("name height", 24, name.height)
         // Why connect it, one line under the name; the two centred on the logo.
         val pitch = box(OnboardingStepTags.GITHUB_PITCH)
-        rule.onNodeWithText("Let agents ship your code").assertIsDisplayed()
+        rule.onNodeWithText("Connect GitHub").assertIsDisplayed()
+        rule.onNodeWithText("And let your agents ship").assertIsDisplayed()
         assertDp("pitch top", name.bottom, pitch.top)
         assertDp("pitch left", name.left, pitch.left)
         assertDp("pitch height", 19, pitch.height)
@@ -498,7 +534,10 @@ class PluginsStepTest {
     fun connectedTheButtonStaysDisabledWithACheckAndNothingMoves() {
         val state = MutableStateFlow<PluginsState>(loaded())
         show(state = state)
-        val tags = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.GITHUB_LOGO, OnboardingStepTags.GITHUB_NAME, OnboardingStepTags.plugin(GITHUB), OnboardingStepTags.MORE)
+        val tags = listOf(
+            OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.GITHUB_LOGO, OnboardingStepTags.GITHUB_NAME, OnboardingStepTags.GITHUB_PITCH,
+            OnboardingStepTags.plugin(GITHUB), OnboardingStepTags.MORE,
+        )
         val before = tags.map(::box)
         rule.runOnIdle { state.value = loaded("github") }
         rule.waitForIdle()
@@ -506,6 +545,9 @@ class PluginsStepTest {
         assertEquals(before, tags.map(::box))
         val button = box(OnboardingStepTags.plugin(GITHUB))
         rule.onAllNodesWithText("Connect").assertCountEquals(0)
+        // The heading and its line stay as they were.
+        rule.onNodeWithText("Connect GitHub").assertIsDisplayed()
+        rule.onNodeWithText("And let your agents ship").assertIsDisplayed()
         rule.onAllNodesWithContentDescription("Connect GitHub").assertCountEquals(0)
         rule.onNodeWithText("Connected", useUnmergedTree = true).assertIsDisplayed()
         val connected = box(OnboardingStepTags.GITHUB_CONNECTED)

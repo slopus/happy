@@ -102,8 +102,8 @@ private val GITHUB_POINTS = listOf(
  * top end corner and fading out toward the bottom start one, so the words
  * read ([GitHubCardSpec.artFade]).
  * [GitHubCardSpec.padding] on every side. The plugin's picture 56 (radius
- * 14) with its name 20/24 bold white beside it and, under the name, why one
- * would connect it, 14/19 white at 66%, the two centred on the picture; 16 under, the three points
+ * 14) with "Connect <name>" 20/24 bold white beside it and, under it, the
+ * line that goes on from it (why one would), 14/19 white at 66%, the two centred on the picture; 16 under, the three points
  * 10 apart, each an 18 glyph in white at 66% and a line 15/20 white; 20
  * under them a white pill as wide as the card and as tall as the step's
  * own (50), "Connect" 17 semibold in #0D1117. Connected, the pill stays as
@@ -151,8 +151,9 @@ internal fun GitHubCard(row: PluginRow, onConnect: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spec.pictureGap)) {
                 Box(Modifier.testTag(OnboardingStepTags.GITHUB_LOGO)) { ToolLogo(row.id, row.image, spec.picture, spec.pictureRadius) }
                 Column {
+                    // "Connect GitHub", and the line under it goes on from it.
                     Text(
-                        row.name,
+                        stringResource(R.string.cloud_onboarding_connect_plugin, row.name),
                         style = happyTextStyle(fontSize = 20, lineHeight = 24, weight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 1,

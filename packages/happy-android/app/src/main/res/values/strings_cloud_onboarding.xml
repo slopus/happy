@@ -69,7 +69,7 @@
     <string name="cloud_onboarding_tools_more_note">You can also create your own with just a prompt</string>
     <string name="cloud_onboarding_connect">Connect</string>
     <string name="cloud_onboarding_connect_plugin">Connect %1$s</string>
-    <string name="cloud_onboarding_github_pitch">Let agents ship your code</string>
+    <string name="cloud_onboarding_github_pitch">And let your agents ship</string>
     <string name="cloud_onboarding_github_point_code">Read and push code</string>
     <string name="cloud_onboarding_github_point_pulls">Open and merge pull requests</string>
     <string name="cloud_onboarding_github_point_ci">Follow CI and re-run checks</string>
