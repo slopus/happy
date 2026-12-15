@@ -10,8 +10,9 @@ import UIKit
 /// can't send email (`email_not_configured`) makes a link instead, shared
 /// from the share sheet. The first invite completes the gate, but the step
 /// stays (`holds`) for more until Continue. A server without the route
-/// sends the person to the web. Skip for now while optional and nothing
-/// is sent. The invites sent scroll under the title while the actions
+/// sends the person to the web. Skip for now, a ghost pill, while
+/// optional and nothing is sent. Send Invite is always enabled: without
+/// an address it shakes the field. The invites sent scroll under the title while the actions
 /// stay put (`pinsActions`).
 final class OnboardingTeammatesViewController: CloudStageViewController, UITextFieldDelegate, OnboardingStepScreen {
     private let session: Session
@@ -35,7 +36,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         self.session = session
         self.web = web
         super.init(context: context, scene: .openHands, title: Strings.CloudOnboarding.teammatesTitle, body: Strings.CloudOnboarding.teammatesBody(handle),
-                   primary: Strings.CloudOnboarding.sendInvite, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+                   primary: Strings.CloudOnboarding.sendInvite, secondary: optional ? Strings.CloudOnboarding.skip : nil, secondaryDisplay: .filled)
         // However many are sent, Send Invite and Continue stay in place.
         pinsActions = true
         raisesHeader = true
@@ -56,11 +57,17 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         view.accessibilityIdentifier = "onboarding-teammates"
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
+        // Skip for now, a ghost pill under Send Invite, easy to reach over
+        // the keyboard (Steve, 2026-12-15).
+        secondary?.glass = .regular
         primary.action = { [weak self] in await self?.primaryTapped() }
         let field = emailField.text
         field.keyboardType = .emailAddress
         field.textContentType = .emailAddress
         field.returnKeyType = .send
+        // No suggestions row coming and going over the keyboard while typing.
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
         field.accessibilityIdentifier = "onboarding-invite-email"
         field.accessibilityLabel = Strings.CloudOnboarding.emailLabel
         field.delegate = self
@@ -70,6 +77,8 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     }
 
     /// The words come first; the keyboard waits for a tap on the field.
+    /// With it up, Send Invite and Skip for now ride right over it, the
+    /// step's bottom margin away (Steve, 2026-12-15).
     override var typingField: UITextField? { nil }
 
     // MARK: Inviting
@@ -82,7 +91,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        if primary.isEnabled, !email.isEmpty { primary.tapped() }
+        if !email.isEmpty { primary.tapped() }
         return false
     }
 
@@ -103,7 +112,8 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             primary.isEnabled = true
         } else {
             primary.title = Text.sendInvite
-            primary.isEnabled = EmailAddress.looksValid(email)
+            // Always tappable: an address that isn't one shakes the field.
+            primary.isEnabled = true
         }
         if !sent.isEmpty || gateDone { secondary?.isHidden = true }
         relayout()
@@ -116,8 +126,11 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             if sent.isEmpty && !gateDone { await invite(email: nil) } else { session.onboarding.send(.leave("teammates")) }
         } else if email.isEmpty, !sent.isEmpty || gateDone {
             session.onboarding.send(.leave("teammates"))
-        } else {
+        } else if EmailAddress.looksValid(email) {
             await invite(email: email)
+        } else {
+            shakeField()
+            emailField.text.becomeFirstResponder()
         }
     }
 
@@ -203,6 +216,20 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             symbol.draw(at: CGPoint(x: (side - symbol.size.width) / 2, y: (side - symbol.size.height) / 2))
         }
     }()
+
+    /// Send Invite without an address: the field shakes, as a refused
+    /// send does (Shaker.tsx's swings, wider for a field).
+    private func shakeField() {
+        let shake = ComposerShake(offsets: ComposerShake.shakerKeyframes(amplitude: 8), step: 0.05)
+        let animation = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        animation.values = shake.values.map { Double($0) }
+        animation.keyTimes = shake.keyTimes.map { NSNumber(value: $0) }
+        animation.duration = shake.duration
+        animation.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: max(0, shake.values.count - 1))
+        animation.isAdditive = true
+        emailField.layer.add(animation, forKey: "shake")
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+    }
 
     func say(_ problem: String?) {
         saysProblem = problem != nil
