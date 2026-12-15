@@ -141,6 +141,12 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         scroll.keyboardDismissMode = .interactive
         scroll.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scroll)
+        // The actions stay at the foot, over the keyboard while it is up.
+        actions.axis = .horizontal
+        actions.spacing = 10
+        actions.distribution = .fillEqually
+        actions.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(actions)
         column.axis = .vertical
         column.spacing = 0
         column.translatesAutoresizingMaskIntoConstraints = false
@@ -173,12 +179,6 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         problem.numberOfLines = 0
         problem.accessibilityIdentifier = "provider-sheet-problem"
         column.addArrangedSubview(problem)
-        // The actions stay at the foot, over the keyboard while it is up.
-        actions.axis = .horizontal
-        actions.spacing = 10
-        actions.distribution = .fillEqually
-        actions.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(actions)
         NSLayoutConstraint.activate([
             actions.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             actions.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
