@@ -23,6 +23,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.PermissionKind
+import com.slopus.happy.analytics.PermissionSurface
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.model.settings.PushPermission
 import com.slopus.happy.model.settings.PushPermissionRequest
@@ -60,6 +64,31 @@ suspend fun NotificationPermission.requestOrOpenSettings(): PushPermissionReques
     }
     openSettings()
     return PushPermissionRequest(granted = false, openedSettings = true, permission = existing)
+}
+
+/**
+ * This permission, its system prompt's answer told as `permission_result`
+ * from [surface] each time the prompt is shown (Android 13 on; before it
+ * there is none to show).
+ */
+fun NotificationPermission.telling(surface: PermissionSurface): NotificationPermission {
+    val asked = this
+    return object : NotificationPermission by asked {
+        override suspend fun request(): PushPermission {
+            val answer = asked.request()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Analytics.record(AnalyticsEvent.PermissionResult(PermissionKind.Notifications, answer.granted, surface))
+            }
+            return answer
+        }
+    }
+}
+
+/** [rememberNotificationPermission], [telling] its prompts' answers from [surface]. */
+@Composable
+fun rememberNotificationPermission(surface: PermissionSurface): NotificationPermission {
+    val permission = rememberNotificationPermission()
+    return remember(permission, surface) { permission.telling(surface) }
 }
 
 private fun permission(status: PushPermissionStatus, canAskAgain: Boolean) =
@@ -160,7 +189,7 @@ fun PushRegistrationEffect(graph: AppGraph) {
     PushRegistrationEffect(
         authToken = (auth as? AuthState.SignedIn)?.credentials?.token,
         supported = { services.fcm.supported },
-        permission = rememberNotificationPermission(),
+        permission = rememberNotificationPermission(PermissionSurface.Home),
         sync = { token -> services.registrar.sync(token) },
         forget = services.registrar::forget,
     )

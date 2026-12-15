@@ -43,6 +43,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.PermissionKind
+import com.slopus.happy.analytics.PermissionSurface
 import com.slopus.happy.camera.CameraBinding
 import com.slopus.happy.camera.CameraFailure
 import androidx.lifecycle.Lifecycle
@@ -162,6 +166,7 @@ internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanRe
     val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }
     var access by remember { mutableStateOf(if (granted()) CameraAccess.Granted else CameraAccess.Asking) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        Analytics.record(AnalyticsEvent.PermissionResult(PermissionKind.Camera, granted = ok, PermissionSurface.QrScan))
         access = if (ok) CameraAccess.Granted else CameraAccess.Denied
     }
     LaunchedEffect(Unit) {

@@ -140,9 +140,9 @@ internal class PhoneSignInApi(http: OkHttpClient, private val api: AgentOrigin, 
  * Your servers would, signed in as the member the server says it is. The
  * same member's connection already here, still signed in, is opened as it
  * is, and the new grant let go: nothing of another session changes.
- * Answers the connection to open.
+ * Answers the connection to open, and whether it is new to this phone.
  */
-internal suspend fun keepPhoneGrant(grant: PhoneGrant, account: CloudAccount, connections: AgentConnections, auth: ServerAuthClient): String {
+internal suspend fun keepPhoneGrant(grant: PhoneGrant, account: CloudAccount, connections: AgentConnections, auth: ServerAuthClient): Pair<String, Boolean> {
     if (auth.access(grant.origin, grant.access.value) != ServerAccess.Active) throw PhoneFailure(PhoneIssue.Denied)
     val (authenticated, userId) = auth.check(grant.origin, grant.access.value)
     if (!authenticated) throw PhoneFailure(PhoneIssue.Denied)
@@ -152,7 +152,8 @@ internal suspend fun keepPhoneGrant(grant: PhoneGrant, account: CloudAccount, co
     }
     if (kept != null) {
         account.revoke(credential)
-        return kept.id
+        return kept.id to false
     }
-    return connections.keepServer(grant.origin, credential, grant.access, fallbackName = "@${grant.serverName}").account.id
+    val made = connections.keepServer(grant.origin, credential, grant.access, fallbackName = "@${grant.serverName}")
+    return made.account.id to made.added
 }

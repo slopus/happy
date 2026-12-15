@@ -135,12 +135,15 @@ sealed interface EmailSignIn {
  * answers what tells its `sign_in_completed`, given whether the app's own
  * first list of servers after it was empty (null: none was listed); or
  * null while analytics is off, and then nothing waits. [failed] with why.
- * Each with the way it was made (`way`), null for none of them (a test
- * account's password).
+ * [started] as one begins (a provider pressed, an email's code asked for),
+ * [cancelled] as one begun is left with no answer. Each with the way it
+ * was made (`way`), null for none of them (a test account's password).
  */
 class CloudSignInReport(
     val signedIn: (again: Boolean, way: CloudLastSignIn.Method?) -> ((isNewAccount: Boolean?) -> Unit)?,
     val failed: (SignInError, way: CloudLastSignIn.Method?) -> Unit,
+    val started: (again: Boolean, way: CloudLastSignIn.Method) -> Unit = { _, _ -> },
+    val cancelled: (again: Boolean, way: CloudLastSignIn.Method) -> Unit = { _, _ -> },
 )
 
 /** Where the Happy Cloud account stands. */
@@ -199,6 +202,8 @@ class CloudAccount(
     val state: StateFlow<CloudAccountState> = mutableState.asStateFlow()
 
     private var pending: PendingOAuth? = null
+    /** The way [pending]'s browser sign-in was begun, for `sign_in_cancelled`. */
+    private var pendingWay: CloudLastSignIn.Method? = null
     /** [pending]'s number among the sign-ins begun ([signInMark]). */
     private var pendingAttempt = 0L
     @Volatile private var session: Session? = null
@@ -277,7 +282,11 @@ class CloudAccount(
         val next = auth.begin(origin, method, ServerSignInFlow.REDIRECT_URI)
         pending = next
         pendingAttempt = attempts.incrementAndGet()
-        methods[pendingAttempt] = CloudLastSignIn.Method.of(provider)
+        val way = CloudLastSignIn.Method.of(provider)
+        methods[pendingAttempt] = way
+        // Opened again while the page is out: the same attempt, told once.
+        if (mutableState.value != CloudAccountState.InBrowser) report?.started?.invoke(ended, way)
+        pendingWay = way
         mutableState.value = CloudAccountState.InBrowser
         return next.authorizeUrl.toHttpUrl().newBuilder().addQueryParameter("provider", provider.id).build().toString()
     }
@@ -291,6 +300,7 @@ class CloudAccount(
         if (mutableState.value != CloudAccountState.InBrowser) return
         pending = null
         mutableState.value = CloudAccountState.SignedOut()
+        pendingWay?.let { report?.cancelled?.invoke(ended, it) }
     }
 
     /** The browser came back to the redirect URI with [uri]; one that isn't this sign-in's is ignored. */
@@ -364,6 +374,9 @@ class CloudAccount(
         try {
             val nonce = nonce()
             val got = credential(nonce)
+            // Begun once Google's sheet answers: with no sheet to offer, the browser's sign-in is the one begun.
+            if (got != GoogleCredential.Unavailable) report?.started?.invoke(ended, CloudLastSignIn.Method.Google)
+            if (got == GoogleCredential.Cancelled) report?.cancelled?.invoke(ended, CloudLastSignIn.Method.Google)
             mutableState.value = when (got) {
                 is GoogleCredential.Token -> signInNatively(CloudProvider.Google, got.idToken, nonce, attempt)
                 GoogleCredential.Cancelled, GoogleCredential.Unavailable -> CloudAccountState.SignedOut()
@@ -431,9 +444,11 @@ class CloudAccount(
 
     /**
      * Emails a one-time code to [email] (`POST /v2/auth/email/start`, no
-     * browser), for [verifyEmail]. Asking again sends a new one.
+     * browser), for [verifyEmail]. Asking again sends a new one: a [resend],
+     * which begins no sign-in of its own.
      */
-    suspend fun startEmail(email: String): EmailSignIn {
+    suspend fun startEmail(email: String, resend: Boolean = false): EmailSignIn {
+        if (!resend) report?.started?.invoke(ended, CloudLastSignIn.Method.Email)
         val answer = try {
             send("POST", origin, "/v2/auth/email/start", JsonObject(mapOf("email" to JsonPrimitive(email))), token = null)
         } catch (e: CloudException) {
