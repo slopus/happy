@@ -21,7 +21,9 @@
     <string name="computer_step_title">コンピュータで続ける</string>
     <string name="computer_step_title_optional">コンピュータを設定</string>
     <string name="computer_step_body">このスマートフォンを使って、コンピュータで %1$s にサインインします。</string>
-    <string name="computer_step_body_ai">このスマートフォンを使って、コンピュータで %1$s にサインインし、そこで AI を設定します。</string>
-    <string name="computer_step_scan">「QRコードをスキャン」をタップします。</string>
+    <string name="computer_step_body_ai">このスマートフォンを使って、コンピュータで %1$s にサインインします。AI はコンピュータで設定します。</string>
+    <string name="computer_step_download">コンピュータで %1$s から Happy をダウンロードして開きます。</string>
+    <string name="computer_step_switch">上部で %1$s に切り替え、虹色の %2$s ボタンをクリックします。</string>
+    <string name="computer_step_scan">下の虹色の %1$s ボタンをタップし、コンピュータに表示されたコードをスキャンします。</string>
     <string name="computer_step_not_code">これはサインインコードではありません。コンピュータの Happy に表示される QR コードをスキャンしてください。</string>
 </resources>

@@ -50,7 +50,8 @@ import java.io.File
 
 /**
  * Invite your team, with the keyboard down and up on a phone and a small
- * phone, and Continue on your computer, required and optional, written only
+ * phone, and Continue on your computer, required and optional, light and
+ * dark, written only
  * when HAPPY_SHOTS_DIR is set. The window has a status bar and a gesture
  * bar; a keyboard is told to it as the IME's insets and drawn there, since
  * Robolectric draws no IME.
@@ -82,7 +83,7 @@ class OnboardingStepsShots {
     }
 
     /** [keyboard] dp of keyboard up (0: down), brought up by a tap on [field] where there is one. */
-    private fun shot(name: String, keyboard: Int, gate: OnboardingGate, field: String? = null) {
+    private fun shot(name: String, keyboard: Int, gate: OnboardingGate, field: String? = null, theme: ThemePreference = ThemePreference.Light) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         listOf(com.slopus.happy.R.raw.state_open_hands, com.slopus.happy.R.raw.state_tv).forEach {
@@ -90,7 +91,7 @@ class OnboardingStepsShots {
         }
         rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
         rule.setContent {
-            HappyTheme(preference = ThemePreference.Light) {
+            HappyTheme(preference = theme) {
                 Box(Modifier.fillMaxSize()) {
                     step(gate)()
                     if (keyboard > 0) FakeKeyboard(keyboard, Modifier.align(Alignment.BottomCenter))
@@ -142,6 +143,14 @@ class OnboardingStepsShots {
     @Test
     @Config(qualifiers = PHONE_SHOT)
     fun computerOptional() = shot("computer-optional", 0, computer(linked = true))
+
+    @Test
+    @Config(qualifiers = PHONE_SHOT)
+    fun computerRequiredDark() = shot("computer-required-dark", 0, computer(linked = false), theme = ThemePreference.Dark)
+
+    @Test
+    @Config(qualifiers = PHONE_SHOT)
+    fun computerOptionalDark() = shot("computer-optional-dark", 0, computer(linked = true), theme = ThemePreference.Dark)
 
     @Test
     @Config(qualifiers = SMALL_SHOT)

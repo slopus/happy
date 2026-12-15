@@ -248,7 +248,7 @@ class ComputerFlowTest {
         ready(step, id)
         await("Continue on your computer")
         await("happy.engineering")
-        await("Tap Scan QR code.")
+        await("Tap the rainbow Scan QR code button below")
         rule.onNodeWithText("Skip for now").assertDoesNotExist()
         // Another code says what to scan.
         camera.codes += "https://example.com"
