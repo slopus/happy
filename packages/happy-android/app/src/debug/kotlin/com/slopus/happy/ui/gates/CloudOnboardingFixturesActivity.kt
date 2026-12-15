@@ -133,7 +133,9 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                         ),
                         // The bar's account over one server, as a phone with only it shows it.
                         switcher = {
-                            val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)))
+                            // `--ez kept true`: another account is already on the phone, so the bar is home's opaque one.
+                            val others = if (intent.getBooleanExtra("kept", false)) listOf(com.slopus.happy.ui.home.AccountMenuEntry("olga", "Olga's team", agent = true, active = false)) else emptyList()
+                            val menu = com.slopus.happy.ui.home.AccountMenu(listOf(com.slopus.happy.ui.home.AccountMenuEntry("acme", "Acme", agent = true, active = true)) + others)
                             OnboardingAccountBar(menu, "@acme", onSwitch = {}, onConnect = {}, barAction = it)
                         },
                     )
