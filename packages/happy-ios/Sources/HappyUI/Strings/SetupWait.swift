@@ -6,7 +6,8 @@ extension Strings {
     enum SetupWait {
         static let title = "Continue setup on your computer"
         static let body = "Happy will open here when setup is complete."
-        /// Home, whatever the computer says.
-        static let openAnyway = "Open anyway"
+        /// Home, whatever the computer says: the bar's Skip, as every
+        /// onboarding step's.
+        static let openAnyway = "Skip"
     }
 }

@@ -157,8 +157,7 @@ final class OnboardingPresenter {
     @discardableResult
     private func dressed(_ screen: UIViewController) -> UIViewController {
         // No way back to an earlier step, and no way out (Steve, 2026-12-14):
-        // the bar keeps only ⋯ with Get help. The wait has its way past it
-        // in its own words, under them (Open anyway).
+        // the bar has ⋯ with Get help, or a step's Skip in its place.
         screen.navigationItem.hidesBackButton = true
         return screen
     }
@@ -420,6 +419,8 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
                                                                                     secondary: Text.openAnyway), play: .still)
         screen.keepsActionRoom = false
         screen.primary.isHidden = true
+        // Its way past it is Skip in the bar, in ⋯'s place.
+        screen.secondaryInBar = true
         // The TV and title where the pairing and Open Happy on your
         // computer have theirs, so the three read as one; the TV still.
         let anchor = InstallDesktopViewController.Anchor()
