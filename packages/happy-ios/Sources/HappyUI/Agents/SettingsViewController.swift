@@ -109,6 +109,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var providerSignIn = false
     /// Whether the shown computer serves plugins: its home has their row.
     private var pluginsServed = false
+    /// Whether the shown Happy Cloud server lists the account's devices
+    /// (`capabilities.accountDevices`): Devices shows under Profile.
+    private var devicesServed = false
+    private var devicesServedRead: Task<Void, Never>?
     /// The shown server keeps phones to notify: Happy Cloud always, any
     /// other where its health says `capabilities.pushRegistrations`.
     private var pushServed = false
@@ -398,6 +402,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         connectionSettingsWatch?.cancel(); connectionSettingsWatch = nil
         projectsHidden = false
         pluginsServed = false
+        devicesServed = false
+        devicesServedRead?.cancel(); devicesServedRead = nil
         pushServed = false
         pushServedRead?.cancel(); pushServedRead = nil
         billing = nil
@@ -449,6 +455,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         if session.isCloud {
             pushServed = true
+            devicesServedRead = Task { [weak self, client = session.client] in
+                guard await client.servesAccountDevices(), !Task.isCancelled, let self else { return }
+                devicesServed = true
+                rebuild()
+            }
         } else {
             pushServedRead = Task { [weak self, client = session.client] in
                 guard (try? await client.health().capabilities?.pushRegistrations) == true, !Task.isCancelled, let self else { return }
@@ -600,6 +611,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 [
                     Row(Index.appearance, action: { [weak self] in self?.open(.appearance) }),
                     Row(Index.profile, image: profilePhoto, value: profileName.isEmpty ? nil : profileName, action: { [weak self] in self?.openProfile() }),
+                ] + devicesRows(session) + [
                     Row(Index.agentVoice, value: voiceValue(), action: { [weak self] in self?.open(.agentVoice) }),
                     Row(Index.dataStorage, action: { [weak self] in self?.open(.dataStorage) }),
                 ] + notificationsRows(session),
@@ -650,6 +662,15 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             aboutRows(),
             [Row(id: "sign-out", title: Strings.signOut, accessory: .none, destructive: true, action: { [weak self] in self?.remove(id, direct: false) })],
         ].filter { !$0.isEmpty }
+    }
+
+    /// Devices, under Profile, both the person's own account (desktop's
+    /// Settings › Devices), where the Happy Cloud server lists them.
+    private func devicesRows(_ session: Session?) -> [SettingsRow] {
+        guard devicesServed, let session, session.isCloud else { return [] }
+        return [SettingsRow(SettingsIndex.devices, action: { [weak self] in
+            self?.navigationController?.pushViewController(AccountDevicesViewController(session: session), animated: true)
+        })]
     }
 
     /// Support Happy, under Profile: the boba, still, that Happy is open
