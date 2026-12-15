@@ -84,7 +84,8 @@ class UsageParityShots {
         rule.waitForIdle()
         rule.node(ConversationModeTags.MODEL).performClick()
         write("android-picker-models", popup = true)
-        rule.node(ModelPickerTags.heading("claude")).performClick()
+        rule.node(ModelPickerTags.heading("claude-code")).performClick()
+        rule.node(ModelPickerTags.ACCOUNTS).assertExists()
         write("android-picker-accounts", popup = true)
     }
 }

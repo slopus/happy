@@ -3,17 +3,16 @@ package com.slopus.happy.ui.home
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.slopus.happy.AppGraph
-import com.slopus.happy.data.MachineRecord
+import com.slopus.happy.journeys.Journey
+import com.slopus.happy.journeys.waitFor
 import com.slopus.happy.model.HomeModelFixtures.machine
 import com.slopus.happy.model.HomeModelFixtures.machineMetadata
 import com.slopus.happy.model.HomeModelFixtures.metadata
@@ -21,10 +20,10 @@ import com.slopus.happy.model.HomeModelFixtures.rigMetadata
 import com.slopus.happy.model.HomeModelFixtures.session
 import com.slopus.happy.model.SessionListGrouping
 import com.slopus.happy.net.ConnectionStatus
-import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.chat.ComposeChatTags
 import com.slopus.happy.ui.chat.ComposerTags
+import com.slopus.happy.ui.chat.NewWorkTags
 import com.slopus.happy.ui.chat.SessionRoute
 import com.slopus.happy.ui.chat.chatRoutes
 import com.slopus.happy.ui.chat.newComposeChatId
@@ -99,9 +98,15 @@ class LegacyHomeShots {
             LocalDate.of(2026, 10, 16),
         )
 
-    private fun save(name: String) {
+    private fun save(name: String, popup: Boolean = false) {
         rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        val root = rule.onAllNodes(isRoot())[0]
+        val bitmap = root.captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true)
+        if (popup) {
+            val menu = rule.onNode(isPopup())
+            val at = menu.fetchSemanticsNode().positionOnScreen - root.fetchSemanticsNode().positionOnScreen
+            android.graphics.Canvas(bitmap).drawBitmap(menu.captureToImage().asAndroidBitmap(), at.x, at.y, null)
+        }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -122,31 +127,26 @@ class LegacyHomeShots {
     private fun composeChat(dark: Boolean) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
-        val graph = AppGraph(
-            context = ApplicationProvider.getApplicationContext(),
-            clientId = "android/test",
-            defaultServerUrl = "http://127.0.0.1:1",
-            secureStoreKeys = SoftwareKeys(),
-            databaseName = null,
-        )
-        graph.store.upsertMachines(
-            listOf(
-                MachineRecord(
-                    "m1", 1, 1, 1, true, 1,
-                    """{"host":"studio","displayName":"Studio","platform":"darwin","happyCliVersion":"1.0.0","happyHomeDir":"/h/.happy","homeDir":"/h"}""",
-                    1, null, 1, "",
-                ),
-            ),
-        )
-        rule.setHappyContent(dark) {
-            val nav = rememberNavController()
-            NavHost(nav, startDestination = SessionRoute(newComposeChatId())) { chatRoutes(graph, nav) }
+        // Home exposes the machine snapshot only for a signed-in account.
+        val journey = Journey()
+        try {
+            journey.machine()
+            val graph = journey.graph()
+            journey.signIn(graph)
+            val route = SessionRoute(newComposeChatId())
+            rule.setHappyContent(dark) {
+                val nav = rememberNavController()
+                NavHost(nav, startDestination = route) { chatRoutes(graph, nav) }
+            }
+            rule.waitFor(ComposeChatTags.TARGET)
+            rule.node(ComposerTags.INPUT).performTextInput("Plan the 1.4 release")
+            val suffix = if (dark) "-dark" else ""
+            save("compose-chat$suffix")
+            rule.node(NewWorkTags.MACHINE).performClick()
+            rule.waitFor(ComposeChatTags.MACHINE_MENU)
+            save("compose-chat-target-menu$suffix", popup = true)
+        } finally {
+            journey.close()
         }
-        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(ComposeChatTags.TARGET), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.node(ComposerTags.INPUT).performTextInput("Plan the 1.4 release")
-        val suffix = if (dark) "-dark" else ""
-        save("compose-chat$suffix")
-        rule.node(ComposeChatTags.TARGET).performClick()
-        save("compose-chat-target-menu$suffix")
     }
 }
