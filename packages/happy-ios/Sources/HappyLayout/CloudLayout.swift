@@ -120,7 +120,7 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// to `footFadeReach` of the way up from the foot to there, then a fade
     /// into the ground along home's dock's curve (`HeaderScrim.footCurve`),
     /// `footFadePeak` of it gone at the screen's foot: home's, a little
-    /// more and from higher (Kirill, 2026-12-15). Locations run from the
+    /// more and from higher (Kirill, 2026-12-15; deeper and earlier again the same day). Locations run from the
     /// scroll's top (0) to its foot (1). With nothing under `from` the
     /// step is whole.
     public static func footFade(height: CGFloat, from: CGFloat) -> [HeaderScrim.Stop] {
@@ -162,10 +162,10 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let pinnedFade: CGFloat = 44
         /// How much of a step that scrolls whole is gone at the screen's
         /// foot (home's dock: 0.55).
-        public static let footFadePeak: Double = 0.75
+        public static let footFadePeak: Double = 0.9
         /// How far up that fade starts, in the distance from the screen's
         /// foot to the action's middle (home's dock: 1).
-        public static let footFadeReach: CGFloat = 1.3
+        public static let footFadeReach: CGFloat = 1.8
         /// The least room a raised list keeps under a fixed header.
         public static let raisedListRoom: CGFloat = 160
         /// A step's list of short lines (the admin bot's points), in from the column's sides.

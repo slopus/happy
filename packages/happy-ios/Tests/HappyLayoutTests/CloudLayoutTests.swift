@@ -664,17 +664,18 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// A step that scrolls whole is whole down to a little over its
-    /// action (1.3 of the way up from the foot to its middle), then fades
-    /// along home's dock's curve, three quarters gone at the screen's foot.
+    /// action (1.8 of the way up from the foot to its middle), then fades
+    /// along home's dock's curve, nine tenths gone at the screen's foot.
     func testAWholeScrollingStepFadesAtItsFoot() {
         let stops = CloudStageLayout.footFade(height: 800, from: 700)
         XCTAssertEqual(stops.count, 26)
         XCTAssertEqual(stops[0], .init(location: 0, alpha: 1))
-        XCTAssertEqual(stops[1].location, 0.8375, accuracy: 0.000_001, "from 130 over the foot, the action's middle 100 over it")
+        XCTAssertEqual(stops[1].location, 0.775, accuracy: 0.000_001, "from 180 over the foot, the action's middle 100 over it")
         XCTAssertEqual(stops[1].alpha, 1)
-        XCTAssertEqual(stops[13].location, 0.91875, accuracy: 0.000_001)
-        XCTAssertEqual(stops[13].alpha, 0.7643, accuracy: 0.0002)
-        XCTAssertEqual(stops[25], .init(location: 1, alpha: 0.25))
+        XCTAssertEqual(stops[13].location, 0.8875, accuracy: 0.000_001)
+        XCTAssertEqual(stops[13].alpha, 0.7172, accuracy: 0.0002)
+        XCTAssertEqual(stops[25].location, 1)
+        XCTAssertEqual(stops[25].alpha, 0.1, accuracy: 0.000_001)
         XCTAssertEqual(zip(stops, stops.dropFirst()).filter { $0.location > $1.location || $0.alpha < $1.alpha }.count, 0, "down the screen, never back")
     }
 

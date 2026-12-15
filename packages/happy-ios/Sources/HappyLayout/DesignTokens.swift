@@ -104,6 +104,10 @@ public enum Palette {
     public static let roundButtonFill = ColorToken("#000000", "#F5F5F5")
     public static let roundButtonFillPressed = ColorToken("#333333", "#D9D9D9")
     public static let roundButtonText = ColorToken("#FFFFFF", "#111111")
+    /// A disabled filled pill: the grey Android's half-faded pill shows over
+    /// a white row, but opaque, so nothing scrolling under it shows through.
+    public static let roundButtonFillDisabled = ColorToken("#808080", "#7B7B7B")
+    public static let roundButtonTextDisabled = ColorToken("#FFFFFF", "#111111")
 
     /// Ionicons tints the settings rows use.
     public static let iconBlue = ColorToken("#007AFF")
@@ -176,8 +180,8 @@ public enum Palette {
         divider, itemDivider, groupedBackground, groupedChevron, groupedSectionTitle, headerBackground,
         headerTint, inputBackground, inputText, inputPlaceholder, statusConnected, statusConnecting,
         statusDisconnected, statusError, success, warningCritical, roundButtonFill, roundButtonFillPressed,
-        roundButtonText, iconBlue, iconOrange, iconRed, iconPurple, iconGreen, wordmarkHappy,
-        wordmarkEngineering, qrBackground, scannerDimming, terminalBackground, terminalBorder, terminalText,
+        roundButtonText, roundButtonFillDisabled, roundButtonTextDisabled, iconBlue, iconOrange, iconRed, iconPurple,
+        iconGreen, wordmarkHappy, wordmarkEngineering, qrBackground, scannerDimming, terminalBackground, terminalBorder, terminalText,
         terminalPrompt, terminalComment, flatListBackground, surfaceSelected, surfaceHighest, sessionBlockedDot,
         sessionReadyDot, radioActive, warningText, iconTeal, iconViolet, switchOn, optionSelected, glassBorder,
         commandPrompt, commandText, avatarBrutalistMonoTint, avatarBrutalistMonoBackground, usageTokens, usageCost,

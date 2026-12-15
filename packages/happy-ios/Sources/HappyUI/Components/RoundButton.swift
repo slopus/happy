@@ -175,7 +175,13 @@ public final class RoundButton: UIControl {
     }
 
     public override var isEnabled: Bool {
-        didSet { alpha = isEnabled ? 1 : 0.5; onStateChange?() }
+        didSet { updateBackground(); setNeedsLayout(); onStateChange?() }
+    }
+
+    /// The theme's filled pill greys out when disabled, opaque so what
+    /// scrolls under a pinned action never shows through; the rest fade.
+    private var greysWhenDisabled: Bool {
+        display == .filled && glass == nil && !isOutlined && colors == nil
     }
 
     public override var isHidden: Bool {
@@ -207,6 +213,7 @@ public final class RoundButton: UIControl {
     }
 
     private func updateBackground() {
+        alpha = isEnabled || greysWhenDisabled ? 1 : 0.5
         background.layer.borderWidth = isOutlined ? 1.5 : 0
         if isOutlined {
             background.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
@@ -219,8 +226,12 @@ public final class RoundButton: UIControl {
             return
         }
         switch display {
+        case .filled where !isEnabled && greysWhenDisabled:
+            background.backgroundColor = UIColor(Palette.roundButtonFillDisabled)
+            label.color = Palette.roundButtonTextDisabled
         case .filled:
             background.backgroundColor = UIColor(isHighlighted ? colors?.pressed ?? Palette.roundButtonFillPressed : colors?.fill ?? Palette.roundButtonFill)
+            label.color = colors?.text ?? Palette.roundButtonText
         case .inverted:
             background.backgroundColor = isHighlighted ? UIColor(Palette.surfacePressedOverlay) : .clear
         }

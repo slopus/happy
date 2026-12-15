@@ -63,12 +63,14 @@ object RoundButtonTags {
  * theme, near-white on the dark. Also what draws as a [RoundButton] with a
  * mark beside its words (Happy Cloud's Sign in with Apple).
  */
-class RoundButtonFill(val background: Color, val pressed: Color, val text: Color) {
+class RoundButtonFill(val background: Color, val pressed: Color, val text: Color, val disabled: Color) {
     companion object {
         fun of(colors: HappyColors) = RoundButtonFill(
             background = if (colors.dark) Color(0xFFF5F5F5) else colors.button.primaryBackground,
             pressed = if (colors.dark) Color(0xFFD9D9D9) else Color(0xFF333333),
             text = if (colors.dark) Color(0xFF111111) else colors.button.primaryTint,
+            // The half-faded pill's grey over a white row, opaque (iOS's roundButtonFillDisabled).
+            disabled = if (colors.dark) Color(0xFF7B7B7B) else Color(0xFF808080),
         )
     }
 }
@@ -149,8 +151,9 @@ const val GHOST_SURFACE_ALPHA = 0.92f
  * one's measures and label, on the surface at [GHOST_SURFACE_ALPHA] (the
  * pressed surface while pressed), the label in the text colour. Rainbow: the
  * filled one's measures on [RainbowSpec]'s fill, the label bold, white and
- * shadowed, darkened while pressed. Disabled is 50%
- * opacity. While loading the label keeps its space but is hidden under a spinner;
+ * shadowed, darkened while pressed. Disabled, the filled pill is an opaque
+ * grey ([RoundButtonFill.disabled]) and the others 50% opacity. While
+ * loading the label keeps its space but is hidden under a spinner;
  * with a [loadingTitle] the spinner sits 10 before that title instead.
  * [contentColor] replaces an Inverted label's secondary colour, for one on
  * a ground of its own (the first screen's gradient).
@@ -199,7 +202,7 @@ fun RoundButton(
         textColor = colors.text
     } else {
         val filled = RoundButtonFill.of(colors)
-        background = filled.background
+        background = if (enabled) filled.background else filled.disabled
         pressedBackground = filled.pressed
         textColor = filled.text
     }
@@ -211,7 +214,8 @@ fun RoundButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
+            // The filled pill greys out opaque ([RoundButtonFill.disabled]): nothing scrolling under it shows through.
+            .alpha(if (enabled || display == RoundButtonDisplay.Default) 1f else 0.5f)
             .defaultMinSize(minWidth = 64.dp, minHeight = size.height)
             .testTag(RoundButtonTags.CONTAINER)
             .clip(RoundedCornerShape(percent = 50))

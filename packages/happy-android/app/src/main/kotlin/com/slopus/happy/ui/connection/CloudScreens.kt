@@ -73,6 +73,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,7 +97,9 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -185,6 +188,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
+import kotlin.math.pow
 
 object CloudTags {
     /** [CloudFrame]'s scene over the title. */
@@ -281,6 +285,17 @@ object CloudSpec {
     val pillGap = 12.dp
     /** How far a pinned screen's words fade at an edge they scroll past. */
     val edgeFade = 32.dp
+    /**
+     * A step that scrolls whole ([CloudFrame]'s scrollsHeader) fades under its
+     * actions, as iOS's (CloudStageLayout.footFade): whole down to
+     * [FOOT_FADE_REACH] of the way up from the screen's foot to the primary's
+     * middle, then along home's dock's curve, [FOOT_FADE_PEAK] of it gone at
+     * the foot (Kirill, 2026-12-15).
+     */
+    const val FOOT_FADE_PEAK = 0.9f
+    const val FOOT_FADE_REACH = 1.8f
+    const val FOOT_FADE_CURVE = 1.67
+    const val FOOT_FADE_STEPS = 24
     /**
      * The gradient's frames a second under a list of see-through rows (the
      * AI and Tools steps, iOS's 30): it moves slowly, and every frame it
@@ -417,8 +432,9 @@ internal fun CloudFrame(
      * With [raised], the scene, title and body scroll with [content] from the
      * start, so the whole step scrolls, and to the screen's edges: under the
      * bar, header or clear, and under the actions, which stay and float over
-     * it, with no fade at either (Kirill, 2026-12-15). At its end the content
-     * rests [StartGallerySpec.margin] over the actions.
+     * it, fading at the foot from a little over the actions down
+     * ([footFade]; Kirill, 2026-12-15). At its end the content rests
+     * [StartGallerySpec.margin] over the actions.
      */
     scrollsHeader: Boolean = false,
     /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
@@ -589,12 +605,17 @@ internal fun CloudFrame(
         val end = maxOf(CloudSpec.overKeyboard, StartSpec.bottomPadding - overlap)
         if (pinActions && raised && scrollsHeader) {
             // The whole step scrolls, to the screen's edges (Kirill): under the bar, header or clear, and the system's
-            // own, and under the actions, which float over it. Nothing fades and nothing is cut short of an edge. At
-            // rest the header is where every raised step's is; at its end the content stops the usual margin over the actions.
+            // own, and under the actions, which float over it, fading at the foot as iOS's. Nothing is cut short of an
+            // edge. At rest the header is where every raised step's is; at its end the content stops the usual margin over the actions.
             var actionsHeight by remember { mutableIntStateOf(0) }
+            var scrollTop by remember { mutableFloatStateOf(0f) }
+            var actionsTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+            val primaryMiddle = with(LocalDensity.current) { RoundButtonSize.Large.height.toPx() / 2 }
             Column(
                 Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { scrollTop = it.positionInRoot().y }
+                    .footFade { actionsTop - scrollTop + primaryMiddle }
                     .verticalScroll(scroll)
                     .windowInsetsPadding(insets)
                     .padding(
@@ -612,7 +633,8 @@ internal fun CloudFrame(
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(bottom = end)
-                    .onSizeChanged { actionsHeight = it.height },
+                    .onSizeChanged { actionsHeight = it.height }
+                    .onGloballyPositioned { actionsTop = it.positionInRoot().y },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = actions,
             )
@@ -790,6 +812,30 @@ private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false): 
                 blendMode = BlendMode.DstIn,
             )
         }
+    }
+
+/**
+ * What scrolls whole fades under the actions ([CloudSpec.FOOT_FADE_PEAK]):
+ * [from] is the primary's middle down the viewport, in px. With nothing
+ * under it, nothing fades.
+ */
+private fun Modifier.footFade(from: () -> Float): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val height = size.height
+        val middle = from()
+        if (height <= 0f || middle >= height) return@drawWithContent
+        val top = (height - (height - middle.coerceAtLeast(0f)) * CloudSpec.FOOT_FADE_REACH).coerceAtLeast(0f)
+        val stops = Array(CloudSpec.FOOT_FADE_STEPS + 1) { step ->
+            val t = step.toFloat() / CloudSpec.FOOT_FADE_STEPS
+            t to Color.Black.copy(alpha = 1f - CloudSpec.FOOT_FADE_PEAK * t.toDouble().pow(CloudSpec.FOOT_FADE_CURVE).toFloat())
+        }
+        drawRect(
+            Brush.verticalGradient(*stops, startY = top, endY = height),
+            topLeft = Offset(0f, top),
+            size = Size(size.width, height - top),
+            blendMode = BlendMode.DstIn,
+        )
     }
 
 /**
