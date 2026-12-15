@@ -186,9 +186,10 @@ final class HostedOnboardingLaunchTests: XCTestCase {
         XCTAssertTrue(navigation.navigationBar.frame.contains(face), "\(face) in the bar")
         XCTAssertNil(navigation.view.viewWithAccessibilityIdentifier("onboarding-progress"), "the switcher, not the progress")
 
-        // Skipped, onboarding is over: home, and the mark is gone.
+        // Skipped from the bar, onboarding is over: home, and the mark is gone.
         let step = try XCTUnwrap(navigation.viewControllers.first as? OnboardingInferenceViewController)
-        step.primary.tapped()
+        XCTAssertEqual(step.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary")
+        step.secondary?.tapped()
         try await until("home, nothing over it") { self.home(app)?.presentedViewController == nil }
         try await until("the mark goes") { !OnboardingCache.walking(app.id) }
     }

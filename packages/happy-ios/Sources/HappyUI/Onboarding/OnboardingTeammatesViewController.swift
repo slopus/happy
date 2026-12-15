@@ -36,7 +36,8 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         self.session = session
         self.web = web
         super.init(context: context, scene: .openHands, title: Strings.CloudOnboarding.teammatesTitle, body: Strings.CloudOnboarding.teammatesBody(handle),
-                   primary: Strings.CloudOnboarding.sendInvite, secondary: optional ? Strings.CloudOnboarding.skip : nil, secondaryDisplay: .filled)
+                   primary: Strings.CloudOnboarding.sendInvite, secondary: optional ? Strings.CloudOnboarding.skipAction : nil)
+        secondaryInBar = true
         // However many are sent, Send Invite and Continue stay in place.
         pinsActions = true
         raisesHeader = true
@@ -57,9 +58,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         view.accessibilityIdentifier = "onboarding-teammates"
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
-        // Skip for now, a ghost pill under Send Invite, easy to reach over
-        // the keyboard (Steve, 2026-12-15).
-        secondary?.glass = .regular
         primary.action = { [weak self] in await self?.primaryTapped() }
         let field = emailField.text
         field.keyboardType = .emailAddress

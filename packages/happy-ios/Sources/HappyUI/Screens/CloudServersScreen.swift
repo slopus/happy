@@ -846,6 +846,16 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
     }
     let secondary: RoundButton?
+    /// The secondary action (onboarding's Skip) is the bar's right item,
+    /// in the place of ⋯ Get help, rather than under the primary
+    /// (Steve, 2026-12-15). Its button keeps its title, state and action,
+    /// and is never laid out; hidden, ⋯ comes back. Set before the view loads.
+    var secondaryInBar = false
+    /// The secondary action under the primary, unless it is in the bar.
+    private var placedSecondary: RoundButton? { secondaryInBar ? nil : secondary }
+    /// ⋯ with Get help, the bar's while the secondary isn't.
+    private var helpItem: UIBarButtonItem?
+    private lazy var secondaryItem = UIBarButtonItem(title: secondary?.title, primaryAction: UIAction { [weak self] _ in self?.secondary?.tapped() })
     /// A quiet text action under the secondary one, the step's last (the
     /// code step's Change email).
     let tertiary: RoundButton?
@@ -983,6 +993,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if navigationItem.rightBarButtonItem == nil {
             navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
         }
+        if secondaryInBar, let secondary {
+            helpItem = navigationItem.rightBarButtonItem
+            secondary.onStateChange = { [weak self] in self?.placeSecondaryItem() }
+        }
         scroll.contentInsetAdjustmentBehavior = .never
         // Its keyboard mode is the step's keyboard's (`CloudStageKeyboard`).
         scroll.keyboardDismissMode = .interactive
@@ -991,7 +1005,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // A list scrolls alone, under its art, title and line (`pinsActions`).
         for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         scroll.addSubview(content)
-        for subview in [primary, secondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [primary, placedSecondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // A drag begun on a row's button scrolls the list, as a table's does.
         (scroll as? CloudStageScroll)?.scrollsFromControls = pinsActions
         // The guide, read only while a finger drags the keyboard; a
@@ -1008,6 +1022,23 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             keyboardProbe.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    /// Skip in the bar while it is shown, ⋯ while it is hidden; off while
+    /// it is off or running.
+    private func placeSecondaryItem() {
+        guard secondaryInBar, let secondary else { return }
+        secondaryItem.title = secondary.title
+        secondaryItem.isEnabled = secondary.isEnabled && !secondary.isLoading
+        secondaryItem.accessibilityIdentifier = secondary.accessibilityIdentifier
+        let item = secondary.isHidden ? helpItem : secondaryItem
+        guard navigationItem.rightBarButtonItem !== item else { return }
+        navigationItem.setRightBarButton(item, animated: viewIfLoaded?.window != nil)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        placeSecondaryItem()
     }
 
     /// The field the step types in, which has the keyboard while it shows;
@@ -1194,7 +1225,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let primaryPlaced = primaryShown || keepsActionRoom
         var actions: [CloudStageLayout.Action] = []
         if primaryPlaced { actions.append(.init(height: primary.layout(width: column).size.height)) }
-        if let secondary, !secondary.isHidden || keepsActionRoom {
+        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom {
             let gap = secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap
             actions.append(.init(height: secondary.layout(width: column).size.height, gap: gap))
         }
@@ -1260,10 +1291,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
+        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         if let footnote, footnoteShown, let frame = frames.popFirst() { footnote.setLayoutFrame(frame) }
-        actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
+        actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, placedSecondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
         // A raised step's whole scroll fades out under the bar.
         listTop = pinsActions ? layout.listTop : view.safeAreaInsets.top
         placeFade()
@@ -1738,10 +1769,9 @@ final class CloudProviderMarkView: UIView {
 /// the title and its line, then one list of the account's servers, those
 /// already in this app first, each row with a chevron. It draws what the
 /// connect flow says (`show`) and tells it taps (`CloudFlowDriver`): a
-/// row, + for the name form, Try Again, Use another account in ⋯. Scan QR
-/// code, pinned at the bottom, is the app's one scanner (`HappyScan`), its
-/// ⋯ taking a pasted link; an invite opens over the list. The list is read
-/// again when the screen or the app comes back (`tick`).
+/// row, + for the name form, Try Again, Use another account in ⋯. No
+/// scanner here (Steve, 2026-12-15): an invite is a link. The list is
+/// read again when the screen or the app comes back (`tick`).
 final class CloudServersViewController: CloudStageViewController {
     enum State: Equatable {
         case loading
@@ -1758,8 +1788,6 @@ final class CloudServersViewController: CloudStageViewController {
     private let spinner = UIActivityIndicatorView(style: .medium)
     /// Who is signed in, by the email the list came with: the ⋯ menu's title.
     private(set) var signedInAs = Strings.CloudConnect.signedIn
-    /// Scan QR code: the step's pinned second action.
-    var scan: RoundButton { secondary! }
     /// The bar's +: Create your server.
     let create = UIBarButtonItem(systemItem: .add)
     /// The bar's ⋯: Use another account and Get help.
@@ -1773,9 +1801,9 @@ final class CloudServersViewController: CloudStageViewController {
 
     init(context: AppContext) {
         super.init(context: context, scene: nil, title: Strings.CloudConnect.serversTitle, body: Strings.CloudConnect.serversMessage,
-                   primary: Strings.HappyCloud.tryAgain, secondary: Strings.Onboarding.scanButton, secondaryDisplay: .filled)
+                   primary: Strings.HappyCloud.tryAgain)
         pinsActions = true
-        // Try Again takes room only while it shows: Scan QR code rests at the bottom.
+        // Try Again takes room only while it shows.
         keepsActionRoom = false
         header = .compact
     }
@@ -1788,12 +1816,6 @@ final class CloudServersViewController: CloudStageViewController {
             self?.warn(nil)
             self?.driver?.send(.retry)
         }
-        // The first screen's Scan QR code: regular glass, the gradient's text.
-        scan.accessibilityIdentifier = "cloud-servers-scan"
-        scan.glass = .regular
-        scan.label.color = Palette.startText
-        scan.spinner.color = StartViewController.Colors.text
-        scan.onTap = { [weak self] in self?.scanCode() }
         create.accessibilityIdentifier = "cloud-create"
         create.accessibilityLabel = Strings.CloudConnect.createServer
         create.primaryAction = UIAction(image: UIImage(systemName: "plus")) { [weak self] _ in
@@ -1813,7 +1835,7 @@ final class CloudServersViewController: CloudStageViewController {
         draw()
     }
 
-    /// In front again (back from an invite or the scanner): read again.
+    /// In front again (back from an invite): read again.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if appeared { driver?.tick(from: self) }
@@ -1882,51 +1904,8 @@ final class CloudServersViewController: CloudStageViewController {
         relayout()
     }
 
-    /// The app's scanner; its ⋯ takes a pasted link instead.
-    private func scanCode() {
-        Analytics.shared.onboardingStepViewed(.pair)
-        let paste = ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak self] in self?.pasteLink() }
-        Task { [weak self] in
-            guard let self else { return }
-            await HappyScan.scan(intent: .addAccount, context: context, on: self, otherWays: [paste], invite: { [weak self] in self?.openInvite($0) })
-        }
-    }
-
-    /// A link, pasted: an invite's or any other code's.
-    private func pasteLink() {
-        Task { [weak self] in
-            guard let self else { return }
-            // As Enter link's (`AccountAdding.enterLink`).
-            let under = Analytics.shared.onboardingStepArrival(self)
-            Analytics.shared.onboardingStepViewed(.pair)
-            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.CloudConnect.pasteLinkMessage, placeholder: "https://…",
-                                           confirmTitle: Strings.Common.continueAction, on: self)
-            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-                return Analytics.shared.onboardingStepResumed(self, arrival: under)
-            }
-            if await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: .pasteLink, invite: { [weak self] in self?.openInvite($0) }) == .ended {
-                Analytics.shared.onboardingStepResumed(self, arrival: under)
-            }
-        }
-    }
-
-    /// A scanned or pasted code, where `HappyScan` sends it, an invite
-    /// over this list.
-    func opened(_ text: String, start: PairingStart) async {
-        await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: start, invite: { [weak self] in self?.openInvite($0) })
-    }
-
-    /// The invite over the list, signed in as the list is, so it offers
-    /// Join.
-    func openInvite(_ link: CloudInviteLink) {
-        guard CloudScreens.isShown(self) else { return }
-        warn(nil)
-        CloudScreens.pendingJoin = nil
-        navigationController?.pushViewController(CloudInviteViewController(context: context, link: link), animated: true)
-    }
-
     /// The servers, or the spinner while they load. They start under the
-    /// title and scroll with it while Scan QR code stays put (`pinsActions`).
+    /// title and scroll with it (`pinsActions`).
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
         let list = steady ? [] : order.enumerated().map { index, id in
             CloudColumnLayout.Item(height: rows[id]?.height ?? CloudServerRowLayout.Metrics.height, gap: index == 0 ? 0 : 8)

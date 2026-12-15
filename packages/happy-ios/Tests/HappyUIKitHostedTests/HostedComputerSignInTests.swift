@@ -537,7 +537,8 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual(computer.titleLabel.string, "Set up your desktop", "optional: Steve, 2026-12-14")
         XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band")
         XCTAssertEqual(computer.secondary?.isHidden, false)
-        XCTAssertEqual(computer.secondary?.title, "Skip for now")
+        XCTAssertEqual(computer.secondary?.title, "Skip")
+        XCTAssertEqual(computer.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary", "Skip in ⋯'s place")
         try await shot(app, "continue-on-computer-optional")
         await computer.secondary?.action?()
         try await until("on to Team") { self.step(OnboardingTeammatesViewController.self, over: app) != nil }

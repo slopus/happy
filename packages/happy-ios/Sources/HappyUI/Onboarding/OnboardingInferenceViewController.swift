@@ -11,10 +11,9 @@ import UIKit
 /// a chevron; one with accounts says how many, the team's and the
 /// person's own as the server lists them, and offers Add another. A row or
 /// its Add another opens that provider's sheet
-/// (`OnboardingProviderSheetViewController`). Its one action is always
-/// there: Skip, a ghost pill, while the gate is optional and nothing is
-/// connected; Continue once an account is connected or the gate is done.
-/// A required gate's Continue waits for a connection (Steve, 2026-12-14).
+/// (`OnboardingProviderSheetViewController`). Continue waits for a
+/// connection or the gate done; Skip is the bar's, in ⋯'s place, while
+/// the gate is optional and nothing is connected (Steve, 2026-12-15).
 /// After a connection the step stays for more until Continue.
 /// The whole step scrolls, its art, title and line with the rows, while
 /// the action stays put (`pinsActions`, `scrollsHeader`). The list is read
@@ -35,18 +34,16 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     private var watch: Task<Void, Never>?
     private var accessWatch: Watch?
     private var listing: (offer: CloudAddOffer, providers: [CloudProvider], custom: Int)?
-    /// Skips the gate on the server and leaves it; nil while it can't be skipped.
-    private let skip: (() async throws -> Void)?
     private var destinations: [CloudProvider.Destination] { CloudProvider.destinations(session.gate) }
     /// The gate was done when the step came, or turned done on it.
     private var gateDone = false
 
-    init(context: AppContext, session: Session, handle: String, skip: (() async throws -> Void)?) {
+    init(context: AppContext, session: Session, handle: String, optional: Bool) {
         self.session = session
         self.handle = handle
-        self.skip = skip
         super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: Strings.CloudOnboarding.inferenceBody,
-                   primary: Strings.CloudOnboarding.continueAction)
+                   primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skipAction : nil)
+        secondaryInBar = true
         pinsActions = true
         raisesHeader = true
         scrollsHeader = true
@@ -63,6 +60,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         // Blurred rows over the gradient: it moves slowly, so 30 frames do.
         gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
+        secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.continueTapped() }
         spinner.color = StartViewController.Colors.text
         content.addSubview(spinner)
@@ -87,16 +85,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     }
 
     private var connected: Bool { providerRows.contains { $0.accounts > 0 } }
-    /// Nothing connected yet on a gate that can be skipped: the action is Skip.
-    private var skips: Bool { skip != nil && !connected && !gateDone }
-
     private func continueTapped() async {
-        if skips, let skip {
-            say(nil)
-            do { try await skip() }
-            catch { say(Strings.CloudOnboarding.couldntSkip) }
-            return
-        }
         // Connected here before the server's word: read it, then go on.
         if !gateDone { try? await session.onboarding.read() }
         session.onboarding.send(.leave("inference"))
@@ -209,10 +198,9 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     }
 
     private func update() {
-        // The same pill in the same place: a ghost Skip, then Continue.
-        primary.title = skips ? Strings.CloudOnboarding.skipAction : Strings.CloudOnboarding.continueAction
-        primary.glass = skips ? .regular : nil
-        primary.isEnabled = skips || connected || gateDone
+        primary.isEnabled = connected || gateDone
+        // Skip only while nothing is connected: the flow wires its action.
+        if connected || gateDone { secondary?.isHidden = true }
         relayout()
     }
 
