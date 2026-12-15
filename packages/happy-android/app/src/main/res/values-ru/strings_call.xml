@@ -2,6 +2,7 @@
 <resources>
     <string name="call_start">Начать голосовой звонок</string>
     <string name="call_voice_call">Голосовой звонок</string>
+    <string name="call_in_progress">Идёт голосовой звонок</string>
     <string name="call_muted">Микрофон выключен</string>
     <string name="call_mute">Выключить микрофон</string>
     <string name="call_unmute">Включить микрофон</string>

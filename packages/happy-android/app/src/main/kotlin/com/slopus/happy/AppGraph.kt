@@ -879,12 +879,18 @@ class AppGraph(
         started = (started + if (value) 1 else -1).coerceAtLeast(0)
         val was = foreground.value
         foreground.value = started > 0
+        linksRun.value = foreground.value || callHeld
         if (!was && foreground.value) Timing.foreground()
         if (was && !foreground.value) {
             Timing.mark("background")
             agentSessions.backgrounded()
         }
     }
+
+    /** A live call is held up with the app off screen ([com.slopus.happy.call.CallService]): the open connection's link runs on for its reads and sends. Main thread. */
+    private var callHeld = false
+    /** When the open agent connection's link runs: in the foreground, or through a held call. */
+    private val linksRun = MutableStateFlow(false)
 
     /** Each agent connection's live link and cached home (AgentSessions). */
     val agentSessions = AgentSessions(
@@ -894,7 +900,7 @@ class AppGraph(
         cacheDir = File(appContext.noBackupFilesDir, "agent-connections"),
         stagedFiles = File(appContext.cacheDir, com.slopus.happy.conversation.MediaFiles.DIRECTORY),
         openId = openAgentId,
-        foreground = isForeground,
+        foreground = linksRun.asStateFlow(),
         network = appContext.defaultNetwork(),
         chime = CompletionChime(appContext)::play,
         // In the background its notification is what is heard.
@@ -1055,6 +1061,10 @@ class AppGraph(
             cli = cliCalls,
             subscription = subscription,
             offers = offers,
+            keepLinks = { held ->
+                callHeld = held
+                linksRun.value = foreground.value || held
+            },
         )
     }
 
