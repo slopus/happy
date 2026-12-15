@@ -27,6 +27,7 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.home.AccountMenuSpec
@@ -206,6 +207,16 @@ class OnboardingAccountBarTest {
         val name = rule.node(CloudOnboardingTags.SERVER_NAME).bounds
         val skip = rule.onNodeWithText("Skip for now").bounds
         assertTrue("clear of Skip", name.right <= skip.left)
+    }
+
+    @Test
+    fun theClearCardBarKeepsGetHelpBesideSkip() {
+        rule.setHappyContent { Flow(listOf(gate("paymentMethod", Kind.PaymentMethod)), kept = false) }
+        rule.node(AccountMenuTags.BUTTON).assertDoesNotExist()
+        val more = rule.node(CloudTags.MENU)
+        assertTrue(rule.onNodeWithText("Skip for now").bounds.right <= more.bounds.left)
+        more.performTouchInput { click() }
+        rule.onNodeWithText("Get help").assertExists()
     }
 
     @Test
