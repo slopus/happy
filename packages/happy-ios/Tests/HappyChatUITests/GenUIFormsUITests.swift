@@ -50,24 +50,30 @@ final class GenUIFormsUITests: XCTestCase {
     /// Scrolls up to `element` (newest is at the foot) until it can be tapped.
     private func reach(_ element: XCUIElement, up: Bool = true) {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never drawn")
-        for _ in 0..<12 where !inView(element) {
+        for _ in 0..<12 {
+            // Each visibility check queries the app several times. Stop
+            // polling as soon as the field clears both bars.
+            if inView(element) { return }
             // Under the bar or the composer still counts as hittable: drag
             // gently toward the open middle of the screen.
             let frame = element.frame
             let below = element.isHittable ? frame.midY > app.frame.height / 2 : !up
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: below ? -220 : 220)))
+            // Drag on the chat margin. Date fields and multiline editors
+            // in the middle of the card can consume the gesture themselves.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: below ? -220 : 220)),
+                        withVelocity: .slow, thenHoldForDuration: 0.1)
             sleep(1)
         }
         if !inView(element) { shoot("unreached") }
-        XCTAssertTrue(inView(element), "\(element) can't be reached")
+        XCTAssertTrue(inView(element), "\(element) at \(element.frame) can't be reached below \(app.navigationBars.firstMatch.frame)")
     }
 
     /// Hittable and clear of the bar above and the composer below.
     private func inView(_ element: XCUIElement) -> Bool {
         guard element.isHittable else { return false }
-        let frame = element.frame, height = app.frame.height
-        return frame.minY > height * 0.14 && frame.maxY < height * 0.8
+        let frame = element.frame, bar = app.navigationBars.firstMatch.frame
+        return frame.minY > bar.maxY && frame.maxY < app.frame.height * 0.8
     }
 
     private func keyboardShows() {
