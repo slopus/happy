@@ -58,12 +58,6 @@ extension Strings {
             static let close = "Close"
             static let done = "Done"
 
-            static func savedTeam(_ server: String) -> String { "Saved in \(server) for everyone to use." }
-            static let savedPrivate = "Private. Only you can use it."
-            static let savedBedrock = "Saved for the team. Bedrock is team only."
-            static let keepPrivate = "Keep private"
-            static let shareWithTeam = "Share with team"
-
             static let connectWith = "Connect with"
             /// Who bills a key, and where to make one.
             static func keyVendor(_ provider: ProviderRow.Provider) -> String {
