@@ -599,8 +599,9 @@ internal fun CloudOnboardingFlow(
             val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
             Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 com.slopus.happy.ui.connection.CloudBar(ink, onBack = null) {
+                    // Skip takes the ⋮'s place where it is shown (Kirill, 2026-12-15).
                     if (barAction != null) BarTextControl(barAction, ink)
-                    com.slopus.happy.ui.connection.GetHelpMenu(ink)
+                    else com.slopus.happy.ui.connection.GetHelpMenu(ink)
                 }
             }
         }
@@ -663,11 +664,12 @@ internal fun OnboardingAccountBar(
                 )
             },
             actions = {
+                // Every step's ⋮, with Get help, save where Skip takes its place (Kirill, 2026-12-15).
                 if (barAction != null) Box(Modifier.glass(RoundedCornerShape(percent = 50))) {
                     BarTextControl(barAction, ink)
+                } else {
+                    com.slopus.happy.ui.connection.GetHelpMenu(ink)
                 }
-                // Every step's ⋮, with Get help (Kirill, 2026-12-15).
-                com.slopus.happy.ui.connection.GetHelpMenu(ink)
             },
             inset = com.slopus.happy.ui.components.HomeCardSpec.inset,
         )

@@ -210,12 +210,25 @@ class OnboardingAccountBarTest {
     }
 
     @Test
-    fun theClearCardBarKeepsGetHelpBesideSkip() {
+    fun skipTakesTheClearBarsMenuPlace() {
         rule.setHappyContent { Flow(listOf(gate("paymentMethod", Kind.PaymentMethod)), kept = false) }
         rule.node(AccountMenuTags.BUTTON).assertDoesNotExist()
-        val more = rule.node(CloudTags.MENU)
-        assertTrue(rule.onNodeWithText("Skip for now").bounds.right <= more.bounds.left)
-        more.performTouchInput { click() }
+        rule.onNodeWithText("Skip for now").assertExists()
+        rule.node(CloudTags.MENU).assertDoesNotExist()
+    }
+
+    @Test
+    fun skipTakesTheAccountBarsMenuPlace() {
+        rule.setHappyContent { Flow(listOf(gate("paymentMethod", Kind.PaymentMethod))) }
+        rule.node(AccountMenuTags.BUTTON).assertExists()
+        rule.onNodeWithText("Skip for now").assertExists()
+        rule.node(CloudTags.MENU).assertDoesNotExist()
+    }
+
+    @Test
+    fun aStepWithoutSkipKeepsGetHelp() {
+        rule.setHappyContent { Flow(listOf(profile, inference)) }
+        rule.node(CloudTags.MENU).performTouchInput { click() }
         rule.onNodeWithText("Get help").assertExists()
     }
 
