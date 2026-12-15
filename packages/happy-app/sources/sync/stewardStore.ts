@@ -122,6 +122,7 @@ export function applyStewardSnapshot(
         : fullApplied && prev
             ? {
                 ...prev.snapshot,
+                dynamicModels: snapshot.dynamicModels,
                 config: snapshot.config,
                 memories: mergeNewerMemories(snapshot.memories),
             }

@@ -291,6 +291,11 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             return { scope, agent: target.key, choices };
         });
     };
+    const handoffCatalog = selected !== 'codex' && available.some(agent => agent.key === 'codex')
+        ? getLatestSessionModelMetadata({ sessions, selectedMachineId: machineId, agent: 'codex', codexAccountProfileId: accountProfile })
+        : null;
+    const preferredCodexHandoffModel = handoffCatalog?.models?.find(m => m.code === defaults?.codex?.modelMode)
+        ?? handoffCatalog?.models?.find(m => m.isDefault);
     const nativeRoutes = selected === 'codex' ? magpieModels.map(model => ({
         ...model, key: `magpie::${model.key}`, connectionLabel: 'Magpie',
     })) : [];
@@ -350,6 +355,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         submit: submitNewSession,
         submitInChat,
         submitNewSession,
+        preferredCodexHandoffModel: preferredCodexHandoffModel?.code,
         canSelectHandoffAgent: (agentKey: string) => (
             effectiveOnline
             && !busy

@@ -100,7 +100,7 @@ export const StewardContextMenuSection = React.memo(function StewardContextMenuS
                                 ? t('steward.checkingNow')
                                 : props.sessionMuted
                                     ? t('steward.sessionMutedHint')
-                                    : t('steward.sessionActiveHint', { model: props.config.model })}
+                                    : t('steward.sessionActiveHint', { model: props.config.model === 'default' ? t('agentInput.model.cliAutomatic') : props.config.model })}
                     </Text>
                 </View>
                 <Switch

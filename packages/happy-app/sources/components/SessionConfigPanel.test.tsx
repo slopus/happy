@@ -150,7 +150,7 @@ vi.mock('@/hooks/useNewSessionDraft', async () => {
     const store = create<any>((set, get) => ({
         input: '', selectedMachineId: 'mac', selectedPath: '~/happy', agentType: 'codex',
         permissionMode: 'yolo', modelMode: 'gpt-5.6-sol', effortLevel: 'high', fastMode: false,
-        modelSelection: { agent: 'codex', defaultValue: 'gpt-6.1-sol' },
+        modelSelection: { agent: 'codex', defaultValue: 'default' },
         effortSelection: { agent: 'codex', defaultValue: 'medium' },
         sessionType: 'simple', worktreeKey: null,
         setMachineId: (selectedMachineId: string) => set({ selectedMachineId }),
@@ -271,7 +271,7 @@ describe('SessionConfigPanel composer layout', () => {
         mocks.cliAvailability.codex = true;
         mocks.configuredAgents = { mac: ['codex', 'claude'], 'other-mac': ['codex'] };
         mocks.agentDefaultOverrides = {};
-        mocks.draftStore.setState({ useMagpie: undefined, modelSelection: { agent: 'codex', defaultValue: 'gpt-6.1-sol' },
+        mocks.draftStore.setState({ useMagpie: undefined, modelSelection: { agent: 'codex', defaultValue: 'default' },
             effortSelection: { agent: 'codex', defaultValue: 'medium' }, input: '', selectedMachineId: 'mac', selectedPath: '~/happy', agentType: 'codex', permissionMode: 'yolo', modelMode: 'gpt-5.6-sol', effortLevel: 'high', fastMode: false, sessionType: 'simple', worktreeKey: null });
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

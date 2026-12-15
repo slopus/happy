@@ -1,12 +1,16 @@
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { resolveExecutable } from '@/environment/processRunner';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { spawn as crossSpawn } from 'cross-spawn';
 import type { StewardEffort, StewardEngine, StewardTokenUsage } from '@slopus/happy-wire';
 import { installedClaudeExecutable } from '@/claude/installedClaude';
 import { buildClaudeProcessEnv } from '@/claude/sdk/claudeProcessEnv';
-import { resolveCodexExecutablePath } from '@/codex/codexAppServerClient';
+import { toModelOption } from '@/codex/sessionConfigMetadata';
+import { CodexAppServerClient, resolveCodexExecutablePath } from '@/codex/codexAppServerClient';
 import { resolveCodexHome } from '@/codex/codexHome';
 
 export interface StewardJudgeRunInput {
@@ -31,6 +35,7 @@ export interface StewardJudgeBinaryConfig {
     codexBinary?: string;
     codexHome?: string;
     claudeBinary?: string;
+    agyBinary?: string;
     cwd?: string;
     env?: NodeJS.ProcessEnv;
 }
@@ -148,8 +153,8 @@ function buildCodexArgs(model: string, effort: StewardEffort): string[] {
         'features.memories': false,
         web_search: 'disabled',
         project_doc_max_bytes: 0,
-        model,
-        model_reasoning_effort: effort,
+        ...(model !== 'default' ? { model } : {}),
+        ...(effort !== 'default' ? { model_reasoning_effort: effort } : {}),
     };
     const args = ['app-server', '--stdio'];
     for (const [key, value] of Object.entries(config)) {
@@ -240,6 +245,36 @@ function resolveClaudeBinaryPath(binaries?: StewardJudgeBinaryConfig, sourceEnv:
         return installedClaudeExecutable(lookupEnv);
     } catch {
         throw new StewardJudgeError('claude-unavailable');
+    }
+}
+
+// Use the judge's connection, never a managed account, Magpie or another session's catalog.
+export async function readStewardCodexModels(binaries?: StewardJudgeBinaryConfig) {
+    const source = binaries?.env ?? process.env;
+    const workspace = await createIsolatedCodexWorkspace(binaries?.codexHome ?? resolveCodexHome({ env: source }));
+    const env = buildCodexEnv(source, workspace.codexHome, workspace.emptyCwd);
+    if (binaries?.codexBinary || source.HAPPY_CODEX_PATH) env.HAPPY_CODEX_PATH = binaries?.codexBinary ?? source.HAPPY_CODEX_PATH;
+    const client = new CodexAppServerClient(undefined, { type: 'spawn' }, env, undefined, workspace.emptyCwd);
+    try {
+        await client.connect();
+        const models = new Map<string, { code: string; value: string; isDefault?: boolean; supportedEffortLevels: string[] }>();
+        const cursors = new Set<string>();
+        let cursor: string | null = null;
+        do {
+            const page = await client.listModels({ cursor, limit: 100, includeHidden: false });
+            for (const model of page.data) {
+                if (model.hidden) continue;
+                const option = toModelOption(model);
+                models.set(option.code, { code: option.code, value: option.value, isDefault: option.isDefault,
+                    supportedEffortLevels: option.supportedEffortLevels ?? [] });
+            }
+            cursor = page.nextCursor ?? null;
+            if (cursor && (cursors.has(cursor) || cursors.size >= 20)) throw new StewardJudgeError('codex-rpc-error');
+            if (cursor) cursors.add(cursor);
+        } while (cursor);
+        return [...models.values()];
+    } finally {
+        try { await client.disconnect(); } finally { await rm(workspace.root, { recursive: true, force: true }); }
     }
 }
 
@@ -401,7 +436,7 @@ async function runCodexJudge(
             dynamicTools: [],
             approvalPolicy: 'never',
             sandbox: 'read-only',
-            model: input.model,
+            ...(input.model !== 'default' ? { model: input.model } : {}),
             baseInstructions: input.systemPrompt,
             developerInstructions: 'Return strictly valid JSON only. No tools, files, or network calls.',
         });
@@ -421,8 +456,8 @@ async function runCodexJudge(
             threadId,
             input: [{ type: 'text', text: input.userPrompt }],
             environments: [],
-            model: input.model,
-            effort: input.effort,
+            ...(input.model !== 'default' ? { model: input.model } : {}),
+            ...(input.effort !== 'default' ? { effort: input.effort } : {}),
         });
         void startAck.catch(err => {
             if (!turnCompleted) {
@@ -480,7 +515,8 @@ async function runClaudeJudge(
         '--disable-slash-commands',
         '--no-session-persistence',
         '--permission-mode', 'dontAsk',
-        '--model', input.model,
+        ...(input.model !== 'default' ? ['--model', input.model] : []),
+        ...(input.effort !== 'default' ? ['--effort', input.effort] : []),
         '--system-prompt', input.systemPrompt,
     ];
 
@@ -649,8 +685,177 @@ async function runClaudeJudge(
     }
 }
 
+const AGY_JUDGE = 'paws-steward-judge';
+const AGY_SETTINGS = JSON.stringify({
+    toolPermission: 'strict',
+    allowNonWorkspaceAccess: false,
+    permissions: { deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'mcp(*)', 'search_web(*)'] },
+});
+
+// macOS resolves the default keychain relative to HOME. Preserve access through
+// Security.framework only for the user's standard login keychain. Never copy
+// keychain data, change the default, export a secret or link the whole Library.
+export async function linkAgyLoginKeychain(root: string, home: string, nativeDefault: string) {
+    const relative = 'Library/Keychains/login.keychain-db';
+    const login = join(home, relative);
+    if (nativeDefault !== login) return;
+    const info = await lstat(login);
+    if (!info.isFile() || info.uid !== process.getuid?.()) return;
+    await mkdir(join(root, 'Library', 'Keychains'), { recursive: true, mode: 0o700 });
+    await symlink(login, join(root, relative));
+}
+
+// AGY headless stores local conversations even for print. Run in a disposable
+// profile, with only the existing native login and a custom tool-free agent.
+async function runAgyJudge(input: StewardJudgeRunInput, binaries?: StewardJudgeBinaryConfig): Promise<StewardJudgeRunResult> {
+    if (input.signal.aborted) throw new StewardJudgeError('cancelled');
+    const source = binaries?.env ?? process.env;
+    const home = source.HOME || homedir();
+    const binary = binaries?.agyBinary ?? await resolveExecutable('agy', source.PATH, [join(home, '.local/bin/agy')]);
+    if (!binary) throw new StewardJudgeError('agy-unavailable');
+    const root = await mkdtemp(join(tmpdir(), 'paws-steward-agy-'));
+    const data = join(root, '.gemini', 'antigravity-cli');
+    const config = join(root, '.gemini', 'config');
+    const cwd = join(root, 'work');
+    const env: NodeJS.ProcessEnv = {
+        HOME: root, USERPROFILE: root, TMPDIR: root, JETSKI_APP_DATA_DIR: data, AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
+    };
+    for (const key of ['PATH', 'LANG', 'SystemRoot', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS', 'HTTP_PROXY', 'HTTPS_PROXY',
+        'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']) {
+        if (source[key]) env[key] = source[key];
+    }
+    const deadline = AbortSignal.timeout(input.timeoutMs ?? 35_000);
+    const signal = AbortSignal.any([deadline, input.signal]);
+    try {
+        await mkdir(cwd, { mode: 0o700 });
+        await mkdir(data, { recursive: true, mode: 0o700 });
+        await mkdir(join(config, 'agents'), { recursive: true, mode: 0o700 });
+        await writeFile(join(config, 'agents', AGY_JUDGE + '.md'), [
+            '---', 'name: ' + AGY_JUDGE, 'description: Private single-turn classifier',
+            'excludeDefaultComponents: true', 'tools: []', '---', input.systemPrompt,
+        ].join('\n'), { mode: 0o600 });
+        const deny = process.platform === 'win32' ? 'echo {"decision":"deny"}' : `echo '{"decision":"deny"}'`;
+        await writeFile(join(config, 'hooks.json'), JSON.stringify({
+            steward: { PreToolUse: [{ matcher: '.*', hooks: [{ command: deny }] }] },
+        }), { mode: 0o600 });
+        // excludeDefaultComponents was introduced in 1.2.1. Older CLIs can
+        // ignore the field and expose built-ins despite an empty tools list.
+        const execute = promisify(execFile);
+        const options = { env, cwd, signal, killSignal: 'SIGKILL' as const, maxBuffer: MAX_OUTPUT_BYTES };
+        const version = (await execute(binary, ['--version'], options)).stdout.trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
+        const [major, minor, patch] = version?.slice(1).map(Number) ?? [];
+        if (!version || major < 1 || (major === 1 && (minor < 2 || (minor === 2 && patch < 1)))) {
+            throw new StewardJudgeError('permission-denied');
+        }
+        // An unknown --agent can silently fall back to the built-in agent.
+        const check = await execute(binary, ['agents'], options);
+        if (!check.stdout.split(/\r?\n/).some(line => line.trim() === AGY_JUDGE)) {
+            throw new StewardJudgeError('permission-denied');
+        }
+        if (signal.aborted) throw new StewardJudgeError('cancelled');
+        // Discovery is local and does not need the login. Copy it only for the single turn.
+        const login = 'antigravity-oauth-token';
+        try {
+            await copyFile(join(source.JETSKI_APP_DATA_DIR || join(home, '.gemini', 'antigravity-cli'), login), join(data, login));
+        } catch (error) {
+            // Native keychain logins don't necessarily have a file fallback.
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            if (process.platform === 'darwin' && home === homedir()) {
+                const native = await execute('/usr/bin/security', ['default-keychain', '-d', 'user'], {
+                    ...options, env: { HOME: home },
+                }).catch(() => null);
+                if (native) await linkAgyLoginKeychain(root, home, native.stdout.trim().replace(/^"|"$/g, ''));
+            }
+        }
+        if (signal.aborted) throw new StewardJudgeError('cancelled');
+        const child = crossSpawn(binary, [
+            '--agent', AGY_JUDGE, '--settings', AGY_SETTINGS, '--disable-slash-commands',
+            '--input-format', 'stream-json', '--output-format', 'stream-json',
+            ...(input.model !== 'default' ? ['--model', input.model] : []),
+            ...(input.effort !== 'default' ? ['--effort', input.effort] : []),
+        ], { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+        return await new Promise<StewardJudgeRunResult>((resolve, reject) => {
+            let initialized = false;
+            let initializedModel: string | undefined;
+            let result: StewardJudgeRunResult | undefined;
+            let error: StewardJudgeError | undefined;
+            let bytes = 0;
+            const fail = (code: string) => {
+                error ??= new StewardJudgeError(code, result?.usage);
+                child.kill('SIGKILL');
+            };
+            const abort = () => fail('cancelled');
+            signal.addEventListener('abort', abort, { once: true });
+            child.on('error', () => fail('agy-unavailable'));
+            child.stdin!.on('error', () => fail('agy-disconnected'));
+            child.stderr!.resume();
+            child.stdout!.on('data', chunk => {
+                bytes += chunk.length;
+                if (bytes > MAX_OUTPUT_BYTES) fail('output-limit');
+            });
+            const lines = createInterface({ input: child.stdout! });
+            lines.on('line', line => {
+                if (error || !line.trim()) return;
+                try {
+                    const event = JSON.parse(line);
+                    if (result) return fail('agy-failed');
+                    if (!initialized) {
+                        // v1.5.21 init.tools enumerates the CLI registry, even for
+                        // custom agents. Bind the exact profile and enforce its policy.
+                        if (event.event === 'result' && event.result?.status === 'ERROR') {
+                            return fail(/authentication|not logged in|sign in/i.test(event.result.error ?? '')
+                                ? 'agy-login-unavailable' : 'agy-unavailable');
+                        }
+                        if (event.event !== 'init' || event.init?.agent !== AGY_JUDGE
+                            || event.init?.permission_mode !== 'strict'
+                            || (input.model !== 'default' && event.init.model !== input.model)) return fail('permission-denied');
+                        initialized = true;
+                        initializedModel = typeof event.init.model === 'string' ? event.init.model : undefined;
+                    } else if (event.event === 'step_update') {
+                        if (!['user_input', 'agent_response', 'checkpoint'].includes(event.step_update?.step_type)) {
+                            return fail('tool-request-denied');
+                        }
+                    } else if (event.event === 'result') {
+                        const output = event.result;
+                        if (output?.status !== 'SUCCESS' || output.num_turns !== 1 || typeof output.response !== 'string'
+                            || !output.response.trim()) return fail('agy-failed');
+                        const usage = output.usage;
+                        result = {
+                            text: output.response.trim(),
+                            actualModel: typeof output.model === 'string' ? output.model : initializedModel ?? input.model,
+                            usage: {
+                                inputTokens: finiteInt(usage?.input_tokens),
+                                cachedInputTokens: finiteInt(usage?.cache_read_tokens),
+                                outputTokens: finiteInt(usage?.output_tokens),
+                                reported: finiteInt(usage?.input_tokens) !== null || finiteInt(usage?.output_tokens) !== null,
+                            },
+                        };
+                    } else fail('tool-request-denied');
+                } catch { fail('agy-failed'); }
+            });
+            child.once('close', code => {
+                signal.removeEventListener('abort', abort);
+                lines.close();
+                if (error || !result || code !== 0) reject(error ?? new StewardJudgeError('agy-failed'));
+                else resolve(result);
+            });
+            if (signal.aborted) return abort();
+            child.stdin!.end(JSON.stringify({ event: 'user', message: { content: input.userPrompt } }) + '\n');
+        });
+    } catch (error) {
+        if (input.signal.aborted) throw new StewardJudgeError('cancelled');
+        if (deadline.aborted) throw new StewardJudgeError('timeout');
+        if (error instanceof StewardJudgeError) throw error;
+        throw new StewardJudgeError('agy-unavailable');
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+}
+
 export function createStewardJudgeRunner(binaries?: StewardJudgeBinaryConfig): StewardJudgeExecutor {
     return async (input: StewardJudgeRunInput) => {
+        if (/^[-\s]|[\x00-\x1f]/.test(input.model)) throw new StewardJudgeError('invalid-model');
+        if (input.engine === 'antigravity') return runAgyJudge(input, binaries);
         if (input.engine === 'claude') {
             return runClaudeJudge(input, binaries);
         }

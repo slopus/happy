@@ -42,7 +42,7 @@ describe('mergeCodexSessionConfigIntoMetadata', () => {
         });
 
         expect(next.models).toEqual([
-            { code: 'gpt-5.5', value: 'GPT-5.5', description: 'Primary', supportedEffortLevels: ['medium', 'high'], serviceTiers: [] },
+            { code: 'gpt-5.5', value: 'GPT-5.5', description: 'Primary', isDefault: true, supportedEffortLevels: ['medium', 'high'], serviceTiers: [] },
             { code: 'gpt-5.4', value: 'GPT-5.4', description: 'Pinned', supportedEffortLevels: ['minimal', 'xhigh'], serviceTiers: [] },
         ]);
         expect(next.modelsUpdatedAt).toBe(11);

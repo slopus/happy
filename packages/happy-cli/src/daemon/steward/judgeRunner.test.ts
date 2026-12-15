@@ -1,8 +1,8 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { StewardJudgeError, createStewardJudgeRunner } from './judgeRunner';
+import { StewardJudgeError, createStewardJudgeRunner, linkAgyLoginKeychain } from './judgeRunner';
 
 const dirs: string[] = [];
 
@@ -352,4 +352,86 @@ rl.on('line', () => {
         expect(jsRes.text).toBe('{"decision":"silent","summary":"js"}');
         expect(jsRes.usage).toEqual({ inputTokens: 610, cachedInputTokens: 180, outputTokens: 22, reported: true });
     });
+});
+
+describe('AGY single-turn judge', () => {
+    it.skipIf(process.platform === 'win32')('preserves only the standard native login keychain and never copies or removes it', async () => {
+        const home = await makeTempDir();
+        const root = await makeTempDir();
+        const relative = 'Library/Keychains/login.keychain-db';
+        const source = join(home, relative);
+        const target = join(root, relative);
+        await mkdir(join(home, 'Library/Keychains'), { recursive: true });
+        await writeFile(source, 'fixture');
+        await linkAgyLoginKeychain(root, home, join(home, 'other.keychain-db'));
+        await expect(readlink(target)).rejects.toMatchObject({ code: 'ENOENT' });
+        await linkAgyLoginKeychain(root, home, source);
+        expect(await readlink(target)).toBe(source);
+        await rm(root, { recursive: true, force: true });
+        expect(await readFile(source, 'utf8')).toBe('fixture');
+        await rm(source);
+        await symlink(join(home, 'other.keychain-db'), source);
+        await linkAgyLoginKeychain(root, home, source);
+        await expect(readlink(target)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    async function fixture(hasFileLogin = true) {
+        const home = await makeTempDir();
+        const data = join(home, '.gemini', 'antigravity-cli');
+        await mkdir(data, { recursive: true });
+        if (hasFileLogin) await writeFile(join(data, 'antigravity-oauth-token'), 'fake');
+        const binary = await makeFakeBinary(`
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const agent = 'paws-steward-judge';
+if (args[0] === '--version') { console.log('1.5.21'); process.exit(0); }
+if (args[0] === 'agents') { console.log(agent); process.exit(0); }
+const get = flag => args[args.indexOf(flag) + 1];
+const profile = path.join(process.env.HOME, '.gemini/config');
+const definition = fs.readFileSync(path.join(profile, 'agents', agent + '.md'), 'utf8');
+if (process.env.HOME === ${JSON.stringify(home)} || process.env.UNRELATED_SECRET ||
+    !definition.includes('excludeDefaultComponents: true') || !definition.includes('tools: []') ||
+    !fs.existsSync(path.join(profile, 'hooks.json')) || !args.includes('--disable-slash-commands') ||
+    JSON.parse(get('--settings')).toolPermission !== 'strict' || get('--agent') !== agent ||
+    get('--model') !== 'future' || get('--effort') !== 'deep' || args.includes('private')) process.exit(2);
+const emit = x => console.log(JSON.stringify(x));
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+ const prompt = JSON.parse(line).message.content;
+ if (prompt === 'signed-out') return emit({event:'result',result:{status:'ERROR',error:'authentication failed or timed out'}});
+ emit({event:'init', init:{ agent: prompt === 'wrong' ? 'other' : agent, model:'future', permission_mode:'strict' }});
+ if (prompt === 'tool') emit({event:'step_update',step_update:{step_type:'tool'}});
+ if (prompt === 'timeout') {setTimeout(()=>{}, 60000); return;}
+ fs.writeFileSync(path.join(process.env.JETSKI_APP_DATA_DIR, 'history'), prompt);
+ emit({event:'result', result:{status:'SUCCESS',num_turns:prompt === 'extra' ? 2 : 1,
+  response:process.env.HOME,usage:{input_tokens:33,cache_read_tokens:10,output_tokens:2}}});
+});
+`);
+        const run = createStewardJudgeRunner({ agyBinary: binary, env: { PATH: process.env.PATH, HOME: home, UNRELATED_SECRET: 'private' } });
+        return (userPrompt: string, timeoutMs?: number) => run({
+            engine: 'antigravity', model: 'future', effort: 'deep', systemPrompt: 'private', userPrompt,
+            signal: new AbortController().signal, timeoutMs,
+        });
+    }
+
+    it('keeps prompts off argv, isolates native state, removes transient history and reports usage', async () => {
+        const run = await fixture();
+        const result = await run('private');
+        expect(result.actualModel).toBe('future');
+        expect(result.usage).toEqual({ inputTokens: 33, cachedInputTokens: 10, outputTokens: 2, reported: true });
+        const { stat } = await import('node:fs/promises');
+        await expect(stat(result.text)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('lets AGY use native credential storage without requiring a fallback file', async () => {
+        const run = await fixture(false);
+        expect((await run('private')).actualModel).toBe('future');
+    });
+
+    it.each([['signed-out', 'agy-login-unavailable'], ['wrong', 'permission-denied'], ['tool', 'tool-request-denied'], ['extra', 'agy-failed'], ['timeout', 'timeout']])(
+        'rejects %s without switching engines', async (input, code) => {
+            const run = await fixture();
+            await expect(run(input, input === 'timeout' ? 500 : 5000)).rejects.toMatchObject({ code });
+        },
+    );
 });

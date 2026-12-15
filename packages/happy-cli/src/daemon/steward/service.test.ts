@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StewardJudgeError, type StewardJudgeExecutor } from './judgeRunner';
-import { buildStewardJudgePrompt } from './prompt';
+import { buildStewardJudgePrompt, parseStewardJudgeOutput } from './prompt';
 import { createStewardService } from './service';
 
 const createdDirs: string[] = [];
@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe('createStewardService', () => {
-    it('starts enabled by default with Codex gpt-6.3-astra (low) and enforces zero-cost pre-flight gates', async () => {
+    it('starts enabled by default with the native Codex model and effort and enforces zero-cost pre-flight gates', async () => {
         const dir = await makeTempDir();
         const executor = vi.fn<StewardJudgeExecutor>(async () => ({
             text: JSON.stringify({ decision: 'silent', summary: '正常问答' }),
@@ -32,8 +32,8 @@ describe('createStewardService', () => {
         if (!stateRes.success) throw new Error('unexpected');
         expect(stateRes.state?.config.enabled).toBe(true);
         expect(stateRes.state?.config.engine).toBe('codex');
-        expect(stateRes.state?.config.model).toBe('gpt-6.3-astra');
-        expect(stateRes.state?.config.effort).toBe('low');
+        expect(stateRes.state?.config.model).toBe('default');
+        expect(stateRes.state?.config.effort).toBe('default');
 
         // Below minTurns (default 2) -> zero-cost skip without invoking executor!
         const skipShort = await service.handle({
@@ -463,8 +463,8 @@ describe('createStewardService', () => {
         const abortedRes = await inflight;
         expect(abortedRes.success && abortedRes.cancelled).toBe(true);
         expect(abortedRes.success && abortedRes.record?.usage.inputTokens).toBe(512);
-        expect(abortedRes.success && abortedRes.stats?.today.byModel['Codex · gpt-6.3-astra (low)']?.inputReportedRuns).toBe(1);
-        expect(abortedRes.success && abortedRes.stats?.today.byModel['Codex · gpt-6.3-astra (low)']?.cachedReportedRuns).toBe(0);
+        expect(abortedRes.success && abortedRes.stats?.today.byModel['Codex · default']?.inputReportedRuns).toBe(1);
+        expect(abortedRes.success && abortedRes.stats?.today.byModel['Codex · default']?.cachedReportedRuns).toBe(0);
         service.dispose();
 
         // P2-7 + P2-10 + P2-8: Arbitrary exception with path/token -> allowlisted safe error code, counted in errors (not silent!)
@@ -1126,4 +1126,46 @@ describe('createStewardService', () => {
         }
         svc.dispose();
     });
+});
+
+it('grounds model recommendations in the picker and suppresses stale references after upgrades', () => {
+    const request = {
+        action: 'advise' as const, requestId: 'request', sessionId: 'session', turnId: 'turn',
+        currentAgent: 'codex', availableAgents: ['codex' as const, 'antigravity' as const], canOpenSideChat: true,
+        preferredModels: { codex: 'gpt-6.3-astra' }, turnCount: 5, lastAssistantChars: 120,
+        recentMessages: [{ role: 'assistant' as const, text: 'Old suggestion: Codex 6.1 Sol' }],
+    };
+    const prefs = { all: [], positives: [], negatives: [] };
+    expect(JSON.parse(buildStewardJudgePrompt(request, prefs).userPrompt).preferredModels).toEqual(request.preferredModels);
+    const decision = (model: string) => parseStewardJudgeOutput(JSON.stringify({
+        decision: 'suggest', kind: 'delegate', ctaLabel: 'Review', reason: 'Review with ' + model, prefillText: 'Review it',
+    }), request, prefs);
+    expect(decision('Codex 6.1 Sol').outcome).toBe('silent');
+    expect(decision('GPT-6.3 Astra').outcome).toBe('suggested');
+    request.preferredModels.codex = 'gpt-9.4-next';
+    expect(decision('GPT-6.3 Astra').outcome).toBe('silent');
+    expect(decision('gpt-9.4-next').outcome).toBe('suggested');
+    expect(decision('Codex').outcome).toBe('suggested');
+});
+
+it('saves AGY picks per machine and keeps actual AGY usage separate from Claude', async () => {
+    const baseDir = await makeTempDir();
+    const executor = vi.fn<StewardJudgeExecutor>(async () => ({
+        text: '{"decision":"silent"}', actualModel: 'native-model',
+        usage: { inputTokens: 2, cachedInputTokens: 1, outputTokens: 4, reported: true },
+    }));
+    const initial = createStewardService({ baseDir, executor });
+    await initial.handle({ action: 'update_config', patch: { engine: 'antigravity', model: 'custom', effort: 'future' } });
+    initial.dispose();
+    const service = createStewardService({ baseDir, executor });
+    const response = await service.handle({
+        action: 'advise', requestId: 'req', sessionId: 's1', turnId: 'turn', currentAgent: 'codex',
+        availableAgents: ['codex', 'antigravity'], canOpenSideChat: true, turnCount: 5, lastAssistantChars: 200,
+        recentMessages: [{ role: 'assistant', text: 'test' }],
+    });
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ engine: 'antigravity', model: 'custom', effort: 'future' }));
+    expect(response.success && response.stats?.today.byModel['AGY · native-model (future)']?.runs).toBe(1);
+    const changed = await service.handle({ action: 'update_config', patch: { engine: 'claude' } });
+    expect(changed.success && changed.state?.config).toMatchObject({ engine: 'claude', model: 'default', effort: 'default' });
+    service.dispose();
 });

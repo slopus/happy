@@ -10,6 +10,7 @@ import {
 import {
     StewardJudgeError,
     createStewardJudgeRunner,
+    readStewardCodexModels,
     emptyUsage,
     type StewardJudgeBinaryConfig,
     type StewardJudgeExecutor,
@@ -44,12 +45,17 @@ interface InFlightAdvise {
 }
 
 const SAFE_JUDGE_ERROR_CODES = new Set([
+    'invalid-model',
     'codex-unavailable',
     'codex-disconnected',
     'codex-rpc-error',
     'codex-thread-failed',
     'codex-turn-failed',
     'codex-failed',
+    'agy-unavailable',
+    'agy-login-unavailable',
+    'agy-failed',
+    'agy-disconnected',
     'claude-unavailable',
     'claude-disconnected',
     'claude-error',
@@ -87,6 +93,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
         const snap = await store.getSnapshotData(sessionId, now());
         return {
             protocolVersion: STEWARD_PROTOCOL_VERSION,
+            dynamicModels: true,
             revision: snap.revision,
             config: snap.config,
             sessionMuted: snap.sessionMuted,
@@ -234,7 +241,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         durationMs,
                         engine: config.engine,
                         model: config.model,
-                        effort: config.engine === 'codex' ? config.effort : null,
+                        effort: config.effort === 'default' ? null : config.effort,
                         outcome: 'cancelled',
                         summary: cancelledSummary,
                         suggestion: null,
@@ -261,9 +268,12 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                     durationMs,
                     engine: config.engine,
                     model: config.model,
-                    effort: config.engine === 'codex' ? config.effort : null,
+                    effort: config.effort === 'default' ? null : config.effort,
                     outcome: 'error',
-                    summary: sanitizeSummary(
+                    summary: code === 'agy-login-unavailable'
+                        ? (locale === 'en' ? 'The isolated judge could not access your AGY sign-in'
+                            : locale === 'zh-Hant' ? '隔離的輕判斷程序無法使用本機 AGY 登入狀態' : '隔离的轻判断进程无法使用本机 AGY 登录状态')
+                        : sanitizeSummary(
                         locale === 'en'
                             ? `Judge unavailable (${code})`
                             : locale === 'zh-Hant'
@@ -309,7 +319,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                             durationMs,
                             engine: config.engine,
                             model: run.actualModel || config.model,
-                            effort: config.engine === 'codex' ? config.effort : null,
+                            effort: config.effort === 'default' ? null : config.effort,
                             outcome: 'cancelled',
                             summary: cancelledSummary,
                             suggestion: null,
@@ -340,7 +350,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         durationMs,
                         engine: config.engine,
                         model: run.actualModel || config.model,
-                        effort: config.engine === 'codex' ? config.effort : null,
+                        effort: config.effort === 'default' ? null : config.effort,
                         outcome: parsed.outcome,
                         summary: parsed.summary,
                         suggestion: parsed.outcome === 'suggested' ? parsed.suggestion : null,
@@ -379,6 +389,13 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                     case 'get_state': {
                         const state = await buildStateSnapshot(request.sessionId);
                         return { success: true, state };
+                    }
+                    case 'codex_catalog': {
+                        try {
+                            return { success: true, codexModels: await readStewardCodexModels(options.binaries) };
+                        } catch {
+                            return { success: false, errorCode: 'codex-unavailable', error: 'Codex catalog unavailable' };
+                        }
                     }
                     case 'update_config': {
                         if (request.patch.enabled === false) {

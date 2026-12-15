@@ -6,7 +6,6 @@ import {
     DEFAULT_STEWARD_CONFIG,
     type StewardConfig,
     type StewardConfigPatch,
-    type StewardEffort,
     type StewardEngine,
     type StewardMemoryPolarity,
     type StewardMemoryRule,
@@ -40,10 +39,7 @@ import {
 import { storage, useSocketStatus } from '@/sync/storage';
 import { getCurrentLanguage, t } from '@/text';
 
-const MODEL_PRESETS: Record<StewardEngine, readonly string[]> = {
-    codex: ['gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.4-mini'],
-    claude: ['claude-haiku-4-5', 'claude-sonnet-4-6'],
-};
+import { useStewardModelOptions } from './useStewardModelOptions';
 
 type StatsRange = 'today' | 'last7d' | 'all';
 
@@ -137,6 +133,9 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
     const snapshot: StewardStateSnapshot = cache?.snapshot ?? createDefaultStewardSnapshot();
     const config: StewardConfig = snapshot.config ?? DEFAULT_STEWARD_CONFIG;
 
+    const dynamic = snapshot.dynamicModels === true;
+    const selection = useStewardModelOptions(config, selectedMachineId, selectedMachine?.metadata?.homeDir ?? null,
+        dynamic && canEditMachine && connectionReady);
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
     const [errorText, setErrorText] = React.useState<string | null>(null);
@@ -191,8 +190,8 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
 
     // Always reset custom model draft when switching machines even if both share the same model name (P2-15).
     React.useEffect(() => {
-        setCustomModelDraft(config.model);
-    }, [selectedMachineId, config.model]);
+        setCustomModelDraft(config.model === 'default' ? '' : config.model);
+    }, [selectedMachineId, config.engine, config.model]);
 
     const loadState = React.useCallback(async () => {
         if (!selectedMachineId) return;
@@ -280,23 +279,24 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
 
     const handleEngineChange = (engine: StewardEngine) => {
         if (!selectedMachineId || !canEditMachine) return;
-        const defaultModel = MODEL_PRESETS[engine][0];
+        if (engine === config.engine || !dynamic) return;
         const base = latestConfigByMachineRef.current[selectedMachineId] ?? config;
-        latestConfigByMachineRef.current[selectedMachineId] = {
-            ...base,
-            engine,
-            model: defaultModel,
-        };
-        void patchConfig({ engine, model: defaultModel });
+        const change = { engine, model: 'default', effort: 'default' };
+        latestConfigByMachineRef.current[selectedMachineId] = { ...base, ...change };
+        void patchConfig(change);
+    };
+
+    const selectModel = (model: string) => {
+        if (!selectedMachineId || !canEditMachine || model === config.model) return;
+        const base = latestConfigByMachineRef.current[selectedMachineId] ?? config;
+        const change = { model, ...(dynamic ? { effort: 'default' } : {}) };
+        latestConfigByMachineRef.current[selectedMachineId] = { ...base, ...change };
+        void patchConfig(change);
     };
 
     const handleModelSubmit = () => {
-        if (!selectedMachineId || !canEditMachine) return;
         const trimmed = customModelDraft.trim();
-        if (!trimmed || trimmed === config.model) return;
-        const base = latestConfigByMachineRef.current[selectedMachineId] ?? config;
-        latestConfigByMachineRef.current[selectedMachineId] = { ...base, model: trimmed };
-        void patchConfig({ model: trimmed });
+        if (trimmed) selectModel(trimmed);
     };
 
     const stepThreshold = (field: 'minTurns' | 'minChars' | 'cooldownTurns', delta: number) => {
@@ -515,19 +515,20 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                 </View>
             </ItemGroup>
 
-            {/* 2. Judge Model Config (Default: Codex · gpt-6.3-astra · low) */}
+            {/* 2. Judge model and reasoning settings from the selected machine */}
             <ItemGroup title={t('steward.modelSectionTitle')} footer={t('steward.modelSectionFooter')}>
                 <View style={styles.cardPadding}>
                     <Text style={styles.fieldLabel}>{t('steward.engineLabel')}</Text>
                     <View style={styles.chipRow}>
-                        {(['codex', 'claude'] as const).map(engine => {
+                        {(['codex', 'antigravity', 'claude'] as const).map(engine => {
                             const selected = config.engine === engine;
                             return (
                                 <Pressable
                                     key={engine}
                                     testID={`steward-engine-${engine}`}
                                     accessibilityRole="button"
-                                    disabled={saving || !canEditMachine}
+                                    disabled={!dynamic || saving || !canEditMachine}
+                                    accessibilityState={{ selected, disabled: !dynamic || saving || !canEditMachine }}
                                     onPress={() => handleEngineChange(engine)}
                                     style={({ pressed }) => [
                                         styles.choiceChip,
@@ -537,7 +538,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                                 >
                                     <CodingAgentIcon agent={engine} size={15} />
                                     <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>
-                                        {engine === 'codex' ? 'Codex' : 'Claude Code'}
+                                        {engine === 'codex' ? 'Codex' : engine === 'antigravity' ? 'AGY' : 'Claude Code'}
                                     </Text>
                                 </Pressable>
                             );
@@ -546,7 +547,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
 
                     <Text style={[styles.fieldLabel, styles.fieldSpacer]}>{t('steward.modelLabel')}</Text>
                     <View style={styles.chipRow}>
-                        {MODEL_PRESETS[config.engine].map(modelId => {
+                        {dynamic && selection.modelOptions.map(({ key: modelId, name }) => {
                             const selected = config.model === modelId;
                             return (
                                 <Pressable
@@ -554,7 +555,8 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                                     testID={`steward-model-preset-${modelId}`}
                                     accessibilityRole="button"
                                     disabled={saving || !canEditMachine}
-                                    onPress={() => { void patchConfig({ model: modelId }); }}
+                                    accessibilityState={{ selected }}
+                                    onPress={() => selectModel(modelId)}
                                     style={({ pressed }) => [
                                         styles.choiceChip,
                                         selected && styles.choiceChipSelected,
@@ -562,16 +564,27 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                                     ]}
                                 >
                                     <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>
-                                        {modelId}
+                                        {name}
                                     </Text>
                                 </Pressable>
                             );
                         })}
+                        {dynamic && <Pressable testID="steward-refresh-models" accessibilityRole="button"
+                            accessibilityLabel={t('agentInput.model.refresh')}
+                            disabled={!canEditMachine || selection.loading || saving}
+                            onPress={() => { void selection.refresh().catch(() => {}); }}
+                            style={({ pressed }) => [styles.choiceChip, pressed && styles.choiceChipPressed]}>
+                            {selection.loading ? <ActivityIndicator size="small" /> : <Ionicons name="refresh" size={16} color={theme.colors.textSecondary} />}
+                        </Pressable>}
                     </View>
+                    {hasLoadedConfig && !dynamic && <Text style={styles.thresholdHint}>{t('steward.upgradeDaemon')}</Text>}
+                    {selection.unavailable && <Text style={styles.errorText}>{t('agentInput.model.refreshFailed')}</Text>}
                     <View style={styles.inlineInputRow}>
                         <TextInput
                             testID="steward-custom-model-input"
                             value={customModelDraft}
+                            maxLength={128}
+                            editable={canEditMachine && !saving}
                             onChangeText={setCustomModelDraft}
                             placeholder={t('steward.customModelPlaceholder')}
                             placeholderTextColor={theme.colors.textSecondary}
@@ -594,11 +607,11 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                         </Pressable>
                     </View>
 
-                    {config.engine === 'codex' && (
+                    {selection.efforts.length > 0 && (
                         <>
                             <Text style={[styles.fieldLabel, styles.fieldSpacer]}>{t('steward.effortLabel')}</Text>
                             <View style={styles.chipRow}>
-                                {(['low', 'medium'] as StewardEffort[]).map(effort => {
+                                {selection.efforts.map(({ key: effort, name }) => {
                                     const selected = config.effort === effort;
                                     return (
                                         <Pressable
@@ -606,6 +619,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                                             testID={`steward-effort-${effort}`}
                                             accessibilityRole="button"
                                             disabled={saving || !canEditMachine}
+                                            accessibilityState={{ selected }}
                                             onPress={() => { void patchConfig({ effort }); }}
                                             style={({ pressed }) => [
                                                 styles.choiceChip,
@@ -614,7 +628,7 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                                             ]}
                                         >
                                             <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>
-                                                {effort === 'low' ? t('steward.effortLow') : t('steward.effortMedium')}
+                                                {name}
                                             </Text>
                                         </Pressable>
                                     );
@@ -1088,6 +1102,7 @@ const styles = StyleSheet.create(theme => ({
         gap: 8,
     },
     choiceChip: {
+        maxWidth: '100%',
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
@@ -1106,6 +1121,7 @@ const styles = StyleSheet.create(theme => ({
         backgroundColor: theme.colors.surfacePressed,
     },
     choiceChipText: {
+        flexShrink: 1,
         fontSize: 12.5,
         color: theme.colors.textSecondary,
         ...Typography.default('semiBold'),

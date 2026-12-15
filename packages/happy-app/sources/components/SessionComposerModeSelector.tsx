@@ -332,7 +332,7 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
         ...option, name: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(option.key.toLowerCase()) ? `${option.key[0].toUpperCase()}${option.key.slice(1).toLowerCase()}` : option.name,
     }));
     const defaultOption = levels.find((option) => option.key === 'medium');
-    const defaultModel = props.modelOptions.find(option => /^(?:codex::)?gpt[-_ ]?6\.1[-_ ]sol$/i.test(option.key));
+    const defaultModel = props.modelOptions.find(option => option.isDefault || option.key === 'default');
     const reset = () => {
         finishDrag(false);
         if (props.onReset) { props.onReset(); setPendingEffort(null); setPreviewFraction(null); return; }
@@ -358,7 +358,7 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
         () => groupComposerModels(props.modelOptions, search, formatComposerModelName),
         [props.modelOptions, search],
     );
-    const canReset = Boolean(props.onReset || (defaultModel && defaultOption));
+    const canReset = Boolean(props.onReset || defaultOption);
     const effectiveEffort = pendingEffort ? levels.find((level) => level.key === pendingEffort) ?? props.effort : props.effort?.key === 'default' ? defaultOption : levels.find((level) => level.key === props.effort?.key) ?? props.effort;
     const selectedIndex = levels.findIndex((option) => option.key === effectiveEffort?.key);
     const effortIndex = previewFraction === null ? selectedIndex : Math.round(previewFraction * Math.max(0, levels.length - 1));

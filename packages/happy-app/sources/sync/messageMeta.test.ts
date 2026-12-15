@@ -20,7 +20,7 @@ describe('resolveMessageModeMeta', () => {
 
         expect(meta).toEqual({
             permissionMode: 'yolo',
-            model: 'gpt-6.1-sol',
+            model: null,
             effort: 'medium',
         });
     });
@@ -175,7 +175,7 @@ describe('resolveMessageModeMeta', () => {
 
         expect(meta).toEqual({
             permissionMode: 'yolo',
-            model: 'gpt-6.1-sol',
+            model: null,
             effort: 'medium',
         });
     });
@@ -196,7 +196,7 @@ describe('resolveMessageModeMeta', () => {
 
         expect(meta).toEqual({
             permissionMode: 'yolo',
-            model: 'gpt-6.1-sol',
+            model: null,
             effort: 'medium',
         });
     });
@@ -244,7 +244,7 @@ describe('resolveMessageModeMeta', () => {
             metadata: { flavor: 'codex' },
         } as any);
 
-        expect(meta).toEqual({ permissionMode: 'yolo', model: 'gpt-6.1-sol', effort: null });
+        expect(meta).toEqual({ permissionMode: 'yolo', model: null, effort: null });
     });
 
     it('resets explicit Codex effort without resetting its concrete model or inheriting the running effort', () => {

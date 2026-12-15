@@ -6,6 +6,7 @@ type MetadataOption = {
     code: string;
     value: string;
     description?: string | null;
+    isDefault?: boolean;
     supportedEffortLevels?: string[];
     serviceTiers?: Array<{ id: string; name: string; description?: string | null }>;
 };
@@ -17,9 +18,10 @@ export type CodexSessionConfigSnapshot = {
     currentEffort?: ReasoningEffort | null;
 };
 
-function toModelOption(model: Model): MetadataOption {
+export function toModelOption(model: Model): MetadataOption {
     return {
         code: model.model,
+        ...(model.isDefault ? { isDefault: true } : {}),
         value: model.displayName || model.model,
         description: model.description || null,
         supportedEffortLevels: model.supportedReasoningEfforts.map(effort => effort.reasoningEffort),

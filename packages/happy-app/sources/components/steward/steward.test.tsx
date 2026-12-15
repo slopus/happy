@@ -157,7 +157,21 @@ vi.mock('@/sync/sync', () => ({
         getMessageWireBlockKey: () => 'text:0',
     },
 }));
+vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
+    useAntigravityModelCatalog: ({ enabled }: { enabled: boolean }) => ({
+        verified: enabled, refresh: vi.fn(), catalog: enabled ? {
+            models: [{ code: 'neon', value: 'Neon', supportedEffortLevels: ['deep', 'light'] },
+                { code: 'fixed', value: 'Fixed', supportedEffortLevels: [] }],
+        } : null,
+    }),
+}));
+vi.mock('@/hooks/useClaudeModelCatalog', () => ({
+    useClaudeModelCatalog: () => ({ catalog: { models: [{ code: 'live-claude', value: 'Live Claude', supportedEffortLevels: ['max'] }] }, refresh: vi.fn() }),
+}));
 vi.mock('@/sync/apiSteward', () => ({
+    stewardRpc: async () => ({ codexModels: [
+        { code: 'future', value: 'Future', isDefault: true, supportedEffortLevels: ['low', 'persistent'] },
+    ] }),
     fetchStewardState: (...args: any[]) => mockApi.fetchStewardState(...args),
     updateStewardConfig: (...args: any[]) => mockApi.updateStewardConfig(...args),
     upsertStewardMemory: (...args: any[]) => mockApi.upsertStewardMemory(...args),
@@ -482,6 +496,33 @@ describe('stewardStore (P2-2)', () => {
 });
 
 describe('StewardSettingsManager (P1-4, P2-2, P2-3, P2-10, P2-15)', () => {
+    it('uses live catalogs, clears incompatible effort and switches engines atomically', async () => {
+        let snapshot = makeSnapshot({ dynamicModels: true });
+        mockStorageState.machines['m-a'].metadata.homeDir = '/home/test';
+        mockApi.fetchStewardState.mockImplementation(async () => snapshot);
+        mockApi.updateStewardConfig.mockImplementation(async (_id: string, patch: any) => {
+            snapshot = { ...snapshot, config: { ...snapshot.config, ...patch }, revision: snapshot.revision + 1 };
+            return snapshot;
+        });
+        await act(async () => { renderer = TestRenderer.create(<StewardSettingsManager initialMachineId="m-a" />); });
+        const press = async (id: string) => act(async () => { renderer!.root.findByProps({ testID: 'steward-' + id }).props.onPress(); });
+        await press('model-preset-future');
+        await press('effort-persistent');
+        expect(snapshot.config).toMatchObject({ model: 'future', effort: 'persistent' });
+        await press('engine-antigravity');
+        expect(snapshot.config).toMatchObject({ engine: 'antigravity', model: 'default', effort: 'default' });
+        await press('model-preset-neon');
+        await press('effort-deep');
+        expect(snapshot.config).toMatchObject({ model: 'neon', effort: 'deep' });
+        await press('model-preset-fixed');
+        expect(snapshot.config.effort).toBe('default');
+        expect(renderer!.root.findAllByProps({ testID: 'steward-effort-deep' })).toHaveLength(0);
+        await press('engine-claude');
+        await press('model-preset-live-claude');
+        await press('effort-max');
+        expect(snapshot.config).toMatchObject({ engine: 'claude', model: 'live-claude', effort: 'max' });
+    });
+
     it('closes editor & resets dirty customModelDraft on machine switch and preserves monotonic stepper increments while writes resolve', async () => {
         const ruleA = {
             id: 'rule-a-1',
@@ -600,7 +641,7 @@ describe('StewardSettingsManager (P1-4, P2-2, P2-3, P2-10, P2-15)', () => {
             renderer!.root.findByProps({ testID: 'steward-machine-m-b' }).props.onPress();
         });
         expect(renderer!.root.findAllByProps({ testID: 'steward-memory-editor' })).toHaveLength(0);
-        expect(renderer!.root.findByProps({ testID: 'steward-custom-model-input' }).props.value).toBe('gpt-6.3-astra');
+        expect(renderer!.root.findByProps({ testID: 'steward-custom-model-input' }).props.value).toBe('');
     });
 });
 

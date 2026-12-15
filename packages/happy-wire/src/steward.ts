@@ -5,10 +5,10 @@ export const STEWARD_PROTOCOL_VERSION = 1 as const;
 export const StewardModeSchema = z.enum(['hint', 'auto']);
 export type StewardMode = z.infer<typeof StewardModeSchema>;
 
-export const StewardEngineSchema = z.enum(['codex', 'claude']);
+export const StewardEngineSchema = z.enum(['codex', 'antigravity', 'claude']);
 export type StewardEngine = z.infer<typeof StewardEngineSchema>;
 
-export const StewardEffortSchema = z.enum(['low', 'medium']);
+export const StewardEffortSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/);
 export type StewardEffort = z.infer<typeof StewardEffortSchema>;
 
 export const StewardTargetAgentSchema = z.enum(['codex', 'claude', 'antigravity']);
@@ -48,8 +48,8 @@ export const StewardConfigSchema = z.object({
     enabled: z.boolean().default(true),
     mode: StewardModeSchema.default('hint'),
     engine: StewardEngineSchema.default('codex'),
-    model: z.string().trim().min(1).max(128).default('gpt-6.3-astra'),
-    effort: StewardEffortSchema.default('low'),
+    model: z.string().trim().min(1).max(128).default('default'),
+    effort: StewardEffortSchema.default('default'),
     thresholds: StewardThresholdsSchema.default(() => ({ ...DEFAULT_STEWARD_THRESHOLDS })),
 });
 export type StewardConfig = z.infer<typeof StewardConfigSchema>;
@@ -58,8 +58,8 @@ export const DEFAULT_STEWARD_CONFIG: StewardConfig = {
     enabled: true,
     mode: 'hint',
     engine: 'codex',
-    model: 'gpt-6.3-astra',
-    effort: 'low',
+    model: 'default',
+    effort: 'default',
     thresholds: { ...DEFAULT_STEWARD_THRESHOLDS },
 };
 
@@ -238,6 +238,11 @@ export const StewardAdviseRequestSchema = z.object({
     requestId: z.string().min(1).max(128),
     sessionId: z.string().min(1).max(128),
     turnId: z.string().min(1).max(160),
+    preferredModels: z.object({
+        codex: z.string().min(1).max(128).optional(),
+        antigravity: z.string().min(1).max(128).optional(),
+        claude: z.string().min(1).max(128).optional(),
+    }).optional(),
     currentAgent: z.string().min(1).max(64),
     availableAgents: z.array(StewardTargetAgentSchema).max(6).default([]),
     canOpenSideChat: z.boolean().default(false),
@@ -268,6 +273,7 @@ export const StewardUpsertMemoryRequestSchema = z.object({
 export type StewardUpsertMemoryRequest = z.infer<typeof StewardUpsertMemoryRequestSchema>;
 
 export const StewardRpcRequestSchema = z.discriminatedUnion('action', [
+    z.object({ action: z.literal('codex_catalog') }),
     z.object({
         action: z.literal('get_state'),
         sessionId: z.string().min(1).max(128).optional(),
@@ -316,6 +322,7 @@ export type StewardRpcRequest = z.infer<typeof StewardRpcRequestSchema>;
 
 export const StewardStateSnapshotSchema = z.object({
     protocolVersion: z.literal(STEWARD_PROTOCOL_VERSION),
+    dynamicModels: z.literal(true).optional(),
     revision: z.number().int().nonnegative().default(0),
     config: StewardConfigSchema,
     sessionMuted: z.boolean(),
@@ -329,6 +336,12 @@ export const StewardRpcResponseSchema = z.discriminatedUnion('success', [
     z.object({
         success: z.literal(true),
         revision: z.number().int().nonnegative().optional(),
+        codexModels: z.array(z.object({
+            code: z.string().min(1).max(128),
+            value: z.string().min(1),
+            isDefault: z.boolean().optional(),
+            supportedEffortLevels: z.array(StewardEffortSchema),
+        })).max(1024).optional(),
         state: StewardStateSnapshotSchema.optional(),
         record: StewardJudgmentRecordSchema.nullable().optional(),
         memory: StewardMemoryRuleSchema.optional(),

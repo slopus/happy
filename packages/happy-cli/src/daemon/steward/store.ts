@@ -199,7 +199,7 @@ function dayKey(timestampMs: number): string {
 }
 
 function modelBucketKey(engine: string, model: string, effort?: string | null): string {
-    const label = engine === 'codex' ? 'Codex' : 'Claude';
+    const label = engine === 'codex' ? 'Codex' : engine === 'antigravity' ? 'AGY' : 'Claude';
     return effort ? `${label} · ${model} (${effort})` : `${label} · ${model}`;
 }
 
@@ -598,12 +598,14 @@ export class StewardStore {
                 ...(patch.thresholds?.cooldownTurns !== undefined ? { cooldownTurns: patch.thresholds.cooldownTurns } : {}),
                 ...(patch.thresholds?.allowWithDraft !== undefined ? { allowWithDraft: patch.thresholds.allowWithDraft } : {}),
             };
+            const engineChanged = patch.engine !== undefined && patch.engine !== draft.config.engine;
+            const modelChanged = patch.model !== undefined && patch.model !== draft.config.model;
             const merged = StewardConfigSchema.parse({
                 enabled: patch.enabled !== undefined ? patch.enabled : draft.config.enabled,
                 mode: patch.mode !== undefined ? patch.mode : draft.config.mode,
                 engine: patch.engine !== undefined ? patch.engine : draft.config.engine,
-                model: patch.model !== undefined ? patch.model : draft.config.model,
-                effort: patch.effort !== undefined ? patch.effort : draft.config.effort,
+                model: patch.model ?? (engineChanged ? 'default' : draft.config.model),
+                effort: patch.effort ?? (engineChanged || modelChanged ? 'default' : draft.config.effort),
                 thresholds: nextThresholds,
             });
             draft.config = merged;

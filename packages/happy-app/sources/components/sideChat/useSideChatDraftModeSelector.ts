@@ -7,7 +7,7 @@ import { enabledCodingAgents } from '@/utils/codingAgentSelection';
 import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
-import { getEffortLevelsForModel, getSuggestedModelModes, type ModeOption } from '@/components/modelModeOptions';
+import { codexCatalogDefault, getEffortLevelsForModel, getSuggestedModelModes, type ModeOption } from '@/components/modelModeOptions';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { supportsCodexFast } from '@/utils/codexFast';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
@@ -382,28 +382,21 @@ export function useSideChatDraftModeSelector({
         });
     }, [accountProfile, active, agent, effortLevel, launchLocked, magpieModel, modelMode, onChange, useMagpie]);
 
-    const defaultResetModel = React.useMemo(
-        () => (agent === 'codex'
-            ? options.find(option => /^(?:codex::)?gpt[-_ ]?6\.1[-_ ]sol$/i.test(option.key))
-            : undefined),
-        [agent, options],
-    );
-    const defaultResetEffort = React.useMemo(
-        () => (defaultResetModel
-            ? getEffortLevelsForModel('codex', defaultResetModel.key, modelMetadata).find(option => option.key === 'medium')
-            : undefined),
-        [defaultResetModel, modelMetadata],
-    );
+    const defaultResetModel = agent === 'codex' && !useMagpie
+        ? codexCatalogDefault(nativeModels, effectiveDefaults.modelMode) : undefined;
+    const defaultResetEffort = defaultResetModel
+        ? getEffortLevelsForModel('codex', defaultResetModel.key, modelMetadata).find(option => option.key === effectiveDefaults.effortLevel)
+        : undefined;
     // Atomic single-patch reset so resetting Codex model + effort + fastMode never suffers
     // stale-closure clobbering across separate callbacks (V2R2-P2-8).
     const handleReset = React.useMemo(() => {
-        if (agent !== 'codex' || !defaultResetModel || !defaultResetEffort) return undefined;
+        if (agent !== 'codex' || !defaultResetModel) return undefined;
         return () => {
             if (!active || launchLocked) return;
             onChange({
                 agent: 'codex',
                 modelMode: defaultResetModel.key,
-                effortLevel: defaultResetEffort.key,
+                effortLevel: defaultResetEffort?.key ?? 'default',
                 fastMode: false,
                 magpieModel: null,
                 expectedCodexAccountProfileId: accountProfile,

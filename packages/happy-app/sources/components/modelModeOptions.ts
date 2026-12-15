@@ -9,6 +9,7 @@ export type ModeOption = {
     name: string;
     description?: string | null;
     connectionLabel?: string;
+    isDefault?: boolean;
 };
 
 export type PermissionMode = ModeOption;
@@ -26,6 +27,7 @@ export const DEFAULT_EFFORT_LABEL = 'default effort';
 type Translate = (key: any) => string;
 
 type MetadataOption = {
+    isDefault?: boolean;
     code: string;
     value: string;
     description?: string | null;
@@ -47,6 +49,7 @@ export function mapMetadataOptions(options?: MetadataOption[] | null): ModeOptio
 
     return options.map((option) => ({
         key: option.code,
+        ...(option.isDefault ? { isDefault: true } : {}),
         name: option.value,
         description: option.description ?? null,
     }));
@@ -249,6 +252,14 @@ export function resolveCurrentOption<T extends ModeOption>(
         }
     }
     return null;
+}
+
+// Resolve only against the selected connection. Never infer recency from a
+// model's spelling, a previous conversation, or the first item in a menu.
+export function codexCatalogDefault(options: ModeOption[], preferred?: string | null) {
+    return options.find(option => option.key === preferred && preferred !== 'default')
+        ?? options.find(option => option.isDefault)
+        ?? options.find(option => option.key === 'default');
 }
 
 export function getDefaultModelKey(flavor: AgentFlavor): string {

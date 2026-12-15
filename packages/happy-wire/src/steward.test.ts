@@ -10,14 +10,14 @@ import {
 } from './steward';
 
 describe('steward wire schemas', () => {
-    it('provides Beta-enabled defaults with Codex gpt-6.3-astra low effort', () => {
+    it('provides Beta-enabled defaults with the native Codex model and effort', () => {
         const parsed = StewardConfigSchema.parse({});
         expect(parsed).toEqual(DEFAULT_STEWARD_CONFIG);
         expect(parsed.enabled).toBe(true);
         expect(parsed.mode).toBe('hint');
         expect(parsed.engine).toBe('codex');
-        expect(parsed.model).toBe('gpt-6.3-astra');
-        expect(parsed.effort).toBe('low');
+        expect(parsed.model).toBe('default');
+        expect(parsed.effort).toBe('default');
         expect(parsed.thresholds.allowWithDraft).toBe(true);
     });
 

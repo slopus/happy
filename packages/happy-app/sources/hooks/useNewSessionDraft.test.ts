@@ -49,7 +49,7 @@ describe('useNewSessionDraft', () => {
         expect(saveNewSessionDraft).toHaveBeenLastCalledWith(expect.objectContaining({ fastMode: false, effortLevel: 'xhigh' }));
         useNewSessionDraft.getState().setFastMode(true);
         useNewSessionDraft.getState().setModelMode('gpt-6.1-terra');
-        expect(saveNewSessionDraft).toHaveBeenLastCalledWith(expect.objectContaining({ fastMode: true, effortLevel: 'xhigh', modelMode: 'gpt-6.1-terra', modelSelection: { agent: 'codex', defaultValue: 'gpt-6.1-sol' } }));
+        expect(saveNewSessionDraft).toHaveBeenLastCalledWith(expect.objectContaining({ fastMode: true, effortLevel: 'xhigh', modelMode: 'gpt-6.1-terra', modelSelection: { agent: 'codex', defaultValue: 'default' } }));
         useNewSessionDraft.getState().setEffortLevel('ultra');
         expect(saveNewSessionDraft).toHaveBeenLastCalledWith(expect.objectContaining({ effortLevel: 'ultra', effortSelection: { agent: 'codex', defaultValue: 'medium' } }));
         useNewSessionDraft.getState().setAgentType('claude');

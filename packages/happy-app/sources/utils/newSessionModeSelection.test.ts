@@ -65,7 +65,7 @@ describe('resolveNewSessionModeSelection', () => {
             agentDefaultOverrides: {},
         })).toEqual({
             permissionMode: 'yolo',
-            modelMode: 'gpt-6.1-sol',
+            modelMode: 'default',
             effortLevel: 'medium',
         });
     });
@@ -136,7 +136,7 @@ describe('resolveNewSessionModeSelection', () => {
     it('only invalidates the field whose default changed', () => {
         expect(resolveNewSessionModeSelection({ agent: 'codex', permissionMode: 'default',
             modelMode: 'gpt-5.5', effortLevel: 'low',
-            modelSelection: { agent: 'codex', defaultValue: 'gpt-6.1-sol' },
+            modelSelection: { agent: 'codex', defaultValue: 'default' },
             effortSelection: { agent: 'codex', defaultValue: 'medium' },
             agentDefaultOverrides: { codex: { effortLevel: 'ultra' } },
         })).toMatchObject({ modelMode: 'gpt-5.5', effortLevel: 'ultra' });
@@ -145,7 +145,7 @@ describe('resolveNewSessionModeSelection', () => {
     it('preserves explicit native CLI reset instead of resolving App defaults', () => {
         expect(resolveNewSessionModeSelection({ agent: 'codex', permissionMode: 'default',
             modelMode: 'default', effortLevel: 'default',
-            modelSelection: { agent: 'codex', defaultValue: 'gpt-6.1-sol' },
+            modelSelection: { agent: 'codex', defaultValue: 'default' },
             effortSelection: { agent: 'codex', defaultValue: 'medium' },
             agentDefaultOverrides: {},
         })).toMatchObject({ modelMode: 'default', effortLevel: 'default' });
@@ -154,10 +154,10 @@ describe('resolveNewSessionModeSelection', () => {
     it('rejects a different engine choice as a Codex override', () => {
         expect(resolveNewSessionModeSelection({ agent: 'codex', permissionMode: 'default',
             modelMode: 'gpt-5.5', effortLevel: 'low',
-            modelSelection: { agent: 'claude', defaultValue: 'gpt-6.1-sol' },
+            modelSelection: { agent: 'claude', defaultValue: 'default' },
             effortSelection: { agent: 'claude', defaultValue: 'medium' },
             agentDefaultOverrides: {},
-        })).toMatchObject({ modelMode: 'gpt-6.1-sol', effortLevel: 'medium' });
+        })).toMatchObject({ modelMode: 'default', effortLevel: 'medium' });
     });
 
     it('chooses a supported effort when medium is unavailable', () => {
@@ -251,4 +251,14 @@ it('shows the supported native default Antigravity effort without an explicit dr
     expect(resolveNewSessionModeSelection({ ...args, effortLevel: 'low' }).effortLevel).toBe('low');
     expect(resolveNewSessionModeSelection({ ...args, effortMetadata: { ...args.effortMetadata, currentThoughtLevelCode: 'unsupported' } }).effortLevel).toBeNull();
     expect(resolveNewSessionModeSelection({ ...args, modelMode: 'other' }).effortLevel).toBeNull();
+});
+
+it('follows a newly advertised Codex default instead of pinning the first or last used model', () => {
+    const input = {
+        agent: 'codex' as const, permissionMode: null, modelMode: null, effortLevel: null, agentDefaultOverrides: {},
+        modelOptions: [{ key: 'old', name: 'Old' }, { key: 'next', name: 'Next', isDefault: true }],
+        effortMetadata: { host: '', path: '', currentModelCode: 'old' },
+    };
+    expect(resolveNewSessionModeSelection(input).modelMode).toBe('next');
+    expect(resolveNewSessionModeSelection({ ...input, agentDefaultOverrides: { codex: { modelMode: 'old' } } }).modelMode).toBe('old');
 });

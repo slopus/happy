@@ -186,7 +186,7 @@ describe('resolveRunningSessionTurnModes', () => {
             translate,
         });
 
-        expect(result.modelMode?.key).toBe('gpt-6.1-sol');
+        expect(result.modelMode?.key).toBe('default');
         expect(result.effortLevel?.key).toBe('medium');
     });
 

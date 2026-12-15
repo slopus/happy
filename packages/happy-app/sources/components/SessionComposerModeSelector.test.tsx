@@ -328,12 +328,12 @@ describe('SessionComposerModeSelector', () => {
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<SessionComposerModeSelector online unifiedCodex
             model={{ key: 'gpt-6-astra', name: 'gpt-6-astra' }}
-            modelOptions={[{ key: 'gpt-6-astra', name: 'gpt-6-astra' }, { key: 'gpt-6.1-sol', name: 'gpt-6.1-sol' }]}
+            modelOptions={[{ key: 'gpt-6-astra', name: 'gpt-6-astra' }, { key: 'future-default', name: 'Future', isDefault: true }]}
             effort={{ key: 'high', name: 'high' }} effortOptions={effortOptions}
             fastMode supportsFast onModelChange={onModelChange} onEffortChange={onEffortChange} onFastModeChange={onFastModeChange} />); });
         act(() => renderer.root.findByProps({ testID: 'session-composer-mode-trigger' }).props.onPress());
         act(() => renderer.root.findByProps({ testID: 'session-composer-effort-reset' }).props.onPress());
-        expect(onModelChange).toHaveBeenCalledWith('gpt-6.1-sol');
+        expect(onModelChange).toHaveBeenCalledWith('future-default');
         expect(onEffortChange).toHaveBeenCalledWith('medium');
         expect(onFastModeChange).toHaveBeenCalledWith(false);
         act(() => renderer.unmount());

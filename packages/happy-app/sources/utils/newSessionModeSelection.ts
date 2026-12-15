@@ -1,4 +1,5 @@
 import {
+    codexCatalogDefault,
     getEffortLevelsForModel,
     getHardcodedModelModes,
     getKnownPermissionModes,
@@ -132,14 +133,27 @@ export function resolveNewSessionModeSelection(args: {
         options: permissionOptions,
     });
 
-    const resolvedModelMode = agent === 'antigravity' && draftModel && draftModel !== 'default' ? draftModel : agent === 'codex' && explicitModel && draftModel === 'default' ? 'default' : resolveSelectionKey({
-        draftKey: draftModel,
-        fallbackKey: agent === 'antigravity' && effectiveDefaults.modelMode === 'default' && hasOption(modelOptions,effortMetadata?.currentModelCode)
-            ? effortMetadata.currentModelCode : effectiveDefaults.modelMode,
-        codeDefaultKey: codeDefaults.modelMode,
-        followDraftKeys: agent === 'claude' || (agent === 'codex' && explicitModel) ? [] : ['default'],
-        options: modelOptions,
-    });
+    let resolvedModelMode: string;
+    if (agent === 'codex' && effectiveDefaults.modelMode === 'default' && !draftModel) {
+        const catalogDefault = codexCatalogDefault(modelOptions);
+        // Older workers publish only the current model, not the native default.
+        const current = effortMetadata?.currentModelCode;
+        resolvedModelMode = catalogDefault?.key ?? (hasOption(modelOptions, current)
+            ? current : modelOptions.length === 1 ? modelOptions[0].key : 'default');
+    } else if (agent === 'antigravity' && draftModel && draftModel !== 'default') {
+        resolvedModelMode = draftModel;
+    } else if (agent === 'codex' && explicitModel && draftModel === 'default') {
+        resolvedModelMode = 'default';
+    } else {
+        resolvedModelMode = resolveSelectionKey({
+            draftKey: draftModel,
+            fallbackKey: agent === 'antigravity' && effectiveDefaults.modelMode === 'default' && hasOption(modelOptions, effortMetadata?.currentModelCode)
+                ? effortMetadata.currentModelCode : effectiveDefaults.modelMode,
+            codeDefaultKey: codeDefaults.modelMode,
+            followDraftKeys: agent === 'claude' || (agent === 'codex' && explicitModel) ? [] : ['default'],
+            options: modelOptions,
+        });
+    }
 
     const antigravityEffort = explicitEffort ? effortLevel : effectiveDefaults.effortLevel;
     const effortOptions = getEffortLevelsForModel(agent, resolvedModelMode, effortMetadata);

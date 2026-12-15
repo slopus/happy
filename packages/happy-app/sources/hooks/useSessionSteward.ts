@@ -51,6 +51,7 @@ export interface UseSessionStewardParams {
     machineId?: string | null;
     projectPath?: string | null;
     currentAgent?: string | null;
+    preferredModels?: Partial<Record<StewardTargetAgent, string>>;
     availableAgents: StewardTargetAgent[];
     canOpenSideChat: boolean;
     messages: Message[];
@@ -423,6 +424,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         canOpenSideChat,
         projectPath,
         currentAgent,
+        preferredModels: params.preferredModels,
         contextUsagePercent,
         hasDraft,
     });
@@ -432,6 +434,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         canOpenSideChat,
         projectPath,
         currentAgent,
+        preferredModels: params.preferredModels,
         contextUsagePercent,
         hasDraft,
     };
@@ -651,6 +654,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             turnId: targetStableTurnId.slice(0, 160),
             currentAgent: (currentInput.currentAgent || 'antigravity').slice(0, 64),
             availableAgents: currentInput.availableAgents,
+            preferredModels: currentInput.preferredModels,
             canOpenSideChat: currentInput.canOpenSideChat,
             projectPath: currentInput.projectPath ? currentInput.projectPath.slice(0, 512) : null,
             language: getCurrentLanguage().slice(0, 32),

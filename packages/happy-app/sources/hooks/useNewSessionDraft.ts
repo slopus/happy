@@ -117,11 +117,17 @@ export function createNewSessionDraftStore(initial: NewSessionDraft | null, save
     reconcileCodexDefaults: () => {
         const state = get();
         const defaults = resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, 'codex');
+        // Old drafts stored the former built-in default as a provenance marker.
+        // Keep their explicit selection when migrating to a provider-managed default.
+        const migrateModel = !state.useMagpie && state.modelSelection?.agent === 'codex'
+            && state.modelSelection.defaultValue === 'gpt-6.1-sol' && defaults.modelMode === 'default'
+            && !storage.getState().settings.agentDefaultOverrides?.codex?.modelMode;
         const resetModel = !state.useMagpie && state.modelSelection?.agent === 'codex' && state.modelSelection.defaultValue !== defaults.modelMode;
         const resetEffort = state.effortSelection?.agent === 'codex' && state.effortSelection.defaultValue !== defaults.effortLevel;
         if (!resetModel && !resetEffort) return;
         set({
-            ...(resetModel ? { modelMode: 'default', modelSelection: undefined } : {}),
+            ...(migrateModel ? { modelSelection: { agent: 'codex' as const, defaultValue: defaults.modelMode } }
+                : resetModel ? { modelMode: 'default', modelSelection: undefined } : {}),
             ...(resetEffort ? { effortLevel: null, effortSelection: undefined } : {}),
         });
         persist(get());

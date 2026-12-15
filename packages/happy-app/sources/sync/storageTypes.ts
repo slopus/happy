@@ -28,6 +28,7 @@ export const MetadataSchema = z.object({
     models: z.array(z.object({
         code: z.string(),
         value: z.string(),
+        isDefault: z.boolean().optional(),
         supportedEffortLevels: z.array(z.string()).optional(),
         description: z.string().nullish(),
         serviceTiers: z.array(z.object({

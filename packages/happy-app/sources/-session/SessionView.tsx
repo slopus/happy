@@ -28,6 +28,8 @@ import { getSideChatMetadata, type StewardTargetAgent } from '@slopus/happy-wire
 import { StewardContextMenuSection } from '@/components/steward/StewardContextMenuSection';
 import { StewardOptionRecommendationContext } from '@/components/steward/StewardOptionContext';
 import { StewardSuggestionCapsule } from '@/components/steward/StewardSuggestionCapsule';
+import { codexCatalogDefault, getEffortLevelsForModel } from '@/components/modelModeOptions';
+import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { useSessionSteward } from '@/hooks/useSessionSteward';
 import { BringBackComposer, guardDirtyBringBackEditor, useBringBackSnippets, prepareBringBackMessage, restoreBringBackSnippets } from '@/components/sideChat/BringBackComposer';
 import { MainHeaderSplitControls, MainPaneDragHandle } from '@/components/sideChat/MainHeaderSplitControls';
@@ -3429,9 +3431,12 @@ function SessionViewLoaded({
         modelOptions: nextTurnModes.availableModels,
         effort: nextTurnModes.effortLevel,
         effortOptions: nextTurnModes.availableEffortLevels,
-        onReset: session.metadata?.flavor === 'codex' && nextTurnModes.availableModels.some(model => model.key === 'gpt-6.1-sol') ? () => {
-            storage.getState().updateSessionModelMode(sessionId, 'gpt-6.1-sol');
-            storage.getState().updateSessionEffortLevel(sessionId, 'medium');
+        onReset: session.metadata?.flavor === 'codex' ? () => {
+            const defaults = resolveAgentDefaultConfig(agentDefaultOverrides, 'codex');
+            const model = codexCatalogDefault(nextTurnModes.availableModels, defaults.modelMode)?.key ?? 'default';
+            const efforts = getEffortLevelsForModel('codex', model, session.metadata);
+            storage.getState().updateSessionModelMode(sessionId, model);
+            storage.getState().updateSessionEffortLevel(sessionId, efforts.find(e => e.key === defaults.effortLevel)?.key ?? 'default');
             storage.getState().updateSessionFastMode(sessionId, false);
         } : undefined,
         onModelChange: handleModelChange,
@@ -3441,7 +3446,7 @@ function SessionViewLoaded({
         fastMode: session.fastMode === true,
         supportsFast: nextTurnModes.supportsFast,
         onFastModeChange: handleFastModeChange,
-    }), [agyConfig.busy, handleEffortChange, handleFastModeChange, handleModelChange, handleRefreshModels, isDisconnected, nextTurnModes, paneActive, session.fastMode, session.metadata?.flavor, session.metadata?.capabilities?.codexModelCatalogRefresh, session.metadata?.capabilities?.claudeModelCatalogRefresh, sessionId]);
+    }), [agentDefaultOverrides, session.metadata, agyConfig.busy, handleEffortChange, handleFastModeChange, handleModelChange, handleRefreshModels, isDisconnected, nextTurnModes, paneActive, session.fastMode, session.metadata?.flavor, session.metadata?.capabilities?.codexModelCatalogRefresh, session.metadata?.capabilities?.claudeModelCatalogRefresh, sessionId]);
 
     // Attachment state（图片/音视频，会话内默认可用）。pickAttachment 弹出
     // 图片/音视频选择器；音视频不支持的 flavor 由 sendMessage 兜底提示。
@@ -3905,11 +3910,23 @@ function SessionViewLoaded({
         && (rawTurnStatus === 'completed'
             || (rawTurnStatus === undefined && sessionStatus.state === 'idle'));
 
+    const stewardAgent = agentComposer?.modeSelector?.agentSwitcher?.id ?? session.metadata?.flavor;
+    const activePicker = agentComposer?.modeSelector ?? modeSelector;
+    const preferredModel = stewardAgent === 'codex'
+        ? codexCatalogDefault(activePicker.modelOptions ?? [], agentDefaultOverrides?.codex?.modelMode)?.key
+        : activePicker.model?.key;
+    const handoffModel = agentComposer?.preferredCodexHandoffModel;
     const steward = useSessionSteward({
         sessionId,
         machineId,
         projectPath: workingDirectory.currentPath ?? session.metadata?.path ?? null,
-        currentAgent: agentComposer?.modeSelector?.agentSwitcher?.id ?? session.metadata?.flavor ?? null,
+        currentAgent: stewardAgent ?? null,
+        preferredModels: {
+            ...(handoffModel && handoffModel.length <= 128 && stewardAvailableAgents.includes('codex') ? { codex: handoffModel } : {}),
+            ...(stewardAgent && preferredModel && preferredModel !== 'default' && preferredModel.length <= 128
+                && !preferredModel.includes('::') && activePicker.modelOptions?.some(option => option.key === preferredModel)
+                ? { [stewardAgent]: preferredModel } : {}),
+        },
         availableAgents: stewardAvailableAgents,
         canOpenSideChat,
         messages,
