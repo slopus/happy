@@ -5,15 +5,14 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import archive
+from export_test_support import fixture_folder
 import ios_keychain
 import verify_export
 
 
 class ExportTests(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.root = Path(scratch.name)
+        self.root = fixture_folder(self)
         self.uuid = '00000000-0000-0000-0000-000000000001'
 
     def test_export_is_local_with_symbols_and_explicit_version(self):
@@ -42,9 +41,12 @@ class ExportTests(unittest.TestCase):
     def test_default_identity_lookup_required_and_cleanup_on_failure(self):
         with patch.object(ios_keychain, 'G3_SHA256', ios_keychain.hashlib.sha256(b'g3').hexdigest()), \
                 patch.object(ios_keychain, 'state', return_value=(b'system', b'')), \
+                patch.object(ios_keychain, 'tempfile') as files, \
                 patch.object(ios_keychain, 'security') as security, \
                 patch.object(ios_keychain, 'identities', side_effect=[['cert'], []]), \
                 patch.object(ios_keychain.subprocess, 'run') as run:
+            files.TemporaryDirectory.side_effect = lambda **_: tempfile.TemporaryDirectory(dir=self.root)
+
             def fake(command):
                 if command.startswith('create-keychain '):
                     Path(command.split()[-1]).touch()

@@ -4,17 +4,17 @@ import UIKit
 import XCTest
 @testable import HappyUI
 
-/// Every scene's held last frame: asserted always, and written out for a
+/// Every scene's resting frame: asserted always, and written out for a
 /// person to look at when HAPPY_SHOTS_DIR is set (happy-android's
 /// `AgentHomeShots` does the same).
 ///
-/// This matters because "holds the last frame" is only as good as what that
+/// This matters because "holds the rest frame" is only as good as what that
 /// frame draws: a scene that ended with its shapes animated off screen
 /// would hold a blank box, which is worse than the glyph it replaced.
 @MainActor
 final class StateSceneShots: XCTestCase {
     func testEverySceneRestsOnACompletePicture() async throws {
-        // The shipped view really does hold progress 1, for all five.
+        // The wand starts at rest. The other scenes land on their last frame.
         let held = StateScene.allCases.map { StateSceneView(scene: $0, size: 128, play: .onDemand, replayLabel: "Play again") }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 128 * CGFloat(held.count), height: 128))
         window.isHidden = false
@@ -27,7 +27,7 @@ final class StateSceneShots: XCTestCase {
         }
         for (scene, view) in zip(StateScene.allCases, held) {
             XCTAssertTrue(view.isLoaded, "\(scene.rawValue) never arrived")
-            XCTAssertEqual(view.progress, 1, accuracy: 0.001, "\(scene.rawValue) is not on its last frame")
+            XCTAssertEqual(view.progress, scene.restsOnFirstFrame ? 0 : 1, accuracy: 0.001, "\(scene.rawValue) is not at rest")
         }
         window.isHidden = true
 
@@ -50,14 +50,14 @@ final class StateSceneShots: XCTestCase {
                 let view = LottieAnimationView(animation: animation, configuration: LottieConfiguration(renderingEngine: .mainThread))
                 view.contentMode = .scaleAspectFit
                 view.frame = CGRect(x: size * CGFloat(index), y: 0, width: size, height: size)
-                view.currentProgress = 1
+                view.currentProgress = scene.restsOnFirstFrame ? 0 : 1
                 strip.addSubview(view)
             }
             strip.layoutIfNeeded()
             let image = UIGraphicsImageRenderer(bounds: strip.bounds).image { context in
                 strip.layer.render(in: context.cgContext)
             }
-            let name = "state-scenes-last-frame-\(dark ? "dark" : "light").png"
+            let name = "state-scenes-rest-frame-\(dark ? "dark" : "light").png"
             try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent(name))
         }
     }

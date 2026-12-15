@@ -70,7 +70,7 @@ final class BlockCopyTests: XCTestCase {
     private static func plan(copied: String?) async -> ChatRowPlan {
         await Task.detached {
             let item = ChatItem(id: "m1", role: .agent, pieces: [.text(source)], delivery: .sent)
-            let key = ChatPlanner.Key(width: 390, maxContentWidth: 10_000, environment: nil)
+            let key = ChatPlanner.Key(width: 390, maxContentWidth: 10_000, environment: nil, language: "en")
             return ChatPlanner.plan(item, key: key, copied: copied, syntax: CodeSyntaxService())
         }.value
     }

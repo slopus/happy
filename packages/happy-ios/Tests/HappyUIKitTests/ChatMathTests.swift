@@ -61,7 +61,7 @@ final class ChatMathTests: XCTestCase {
 
     nonisolated private static func plan(_ source: String, width: CGFloat) -> ChatRowPlan {
         let item = ChatItem(id: "math", role: .agent, pieces: [.text(source)], delivery: .sent)
-        let key = ChatPlanner.Key(width: width, maxContentWidth: 10_000, environment: nil)
+        let key = ChatPlanner.Key(width: width, maxContentWidth: 10_000, environment: nil, language: "en")
         return ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
     }
 

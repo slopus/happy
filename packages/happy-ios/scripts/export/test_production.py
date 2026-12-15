@@ -5,12 +5,12 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess
-import tempfile
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
 import archive
+from export_test_support import fixture_folder
 import export
 import production
 import verify_export
@@ -24,9 +24,7 @@ FIELDS = dict(HappyCallAgentID='agent_dummy', HappyRevenueCatAppleKey='appl_dumm
 
 class ProductionTests(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.root = Path(scratch.name)
+        self.root = fixture_folder(self)
 
     def test_wrapper_forwards_inputs_and_withholds_report_on_failure(self):
         def worker(_, inputs):
@@ -126,7 +124,8 @@ targets:
     type: application
     platform: iOS
 ''')
-        env = dict(PATH='/usr/bin:/bin', HOME=str(self.root), USER='dummy')
+        env = dict(PATH='/usr/bin:/bin', HOME=str(self.root), USER='dummy',
+                   **dict.fromkeys(('TMPDIR', 'TMP', 'TEMP'), str(self.root)))
         subprocess.run([shutil.which('xcodegen'), 'generate', '--spec', 'signing.yml'], cwd=self.root,
                        env=env, check=True, stdout=subprocess.DEVNULL)
         with patch.dict(os.environ, dict(env, **INPUTS), clear=True), patch.object(subprocess, 'run') as run:
@@ -147,9 +146,7 @@ targets:
 
 class PreviewTests(unittest.TestCase):
     def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.root = Path(scratch.name)
+        self.root = fixture_folder(self)
 
     def test_preview_needs_its_build_number_and_profile(self):
         for argv in (['--preview'], ['--preview', '--build', '2'], ['--preview', '--profile', 'p'], ['--build', '2'],
