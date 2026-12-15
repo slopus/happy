@@ -176,8 +176,14 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == true }
         try restored(baseline, phase: "attachment close")
         add.tap()
-        _ = try waitForState { self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == false }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        let reopened = try waitForState { self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == false }
+        // The top six percent is inside the status bar on newer phones.
+        // Tap the dim between the safe area and the sheet itself.
+        let sheet = try XCTUnwrap((reopened["panels"] as? [[String: Any]])?.first { $0["id"] as? String == "attach-sheet" })
+        let frame = try rectangle(sheet["visibleFrame"])
+        let top = try XCTUnwrap((reopened["safeArea"] as? [Double])?.first)
+        XCTAssertGreaterThan(frame.minY, top)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + frame.minY) / 2)).tap()
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == true }
         try restored(baseline, phase: "attachment outside dismissal")
     }
