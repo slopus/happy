@@ -163,7 +163,7 @@ describe('resolveNewSessionModeSelection', () => {
     it('chooses a supported effort when medium is unavailable', () => {
         expect(resolveNewSessionModeSelection({ agent: 'codex', permissionMode: 'default',
             modelMode: 'gpt-live', effortLevel: null, agentDefaultOverrides: {},
-            modelOptions: [{ key: 'gpt-live', name: 'gpt-live' }],
+            modelOptions: [{ key: 'gpt-live', name: 'gpt-live', isDefault: true }],
             effortMetadata: { path: '/repo', host: 'machine', currentModelCode: 'gpt-live',
                 thoughtLevels: [{ code: 'high', value: 'high' }, { code: 'max', value: 'max' }] },
         }).effortLevel).toBe('high');
@@ -261,4 +261,20 @@ it('follows a newly advertised Codex default instead of pinning the first or las
     };
     expect(resolveNewSessionModeSelection(input).modelMode).toBe('next');
     expect(resolveNewSessionModeSelection({ ...input, agentDefaultOverrides: { codex: { modelMode: 'old' } } }).modelMode).toBe('old');
+});
+
+it('never promotes a previous Codex turn, an only entry or the first listing to launch default', () => {
+    const stale = 'deepseek/DeepSeek-V4.1-Flash';
+    const input = {
+        agent: 'codex' as const, permissionMode: null, modelMode: 'opus', effortLevel: 'low',
+        agentDefaultOverrides: {}, effortMetadata: { host: '', path: '', currentModelCode: stale },
+        modelOptions: [{ key: stale, name: 'DeepSeek' }],
+    };
+    expect(resolveNewSessionModeSelection(input).modelMode).toBe('default');
+    const choices = [...input.modelOptions, { key: 'next', name: 'Next' }];
+    expect(resolveNewSessionModeSelection({ ...input, modelOptions: choices }).modelMode).toBe('default');
+    expect(resolveNewSessionModeSelection({ ...input, modelOptions: choices,
+        agentDefaultOverrides: { codex: { modelMode: 'removed-model' } } }).modelMode).toBe('default');
+    expect(resolveNewSessionModeSelection({ ...input, modelMode: stale,
+        modelSelection: { agent: 'codex', defaultValue: 'default' } }).modelMode).toBe(stale);
 });

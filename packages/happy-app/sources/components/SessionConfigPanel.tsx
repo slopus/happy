@@ -1030,9 +1030,10 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             && availableAgents.some(agent => agent.key === 'codex');
         const magpie = useMagpieModelCatalog(selectedMachineId, catalogDirectory, canDiscoverMagpie);
         const useMagpie = selectedAgent === 'codex' && draft.useMagpie === true;
+        const discoverLocalDefault = canDiscoverMagpie && codexAccountProfileId === null;
         React.useEffect(() => {
-            if (useMagpie && !magpie.catalog) void magpie.refresh().catch(() => {});
-        }, [useMagpie, magpie.catalog, magpie.refresh]);
+            if ((useMagpie || discoverLocalDefault) && !magpie.resolved) void magpie.refresh().catch(() => {});
+        }, [useMagpie, discoverLocalDefault, magpie.resolved, magpie.refresh]);
         const magpieMetadata = React.useMemo((): Session['metadata'] => magpie.catalog ? {
             path: catalogDirectory ?? '', host: selectedMachine?.metadata?.host ?? '', flavor: 'codex', ...magpie.catalog,
         } : null, [magpie.catalog, catalogDirectory, selectedMachine?.metadata?.host]);
@@ -1070,12 +1071,18 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             modelsUpdatedAt: antigravityModels.catalog.observedAt,
         }) : modelMetadata,
         [antigravityModels.catalog, catalogDirectory, selectedMachineId, selectedMachine?.metadata?.host, modelMetadata]);
-        const effectiveModelMetadata = React.useMemo(() => selectedAgent === 'antigravity' ? antigravityMetadata : useMagpie ? magpieMetadata : selectedAgent === 'claude' && claudeModels.catalog ? ({
-            ...modelMetadata,
-            path: claudeCatalogDirectory ?? '', host: modelMetadata?.host ?? '', flavor: 'claude',
-            machineId: selectedMachineId ?? undefined,
-            models: claudeModels.catalog.models, modelsUpdatedAt: claudeModels.catalog.observedAt,
-        }) : modelMetadata, [antigravityMetadata, useMagpie, magpieMetadata, selectedAgent, claudeModels.catalog, modelMetadata, selectedMachineId, claudeCatalogDirectory]);
+        const effectiveModelMetadata = React.useMemo(() => {
+            if (selectedAgent === 'antigravity') return antigravityMetadata;
+            // While discovery is pending, leave the default to the native CLI.
+            if (useMagpie || (discoverLocalDefault && (!magpie.resolved || magpieMetadata))) return magpieMetadata;
+            if (selectedAgent !== 'claude' || !claudeModels.catalog) return modelMetadata;
+            return {
+                ...modelMetadata,
+                path: claudeCatalogDirectory ?? '', host: modelMetadata?.host ?? '', flavor: 'claude',
+                machineId: selectedMachineId ?? undefined,
+                models: claudeModels.catalog.models, modelsUpdatedAt: claudeModels.catalog.observedAt,
+            };
+        }, [antigravityMetadata, useMagpie, discoverLocalDefault, magpie.resolved, magpieMetadata, selectedAgent, claudeModels.catalog, modelMetadata, selectedMachineId, claudeCatalogDirectory]);
         React.useEffect(() => {
             const pending = pendingClaudeSelection.current;
             if (selectedAgent !== 'claude' || !claudeModels.catalog || !pending) return;
@@ -1115,9 +1122,18 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                 ...model, key: `magpie::${model.key}`, connectionLabel: 'Magpie',
             }))];
         }, [modelModes, magpieModels, selectedAgent, codexAccountProfileId, useMagpie, getNewSessionModels, modelMetadata]);
+        // Keep only explicit selections from this composer. Never carry a
+        // connection or a stale default across machines, projects or accounts.
+        const codexScope = JSON.stringify([selectedMachineId, catalogDirectory, codexAccountProfileId]);
+        const previousCodexPick = React.useRef<Pick<typeof draft, 'modelMode' | 'modelSelection' | 'useMagpie' | 'effortLevel' | 'effortSelection'> & { scope: string } | null>(null);
         function switchComposerAgent(key: string) {
             const nextAgent = availableAgents.find(agent => agent.key === key)?.key as NewSessionAgentType | undefined;
             if (!nextAgent || nextAgent === selectedAgent) return;
+            if (selectedAgent === 'codex') {
+                const { modelMode, modelSelection, useMagpie, effortLevel, effortSelection } = draft;
+                previousCodexPick.current = codexAccountProfileId === undefined ? null
+                    : { scope: codexScope, modelMode, modelSelection, useMagpie, effortLevel, effortSelection };
+            }
             if (nextAgent === 'claude') {
                 pendingClaudeSelection.current = { model: draft.modelMode, effort: draft.effortLevel, machineId: selectedMachineId };
                 draft.setAgentType(nextAgent);
@@ -1147,7 +1163,18 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             });
             draft.setAgentType(nextAgent);
             draft.setPermissionMode(selection.permissionMode);
-            if (nextAgent !== 'codex') {
+            if (nextAgent === 'codex') {
+                const pick = previousCodexPick.current;
+                const defaults = resolveAgentDefaultConfig(agentDefaultOverrides, 'codex');
+                if (pick?.scope === codexScope && codexAccountProfileId !== undefined) {
+                    if (pick.useMagpie || (pick.modelSelection?.agent === 'codex' && pick.modelSelection.defaultValue === defaults.modelMode)) {
+                        draft.setModelMode(pick.modelMode, pick.useMagpie);
+                    }
+                    if (pick.effortSelection?.agent === 'codex' && pick.effortSelection.defaultValue === defaults.effortLevel) {
+                        draft.setEffortLevel(pick.effortLevel);
+                    }
+                }
+            } else {
                 draft.setModelMode(selection.modelMode);
                 draft.setEffortLevel(selection.effortLevel);
             }

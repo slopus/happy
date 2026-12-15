@@ -134,23 +134,21 @@ export function resolveNewSessionModeSelection(args: {
     });
 
     let resolvedModelMode: string;
-    if (agent === 'codex' && effectiveDefaults.modelMode === 'default' && !draftModel) {
-        const catalogDefault = codexCatalogDefault(modelOptions);
-        // Older workers publish only the current model, not the native default.
-        const current = effortMetadata?.currentModelCode;
-        resolvedModelMode = catalogDefault?.key ?? (hasOption(modelOptions, current)
-            ? current : modelOptions.length === 1 ? modelOptions[0].key : 'default');
+    if (agent === 'codex') {
+        // A previous turn's current model (even in a one-item catalog) is not
+        // the launch default. Leave resolution to the CLI if none is advertised.
+        resolvedModelMode = draftModel === 'default' || hasOption(modelOptions, draftModel)
+            ? draftModel
+            : codexCatalogDefault(modelOptions, effectiveDefaults.modelMode)?.key ?? 'default';
     } else if (agent === 'antigravity' && draftModel && draftModel !== 'default') {
         resolvedModelMode = draftModel;
-    } else if (agent === 'codex' && explicitModel && draftModel === 'default') {
-        resolvedModelMode = 'default';
     } else {
         resolvedModelMode = resolveSelectionKey({
             draftKey: draftModel,
             fallbackKey: agent === 'antigravity' && effectiveDefaults.modelMode === 'default' && hasOption(modelOptions, effortMetadata?.currentModelCode)
                 ? effortMetadata.currentModelCode : effectiveDefaults.modelMode,
             codeDefaultKey: codeDefaults.modelMode,
-            followDraftKeys: agent === 'claude' || (agent === 'codex' && explicitModel) ? [] : ['default'],
+            followDraftKeys: agent === 'claude' ? [] : ['default'],
             options: modelOptions,
         });
     }

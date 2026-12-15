@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StewardJudgeError, type StewardJudgeExecutor } from './judgeRunner';
 import { buildStewardJudgePrompt, parseStewardJudgeOutput } from './prompt';
 import { isCurrentAssignment, createStewardService } from './service';
+import { StewardStore } from './store';
 
 const createdDirs: string[] = [];
 
@@ -1201,6 +1202,75 @@ describe('confirmed model assignments', () => {
         expect(parseStewardJudgeOutput(raw, { ...request, hasDraft: true }, prefs).outcome).toBe('silent');
         expect(parseStewardJudgeOutput(raw, { ...request, recentMessages: [...base.recentMessages, { role: 'user', text: '谢谢' }] }, prefs).outcome).toBe('silent');
     });
+    it('accounts for durable dispatch before the app replies and deduplicates replays and legacy acknowledgments', async () => {
+        const dir = await makeTempDir();
+        const executor = vi.fn<StewardJudgeExecutor>(async () => ({ text: JSON.stringify(decision),
+            usage: { inputTokens: 112, cachedInputTokens: 0, outputTokens: 48, reported: true } }));
+        let persisted: string | undefined;
+        const options = { baseDir: dir, executor, hasStewardAssignment: (parent: string, id: string) =>
+            parent === base.sessionId && persisted === id };
+        const service = createStewardService(options);
+        const proposal = await service.handle(base);
+        if (!proposal.success || !proposal.record?.suggestion?.assignment) throw Error('Expected proposal');
+        const logId = proposal.record.id;
+        const request = {
+            action: 'start' as const, protocolVersion: 4 as const, intent: 'explicit' as const,
+            parentSessionId: base.sessionId, requestId: logId, prompt: 'Review', attachParentHistory: true,
+            steward: { work: 'review' as const, connection: 'magpie' as const, project: base.projectPath, profileId: null },
+            route: { agent: 'codex' as const, model: 'gpt-6.3-astra', effort: 'max' },
+        };
+        const state = async () => {
+            const response = await service.handle({ action: 'get_state', sessionId: base.sessionId });
+            if (!response.success || !response.state) throw Error('Expected state');
+            return response.state;
+        };
+        const start = vi.fn(async () => { persisted = logId; return { success: true, taskId: 'task' }; });
+        expect((await service.dispatchAssignment({ ...request, parentSessionId: 'wrong' }, start)).success).toBe(false);
+        expect(start).not.toHaveBeenCalled();
+        expect((await service.dispatchAssignment(request, async () => ({ success: false, error: 'rejected' }))).success).toBe(false);
+        expect((await state()).stats.all.accepted).toBe(0);
+        await service.dispatchAssignment(request, start);
+        // Read disk before any other RPC. The client may never see the response.
+        const saved = JSON.parse(await readFile(join(dir, 'steward-state.json'), 'utf8'));
+        expect(saved.logs[0].outcome).toBe('accepted');
+        expect(saved.usage.all.accepted).toBe(1);
+        expect((await service.dispatchAssignment(request, start)).success).toBe(true);
+        await service.handle({ action: 'record_outcome', logId, outcome: 'accepted' });
+        expect((await state()).stats.all.accepted).toBe(1);
+        expect((await state()).memories).toEqual([]);
+        service.dispose();
+
+        // Simulate a crash between committing the task and saving its outcome.
+        persisted = undefined;
+        const next = createStewardService(options);
+        const fresh = await next.handle({ ...base, sessionId: 'two', requestId: 'route-next', turnId: 'turn-next' });
+        if (!fresh.success || !fresh.record?.suggestion?.assignment) throw Error('Expected another proposal');
+        next.dispose();
+        const second = { ...request, parentSessionId: 'two', requestId: fresh.record.id };
+        const failing = createStewardService({ ...options, hasStewardAssignment: (parent, id) =>
+            parent === 'two' && id === persisted });
+        const write = vi.spyOn(StewardStore.prototype, 'recordOutcome').mockRejectedValueOnce(new Error('write failed'));
+        try {
+            const ack = await failing.dispatchAssignment(second, async () => {
+                persisted = second.requestId;
+                return { success: true, taskId: 'second' };
+            });
+            expect(ack).toMatchObject({ success: true, taskId: 'second' });
+            expect(write).toHaveBeenCalledOnce();
+        } finally {
+            write.mockRestore();
+            failing.dispose();
+        }
+        const restored = createStewardService({ ...options, hasStewardAssignment: (parent, id) =>
+            parent === 'two' && id === persisted });
+        const snapshots = await Promise.all([1, 2].map(() => restored.handle({ action: 'get_state' })));
+        for (const snapshot of snapshots) {
+            expect(snapshot.success && snapshot.state?.stats.all.accepted).toBe(2);
+            expect(snapshot.success && snapshot.state?.memories).toEqual([]);
+        }
+        restored.dispose();
+    });
+
     it('persists scoped settings and does not infer preference from accepting an assignment', async () => {
         const dir = await makeTempDir();
         const executor = vi.fn<StewardJudgeExecutor>(async () => ({ text: JSON.stringify(decision),

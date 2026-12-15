@@ -119,13 +119,19 @@ describe('persistent delegation coordinator', () => {
         expect((await f.service.handle(request, undefined, { authority: 'agent-mcp' })).success).toBe(false);
         expect((await f.service.handle({ ...request, steward: { ...request.steward, project: '/wrong' } }, undefined, human)).success).toBe(false);
         expect(f.deps.spawn).not.toHaveBeenCalled();
+        expect(f.service.hasStewardAssignment(f.parent.id, request.requestId)).toBe(false);
         const result = await f.service.handle(request, undefined, human);
         expect(result.success).toBe(true);
+        expect(f.service.hasStewardAssignment(f.parent.id, request.requestId)).toBe(true);
+        expect(f.service.hasStewardAssignment('other', request.requestId)).toBe(false);
+        expect(f.service.hasStewardAssignment(f.parent.id, 'wrong')).toBe(false);
         const sent = await f.nextSent();
         expect(sent.options).toMatchObject({ readOnly: true, permissionMode: 'read-only', model: 'gpt-6.3-astra',
             effort: 'max', stewardBinding: { connection: 'codex', profileId: f.parent.accountProfileId } });
         expect(sent.options.attachedHistory?.archive).toEqual(archive);
         expect((await f.service.handle(request, undefined, human)).taskId).toBe(result.taskId);
+        const changed = await f.service.handle({ ...request, prompt: 'Different task' }, undefined, human);
+        expect(changed.success).toBe(false);
         expect(f.deps.send).toHaveBeenCalledTimes(1);
     });
 
@@ -209,6 +215,7 @@ describe('persistent delegation coordinator', () => {
         const f = await fixture();
         const started = await f.service.handle({ action: 'start', parentSessionId: f.parent.id, protocolVersion: 2, requestId: 'one-off',
             route: { agent: 'antigravity' }, intent: 'explicit', prompt: 'Draft once' });
+        expect(f.service.hasStewardAssignment(f.parent.id, 'one-off')).toBe(false);
         const first = await f.nextSent();
         expect(first.options.model).toBeUndefined(); expect(first.options.effort).toBeUndefined();
         expect((await f.service.handle({ action: 'cancel', parentSessionId: f.parent.id, taskId: started.taskId! })).error).toContain('protocolVersion 2');

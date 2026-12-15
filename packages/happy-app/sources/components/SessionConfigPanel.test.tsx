@@ -156,7 +156,7 @@ vi.mock('@/hooks/useNewSessionDraft', async () => {
         setMachineId: (selectedMachineId: string) => set({ selectedMachineId }),
         setPath: mocks.setPath,
         setAgentType: (agentType: string) => {
-            if (agentType !== get().agentType) set({ agentType, permissionSelection: undefined, modelSelection: undefined, effortSelection: undefined });
+            if (agentType !== get().agentType) set({ agentType, useMagpie: undefined, permissionSelection: undefined, modelSelection: undefined, effortSelection: undefined });
         },
         setPermissionMode: (permissionMode: string) => {
             mocks.setPermissionMode(permissionMode);
@@ -691,6 +691,57 @@ describe('SessionConfigPanel composer layout', () => {
         expect(ref.current.getSelection().modelKey).toBe('gpt-5.6-sol');
         await act(async () => modelList());
         expect(agentMenu().props.accessibilityHint).toBe('Codex');
+    });
+
+    it('round trips a picked Magpie model and effort instead of inheriting the previous Codex session', async () => {
+        mocks.discoverMagpie = true;
+        mocks.cliAvailability.claude = true;
+        const stale = 'deepseek/DeepSeek-V4.1-Flash';
+        const astra = 'gpt-6.3-astra';
+        mocks.sessionsOverride = [{ id: 'old', createdAt: 1, metadata: {
+            machineId: 'mac', flavor: 'codex', currentModelCode: stale, models: [{ code: stale, value: 'DeepSeek' }],
+        } }];
+        mocks.magpieCatalog = { modelsUpdatedAt: 1, models: [
+            { code: stale, value: 'DeepSeek', supportedEffortLevels: ['low'] },
+            { code: astra, value: 'Astra', isDefault: true, supportedEffortLevels: ['low', 'high'] },
+        ] };
+        mocks.draftStore.setState({ modelMode: astra, useMagpie: true, effortLevel: 'high' });
+        const ref = React.createRef<any>();
+        await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />); });
+        const press = (id: string) => renderer.root.findByProps({ testID: 'session-composer-' + id }).props.onPress();
+        await act(async () => press('mode-trigger'));
+        const change = async (target: string) => {
+            await act(async () => press('open-models'));
+            act(() => press('agent-menu'));
+            await act(async () => press('agent-' + target));
+        };
+        await change('claude');
+        await change('codex');
+        expect(ref.current.getSelection()).toMatchObject({ modelKey: astra, magpieModel: astra, effortKey: 'high' });
+        expect(renderer.root.findByProps({ testID: 'session-composer-mode-trigger' }).props.accessibilityLabel).not.toContain('DeepSeek');
+        await change('claude');
+        mocks.codexAccounts.bindings = [{ machineId: 'mac', profileId: 'managed' }];
+        await act(async () => { renderer.update(<SessionConfigPanel ref={ref} layout="composer" />); });
+        await act(async () => press('mode-trigger'));
+        await change('codex');
+        expect(ref.current.getSelection().magpieModel).toBeUndefined();
+        expect(ref.current.getSelection().expectedCodexAccountProfileId).toBe('managed');
+    });
+
+    it('uses the live unbound catalog default, never a historical Magpie alias', async () => {
+        mocks.discoverMagpie = true;
+        mocks.draftStore.setState({ modelMode: 'default', modelSelection: undefined, effortSelection: undefined });
+        const stale = 'deepseek/DeepSeek-V4.1-Flash';
+        mocks.sessionsOverride = [{ id: 'old', createdAt: 1, metadata: { machineId: 'mac', flavor: 'codex',
+            currentModelCode: stale, models: [{ code: stale, value: 'DeepSeek' }] } }];
+        mocks.magpieCatalog = { modelsUpdatedAt: 2, models: [
+            { code: stale, value: 'DeepSeek' },
+            { code: 'gpt-6.3-astra', value: 'Astra', isDefault: true, supportedEffortLevels: ['medium'] },
+        ] };
+        const ref = React.createRef<any>();
+        await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />); });
+        expect(ref.current.getSelection()).toMatchObject({ modelKey: 'gpt-6.3-astra', effortKey: 'medium' });
+        expect(mocks.draftStore.getState().modelSelection).toBeUndefined();
     });
 
     it('preserves a Magpie model shared by two agents without changing agent from model selection', async () => {

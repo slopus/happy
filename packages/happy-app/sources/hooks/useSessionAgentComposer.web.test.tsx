@@ -345,10 +345,20 @@ describe('Web composer Agent staging', () => {
    expectedCodexAccountProfileId: null,
   }), false, expect.any(Function));
  });
+ it('does not send the previous Codex session model when switching agents', async () => {
+  const stale = 'deepseek/DeepSeek-V4.1-Flash';
+  mocks.sessions = [{ id: 'legacy', activeAt: 1, metadata: { machineId: 'm', flavor: 'codex',
+   currentModelCode: stale, models: [{ code: stale, value: 'DeepSeek' }] } }];
+  mount({ ...session, metadata: { ...session.metadata, flavor: 'claude' } });
+  act(() => value.modeSelector.agentSwitcher.onSelect('codex'));
+  expect(value.modeSelector.model.key).toBe('default');
+  await act(async () => value.submit());
+  expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'codex', modelMode: 'default' }), false, expect.any(Function));
+ });
  it('preserves explicit Codex model and Ultra picks when staging a new session from Claude', async () => {
   mocks.settings.codingAgentMachines = { m: ['codex', 'claude', 'opencode'] };
   mocks.sessions = [{ id: 'codex-catalog', activeAt: 1, metadata: { machineId: 'm', flavor: 'codex',
-   currentModelCode: 'gpt-6.1-sol', models: [{ code: 'gpt-6.1-sol', value: 'Sol' }, { code: 'gpt-6-astra', value: 'Astra' }],
+   currentModelCode: 'gpt-6.1-sol', models: [{ code: 'gpt-6.1-sol', value: 'Sol', isDefault: true }, { code: 'gpt-6-astra', value: 'Astra' }],
    thoughtLevels: ['medium', 'high', 'ultra'].map(code => ({ code, value: code })) } }];
   const source = { ...session, metadata: { ...session.metadata, flavor: 'claude' } };
   mount(source);
@@ -399,7 +409,7 @@ describe('Web composer Agent staging', () => {
  });
  it('follows changed Codex defaults without resurrecting obsolete staged choices when defaults change back', async () => {
   mocks.sessions = [{ id: 'codex-catalog', activeAt: 1, metadata: { machineId: 'm', flavor: 'codex',
-   currentModelCode: 'gpt-6.1-sol', models: [{ code: 'gpt-6.1-sol', value: 'Sol' }, { code: 'gpt-6-astra', value: 'Astra' }],
+   currentModelCode: 'gpt-6.1-sol', models: [{ code: 'gpt-6.1-sol', value: 'Sol', isDefault: true }, { code: 'gpt-6-astra', value: 'Astra' }],
    thoughtLevels: ['low', 'medium', 'high', 'ultra'].map(code => ({ code, value: code })) } }];
   const source = { ...session, metadata: { ...session.metadata, flavor: 'claude' } };
   mount(source);

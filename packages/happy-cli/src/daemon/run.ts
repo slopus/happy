@@ -43,7 +43,7 @@ import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stop
 import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
-import { isCurrentAssignment, createStewardService, type StewardService } from './steward/service';
+import { createStewardService, type StewardService } from './steward/service';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
 import { startDaemonControlServer } from './controlServer';
@@ -1680,6 +1680,7 @@ export async function startDaemon(): Promise<void> {
     delegationRuntime.setBatchReadGuard((batchId, taskId) => Boolean(delegationBatchRuntime?.canReadBatchTaskResult(batchId, taskId)));
     stewardService = createStewardService({
       baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
+      hasStewardAssignment: (sessionId, logId) => delegationRuntime!.hasStewardAssignment(sessionId, logId),
     });
     const nativeHooks = createOwnerNativeSessionHooks({
       serverUrl: configuration.serverUrl, credentials, machine,
@@ -2466,13 +2467,10 @@ export async function startDaemon(): Promise<void> {
       resolveMotionSession: motionSessionResolver,
       getMotionSessionAuthority: motionSessionResolver.currentAuthority,
       delegation: async request => {
-        if (request.action === 'start' && request.steward) {
-          const result = await stewardService!.handle({ action: 'get_state', sessionId: request.parentSessionId });
-          if (!result.success || !result.state || !isCurrentAssignment(result.state, request)) {
-            return { success: false, error: 'The model assignment is unavailable or has changed. Refresh and try again.' };
-          }
-        }
-        return delegationRuntime!.handle(request, undefined, { authority: 'human-app' });
+        const dispatch = () => delegationRuntime!.handle(request, undefined, { authority: 'human-app' });
+        return request.action === 'start' && request.steward
+          ? stewardService!.dispatchAssignment(request, dispatch)
+          : dispatch();
       },
       delegationBatch: request => delegationBatchRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),

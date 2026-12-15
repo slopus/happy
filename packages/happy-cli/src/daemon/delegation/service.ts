@@ -1450,6 +1450,16 @@ export async function createDelegationService(options: {
         setBatchReadGuard(guard: (batchId: string, taskId: string) => boolean): void {
             batchReadGuard = guard;
         },
+        // Only the first, durably saved human-app assignment is evidence.
+        // A normal delegation, revision or another parent's ID cannot count.
+        hasStewardAssignment(parentSessionId: string, requestId: string): boolean {
+            const entry = requests.get(JSON.stringify([parentSessionId, requestId]));
+            if (!entry || entry.version !== 1) return false;
+            const task = tasks.get(entry.taskId);
+            const first = task?.versions[0];
+            return !!task?.stewardBinding && task.parentSessionId === parentSessionId
+                && first?.requestId === requestId && first.intent === 'explicit' && first.attachParentHistory === true;
+        },
         findTaskByRequestId(
             parentSessionId: string,
             requestId: string,

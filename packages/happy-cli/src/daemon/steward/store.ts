@@ -545,6 +545,17 @@ export class StewardStore {
         }
     }
 
+    // Recover the small gap between a durable task and its outcome, including
+    // after a restart. Check the in-memory task index, never scan task files.
+    async reconcileAssignments(hasTask: (sessionId: string, logId: string) => boolean, nowMs: number): Promise<void> {
+        const missing = await this.runExclusive(async () => {
+            await this.ensureLoaded();
+            return this.state.logs.filter(log => log.outcome === 'suggested' && log.suggestion?.assignment
+                && hasTask(log.sessionId, log.id)).map(log => log.id);
+        });
+        for (const id of missing) await this.recordOutcome(id, 'accepted', nowMs);
+    }
+
     async getSnapshotData(sessionId?: string, nowMs = Date.now()): Promise<{
         revision: number;
         config: StewardConfig;

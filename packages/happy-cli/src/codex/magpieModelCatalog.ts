@@ -57,6 +57,7 @@ export async function readMagpieModelCatalog(directory: string): Promise<CodexMa
                 models.set(model.model, {
                     code: model.model,
                     value: model.displayName || model.model,
+                    ...(model.isDefault ? { isDefault: true } : {}),
                     description: model.description || null,
                     supportedEffortLevels: model.supportedReasoningEfforts.map(effort => effort.reasoningEffort),
                     serviceTiers: model.serviceTiers ?? model.service_tiers ?? [],

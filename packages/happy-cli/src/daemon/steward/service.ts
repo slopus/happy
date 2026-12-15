@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { logger } from '@/ui/logger';
 import {
     STEWARD_PROTOCOL_VERSION, stewardBlocked, stewardRoute, StewardRouteSchema,
-    type DelegationRequest,
+    type DelegationRequest, type DelegationResponse,
     type StewardAdviseRequest,
     type StewardJudgmentRecord,
     type StewardRpcRequest,
@@ -26,7 +27,10 @@ import {
 } from './prompt';
 import { StewardStore, StewardStoreError } from './store';
 
+type AssignmentRequest = Extract<DelegationRequest, { action: 'start' }>;
+
 export interface StewardService {
+    dispatchAssignment(request: AssignmentRequest, dispatch: () => Promise<DelegationResponse>): Promise<DelegationResponse>;
     handle(request: StewardRpcRequest): Promise<StewardRpcResponse>;
     dispose(): void;
 }
@@ -35,6 +39,7 @@ export interface CreateStewardServiceOptions {
     baseDir: string;
     executor?: StewardJudgeExecutor;
     binaries?: StewardJudgeBinaryConfig;
+    hasStewardAssignment?: (parentSessionId: string, requestId: string) => boolean;
     now?: () => number;
 }
 
@@ -401,10 +406,34 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
     }
 
     return {
+        async dispatchAssignment(request, dispatch) {
+            const { parentSessionId, requestId } = request;
+            const hasTask = options.hasStewardAssignment;
+            // An existing request still goes through delegation's parent,
+            // authority and input-hash checks, but never spawns a second task.
+            if (!hasTask?.(parentSessionId, requestId)) {
+                const state = await buildStateSnapshot(parentSessionId);
+                if (!isCurrentAssignment(state, request)) {
+                    return { success: false, error: 'The model assignment is unavailable or has changed. Refresh and try again.' };
+                }
+            }
+            const result = await dispatch();
+            if (result.success && result.taskId && hasTask?.(parentSessionId, requestId)) {
+                // The task is committed. Never turn an accounting failure into
+                // a failed dispatch. The next snapshot repairs a missed write.
+                try {
+                    await store.recordOutcome(requestId, 'accepted', now());
+                } catch {
+                    logger.warn('[STEWARD] Assignment accepted, outcome pending reconciliation');
+                }
+            }
+            return result;
+        },
         async handle(request: StewardRpcRequest): Promise<StewardRpcResponse> {
             try {
                 switch (request.action) {
                     case 'get_state': {
+                        if (options.hasStewardAssignment) await store.reconcileAssignments(options.hasStewardAssignment, now());
                         const state = await buildStateSnapshot(request.sessionId);
                         return { success: true, state };
                     }
