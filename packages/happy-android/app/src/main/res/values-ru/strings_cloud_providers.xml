@@ -21,7 +21,6 @@
     <string name="cloud_providers_chatgpt_done">ChatGPT подключён</string>
     <string name="cloud_providers_claude_done">Claude подключён</string>
     <string name="cloud_providers_key_done">API-ключ добавлен</string>
-    <string name="cloud_providers_expired">Код истёк</string>
     <string name="cloud_providers_failed">Не удалось войти</string>
     <string name="cloud_providers_key_failed">Не удалось добавить ключ</string>
     <string name="cloud_providers_try_again">Повторить</string>

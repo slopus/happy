@@ -86,7 +86,7 @@ class CloudProvidersTest {
     @Test
     fun whatMayBeAddedIsTheServersWordElseTheListedSignIns() = runBlocking {
         val said = AgentClient(Server(mapOf("GET /v0/cloud/providers" to listOf(200 to """{"providers":[],"capabilities":{"apiKeys":true,"claudeSetupToken":true,"codexSignIn":false,"claudeSignIn":true}}"""))), "t")
-        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = false, claudeSignIn = true), CloudProviders.capabilities(said))
+        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = false), CloudProviders.capabilities(said))
         val silent = AgentClient(
             Server(
                 mapOf(
@@ -96,7 +96,7 @@ class CloudProvidersTest {
             ),
             "t",
         )
-        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true, claudeSignIn = true), CloudProviders.capabilities(silent))
+        assertEquals(CloudCapabilities(apiKeys = true, claudeSetupToken = false, codexSignIn = true), CloudProviders.capabilities(silent))
     }
 
     @Test
@@ -132,53 +132,6 @@ class CloudProvidersTest {
         assertEquals(emptySet<String>(), CloudProviders.signIns(client))
         val live = AgentClient(Server(mapOf("GET /v0/provider-clis" to listOf(200 to """{"providerClis":[{"id":"codex"},{"id":"claude"}]}"""))), "t")
         assertEquals(setOf("codex", "claude"), CloudProviders.signIns(live))
-    }
-
-    @Test
-    fun claudesPastedCodeGoesToTheServerAndAnExpiredOneSaysSo() = runTest {
-        val browser = """{"method":"browser","url":"https://claude.com/cai/oauth/authorize?x=1","userCode":null,"acceptsCode":true,"expiresAt":1}"""
-        val server = Server(
-            mapOf(
-                "POST /v0/provider-clis/claude/sign-in" to listOf(200 to operation("waiting", browser)),
-                "GET /v0/provider-clis/claude" to listOf(200 to operation("waiting", browser)),
-                "POST /v0/provider-clis/claude/sign-in/code" to listOf(200 to operation("failed", error = """{"code":"expired","message":"The sign-in code expired. Start again."}""")),
-            ),
-        )
-        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.ANTHROPIC, CloudDestination.Private)
-        run.start()
-        runCurrent()
-        assertTrue((run.current.value as CloudSignInRun.State.Waiting).acceptsCode)
-        assertEquals("""{"scope":"private"}""", server.asked.first().second!!["target"].toString())
-        assertEquals("browser", server.asked.first().second!!["method"].toString().trim('"'))
-        run.sendCode("  pasted-code \n")
-        runCurrent()
-        val code = server.asked.first { it.first.endsWith("/sign-in/code") }.second!!
-        assertEquals("pasted-code", code["code"].toString().trim('"'))
-        assertEquals(CloudSignInRun.State.Failed("expired", "The sign-in code expired. Start again."), run.current.value)
-        scope.cancel()
-    }
-
-    @Test
-    fun leavingASignInUnderWayCancelsIt() = runTest {
-        val browser = """{"method":"browser","url":"https://claude.com/cai/oauth/authorize?x=1","userCode":null,"acceptsCode":true,"expiresAt":1}"""
-        val server = Server(
-            mapOf(
-                "POST /v0/provider-clis/claude/sign-in" to listOf(200 to operation("waiting", browser)),
-                "POST /v0/provider-clis/claude/cancel" to listOf(200 to operation("cancelled")),
-            ),
-        )
-        val page = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val leaving = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val run = CloudSignInRun(AgentClient(server, "t"), page, CloudProviders.ANTHROPIC, CloudDestination.Private, leaving = leaving)
-        run.start()
-        runCurrent()
-        // As a page goes: its effects end, then its scope.
-        run.close()
-        page.cancel()
-        runCurrent()
-        assertTrue(server.asked.any { it.first == "POST /v0/provider-clis/claude/cancel" })
-        leaving.cancel()
     }
 
     /** A loopback the test calls back itself; [bound] is every port it was asked to listen on. */
@@ -239,7 +192,7 @@ class CloudProvidersTest {
         )
         val callbacks = Callbacks()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Team, callbacks = callbacks, now = { 0 })
+        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Team, callbacks = callbacks, now = { 0 })
         run.start()
         runCurrent()
         assertEquals(listOf("GET /v0/provider-clis", "POST /v0/provider-clis/codex/sign-in"), server.asked.map { it.first })
@@ -248,7 +201,7 @@ class CloudProvidersTest {
             """{"method":"browser","loopbackPort":1455,"target":{"providerId":"codex"}}""",
             JsonObject(server.asked[1].second!! - "mutationId").toString(),
         )
-        assertEquals(CloudSignInRun.State.Waiting(authorize, null, acceptsCode = false, browser = true), run.current.value)
+        assertEquals(CloudSignInRun.State.Waiting(authorize, null, browser = true), run.current.value)
         val listener = callbacks.listener!!
         assertEquals("st/a1", listener.awaited)
         listener.called.complete(callback)
@@ -276,7 +229,7 @@ class CloudProvidersTest {
             "POST /v0/provider-clis/codex/sign-in/callback" to listOf(200 to operation("succeeded")),
         ))
         val callbacks = Callbacks()
-        val run = CloudSignInRun(AgentClient(server, "t"), backgroundScope, CloudProviders.OPENAI, CloudDestination.Team,
+        val run = CloudSignInRun(AgentClient(server, "t"), backgroundScope, CloudDestination.Team,
             pollMillis = 100, leaving = backgroundScope, callbacks = callbacks, now = { 0 })
         run.start()
         advanceTimeBy(250)
@@ -285,7 +238,7 @@ class CloudProvidersTest {
         assertFalse(listener.closed)
         assertEquals(null, listener.awaited)
         advanceTimeBy(260)
-        assertEquals(CloudSignInRun.State.Waiting(authorize, null, false, browser = true), run.current.value)
+        assertEquals(CloudSignInRun.State.Waiting(authorize, null, browser = true), run.current.value)
         assertEquals("st/a1", listener.awaited)
         listener.called.complete(callback)
         runCurrent()
@@ -305,7 +258,7 @@ class CloudProvidersTest {
             "POST /v0/provider-clis/codex/cancel" to listOf(200 to operation("cancelled")),
         ))
         val callbacks = Callbacks()
-        val run = CloudSignInRun(AgentClient(server, "t"), backgroundScope, CloudProviders.OPENAI, CloudDestination.Team,
+        val run = CloudSignInRun(AgentClient(server, "t"), backgroundScope, CloudDestination.Team,
             leaving = backgroundScope, callbacks = callbacks)
         run.start()
         advanceTimeBy(3_001)
@@ -322,7 +275,7 @@ class CloudProvidersTest {
             val server = Server(mapOf("GET /v0/provider-clis" to listOf(200 to clisAnswer)))
             val callbacks = Callbacks(free)
             val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-            val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Private, callbacks = callbacks)
+            val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Private, callbacks = callbacks)
             assertEquals(CloudSignInRun.State.Idle, run.current.value)
             run.start()
             runCurrent()
@@ -335,7 +288,7 @@ class CloudProvidersTest {
         // Without a listener at all, not even the loopback is asked for.
         val server = Server(emptyMap())
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Private)
+        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Private)
         run.start()
         runCurrent()
         assertTrue(server.asked.isEmpty())
@@ -356,7 +309,7 @@ class CloudProvidersTest {
         )
         val callbacks = Callbacks()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Team, leaving = scope, callbacks = callbacks, now = { 0 })
+        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Team, leaving = scope, callbacks = callbacks, now = { 0 })
         run.start()
         runCurrent()
         callbacks.listener!!.called.complete(callback)
@@ -388,7 +341,7 @@ class CloudProvidersTest {
         )
         val callbacks = Callbacks()
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
-        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Team, leaving = scope, callbacks = callbacks, now = { 0 })
+        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Team, leaving = scope, callbacks = callbacks, now = { 0 })
         run.start()
         runCurrent()
         // Back with the callback still on its way: it comes within the grace, and nothing is cancelled.
@@ -424,7 +377,7 @@ class CloudProvidersTest {
         val leaving = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val expiring = Callbacks()
         // `expiresAt` is 1,000,000: closed a million milliseconds from now.
-        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Team, leaving = leaving, callbacks = expiring, now = { 0 })
+        val run = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Team, leaving = leaving, callbacks = expiring, now = { 0 })
         run.start()
         runCurrent()
         advanceTimeBy(999_000)
@@ -433,7 +386,7 @@ class CloudProvidersTest {
         assertTrue(expiring.listener!!.closed)
         run.close()
         val left = Callbacks()
-        val again = CloudSignInRun(AgentClient(server, "t"), scope, CloudProviders.OPENAI, CloudDestination.Team, leaving = leaving, callbacks = left, now = { 0 })
+        val again = CloudSignInRun(AgentClient(server, "t"), scope, CloudDestination.Team, leaving = leaving, callbacks = left, now = { 0 })
         again.start()
         runCurrent()
         again.close()

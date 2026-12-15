@@ -99,7 +99,7 @@ class CloudProvidersFixturesActivity : ComponentActivity() {
                                 chatGpt = {
                                     ChatGptSignIn(listOf(CloudDestination.Private, CloudDestination.Team), null, onDone = { choosing = false }) { destination, scope ->
                                         com.slopus.happy.agent.CloudSignInRun(
-                                            com.slopus.happy.agent.AgentClient(server, "fixture"), scope, CloudProviders.OPENAI, destination,
+                                            com.slopus.happy.agent.AgentClient(server, "fixture"), scope, destination,
                                             pollMillis = 1_000, callbacks = com.slopus.happy.agent.AndroidLoopbackCallbacks(context),
                                         )
                                     }

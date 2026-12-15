@@ -21,7 +21,6 @@
     <string name="cloud_providers_chatgpt_done">已連線 ChatGPT</string>
     <string name="cloud_providers_claude_done">已連線 Claude</string>
     <string name="cloud_providers_key_done">已新增 API 金鑰</string>
-    <string name="cloud_providers_expired">代碼已過期</string>
     <string name="cloud_providers_failed">登入失敗</string>
     <string name="cloud_providers_key_failed">無法新增金鑰</string>
     <string name="cloud_providers_try_again">重試</string>

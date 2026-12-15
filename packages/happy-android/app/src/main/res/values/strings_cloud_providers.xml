@@ -26,7 +26,6 @@
     <string name="cloud_providers_chatgpt_done">ChatGPT connected</string>
     <string name="cloud_providers_claude_done">Claude connected</string>
     <string name="cloud_providers_key_done">API key added</string>
-    <string name="cloud_providers_expired">Code expired</string>
     <string name="cloud_providers_failed">Sign-in failed</string>
     <string name="cloud_providers_key_failed">Couldn\'t add the key</string>
     <string name="cloud_providers_try_again">Try again</string>

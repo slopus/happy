@@ -20,14 +20,8 @@
     <string name="cloud_ai_share_team">Compartilhar com a equipe</string>
     <string name="cloud_ai_connect_with">Conectar com</string>
     <string name="cloud_ai_plan_chatgpt">Plano do ChatGPT</string>
-    <string name="cloud_ai_plan_claude">Plano do Claude</string>
     <string name="cloud_ai_note_token">Usa seu plano do Claude por meio de um token criado pelo Claude Code.</string>
     <string name="cloud_ai_note_key">Cobrado na sua conta da %1$s pelo que os agentes usarem.</string>
-    <string name="cloud_ai_sign_in_claude">Entre no Claude</string>
-    <string name="cloud_ai_open_claude">Abrir o Claude</string>
-    <string name="cloud_ai_paste_claude">Cole o código que o Claude mostrar</string>
-    <string name="cloud_ai_claude_code">Código do Claude</string>
-    <string name="cloud_ai_claude_code_hint">O Claude mostra depois que você aprovar o Happy.</string>
     <string name="cloud_ai_connect">Conectar</string>
     <string name="cloud_ai_run_setup_token">Rode isto onde o Claude Code estiver conectado</string>
     <string name="cloud_ai_paste_token">Cole o token exibido</string>
@@ -51,5 +45,4 @@
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Concluído</string>
     <string name="cloud_ai_note_plan_chatgpt">Usa o plano do ChatGPT que você já paga. Não precisa de chave.</string>
-    <string name="cloud_ai_note_plan_claude">Usa o plano do Claude que você já paga. Não precisa de chave.</string>
 </resources>

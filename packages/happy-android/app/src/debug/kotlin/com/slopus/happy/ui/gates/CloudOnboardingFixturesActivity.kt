@@ -143,40 +143,26 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         val byVendor = mapOf("openai" to "chatgpt", "codex" to "chatgpt", "anthropic" to "claude", "claude-code" to "claude", "grok" to "xai", "bedrock" to "bedrock")
         return InferenceHost(
             providers = connections,
-            capabilities = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, claudeSignIn = true)),
+            capabilities = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true)),
             customCount = customs,
             allowed = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team),
             addCredential = { _, vendor, _, _ -> delay(700); add(byVendor[vendor] ?: vendor) },
-            signIn = { vendor, _, _ -> FixtureSignIn(vendor) { add(byVendor[vendor] ?: vendor) } },
+            signIn = { _, _ -> FixtureSignIn { add("chatgpt") } },
             defineCustom = { delay(700); add("custom") },
             saveBedrockRegion = {},
             changed = {},
         )
     }
 
-    /** A plan's sign-in: ChatGPT's button spins a few seconds and finishes; Claude's waits on its code. */
-    private inner class FixtureSignIn(private val vendor: String, private val finished: () -> Unit) : com.slopus.happy.agent.CloudSignInHandle {
+    /** ChatGPT's sign-in: its button spins a few seconds and finishes. */
+    private inner class FixtureSignIn(private val finished: () -> Unit) : com.slopus.happy.agent.CloudSignInHandle {
         private val state = kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.agent.CloudSignInRun.State>(com.slopus.happy.agent.CloudSignInRun.State.Idle)
         override val current = state
         private val scope = kotlinx.coroutines.MainScope()
         override fun start() {
             state.value = com.slopus.happy.agent.CloudSignInRun.State.Starting
             scope.launch {
-                if (vendor == "openai") {
-                    delay(3_000)
-                    state.value = com.slopus.happy.agent.CloudSignInRun.State.Done
-                    finished()
-                    return@launch
-                }
-                delay(600)
-                state.value = com.slopus.happy.agent.CloudSignInRun.State.Waiting("https://claude.ai/oauth/authorize", null, true)
-            }
-        }
-        override fun sendCode(code: String) {
-            val waiting = state.value as? com.slopus.happy.agent.CloudSignInRun.State.Waiting ?: return
-            state.value = waiting.copy(sendingCode = true)
-            scope.launch {
-                delay(700)
+                delay(3_000)
                 state.value = com.slopus.happy.agent.CloudSignInRun.State.Done
                 finished()
             }

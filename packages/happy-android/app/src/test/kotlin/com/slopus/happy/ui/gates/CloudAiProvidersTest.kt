@@ -74,7 +74,7 @@ class CloudAiProvidersTest {
     @get:Rule val rule = createComposeRule()
 
     private val asked = mutableListOf<String>()
-    private val everything = CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, claudeSignIn = true)
+    private val everything = CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true)
     private val both = listOf(CloudDestination.Private, CloudDestination.Team)
 
     private fun credential(id: String, vendor: String) = CloudCredential(id, vendor, "api_key", null, true, "ready")
@@ -91,11 +91,10 @@ class CloudAiProvidersTest {
         customCount = MutableStateFlow(custom),
         allowed = allowed,
         addCredential = { to, vendor, kind, secret -> asked += "add ${to.id} $vendor $kind $secret" },
-        signIn = { vendor, to, _ ->
+        signIn = { to, _ ->
             object : CloudSignInHandle {
                 override val current = MutableStateFlow(signIn)
-                override fun start() { asked += "signIn $vendor ${to.id}" }
-                override fun sendCode(code: String) { asked += "code $code" }
+                override fun start() { asked += "signIn openai ${to.id}" }
                 override fun dismissFailure() { asked += "dismiss" }
                 override fun close() {}
             }
@@ -250,7 +249,7 @@ class CloudAiProvidersTest {
         rule.onNodeWithText("Billed to your OpenAI account for what agents use.").assertIsDisplayed()
     }
 
-    private val browser = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, acceptsCode = false, browser = true)
+    private val browser = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, browser = true)
 
     @Test
     fun chatGptsButtonSpinsWhileItSignsInAndSaysWhyItStopped() {
@@ -294,11 +293,10 @@ class CloudAiProvidersTest {
     fun theSheetsControlsStayPutThroughASignInAndItsFailure() {
         val signIn = kotlinx.coroutines.flow.MutableStateFlow<CloudSignInRun.State>(CloudSignInRun.State.Idle)
         val host = host().let { base ->
-            InferenceHost(base.providers, base.capabilities, base.customCount, base.allowed, base.addCredential, { _, _, _ ->
+            InferenceHost(base.providers, base.capabilities, base.customCount, base.allowed, base.addCredential, { _, _ ->
                 object : CloudSignInHandle {
                     override val current = signIn
                     override fun start() {}
-                    override fun sendCode(code: String) {}
                     override fun close() {}
                 }
             }, base.defineCustom, base.saveBedrockRegion, base.changed)
@@ -310,7 +308,7 @@ class CloudAiProvidersTest {
         val idle = bounds()
         for (next in listOf(
             CloudSignInRun.State.Starting,
-            CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s", null, false, browser = true),
+            CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s", null, browser = true),
             CloudSignInRun.State.Failed("expired", null),
         )) {
             rule.runOnIdle { signIn.value = next }

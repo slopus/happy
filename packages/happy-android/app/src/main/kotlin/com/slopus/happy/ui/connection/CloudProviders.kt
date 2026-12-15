@@ -219,7 +219,7 @@ private fun CloudProvidersPage(graph: AppGraph, nav: NavHostController, connecti
             opened = ProviderFamily.Kind.ChatGpt.takeIf { chatGpt },
             chatGpt = {
                 ChatGptSignIn(allowed, CloudDestination.of(to), onDone = { choosing = false }) { destination, runScope ->
-                    CloudSignInRun(session.client, runScope, CloudProviders.OPENAI, destination, callbacks = AndroidLoopbackCallbacks(context))
+                    CloudSignInRun(session.client, runScope, destination, callbacks = AndroidLoopbackCallbacks(context))
                 }
             },
             onPick = { flow ->

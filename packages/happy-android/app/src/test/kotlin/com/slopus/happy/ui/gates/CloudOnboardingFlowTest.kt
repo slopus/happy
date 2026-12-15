@@ -78,11 +78,11 @@ class CloudOnboardingFlowTest {
         added: MutableList<String> = mutableListOf(),
     ) = InferenceHost(
         providers = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudProvidersSource.State.Loaded(connections)),
-        capabilities = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, claudeSignIn = true)),
+        capabilities = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true)),
         customCount = kotlinx.coroutines.flow.MutableStateFlow(0),
         allowed = allowed,
         addCredential = { to, vendor, kind, _ -> added += "${to.id} $vendor $kind" },
-        signIn = { _, _, _ -> error("not asked") },
+        signIn = { _, _ -> error("not asked") },
         defineCustom = {},
         saveBedrockRegion = {},
         changed = { added += "changed" },

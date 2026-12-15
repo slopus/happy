@@ -18,14 +18,8 @@
     <string name="cloud_ai_share_team">チームと共有</string>
     <string name="cloud_ai_connect_with">接続方法</string>
     <string name="cloud_ai_plan_chatgpt">ChatGPT プラン</string>
-    <string name="cloud_ai_plan_claude">Claude プラン</string>
     <string name="cloud_ai_note_token">Claude Code が作成したトークンで Claude プランを使います。</string>
     <string name="cloud_ai_note_key">エージェントの使用量に応じて %1$s アカウントに請求されます。</string>
-    <string name="cloud_ai_sign_in_claude">Claude でサインイン</string>
-    <string name="cloud_ai_open_claude">Claude を開く</string>
-    <string name="cloud_ai_paste_claude">Claude に表示されたコードを貼り付け</string>
-    <string name="cloud_ai_claude_code">Claude のコード</string>
-    <string name="cloud_ai_claude_code_hint">Happy を承認すると Claude に表示されます。</string>
     <string name="cloud_ai_connect">接続</string>
     <string name="cloud_ai_run_setup_token">Claude Code にサインインしている環境で実行</string>
     <string name="cloud_ai_paste_token">表示されたトークンを貼り付け</string>
@@ -49,5 +43,4 @@
     <string name="cloud_ai_done_detail">%1$s。%2$s</string>
     <string name="cloud_ai_done">完了</string>
     <string name="cloud_ai_note_plan_chatgpt">すでに支払っている ChatGPT プランを使います。キーは不要です。</string>
-    <string name="cloud_ai_note_plan_claude">すでに支払っている Claude プランを使います。キーは不要です。</string>
 </resources>

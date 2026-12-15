@@ -20,14 +20,8 @@
     <string name="cloud_ai_share_team">Comparteix amb l\'equip</string>
     <string name="cloud_ai_connect_with">Connecta amb</string>
     <string name="cloud_ai_plan_chatgpt">Pla de ChatGPT</string>
-    <string name="cloud_ai_plan_claude">Pla de Claude</string>
     <string name="cloud_ai_note_token">Fa servir el teu pla de Claude amb un token creat per Claude Code.</string>
     <string name="cloud_ai_note_key">Es factura al teu compte de %1$s segons el que facin servir els agents.</string>
-    <string name="cloud_ai_sign_in_claude">Inicia la sessió a Claude</string>
-    <string name="cloud_ai_open_claude">Obre Claude</string>
-    <string name="cloud_ai_paste_claude">Enganxa el codi que mostra Claude</string>
-    <string name="cloud_ai_claude_code">Codi de Claude</string>
-    <string name="cloud_ai_claude_code_hint">Claude el mostra després que aprovis Happy.</string>
     <string name="cloud_ai_connect">Connecta</string>
     <string name="cloud_ai_run_setup_token">Executa això on Claude Code tingui la sessió iniciada</string>
     <string name="cloud_ai_paste_token">Enganxa el token que mostra</string>
@@ -51,5 +45,4 @@
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Fet</string>
     <string name="cloud_ai_note_plan_chatgpt">Fa servir el pla de ChatGPT que ja pagues. No cal cap clau.</string>
-    <string name="cloud_ai_note_plan_claude">Fa servir el pla de Claude que ja pagues. No cal cap clau.</string>
 </resources>

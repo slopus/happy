@@ -141,7 +141,6 @@ class CloudProvidersScreenTest {
         var starts = 0
         override fun start() { starts++ }
         var dismissed = 0
-        override fun sendCode(code: String) {}
         override fun dismissFailure() {
             dismissed++
             current.value = CloudSignInRun.State.Idle
@@ -175,7 +174,7 @@ class CloudProvidersScreenTest {
         assertEquals(null, picked)
         assertEquals(listOf(CloudDestination.Private), made)
         // Spinning while it waits on ChatGPT's page: a tap starts nothing more, and nothing else shows.
-        rule.runOnIdle { run.current.value = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, acceptsCode = false, browser = true) }
+        rule.runOnIdle { run.current.value = CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s1", null, browser = true) }
         rule.onNodeWithTag(CloudProvidersTags.OPEN).performClick()
         assertEquals(1, run.starts)
         assertEquals(0, rule.onAllNodesWithTag(CloudProvidersTags.FAILED).fetchSemanticsNodes().size)
@@ -223,7 +222,7 @@ class CloudProvidersScreenTest {
         val idle = bounds()
         for (next in listOf(
             CloudSignInRun.State.Starting,
-            CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s", null, false, browser = true),
+            CloudSignInRun.State.Waiting("https://auth.openai.com/oauth/authorize?state=s", null, browser = true),
             CloudSignInRun.State.Failed("expired", null),
             CloudSignInRun.State.Idle,
         )) {

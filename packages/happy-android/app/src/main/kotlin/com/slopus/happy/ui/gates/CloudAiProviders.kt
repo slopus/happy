@@ -114,7 +114,7 @@ enum class AiProvider(val vendors: Set<String>) {
     Custom(emptySet()),
 }
 
-/** One way to connect a provider: its plan's sign-in, a Claude setup token, or a key. */
+/** One way to connect a provider: ChatGPT's plan sign-in, a Claude setup token, or a key. */
 enum class AiWay { Plan, Token, Key }
 
 object AiProviderTags {
@@ -124,7 +124,6 @@ object AiProviderTags {
     const val SAVE_SWITCH = "cloudAi.saveSwitch"
     const val CODE = "cloudAi.code"
     const val COPY = "cloudAi.copy"
-    const val OPEN = "cloudAi.open"
     const val FIELD = "cloudAi.field"
     const val SUBMIT = "cloudAi.submit"
     const val ERROR = "cloudAi.error"
@@ -168,8 +167,8 @@ class InferenceHost(
     val allowed: List<CloudDestination>,
     /** Checks and keeps a key or setup token ([CloudProviders.addCredential]) in [to]'s connection for [vendor]. */
     val addCredential: suspend (to: CloudDestination, vendor: String, kind: String, secret: String) -> Unit,
-    /** A plan's sign-in for [vendor] into [to], not yet started. */
-    val signIn: (vendor: String, to: CloudDestination, scope: CoroutineScope) -> CloudSignInHandle,
+    /** ChatGPT's plan sign-in into [to], not yet started. */
+    val signIn: (to: CloudDestination, scope: CoroutineScope) -> CloudSignInHandle,
     val defineCustom: suspend (CustomProvider) -> Unit,
     val saveBedrockRegion: suspend (String) -> Unit,
     /** Something was connected: the connections and the gate are read again. */
@@ -195,7 +194,7 @@ internal fun aiWays(provider: AiProvider, capabilities: CloudCapabilities): List
     val key = AiWay.Key.takeIf { capabilities.apiKeys }
     return when (provider) {
         AiProvider.ChatGpt -> listOfNotNull(AiWay.Plan.takeIf { capabilities.codexSignIn }, key)
-        AiProvider.Claude -> listOfNotNull(AiWay.Plan.takeIf { capabilities.claudeSignIn }, AiWay.Token.takeIf { capabilities.claudeSetupToken }, key)
+        AiProvider.Claude -> listOfNotNull(AiWay.Token.takeIf { capabilities.claudeSetupToken }, key)
         AiProvider.Xai, AiProvider.Bedrock -> listOfNotNull(key)
         AiProvider.Custom -> emptyList()
     }
@@ -255,14 +254,14 @@ private fun aiKey(provider: AiProvider): AiKey = when (provider) {
 /** A way as the "Connect with" switch says it. */
 @Composable
 private fun wayLabel(provider: AiProvider, way: AiWay): String = when (way) {
-    AiWay.Plan -> stringResource(if (provider == AiProvider.Claude) R.string.cloud_ai_plan_claude else R.string.cloud_ai_plan_chatgpt)
+    AiWay.Plan -> stringResource(R.string.cloud_ai_plan_chatgpt)
     AiWay.Token -> stringResource(R.string.cloud_providers_setup_token)
     AiWay.Key -> stringResource(aiKey(provider).label)
 }
 
 @Composable
 private fun wayNote(provider: AiProvider, way: AiWay): String = when (way) {
-    AiWay.Plan -> stringResource(if (provider == AiProvider.Claude) R.string.cloud_ai_note_plan_claude else R.string.cloud_ai_note_plan_chatgpt)
+    AiWay.Plan -> stringResource(R.string.cloud_ai_note_plan_chatgpt)
     AiWay.Token -> stringResource(R.string.cloud_ai_note_token)
     AiWay.Key -> stringResource(R.string.cloud_ai_note_key, aiKey(provider).keyVendor)
 }
@@ -472,8 +471,7 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
         androidx.compose.runtime.key(attempt, way, to) {
             when {
                 provider == AiProvider.Custom -> CustomForm(host, onBusy = { busy = it }, onDone = connected)
-                way == AiWay.Plan && provider == AiProvider.ChatGpt -> ChatGptPlan(host, to, onDone = connected)
-                way == AiWay.Plan -> ClaudePlan(host, to, onBusy = { busy = it }, onDone = connected)
+                way == AiWay.Plan -> ChatGptPlan(host, to, onDone = connected)
                 way == AiWay.Token -> ClaudeToken(host, to, onBusy = { busy = it }, onDone = connected)
                 provider == AiProvider.Bedrock -> BedrockKeys(host, onBusy = { busy = it }, onDone = connected)
                 else -> KeyForm(provider, host, to, onBusy = { busy = it }, onDone = connected)
@@ -657,17 +655,6 @@ private suspend fun attempt(failed: String, onBusy: (Boolean) -> Unit, setError:
     }
 }
 
-/** A plan's sign-in into [to], started as it shows and let go (cancelled on the server if unfinished) as it goes. */
-@Composable
-private fun rememberSignIn(host: InferenceHost, vendor: String, to: CloudDestination, onDone: () -> Unit): Pair<CloudSignInHandle, CloudSignInRun.State> {
-    val scope = rememberCoroutineScope()
-    val run = remember { host.signIn(vendor, to, scope).also { it.start() } }
-    DisposableEffect(run) { onDispose { run.close() } }
-    val state by run.current.collectAsStateWithLifecycle()
-    LaunchedEffect(state) { if (state == CloudSignInRun.State.Done) onDone() }
-    return run to state
-}
-
 /**
  * ChatGPT's plan, one button: its tap opens ChatGPT's page in a Custom Tab,
  * which calls the app back, and the button spins until the server says how
@@ -677,7 +664,7 @@ private fun rememberSignIn(host: InferenceHost, vendor: String, to: CloudDestina
 @Composable
 private fun ChatGptPlan(host: InferenceHost, to: CloudDestination, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val run = remember { host.signIn(CloudProviders.OPENAI, to, scope) }
+    val run = remember { host.signIn(to, scope) }
     DisposableEffect(run) { onDispose { run.close() } }
     val state by run.current.collectAsStateWithLifecycle()
     LaunchedEffect(state) { if (state == CloudSignInRun.State.Done) onDone() }
@@ -688,50 +675,6 @@ private fun ChatGptPlan(host: InferenceHost, to: CloudDestination, onDone: () ->
     ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
     // Spinning, it takes no tap.
     SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), run::start, loading = running)
-}
-
-@Composable
-private fun signInFailure(failed: CloudSignInRun.State.Failed): String =
-    failed.message?.takeIf { it.isNotBlank() } ?: stringResource(if (failed.code == "expired") R.string.cloud_providers_expired else R.string.cloud_providers_failed)
-
-/** Claude's plan: Claude's page in the browser, then the code it shows pasted back. */
-@Composable
-private fun ClaudePlan(host: InferenceHost, to: CloudDestination, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
-    val (run, state) = rememberSignIn(host, CloudProviders.ANTHROPIC, to, onDone)
-    val colors = HappyTheme.colors
-    val context = LocalContext.current
-    // Held only while the sheet is up; never saved.
-    var code by remember { mutableStateOf("") }
-    val waiting = state as? CloudSignInRun.State.Waiting
-    val failed = state as? CloudSignInRun.State.Failed
-    val sending = waiting?.sendingCode == true
-    LaunchedEffect(sending) { onBusy(sending) }
-    Steps {
-        Step(1, stringResource(R.string.cloud_ai_sign_in_claude)) {
-            SmallButton(
-                stringResource(R.string.cloud_ai_open_claude),
-                { waiting?.url?.let { openSignInPage(context, it, colors.dark) } },
-                dark = true,
-                tag = AiProviderTags.OPEN,
-                enabled = waiting?.url != null,
-                external = true,
-            )
-        }
-        Step(2, stringResource(R.string.cloud_ai_paste_claude)) {
-            SheetField(
-                code,
-                { code = it },
-                placeholder = stringResource(R.string.cloud_ai_claude_code),
-                tag = AiProviderTags.FIELD,
-                enabled = waiting != null && !sending,
-                hint = stringResource(R.string.cloud_ai_claude_code_hint),
-                error = failed?.let { signInFailure(it) },
-                onDone = { run.sendCode(code) },
-            )
-        }
-    }
-    if (failed != null) SheetAction(stringResource(R.string.cloud_providers_try_again), run::start)
-    else SheetAction(stringResource(R.string.cloud_ai_connect), { run.sendCode(code) }, enabled = waiting != null && code.isNotBlank(), loading = sending)
 }
 
 /** A Claude setup token: `claude setup-token` run where Claude Code is signed in, then what it prints. */

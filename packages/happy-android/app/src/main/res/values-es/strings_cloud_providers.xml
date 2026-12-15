@@ -21,7 +21,6 @@
     <string name="cloud_providers_chatgpt_done">ChatGPT conectado</string>
     <string name="cloud_providers_claude_done">Claude conectado</string>
     <string name="cloud_providers_key_done">Clave de API añadida</string>
-    <string name="cloud_providers_expired">El código caducó</string>
     <string name="cloud_providers_failed">No se pudo iniciar sesión</string>
     <string name="cloud_providers_key_failed">No se pudo añadir la clave</string>
     <string name="cloud_providers_try_again">Reintentar</string>
