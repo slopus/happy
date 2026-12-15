@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -143,7 +146,7 @@ object CloudWaitlistSpec {
  * answer is its waitlist. The ticket stub and the title where the
  * Happy Cloud welcome has its art and title (`spread`), in every state; then a short note from Kirill in one
  * paragraph, left-aligned, his sign-off 8 under it ("[picture] Kirill, Happy co-founder"), the
- * handle's field 20 under that ([handle], not focused for them, desktop's fixed `@` before it) with
+ * handle's field 20 under that ([handle], focused on entry while editable, desktop's fixed `@` before it) with
  * what the name check says 8 under it ([availability]), stacked from the top. His note
  * says he will email the address, in bold, when it is their turn, or else hold the handle
  * till then. Reserve and join ([onJoin])
@@ -240,12 +243,16 @@ internal fun CloudWaitlistScreen(
     ) {
         // His sign-off his note's, closer than the column's gap; the field under it.
         Signed(Modifier.closerBy(CloudSpec.gap - CloudWaitlistSpec.signedGap).padding(bottom = CloudWaitlistSpec.fieldGap - CloudSpec.gap))
+        val focus = remember { FocusRequester() }
+        val editable = !joined && !joining
+        LaunchedEffect(editable) { if (editable) focus.requestFocus() }
         CloudField(
             handle,
             onHandle,
             stringResource(R.string.cloud_name_placeholder),
             CloudWaitlistTags.HANDLE,
-            enabled = !joined && !joining,
+            enabled = editable,
+            modifier = Modifier.focusRequester(focus),
             keyboard = KeyboardType.Uri,
             ime = ImeAction.Done,
             // Desktop's: a fixed @, the cursor after it.

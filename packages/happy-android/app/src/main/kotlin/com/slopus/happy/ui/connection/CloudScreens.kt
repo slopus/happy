@@ -1865,13 +1865,6 @@ fun CloudCreateScreen(
 ) {
     val colors = HappyTheme.colors
     val focus = LocalFocusManager.current
-    val field = remember { FocusRequester() }
-    // Whether it was busy the last time it changed: only a field let go of takes the keyboard again.
-    val wasBusy = remember { booleanArrayOf(busy) }
-    LaunchedEffect(busy) {
-        if (busy) focus.clearFocus(force = true) else if (wasBusy[0]) field.requestFocus()
-        wasBusy[0] = busy
-    }
     val taken = availability == CloudName.Taken || availability == CloudName.Reserved
     val canCreate = CloudNames.valid(name) && !taken && !busy
     CloudFrame(
@@ -1890,6 +1883,10 @@ fun CloudCreateScreen(
             )
         },
     ) {
+        val field = remember { FocusRequester() }
+        LaunchedEffect(busy) {
+            if (busy) focus.clearFocus(force = true) else field.requestFocus()
+        }
         CloudField(
             name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done,
             onIme = { if (canCreate) onCreate() },
@@ -2369,8 +2366,6 @@ internal fun CloudProfileScreen(
     // A suggestion arriving after the screen opened fills the field while it is still empty, as iOS.
     LaunchedEffect(suggested) { if (field.text.isEmpty() && !suggested.isNullOrBlank()) field = TextFieldValue(suggested, TextRange(suggested.length)) }
     val name = field.text
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // The server's name in bold, then the change-it-later sentence in the same paragraph (desktop's).
     val detail = stringResource(R.string.cloud_profile_detail, server)
     val later = stringResource(R.string.cloud_profile_change_later)
@@ -2393,6 +2388,8 @@ internal fun CloudProfileScreen(
         // Continue held above the keyboard, as onboarding's steps are.
         pinActions = true,
     ) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { if (!saving) focus.requestFocus() }
         CloudNameField(
             field,
             { field = it },

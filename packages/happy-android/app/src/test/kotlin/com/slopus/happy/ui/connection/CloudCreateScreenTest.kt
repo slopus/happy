@@ -66,7 +66,6 @@ class CloudCreateScreenTest {
     @Test
     fun createdTheFieldLetsGoOfTheKeyboardAndTakesItBackWhenRefused() {
         show()
-        rule.node(CloudTags.NAME).performClick()
         rule.node(CloudTags.NAME).assertIsFocused()
         val primary = rule.node(CloudTags.PRIMARY).bounds
         rule.runOnIdle { busy = true }

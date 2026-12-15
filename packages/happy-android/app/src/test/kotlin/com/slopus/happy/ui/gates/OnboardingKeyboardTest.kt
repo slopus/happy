@@ -12,7 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -94,8 +94,8 @@ class OnboardingKeyboardTest {
         override fun equals(other: Any?) = other === this
     }
 
-    /** [gate]'s step with the bars, its field tapped first where [tap] (with the keyboard down, as a finger does), then [keyboard] dp of keyboard up. */
-    private fun show(gate: OnboardingGate, keyboard: Int, tap: Boolean = false) {
+    /** [gate]'s step with the bars, then [keyboard] dp of keyboard up without tapping the field. */
+    private fun show(gate: OnboardingGate, keyboard: Int) {
         rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
         rule.setContent {
             HappyTheme(preference = ThemePreference.Light) {
@@ -103,7 +103,7 @@ class OnboardingKeyboardTest {
             }
         }
         insets(0)
-        if (tap) rule.onNode(hasTestTag(OnboardingStepTags.INVITE_EMAIL), useUnmergedTree = true).performClick()
+        if (gate == teammates) rule.node(OnboardingStepTags.INVITE_EMAIL).assertIsFocused()
         if (keyboard > 0) keyboardUp(keyboard)
     }
 
@@ -238,7 +238,7 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = SMALL)
     fun inviteFollowsInsetsThroughDismissal() {
-        show(teammates, 0, tap = true)
+        show(teammates, 0)
         checkDismissal(OnboardingStepTags.INVITE_EMAIL, CloudTags.SECONDARY, SMALL_HEIGHT, SMALL_KEYBOARD)
     }
 
@@ -271,7 +271,7 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = PHONE)
     fun withTheKeyboardUpInviteYourTeamsActionsRide16OverItAndNothingScrolls() {
-        show(teammates, 0, tap = true)
+        show(teammates, 0)
         val title = rule.node(CloudTags.TITLE).bounds
         keyboardUp(PHONE_KEYBOARD)
         // Skip for now, the last action, 16 over the keyboard's top; Send invite a pill's gap over it.
@@ -296,7 +296,7 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = SMALL)
     fun onASmallPhoneTheFieldComesIntoSightOverTheActionsOnce() {
-        show(teammates, SMALL_KEYBOARD, tap = true)
+        show(teammates, SMALL_KEYBOARD)
         val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
         val send = rule.node(CloudTags.PRIMARY).bounds
         assertDp("skip's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, rule.node(CloudTags.SECONDARY).bounds.bottom)
@@ -337,7 +337,7 @@ class OnboardingKeyboardTest {
     @Test
     @Config(qualifiers = PHONE)
     fun theInviteFieldAsksTheKeyboardForNoSuggestions() {
-        show(teammates, PHONE_KEYBOARD, tap = true)
+        show(teammates, PHONE_KEYBOARD)
         val info = EditorInfo()
         rule.runOnUiThread {
             // The window's Compose view (ComposeView's one child), which hands the keyboard the focused field's connection.

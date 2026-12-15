@@ -819,6 +819,7 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     ) {
         if (!linksOnly && !unsupported) Box(Modifier.shake(shake)) {
             NoSuggestions {
+                LaunchedEffect(Unit) { focus.requestFocus() }
                 CloudField(
                     value = email,
                     onChange = {
