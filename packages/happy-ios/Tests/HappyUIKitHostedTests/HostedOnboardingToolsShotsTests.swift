@@ -7,9 +7,8 @@ import XCTest
 @testable import HappyUI
 
 /// A Happy Cloud server offering the plugins its onboarding's tools step
-/// shows, under happy-cluster's own ids, their logos read from
-/// `HAPPY_LOGOS_DIR` (happy-cluster's `crates/hc-plugins-*/assets/*.png`,
-/// all in one folder), GitHub connected or not.
+/// shows, under happy-cluster's own ids, GitHub connected or not. It
+/// serves no logo: the step's are the app's own.
 private actor ToolsServer: AgentTransport {
     static let catalog = [
         ("github", "GitHub"), ("vercel", "Vercel"), ("cloudflare", "Cloudflare"), ("kubernetes", "Kubernetes"),
@@ -19,12 +18,21 @@ private actor ToolsServer: AgentTransport {
         ("linear", "Linear"), ("sentry", "Sentry"), ("notion", "Notion"), ("slack", "Slack"), ("figma", "Figma"), ("posthog", "PostHog"),
     ]
     let githubActive: Bool
+    /// The catalog never answers while the test looks: the step before it does.
+    let stalls: Bool
 
-    init(githubActive: Bool) { self.githubActive = githubActive }
+    init(githubActive: Bool, stalls: Bool = false) {
+        self.githubActive = githubActive
+        self.stalls = stalls
+    }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
         let health = #"{"ready":true,"capabilities":{}}"#
+        if stalls, path.hasPrefix("/v0/plugins") {
+            try await Task.sleep(for: .seconds(20))
+            throw URLError(.timedOut)
+        }
         switch (method, path) {
         case ("GET", "/v0/health"): return ok(health)
         case ("GET", "/v0/bootstrap/desktop"):
@@ -40,12 +48,6 @@ private actor ToolsServer: AgentTransport {
             let github = #"{"id":"i1","plugin":"github","pluginName":"GitHub","ordinal":1,"label":null,"status":"active","reason":null,"authMethod":"install","toolPrefix":"plugin_github_","image":null,"available":true}"#
             return ok(#"{"installations":[\#(githubActive ? github : "")]}"#)
         default: break
-        }
-        if method == "GET", path.hasPrefix("/v0/plugins/images/"), let dir = ProcessInfo.processInfo.environment["HAPPY_LOGOS_DIR"] {
-            let id = String(path.dropFirst("/v0/plugins/images/".count))
-            if let data = FileManager.default.contents(atPath: "\(dir)/\(id.replacingOccurrences(of: "_", with: "-")).png") {
-                return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: data)
-            }
         }
         return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
     }
@@ -163,6 +165,47 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
                        "connected, nothing moves")
     }
 
+    /// The step is whole before the catalog answers: GitHub's card and the
+    /// three tool cards, every logo the app's own, none a target yet. The
+    /// catalog arriving moves nothing and fetches no logo the app ships.
+    func testTheToolsAndTheirLogosAreThereBeforeTheCatalogAnswers() async throws {
+        for (id, _) in OnboardingGate.Plugins.shipped {
+            XCTAssertEqual(OnboardingToolLogos.image(id)?.size, CGSize(width: 224, height: 224), "\(id) ships its logo")
+        }
+        XCTAssertNil(OnboardingToolLogos.image("linear"), "any other plugin's comes from the server")
+        func targets(_ card: OnboardingToolCard) -> [UIControl] {
+            Self.all(UIControl.self, in: card).filter { $0.accessibilityIdentifier?.hasPrefix("onboarding-tool-") == true }
+        }
+        let ids = [["vercel", "cloudflare", "kubernetes", "grafana", "gitlab"], ["app_store", "google_play", "revenuecat", "stripe", "search_console"],
+                   ["browser_use", "firecrawl", "telegram", "browserbase", "mcp"]]
+
+        let (first, firstWindow) = try await host(ToolsServer(githubActive: false, stalls: true), loaded: false)
+        firstWindow.layoutIfNeeded()
+        let card = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: first.view))
+        XCTAssertTrue(card.picture.image === OnboardingToolLogos.image("github"))
+        let cards = Self.all(OnboardingToolCard.self, in: first.view)
+        XCTAssertEqual(cards.map(\.group), [.ship, .apps, .more])
+        for (tool, ids) in zip(cards, ids) {
+            XCTAssertEqual(tool.logos.map { $0.image.map(ObjectIdentifier.init) }, ids.map { OnboardingToolLogos.image($0).map(ObjectIdentifier.init) }, "\(tool.group)")
+            XCTAssertEqual(targets(tool).map(\.isEnabled), [false, false, false, false, false], "nothing to open until the catalog knows it")
+        }
+        XCTAssertEqual(targets(cards[1]).map(\.accessibilityLabel), ["App Store Connect", "Google Play", "RevenueCat", "Stripe", "Google Search Console"])
+        XCTAssertEqual(cards[2].pitch.string, "And more with our\nlibrary of plugins", "no count before the catalog")
+        let before = [card.frame, card.connect.frame] + cards.map(\.frame) + cards.flatMap { $0.logos.map(\.frame) }
+        firstWindow.isHidden = true
+
+        let (read, window) = try await host(ToolsServer(githubActive: false))
+        window.layoutIfNeeded()
+        let readCard = try XCTUnwrap(Self.first(OnboardingGitHubCard.self, in: read.view))
+        let readCards = Self.all(OnboardingToolCard.self, in: read.view)
+        XCTAssertEqual([readCard.frame, readCard.connect.frame] + readCards.map(\.frame) + readCards.flatMap { $0.logos.map(\.frame) }, before, "the catalog arriving moves nothing")
+        XCTAssertTrue(readCard.picture.image === OnboardingToolLogos.image("github"))
+        for (tool, ids) in zip(readCards, ids) {
+            XCTAssertEqual(tool.logos.map { $0.image.map(ObjectIdentifier.init) }, ids.map { OnboardingToolLogos.image($0).map(ObjectIdentifier.init) }, "\(tool.group): still the app's own")
+            XCTAssertEqual(targets(tool).map(\.isEnabled), [true, true, true, true, true])
+        }
+    }
+
     /// The window as the app draws it. With `HAPPY_SHOTS_SCREEN` set, the
     /// simulator's own picture instead, which draws glass truly: the test
     /// leaves `<path>.ready` and waits for whoever watches for it to take
@@ -178,7 +221,9 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
     }
 
-    private func host(_ server: ToolsServer) async throws -> (OnboardingPluginsViewController, UIWindow) {
+    /// The step in a window over `server`, its catalog read (the last
+    /// card counts it) unless `loaded` is false.
+    private func host(_ server: ToolsServer, loaded: Bool = true) async throws -> (OnboardingPluginsViewController, UIWindow) {
         let controller = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -205,6 +250,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         }
         window.layoutIfNeeded()
         _ = try await until { Self.count(OnboardingToolCard.self, in: screen.view) == 3 ? true : nil }
+        if loaded { _ = try await until { Self.all(OnboardingToolCard.self, in: screen.view).last?.pitch.string.contains("20+") == true ? true : nil } }
         return (screen, window)
     }
 

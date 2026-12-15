@@ -15,7 +15,11 @@ import UIKit
 /// (`PluginScreens.open`). Every other tool follows by group
 /// (`OnboardingGate.Plugins.sections`), a card each (`OnboardingToolCard`)
 /// saying why one would want them over their logos; any can be tapped
-/// into as Set Up is. The whole step scrolls (`scrollsHeader`); only the
+/// into as Set Up is. The logos of the plugins the step names ship in the
+/// app (`OnboardingToolLogos`), and before the catalog answers the cards
+/// are drawn from the app's own lists and open nothing, so the step is
+/// whole on its first frame and the catalog arriving moves nothing
+/// (Kirill, 2026-12-15). The whole step scrolls (`scrollsHeader`); only the
 /// bar and the action stay. A change to what is connected reads onboarding
 /// again. While the gate is optional Skip is in the bar and stays there,
 /// connected or not, so ⋯ never takes its place (Kirill, 2026-12-15); the
@@ -34,6 +38,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// The other tools by group, a card each.
     private var cards: [OnboardingToolCard] = []
     private var sectionOrder: [[String]] = []
+    /// The cards' tools as last read, a card's in its place.
+    private var tools: [[OnboardingGate.Plugins.Tool]] = []
     /// What the last card's pitch counts.
     private var library: Int?
     private let optional: Bool
@@ -107,7 +113,8 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private func changed() {
         let state = session.plugins.state
-        if state == .loading, order.isEmpty { spinner.startAnimating() } else { spinner.stopAnimating() }
+        // Only while there is nothing to show: the cards the app ships are there from the first frame.
+        if state == .loading, order.isEmpty, gate.sections(state.catalog).isEmpty { spinner.startAnimating() } else { spinner.stopAnimating() }
         rebuild(state.catalog)
         if let browser, state.catalog?.installations?.first(where: { $0.id == browser.installationId })?.status == .active {
             self.browser = nil
@@ -188,7 +195,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         for plugin in plugins {
             let offered = catalog?.plugin(plugin.id)
             let name = offered?.name ?? plugin.name
-            let image = picture(offered?.image ?? catalog?.installations(of: plugin.id).first?.image)
+            let image = picture(plugin.id, offered?.image ?? catalog?.installations(of: plugin.id).first?.image)
             if plugin.id == Self.github, let github {
                 github.title = name
                 github.connected = plugin.active
@@ -203,13 +210,19 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             row.state = plugin.active ? .joined : .join
             row.picture.image = image
         }
+        // Before the catalog answers these are the tools the app ships, in
+        // the places the catalog's will have: its answer rebuilds nothing.
         let sections = gate.sections(catalog)
-        if sections.map({ $0.plugins.map(\.id) }) != sectionOrder {
+        tools = sections.map(\.tools)
+        if tools.map({ $0.map(\.id) }) != sectionOrder {
             cards.forEach { $0.removeFromSuperview() }
-            sectionOrder = sections.map { $0.plugins.map(\.id) }
-            cards = sections.map { section in
-                let card = OnboardingToolCard(group: section.group, names: section.plugins.map(\.name))
-                card.onTap = { [weak self] index in self?.open(section.plugins[index].id) }
+            sectionOrder = tools.map { $0.map(\.id) }
+            cards = sections.enumerated().map { place, section in
+                let card = OnboardingToolCard(group: section.group, names: section.tools.map(\.name))
+                card.onTap = { [weak self] index in
+                    guard let self, let plugin = tools[place][index].plugin else { return }
+                    open(plugin.id)
+                }
                 content.addSubview(card)
                 return card
             }
@@ -217,8 +230,10 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         library = OnboardingGate.Plugins.libraryCount(catalog)
         for (card, section) in zip(cards, sections) {
             card.pitch.string = Strings.CloudOnboarding.toolPitch(section.group, library: library)
-            for (index, plugin) in section.plugins.enumerated() {
-                card.logos[index].image = picture(plugin.image ?? catalog?.installations(of: plugin.id).first?.image)
+            for (index, tool) in section.tools.enumerated() {
+                card.logos[index].image = picture(tool.id, tool.plugin?.image ?? catalog?.installations(of: tool.id).first?.image)
+                // A target once the catalog knows it; until then drawn where it will be.
+                card.name(index, tool.name, opens: tool.plugin != nil)
             }
         }
         relayout()
@@ -271,8 +286,11 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
 
     private static let github = "github"
 
-    /// Its picture once read, its ThumbHash until then, else the plugin glyph.
-    private func picture(_ image: PluginImage?) -> UIImage? {
+    /// The logo the app ships wherever it has one (`OnboardingToolLogos`),
+    /// there at once; any other plugin's as the server serves it: its
+    /// picture once read, its ThumbHash until then, else the plugin glyph.
+    private func picture(_ id: String, _ image: PluginImage?) -> UIImage? {
+        if let shipped = OnboardingToolLogos.image(id) { return shipped }
         guard let image else { return Self.glyph }
         if let picture = pictures[image.path] { return picture }
         if asked.insert(image.path).inserted {

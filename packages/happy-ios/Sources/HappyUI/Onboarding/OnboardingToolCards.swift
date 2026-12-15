@@ -30,6 +30,25 @@ enum OnboardingToolsInk {
     }
 }
 
+/// The logos the app ships for the plugins the tools step names
+/// (`OnboardingGate.Plugins.shipped`): happy-cluster's own (the `assets`
+/// PNG of each plugin's crate), 224 square as `plugin_logo_<id>.png`,
+/// Android's files byte for byte. Drawn at once, with no catalog and no
+/// network; any other plugin's logo still comes from the server. One whose
+/// logo changes on the server changes here in the next release.
+@MainActor
+enum OnboardingToolLogos {
+    private static var read: [String: UIImage] = [:]
+
+    /// The shipped logo of the plugin `id`; nil for a plugin the app doesn't ship.
+    static func image(_ id: String) -> UIImage? {
+        if let image = read[id] { return image }
+        guard OnboardingGate.Plugins.shipped.contains(where: { $0.id == id }), let image = OnboardingToolsInk.picture("plugin_logo_\(id)", "png") else { return nil }
+        read[id] = image
+        return image
+    }
+}
+
 /// GitHub's card on the plugins step (Android's `GitHubCard`), desktop's
 /// list on a ground of its own, dark on either theme: #1B2230 down to
 /// #0D1117, and behind the words the code doodles, cropped to fill, white
@@ -274,6 +293,14 @@ final class OnboardingToolCard: UIView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// The tool at `index` by its name, and whether a tap opens it yet
+    /// (not before the catalog knows it).
+    func name(_ index: Int, _ name: String, opens: Bool) {
+        guard targets.indices.contains(index) else { return }
+        targets[index].accessibilityLabel = name
+        targets[index].isEnabled = opens
+    }
 
     /// The pitch at the largest size, of whole points, at which each of
     /// its two lines fits `width`; fitted again only when its words, the
