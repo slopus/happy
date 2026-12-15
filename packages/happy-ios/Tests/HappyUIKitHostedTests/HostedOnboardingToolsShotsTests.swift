@@ -106,7 +106,7 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
         let session = try XCTUnwrap(Session.session(for: added.id, context: context))
         let gate = OnboardingGate.Plugins(plugins: ToolsServer.catalog.map { .init(id: $0.0, name: $0.1, required: false, active: false) })
         let screen = OnboardingPluginsViewController(context: context, session: session, plugins: gate, optional: true)
-        let navigation = OnboardingNavigationController(rootViewController: screen)
+        let navigation = OnboardingNavigationController(rootViewController: screen, context: context)
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: navigation)
@@ -114,7 +114,6 @@ final class HostedOnboardingToolsShotsTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        navigation.progress.set(0.5, animated: false)
         window.layoutIfNeeded()
         _ = try await until { Self.count(OnboardingToolPill.self, in: screen.view) == 3 ? true : nil }
         return (screen, window)

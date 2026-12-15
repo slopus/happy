@@ -309,6 +309,22 @@ public enum OnboardingCache {
         kept[server] = title
         UserDefaults.standard.set(kept, forKey: titlesKey)
     }
+
+    private static let walkingKey = "happy.cloud.walking.v1"
+
+    /// The connections whose walk was under way when last seen: launched
+    /// into one, home is covered from its first frame until the walk is
+    /// over it or the server says nothing is left (`OnboardingFlow.walks`).
+    public static func walking(_ connection: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: walkingKey) ?? []).contains(connection)
+    }
+
+    public static func keepWalking(_ walking: Bool, for connection: String) {
+        var kept = UserDefaults.standard.stringArray(forKey: walkingKey) ?? []
+        guard kept.contains(connection) != walking else { return }
+        if walking { kept.append(connection) } else { kept.removeAll { $0 == connection } }
+        UserDefaults.standard.set(kept, forKey: walkingKey)
+    }
 }
 
 extension AgentClient {

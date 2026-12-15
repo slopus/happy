@@ -3,7 +3,9 @@ public struct OnboardingFlow: Equatable, Sendable {
     public enum Top: String, Sendable { case home, walk, other }
     public enum Screen: Equatable, Sendable { case away, walking, finishing(Int), landing(String) }
     public enum Event: Sendable {
-        case opened(joined: Bool = false, profiled: Bool = false)
+        /// `resumed`: this phone left a walk under way here (`OnboardingCache.walking`),
+        /// so home is covered before the gates are read.
+        case opened(joined: Bool = false, profiled: Bool = false, resumed: Bool = false)
         case read(Onboarding), shown(Top), leave(String), exit
         case completed(Int, String?), landed, settled
     }
@@ -24,14 +26,25 @@ public struct OnboardingFlow: Equatable, Sendable {
     public init(onboarding: Onboarding? = nil) { self.onboarding = onboarding }
     public var plan: OnboardingPlan? { onboarding.map { OnboardingPlan($0, passed: passed, pinned: pinned) } }
 
+    /// Whether a walk is under way, for the next launch to cover home:
+    /// true while a step or its completion shows, false once it has landed
+    /// or the gates read leave nothing to walk, nil while that isn't known.
+    public var walks: Bool? {
+        switch screen {
+        case .walking, .finishing: return true
+        case .landing: return false
+        case .away: return onboarding != nil && plan?.current == nil ? false : nil
+        }
+    }
+
     @discardableResult
     public mutating func step(_ event: Event) -> Complete? {
         switch event {
-        case .opened(let join, let profiled):
+        case .opened(let join, let profiled, let resumed):
             joined = joined || join
             if profiled { passed.insert("profile") }
             closed = false
-            covered = joined || plan.map { $0.current != nil && (!later || $0.blocked) } == true
+            covered = joined || plan.map { $0.current != nil && (!later || $0.blocked) } ?? resumed
         case .read(let answer):
             onboarding = answer
             // A handoff can end or be revoked while the wait is visible.
