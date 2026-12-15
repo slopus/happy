@@ -2006,7 +2006,10 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
 
     /// Busy from Create until the server is open: the field and picture
     /// off, the keyboard down and Create spinning; let go of (a name not
-    /// taken, no network), the field takes the keyboard again.
+    /// taken, no network), the field takes the keyboard again. A check
+    /// still under way stops: once the server is made its own name is
+    /// taken, so only the answer to Create speaks, and the line says where
+    /// it is going.
     func show(first: Bool, busy: Bool) {
         bodyLabel.string = first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage
         let was = self.busy
@@ -2014,7 +2017,13 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         primary.isLoading = busy
         field.text.isEnabled = !busy
         picture.isEnabled = !busy
-        if busy, !was { view.endEditing(true) }
+        if busy, !was {
+            checking?.cancel()
+            checking = nil
+            say(Strings.HappyCloud.connecting(HappyCloud.handle(name)))
+            view.endEditing(true)
+        }
+        if !busy, was { say("") }
         if !busy, was, viewIfLoaded?.window != nil { field.text.becomeFirstResponder() }
     }
 
@@ -2040,7 +2049,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
                 if !Task.isCancelled { self?.say(Strings.CloudConnect.invalidName, problem: true) }
                 return
             }
-            guard let self, let answer = await CloudScreens.check(name, on: self), self.name == name else { return }
+            guard let self, let answer = await CloudScreens.check(name, on: self), !busy, self.name == name else { return }
             switch answer {
             case .success(.available):
                 say(Strings.CloudConnect.available(name))
