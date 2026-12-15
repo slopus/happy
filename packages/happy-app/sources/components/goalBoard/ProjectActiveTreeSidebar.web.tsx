@@ -30,7 +30,8 @@ import {
 
 type TreeSidebarProps = {
     machineId: string;
-    activeFeatures: ActiveWorkspaceFeature[];
+    treeScopes: ActiveWorkspaceFeature[];
+    activeCount: number;
     allFeatures: ActiveWorkspaceFeature[];
     boards: Record<string, ProjectBoardData>;
     loadingFeatures: Record<string, boolean>;
@@ -38,6 +39,10 @@ type TreeSidebarProps = {
     globalSessionsByFeature: Record<string, GoalTaskSession[]>;
     taskHistories: Record<string, GoalTaskSession[]>;
     loadingTasks: Record<string, boolean>;
+    loadingGlobal: Record<string, boolean>;
+    globalFailed: Record<string, boolean>;
+    onRetryGlobal: (path: string) => void;
+    lastGlobalByPath: Record<string, string>;
     liveSessions: Record<string, Session>;
     unreadSessions: ReadonlySet<string>;
     connected: boolean;
@@ -230,8 +235,9 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
     const q = props.query.trim().toLowerCase();
     let visibleFeatureCount = 0;
 
-    const treeNodes = props.activeFeatures.map(feature => {
-        const board = props.boards[feature.featurePath];
+    const treeNodes = props.treeScopes.map(feature => {
+        const globalLabel = feature.isDirect ? copy.projectChat : copy.featureChat;
+        const board = feature.projectChatOnly ? undefined : props.boards[feature.featurePath];
         const tasks = board?.snapshot.tasks ?? [];
         const globalRows = buildGlobalTreeSessions(
             props.globalSessionsByFeature[feature.featurePath] ?? [],
@@ -264,7 +270,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         const filteredGlobalRows = globalRows.filter(s => (featureMatchedQuery || s.displayTitle.toLowerCase().includes(q)) && sessionMatchesStatusFilter(s.status, props.filter));
         const filteredTasks = tasks.filter(task => taskMatchesFilter(task, taskSessionsMap[task.id] ?? [], props.query, props.filter, featureMatchedQuery));
 
-        const hasLoadedBoard = !!board;
+        const hasLoadedBoard = !!board || !!feature.projectChatOnly;
         const isLoading = !!props.loadingFeatures[feature.featurePath];
         if (q && hasLoadedBoard && !featureMatchedQuery && filteredGlobalRows.length === 0 && filteredTasks.length === 0) {
             return null;
@@ -275,68 +281,74 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
         visibleFeatureCount++;
         const isCurrentFeature = !!props.selectedFeaturePath && normalizeArchivePath(props.selectedFeaturePath) === normalizeArchivePath(feature.featurePath);
-        const isOpen = !!props.expandedFeatures[feature.featurePath] || q.length > 0 || props.filter !== 'all';
-        const globalOpen = !!props.expandedGlobals[feature.featurePath] || (props.filter !== 'all' && filteredGlobalRows.length > 0);
+        const isOpen = feature.projectChatOnly || !!props.expandedFeatures[feature.featurePath] || q.length > 0 || props.filter !== 'all';
+        const globalOpen = !!props.expandedGlobals[feature.featurePath] || ((!!q || props.filter !== 'all') && filteredGlobalRows.length > 0);
+        const globalLoading = props.loadingGlobal[feature.featurePath];
+        const preferredId = isCurrentFeature && !props.selectedTaskId && props.selectedConversationId
+            ? props.selectedConversationId : props.lastGlobalByPath[feature.featurePath];
+        const currentGlobal = filteredGlobalRows.find(row => row.sessionId === preferredId);
         const featureError = props.errorsByFeature[feature.featurePath];
         const showParentSubtitle = !feature.isDirect && feature.projectTitle !== feature.title;
 
         return (
             <View key={feature.featurePath} style={styles.featureBlock} testID={`tree-feature-${feature.featurePath}`}>
-                <View
-                    style={[
-                        styles.featureRow,
-                        isCurrentFeature && { backgroundColor: hoverBg },
-                    ]}
-                >
-                    <InteractivePressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${isOpen ? copy.collapseLabel : copy.expandLabel} ${feature.title}`}
-                        accessibilityState={{ expanded: isOpen }}
-                        onPress={() => props.onToggleFeature(feature.featurePath)}
-                        hoverBg={hoverBg}
-                        pressedBg={pressedBg}
-                        focusColor={theme.colors.textLink}
-                        style={styles.featureMainBtn}
+                {!feature.projectChatOnly && (
+                    <View
+                        style={[
+                            styles.featureRow,
+                            isCurrentFeature && { backgroundColor: hoverBg },
+                        ]}
                     >
-                        <Ionicons
-                            name={isOpen ? 'chevron-down' : 'chevron-forward'}
-                            size={13}
-                            color={theme.colors.textSecondary}
-                        />
-                        <Ionicons name="folder-outline" size={14} color={theme.colors.textLink} />
-                        <View style={styles.featureTitleWrap}>
-                            <Text numberOfLines={1} style={styles.featureTitle}>{feature.title}</Text>
-                            {showParentSubtitle && <Text numberOfLines={1} style={styles.featureSubtitle}>{feature.projectTitle}</Text>}
-                        </View>
-                    </InteractivePressable>
-                    <View style={styles.badgeRow}>
-                        {feature.ephemeral && (
-                            <CompactActionIcon
-                                icon="star-outline"
-                                label={copy.pinToWorkspace}
+                        <InteractivePressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`${isOpen ? copy.collapseLabel : copy.expandLabel} ${feature.title}`}
+                            accessibilityState={{ expanded: isOpen }}
+                            onPress={() => props.onToggleFeature(feature.featurePath)}
+                            hoverBg={hoverBg}
+                            pressedBg={pressedBg}
+                            focusColor={theme.colors.textLink}
+                            style={styles.featureMainBtn}
+                        >
+                            <Ionicons
+                                name={isOpen ? 'chevron-down' : 'chevron-forward'}
+                                size={13}
                                 color={theme.colors.textSecondary}
-                                onPress={() => props.onTogglePin(feature)}
-                                testID={`tree-pin-${feature.featurePath}`}
                             />
-                        )}
-                        {counts.running > 0 && (
-                            <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.runningBackground }]}>
-                                <Text style={[styles.countPillText, { color: theme.colors.activityBadge.runningText }]}>{counts.running}</Text>
+                            <Ionicons name="folder-outline" size={14} color={theme.colors.textLink} />
+                            <View style={styles.featureTitleWrap}>
+                                <Text numberOfLines={1} style={styles.featureTitle}>{feature.title}</Text>
+                                {showParentSubtitle && <Text numberOfLines={1} style={styles.featureSubtitle}>{feature.projectTitle}</Text>}
                             </View>
-                        )}
-                        {counts.attention > 0 && (
-                            <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.notificationBackground }]}>
-                                <Text style={[styles.countPillText, { color: theme.colors.activityBadge.notificationText }]}>{counts.attention}</Text>
-                            </View>
-                        )}
-                        {counts.running === 0 && counts.attention === 0 && hasLoadedBoard && (
-                            <Text style={styles.mutedCount}>{tasks.length}</Text>
-                        )}
+                        </InteractivePressable>
+                        <View style={styles.badgeRow}>
+                            {feature.ephemeral && (
+                                <CompactActionIcon
+                                    icon="star-outline"
+                                    label={copy.pinToWorkspace}
+                                    color={theme.colors.textSecondary}
+                                    onPress={() => props.onTogglePin(feature)}
+                                    testID={`tree-pin-${feature.featurePath}`}
+                                />
+                            )}
+                            {counts.running > 0 && (
+                                <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.runningBackground }]}>
+                                    <Text style={[styles.countPillText, { color: theme.colors.activityBadge.runningText }]}>{counts.running}</Text>
+                                </View>
+                            )}
+                            {counts.attention > 0 && (
+                                <View style={[styles.countPill, { backgroundColor: theme.colors.activityBadge.notificationBackground }]}>
+                                    <Text style={[styles.countPillText, { color: theme.colors.activityBadge.notificationText }]}>{counts.attention}</Text>
+                                </View>
+                            )}
+                            {counts.running === 0 && counts.attention === 0 && hasLoadedBoard && (
+                                <Text style={styles.mutedCount}>{tasks.length}</Text>
+                            )}
+                        </View>
                     </View>
-                </View>
+                )}
 
                 {isOpen && (
-                    <View style={styles.childrenIndent}>
+                    <View style={!feature.projectChatOnly && styles.childrenIndent}>
                         {(props.filter === 'all' || filteredGlobalRows.length > 0) && (
                             <View style={styles.taskBlock}>
                                 <View
@@ -349,15 +361,16 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                 >
                                     <CompactActionIcon
                                         icon={globalOpen ? 'chevron-down' : 'chevron-forward'}
-                                        label={`${globalOpen ? copy.collapseLabel : copy.expandLabel} ${copy.globalChat}`}
+                                        label={`${globalOpen ? copy.collapseLabel : copy.expandLabel} ${globalLabel}`}
                                         expanded={globalOpen}
                                         color={theme.colors.textSecondary}
                                         onPress={() => props.onToggleGlobal(feature.featurePath)}
                                     />
                                     <InteractivePressable
                                         accessibilityRole="button"
-                                        accessibilityLabel={`${feature.title} · ${copy.globalChat}`}
-                                        onPress={() => props.onSelectGlobal(feature, filteredGlobalRows[0]?.sessionId)}
+                                        accessibilityLabel={`${feature.title} · ${globalLabel}`}
+                                        accessibilityState={{ selected: isCurrentFeature && !props.selectedTaskId }}
+                                        onPress={() => props.onSelectGlobal(feature, currentGlobal?.sessionId ?? filteredGlobalRows[0]?.sessionId)}
                                         hoverBg={hoverBg}
                                         pressedBg={pressedBg}
                                         focusColor={theme.colors.textLink}
@@ -365,12 +378,19 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                         testID={`tree-global-${feature.featurePath}`}
                                     >
                                         <Ionicons name="planet-outline" size={13} color={theme.colors.textSecondary} />
-                                        <Text numberOfLines={1} style={styles.taskTitle}>{copy.globalChat}</Text>
-                                        <Text style={styles.mutedCount}>{globalRows.length}</Text>
+                                        {feature.projectChatOnly ? (
+                                            <View style={styles.featureTitleWrap}>
+                                                <Text numberOfLines={1} style={styles.featureTitle}>{feature.projectTitle}</Text>
+                                                <Text numberOfLines={1} style={styles.featureSubtitle}>{globalLabel}</Text>
+                                            </View>
+                                        ) : <Text numberOfLines={1} style={styles.taskTitle}>{globalLabel}</Text>}
+                                        {(globalRows.length > 0 || props.globalSessionsByFeature[feature.featurePath]) && (
+                                            <Text style={styles.mutedCount}>{globalRows.length}</Text>
+                                        )}
                                     </InteractivePressable>
                                     <CompactActionIcon
                                         icon="add"
-                                        label={`${copy.newSession} · ${copy.globalChat}`}
+                                        label={`${copy.newSession} · ${globalLabel}`}
                                         color={theme.colors.textSecondary}
                                         disabled={props.busy || props.offline || props.readOnly}
                                         onPress={() => props.onNewGlobalSession(feature)}
@@ -410,13 +430,23 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                                     </View>
                                                 </InteractivePressable>
                                             );
-                                        }) : (
+                                        }) : globalLoading ? (
+                                            <View style={styles.loadingRow}>
+                                                <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                                                <Text style={styles.mutedHint}>{copy.loadingHistory}</Text>
+                                            </View>
+                                        ) : props.globalFailed[feature.featurePath] && !props.offline ? (
+                                            <Pressable accessibilityRole="button" accessibilityLabel={copy.historyUnavailable}
+                                                onPress={() => props.onRetryGlobal(feature.featurePath)} style={styles.emptySessionHint}>
+                                                <Text style={styles.inlineLink}>{copy.historyUnavailable}</Text>
+                                            </Pressable>
+                                        ) : (
                                             <View style={styles.emptySessionHint}>
                                                 <Text style={styles.mutedHint}>{copy.noSessions}</Text>
                                                 {!props.offline && !props.readOnly && (
                                                     <Pressable
                                                         accessibilityRole="button"
-                                                        accessibilityLabel={`${copy.newSession} · ${copy.globalChat}`}
+                                                        accessibilityLabel={`${copy.newSession} · ${globalLabel}`}
                                                         disabled={props.busy}
                                                         onPress={() => props.onNewGlobalSession(feature)}
                                                     >
@@ -598,7 +628,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                     <View style={styles.brandRow}>
                         <Text style={styles.brandTitle}>{copy.activeWorkspace}</Text>
                         <View style={[styles.brandBadge, { backgroundColor: selectedBg }]}>
-                            <Text style={styles.brandBadgeText}>{props.activeFeatures.length}</Text>
+                            <Text style={styles.brandBadgeText}>{props.activeCount}</Text>
                         </View>
                     </View>
                     <View style={styles.headerControls}>
@@ -675,7 +705,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             </View>
 
             <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-                {props.activeFeatures.length === 0 ? (
+                {props.treeScopes.length === 0 ? (
                     <View style={styles.emptyBox}>
                         <Text style={styles.mutedHint}>{copy.emptyActive}</Text>
                     </View>

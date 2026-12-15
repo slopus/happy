@@ -23,6 +23,8 @@ export type ActiveWorkspaceFeature = {
     summary?: string;
     githubUrl?: string;
     isDirect: boolean;
+    /** A project root without a visible direct board. Never fetch a task board for this row. */
+    projectChatOnly?: boolean;
     libraryKind: 'project' | 'feature';
     pinned: boolean;
     archived: boolean;
@@ -71,7 +73,8 @@ export function treeWorkspaceCopy() {
             all: '全部',
             running: '执行中',
             attention: '待处理',
-            globalChat: '全局对话',
+            projectChat: '项目全局对话',
+            featureChat: '子目标全局对话',
             noSessions: '暂无会话',
             newSession: '新建会话',
             newShort: '新建',
@@ -114,6 +117,7 @@ export function treeWorkspaceCopy() {
             expandLabel: '展开',
             collapseLabel: '收起',
             loadingHistory: '正在读取历史会话…',
+            historyUnavailable: '历史会话读取失败，点击重试',
             statusRunning: '执行中',
             statusAttention: '待处理',
             statusFailed: '失败',
@@ -130,7 +134,8 @@ export function treeWorkspaceCopy() {
         all: 'All',
         running: 'Running',
         attention: 'Needs action',
-        globalChat: 'Global Chat',
+        projectChat: 'Project-wide chat',
+        featureChat: 'Feature-wide chat',
         noSessions: 'No sessions yet',
         newSession: 'New session',
         newShort: 'New',
@@ -173,6 +178,7 @@ export function treeWorkspaceCopy() {
         expandLabel: 'Expand',
         collapseLabel: 'Collapse',
         loadingHistory: 'Loading history…',
+        historyUnavailable: 'Could not load history. Retry',
         statusRunning: 'Running',
         statusAttention: 'Needs action',
         statusFailed: 'Failed',
@@ -304,6 +310,51 @@ export function resolveActiveWorkspaceFeatures(
     return { all, active };
 }
 
+/** Keep favorites and the library feature-based. A root has one chat even if
+ * several children are pinned, and an existing direct board already owns it. */
+export function workspaceChatScopes(
+    active: ActiveWorkspaceFeature[],
+    all: ActiveWorkspaceFeature[],
+    selectedProjectPath?: string,
+): ActiveWorkspaceFeature[] {
+    const roots = new Set(active.map(item => normalizeArchivePath(item.featurePath)));
+    const rows: ActiveWorkspaceFeature[] = [];
+    function addProject(item: ActiveWorkspaceFeature) {
+        const path = normalizeArchivePath(item.projectPath);
+        if (roots.has(path)) return;
+        roots.add(path);
+        rows.push({
+            projectPath: item.projectPath, featurePath: item.projectPath,
+            projectTitle: item.projectTitle, title: item.projectTitle, githubUrl: item.githubUrl,
+            isDirect: true, projectChatOnly: true, libraryKind: 'project',
+            pinned: false, archived: item.archived, ephemeral: false,
+        });
+    }
+    // A link from ordinary chat may point outside the current favorites.
+    if (selectedProjectPath) {
+        const path = normalizeArchivePath(selectedProjectPath);
+        if (!active.some(item => normalizeArchivePath(item.projectPath) === path)) {
+            const entry = all.find(item => normalizeArchivePath(item.projectPath) === path);
+            if (entry) addProject(entry);
+        }
+    }
+    for (const item of active) {
+        if (!item.isDirect) addProject(item);
+        rows.push(item);
+    }
+    return rows;
+}
+
+export function globalChatLocation(scope: ActiveWorkspaceFeature, conversation?: string) {
+    return {
+        project: scope.projectPath,
+        feature: scope.projectChatOnly ? undefined : scope.featurePath,
+        task: undefined,
+        conversation,
+        author: undefined,
+    };
+}
+
 export function classifySessionStatus(
     sessionId: string,
     liveSessions: Record<string, Session>,
@@ -364,7 +415,7 @@ export function buildGlobalTreeSessions(
         if (isProjectSessionDeleted(s.sessionId) || isProjectConversationArchived(s, live)) continue;
         if (normalizeArchivePath(s.directory) !== normFeature) continue;
         const meta = live?.metadata;
-        if (meta && (meta.machineId !== machineId || (meta.goalBoard && (meta.goalBoard.taskId || normalizeArchivePath(meta.goalBoard.featurePath) !== normFeature)))) {
+        if (meta && (meta.machineId !== machineId || meta.goalAssociationSuppressed || (meta.goalBoard && (meta.goalBoard.taskId || normalizeArchivePath(meta.goalBoard.featurePath) !== normFeature)))) {
             continue;
         }
         byId.set(s.sessionId, s);
@@ -372,7 +423,7 @@ export function buildGlobalTreeSessions(
     for (const live of Object.values(liveSessions)) {
         if (byId.has(live.id) || isProjectSessionDeleted(live.id)) continue;
         const meta = live.metadata;
-        if (!meta || meta.machineId !== machineId) continue;
+        if (!meta || meta.machineId !== machineId || meta.goalAssociationSuppressed) continue;
         if (isProjectConversationArchived({ updatedAt: live.updatedAt }, live)) continue;
         const isGlobalMatch = meta.goalBoard
             ? !meta.goalBoard.taskId && normalizeArchivePath(meta.goalBoard.featurePath) === normFeature

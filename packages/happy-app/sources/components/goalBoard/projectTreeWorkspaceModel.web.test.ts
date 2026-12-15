@@ -66,6 +66,7 @@ import {
     collectAllWorkspaceFeatures,
     computeFeatureLiveCounts,
     resolveActiveWorkspaceFeatures,
+    workspaceChatScopes,
     resolveCenterSplitLayout,
     sessionMatchesStatusFilter,
     stripLeadingTaskCode,
@@ -112,6 +113,37 @@ function makeTask(id: string, overrides: Partial<GoalTask> = {}): GoalTask {
 }
 
 describe('projectTreeWorkspaceModel', () => {
+    it('lists the project root once even when only children are pinned, without adding fake library entries', () => {
+        const project = makeProject('book', [{ path: '/projects/book/a', title: 'Case A' }, { path: '/projects/book/b', title: 'Case B' }], false);
+        const { active, all } = resolveActiveWorkspaceFeatures([project], []);
+        const rows = workspaceChatScopes(active, all);
+        expect(rows.map(row => row.featurePath)).toEqual(['/projects/book', '/projects/book/a', '/projects/book/b']);
+        expect(rows[0]).toMatchObject({ projectChatOnly: true, isDirect: true, title: 'Project book' });
+        expect(all).toHaveLength(2);
+        expect(workspaceChatScopes([], all, '/projects/book/')).toEqual([rows[0]]);
+        const direct = collectAllWorkspaceFeatures([makeProject('book', [{ path: '/projects/book/a', title: 'Case A' }])], []);
+        expect(workspaceChatScopes(direct, direct)).toEqual(direct);
+    });
+
+    it('honors explicit project bindings over cwd and excludes other machines, removed bindings, children and tasks', () => {
+        const scope = '/projects/book';
+        const live = {
+            original: { path: '/other', goalBoard: { featurePath: scope } },
+            legacy: { path: scope },
+            removed: { path: scope, goalAssociationSuppressed: true },
+            child: { path: scope, goalBoard: { featurePath: scope + '/a' } },
+            task: { path: scope, goalBoard: { featurePath: scope, taskId: 't1' } },
+            foreign: { path: scope, machineId: 'other' },
+        };
+        const sessions = Object.fromEntries(Object.entries(live).map(([id, metadata]) => [id,
+            { id, active: false, updatedAt: 100, metadata: { machineId: 'm1', ...metadata } }]));
+        const history = Object.keys(live).map(sessionId => ({ sessionId, directory: scope, title: sessionId, updatedAt: 10, executed: true }));
+        for (const source of [[], history]) {
+            const rows = buildGlobalTreeSessions(source, sessions as any, new Set(), true, 'm1', scope);
+            expect(rows.map(row => row.sessionId).sort()).toEqual(['legacy', 'original']);
+        }
+    });
+
     it('falls back to top N non-archived features when nothing is pinned yet', () => {
         const projects = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => makeProject(id));
         const { all, active } = resolveActiveWorkspaceFeatures(projects, []);

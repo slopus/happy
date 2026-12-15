@@ -84,12 +84,14 @@ export function useActiveWorkspaceBoards(input: {
     const [loadingFeatures, setLoadingFeatures] = React.useState<Record<string, boolean>>({});
     const [errorsByFeature, setErrorsByFeature] = React.useState<Record<string, string>>({});
     const [globalSessions, setGlobalSessions] = React.useState<Record<string, GoalTaskSession[]>>({});
+    const [globalFailed, setGlobalFailed] = React.useState<Record<string, boolean>>({});
     const [loadingGlobal, setLoadingGlobal] = React.useState<Record<string, boolean>>({});
     const [taskHistories, setTaskHistories] = React.useState<Record<string, GoalTaskSession[]>>({});
     const [loadingTasks, setLoadingTasks] = React.useState<Record<string, boolean>>({});
 
     // Track last verified revision and monotonically increasing request epoch per key to drop stale responses.
     const verifiedBoardRef = React.useRef(new Map<string, string>());
+    const loadingGlobalRevision = React.useRef(new Map<string, string>());
     const verifiedGlobalRef = React.useRef(new Map<string, string>());
     const verifiedTaskRef = React.useRef(new Map<string, string>());
     const hydratedTaskCacheRef = React.useRef(new Set<string>());
@@ -104,10 +106,12 @@ export function useActiveWorkspaceBoards(input: {
         setErrorsByFeature({});
         setGlobalSessions({});
         setLoadingGlobal({});
+        setGlobalFailed({});
         setTaskHistories({});
         setLoadingTasks({});
         verifiedBoardRef.current.clear();
         verifiedGlobalRef.current.clear();
+        loadingGlobalRevision.current.clear();
         verifiedTaskRef.current.clear();
         hydratedTaskCacheRef.current.clear();
         boardEpochRef.current.clear();
@@ -191,29 +195,32 @@ export function useActiveWorkspaceBoards(input: {
     );
 
     const fetchGlobal = React.useCallback(
-        async (featurePath: string, force = false): Promise<GoalTaskSession[]> => {
-            if (!machineId || offline || readOnly) return [];
+        async (featurePath: string, force = false): Promise<void> => {
+            if (!machineId || offline || readOnly) return;
             const reqScope = scopeTuple;
             const revTag = revision ?? '';
-            if (!force && verifiedGlobalRef.current.get(featurePath) === revTag) {
-                return readProjectCache(projectCacheKey('history', machineId, featurePath), projectHistorySchema)?.value.sessions ?? [];
-            }
+            // Selection and expansion can change the set of paths in separate renders.
+            if (!force && (verifiedGlobalRef.current.get(featurePath) === revTag || loadingGlobalRevision.current.get(featurePath) === revTag)) return;
+            loadingGlobalRevision.current.set(featurePath, revTag);
+            setGlobalFailed(prev => prev[featurePath] ? { ...prev, [featurePath]: false } : prev);
             const reqEpoch = (globalEpochRef.current.get(featurePath) ?? 0) + 1;
             globalEpochRef.current.set(featurePath, reqEpoch);
             setLoadingGlobal(prev => (prev[featurePath] ? prev : { ...prev, [featurePath]: true }));
             try {
                 const sessions = await loadProjectScopeHistory(machineId, featurePath);
                 if (!aliveRef.current || !accountRuntimeCurrent() || scopeRef.current !== reqScope || globalEpochRef.current.get(featurePath) !== reqEpoch) {
-                    return [];
+                    return;
                 }
                 verifiedGlobalRef.current.set(featurePath, revTag);
                 writeProjectCache(projectCacheKey('history', machineId, featurePath), { sessions });
                 setGlobalSessions(prev => ({ ...prev, [featurePath]: mergeSessionLists(prev[featurePath] ?? [], sessions) }));
-                return sessions;
             } catch {
-                return [];
+                if (aliveRef.current && accountRuntimeCurrent() && scopeRef.current === reqScope && globalEpochRef.current.get(featurePath) === reqEpoch) {
+                    setGlobalFailed(prev => ({ ...prev, [featurePath]: true }));
+                }
             } finally {
                 if (aliveRef.current && accountRuntimeCurrent() && scopeRef.current === reqScope && globalEpochRef.current.get(featurePath) === reqEpoch) {
+                    loadingGlobalRevision.current.delete(featurePath);
                     setLoadingGlobal(prev => (prev[featurePath] ? { ...prev, [featurePath]: false } : prev));
                 }
             }
@@ -392,11 +399,11 @@ export function useActiveWorkspaceBoards(input: {
         errorsByFeature,
         globalSessions,
         loadingGlobal,
+        globalFailed,
         taskHistories,
         loadingTasks,
         refreshFeature: (fp: string) => fetchBoard(fp, true),
         refreshGlobal: (fp: string) => fetchGlobal(fp, true),
-        ensureGlobalHistory: (fp: string) => fetchGlobal(fp, false),
         ensureTaskHistory: (fp: string, taskId: string) => fetchTaskHistory(fp, taskId, false),
         refreshAll,
         addLocalGlobalSession,

@@ -26,6 +26,7 @@ const mock = vi.hoisted(() => ({
     setMaximized: vi.fn(),
     readProjectCache: vi.fn((..._args: any[]) => null),
     loadProjectGoalBoard: vi.fn(),
+    loadProjectScopeHistory: vi.fn(),
     loadProjectTaskHistory: vi.fn(),
 }));
 
@@ -110,7 +111,7 @@ vi.mock('@/sync/projectGoals', () => ({
     launchProjectGoalTask: vi.fn().mockResolvedValue('sess-exec'),
     loadProjectGoalBoard: (...args: any[]) => mock.loadProjectGoalBoard(...args),
     loadProjectScope: vi.fn().mockResolvedValue({ title: 'Scope', goal: 'Project Goal', scopePath: '/p1', indexPath: '/p1/index.md', fileCount: 3, countComplete: true }),
-    loadProjectScopeHistory: vi.fn().mockResolvedValue([]),
+    loadProjectScopeHistory: (...args: any[]) => mock.loadProjectScopeHistory(...args),
     loadProjectTaskHistory: (...args: any[]) => mock.loadProjectTaskHistory(...args),
     openProjectGoalConversation: vi.fn().mockResolvedValue({ session: { sessionId: 'sess-new', title: 'New', directory: '/p1/tasks/01', updatedAt: 100, executed: false } }),
     projectFeatureFiles: (_m: string, fp: string) => ({ root: fp, scope: fp, machineId: 'm1', readOnly: true }),
@@ -213,9 +214,8 @@ vi.mock('./useProjectData', () => ({
         loading: false,
     }),
 }));
-vi.mock('./useProjectConversation', () => ({
-    useProjectConversation: (id: string | undefined) => ({ verified: !!id, error: null, rejected: false, retry: vi.fn() }),
-}));
+vi.mock('@/sync/sync', () => ({ sync: { ensureSessionHydrated: vi.fn().mockResolvedValue(false) } }));
+vi.mock('@/sync/projectSessionLinks', () => ({ isProjectSessionDeleted: () => false }));
 
 import { ProjectTreeWorkspace } from './ProjectTreeWorkspace.web';
 
@@ -348,6 +348,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         mock.taskHistoryByKey = {
             '/p1::t1': [{ sessionId: 'sess-hist-1', title: 'Archived task run', directory: '/p1/tasks/01-tree', updatedAt: 500, executed: true }],
         };
+        mock.loadProjectScopeHistory = vi.fn().mockResolvedValue([]);
         mock.loadProjectGoalBoard = vi.fn(async (_m: string, fp: string) => mock.boardsByFeature[fp]);
         mock.loadProjectTaskHistory = vi.fn(async (_m: string, fp: string, taskId: string) => ({
             sessions: mock.taskHistoryByKey[`${fp}::${taskId}`] ?? [],
@@ -547,6 +548,102 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             expect.objectContaining({ favorite: false, state: 'active' }),
             'owner-1',
         );
+    });
+
+    describe('project and feature chat scopes', () => {
+        const multi: GoalProject = {
+            projectPath: '/book', title: 'Book',
+            features: [{ featurePath: '/book/a', title: 'Case A' }, { featurePath: '/book/b', title: 'Case B' }],
+        };
+        const initial = {
+            projects: [multi], selectedProjectPath: '/book', selectedFeaturePath: undefined,
+            selectedTaskId: undefined, selectedConversationId: undefined, selectedBoard: null,
+        };
+        const button = (testID: string) => renderer.root.find((n: any) => n.type === 'Pressable' && n.props.testID === testID);
+        const row = (id: string) => button('tree-session-' + id);
+        const live = (id: string, featurePath: string, updatedAt: number) => ({
+            id, updatedAt, seq: 5, active: false,
+            metadata: { machineId: 'm1', path: '/external/workdir', summary: { text: id }, goalBoard: { featurePath } },
+        });
+        const historical = { sessionId: 'old', title: 'Earlier discussion', directory: '/book', updatedAt: 10, executed: true };
+
+        it('reveals the exact bound author, switches to a child, and returns to the same project session and file root', async () => {
+            mock.sessions = { original: live('original', '/book', 100), newer: live('newer', '/book', 200), child: live('child', '/book/a', 300) };
+            const onNavigate = vi.fn();
+            const follow = () => {
+                const patch = onNavigate.mock.lastCall![0];
+                renderWorkspace({ ...initial, onNavigate, selectedFeaturePath: patch.feature, selectedConversationId: patch.conversation });
+            };
+            renderWorkspace({ ...initial, authorSessionId: 'original', onNavigate });
+            await act(async () => {});
+            expect(onNavigate).not.toHaveBeenCalled();
+            expect(mock.loadProjectScopeHistory).toHaveBeenCalledWith('m1', '/book');
+            expect(mock.loadProjectGoalBoard).not.toHaveBeenCalledWith('m1', '/book', expect.anything());
+            expect(button('tree-global-/book').props.accessibilityLabel).toBe('Book · 项目全局对话');
+            expect(button('tree-global-/book/a').props.accessibilityLabel).toBe('Case A · 子目标全局对话');
+            expect(row('original').props.accessibilityState.selected).toBe(true);
+            expect(row('newer').props.accessibilityState.selected).toBe(false);
+            expect(row('original').props.style({ pressed: false })).toContainEqual({ backgroundColor: 'token-surfaceSelected' });
+            act(() => button('tree-global-/book').props.onPress());
+            expect(onNavigate.mock.lastCall![0].conversation).toBe('original');
+            act(() => button('tree-global-/book/a').props.onPress());
+            follow();
+            await act(async () => {});
+            expect(renderer.root.findByType('SessionViewMock').props.id).toBe('child');
+            expect(row('child').props.accessibilityState.selected).toBe(true);
+            expect(row('original').props.accessibilityState.selected).toBe(false);
+            act(() => button('tree-global-/book').props.onPress());
+            expect(onNavigate.mock.lastCall![0].conversation).toBe('original');
+            act(() => row('original').props.onPress());
+            expect(onNavigate.mock.lastCall![0]).toEqual({ project: '/book', feature: undefined, task: undefined, author: undefined, conversation: 'original' });
+            follow();
+            await act(async () => {});
+            expect(renderer.root.findByType('SessionViewMock').props.id).toBe('original');
+            expect(row('original').props.accessibilityState.selected).toBe(true);
+            act(() => renderer.root.findByProps({ 'data-testid': 'project-tree-right-tab-files' }).props.onClick());
+            expect(renderer.root.findByType('ProjectArchiveTreeMock').props.rootPath).toBe('/book');
+        });
+
+        it('finds history-only project chats from a child without loading a root task board', async () => {
+            mock.loadProjectScopeHistory.mockImplementation(async (_m: string, path: string) => path === '/book' ? [historical] : []);
+            const { onNavigate } = renderWorkspace({ ...initial, selectedFeaturePath: '/book/b' });
+            await act(async () => {});
+            act(() => renderer.root.findByProps({ testID: 'tree-search-input' }).props.onChangeText('earlier'));
+            await act(async () => {});
+            expect(row('old').props.accessibilityLabel).toBe('Earlier discussion');
+            expect(mock.loadProjectGoalBoard).not.toHaveBeenCalledWith('m1', '/book', expect.anything());
+            act(() => row('old').props.onPress());
+            expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ feature: undefined, conversation: 'old' }));
+            renderWorkspace({ ...initial, selectedConversationId: 'old' });
+            await act(async () => {});
+            expect(renderer.root.findByType('SessionViewMock').props.id).toBe('old');
+        });
+
+        it('shows a retry action instead of a false empty history after a failed read', async () => {
+            mock.loadProjectScopeHistory.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce([historical]);
+            renderWorkspace({ ...initial, authorSessionId: 'old' });
+            await act(async () => {});
+            const retry = renderer.root.findByProps({ accessibilityLabel: '历史会话读取失败，点击重试' });
+            await act(async () => retry.props.onPress());
+            expect(row('old').props.accessibilityState.selected).toBe(true);
+        });
+
+        it.each([true, false])('loads once on first click and respects subsequent navigation (leave=%s)', async leave => {
+            let finish!: (rows: GoalTaskSession[]) => void;
+            const slow = new Promise<GoalTaskSession[]>(resolve => { finish = resolve; });
+            mock.loadProjectScopeHistory.mockImplementation(async (_m: string, path: string) => path === '/book' ? slow : []);
+            const onNavigate = vi.fn();
+            renderWorkspace({ ...initial, selectedFeaturePath: '/book/a', onNavigate });
+            await act(async () => {});
+            act(() => button('tree-global-/book').props.onPress());
+            renderWorkspace({ ...initial, onNavigate });
+            await act(async () => {});
+            expect(mock.loadProjectScopeHistory.mock.calls.filter(([, path]) => path === '/book')).toHaveLength(1);
+            if (leave) renderWorkspace({ ...initial, selectedFeaturePath: '/book/b', onNavigate });
+            await act(async () => finish([historical]));
+            expect(onNavigate).toHaveBeenCalledTimes(leave ? 1 : 2);
+            if (!leave) expect(onNavigate.mock.lastCall![0].conversation).toBe('old');
+        });
     });
 
     it('renders authorSessionId cleanly when organizing or running retrospective', async () => {

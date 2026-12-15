@@ -69,6 +69,8 @@ import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBo
 import {
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
+    globalChatLocation,
+    workspaceChatScopes,
     normalizeArchivePath,
     resolveActiveWorkspaceFeatures,
     resolveCenterSplitLayout,
@@ -303,20 +305,17 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [projects, libraryItems, selectedFeaturePath],
     );
 
+    const treeScopes = React.useMemo(
+        () => workspaceChatScopes(activeFeatures, allFeatures, selectedProjectPath),
+        [activeFeatures, allFeatures, selectedProjectPath],
+    );
     const activeFeature = React.useMemo<ActiveWorkspaceFeature | undefined>(() => {
-        if (selectedFeaturePath) {
-            const norm = normalizeArchivePath(selectedFeaturePath);
-            return activeFeatures.find(item => normalizeArchivePath(item.featurePath) === norm)
-                ?? allFeatures.find(item => normalizeArchivePath(item.featurePath) === norm);
-        }
-        if (selectedProjectPath) {
-            const normProj = normalizeArchivePath(selectedProjectPath);
-            const matched = activeFeatures.find(item => normalizeArchivePath(item.projectPath) === normProj)
-                ?? allFeatures.find(item => normalizeArchivePath(item.projectPath) === normProj);
-            if (matched) return matched;
-        }
-        return activeFeatures[0];
-    }, [selectedFeaturePath, selectedProjectPath, activeFeatures, allFeatures]);
+        const path = selectedFeaturePath ?? selectedProjectPath;
+        if (!path) return activeFeatures[0];
+        const scope = normalizeArchivePath(path);
+        return treeScopes.find(item => normalizeArchivePath(item.featurePath) === scope);
+    }, [selectedFeaturePath, selectedProjectPath, activeFeatures, treeScopes]);
+    const selectedSessionId = selectedConversationId ?? authorSessionId;
 
     const navEpochRef = React.useRef(0);
     const navigateSafe = React.useCallback(
@@ -330,11 +329,11 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     // Auto-route once when landing on /projects without a feature so the tree workspace immediately activates.
     const autoSelectedRef = React.useRef<string | undefined>(undefined);
     React.useEffect(() => {
-        if (!selectedFeaturePath && !authorSessionId && activeFeature && autoSelectedRef.current !== `${machineId}:${activeFeature.featurePath}`) {
+        if (!selectedProjectPath && !selectedFeaturePath && !selectedSessionId && activeFeature && autoSelectedRef.current !== `${machineId}:${activeFeature.featurePath}`) {
             autoSelectedRef.current = `${machineId}:${activeFeature.featurePath}`;
             navigateSafe({ project: activeFeature.projectPath, feature: activeFeature.featurePath, task: undefined, conversation: undefined });
         }
-    }, [selectedFeaturePath, authorSessionId, activeFeature, machineId, navigateSafe]);
+    }, [selectedProjectPath, selectedFeaturePath, selectedSessionId, activeFeature, machineId, navigateSafe]);
 
     const [treeQuery, setTreeQuery] = React.useState('');
     const [treeFilter, setTreeFilter] = React.useState<WorkspaceStatusFilter>('all');
@@ -361,6 +360,16 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         });
     }, [activeFeature?.featurePath, activeFeatures]);
 
+    const [lastGlobalByPath, setLastGlobalByPath] = React.useState<Record<string, string>>({});
+    // Reveal links from ordinary chat and Back/Forward exactly once per selection.
+    React.useEffect(() => {
+        const path = activeFeature?.featurePath;
+        if (!path || !selectedSessionId || selectedTaskId) return;
+        setLastGlobalByPath(prev => prev[path] === selectedSessionId ? prev : { ...prev, [path]: selectedSessionId });
+        setExpandedFeatures(prev => prev[path] ? prev : { ...prev, [path]: true });
+        setExpandedGlobals(prev => prev[path] ? prev : { ...prev, [path]: true });
+    }, [activeFeature?.featurePath, selectedSessionId, selectedTaskId]);
+
     const filterOrSearchActive = treeQuery.trim().length > 0 || treeFilter !== 'all';
 
     // When search or status filter is active, expand & load all active features so 3rd/4th collapsed projects are included.
@@ -373,7 +382,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     );
     const expandedGlobalPaths = React.useMemo(
         () =>
-            activeFeatures
+            treeScopes
                 .filter(
                     item =>
                         filterOrSearchActive
@@ -381,7 +390,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                         || (activeFeature?.featurePath === item.featurePath && !selectedTaskId),
                 )
                 .map(item => item.featurePath),
-        [activeFeatures, expandedGlobals, activeFeature?.featurePath, selectedTaskId, filterOrSearchActive],
+        [treeScopes, expandedGlobals, activeFeature?.featurePath, selectedTaskId, filterOrSearchActive],
     );
 
     const expandedTaskTargets = React.useMemo(() => {
@@ -416,12 +425,12 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         offline,
         readOnly,
         revision,
-        selectedFeaturePath: activeFeature?.featurePath,
+        selectedFeaturePath: activeFeature?.projectChatOnly ? undefined : activeFeature?.featurePath,
         selectedBoard,
     });
 
     const currentBoard = React.useMemo(() => {
-        if (!activeFeature) return null;
+        if (!activeFeature || activeFeature.projectChatOnly) return null;
         const fromActive = activeBoards.boards[activeFeature.featurePath];
         if (fromActive) return fromActive;
         if (selectedBoard && normalizeArchivePath(selectedBoard.snapshot.featurePath) === normalizeArchivePath(activeFeature.featurePath)) {
@@ -570,7 +579,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 if (navEpochRef.current !== epoch) return;
                 setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
                 setExpandedGlobals(v => ({ ...v, [feature.featurePath]: true }));
-                navigateSafe({ project: feature.projectPath, feature: feature.featurePath, task: undefined, conversation: res.sessionId });
+                setActiveCenterTab('chat');
+                navigateSafe(globalChatLocation(feature, res.sessionId));
             } catch (err) {
                 if (aliveRef.current && accountKey() === owner) setActionError(err instanceof Error ? err.message : String(err));
             } finally {
@@ -715,53 +725,22 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [navigateSafe],
     );
 
+    const locationKey = JSON.stringify([machineId, selectedProjectPath, selectedFeaturePath, selectedTaskId, selectedSessionId]);
+    const pendingGlobal = React.useRef<{ path: string; epoch: number; from?: string } | null>(null);
     const handleSelectGlobal = React.useCallback(
         (feature: ActiveWorkspaceFeature, sessionId?: string) => {
             setActionError(null);
             setExpandedFeatures(v => ({ ...v, [feature.featurePath]: true }));
             setExpandedGlobals(v => ({ ...v, [feature.featurePath]: true }));
             setActiveCenterTab('chat');
-            const existing =
-                sessionId
-                ?? buildGlobalTreeSessions(
-                    activeBoards.globalSessions[feature.featurePath] ?? [],
-                    storage.getState().sessions,
-                    storage.getState().unreadSessionIds,
-                    connected,
-                    machineId,
-                    feature.featurePath,
-                )[0]?.sessionId;
-            navigateSafe({
-                project: feature.projectPath,
-                feature: feature.featurePath,
-                task: undefined,
-                conversation: existing,
-            });
-            if (!existing && !offline && !readOnly) {
-                const owner = accountKey();
-                const epoch = navEpochRef.current;
-                void activeBoards.ensureGlobalHistory(feature.featurePath).then(fetched => {
-                    if (!aliveRef.current || accountKey() !== owner || navEpochRef.current !== epoch) return;
-                    const resolved = buildGlobalTreeSessions(
-                        fetched,
-                        storage.getState().sessions,
-                        storage.getState().unreadSessionIds,
-                        connected,
-                        machineId,
-                        feature.featurePath,
-                    );
-                    if (resolved[0]?.sessionId) {
-                        navigateSafe({
-                            project: feature.projectPath,
-                            feature: feature.featurePath,
-                            task: undefined,
-                            conversation: resolved[0].sessionId,
-                        });
-                    }
-                });
-            }
+            navigateSafe(globalChatLocation(feature, sessionId));
+            // Expansion owns the history request. A second request here used to
+            // race the expansion and could leave the newly opened scope blank.
+            pendingGlobal.current = !sessionId && !offline && !readOnly
+                ? { path: feature.featurePath, epoch: navEpochRef.current, from: locationKey }
+                : null;
         },
-        [activeBoards, connected, machineId, offline, readOnly, navigateSafe],
+        [navigateSafe, offline, readOnly, locationKey],
     );
 
     const handleToggleFeature = React.useCallback((fp: string) => {
@@ -801,6 +780,23 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [activeFeature, activeBoards.globalSessions, liveSessions, unreadSessions, connected, machineId, deletionRevision],
     );
 
+    React.useEffect(() => {
+        const pending = pendingGlobal.current;
+        if (!pending) return;
+        // Router params may lag the expansion render. Only wait at the source
+        // until the destination arrives; Back or another selection cancels it.
+        if (pending.from === locationKey && (activeFeature?.featurePath !== pending.path || selectedSessionId || selectedTaskId)) return;
+        if (navEpochRef.current !== pending.epoch || activeFeature?.featurePath !== pending.path || selectedSessionId || selectedTaskId) {
+            pendingGlobal.current = null;
+            return;
+        }
+        pending.from = undefined;
+        const first = currentGlobalSessions[0];
+        if (!first && activeBoards.loadingGlobal[pending.path] !== false) return;
+        pendingGlobal.current = null;
+        if (first) navigateSafe(globalChatLocation(activeFeature, first.sessionId));
+    }, [locationKey, activeFeature, selectedSessionId, selectedTaskId, currentGlobalSessions, activeBoards.loadingGlobal, navigateSafe]);
+
     const currentTaskSessions = React.useMemo(
         () =>
             activeFeature && currentTask
@@ -824,12 +820,17 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const sidebarNode = (
         <ProjectActiveTreeSidebar
             machineId={machineId}
-            activeFeatures={activeFeatures}
+            treeScopes={treeScopes}
+            activeCount={activeFeatures.length}
             allFeatures={allFeatures}
             boards={activeBoards.boards}
             loadingFeatures={activeBoards.loadingFeatures}
             errorsByFeature={activeBoards.errorsByFeature}
             globalSessionsByFeature={activeBoards.globalSessions}
+            loadingGlobal={activeBoards.loadingGlobal}
+            globalFailed={activeBoards.globalFailed}
+            onRetryGlobal={activeBoards.refreshGlobal}
+            lastGlobalByPath={lastGlobalByPath}
             taskHistories={activeBoards.taskHistories}
             loadingTasks={activeBoards.loadingTasks}
             liveSessions={liveSessions}
@@ -842,7 +843,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onFilterChange={setTreeFilter}
             selectedFeaturePath={activeFeature?.featurePath}
             selectedTaskId={currentTask?.id}
-            selectedConversationId={selectedConversationId}
+            selectedConversationId={selectedSessionId}
             expandedFeatures={expandedFeatures}
             expandedTasks={expandedTasks}
             expandedGlobals={expandedGlobals}
@@ -879,7 +880,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             {activeFeature && currentFeatureFileBinding ? (
                 <SessionFileWorkspaceProvider
                     key={JSON.stringify([accountKey(), machineId, activeFeature.featurePath])}
-                    sessionId={authorSessionId ?? selectedConversationId ?? ''}
+                    sessionId={selectedSessionId ?? ''}
                     binding={currentFeatureFileBinding}
                 >
                     <ActiveFeatureStage
@@ -1169,6 +1170,7 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                     || (!metadata.goalBoard && knownSessions.some(s => s.sessionId === activeConversationId))
                 );
             }
+            if (metadata.goalAssociationSuppressed) return false;
             return metadata.goalBoard
                 ? !metadata.goalBoard.taskId && normalizeArchivePath(metadata.goalBoard.featurePath) === normalizeArchivePath(feature.featurePath)
                 : normalizeArchivePath(metadata.path) === normalizeArchivePath(feature.featurePath)
@@ -1509,7 +1511,7 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                       const cleanTitle = stripLeadingTaskCode(task.title, code);
                                       return code ? `${code} · ${cleanTitle}` : cleanTitle;
                                   })()
-                                : copy.globalChat}
+                                : feature.isDirect ? copy.projectChat : copy.featureChat}
                         </Text>
                         {!layout.splitActive && !!currentSessionTitle && (
                             <View style={[styles.sessionChip, { backgroundColor: selectedBg }]}>
