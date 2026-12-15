@@ -413,7 +413,13 @@ internal fun CloudFrame(
      * scrolls with it.
      */
     raised: Boolean = false,
-    /** With [raised], the scene, title and body scroll with [content] from the start, so the whole step scrolls; only the bar and the actions stay. */
+    /**
+     * With [raised], the scene, title and body scroll with [content] from the
+     * start, so the whole step scrolls, and to the screen's edges: under the
+     * bar and under the actions, which stay and float over it, with no fade
+     * at either (Kirill, 2026-12-15). At its end the content rests
+     * [StartGallerySpec.margin] over the actions.
+     */
     scrollsHeader: Boolean = false,
     /** The most frames a second the gradient moves at ([GrainGradient]'s maxRate): a step whose list is composited over it on each one. */
     skyRate: Int? = null,
@@ -565,15 +571,45 @@ internal fun CloudFrame(
         }
         val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val keyboard = WindowInsets.ime
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe.union(keyboard))) {
-            // The window already excludes the taller inset. Keep the actions 48 above the safe
-            // edge or 16 above the keyboard, whichever puts them higher. IME visibility can
-            // flip before or after its last animation frame and must never move the column.
-            val overlap = with(LocalDensity.current) {
-                (keyboard.getBottom(this) - safe.getBottom(this)).coerceAtLeast(0).toDp()
+        val insets = safe.union(keyboard)
+        // The window already excludes the taller inset. Keep the actions 48 above the safe
+        // edge or 16 above the keyboard, whichever puts them higher. IME visibility can
+        // flip before or after its last animation frame and must never move the column.
+        val overlap = with(LocalDensity.current) {
+            (keyboard.getBottom(this) - safe.getBottom(this)).coerceAtLeast(0).toDp()
+        }
+        val ime = overlap > 0.dp
+        val end = maxOf(CloudSpec.overKeyboard, StartSpec.bottomPadding - overlap)
+        if (pinActions && raised && scrollsHeader) {
+            // The whole step scrolls, to the screen's edges (Kirill): under the bar and the system's own, and under
+            // the actions, which float over it. Nothing fades and nothing is cut short of an edge. At rest the header
+            // is where every raised step's is; at its end the content stops the usual margin over the actions.
+            var actionsHeight by remember { mutableIntStateOf(0) }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .windowInsetsPadding(insets)
+                    .padding(
+                        top = CloudSpec.barHeight + CloudSpec.raisedLead,
+                        bottom = StartGallerySpec.margin + with(LocalDensity.current) { actionsHeight.toDp() } + end,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap)) { header(null) }
+                Spacer(Modifier.height(CloudSpec.gap))
+                Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
             }
-            val ime = overlap > 0.dp
-            val end = maxOf(CloudSpec.overKeyboard, StartSpec.bottomPadding - overlap)
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(bottom = end)
+                    .onSizeChanged { actionsHeight = it.height },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = actions,
+            )
+        } else BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
             val viewport = maxHeight
             val window = maxWidth
             val viewportPx = constraints.maxHeight

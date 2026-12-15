@@ -8,10 +8,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -52,6 +56,7 @@ import com.slopus.happy.ui.connection.CloudTags
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.start.StartGallerySpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -264,6 +269,34 @@ class PluginsStepTest {
         rule.onNodeWithText("Set up").assertIsDisplayed()
         // Something needed is missing: nothing to put off, nothing to go on with.
         rule.onAllNodesWithTag(CloudTags.PRIMARY).assertCountEquals(0)
+    }
+
+    // ---- The step's scroll ------------------------------------------------------------------------
+
+    /** The whole step scrolls to the screen's edges, under the bar and under the action, cut short of neither (Kirill). */
+    @Test
+    fun theStepScrollsToBothEdgesOfTheScreenUnderTheBarAndTheAction() {
+        show()
+        fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val action = drawn(CloudTags.PRIMARY)
+        // At rest the first tools card runs on under the action, whole: not cut where the action begins.
+        val ship = OnboardingStepTags.tools(ToolJob.Ship)
+        assertTrue("the card starts over the action", drawn(ship).top < action.top)
+        assertTrue("the card goes on under the action", drawn(ship).bottom > action.top)
+        val whole = with(rule.density) { box(ship).bottom.toPx() }
+        assertEquals("the card is drawn to its end, or the screen's", minOf(whole, screen.bottom), drawn(ship).bottom, 1f)
+
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        rule.waitForIdle()
+        // At its end the last card rests the margin over the action, which did not move.
+        assertEquals(action, drawn(CloudTags.PRIMARY))
+        assertDp("last card bottom", box(CloudTags.PRIMARY).top - StartGallerySpec.margin, box(OnboardingStepTags.tools(ToolJob.More)).bottom)
+        // What scrolled past the top goes to the screen's edge, under the bar: not cut where the bar ends.
+        val cards = listOf(OnboardingStepTags.GITHUB_CARD, ship, OnboardingStepTags.tools(ToolJob.Apps))
+        val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
+        assertEquals("the passing card is drawn from the screen's top", 0f, drawn(passing).top, 1f)
+        rule.onNodeWithText("Connect your tools").assertIsNotDisplayed()
     }
 
     // ---- The action at the bottom -----------------------------------------------------------------

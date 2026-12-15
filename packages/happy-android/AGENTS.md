@@ -2197,7 +2197,10 @@ change its wire behaviour on Android alone.
   connected, then Continue in its place; a required gate's Continue is off
   until something is connected.
   `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
-  The tools step (`PluginsStep`) is the title alone, no body line, over
+  The tools step (`PluginsStep`) scrolls whole (`CloudFrame`'s
+  `scrollsHeader`), to the screen's edges: under the bar and under its
+  action, which floats over it, with no fade at either (Kirill); at its
+  end the last card rests the margin over the action. It is the title alone, no body line, over
   GitHub's card (`ui/gates/GitHubCard.kt`: desktop's three points on a
   dark ground of its own with the code doodles behind, on either theme),
   then any other plugin the server needs as a row, then the other tools by
